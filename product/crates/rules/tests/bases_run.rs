@@ -1,490 +1,329 @@
-//! One outcome per check and basis (rule-pack format 0.5.0; DEL-06-01 Design
-//! `rule-pack-0.5.0.md` §2.6-§2.8 and §5 "Evaluation"). An invented two-case
-//! model with combinations: load cases `load:A`, `load:B`, a superposition
-//! `combination:AB`, a subtraction `combination:A-minus-B` and a range envelope
-//! `combination:range`, each a basis the caller resolved. Category names,
-//! values and limits are invented; nothing here is a professional or
-//! code-compliance claim.
+//! Which cases and combinations a rule is evaluated on, and which values each evaluation has.
 
-use open_pipe_stress_expression_evaluator::AnalysisStatus;
-use open_pipe_stress_rule_check_runner::{
-    run_rule_checks, run_rule_checks_with_bounds, BasisRef, CheckOutcome, RefusedSolverResult,
-    RuleCheckRunInput, RuleCheckRunResult, RuleCheckStatus, SolverResultBinding, SolverResultBound,
-    SuppliedValueBinding, UnavailableBasis, RULE_INTERVAL_ALL_PASS,
-};
-use serde_json::{json, Value};
+mod common;
 
-const CASES: [(&str, &str, &str); 5] = [
-    ("rlc:a", "load_case", "load:A"),
-    ("rlc:b", "load_case", "load:B"),
-    ("rlc:ab", "combination", "combination:AB"),
-    ("rlc:a-minus-b", "combination", "combination:A-minus-B"),
-    ("rlc:range", "combination", "combination:range"),
-];
-
-fn basis(id: &str) -> BasisRef {
-    let (_, kind, ref_id) = CASES.iter().find(|(_, _, ref_id)| *ref_id == id).unwrap();
-    BasisRef::new(*kind, *ref_id)
-}
-
-fn reference(id: &str, ref_type: &str) -> Value {
-    json!({ "ref_id": id, "ref_type": ref_type })
-}
-
-fn input_declaration(id: &str, source_kind: &str) -> Value {
-    let mut input = json!({
-        "input_id": id, "name": id, "source_kind": source_kind, "required_for": "rule_check",
-        "provenance_required": true, "redistribution_status_required": true,
-        "quantity_intent": { "dimension": "stress", "unit_ref": "MPa",
-                             "unit_required": true, "dimension_check_required": true }
-    });
-    if source_kind == "solver_result" {
-        input["solver_result_ref"] =
-            json!({ "result_kind": "invented_stress", "entity_ref": "pipe:P-1" });
-    }
-    input
-}
-
-fn check(id: &str, category: &str, formula: &str, inputs: &[&str], slot: Option<&str>) -> Value {
-    let mut check = json!({
-        "check_id": id,
-        "category_ref": reference(category, "stress_category"),
-        "required_input_refs": inputs.iter().map(|i| reference(i, "required_input")).collect::<Vec<_>>(),
-        "formula_ref": reference(formula, "formula"),
-        "result_statuses": ["RULE_INPUTS_INCOMPLETE", "USER_RULE_CHECKED", "USER_RULE_FAILED"],
-        "diagnostic_policy": { "missing_input": "RULE_INPUT_MISSING", "evaluator_error": "RULE_EVALUATOR_ERROR" }
-    });
-    if let Some(slot) = slot {
-        check["value_slot_refs"] = json!([reference(slot, "value_slot")]);
-    }
-    check
-}
-
-/// `mappings`: (category, required load case ids in order). Checks:
-/// `ratio_check` (actual / limit <= 1, category A), `fixed_check` (a formula
-/// with no solver input, category B) when category B is mapped.
-fn pack(mappings: &[(&str, &[&str])]) -> Value {
-    let mut checks = vec![check(
-        "ratio_check",
-        "cat:A",
-        "ratio",
-        &["actual", "limit"],
-        Some("ratio_limit"),
-    )];
-    if mappings.iter().any(|(category, _)| *category == "cat:B") {
-        checks.push(check("fixed_check", "cat:B", "fixed", &["limit"], None));
-    }
-    json!({
-        "schema_version": "0.5.0",
-        "grammar_version": "1.0.0",
-        "metadata": { "rule_pack_id": "invented_bases_pack", "schema_version": "0.5.0" },
-        "required_load_cases": CASES.iter().map(|(id, kind, ref_id)| json!({
-            "required_load_case_id": id, "name": id, "basis_ref": { "ref_type": kind, "ref_id": ref_id }
-        })).collect::<Vec<_>>(),
-        "stress_categories": mappings.iter().map(|(category, _)| json!({
-            "category_id": category, "name": format!("Invented category {category}")
-        })).collect::<Vec<_>>(),
-        "load_case_mappings": mappings.iter().map(|(category, cases)| json!({
-            "mapping_id": format!("map:{category}"),
-            "category_ref": reference(category, "stress_category"),
-            "required_load_case_refs": cases.iter().map(|id| reference(id, "required_load_case")).collect::<Vec<_>>()
-        })).collect::<Vec<_>>(),
-        "required_inputs": [input_declaration("actual", "solver_result"), input_declaration("limit", "user_supplied_rule_value")],
-        "formula_declarations": [
-            { "formula_id": "ratio",
-              "declaration_payload": { "expression_ast": { "node": "binary", "operator": "divide",
-                  "left": { "node": "variable_ref", "variable_id": "actual" },
-                  "right": { "node": "variable_ref", "variable_id": "limit" } } },
-              "input_refs": [reference("actual", "required_input"), reference("limit", "required_input")] },
-            { "formula_id": "fixed",
-              "declaration_payload": { "expression_ast": { "node": "compare", "operator": "less_than_or_equal",
-                  "left": { "node": "variable_ref", "variable_id": "limit" },
-                  "right": { "node": "literal", "quantity": { "value": 500.0, "dimension": "stress", "unit_ref": "MPa" } } } },
-              "input_refs": [reference("limit", "required_input")] }
-        ],
-        "value_slots": [{ "slot_id": "ratio_limit", "slot_kind": "ratio_limit",
-            "quantity_intent": { "dimension": "dimensionless", "unit_ref": "ratio",
-                                 "unit_required": true, "dimension_check_required": true } }],
-        "check_definitions": checks
-    })
-}
-
-/// The caller-resolved row value of `actual` on each basis (MPa): `load:A` 50,
-/// `load:B` 150, the superposition 200, the subtraction A - B = -100, and the
-/// range envelope's upper end 150.
-fn solver(id: &str, value: f64) -> SolverResultBinding {
-    SolverResultBinding {
-        input_id: "actual".to_string(),
-        basis_ref: basis(id),
-        result_id: format!("result:invented:{id}"),
-        value,
-        unit: "MPa".to_string(),
-    }
-}
-
-fn all_rows() -> Vec<SolverResultBinding> {
-    vec![
-        solver("load:A", 50.0),
-        solver("load:B", 150.0),
-        solver("combination:AB", 200.0),
-        solver("combination:A-minus-B", -100.0),
-        solver("combination:range", 150.0),
-    ]
-}
-
-fn supplied() -> Vec<SuppliedValueBinding> {
-    vec![
-        SuppliedValueBinding {
-            ref_id: "limit".into(),
-            value: 100.0,
-            unit: "MPa".into(),
-            dimension: "stress".into(),
-        },
-        SuppliedValueBinding {
-            ref_id: "ratio_limit".into(),
-            value: 1.0,
-            unit: "ratio".into(),
-            dimension: "dimensionless".into(),
-        },
-    ]
-}
-
-fn input<'a>(
-    document: &'a Value,
-    solver_results: Vec<SolverResultBinding>,
-    refused: Vec<RefusedSolverResult>,
-    unavailable: Vec<UnavailableBasis>,
-) -> RuleCheckRunInput<'a> {
-    RuleCheckRunInput {
-        rule_pack_document: document,
-        solver_results,
-        refused_solver_results: refused,
-        unavailable_bases: unavailable,
-        supplied_values: supplied(),
-        library_values: Vec::new(),
-        current_statuses: vec![AnalysisStatus::MechanicsSolved],
-    }
-}
-
-/// Outcome identity: (check_id, basis_ref.ref_type, basis_ref.ref_id).
-fn identity(outcome: &CheckOutcome) -> (String, String, String) {
-    let basis = outcome.basis_ref.as_ref().expect("a basis");
-    (
-        outcome.check_id.clone(),
-        basis.ref_type.clone(),
-        basis.ref_id.clone(),
-    )
-}
-
-fn outcome<'a>(result: &'a RuleCheckRunResult, check_id: &str, basis_id: &str) -> &'a CheckOutcome {
-    let found: Vec<&CheckOutcome> = result
-        .checks
-        .iter()
-        .filter(|o| {
-            o.check_id == check_id && o.basis_ref.as_ref().is_some_and(|b| b.ref_id == basis_id)
-        })
-        .collect();
-    assert_eq!(found.len(), 1, "{check_id} on {basis_id}");
-    found[0]
-}
-
-fn ratio(outcome: &CheckOutcome) -> Option<f64> {
-    outcome.computed_value.as_ref().map(|value| value.value)
-}
+use common::*;
+use open_pipe_stress_canonical_json::model::Datum;
+use serde_json::json;
+use swbpipe_rules::rule_check_runner::{LibraryValue, Standing};
+use Standing::{Exceeding, Within};
 
 #[test]
-fn a_check_mapped_to_several_bases_is_evaluated_on_each_with_its_own_row() {
-    let document = pack(&[(
-        "cat:A",
-        &["rlc:a", "rlc:b", "rlc:ab", "rlc:a-minus-b", "rlc:range"],
-    )]);
-    let result = run_rule_checks(&input(&document, all_rows(), vec![], vec![]));
-    let identities: Vec<_> = result.checks.iter().map(identity).collect();
-    assert_eq!(
-        identities
-            .iter()
-            .map(|(_, _, id)| id.as_str())
-            .collect::<Vec<_>>(),
-        vec![
-            "load:A",
-            "load:B",
-            "combination:AB",
-            "combination:A-minus-B",
-            "combination:range"
-        ],
-        "mapping order"
-    );
-    for outcome in &result.checks {
-        assert_eq!(outcome.category_ref, "cat:A");
-        assert_eq!(outcome.check_id, "ratio_check");
-    }
-    let expected = [
-        ("load:A", 0.5, RuleCheckStatus::UserRuleChecked),
-        ("load:B", 1.5, RuleCheckStatus::UserRuleFailed),
-        ("combination:AB", 2.0, RuleCheckStatus::UserRuleFailed),
-        // Subtraction: A - B = -100 MPa, ratio -1.0 <= 1.0.
-        (
-            "combination:A-minus-B",
-            -1.0,
-            RuleCheckStatus::UserRuleChecked,
-        ),
-        // Range envelope: the caller bound its row (upper end 150 MPa).
-        ("combination:range", 1.5, RuleCheckStatus::UserRuleFailed),
-    ];
-    for (id, value, status) in expected {
-        let o = outcome(&result, "ratio_check", id);
-        assert_eq!(ratio(o), Some(value), "{id}");
-        assert_eq!(o.status, status, "{id}");
-        let bound = o
-            .bound_inputs
-            .iter()
-            .find(|b| b.input_id == "actual")
-            .unwrap();
-        assert_eq!(
-            bound.result_id.as_deref(),
-            Some(format!("result:invented:{id}").as_str()),
-            "{id}"
-        );
-    }
-    // The check fails if any basis fails; the aggregate rule is unchanged.
-    assert_eq!(result.aggregate_status, RuleCheckStatus::UserRuleFailed);
-    // Counts count outcomes: one check failing on three bases is three failed.
-    let counts = result.status_counts();
-    assert_eq!(
-        (counts.failed, counts.checked, counts.incomplete),
-        (3, 2, 0)
-    );
-}
-
-#[test]
-fn a_missing_or_unsolved_basis_is_incomplete_and_the_other_bases_are_still_reported() {
-    let document = pack(&[("cat:A", &["rlc:a", "rlc:b", "rlc:ab"])]);
-    for code in [
-        "RULE_REQUIRED_LOAD_CASE_MISSING",
-        "RULE_REQUIRED_LOAD_CASE_UNSOLVED",
-    ] {
-        // A row the caller still passed for load:B is never bound there.
-        let unavailable = vec![UnavailableBasis {
-            basis_ref: basis("load:B"),
-            required_load_case_id: "rlc:b".to_string(),
-            code: code.to_string(),
-            message: "invented: load:B is not available".to_string(),
-        }];
-        let result = run_rule_checks(&input(&document, all_rows(), vec![], unavailable));
-        assert_eq!(result.checks.len(), 3);
-        let b = outcome(&result, "ratio_check", "load:B");
-        assert_eq!(b.status, RuleCheckStatus::RuleInputsIncomplete, "{code}");
-        assert_eq!(ratio(b), None, "{code}: never evaluated");
-        assert_eq!(b.acceptability_relation, "none");
-        assert_eq!(b.completeness_findings[0].code, code);
-        assert_eq!(b.completeness_findings[0].subject_id, "rlc:b");
-        assert!(b
-            .bound_inputs
-            .iter()
-            .any(|i| i.input_id == "actual" && !i.supplied));
-        // load:A passes and the combination fails, both still reported.
-        assert_eq!(
-            outcome(&result, "ratio_check", "load:A").status,
-            RuleCheckStatus::UserRuleChecked
-        );
-        assert_eq!(
-            outcome(&result, "ratio_check", "combination:AB").status,
-            RuleCheckStatus::UserRuleFailed
-        );
-        // Incomplete ranks above failed; the failure stays counted.
-        assert_eq!(
-            result.aggregate_status,
-            RuleCheckStatus::RuleInputsIncomplete
-        );
-        let counts = result.status_counts();
-        assert_eq!(
-            (counts.failed, counts.checked, counts.incomplete),
-            (1, 1, 1)
-        );
-    }
-}
-
-#[test]
-fn a_missing_or_ambiguous_row_is_incomplete_on_its_basis_and_never_a_pass() {
-    let document = pack(&[("cat:A", &["rlc:a", "rlc:b"])]);
-    for reason in [
-        "RULE_SOLVER_RESULT_ROW_MISSING",
-        "RULE_SOLVER_RESULT_ROW_AMBIGUOUS",
-    ] {
-        let refused = vec![RefusedSolverResult {
-            input_id: "actual".to_string(),
-            basis_ref: basis("load:A"),
-            reason: reason.to_string(),
-            message: Some(format!("invented: {reason}")),
-        }];
-        // Even a binding for load:A cannot rescue the refused input there.
-        let result = run_rule_checks(&input(&document, all_rows(), refused, vec![]));
-        let a = outcome(&result, "ratio_check", "load:A");
-        assert_eq!(a.status, RuleCheckStatus::RuleInputsIncomplete, "{reason}");
-        assert_eq!(ratio(a), None);
-        assert!(a
-            .completeness_findings
-            .iter()
-            .any(|f| f.code == reason && f.message == format!("invented: {reason}")));
-        let b = outcome(&result, "ratio_check", "load:B");
-        assert_eq!(
-            b.status,
-            RuleCheckStatus::UserRuleFailed,
-            "{reason}: load:B unaffected"
-        );
-        assert_eq!(ratio(b), Some(1.5));
-    }
-}
-
-#[test]
-fn a_refused_retained_row_is_refused_on_its_basis_only() {
-    let document = pack(&[("cat:A", &["rlc:a", "rlc:b"])]);
-    let refused = vec![RefusedSolverResult {
-        input_id: "actual".to_string(),
-        basis_ref: basis("load:B"),
-        reason: "RULE_QUANTITY_NOT_COVERED".to_string(),
-        message: None,
-    }];
-    let result = run_rule_checks(&input(&document, all_rows(), refused, vec![]));
-    let b = outcome(&result, "ratio_check", "load:B");
-    assert_eq!(b.status, RuleCheckStatus::RuleInputsIncomplete);
-    let bound = b
-        .bound_inputs
-        .iter()
-        .find(|i| i.input_id == "actual")
-        .unwrap();
-    assert!(!bound.supplied);
-    assert_eq!(
-        bound.note.as_deref(),
-        Some("refused: RULE_QUANTITY_NOT_COVERED")
-    );
-    assert_eq!(
-        outcome(&result, "ratio_check", "load:A").status,
-        RuleCheckStatus::UserRuleChecked
-    );
-}
-
-#[test]
-fn a_bound_applies_to_its_own_basis_only_and_a_bound_without_basis_is_refused() {
-    let document = pack(&[("cat:A", &["rlc:a", "rlc:b"])]);
-    let rows = input(&document, all_rows(), vec![], vec![]);
-    let plain = run_rule_checks(&rows);
-    let bounded = run_rule_checks_with_bounds(
-        &rows,
-        &[SolverResultBound {
-            input_id: "actual".into(),
-            basis_ref: Some(basis("load:A")),
-            absolute_bound: 1.0,
-        }],
-    );
-    let a = outcome(&bounded, "ratio_check", "load:A");
-    assert_eq!(a.status, RuleCheckStatus::UserRuleChecked);
-    assert!(a
-        .evaluator_findings
-        .iter()
-        .any(|f| f.code == RULE_INTERVAL_ALL_PASS));
-    // load:B is byte-identical to the run without bounds.
-    assert_eq!(
-        serde_json::to_string(outcome(&bounded, "ratio_check", "load:B")).unwrap(),
-        serde_json::to_string(outcome(&plain, "ratio_check", "load:B")).unwrap()
-    );
-    // A bound naming no basis refuses its input on every basis.
-    let refused = run_rule_checks_with_bounds(
-        &rows,
-        &[SolverResultBound {
-            input_id: "actual".into(),
-            basis_ref: None,
-            absolute_bound: 1.0,
-        }],
-    );
-    for id in ["load:A", "load:B"] {
-        let o = outcome(&refused, "ratio_check", id);
-        assert_eq!(o.status, RuleCheckStatus::RuleInputsIncomplete, "{id}");
-        assert!(o
-            .completeness_findings
-            .iter()
-            .any(|f| f.code == "RULE_EVALUATOR_ERROR" && f.subject_id == "actual"));
-    }
-}
-
-#[test]
-fn outcome_identity_is_stable_across_reruns_and_reordered_inputs() {
-    let document = pack(&[
-        ("cat:A", &["rlc:a", "rlc:b", "rlc:ab"]),
-        ("cat:B", &["rlc:b", "rlc:range"]),
+fn a_rule_is_evaluated_on_exactly_the_cases_it_names_or_whose_category_it_names() {
+    let model = model(vec![
+        case("case", "A", "Occasional"),
+        case("case", "B", "Occasional wind"),
+        case("case", "C", "my own name, typed"),
+        case("case", "D", "occasional"),
+        case("combination", "E", "Occasional"),
+        case("combination", "F", "Sustained"),
+        record("case", "G", &[]),
     ]);
-    let first = run_rule_checks(&input(&document, all_rows(), vec![], vec![]));
-    let mut reversed = all_rows();
-    reversed.reverse();
-    let second = run_rule_checks(&input(&document, reversed, vec![], vec![]));
-    assert_eq!(
-        serde_json::to_string(&first).unwrap(),
-        serde_json::to_string(&second).unwrap()
-    );
-    let identities: Vec<_> = first.checks.iter().map(identity).collect();
-    let mut unique = identities.clone();
-    unique.sort();
-    unique.dedup();
-    assert_eq!(
-        unique.len(),
-        identities.len(),
-        "identities are unique: {identities:?}"
-    );
-    // check_id repeats once per basis; the basis tells the outcomes apart.
-    assert_eq!(
-        identities
-            .iter()
-            .filter(|(check, _, _)| check == "ratio_check")
-            .count(),
-        3
-    );
-}
-
-/// A check with no solver inputs is evaluated on each of its bases; its
-/// outcomes differ only by basis. A load case shared by two categories feeds
-/// both of their checks.
-#[test]
-fn a_check_without_solver_inputs_and_a_load_case_shared_by_two_categories() {
-    let document = pack(&[
-        ("cat:A", &["rlc:a", "rlc:b"]),
-        ("cat:B", &["rlc:b", "rlc:range"]),
-    ]);
-    let result = run_rule_checks(&input(&document, all_rows(), vec![], vec![]));
-    let order: Vec<_> = result.checks.iter().map(identity).collect();
-    assert_eq!(
-        order
-            .iter()
-            .map(|(c, _, b)| format!("{c}@{b}"))
-            .collect::<Vec<_>>(),
-        vec![
-            "ratio_check@load:A",
-            "ratio_check@load:B",
-            "fixed_check@load:B",
-            "fixed_check@combination:range"
-        ],
-        "check order, then mapping order"
-    );
-    let shared_a = outcome(&result, "ratio_check", "load:B");
-    let shared_b = outcome(&result, "fixed_check", "load:B");
-    assert_eq!(
-        (
-            shared_a.category_ref.as_str(),
-            shared_b.category_ref.as_str()
-        ),
-        ("cat:A", "cat:B")
-    );
-    let on_b = outcome(&result, "fixed_check", "load:B");
-    let on_range = outcome(&result, "fixed_check", "combination:range");
-    assert_eq!(on_b.status, RuleCheckStatus::UserRuleChecked);
-    let strip = |o: &CheckOutcome| {
-        let mut value = serde_json::to_value(o).unwrap();
-        value.as_object_mut().unwrap().remove("basis_ref");
-        value
+    let mut found: Vec<Found> = ["A", "B", "C", "D", "G"].map(|id| stress(id, "pipe", 10.0)).to_vec();
+    found.extend(["E", "F"].map(|id| on_combination(id, "pipe", 10.0)));
+    let results = held(&model, &found);
+    let on = |on: &[On]| {
+        let pack = pack("Invented", vec![at_each_place()], &[stress_rule("rule", 20.0, on)]);
+        let run = run(&pack, &model, &results);
+        assert!(run.evaluations.iter().all(|evaluation| evaluation.result.is_ok()));
+        assert_eq!(run.rules_without_a_case.is_empty(), !run.evaluations.is_empty());
+        run.evaluations.iter().map(|one| one.basis.as_ref().unwrap().ref_id.clone()).collect::<Vec<_>>().concat()
     };
-    assert_eq!(
-        strip(on_b),
-        strip(on_range),
-        "outcomes differ only by basis"
-    );
-    assert_ne!(on_b.basis_ref, on_range.basis_ref);
+    assert_eq!(on(&[On::Category("Occasional")]), "AE");
+    assert_eq!(on(&[On::Category("Occasional wind")]), "B");
+    assert_eq!(on(&[On::Category("my own name, typed")]), "C");
+    assert_eq!(on(&[On::Category("occasional")]), "D");
+    assert_eq!(on(&[On::Category("Occ")]), "");
+    assert_eq!(on(&[On::Case("G"), On::Combination("F")]), "GF");
+    // Why: A case both named and chosen by its category is evaluated once.
+    assert_eq!(on(&[On::Case("A"), On::Category("Occasional"), On::Category("Sustained")]), "AEF");
+}
+
+#[test]
+fn each_place_with_a_result_has_its_own_outcome() {
+    let model = model(vec![case("case", "A", "x"), case("case", "B", "x")]);
+    let far = |found: Found| Found { location: "j", ..found };
+    let shear = |found: Found| Found { component: "shear", ..found };
+    let results = held(&model, &[
+        stress("A", "pipe-1", 10.0),
+        far(stress("A", "pipe-1", 30.0)),
+        shear(stress("A", "pipe-1", 99.0)),
+        stress("A", "pipe-2", 20.0),
+        stress("B", "pipe-2", 21.0),
+    ]);
+    let pack = pack("Invented", vec![at_each_place()], &[stress_rule("rule", 20.0, &[On::Category("x")])]);
+    let run = run(&pack, &model, &results);
+    assert_eq!(standings(&run), [
+        ("rule, Case A, pipe-1 at i".to_string(), Some(Within)),
+        ("rule, Case A, pipe-1 at j".to_string(), Some(Exceeding)),
+        ("rule, Case A, pipe-2 at i".to_string(), Some(Within)),
+        ("rule, Case B, pipe-2 at i".to_string(), Some(Exceeding)),
+    ]);
+    let read: Vec<usize> = run.evaluations.iter().map(|evaluation| evaluation.readings[0].ordinal).collect();
+    assert_eq!(read, [0, 1, 3, 4]);
+    assert_eq!((run.solve.as_str(), &run.model_state), ("solve-1", &model.state_id()));
+}
+
+#[test]
+fn a_value_that_is_missing_withholds_its_own_evaluation_and_no_other() {
+    // Why: 3 mm x 40 MPa / 2 mm is 60 MPa, and a table gives a limit of 100 MPa at 20 degC.
+    let wall = |value| record("section", "wall", &[("wall_thickness", value)]);
+    let whole = model(vec![case("case", "A", "x"), case("case", "B", "x"), wall(size(3.0, "mm"))]);
+    let share = binary("divide", literal(2.0, "mm", "length"), read("wall"));
+    let table = json!({
+        "node": "lookup", "mode": "exact", "argument": read("temperature"),
+        "table": {
+            "table_id": "invented", "rows": [{"argument": 20.0, "result": 0.5}],
+            "argument_dimension": "temperature", "argument_unit_ref": "degC",
+            "result_dimension": "dimensionless", "result_unit_ref": "1"
+        }
+    });
+    let formula = binary("multiply", binary("divide", read("stress"), share), table);
+    let rule = Rule {
+        formula,
+        reads: vec!["stress", "wall", "temperature", "library"],
+        ..stress_rule("rule", 100.0, &[On::Category("x")])
+    };
+    let temperature = |value| {
+        let mut input = number(value, "degC", "temperature");
+        input["input_id"] = json!("temperature");
+        input["source_kind"] = json!("user_supplied_rule_value");
+        input
+    };
+    let wall_input = model_input("wall", "length", json!({"record_ref": "wall", "field": "wall_thickness"}));
+    let library = json!({
+        "input_id": "library", "source_kind": "private_library_value",
+        "quantity_intent": {"dimension": "stress", "unit_ref": "MPa"}
+    });
+    let inputs = vec![at_each_place(), wall_input, temperature(20.0), library];
+    let from_library = [LibraryValue { input_id: "library".into(), value: 1.0, unit: "MPa".into() }];
+    let found = [stress("A", "pipe", 80.0), stress("B", "pipe", 80.0)];
+    let complete = pack("Invented", inputs.clone(), &[rule.clone()]);
+    let run = |pack: &serde_json::Value, model: &_, found: &[Found], library: &[LibraryValue]| {
+        run_with(pack, model, &held(model, found), library)
+    };
+    let whole_run = run(&complete, &whole, &found, &from_library);
+    assert_eq!(whole_run.evaluations.len(), 2);
+    for evaluation in &whole_run.evaluations {
+        // Why: 80 MPa x 3 mm / 2 mm x 0.5 is 60 MPa.
+        assert_eq!(outcome(evaluation).value.as_ref().unwrap().value, 60.0);
+        assert_eq!(outcome(evaluation).ratio, Some(0.6));
+    }
+
+    let none = |found: Found| Found { value: None, ..found };
+    for short in [vec![stress("B", "pipe", 80.0)], vec![none(stress("A", "pipe", 0.0)), stress("B", "pipe", 80.0)]] {
+        let run = run(&complete, &whole, &short, &from_library);
+        assert_eq!(reasons(&run.evaluations[0]), [("RULE_SOLVER_RESULT_ROW_MISSING", "stress")]);
+        assert_eq!(outcome(&run.evaluations[1]).standing, Within);
+    }
+    let twice = [stress("A", "pipe", 80.0), stress("A", "pipe", 80.0), stress("B", "pipe", 80.0)];
+    let doubled = run(&complete, &whole, &twice, &from_library);
+    assert_eq!(reasons(&doubled.evaluations[0]), [("RULE_SOLVER_RESULT_ROW_AMBIGUOUS", "stress")]);
+    assert_eq!(outcome(&doubled.evaluations[1]).standing, Within);
+
+    let bare = model(vec![case("case", "A", "x"), case("case", "B", "x"), record("section", "wall", &[])]);
+    let mut unlimited = complete.clone();
+    unlimited["value_slots"][0].as_object_mut().unwrap().remove("supplied_value");
+    let mut untabled = complete.clone();
+    untabled["formula_declarations"][0]["declaration_payload"]["expression_ast"]["right"]["table"]["rows"] = json!([]);
+    let unnamed = pack("Invented", inputs.iter().map(|input| {
+        let mut input = input.clone();
+        if input["input_id"] == "temperature" {
+            input.as_object_mut().unwrap().remove("supplied_value");
+        }
+        input
+    }).collect(), &[rule]);
+    for (missing, code, subject) in [
+        (run(&complete, &bare, &found, &from_library), "RULE_MODEL_VALUE_MISSING", "wall"),
+        (run(&unlimited, &whole, &found, &from_library), "RULE_LIMIT_MISSING", "rule"),
+        (run(&untabled, &whole, &found, &from_library), "TableMalformed", "invented (expression.right.table)"),
+        (run(&unnamed, &whole, &found, &from_library), "RuleInputMissing", "temperature"),
+        (run(&complete, &whole, &found, &[]), "RuleInputMissing", "library"),
+    ] {
+        assert_eq!(missing.evaluations.len(), 2);
+        for evaluation in &missing.evaluations {
+            assert_eq!(reasons(evaluation), [(code, subject)]);
+        }
+    }
+}
+
+#[test]
+fn a_value_the_pack_does_not_name_is_not_read() {
+    let model = model(vec![case("case", "A", "x"), record("section", "wall", &[("wall_thickness", size(3.0, "mm"))])]);
+    let results = held(&model, &[stress("A", "pipe", 80.0)]);
+    let wall = model_input("wall", "length", json!({"record_ref": "wall", "field": "wall_thickness"}));
+    let mut named = number(3.0, "mm", "length");
+    named["source_kind"] = json!("user_supplied_rule_value");
+    named["input_id"] = json!("wall");
+    for (input, result) in [(wall, false), (named, false), (at_each_place(), true)] {
+        let id = if result { "stress" } else { "wall" };
+        let formula = if result {
+            read("stress")
+        } else {
+            binary("multiply", read("stress"), binary("divide", read("wall"), literal(3.0, "mm", "length")))
+        };
+        let reads = if result { vec!["stress"] } else { vec!["stress", "wall"] };
+        let rule = Rule { formula, reads, ..stress_rule("rule", 100.0, &[On::Case("A")]) };
+        let inputs = if result { vec![input] } else { vec![at_each_place(), input] };
+        let complete = pack("Invented", inputs, &[rule]);
+        assert_eq!(outcome(&run(&complete, &model, &results).evaluations[0]).standing, Within);
+        let without = |list: &str, key: &str| {
+            let mut pack = complete.clone();
+            pack[list][0][key].as_array_mut().unwrap().retain(|input| input["ref_id"] != id);
+            run(&pack, &model, &results)
+        };
+        // Why: The rule names it and its expression does not, then the other way round.
+        assert!(without("formula_declarations", "input_refs").evaluations[0].result.is_err());
+        assert!(without("check_definitions", "required_input_refs").evaluations[0].result.is_err());
+        let mut undeclared = complete.clone();
+        undeclared["required_inputs"].as_array_mut().unwrap().retain(|input| input["input_id"] != id);
+        let run = run(&undeclared, &model, &results);
+        assert_eq!(reasons(&run.evaluations[0]), [("INVALID_REFERENCE", id)]);
+    }
+}
+
+#[test]
+fn a_value_of_the_model_is_read_from_the_model_as_it_stands() {
+    let build = |wall: f64, temperature: f64| {
+        model(vec![
+            case("case", "A", "x"),
+            record("section", "S1", &[("wall_thickness", size(wall, "mm"))]),
+            record("section", "S2", &[("wall_thickness", size(4.0, "mm"))]),
+            record("case", "B", &[("modulus_basis_temperature", size(temperature, "degC"))]),
+        ])
+    };
+    let of_place = model_input("wall", "length", json!({"record_at": "place", "field": "wall_thickness"}));
+    let of_case = model_input("hot", "temperature", json!({"record_at": "case", "field": "modulus_basis_temperature"}));
+    let scaled = binary("multiply", read("stress"), binary("divide", literal(4.0, "mm", "length"), read("wall")));
+    let rule = Rule { formula: scaled, reads: vec!["stress", "wall"], ..stress_rule("wall rule", 50.0, &[On::Case("A")]) };
+    let hot = Rule {
+        formula: read("hot"),
+        reads: vec!["hot"],
+        limit: Some(number(100.0, "degC", "temperature")),
+        ..stress_rule("heat rule", 0.0, &[On::Case("B")])
+    };
+    let pack = pack("Invented", vec![at_each_place(), of_place, of_case], &[rule, hot]);
+    let values = |model: &_| {
+        let run = run(&pack, model, &held(model, &[stress("A", "S1", 40.0), stress("A", "S2", 40.0)]));
+        let value = |one| outcome(one).value.as_ref().unwrap().value;
+        run.evaluations.iter().map(value).collect::<Vec<_>>()
+    };
+    assert_eq!(values(&build(4.0, 80.0)), [40.0, 40.0, 80.0]);
+    assert_eq!(values(&build(2.0, 120.0)), [80.0, 40.0, 120.0]);
+
+    let (old, new) = (build(4.0, 80.0), build(2.0, 80.0));
+    let results = held(&old, &[]);
+    let input = swbpipe_rules::rule_check_runner::RunInput { pack: &pack, model: &new, results: &results, library_values: &[] };
+    let refused = swbpipe_rules::rule_check_runner::evaluate_rule_pack(input).unwrap_err();
+    assert_eq!(refused, "These results come from another state of the model");
+}
+
+#[test]
+fn a_pressure_is_read_only_as_the_model_holds_it() {
+    let region = |basis: Option<&str>| {
+        let mut fields = vec![("pressure", size(2.0, "MPa"))];
+        fields.extend(basis.map(|basis| ("pressure_basis", word(basis))));
+        model(vec![case("case", "A", "x"), record("pressure_region", "R", &fields)])
+    };
+    let rule = Rule { formula: read("p"), reads: vec!["p"], limit: Some(number(3.0, "MPa", "pressure")), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
+    for named in [None, Some("gauge"), Some("absolute")] {
+        let mut reference = json!({"record_ref": "R", "field": "pressure"});
+        if let Some(basis) = named {
+            reference["pressure_basis"] = json!(basis);
+        }
+        let pack = pack("Invented", vec![model_input("p", "pressure", reference)], &[rule.clone()]);
+        for held_as in [None, Some("gauge"), Some("absolute")] {
+            let model = region(held_as);
+            let run = run(&pack, &model, &held(&model, &[]));
+            if named == held_as {
+                assert_eq!(outcome(&run.evaluations[0]).standing, Within);
+            } else {
+                assert_eq!(reasons(&run.evaluations[0]), [("RULE_PRESSURE_BASIS_MISMATCH", "p")]);
+            }
+        }
+    }
+}
+
+#[test]
+fn evaluating_a_pack_changes_neither_document_nor_the_results() {
+    let model = model(vec![case("case", "A", "x"), record("section", "S1", &[("wall_thickness", size(4.0, "mm"))])]);
+    let results = held(&model, &[stress("A", "S1", 40.0), stress("A", "gone", 40.0)]);
+    let wall = model_input("wall", "length", json!({"record_at": "place", "field": "wall_thickness"}));
+    let formula = binary("divide", read("stress"), binary("divide", read("wall"), literal(4.0, "mm", "length")));
+    let rule = Rule { formula, reads: vec!["stress", "wall"], ..stress_rule("rule", 30.0, &[On::Case("A")]) };
+    let pack = pack("Invented", vec![at_each_place(), wall], &[rule]);
+    let everything = || {
+        let basis = swbpipe_results::reader::Basis::new("load_case", "A");
+        let rows = serde_json::to_string(&results.array(&basis, "invented_stress").unwrap()).unwrap();
+        (pack.to_string(), model.stored().to_string(), model.state_id(), results.identity().clone(), results.bytes(), rows)
+    };
+    let before = everything();
+    let first = run(&pack, &model, &results);
+    assert_eq!(standings(&first).iter().map(|(_, standing)| *standing).collect::<Vec<_>>(), [Some(Exceeding), None]);
+    assert_eq!(everything(), before);
+    assert_eq!(run(&pack, &model, &results), first);
+}
+
+#[test]
+fn a_result_of_one_rod_is_read_only_where_its_row_names_that_rod_alone() {
+    // Why: The solve writes ':' as '-' in a row's id, so 'rod:a' and 'rod-a' are spelled alike.
+    let joint = |rods: &[&str]| {
+        let mut records: Vec<_> = rods.iter().map(|rod| record("tie_rod", rod, &[])).collect();
+        let rods = Datum::List(rods.iter().map(|rod| rod.to_string()).collect());
+        records.push(record("expansion_joint", "joint:1", &[("rods", rods)]));
+        records.extend([case("case", "load:A", "x"), case("case", "load:B", "x")]);
+        model(records)
+    };
+    let row = |id, case| Found {
+        id: Some(id), kind: "connector_tie_rod_force_v1", unit: "N", location: "tie_rod", component: "t_r", ..stress(case, "joint:1", 5.0)
+    };
+    let found = [
+        row("result:connector:joint-1:tie-rod-force:tie_rod:rod-a:t_r", "load:A"),
+        row("result:connector:joint-1:tie-rod-force:tie_rod:rod-b:t_r", "load:A"),
+        row("result:loadcase:load-B:connector:joint-1:tie-rod-force:tie_rod:rod-a:t_r", "load:B"),
+    ];
+    let rod = |name: &str| {
+        let mut input = result_input("force", json!({
+            "result_kind": "connector_tie_rod_force_v1", "entity_ref": "joint:1",
+            "location": "tie_rod", "component": "t_r", "tie_rod": name
+        }));
+        input["quantity_intent"] = json!({"dimension": "force", "unit_ref": "N"});
+        let rule = Rule { formula: read("force"), reads: vec!["force"], limit: Some(number(6.0, "N", "force")), ..stress_rule("rule", 0.0, &[On::Category("x")]) };
+        pack("Invented", vec![input], &[rule])
+    };
+    let read = |rods: &[&str], name: &str| {
+        let model = joint(rods);
+        let run = run(&rod(name), &model, &held(&model, &found));
+        run.evaluations.iter().map(|one| one.readings.first().map(|row| row.ordinal)).collect::<Vec<_>>()
+    };
+    assert_eq!(read(&["rod:a", "rod:b"], "rod:a"), [Some(0), Some(2)]);
+    assert_eq!(read(&["rod:a", "rod:b"], "rod:b"), [Some(1), None]);
+    assert_eq!(read(&["rod:a", "rod:b"], "rod-a"), [None, None]);
+    assert_eq!(read(&["rod:a", "rod-a"], "rod:a"), [None, None]);
+}
+
+#[test]
+fn a_result_of_one_section_basis_is_never_read_as_the_other() {
+    let model = model(vec![case("case", "A", "x")]);
+    let on = |basis_text, value| Found { basis_text, ..stress("A", "pipe", value) };
+    let results = held(&model, &[
+        on("invented; section_basis=nominal_section", 10.0),
+        on("invented; section_basis=reduced_section", 20.0),
+        on("invented; section_basis=unheard_of", 30.0),
+        on("held_status_operand", 40.0),
+    ]);
+    for (basis, value) in [(None, None), (Some("nominal_section"), Some(10.0)), (Some("reduced_section"), Some(20.0))] {
+        for place in [json!({"place": "each"}), json!({"entity_ref": "pipe", "location": "i"})] {
+            let mut reference = place;
+            reference["result_kind"] = json!("invented_stress");
+            reference["component"] = json!("total");
+            if let Some(basis) = basis {
+                reference["section_basis"] = json!(basis);
+            }
+            let pack = pack("Invented", vec![result_input("stress", reference)], &[stress_rule("rule", 100.0, &[On::Case("A")])]);
+            let run = run(&pack, &model, &results);
+            let read = run.evaluations[0].result.as_ref().ok().map(|outcome| outcome.value.as_ref().unwrap().value);
+            assert_eq!((run.evaluations.len(), read), (1, value), "{basis:?}");
+        }
+    }
 }

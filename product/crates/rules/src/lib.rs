@@ -2,6 +2,9 @@
 //!
 //! An outcome is the outcome of the person's own rule pack and nothing more.
 
+pub mod completeness_checker;
 pub mod expression_evaluator;
+pub mod rule_check_runner;
 pub mod rule_pack_document;
 pub mod rule_pack_lifecycle;
+mod rule_solver_selection;

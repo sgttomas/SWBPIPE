@@ -7,7 +7,7 @@
 //! code-compliance claim.
 
 use swbpipe_rules::rule_pack_document::{
-    compute_rule_pack_checksum, plan_check_bases, validate_rule_pack_document, BasisRef,
+    compute_rule_pack_checksum, plan_check_bases, validate_rule_pack_document, BasisRef, CaseChoice,
     RulePackDocumentValidation, RULE_PACK_DUPLICATE_ID, RULE_PACK_MAPPING_INCOMPLETE,
     RULE_PACK_PROVENANCE_INCOMPLETE, RULE_PACK_RECORD_INCOMPLETE, RULE_PACK_REFERENCE_UNRESOLVED,
     RULE_PACK_SCHEMA_VERSION, RULE_PACK_SCHEMA_VERSION_UNSUPPORTED, RULE_SOLVER_RESULT_REF_MISSING,
@@ -168,6 +168,39 @@ fn each_static_finding_is_reached() {
                 p["required_load_cases"][1]["basis_ref"]["ref_id"] = json!("load:L-100");
             },
             RULE_PACK_DUPLICATE_ID,
+        ),
+        (
+            "two required load cases choose one category",
+            |p| {
+                for case in p["required_load_cases"].as_array_mut().unwrap() {
+                    case.as_object_mut().unwrap().remove("basis_ref");
+                    case["model_category"] = json!("Occasional");
+                }
+            },
+            RULE_PACK_DUPLICATE_ID,
+        ),
+        (
+            "a load case and a category in one required load case",
+            |p| {
+                p["required_load_cases"][0]["model_category"] = json!("Occasional");
+            },
+            RULE_PACK_REFERENCE_UNRESOLVED,
+        ),
+        (
+            "an empty category",
+            |p| {
+                let case = p["required_load_cases"][0].as_object_mut().unwrap();
+                case.remove("basis_ref");
+                case.insert("model_category".into(), json!(" "));
+            },
+            RULE_PACK_REFERENCE_UNRESOLVED,
+        ),
+        (
+            "a selector of each place that also names one",
+            |p| {
+                p["required_inputs"][0]["solver_result_ref"]["place"] = json!("each");
+            },
+            RULE_SOLVER_RESULT_REF_MISSING,
         ),
         (
             "duplicate category id",
@@ -368,18 +401,18 @@ fn a_load_case_shared_by_two_categories_validates_and_plans_in_mapping_order() {
     assert_eq!(plans.len(), 2);
     assert_eq!(plans[0].check_id, "demo_training_check");
     assert_eq!(plans[0].category_ref, "demo_category_a");
-    let first: Vec<BasisRef> = plans[0]
+    let first: Vec<CaseChoice> = plans[0]
         .bases
         .as_ref()
         .unwrap()
         .iter()
-        .map(|basis| basis.basis_ref.clone())
+        .map(|basis| basis.chooses.clone())
         .collect();
     assert_eq!(
         first,
         vec![
-            BasisRef::new("load_case", "load:L-100"),
-            BasisRef::new("load_case", "load:L-200")
+            CaseChoice::Named(BasisRef::new("load_case", "load:L-100")),
+            CaseChoice::Named(BasisRef::new("load_case", "load:L-200"))
         ]
     );
     let second = plans[1].bases.as_ref().unwrap();

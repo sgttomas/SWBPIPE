@@ -109,10 +109,50 @@ amount, about a tenth of a second in an optimised build. The finding is
 `check_expression_types` finds what is wrong with an expression whatever
 its values are.
 
+## Evaluating a pack
+
+`rule_check_runner::evaluate_rule_pack` takes a pack, a model and the held
+results of that state of the model. It refuses results of another state. It
+reads nothing else and changes nothing.
+
+**Where a rule applies.** A rule is evaluated on the load cases and
+combinations it names, and on every one that carries a category it names.
+A category is compared whole and as typed. A result is read at one place, or
+with `"place": "each"` at every place that has it. Each place on each case has
+its own evaluation.
+
+**What it reads.** Each value comes from where the pack says:
+
+| `source_kind` | Where the value is |
+|---|---|
+| `solver_result` | the result `solver_result_ref` names |
+| `model_input` | the field `model_value_ref` names, of a record, of the record at the place, or of the case; `section.wall_thickness` follows one record to another |
+| `user_supplied_rule_value` | `supplied_value` in the pack |
+| `private_library_value` | the library value handed in with the pack |
+
+A pressure of the model is read as `gauge` or `absolute`, whichever the rule
+names. Where the model holds the other, there is no value.
+
+**What comes out.** A rule reads `within` or `exceeding`, by the relation it
+names: `less_than`, `less_than_or_equal`, `greater_than` or
+`greater_than_or_equal`. A rule that names none has no outcome. A rule whose
+expression is a condition is within where it holds. When a value is missing,
+that evaluation has no outcome and says which value it is.
+
+A ratio shows how near a value is to its limit, above 1 past it. It is formed
+only for a limit above zero, and a value that is not negative, or above zero
+under a lower limit. It never decides the outcome.
+
+`PackEvaluation::summary` counts and names every evaluation. What exceeds
+without a ratio comes first. The greatest ratio is called governing only when
+no rule and no evaluation is missing from it.
+
 ## Checks
 
 Run `cargo test -p swbpipe-rules` from `product/`.
 
+- `bases_run`, `acceptability_relation_run` and `pack_summary` hold a pack to
+  outcomes, counts and ratios worked out by the test.
 - `expression_cases` holds each function to arithmetic done by hand, in SI
   and US customary units, and each refusal to its reason and place.
 - `unit_order` orders every pair of catalogue units against whole-number

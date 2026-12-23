@@ -1,126 +1,55 @@
-//! End-to-end rule-check run over the repository's invented example rule pack
-//! (`examples/rule_packs/invented_demo.yaml`, DEL-06-05). The orchestrator
-//! resolves a solver value and a user-supplied limit, decodes and evaluates the
-//! invented ratio formula through the frozen-grammar evaluator, composes the
-//! `<=` acceptability against the user-supplied ratio limit, and emits one of
-//! the three automatic rule-check statuses.
-//!
-//! All values are invented non-engineering demonstration content. Nothing here
-//! is a professional, certification, sealing, authentication, or code-compliance
-//! claim.
+//! The invented example pack, evaluated once it holds numbers and names its relation.
 
 mod common;
 
-use std::fs;
-use std::path::PathBuf;
+use std::{fs, path::PathBuf};
 
-use open_pipe_stress_expression_evaluator::AnalysisStatus;
-use open_pipe_stress_rule_check_runner::{
-    run_rule_checks, RuleCheckRunInput, RuleCheckStatus, SolverResultBinding, SuppliedValueBinding,
-};
+use common::*;
+use serde_json::{json, Value};
+use swbpipe_rules::rule_check_runner::Standing::{Exceeding, Within};
 
-fn example_document() -> serde_json::Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../examples/rule_packs/invented_demo.yaml");
-    let raw = fs::read_to_string(path).expect("example rule pack readable");
-    common::single_basis(serde_json::from_str(&raw).expect("example rule pack is strict JSON"))
+fn example() -> Value {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../examples/rule_packs/invented_demo.yaml");
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
 
-fn supplied(ref_id: &str, value: f64, unit: &str, dimension: &str) -> SuppliedValueBinding {
-    SuppliedValueBinding {
-        ref_id: ref_id.to_string(),
-        value,
-        unit: unit.to_string(),
-        dimension: dimension.to_string(),
+// Why: The example leaves its numbers and its relation to the person, and its unit is invented.
+fn filled(mut pack: Value) -> Value {
+    for input in pack["required_inputs"].as_array_mut().unwrap() {
+        input["quantity_intent"]["unit_ref"] = json!("MPa");
     }
+    pack["required_inputs"][0]["solver_result_ref"]["location"] = json!("i");
+    pack["required_inputs"][0]["solver_result_ref"]["component"] = json!("total");
+    pack["required_inputs"][1]["supplied_value"] = json!({"value": 100.0, "unit_ref": "MPa"});
+    pack["value_slots"][0]["supplied_value"] = json!({"value": 1.0, "unit_ref": "ratio"});
+    pack["check_definitions"][0]["acceptability_relation"] = json!("less_than_or_equal");
+    pack
 }
 
-fn solver(value: f64) -> SolverResultBinding {
-    SolverResultBinding {
-        input_id: "demo_actual_quantity".to_string(),
-        basis_ref: common::basis(),
-        result_id: "result:stress:demo".to_string(),
-        value,
-        unit: "demo_unit".to_string(),
+#[test]
+fn the_example_pack_gives_the_outcome_of_its_invented_ratio() {
+    let model = model(vec![case("case", "load:L-100", "x"), case("case", "load:L-200", "x")]);
+    let demo = |case, value| Found { kind: "invented_demo_quantity", ..stress(case, "pipe:P-100", value) };
+    let results = held(&model, &[demo("load:L-100", 50.0), demo("load:L-200", 150.0)]);
+    let run = run(&filled(example()), &model, &results);
+    let read = |index: usize| {
+        let outcome = outcome(&run.evaluations[index]);
+        (outcome.standing, outcome.value.as_ref().unwrap().value, outcome.ratio)
+    };
+    // Why: 50 and 150 over 100 are 0.5 and 1.5, against a limit of 1.
+    assert_eq!([read(0), read(1)], [(Within, 0.5, Some(0.5)), (Exceeding, 1.5, Some(1.5))]);
+    assert_eq!(run.rule_pack, "Invented Demonstration Rule Pack");
+}
+
+#[test]
+fn the_example_pack_as_it_stands_has_no_outcome_and_says_what_is_missing() {
+    let model = model(vec![case("case", "load:L-100", "x"), case("case", "load:L-200", "x")]);
+    let run = run(&example(), &model, &held(&model, &[]));
+    assert_eq!(run.evaluations.len(), 2);
+    for evaluation in &run.evaluations {
+        assert_eq!(reasons(evaluation), [
+            ("RULE_SOLVER_RESULT_ROW_MISSING", "demo_actual_quantity"),
+            ("RuleInputMissing", "demo_limit_quantity"),
+        ]);
     }
-}
-
-fn limit_supplied() -> Vec<SuppliedValueBinding> {
-    vec![
-        // The user-supplied rule limit quantity (stress, demo_unit).
-        supplied("demo_limit_quantity", 100.0, "demo_unit", "stress"),
-        // The user-supplied ratio acceptability limit value slot.
-        supplied("demo_limit_slot", 1.0, "ratio", "dimensionless"),
-    ]
-}
-
-#[test]
-fn example_pack_passing_run_is_user_rule_checked() {
-    let document = example_document();
-    let result = run_rule_checks(&RuleCheckRunInput {
-        rule_pack_document: &document,
-        solver_results: vec![solver(50.0)],
-        refused_solver_results: Vec::new(),
-        unavailable_bases: Vec::new(),
-        supplied_values: limit_supplied(),
-        library_values: vec![],
-        current_statuses: vec![AnalysisStatus::MechanicsSolved],
-    });
-
-    assert_eq!(result.rule_pack_id, "invented_demo_rule_pack");
-    assert_eq!(result.grammar_version, "1.0.0");
-    assert_eq!(result.aggregate_status, RuleCheckStatus::UserRuleChecked);
-
-    let check = &result.checks[0];
-    assert_eq!(check.check_id, "demo_training_check");
-    assert_eq!(check.status, RuleCheckStatus::UserRuleChecked);
-    let computed = check.computed_value.as_ref().expect("ratio computed");
-    assert_eq!(computed.value, 0.5);
-    assert_eq!(computed.dimension, "dimensionless");
-    assert_eq!(computed.unit_ref, "ratio");
-    assert!(check.evaluator_findings.is_empty());
-    assert!(check.completeness_findings.is_empty());
-}
-
-#[test]
-fn example_pack_failing_run_is_user_rule_failed() {
-    let document = example_document();
-    let result = run_rule_checks(&RuleCheckRunInput {
-        rule_pack_document: &document,
-        solver_results: vec![solver(150.0)],
-        refused_solver_results: Vec::new(),
-        unavailable_bases: Vec::new(),
-        supplied_values: limit_supplied(),
-        library_values: vec![],
-        current_statuses: vec![AnalysisStatus::MechanicsSolved],
-    });
-
-    assert_eq!(result.aggregate_status, RuleCheckStatus::UserRuleFailed);
-    let check = &result.checks[0];
-    assert_eq!(check.status, RuleCheckStatus::UserRuleFailed);
-    assert_eq!(check.computed_value.as_ref().expect("ratio").value, 1.5);
-}
-
-#[test]
-fn example_pack_missing_solver_input_is_rule_inputs_incomplete() {
-    let document = example_document();
-    let result = run_rule_checks(&RuleCheckRunInput {
-        rule_pack_document: &document,
-        // Drop the solver binding for demo_actual_quantity.
-        solver_results: vec![],
-        refused_solver_results: Vec::new(),
-        unavailable_bases: Vec::new(),
-        supplied_values: limit_supplied(),
-        library_values: vec![],
-        current_statuses: vec![AnalysisStatus::MechanicsSolved],
-    });
-
-    assert_eq!(
-        result.aggregate_status,
-        RuleCheckStatus::RuleInputsIncomplete
-    );
-    let check = &result.checks[0];
-    assert_eq!(check.status, RuleCheckStatus::RuleInputsIncomplete);
-    assert!(check.computed_value.is_none());
-    assert_eq!(check.acceptability_relation, "none");
 }

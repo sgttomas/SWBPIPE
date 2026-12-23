@@ -1,142 +1,74 @@
-//! Acceptability-relation runs over the invented example rule pack
-//! (`examples/rule_packs/invented_demo.yaml`, DEL-06-05), exercising the
-//! additive optional `acceptability_relation` member on a CheckDefinition
-//! (TP-C4-ACCEPTREL-001). The member is backward compatible: when absent the
-//! runner uses `less_than_or_equal` (proven by the `invented_demo_run` tests).
-//! These tests inject an explicit relation into the example check and assert the
-//! pass/fail semantics flip accordingly, that an explicit relation reproduces
-//! the historical default, and that an unrecognized token blocks the check
-//! rather than defaulting silently (no-silent-defaults, CONTRACT).
-//!
-//! All values are invented non-engineering demonstration content. Nothing here
-//! is a professional, certification, sealing, authentication, or code-compliance
-//! claim.
+//! The relation gives the outcome, on each side of the limit and at it.
 
 mod common;
 
-use std::fs;
-use std::path::PathBuf;
+use common::*;
+use serde_json::json;
+use swbpipe_rules::rule_check_runner::{Standing, RELATIONS};
+use Standing::{Exceeding, Within};
 
-use open_pipe_stress_expression_evaluator::AnalysisStatus;
-use open_pipe_stress_rule_check_runner::{
-    run_rule_checks, RuleCheckRunInput, RuleCheckRunResult, RuleCheckStatus, SolverResultBinding,
-    SuppliedValueBinding,
-};
-use serde_json::Value;
-
-fn example_document() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../examples/rule_packs/invented_demo.yaml");
-    let raw = fs::read_to_string(path).expect("example rule pack readable");
-    common::single_basis(serde_json::from_str(&raw).expect("example rule pack is strict JSON"))
+fn against(relation: Option<&'static str>, value: f64, limit: f64) -> swbpipe_rules::rule_check_runner::Evaluation {
+    let model = model(vec![case("case", "A", "x")]);
+    let rule = Rule { relation, ..stress_rule("rule", limit, &[On::Case("A")]) };
+    let pack = pack("Invented", vec![at_each_place()], &[rule]);
+    run(&pack, &model, &held(&model, &[stress("A", "pipe", value)])).evaluations.remove(0)
 }
 
-/// Inject an `acceptability_relation` onto the example pack's single check.
-fn with_relation(relation: &str) -> Value {
-    let mut document = example_document();
-    document["check_definitions"][0]["acceptability_relation"] =
-        Value::String(relation.to_string());
-    document
-}
-
-fn solver(value: f64) -> SolverResultBinding {
-    SolverResultBinding {
-        input_id: "demo_actual_quantity".to_string(),
-        basis_ref: common::basis(),
-        result_id: "result:stress:demo".to_string(),
-        value,
-        unit: "demo_unit".to_string(),
+#[test]
+fn every_relation_reads_within_or_exceeding_as_it_says() {
+    // Why: The four of the scope, by name, so that one lost from the language is missed here.
+    let expected = [
+        ("less_than", [Within, Exceeding, Exceeding]),
+        ("less_than_or_equal", [Within, Within, Exceeding]),
+        ("greater_than", [Exceeding, Exceeding, Within]),
+        ("greater_than_or_equal", [Exceeding, Within, Within]),
+    ];
+    assert_eq!(RELATIONS.map(|(name, _)| name), expected.map(|(name, _)| name));
+    for (relation, standings) in expected {
+        for (value, standing) in [99.5, 100.0, 100.5].into_iter().zip(standings) {
+            assert_eq!(outcome(&against(Some(relation), value, 100.0)).standing, standing, "{relation} {value}");
+        }
+        // Why: One step of binary64 either side of a limit is still beside it.
+        let next = [100.0_f64.next_down(), 100.0_f64.next_up()].map(|value| outcome(&against(Some(relation), value, 100.0)).standing);
+        assert_eq!(next, [standings[0], standings[2]], "{relation}");
     }
 }
 
-fn limit_supplied() -> Vec<SuppliedValueBinding> {
-    vec![
-        // The user-supplied rule limit quantity (stress, demo_unit).
-        SuppliedValueBinding {
-            ref_id: "demo_limit_quantity".to_string(),
-            value: 100.0,
-            unit: "demo_unit".to_string(),
-            dimension: "stress".to_string(),
-        },
-        // The user-supplied ratio acceptability limit value slot.
-        SuppliedValueBinding {
-            ref_id: "demo_limit_slot".to_string(),
-            value: 1.0,
-            unit: "ratio".to_string(),
-            dimension: "dimensionless".to_string(),
-        },
-    ]
-}
-
-fn run(document: &Value, solver_value: f64) -> RuleCheckRunResult {
-    run_rule_checks(&RuleCheckRunInput {
-        rule_pack_document: document,
-        solver_results: vec![solver(solver_value)],
-        refused_solver_results: Vec::new(),
-        unavailable_bases: Vec::new(),
-        supplied_values: limit_supplied(),
-        library_values: vec![],
-        current_statuses: vec![AnalysisStatus::MechanicsSolved],
-    })
+#[test]
+fn a_rule_without_a_relation_of_the_language_has_no_outcome() {
+    for relation in [None, Some("equal"), Some("not_equal"), Some("LESS_THAN"), Some("")] {
+        let evaluation = against(relation, 99.0, 100.0);
+        assert_eq!(reasons(&evaluation), [("RULE_RELATION_MISSING", "acceptability_relation")]);
+    }
 }
 
 #[test]
-fn greater_than_or_equal_relation_flips_the_acceptance() {
-    // The demo formula computes ratio = actual / 100, compared against the ratio
-    // limit 1.0. Under `>=`, the `<=` cases invert:
-    //  - actual 50 -> ratio 0.5; 0.5 >= 1.0 is false -> FAILED (was the passing case).
-    let failed = run(&with_relation("greater_than_or_equal"), 50.0);
-    assert_eq!(failed.aggregate_status, RuleCheckStatus::UserRuleFailed);
-    let check = &failed.checks[0];
-    assert_eq!(check.status, RuleCheckStatus::UserRuleFailed);
-    assert_eq!(check.acceptability_relation, "greater_than_or_equal");
-    assert_eq!(check.computed_value.as_ref().expect("ratio").value, 0.5);
-    assert!(check.evaluator_findings.is_empty());
-
-    //  - actual 150 -> ratio 1.5; 1.5 >= 1.0 is true -> CHECKED (was the failing case).
-    let checked = run(&with_relation("greater_than_or_equal"), 150.0);
-    assert_eq!(checked.aggregate_status, RuleCheckStatus::UserRuleChecked);
-    assert_eq!(checked.checks[0].status, RuleCheckStatus::UserRuleChecked);
-    assert_eq!(
-        checked.checks[0].acceptability_relation,
-        "greater_than_or_equal"
-    );
+fn a_condition_reads_within_where_it_holds() {
+    let model = model(vec![case("case", "A", "x")]);
+    let condition = json!({"node": "compare", "operator": "less_than", "left": read("stress"), "right": literal(100.0, "MPa", "stress")});
+    let rule = Rule { formula: condition, relation: None, limit: None, ..stress_rule("rule", 0.0, &[On::Case("A")]) };
+    let pack = pack("Invented", vec![at_each_place()], &[rule]);
+    for (value, standing) in [(99.0, Within), (100.0, Exceeding)] {
+        let run = run(&pack, &model, &held(&model, &[stress("A", "pipe", value)]));
+        let outcome = outcome(&run.evaluations[0]);
+        assert_eq!((outcome.standing, outcome.ratio, &outcome.value), (standing, None, &None));
+    }
 }
 
 #[test]
-fn less_than_relation_is_strict_at_the_boundary() {
-    // actual 100 -> ratio exactly 1.0. `<= 1.0` passes; the strict `< 1.0` fails.
-    // This witnesses that the relation, not just the default, drives the result.
-    let result = run(&with_relation("less_than"), 100.0);
-    let check = &result.checks[0];
-    assert_eq!(check.computed_value.as_ref().expect("ratio").value, 1.0);
-    assert_eq!(check.status, RuleCheckStatus::UserRuleFailed);
-    assert_eq!(check.acceptability_relation, "less_than");
-}
-
-#[test]
-fn explicit_less_than_or_equal_matches_the_absent_default() {
-    // The explicit token reproduces the historical hard-coded behaviour exactly:
-    // ratio 1.0 <= 1.0 passes.
-    let result = run(&with_relation("less_than_or_equal"), 100.0);
-    let check = &result.checks[0];
-    assert_eq!(check.status, RuleCheckStatus::UserRuleChecked);
-    assert_eq!(check.acceptability_relation, "less_than_or_equal");
-}
-
-#[test]
-fn unrecognized_relation_blocks_rather_than_defaulting() {
-    // An explicit but unsupported token is never silently coerced to `<=`: the
-    // check blocks at RULE_INPUTS_INCOMPLETE with an evaluator finding.
-    let result = run(&with_relation("between"), 50.0);
-    let check = &result.checks[0];
-    assert_eq!(check.status, RuleCheckStatus::RuleInputsIncomplete);
-    assert_eq!(check.acceptability_relation, "none");
-    assert!(check
-        .evaluator_findings
-        .iter()
-        .any(|finding| finding.code == "RULE_EVALUATOR_ERROR"
-            && finding
-                .message
-                .contains("unsupported acceptability_relation")));
+fn a_value_and_its_limit_may_be_in_different_units() {
+    // Why: 1 psi is 4.4482216152605 N on 0.0254 m x 0.0254 m, 6894.757293168361 Pa.
+    let model = model(vec![case("case", "A", "x")]);
+    for (limit, unit, standing) in [(14_503.0, "psi", Exceeding), (14_504.0, "psi", Within), (0.1, "GPa", Within)] {
+        let rule = Rule { limit: Some(number(limit, unit, "stress")), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
+        let pack = pack("Invented", vec![at_each_place()], &[rule]);
+        let run = run(&pack, &model, &held(&model, &[stress("A", "pipe", 100.0)]));
+        let outcome = outcome(&run.evaluations[0]);
+        assert_eq!(outcome.standing, standing, "{limit} {unit}");
+        assert_eq!(outcome.ratio.unwrap() > 1.0, standing == Exceeding);
+    }
+    let rule = Rule { limit: Some(number(100.0, "mm", "length")), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
+    let pack = pack("Invented", vec![at_each_place()], &[rule]);
+    let run = run(&pack, &model, &held(&model, &[stress("A", "pipe", 1.0)]));
+    assert_eq!(reasons(&run.evaluations[0]), [("UnitMismatch", "rule")]);
 }

@@ -1421,6 +1421,22 @@ fn multiply(
     computed(Ok(left.number().times(right.number())), unit, "multiply", NON_FINITE_PRODUCT, findings)
 }
 
+/// How much of its limit a value takes up, above 1 past it: the value over an upper limit,
+/// or a lower limit over the value. `None` where that would mean nothing, for a limit that
+/// is not above zero, a value below zero, a value of zero under a lower limit, a reading on
+/// a temperature scale, or a share that binary64 has no one number for.
+pub fn share_of_limit(value: &Measure, limit: &Measure, upper: bool) -> Option<f64> {
+    let limit_above_zero = limit.number().sign() == Some(Ordering::Greater);
+    let value_sign = value.number().sign()?;
+    let formed = limit_above_zero && (value_sign.is_gt() || (upper && value_sign.is_eq()));
+    let (top, bottom) = if upper { (value, limit) } else { (limit, value) };
+    let share = formed.then(|| divide(top.clone(), bottom.clone(), &mut Vec::new())).flatten()?;
+    match share {
+        EvaluationValue::Quantity(share) if share.unit().is_number() && share.settles() => Some(share.value()),
+        _ => None,
+    }
+}
+
 fn divide(
     left: Measure,
     right: Measure,
