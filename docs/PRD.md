@@ -56,8 +56,8 @@ unless it is written here.
 
 ## 1. Purpose
 
-SWBPIPE exists to extend what piping engineers can understand, design,
-examine and responsibly undertake.
+SWBPIPE exists to extend what piping engineers and designers can
+understand, design, examine and responsibly undertake.
 
 An engineer may start with a line to design, a movement in the plant
 that nobody has explained, or a question about a calculation made years
@@ -96,9 +96,10 @@ of examining the line.
 
 ### What sets SWBPIPE apart
 
-SWBPIPE is a desktop application in which a piping engineer models a piping
-system, solves it for stresses, displacements and support loads, and gets
-results good enough to put their name to.
+SWBPIPE is a desktop application for modelling a piping system and
+solving it for stresses, displacements and support loads. A piping designer
+can use it to develop an arrangement. A piping stress engineer can use it to
+analyse the system and get results good enough to put their name to.
 
 SWBPIPE models the piping. The engineer decides what acceptable means.
 SWBPIPE's part is to give the engineer insight into the model, by methods
@@ -118,15 +119,52 @@ Three things set it apart:
 
 ## 2. Who it is for, and who is responsible
 
-**The user** is a practising piping stress engineer, working alone or in a
-small group, who today would use a commercial pipe stress program. The first
-user is the owner, on their own work. Other engineers follow soon after.
+**The users** are practising piping stress engineers and experienced piping
+designers, working alone or in small groups. Today the stress engineer would
+use a commercial pipe stress program. The designer chooses the route and
+where the line is supported, usually in plant design software. The first
+user is the owner, on their own work. Other engineers and designers follow
+soon after.
+
+### Between the designer and the stress engineer
+
+SWBPIPE sits between these two users in the design and engineering cycle,
+where a line can go back and forth before both are satisfied with it. It is
+useful to either of them alone, or to both.
+
+Suppose a line loads a pump nozzle more than the stress engineer will accept.
+
+- **The designer** tries a longer leg or moves a support, and sees how the
+  movements and loads change before passing the line on.
+- **The stress engineer** sets up the cases, examines what the model
+  represents and decides what is acceptable.
+- **Both** can work on the same model, one after the other. A project passes
+  between them as a file. A rule pack can carry the engineer's limits to the
+  designer.
+
+SWBPIPE gives both the same capabilities and has no accounts (section 5).
+The plant layout stays in the plant design software. A layout can come in
+from there (REQ-066). In the first release the designer takes any change
+back by hand, because SWBPIPE exports no PCF file.
+
+Later sections often say "the engineer" for the person doing the work. A
+designer can do the same work in SWBPIPE. Where the text concerns
+responsibility for a result, deciding what is acceptable or issuing a
+report, it means the engineer who takes that responsibility.
+
+### Who is responsible
 
 **The engineer is responsible for the result.** SWBPIPE computes mechanics from
 what the engineer entered and evaluates the engineer's own rules. It does not
 certify, approve or establish compliance with any code, and it never says that
 it does. The engineer is equally responsible for what they do with anything
 the assistant produced.
+
+A designer can solve a model and use what it shows to develop the
+arrangement. They answer for what they enter and for how they use the
+results in their design. A completed solve is no evidence that an engineer
+has examined the model. An outcome within a rule pack's limits is not
+approval by the engineer who wrote the pack.
 
 The engineer judges whether the model represents the circumstances that
 matter. A second calculation can reproduce a result while sharing the
@@ -933,7 +971,7 @@ REQ-080 and OQ-6 in REQ-066. None is open.
 
 The first release is for the owner's own use, as a signed and notarized
 macOS application with a user guide and notes on the theory it implements. Releases to other
-engineers follow. Signing, notarizing and publishing any release, and its
+engineers and to piping designers follow. Signing, notarizing and publishing any release, and its
 licence, are the owner's.
 
 ## 10. Product intentions
@@ -955,12 +993,12 @@ Sometimes the next useful step is to find out how the line was installed.
 
 ### INT-02 · Develop the physical arrangement
 
-Give the engineer room to discover alternatives while working. Moving a
-support may improve access, increase movement at an equipment connection
-and change what the supporting structure has to carry. Let the engineer
-follow those consequences, try another arrangement and reconsider the
-original aim with the people it affects. They may decide to leave the
-line where it is.
+Give the designer and the engineer room to discover alternatives while
+working. Moving a support may improve access, increase movement at an
+equipment connection and change what the supporting structure has to
+carry. Let them follow those consequences, try another arrangement and
+reconsider the original aim with the people it affects. They may decide
+to leave the line where it is.
 
 ### INT-03 · Make piping calculations useful in new instruments
 
