@@ -253,6 +253,20 @@ def test_every_gap_in_the_evidence_runs_every_job(main, name, monkeypatch, tmp_p
     assert capsys.readouterr().out.startswith("Every job runs: ")
 
 
+def test_main_moving_before_the_merge_is_refused_by_git_and_by_the_run_alone(main, monkeypatch):
+    # Why: As in the merge of pull request 922, a passed run on the exact head can still have tested an older base.
+    accepted = main.find()
+    git(main.root, "reset", "-q", "--hard", main.base)
+    main.base = main.commit("other", "3")
+    git(main.root, "merge", "-q", "--no-ff", "-m", "merge", "work")
+    main.pushed(git(main.root, "rev-parse", "HEAD"))
+    with pytest.raises(main_evidence.Unproved, match="tree differs"):
+        main.find()
+    monkeypatch.setattr(main_evidence, "merged", lambda *args: (main.tested, accepted.rsplit(":", 1)[1]))
+    with pytest.raises(main_evidence.Unproved, match="different base"):
+        main.find()
+
+
 JOB_NAMES = [*main_evidence.LINUX_JOBS.values(), *(n for group in main_evidence.MAC_JOBS.values() for n in group)]
 
 
