@@ -119,7 +119,7 @@ fn restated(change: &Change, model: &Model) -> Option<Change> {
         entry.source.note = note.clone();
         Some(row)
     };
-    if old.record == new.record || noted(&old.record)? != new.record {
+    if identical(&old.record, &new.record) || !identical(&noted(&old.record)?, &new.record) {
         return None;
     }
     let now = model.get(&change.target)?;
