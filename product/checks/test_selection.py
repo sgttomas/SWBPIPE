@@ -693,8 +693,8 @@ def test_every_ordinary_check_has_one_job_including_new_declarations():
     assert selection.NUMERICAL not in by_id
     assert by_id["other"] == by_id["extensions.native-session"] == "native"
     assert by_id["reference-values"] == by_id["condition-preview"] == "reference"
-    assert by_id["real-window"] == by_id["window-shell-history"] == "window"
-    assert by_id["extensions.window-panels"] == "panels"
+    assert by_id["real-window"] == by_id["case-entry"] == "window"
+    assert by_id["extensions.window-panels"] == by_id["window-shell-history"] == "panels"
     assert change.split_readers(ordinary, True)[1] == digest
     assert change.split_readers(ordinary, False)[1] != digest
     for altered in (replace(ordinary, checks=ordinary.checks[:-1]),
