@@ -57,6 +57,8 @@ needs:
       AC-003, AC-005, AC-006, VER-002, VER-005). Compare governing sources, operation, factors and
       signed or unsigned component identity through IF-04.
   - from: DEL-03-09
+    gating: false
+    when: Complete AC-006 when the three outcomes exist.
     condition: >-
       Each case the admission check admits ending in exactly one of three
       outcomes, solved, solved with a named warning, or not solved with the
