@@ -114,7 +114,11 @@ decimal fraction that would round to one still fails.
 An empty case can state `"pressure_regions": []` explicitly. Omitting that
 field leaves the question unanswered. A point action names its case as
 well as its own target. Adding or removing the action updates both
-records together. Removing an action still used by another case fails.
+records together. To remove an action, name every case that uses it.
+One step then takes it out of all of them, including any list of loads
+that snubbers resist, and deletes it. A missed case is named in the
+refusal and nothing changes. An intended finding that concerns the
+load also prevents the deletion and is named.
 Removing a case leaves the actions available as separate records.
 Deleting a pipe removes it from its line, preserving the other members in
 order, even when that leaves an empty line. A load still attached to the
@@ -207,7 +211,12 @@ use the same names. For compatibility, omitting `record` on these three
 calls selects `point_load`, including when `update_load` contains a
 `remove` list. An explicit null is invalid. A file can also hold a
 `pressure_load`, which stops a solve. Only `delete_primitive_load`
-accepts it. Enter pressure with `create_pressure_region`. No kind selection supplies
+accepts it. Enter pressure with `create_pressure_region` and list the
+region in every case that should carry it.
+
+`delete_primitive_load` takes `cases`, the complete list of cases that
+use the load. An empty list or no list states that none does. A single
+`case` remains valid for a load used by one case. Give one form only. No kind selection supplies
 missing engineering values.
 
 - A point or occasional action names one node or one station on a member.

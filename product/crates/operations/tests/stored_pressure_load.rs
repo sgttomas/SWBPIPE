@@ -1,12 +1,200 @@
-//! A pressure load read from a file can be removed. Its pressure belongs in a pressure region.
+//! Delete a load from every case that uses it. A stored pressure belongs in a pressure region.
 #[path = "../../model-records/tests/support/cantilever.rs"]
 mod cantilever;
 #[path = "support/requests.rs"]
 mod requests;
-use open_pipe_stress_canonical_json::model::Model;
+use open_pipe_stress_canonical_json::model::{definition::MODEL, Datum, Draft, Field, Model};
 use open_pipe_stress_operation_applier::editor::{Editor, History, Travel};
+use open_pipe_stress_product_physics::{solve_straight_model, PreviewSolverMode};
 use requests::*;
-use serde_json::json;
+use serde_json::{json, Value};
+
+fn remove(kind: &str, id: &str, cases: Value) -> Value {
+    json!({"id":id,"operation":"delete_primitive_load",
+        "arguments":{"target":id,"record":kind,"cases":cases}})
+}
+
+fn shared(kind: &str) -> Draft {
+    let mut data = cantilever::loaded(1000.);
+    let mut load = cantilever::row(kind, "shared");
+    cantilever::set(&mut load, "occasional", Datum::Flag(true));
+    data.records.insert(0, load);
+    let first = cantilever::get(&mut data, "case");
+    cantilever::list(first, "loads", &["shared", "tip-action"]);
+    let offer = Field {
+        entered: None,
+        offered: Some(Datum::List(vec!["shared".into()])),
+    };
+    first.fields.insert("resisted_loads".into(), offer);
+    let mut second = cantilever::row("case", "second");
+    cantilever::list(&mut second, "loads", &["tip-action", "shared"]);
+    cantilever::list(&mut second, "resisted_loads", &["shared", "tip-action"]);
+    let mut sum = cantilever::row("combination", "sum");
+    cantilever::text(&mut sum, "method", "algebraic");
+    data.records.extend([second, sum]);
+    for case in ["case", "second"] {
+        let mut term = cantilever::row("term", &format!("{case}-term"));
+        cantilever::text(&mut term, "combination", "sum");
+        cantilever::text(&mut term, "operand", case);
+        cantilever::q(&mut term, "factor", 1., "1");
+        data.records.push(term);
+    }
+    data
+}
+
+#[test]
+fn a_shared_load_leaves_every_case_in_one_step_that_undo_and_redo_restore() {
+    let list = catalogue();
+    let kinds = &MODEL.types["load_set"].of;
+    assert!(["point_load", "pressure_load"]
+        .map(String::from)
+        .iter()
+        .all(|k| kinds.contains(k)));
+    for kind in kinds {
+        for actor in AUTHORS {
+            let original = Model::from_records(shared(kind)).unwrap();
+            let mut history = History::new(Editor::new(&list, original.clone(), ()).unwrap());
+            let mut single = remove(kind, "shared", json!(null));
+            single["arguments"].as_object_mut().unwrap().remove("cases");
+            let none = single.clone();
+            single["arguments"]["case"] = json!("case");
+            for (partial, missed) in [
+                (single.clone(), "used by second."),
+                (remove(kind, "shared", json!(["case"])), "used by second."),
+                (remove(kind, "shared", json!(["second"])), "used by case."),
+                (remove(kind, "shared", json!([])), "used by case, second."),
+                (none, "used by case, second."),
+            ] {
+                let reason = history
+                    .apply(actor, "partial", &partial.to_string())
+                    .unwrap_err();
+                assert!(reason.contains(missed), "{reason}");
+            }
+            single["arguments"]["cases"] = json!(["case", "second"]);
+            for bad in [
+                single,
+                remove(kind, "shared", json!(["case", "second", "case"])),
+                remove(kind, "shared", json!(["case", "second", "missing"])),
+                remove(kind, "shared", json!(["case", "second", "pipe"])),
+            ] {
+                assert!(
+                    history.apply(actor, "bad", &bad.to_string()).is_err(),
+                    "{bad}"
+                );
+            }
+            assert_eq!(history.model().stored(), original.stored());
+            assert_eq!(history.steps().count(), 0);
+
+            let step = remove(kind, "shared", json!(["second", "case"]));
+            let changes = history.apply(actor, "delete", &step.to_string()).unwrap();
+            assert_eq!(changes.len(), 1);
+            assert_eq!(changes[0].records.len(), 3);
+            assert_eq!(history.steps().count(), 1);
+            let mut expected = original.records().clone();
+            expected.records.retain(|row| row.id != "shared");
+            let after = history.model().records().clone();
+            for (case, field) in [
+                ("case", "loads"),
+                ("second", "loads"),
+                ("second", "resisted_loads"),
+            ] {
+                let entry =
+                    after.records.iter().find(|r| r.id == case).unwrap().fields[field].clone();
+                let written = entry.entered.as_ref().unwrap();
+                assert_eq!(written.value, Datum::List(vec!["tip-action".into()]));
+                assert_eq!(written.source.author, actor);
+                cantilever::get(&mut expected, case)
+                    .fields
+                    .insert(field.into(), entry);
+            }
+            let offer = cantilever::get(&mut expected, "case")
+                .fields
+                .get_mut("resisted_loads")
+                .unwrap();
+            offer.offered = Some(Datum::List(Vec::new()));
+            assert_eq!(after, expected);
+            let deleted = history.model().stored().to_owned();
+            for mover in AUTHORS {
+                history.travel(mover, "undo", Travel::Undo).unwrap();
+                assert_eq!(history.model().stored(), original.stored());
+                history.travel(mover, "redo", Travel::Redo).unwrap();
+                assert_eq!(history.model().stored(), deleted);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_finding_that_concerns_a_load_is_named_and_kept() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut data = shared("pressure_load");
+        let mut finding = cantilever::row("intended_finding", "F-1");
+        cantilever::list(&mut finding, "concerning", &["pipe", "shared"]);
+        data.records.push(finding);
+        let model = Model::from_records(data).unwrap();
+        let mut editor = Editor::new(&list, model, ()).unwrap();
+        let step = remove("pressure_load", "shared", json!(["case", "second"]));
+        assert_eq!(
+            reject(&mut editor, actor, &step),
+            "Load shared cannot be deleted while the intended finding F-1 concerns it"
+        );
+    }
+}
+
+#[test]
+fn after_the_delete_only_a_case_that_lists_the_region_carries_its_pressure() {
+    let list = catalogue();
+    // Why: The closed ends pull on the wall with the pressure times the bore area.
+    let pull = 200_000. * std::f64::consts::PI * 0.09_f64.powi(2);
+    for listed in [true, false] {
+        let mut data = cantilever::loaded(1000.);
+        for (id, node) in [("inlet", "root"), ("outlet", "tip")] {
+            let mut end = cantilever::row("end", id);
+            cantilever::text(&mut end, "node", node);
+            cantilever::text(&mut end, "element", "pipe");
+            cantilever::text(&mut end, "kind", "closed");
+            data.records.push(end);
+        }
+        let mut region = cantilever::row("pressure_region", "inside");
+        cantilever::text(&mut region, "pressure_basis", "gauge");
+        cantilever::list(&mut region, "members", &["pipe"]);
+        cantilever::list(&mut region, "terminals", &["inlet", "outlet"]);
+        let mut load = cantilever::row("pressure_load", "pressure");
+        for row in [&mut region, &mut load] {
+            cantilever::q(row, "pressure", 2., "bar");
+        }
+        data.records.extend([region, load]);
+        let case = cantilever::get(&mut data, "case");
+        cantilever::list(case, "loads", &["tip-action", "pressure"]);
+        if listed {
+            cantilever::list(case, "pressure_regions", &["inside"]);
+        }
+        let model = Model::from_records(data).unwrap();
+        let reason = model.straight_static_input().unwrap_err();
+        assert!(
+            reason.ends_with("listed in every case that should carry it."),
+            "{reason}"
+        );
+        let mut editor = Editor::new(&list, model, ()).unwrap();
+        let step = remove("pressure_load", "pressure", json!(["case"]));
+        apply(&mut editor, AUTHORS[0], &step);
+        let result =
+            solve_straight_model(editor.model(), PreviewSolverMode::SparseInteractive).unwrap();
+        assert_eq!(result.status.mechanics, "MECHANICS_SOLVED");
+        let end = result
+            .results
+            .iter()
+            .find(|row| row.id == "result:element-global-end:pipe:end_j:fx")
+            .unwrap();
+        let expected = if listed { pull } else { 0. };
+        assert!(
+            (end.value - expected).abs() <= 1e-9 * pull,
+            "listed={listed} {} {expected}",
+            end.value
+        );
+    }
+}
 
 #[test]
 fn a_stored_pressure_load_can_only_be_deleted_and_undo_restores_it() {

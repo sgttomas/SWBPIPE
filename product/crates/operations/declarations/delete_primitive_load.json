@@ -1,6 +1,6 @@
 {
   "name": "delete_primitive_load",
-  "description": "Remove an action and its membership in the named case.",
+  "description": "Take a load out of every case that uses it and delete it. List all of those cases in cases, or none when no case uses the load. A load used by a single case can name it in case instead.",
   "effect": {
     "action": "delete",
     "record": {
@@ -19,6 +19,8 @@
   },
   "example": {
     "target": "load",
-    "case": "case"
+    "cases": [
+      "case"
+    ]
   }
 }

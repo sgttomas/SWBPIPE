@@ -262,7 +262,8 @@ fn unresolved_pressure_inputs_are_never_projected_as_a_dry_point_case() {
         input(direct).unwrap_err(),
         "This model cannot be solved while it holds pressure load pressure. \
          Pressure is read from pressure regions, not from pressure loads. \
-         Make sure a pressure region holds this pressure before deleting the load."
+         Before deleting the load, make sure a pressure region holds this pressure \
+         and is listed in every case that should carry it."
     );
     let mut assigned = draft.clone();
     assigned.records.push(row("condition", "operating"));
@@ -316,14 +317,17 @@ fn a_load_without_solver_input_is_named_the_same_wherever_it_is_stored() {
                 let at = if first { 0 } else { data.records.len() };
                 data.records.insert(at, load);
                 let model = Model::from_records(data).unwrap();
-                let ends = |solver: &str| {
-                    if kind == "pressure_load" {
+                let ends = |solver: &str| match (kind, solver) {
+                    ("pressure_load", "solver") => {
                         "Pressure is read from pressure regions, not from pressure loads. \
-                         Make sure a pressure region holds this pressure before deleting the load."
+                         Before deleting the load, make sure a pressure region holds this pressure \
+                         and is listed in every case that should carry it."
                             .to_string()
-                    } else {
-                        format!("The {solver} has no input for this kind of load.")
                     }
+                    ("pressure_load", _) => "The self-weight plan accepts no pressure, \
+                         neither as a pressure load nor in a pressure region."
+                        .to_string(),
+                    _ => format!("The {solver} has no input for this kind of load."),
                 };
                 let at = format!("{kind} name={name:?} first={first} used={used}");
                 if static_kinds.contains(&(kind, words)) {

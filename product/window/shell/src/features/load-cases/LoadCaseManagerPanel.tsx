@@ -113,8 +113,15 @@ function loadCaseIds(records:Records,load:string) {
   }).map(row=>row.id);
 }
 
+function caseChange(records:Records,id:string,load:string) {
+  const resisted = records.find(row=>row.id===id)?.fields.resisted_loads;
+  const listed = [resisted?.entered?.value,resisted?.offered].some(ids=>Array.isArray(ids) && ids.includes(load));
+  return listed ? id+" (and the loads its snubbers resist)" : id;
+}
+
 function PrimitiveEditor({row,...props}:EntryProps & {row:TableRow}) {
   const [field,setField] = useState("");
+  const changed = useId();
   const cases = loadCaseIds(props.records,row.id);
   const options = Object.keys(row.fields).filter(key=>{
     const value = row.fields[key]?.entered?.value;
@@ -123,20 +130,24 @@ function PrimitiveEditor({row,...props}:EntryProps & {row:TableRow}) {
   const command = editRoute(props,row,field);
   return <>
     <Current row={row}/>
-    {cases.length>0 && <p>Used by {cases.join(", ")}. A change applies in every case using this load.</p>}
+    {cases.length>0 && <p>Used by {cases.join(", ")}. {options.length>0
+      ? "A change applies in every case using this load." : "It can only be deleted here."}</p>}
     {options.length>0 && choose("Component",field,options,setField,label)}
     {command && <Commit key={field} label="Change magnitude" build={data=>({
       operation:command,arguments:{target:row.id,record:row.kind,values:{[field]:quantity(data,"magnitude")}}
     })}>
       <Input name="magnitude" label="New magnitude" units={primitiveUnitField(row,field)} required/>
     </Commit>}
-    <Commit label="Delete load" build={data=>({
-      operation:"delete_primitive_load",arguments:{target:row.id,record:row.kind,...(cases.length ? {case:text(data,"case")} : {})}
+    <Commit label="Delete load" build={()=>({
+      operation:"delete_primitive_load",arguments:{target:row.id,record:row.kind,cases}
     })}>
-      {cases.length>0 && <Input name="case" label="From case" options={cases} required/>}
+      <p><span id={changed}>Cases that change</span>{" "}
+        <output aria-labelledby={changed}>{cases.map(id=>caseChange(props.records,id,row.id)).join(", ") || "None"}</output></p>
       {row.kind==="pressure_load" && <p>Pressure is read from pressure regions, not from pressure loads.
-        Make sure a pressure region holds this pressure before deleting the load.</p>}
-      <small>Remove {row.id}. A remaining reference prevents deletion.</small>
+        Before deleting the load, make sure a pressure region holds this pressure
+        and is listed in every case that should carry it.</p>}
+      <small>{cases.length>0 && "Deleting "+row.id+" takes it out of every case above. "}Any
+        other reference prevents deletion.</small>
     </Commit>
   </>;
 }

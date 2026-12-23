@@ -188,9 +188,14 @@ pub(super) fn unusable(row: &Record, projection: Projection) -> String {
         Projection::WeightPlan => "Self-weight cannot be planned for this model",
     };
     let reason = match (row.kind.as_str(), projection) {
-        ("pressure_load", _) => {
+        ("pressure_load", Projection::Static) => {
             "Pressure is read from pressure regions, not from pressure loads. \
-             Make sure a pressure region holds this pressure before deleting the load."
+             Before deleting the load, make sure a pressure region holds this pressure \
+             and is listed in every case that should carry it."
+        }
+        ("pressure_load", Projection::WeightPlan) => {
+            "The self-weight plan accepts no pressure, \
+             neither as a pressure load nor in a pressure region."
         }
         (_, Projection::Static) => "The solver has no input for this kind of load.",
         (_, Projection::WeightPlan) => "The self-weight plan has no input for this kind of load.",

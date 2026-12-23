@@ -10,7 +10,7 @@ import type {EntryProps,Change} from "../entry/types.js";
 import {LoadCaseManagerPanel} from "./LoadCaseManagerPanel.js";
 
 afterEach(cleanup);
-export {assert,test,act,fireEvent,screen,waitFor};
+export {assert,test,act,cleanup,fireEvent,screen,waitFor};
 export const field=(label:string)=>screen.getByLabelText(label) as HTMLInputElement;
 export const enter=(label:string,value:string)=>fireEvent.change(field(label),{target:{value}});
 export const click=(label:string)=>fireEvent.click(screen.getByRole("button",{name:label}));
