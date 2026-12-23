@@ -1,5 +1,5 @@
 //! Reapply retained edits in their original order on private documents.
-use super::{identical, History};
+use super::{identical, states::States, History};
 use crate::editor::{
     sources::Selected, Arguments, Call, Change, Document, Editor, Model, Origin, Record,
     RecordChange,
@@ -180,8 +180,20 @@ fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) ->
 }
 
 impl<'a, D: Document> History<'a, D> {
-    pub(super) fn replay(&self, live: &[bool]) -> Result<Editor<'a, D>, (usize, String)> {
-        let mut result = (*self.opening).clone();
+    /// Return the state with exactly these steps applied, and how many steps ran again to reach it.
+    pub(super) fn replay(
+        &self,
+        live: &[bool],
+        mut states: Option<&mut States<D>>,
+    ) -> Result<(Editor<'a, D>, usize), (usize, String)> {
+        let now = self.applied();
+        let first = (0..live.len()).find(|&i| live[i] != now[i]);
+        let first = first.unwrap_or(live.len());
+        if let Some(states) = &mut states {
+            states.cut(first);
+        }
+        let (start, mut result) = self.start(first, &now);
+        let mut replayed = 0;
         let mut writers = BTreeMap::new();
         for (i, step) in self.steps.iter().enumerate() {
             if !live[i] {
@@ -195,6 +207,10 @@ impl<'a, D: Document> History<'a, D> {
                     return Err((i, reason));
                 }
             }
+            if i < start {
+                continue;
+            }
+            replayed += 1;
             let settled = |id: &str| {
                 let moved = (0..i).filter(|&j| live[j] != tx.ties.applied(j));
                 moved
@@ -210,8 +226,21 @@ impl<'a, D: Document> History<'a, D> {
                     (i, reason)
                 })?;
             }
+            if let Some(states) = &mut states {
+                states.add(i, &result, self.documents(&[i]).pack);
+            }
         }
-        Ok(result)
+        Ok((result, replayed))
+    }
+
+    // Why: Every step before the first change is applied as it was, so its result still holds.
+    fn start(&self, first: usize, now: &[bool]) -> (usize, Editor<'a, D>) {
+        if !now[first..].contains(&true) {
+            return (first, self.current.clone());
+        }
+        let held = self.states.before(first);
+        let held = held.and_then(|(i, state)| Some((i + 1, state.restore(&self.opening)?)));
+        held.unwrap_or_else(|| (0, (*self.opening).clone()))
     }
 }
 

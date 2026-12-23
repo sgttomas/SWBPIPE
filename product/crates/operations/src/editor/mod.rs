@@ -220,6 +220,8 @@ impl<'a, D: Document> Editor<'a, D> {
             changes.push(change);
             Ok::<_, String>(())
         })?;
+        // Why: The text of the new state must exist before that state replaces the present one.
+        next.model.stored();
         Ok((next, changes))
     }
 
