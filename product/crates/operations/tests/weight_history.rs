@@ -6,17 +6,17 @@ mod requests;
 #[path = "support/weights.rs"]
 mod weights;
 
-use open_pipe_stress_canonical_json::model::{Author, Model};
+use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model};
 use open_pipe_stress_operation_applier::editor::{
-    Catalogue, Editor, History, RequestScope, Travel,
+    Catalogue, Document, Editor, History, RequestScope, Travel,
 };
 use requests::*;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fs};
 use weights::*;
 
 const HISTORIES: usize = 160;
-const WALKS: usize = 24;
+const WALKS: usize = 48;
 const PIPES: [(&str, &str, &str); 2] = [("AB", "A", "B"), ("BC", "B", "C")];
 
 fn cross(a: Point, b: Point) -> Point {
@@ -193,6 +193,41 @@ fn opening() -> Model {
 
 type Steps = Vec<(Value, String)>;
 
+// Why: It stands in for the pack, so that one request can change both documents.
+#[derive(Clone, Debug, PartialEq)]
+struct Limit(f64);
+
+impl Document for Limit {
+    fn write(&mut self, _: &str, _: &str, entries: &BTreeMap<String, Entry>) -> Result<(), String> {
+        let Datum::Quantity(limit) = &entries["limit"].value else {
+            return Err("Expected a stress".into());
+        };
+        self.0 = limit.value;
+        Ok(())
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+fn both() -> Catalogue {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/declarations");
+    let files = fs::read_dir(folder).unwrap().map(|f| f.unwrap().path());
+    let mut files: Vec<_> = files
+        .filter(|f| f.extension().is_some_and(|e| e == "json"))
+        .map(|f| (f.clone(), fs::read_to_string(f).unwrap()))
+        .collect();
+    let limit = include_str!("fixtures/contributions/limit.json");
+    files.push(("limit.json".into(), limit.into()));
+    Catalogue::from_resources(files).unwrap()
+}
+
+fn limit(value: usize) -> Value {
+    json!({"id":"limit","operation":"set_limit","arguments":{"target":"item",
+        "values":{"limit":{"value":value,"unit":"MPa"}}}})
+}
+
 fn history<'a>(list: &'a Catalogue, draw: &mut Draw) -> (History<'a, ()>, Steps) {
     let mut history = History::new(Editor::new(list, opening(), ()).unwrap());
     let mut steps = Vec::new();
@@ -215,7 +250,7 @@ fn history<'a>(list: &'a Catalogue, draw: &mut Draw) -> (History<'a, ()>, Steps)
 }
 
 // Why: A person has nothing but the message to go by, so follow exactly what it names.
-fn named(reason: &str, history: &History<()>) -> Vec<Travel> {
+fn named<D: Document>(reason: &str, history: &History<D>) -> Vec<Travel> {
     let Some(ways) = reason.split("First ").nth(1) else {
         assert!(
             reason.ends_with(". Undo from the newest step back instead"),
@@ -357,13 +392,15 @@ fn ask(sequence: u64) -> RequestScope {
 
 #[test]
 fn undo_in_order_always_reaches_the_opening_and_every_weight_keeps_its_direction() {
-    let list = catalogue();
+    let list = both();
     let actor = Author::Person;
     let mut draw = Draw(0x57ac_4001);
     let (mut later, mut earlier, mut plain) = (0, 0, 0);
+    let mut spanning = BTreeMap::new();
     for walk in 0..WALKS {
-        let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
+        let mut history = History::new(Editor::new(&list, opening(), Limit(100.)).unwrap());
         let mut entered: Vec<(String, Option<Point>)> = Vec::new();
+        let mut limits = Vec::new();
         let mut note = vec![format!("walk {walk}")];
         if walk % 2 == 0 {
             // Why: With both undone, the weight alone must not come back before its turn.
@@ -371,36 +408,68 @@ fn undo_in_order_always_reaches_the_opening_and_every_weight_keeps_its_direction
                 history.apply(actor, "own", &step.to_string()).unwrap();
                 let at = direction(history.model(), target);
                 entered.push((target.into(), at));
+                limits.push(100.);
             }
             for _ in 0..2 {
                 history.travel(actor, "back", Travel::Undo).unwrap();
+            }
+        } else {
+            for (step, target) in [(lift(4), "A"), (limit(80), "item")] {
+                let done = history.apply_assistant(ask(1), "ask", &step.to_string());
+                done.unwrap();
+                entered.push((target.into(), direction(history.model(), target)));
+                limits.push(history.other().0);
+            }
+            if draw.below(2) == 0 {
+                let whole = Travel::UndoRequest(1);
+                history.travel(actor, "back", whole).unwrap();
+            }
+            if draw.below(2) == 0 {
+                let late = entry("early").to_string();
+                history.apply(actor, "own", &late).unwrap();
+                entered.push(("early".into(), direction(history.model(), "early")));
+                limits.push(history.other().0);
             }
         }
         for number in 0..14 {
             let steps = history.steps().count() as u64;
             let any = 1 + draw.below(steps.max(1) as usize) as u64;
-            let action = match draw.below(10) {
+            let action = match draw.below(12) {
                 0 | 1 => Some(Travel::Undo),
-                2 => Some(Travel::Redo),
-                3 => Some(Travel::UndoStep(any)),
-                4 | 5 => Some(Travel::RedoStep(any)),
-                6 => Some(Travel::UndoRequest(any)),
+                2 | 3 => Some(Travel::Redo),
+                4 => Some(Travel::UndoStep(any)),
+                5 | 6 => Some(Travel::RedoStep(any)),
+                7 | 8 => Some(Travel::UndoRequest(any)),
                 _ => None,
             };
             let held = history.model().stored().to_owned();
             let flags: Vec<_> = history.steps().map(|s| s.applied).collect();
+            let limited = history.other().clone();
             let done = if let Some(action) = action {
                 note.push(format!("{action:?}"));
-                history.travel(actor, "go", action).map(drop)
+                let affected = history.affected(action).unwrap_or_default();
+                let done = history.travel(actor, "go", action).map(drop);
+                // Why: One step changes one document, so this counts requests that move as a group.
+                if affected.model && affected.pack {
+                    let result = match &done {
+                        Ok(()) => "moved",
+                        Err(reason) if tie(reason) => "refused for a tied step",
+                        Err(_) => "refused as before",
+                    };
+                    let redo = matches!(action, Travel::Redo);
+                    *spanning.entry((redo, result)).or_insert(0) += 1;
+                }
+                done
             } else {
                 let present = (0..number).map(|n| format!("new{n}"));
                 let present = present
                     .filter(|id| history.model().get(id).is_some())
                     .last();
-                let (step, target) = match (draw.below(4), present) {
+                let (step, target) = match (draw.below(5), present) {
                     (0, Some(id)) => (removal(&id), id),
                     (1, _) => (entry(&format!("new{number}")), format!("new{number}")),
                     (2, _) => (lift(draw.below(5)), "A".into()),
+                    (3, _) => (limit(50 + draw.below(100)), "item".into()),
                     _ => edit(&mut draw, number),
                 };
                 note.push(step["arguments"].to_string());
@@ -409,12 +478,14 @@ fn undo_in_order_always_reaches_the_opening_and_every_weight_keeps_its_direction
                 if done.is_ok() {
                     let at = direction(history.model(), &target);
                     entered.push((target, at));
+                    limits.push(history.other().0);
                 }
                 done.map(drop)
             };
             let note = note.join("; ");
             if let Err(reason) = done {
                 assert_eq!(history.model().stored(), held);
+                assert_eq!(history.other(), &limited);
                 assert!(history.steps().map(|s| s.applied).eq(flags.clone()));
                 if tie(&reason) {
                     let [a, b] =
@@ -450,16 +521,25 @@ fn undo_in_order_always_reaches_the_opening_and_every_weight_keeps_its_direction
                     assert!(!far(a, b), "{id} {a:?} {b:?} {note}");
                 }
             }
+            let set = limits.iter().zip(entered.iter().zip(history.steps()));
+            let set = set.filter(|(_, (e, s))| s.applied && e.0 == "item").last();
+            assert_eq!(history.other().0, set.map_or(100., |(value, _)| *value));
             let mut back = history.clone();
             while back.steps().any(|s| s.applied) {
                 let done = back.travel(actor, "back", Travel::Undo);
                 done.unwrap_or_else(|why| panic!("{why} {note}"));
             }
             assert_eq!(back.model().stored(), opening().stored());
+            assert_eq!(back.other(), &Limit(100.));
         }
     }
     println!("refused for a later step {later}, for an earlier one {earlier}, as before {plain}");
+    println!("requests across both documents {spanning:?}");
     assert!(later > 3 && earlier > 3);
+    for redo in [false, true] {
+        assert!(spanning[&(redo, "moved")] > 3);
+        assert!(spanning[&(redo, "refused for a tied step")] > 1);
+    }
 }
 
 #[test]
@@ -578,4 +658,57 @@ fn a_whole_request_waits_for_the_later_weight_and_then_goes_back_at_once() {
         .unwrap();
     assert_eq!(movement.steps, [1, 3]);
     assert_eq!(history.model().stored(), opening().stored());
+}
+
+#[test]
+fn a_request_across_both_documents_never_turns_a_weight_entered_after_it() {
+    let list = both();
+    let actor = Author::Person;
+    let start = Editor::new(&list, opening(), Limit(100.)).unwrap();
+    let mut history = History::new(start);
+    let state = |h: &History<Limit>| {
+        let applied: Vec<_> = h.steps().map(|s| s.applied).collect();
+        (h.model().stored().to_owned(), h.other().0, applied)
+    };
+    for step in [lift(4), limit(80)] {
+        let done = history.apply_assistant(ask(1), "ask", &step.to_string());
+        done.unwrap();
+    }
+    let own = |h: &mut History<Limit>, id: &str| {
+        h.apply(actor, "own", &entry(id).to_string()).unwrap();
+        let aim = direction(h.model(), id);
+        (state(h), aim)
+    };
+
+    let (held, aim) = own(&mut history, "after");
+    let whole = Travel::UndoRequest(1);
+    assert_eq!(
+        history.travel(actor, "back", whole).unwrap_err(),
+        "Step 1 and step 3 depend on each other through weight after on AB. First undo step 3"
+    );
+    assert_eq!(state(&history), held);
+    assert_eq!(direction(history.model(), "after"), aim);
+    history.travel(actor, "own", Travel::UndoStep(3)).unwrap();
+    let movement = history.travel(actor, "back", whole).unwrap();
+    assert_eq!(movement.steps, [1, 2]);
+    assert!(movement.documents.model && movement.documents.pack);
+    assert_eq!(history.model().stored(), opening().stored());
+    assert_eq!(history.other(), &Limit(100.));
+
+    let (held, aim) = own(&mut history, "between");
+    assert_eq!(
+        history.travel(actor, "again", Travel::Redo).unwrap_err(),
+        "Step 1 and step 4 depend on each other through weight between on AB. First undo step 4"
+    );
+    assert_eq!(state(&history), held);
+    assert_eq!(direction(history.model(), "between"), aim);
+    history.travel(actor, "own", Travel::UndoStep(4)).unwrap();
+    // Why: The latest undo is now step 4, so the steps of the request return one at a time.
+    for step in [1, 2] {
+        history
+            .travel(actor, "again", Travel::RedoStep(step))
+            .unwrap();
+    }
+    assert_eq!(state(&history).2, [true, true, false, false]);
+    assert_eq!(history.other(), &Limit(80.));
 }
