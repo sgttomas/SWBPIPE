@@ -6,7 +6,7 @@ metadata:
   surface: standing
   upstream:
     source: skills/project-setup/resources/project-entry.md
-    edition: library-v5.3.0
+    edition: library-v5.4.0
 ---
 # SWBPIPE repository instructions
 
@@ -77,12 +77,12 @@ without the author's conclusions. Removing redundant text alone needs no trial.
 
 ## The selected Library and methods
 
-Use `sgttomas/chirality-library` edition 5.3.0, tag `library-v5.3.0`,
-commit `fc683dce2c55a99fb90a042a4bb845a6f0152818`. On the shared host use
-`~/dev/chirality-library-releases/library-v5.3.0`, extracted from the
-adjacent `chirality-library-5.3.0-source.tar.gz` with its top directory
+Use `sgttomas/chirality-library` edition 5.4.0, tag `library-v5.4.0`,
+commit `f07ba047d05c061531b3fb4cf20a43d592a39fdc`. On the shared host use
+`~/dev/chirality-library-releases/library-v5.4.0`, extracted from the
+adjacent `chirality-library-5.4.0-source.tar.gz` with its top directory
 stripped. Check the archive against SHA-256
-`1ff0503e4c4438711c22243e7ee886fedda545a16ef59a1fbbc8b1117a55c2e6`
+`5e194fdf87cebe3a8b6cd4181b1f2d4bc2f03116fe5862b1930c8d0fb421a286`
 and verify the commit. With `archive` set to the archive path, run
 
 ```sh
@@ -176,6 +176,23 @@ sources directly. Check unmapped paths, including changes to
 `execution/PRODUCT_STRUCTURE.md` itself. Check `planned` or `built` under
 Locations, Git history and code before relying on a predecessor.
 `observed` and `unknown` describe only what the query found.
+
+## Before you finish
+
+Whoever does the work closes it, before reporting it done and before its
+thread is settled.
+
+1. **Reconcile.** Apply `bounded-reconciliation` before merge, and again if the
+   work has changed since. State in the PR what you compared and corrected, or
+   that nothing needed correcting. The integrator does not merge without this.
+2. **Clean up.** Remove what you created or downloaded: scratch, clones,
+   downloads, build output, worktrees and branches. This includes reviews and
+   abandoned work. First check for uncommitted or unpushed work and anything
+   still in use. Delete by full path, in a command of its own. If a deletion
+   is refused, do not work around it. Report what is left, its size and who
+   will remove it.
+
+Before downloading, look for an existing copy.
 
 ## Custody and recovery
 
@@ -328,7 +345,15 @@ None of these changes a reserved choice or a boundary.
 The work, and the pull request that records it: what changed, why, what was
 checked and what remains open. No receipts, run records, status files or
 handoff notes; a decision edits the text it governs. Accepted evidence and
-frozen snapshots are never rewritten. Agents save no memories. When work is
-merged or abandoned, remove your scratch, worktrees and branches, and those of
-the agents you delegated, unless an open review, a named consumer or the owner
-still needs them; check first for uncommitted work.
+frozen snapshots are never rewritten. Agents save no memories.
+
+Clean up as [Before you finish](#before-you-finish) says. Remove only what was
+created or downloaded for the work, including the temporary folders its tools
+made. Keep and report uncommitted and unpushed work, the branch and checkout of
+a pull request that has yet to merge, and what a review that is open or due, a
+named consumer, recovery or the owner still needs. Remove worktrees and
+branches with Git and without forcing, so that Git can refuse over unsaved
+work. The caller checks this for the agents it delegated and removes what they
+left, including checkouts the host made for them. Cleaning up never reaches the
+private exchange folder. [Boundaries](#boundaries) governs it, and what may be
+said about it.
