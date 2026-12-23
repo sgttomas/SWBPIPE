@@ -13,13 +13,13 @@ export function below(point:Vec3, up:Vec3, distance:number):Vec3 {
   return {x:point.x-up.x*distance, y:point.y-up.y*distance, z:point.z-up.z*distance};
 }
 export type Bounds3 = Readonly<{min:Vec3;max:Vec3}>;
-export type EntityRef = Readonly<{type:"node"|"pipe"|"support"|"component";id:string}>;
+export type EntityRef = Readonly<{type:"node"|"pipe"|"support"|"component"|"load";id:string}>;
 export type EntityKey = string;
 export type Member = Readonly<{id:string;from:string;to:string}>;
 export type Fitting = Member & Readonly<{kind:string;position:Vec3;branch?:string}>;
 export type Restraint = Readonly<{id:string;node:string;family:string}>;
 export type Site = Readonly<{id:string;position:Vec3}>;
-type Primitive = Site | Member | Fitting | Restraint;
+type Primitive = Site | Member | Fitting | Restraint | Pick<Restraint,"id"|"node">;
 type Drawn = Readonly<{
   ref: EntityRef;
   selection: SelectionKey;
@@ -44,7 +44,7 @@ export type GeometryIndex = Readonly<{
   components: readonly Fitting[];
 }>;
 
-export const entityKey = (ref:EntityRef | {type:"load"|"project";id:string}) => JSON.stringify([ref.type,ref.id]);
+export const entityKey = (ref:EntityRef | {type:"project";id:string}) => JSON.stringify([ref.type,ref.id]);
 export function entityRefFromKey(key: EntityKey):EntityRef {
   const [type,id]=JSON.parse(key);
   return {type,id};
@@ -145,6 +145,11 @@ export function geometry(view: NativeModelView):GeometryIndex {
   for (const {kind,id,nodes:ends} of connections) {
     if (replaced.has(id)) continue;
     const straight=kind==="pipe";
+    if (kind==="point_load" || kind==="occasional_load") {
+      const at=positions.get(ends.node);
+      if (at && records.get(id)?.kind===kind) put({type:"load",id},kind,{id,node:ends.node},at);
+      continue;
+    }
     if (kind==="support") {
       const at=positions.get(ends.node);
       const row=records.get(id);

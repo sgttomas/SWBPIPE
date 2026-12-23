@@ -1,0 +1,127 @@
+import { useState } from "react";
+import {
+  FieldInput, fieldEdit, label, routes, rowName, shown, sourceText, type Route, type TableRow,
+} from "@swbpipe/tables";
+import type { Session } from "../../session.js";
+import type { SendEdit } from "./inspectorActions.js";
+import { clearField } from "./removalIntents.js";
+import { families } from "./supportFamilyDraft.js";
+
+type Props = {
+  row: TableRow;
+  offered: Session["offered"];
+  send: SendEdit;
+  busy: boolean;
+  show?: () => void;
+};
+
+function fileText(bytes: readonly number[]) {
+  try {
+    return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(bytes));
+  } catch {
+    return "Bytes (hex) · " + bytes.map(value => value.toString(16).padStart(2,"0")).join(" ");
+  }
+}
+
+function AttributeValue({item}: {item: NonNullable<TableRow["kept"]>[number]}) {
+  const text = fileText(item.bytes);
+  // Why: A textarea normalises carriage returns. Keep the exact file text available for copying.
+  if (text.includes("\r")) return <pre role="textbox" aria-readonly="true" aria-label={item.key}
+    tabIndex={0} data-attribute-id={item.id}>{text}</pre>;
+  return <textarea readOnly aria-readonly="true" aria-label={item.key} data-attribute-id={item.id}
+    rows={Math.min(5, text.split("\n").length)} value={text}/>;
+}
+
+function Attributes({row}: Pick<Props,"row">) {
+  if (!row.kept?.length) return null;
+  return <div className="record-attributes">
+    <strong>File attributes · Read only</strong>
+    {row.kept.map(item => <div key={item.id}>
+      <span>{item.key}</span>
+      <AttributeValue item={item}/>
+      <small>{item.file} · {item.source_record}</small>
+    </div>)}
+  </div>;
+}
+
+function FieldForm({row,field,route,busy,send,cancel}: Pick<Props,"row"|"send"|"busy"> & {
+  field: string; route: Route; cancel: () => void;
+}) {
+  const [failure,setFailure] = useState<string>();
+  async function commit(build: () => string) {
+    setFailure(undefined);
+    try {
+      await send(route.command,build());
+      cancel();
+    } catch (reason) {
+      setFailure(String(reason));
+    }
+  }
+  return <form className="record-edit" onSubmit={event => {
+    event.preventDefault();
+    const data = new window.FormData(event.currentTarget);
+    void commit(() => fieldEdit(row,field,route,String(data.get("value")),String(data.get("unit") ?? "")));
+  }} onKeyDown={event => {
+    if (event.key === "Escape" && !busy && !event.nativeEvent.isComposing) {
+      event.stopPropagation();
+      cancel();
+    }
+  }}>
+    <fieldset disabled={busy}>
+      <legend>{label(field)}</legend>
+      <FieldInput row={row} field={field} options={field === "family" ? families : undefined}/>
+      <div className="record-tools">
+        <button type="submit" className="primary">Apply</button>
+        <button type="button" onClick={cancel}>Cancel</button>
+        {route.action === "modify" && row.fields[field]?.entered &&
+          <button type="button" onClick={() => void commit(() => clearField(row,field,route))}>Clear</button>}
+      </div>
+      {failure && <div role="alert">{failure}</div>}
+    </fieldset>
+  </form>;
+}
+
+export function PropertyInspector({row,offered,send,busy,show}: Props) {
+  const [editing,setEditing] = useState<string>();
+  const [problem,setProblem] = useState<string>();
+  const {fields,confirm} = routes(offered,row.kind);
+  const keys = [...new Set([...Object.keys(row.fields), ...fields.keys()])];
+  const name = rowName(row);
+
+  function property(field: string) {
+    const cell = row.fields[field];
+    const entered = cell?.entered;
+    const route = fields.get(field);
+    const title = label(field);
+    const value = entered ? shown(entered.value) : "Not entered";
+    const content = <><span>{title}</span><span className="record-value">{value}</span></>;
+    return <div className="record-field" key={field} data-field={field}>
+      {route && field === editing
+        ? <FieldForm row={row} field={field} route={route} busy={busy} send={send} cancel={() => setEditing(undefined)}/>
+        : route ? <button className="record-pair" type="button" aria-label={"Edit " + title}
+          onClick={() => setEditing(field)} disabled={busy}>{content}</button>
+        : <div className="record-pair">{content}</div>}
+      {cell?.offered !== undefined && <small>Offered · {shown(cell.offered)}</small>}
+      {entered && <small>{sourceText(entered.source)}</small>}
+      {entered?.source.pending && <div className="record-pending">Pending
+        {confirm && <button type="button" aria-label={"Confirm " + title} disabled={busy}
+          onClick={() => send(confirm,JSON.stringify({target:row.id,field})).catch(reason => setProblem(String(reason)))}>
+          Confirm
+        </button>}
+      </div>}
+    </div>;
+  }
+
+  return <div className="record-inspector" aria-label="Record details" role="region">
+    <div className="record-overview">
+      <strong>{label(row.kind)} · {name}</strong>
+      {name !== row.id && <span>{row.id}</span>}
+      <small>{sourceText(row.source)}</small>
+      {row.source.pending && <span className="record-pending">Pending · Assistant record</span>}
+      {show && <button type="button" onClick={show}>Show in model</button>}
+    </div>
+    {problem && <div role="alert">{problem}</div>}
+    <Attributes row={row}/>
+    {keys.map(property)}
+  </div>;
+}

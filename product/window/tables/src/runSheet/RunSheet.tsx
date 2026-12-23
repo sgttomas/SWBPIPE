@@ -1,7 +1,7 @@
-import {useId, useState, type KeyboardEvent} from "react";
+import {useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent} from "react";
 import {number,numberingProblem,type Key,type Row,type RunSheetHost,type Sheet} from "./runSheetModel.js";
 import {reached} from "./runSheetLedger.js";
-import {details,rowsOf} from "./runSheetView.js";
+import {details,layoutPlace,rowsOf} from "./runSheetView.js";
 import {useRunSheetStore,type Store} from "./runSheetStore.js";
 import {EditorCell,RowEditor} from "./RowEditor.js";
 
@@ -84,10 +84,18 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
 }) {
   const [inspection,setInspection]=useState<string>();
   const [traced,setTraced]=useState<Trace>();
-  function choose(row:Row) {
+  function choose(row:Key) {
     setInspection(undefined);
     setTraced(undefined);
     onSelect({kind:row.kind,id:row.id});
+  }
+  function link(row: Row, kind: string, id: string, label = id) {
+    if (!id || id === "—") return label;
+    const place = row.id===id ? " in layout" : " on " + row.id;
+    return <button type="button" className="record-link" title={label}
+      aria-label={"Select " + kind.replaceAll("_"," ") + " " + id + place}
+      aria-pressed={selected?.kind === kind && selected.id === id}
+      onClick={event => {event.stopPropagation(); choose({kind, id});}}>{label}</button>;
   }
   function inspect(id:string) {
     setTraced(undefined);
@@ -128,18 +136,47 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
     }
   }
   const inspecting=rows.find(line=>line.row.id===inspection);
-  const selectedId=selected?.id, selectedKind=selected?.kind;
+  const location = layoutPlace(sheet, rows, selected);
+  const withLoads=rows.some(line=>line.loads.length);
+  const activeRow = useRef<HTMLTableRowElement>(null);
+  useLayoutEffect(() => {
+    const row = activeRow.current;
+    const viewport = row?.closest(".sheet-scroll");
+    if (!row || !viewport) return;
+    const reveal = () => {
+      const bounds = row.getBoundingClientRect();
+      const clip = viewport.getBoundingClientRect();
+      const top = viewport.querySelector("thead th")?.getBoundingClientRect().bottom ?? clip.top;
+      const bottom = clip.top + viewport.clientHeight;
+      if (bounds.top < top) viewport.scrollTop -= Math.ceil(top - bounds.top);
+      else if (bounds.bottom > bottom) viewport.scrollTop += Math.ceil(bounds.bottom - bottom);
+      const target = row.querySelector("td .record-link[aria-pressed=true]");
+      if (!target) return;
+      const {left, right} = target.getBoundingClientRect();
+      const start = row.cells[0].getBoundingClientRect().right;
+      const end = clip.left + viewport.clientWidth;
+      if (left < start) viewport.scrollLeft -= Math.ceil(start - left);
+      else if (right > end) viewport.scrollLeft += Math.ceil(right - end);
+    };
+    reveal();
+    // Why: Opening Results can shrink this table while the same load stays selected.
+    if (!window.ResizeObserver) return;
+    const observer = new window.ResizeObserver(reveal);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [location, selected]);
   return <div className="layout-browser">
     <div className="sheet-scroll">
       <table className="run-grid" aria-label="Layout rows">
         <thead><tr>
-          {["Element","Kind","From","To","No.","ΔX (m)","ΔY (m)","ΔZ (m)","Material","Section","Supports","Label",""].map(
+          {["Element","Kind","From","To","No.","ΔX (m)","ΔY (m)","ΔZ (m)","Material","Section","Supports",
+            ...(withLoads ? ["Loads at nodes"] : []),"Label",""].map(
             name=><th key={name} scope="col">{name}</th>)}
         </tr></thead>
         <tbody>
-          {rows.map(({row,title,start,end,label,delta,material,section,startSupports,endSupports,name})=>{
-            const active = selectedId===row.id && selectedKind===row.kind;
-            return <tr key={row.id} tabIndex={0} aria-selected={active}
+          {rows.map(({row,title,start,end,label,delta,material,section,startSupports,endSupports,loads,name})=>{
+            const active = location === row;
+            return <tr key={row.id} ref={active ? activeRow : undefined} tabIndex={0} aria-selected={active}
               aria-keyshortcuts={menu ? "Shift+F10" : undefined}
               onContextMenu={event=>{
                 if (!menu) return;
@@ -149,10 +186,16 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
               data-carried={traced?.rows.includes(row.id)}
               onClick={()=>choose(row)}
               onKeyDown={event=>navigate(event,row)}>
-              <th scope="row">{row.id}</th>
-              <td>{title}</td><td>{start}</td><td>{end}</td><td>{label}</td>
+              <th scope="row">{link(row,row.kind,row.id)}</th>
+              <td>{title}</td><td>{link(row,"node",start)}</td><td>{link(row,"node",end)}</td><td>{label}</td>
               {delta.map((n,i)=><td className="numeric" key={i}>{n}</td>)}
-              <td>{material}</td><td>{section}</td><td>{[...startSupports,...endSupports].join(", ")}</td><td>{name}</td>
+              <td>{material}</td><td>{section}</td><td>{[...startSupports,...endSupports].map(
+                (support,i) => <span key={i}>{i !== 0 && ", "}{link(row,"support",support.id,support.text)}</span>
+              )}</td>
+              {withLoads && <td>{loads.map((load,i)=><span key={load.id}>
+                {i!==0 && ", "}{link(row,load.kind,load.id,load.id+" · "+load.node)}
+              </span>)}</td>}
+              <td>{name}</td>
               <td>
                 <button type="button" aria-label={"Inspect "+row.id} onClick={event=>{
                   event.stopPropagation();
@@ -173,9 +216,9 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
         <Reading label="Row label" text={inspecting.name || "—"}/>
         <Reading label="Row section" text={inspecting.section || "—"}/>
         <Reading label="Start node" text={inspecting.start}/>
-        <Reading label="Supports at start" text={inspecting.startSupports.join(", ") || "—"}/>
+        <Reading label="Supports at start" text={inspecting.startSupports.map(s => s.text).join(", ") || "—"}/>
         <Reading label="End node" text={inspecting.end}/>
-        <Reading label="Supports at end" text={inspecting.endSupports.join(", ") || "—"}/>
+        <Reading label="Supports at end" text={inspecting.endSupports.map(s => s.text).join(", ") || "—"}/>
         <Reading label="Stored end number" text={inspecting.label}/>
         {["ΔX (m)","ΔY (m)","ΔZ (m)"].map((label,i)=>
           <Reading key={label} label={label} text={inspecting.delta[i]}/>)}
@@ -196,8 +239,8 @@ export function RunSheet(props: RunSheetProps) {
   const store=useRunSheetStore(host,revision,onSelect);
   const [numbering,setNumbering]=useState(false);
   const {sheet,loadingFailure,draft}=store;
+  const rows=useMemo(()=>sheet ? rowsOf(sheet) : [],[sheet]);
   if (!sheet) return loadingFailure ? <p role="alert">{loadingFailure}</p> : <p aria-busy="true">Reading layout…</p>;
-  const rows=rowsOf(sheet);
   const supports=sheet.document.records.filter(row=>row.kind==="support");
   return <div className="run-sheet" aria-busy={store.busy} onKeyDown={event=>{
     if (event.key==="Escape" && !store.busy && (numbering || draft)) {

@@ -13,7 +13,7 @@ import {
   type PointPickPrimitive
 } from "./viewportSelection.js";
 
-import { ViewportSelectionPresentation } from "./viewportSelectionPresentation.js";
+import { ViewportSelectionPresentation, type SelectionMarker } from "./viewportSelectionPresentation.js";
 import { ViewportHaloPresentation } from "./viewportHalo.js";
 import { paintResultContourTheme } from "./resultContourMesh.js";
 import { isFigureMaterial, setFigureEdge, setFigureShadeRatio } from "./viewportFigureMaterial.js";
@@ -775,7 +775,7 @@ export class ViewportResource {
     this.pickables = [...pickables];
   }
 
-  setPointPrimitives(index: GeometryIndex, primitives: readonly PointPickPrimitive[]): void {
+  setPointPrimitives(index: GeometryIndex, primitives: readonly PointPickPrimitive[], marks:readonly SelectionMarker[]=[]): void {
     this.modelIndex = index;
     this.pointPrimitives = primitives;
     if (this.selectionPresentation) {
@@ -783,7 +783,7 @@ export class ViewportResource {
       disposeObjectChildren(this.selectionPresentation.group);
       this.scene.remove(this.selectionPresentation.group);
     }
-    this.selectionPresentation = new ViewportSelectionPresentation(primitives);
+    this.selectionPresentation = new ViewportSelectionPresentation(marks.length ? [...primitives,...marks] : primitives);
     this.scene.add(this.selectionPresentation.group);
     this.ownership.createObjects([this.selectionPresentation.group]);
     this.updateSelectionCue();
@@ -1234,7 +1234,7 @@ export class ViewportResource {
 
   private readonly handleSizes = (entries: ResizeObserverEntry[]): void => this.deliverSizes(entries);
 
-  private resize = (): void => {
+  readonly resize = (): void => {
     if (this.disposed) return;
     const width = this.host.clientWidth;
     const height = this.host.clientHeight;

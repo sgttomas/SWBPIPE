@@ -268,6 +268,45 @@ def catalogue_inputs(data, entries):
     return json.dumps(document).encode()
 
 
+TABLE_ADAPTER = "product/window/tables/src/engineering/modelTableAdapter.ts"
+
+
+def table_effects(data, actions):
+    """Only the adapter's effect type and argument projections consume action tags."""
+    root = hygiene.parse_source(TABLE_ADAPTER, data).root_node
+    marked = bytearray(data)
+    for node in hygiene._walk(root):
+        if node.type != "string_fragment" or node.text.decode() not in actions:
+            continue
+        literal = node.parent
+        if literal.type != "string" or len(literal.named_children) != 1:
+            continue
+        parent = literal.parent
+        if parent.type == "literal_type":
+            prop = parent.parent
+            while prop.type == "union_type":
+                prop = prop.parent
+            if prop.type != "type_annotation" or prop.parent.type != "property_signature":
+                continue
+            if prop.parent.child_by_field_name("name").text != b"action":
+                continue
+        elif parent.type == "switch_case":
+            switch = parent.parent.parent
+            if (switch.child_by_field_name("value").text != b"(operation.action)"
+                    or parent.text != b'case ' + literal.text + b': return kind === "pipe" ? ["section"] : [];'):
+                continue
+        elif parent.type == "binary_expression":
+            if (parent.text != b"route.action === " + literal.text
+                    or parent.parent.parent.type != "if_statement"
+                    or parent.parent.parent.child_by_field_name("consequence").text !=
+                    b"return JSON.stringify({target,section:text});"):
+                continue
+        else:
+            continue
+        marked[node.start_byte:node.end_byte] = b" " * len(node.text)
+    return bytes(marked)
+
+
 def other_declarations(path, data, names):
     """Fail on an unrecognized reference, including bare names and uncompiled dispatch tables."""
     def refuse(name):
@@ -562,6 +601,9 @@ class Transfer(unittest.TestCase):
             unchanged = path in REVIEWED_CALLERS and self.present[path] == prior.get(path)
             unchanged |= reviewed_plan(path, self.present[path], data[key], prior[PLAN_SOURCE], original_plan)
             contents = catalogue_inputs(data[key], offered) if path == PROJECTION else data[key]
+            if path == TABLE_ADAPTER:
+                actions = {json.loads(source)["effect"]["action"] for source in declarations.values()}
+                contents = table_effects(contents, names & actions)
             other_declarations(path, contents, names - earlier_names if unchanged else names)
         for path, source in declarations.items():
             name = json.loads(source)["name"]
@@ -581,6 +623,33 @@ class Transfer(unittest.TestCase):
                 with self.subTest(operation=name, planted=suffix), self.assertRaisesRegex(ValueError, "second declaration"):
                     other_declarations("product/unused/" + suffix, duplicate, names)
             other_declarations("product/caller.rs", f'fn client() {{ list.operation("{name}"); }}'.encode(), names)
+
+    def test_table_projection_does_not_allow_a_second_dispatch(self):
+        name = "example_action"
+        source = b'''type Operation = {action: "modify" | "example_action"};
+function fieldsFor(kind, operation) {
+  switch (operation.action) {
+    case "example_action": return kind === "pipe" ? ["section"] : [];
+  }
+}
+function fieldEdit(route) {
+  if (route.action === "example_action") return JSON.stringify({target,section:text});
+}'''
+
+        def check(data, actions):
+            other_declarations(TABLE_ADAPTER, table_effects(data, actions), {name})
+
+        check(source, {name})
+        for extra in [b'const commands = ["example_action"];', b'register("example_action", handler);',
+                      b'type Command = {name: "example_action"};']:
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                check(source + extra, {name})
+        for old, new in [(b"operation.action", b"operation.name"), (b"route.action", b"route.command"),
+                         (b"return kind", b"dispatch(); return kind")]:
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                check(source.replace(old, new), {name})
+        with self.assertRaisesRegex(ValueError, "second declaration"):
+            check(source, set())
 
     def test_the_projection_can_only_repeat_the_exact_offered_names(self):
         names = {"trial_edit": "An edit", "trial_read": "A reading"}

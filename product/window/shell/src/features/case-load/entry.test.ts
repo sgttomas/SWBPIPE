@@ -11,7 +11,7 @@ const document = {records: [
   {kind:"case", id:"tug", fields:{loads:{entered:{value:["a","b"]}}}},
   {kind:"case", id:"empty", fields:{loads:{offered:[]}}},
 ]};
-const model: Inventory = {revision:82, position:4, nodes:["alpha","tip"],
+const model: Inventory = {revision:82, position:4, nodes:["alpha","tip"], loadKinds:new Map(),
   cases:[{id:"tug",loads:["a","b"],points:[]},{id:"empty",loads:undefined,points:[]}]};
 const create = (record:unknown) => ({...service("new"), operation:{action:"create", record}});
 const commands = {

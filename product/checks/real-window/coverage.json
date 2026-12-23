@@ -215,6 +215,29 @@
         "Draw pipe 6": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"]
       }
     },
+    "SOW-021": {
+      "parts": {
+        "layout to pipe": ["Window model selection"],
+        "layout to node": ["Window model selection"],
+        "layout to valve": ["Window model selection"],
+        "layout to bend": ["Window model selection"],
+        "layout to support": ["Window model selection"],
+        "browser to pipe": ["Window model selection"],
+        "browser to node": ["Window model selection"],
+        "browser to valve": ["Window model selection"],
+        "browser to bend": ["Window model selection"],
+        "browser to support": ["Window model selection"],
+        "drawing to pipe": ["Window model selection"],
+        "drawing to node": ["Window model selection"],
+        "drawing to valve": ["Window model selection"],
+        "drawing to bend": ["Window model selection"],
+        "drawing to support": ["Window model selection"],
+        "other-load-at-tip": ["Window model selection"],
+        "another-case": ["Window model selection"],
+        "load-from-case": ["Window model selection"],
+        "load-at-drawing": ["Window model selection"]
+      }
+    },
     "SOW-025": {
       "parts": {
         "Entered on r1": [
@@ -478,6 +501,41 @@
         "Wind exposure from r9 after reopening": ["Inspected element", "Traced field", "Carried into"]
       }
     },
+    "SOW-044": {
+      "parts": {
+        "inventory": ["Kind", "Window model records"],
+        "all-lines": ["Kind", "Window model records"],
+        "line-place": ["Selected"],
+        "bend": ["Kind", "Selected", "Window model records"],
+        "bend-locate": ["Window model selection"],
+        "bend original": ["Flexibility in plane"],
+        "bend read": ["Flexibility in plane"],
+        "bend restored": ["Flexibility in plane"],
+        "valve": ["Kind", "Selected", "Window model records"],
+        "valve-locate": ["Window model selection"],
+        "valve original": ["Component weight"],
+        "valve read": ["Component weight"],
+        "valve restored": ["Component weight"],
+        "support": ["Kind", "Selected", "Window model records"],
+        "support-locate": ["Window model selection"],
+        "support original": ["Name"],
+        "support read": ["Name"],
+        "support restored": ["Name"],
+        "material": ["Kind", "Selected", "Window model records"],
+        "material original": ["Elastic modulus"],
+        "material read": ["Elastic modulus"],
+        "material restored": ["Elastic modulus"],
+        "section": ["Kind", "Selected", "Window model records"],
+        "section original": ["Wall thickness"],
+        "section read": ["Wall thickness"],
+        "section restored": ["Wall thickness"],
+        "point-load": ["Kind", "Selected", "Window model records"],
+        "point-load-locate": ["Window model selection"],
+        "point-load original": ["Force Y"],
+        "point-load read": ["Force Y"],
+        "point-load restored": ["Force Y"]
+      }
+    },
     "SOW-052": {
       "parts": {
         "east case": ["Case ID", "Category", "Initial loads", "Pressure regions", "Case east"],
@@ -525,6 +583,17 @@
         "reactions total clamp": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
         "reactions total slide": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
         "reactions total hold": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"]
+      }
+    },
+    "SOW-110": {
+      "parts": {
+        "member": ["Selected", "Drawing results", "Table reading", "Colour by", "Window model selection"],
+        "support": ["Selected", "Drawing results", "Table reading", "Colour by", "Drawing support", "Reaction node", "3D Fy", "Window model selection"],
+        "support moved": ["Drawing results", "Reaction node", "Table reading", "Selected", "Drawing revision", "Window model selection"],
+        "support removed": ["Drawing results", "Reaction node", "Table reading", "Selected", "Drawing revision", "Window model selection"],
+        "earlier node": ["Drawing results", "Table reading", "Colour by", "Drawing node", "Drawing revision", "Window model selection"],
+        "shared node": ["Window model selection", "Table reading"],
+        "shared pipe": ["Window model selection", "Table reading"]
       }
     },
     "SOW-112": {

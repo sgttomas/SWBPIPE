@@ -12,6 +12,14 @@ code_paths:
   - product/runner/verification/result_reader.rs
   - product/app/**
 needs:
+  - from: DEL-10-04
+    gating: false
+    when: Following a result row to the drawing
+    condition: >-
+      IF-28 accepts the row's solve, state, revision, basis and place.
+      The published ordinal distinguishes equal values after sorting.
+      Changing display units updates the linked reading. A move or
+      deletion in the live model cannot relocate an earlier result.
   - from: DEL-03-01
     condition: >-
       P-35a in MOD-04 at product/crates/results/ moved with history and
