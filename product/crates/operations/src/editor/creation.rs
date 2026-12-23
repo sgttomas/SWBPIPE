@@ -244,7 +244,7 @@ pub(super) fn carried(model: &Model, row: &Record) -> Result<(), String> {
     Ok(())
 }
 
-fn separation(a: &Quantity, b: &Quantity, unit: &str) -> Result<f64, String> {
+pub(super) fn separation(a: &Quantity, b: &Quantity, unit: &str) -> Result<f64, String> {
     let measure = |value, source: &str| {
         convert(value, source, unit, Dimension::Length).map_err(|e| e.message)
     };
@@ -287,11 +287,18 @@ pub(super) fn station(
     let at = row.quantity(key).unwrap();
     let limit = match element.kind.as_str() {
         "pipe" => Some(station_limit(model, element, &at.unit)?),
-        "bend" => match (element.quantity("radius"), element.quantity("angle")) {
-            (Some(radius), Some(_)) => {
+        "bend" => match element.quantity("radius") {
+            Some(radius)
+                if element.quantity("angle").is_some()
+                    || super::component::radius_defined(element) =>
+            {
                 let r = convert(radius.value, &radius.unit, &at.unit, Dimension::Length)
                     .map_err(|error| error.message)?;
-                let angle = normalized(element, "angle", Dimension::Angle, Range::Positive)?;
+                let angle = if element.entered("angle").is_some() {
+                    normalized(element, "angle", Dimension::Angle, Range::Positive)?
+                } else {
+                    super::component::included_angle(element, span(model, element, true)?)?
+                };
                 let arc = r * angle;
                 if !arc.is_finite() || arc <= 0. {
                     return Err(format!(
@@ -347,6 +354,10 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         "pipe" => pipe(model, row),
         "joint_axes" | "tie_rod" => super::joint::input(model, row),
         "intensification" => super::component::intensification(model, row),
+        "bend" => {
+            super::component::present(row, &["angle"])?;
+            super::component::check(model, row)
+        }
         kind if super::component::is_component(kind) => super::component::check(model, row),
         "section" => section(row),
         "material" => material(row),

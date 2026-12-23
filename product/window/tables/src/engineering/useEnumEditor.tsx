@@ -11,7 +11,7 @@ const choices = new Map([
   ["constitutive_basis",["homogeneous_isotropic_E_nu_v1"]],
   ["expansion_law",["engineering_secant","differential_per_datum_length","engineering_dilation","logarithmic_per_current_length"]],
   ["sense",["positive","negative","both"]], ["snubber_response",["rigid","elastic"]],
-  ["stiffness_axis",["UX","UY","UZ"]], ["place",["start","end","along","header","branch"]],
+  ["stiffness_axis",["UX","UY","UZ"]], ["place",["start","end","along","header","branch","whole_bend"]],
   ["hanger_type",["variable_spring_hanger","spring_hanger","constant_effort_support"]],
   ["reference_state",["stress_free","prestressed"]], ["law",["bilateral_linear"]],
   ["pressure_model",["constant_effective_area_reference_v1","unpressurized"]],
