@@ -42,7 +42,9 @@ on 2026-12-09 and 2026-12-10 about the import of a layout. Pull request
 followed what the owner decided on 2026-12-10 about agreement with
 expected values. Pull request 790 records the proposal for SWBPIPE's
 enduring purpose and continuing development following the owner's
-direction of 2026-12-13.
+direction of 2026-12-13. Pull request 932 records the revision that
+names piping designers as users beside piping stress engineers, following
+the owner's direction of 2026-12-23.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
