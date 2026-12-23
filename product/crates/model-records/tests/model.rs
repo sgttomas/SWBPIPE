@@ -2207,14 +2207,15 @@ fn every_way_to_make_a_state_gives_the_same_text_identity_and_refusal() {
     put(&mut moved.records[1], "x", q(-0., "m"));
     let written = serde_json::to_string(&moved).unwrap();
     let finished = split(after.clone()).unwrap();
-    for (made, data) in [
-        (Model::open(&written), &moved),
-        (Model::from_records(moved.clone()), &moved),
-        (previous.changed(moved.clone()), &moved),
-        (previous.changed_text(&written), &moved),
-        (split(after.clone()), finished.records()),
+    for (made, data, at_once) in [
+        (Model::open(&written), &moved, true),
+        (Model::from_records(moved.clone()), &moved, true),
+        (previous.changed(moved.clone()), &moved, false),
+        (previous.changed_text(&written), &moved, true),
+        (split(after.clone()), finished.records(), false),
     ] {
         let state = made.unwrap();
+        assert_eq!(state.is_written(), at_once);
         let unread = state.clone();
         let expected = round_trip(data);
         assert_eq!(state.stored(), expected.stored());

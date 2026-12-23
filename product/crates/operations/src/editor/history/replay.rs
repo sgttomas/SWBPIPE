@@ -238,9 +238,10 @@ impl<'a, D: Document> History<'a, D> {
         if !now[first..].contains(&true) {
             return (first, self.current.clone());
         }
-        let held = self.states.before(first);
-        let held = held.and_then(|(i, state)| Some((i + 1, state.restore(&self.opening)?)));
-        held.unwrap_or_else(|| (0, (*self.opening).clone()))
+        match self.states.before(first) {
+            Some((i, state)) => (i + 1, state.restore(&self.opening)),
+            None => (0, (*self.opening).clone()),
+        }
     }
 }
 

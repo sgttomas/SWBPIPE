@@ -58,6 +58,11 @@ fn node(id: &str) -> Value {
         "values":{"x":metre(9),"y":metre(0),"z":metre(0)}}})
 }
 
+fn near(value: usize) -> Value {
+    json!({"id":"near","operation":"set_model_setting","arguments":{"target":"cantilever",
+        "values":{"near_node_distance":{"value":value,"unit":"mm"}}}})
+}
+
 fn limit(target: &str, value: usize) -> Value {
     json!({"id":format!("limit {target}"),"operation":"set_limit","arguments":{"target":target,
         "values":{"limit":{"value":value,"unit":"MPa"}}}})
@@ -93,7 +98,7 @@ fn stale(history: &History<'_, Limits>) -> Vec<usize> {
         let live: Vec<_> = (0..now.len()).map(|i| now[i] && i <= step).collect();
         let (fresh, count) = bare.replay(&live, None).map_err(|(_, why)| why).unwrap();
         assert_eq!(count, live.iter().filter(|applied| **applied).count());
-        let held = kept.state.restore(&history.opening).unwrap();
+        let held = kept.state.restore(&history.opening);
         let same = held.model.stored() == fresh.model.stored() && held.other == fresh.other;
         if !same || !now[step] {
             wrong.push(step);
@@ -130,6 +135,7 @@ fn wander(history: &mut History<'_, Limits>, draw: &mut Draw, number: usize) -> 
     }
     let mut step = || match draw.below(4) {
         0 => limit(["a", "b"][draw.below(2)], 1 + draw.below(9)),
+        1 if draw.below(3) == 0 => near(4 + draw.below(3)),
         1 => node(&format!("n{number}")),
         _ => {
             let value = [0., -0., 1., 2.][draw.below(4)];
@@ -208,7 +214,7 @@ fn a_low_ceiling_drops_the_oldest_states_and_changes_no_result() {
             assert_eq!(few.model().stored(), whole.model().stored());
             assert_eq!(few.other(), whole.other());
             assert!(few.states.charge() <= LOW);
-            assert!(held(&few).0 <= few.states.charge());
+            assert_eq!(held(&few).0, few.states.charge());
             assert_eq!(held(&few).1, few.states.copies());
             let lost = whole.states.after.len() - few.states.after.len();
             let kept: Vec<_> = whole.states.after.keys().skip(lost).collect();
@@ -224,14 +230,16 @@ fn a_low_ceiling_drops_the_oldest_states_and_changes_no_result() {
     assert!(history.states.after.keys().copied().eq(3..COPIES + 3));
 }
 
-// Why: Count each record and each copy that is really held, once, whatever the states say they cost.
+// Why: Work out the charge again from what is really in memory, each record and each copy once.
 fn held(history: &History<'_, Limits>) -> (usize, usize) {
     let opening = &history.states.opening;
-    let mut rows: HashMap<*const Record, usize> = HashMap::new();
+    let mut rows: HashMap<*const Row, usize> = HashMap::new();
     let mut copies = HashSet::new();
+    let mut lists = 0;
     for kept in history.states.after.values() {
+        lists += size_of::<State<Limits>>() + size_of_val(kept.state.records.as_slice());
         for row in kept.state.records.iter().chain([&kept.state.project]) {
-            rows.insert(Arc::as_ptr(row), serde_json::to_vec(&**row).unwrap().len());
+            rows.insert(Arc::as_ptr(row), weight(&row.record));
         }
         copies.insert(Arc::as_ptr(&kept.state.other));
     }
@@ -239,7 +247,7 @@ fn held(history: &History<'_, Limits>) -> (usize, usize) {
         rows.remove(&Arc::as_ptr(row));
     }
     copies.remove(&Arc::as_ptr(&opening.other));
-    (rows.values().sum(), copies.len())
+    (lists + rows.values().sum::<usize>(), copies.len())
 }
 
 #[test]
@@ -258,8 +266,48 @@ fn a_record_still_held_after_its_first_state_went_is_still_counted() {
     let first = *history.states.after.keys().next().unwrap();
     assert!(first > 0);
     assert!(held(&history).0 > 28_000);
-    assert!(held(&history).0 <= history.states.charge());
+    assert_eq!(held(&history).0, history.states.charge());
     assert!(history.states.charge() < whole);
+}
+
+#[test]
+fn a_record_that_only_moved_in_the_list_is_shared_and_not_counted_again() {
+    let list = catalogue();
+    let mut history = begin(&list);
+    act(&mut history, &node("first"));
+    let added = weight(history.model().get("first").unwrap());
+    let lists = size_of::<State<Limits>>();
+    let rows = history.model().records().records.len() * size_of::<Arc<Row>>();
+    assert_eq!(history.states.charge(), lists + rows + added);
+}
+
+#[test]
+fn every_act_makes_the_text_before_its_state_becomes_the_present_one() {
+    let list = catalogue();
+    let model = Model::from_records(beam::loaded(1000.)).unwrap();
+    let changed = model.changed(beam::loaded(900.)).unwrap();
+    assert!(!changed.is_written());
+    let editor = Editor::new(&list, changed, Limits(BTreeMap::new())).unwrap();
+    assert!(editor.model.is_written());
+    let mut history = History::new(editor);
+    let steps = json!([place("y", 1.), node("spare"), place("z", 2.)]);
+    act(&mut history, &steps);
+    assert!(history.current.model.is_written());
+    history
+        .import_record(
+            Author::Person,
+            "bring",
+            "invented.pcf",
+            "row 1",
+            &node("brought").to_string(),
+        )
+        .unwrap();
+    assert!(history.current.model.is_written());
+    act(&mut history, &place("x", 3.));
+    for action in [Travel::UndoStep(1), Travel::Undo, Travel::Redo] {
+        go(&mut history, action);
+        assert!(history.current.model.is_written());
+    }
 }
 
 #[test]

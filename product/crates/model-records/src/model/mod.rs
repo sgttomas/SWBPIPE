@@ -327,6 +327,11 @@ impl Model {
         self.index.get(id).map(|i| &self.data.records[*i])
     }
 
+    /// Whether the stored text exists yet. Reading it makes it.
+    pub fn is_written(&self) -> bool {
+        self.saved.get().is_some()
+    }
+
     pub fn stored(&self) -> &str {
         self.saved().text()
     }

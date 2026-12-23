@@ -14,9 +14,23 @@ const COPIES: usize = 32;
 // Why: A step changes few records, so a state shares every other one with the state before it.
 pub(super) struct State<D> {
     schema: String,
-    project: Arc<Record>,
-    records: Vec<Arc<Record>>,
+    project: Arc<Row>,
+    records: Vec<Arc<Row>>,
     other: Arc<D>,
+}
+
+struct Row {
+    record: Record,
+    weight: usize,
+}
+
+impl Row {
+    fn new(record: &Record) -> Arc<Self> {
+        Arc::new(Self {
+            record: record.clone(),
+            weight: weight(record),
+        })
+    }
 }
 
 struct Kept<D> {
@@ -45,8 +59,8 @@ impl<D: Document> States<D> {
         let data = editor.model.records();
         let opening = State {
             schema: data.schema_version.clone(),
-            project: Arc::new(data.project.clone()),
-            records: data.records.iter().cloned().map(Arc::new).collect(),
+            project: Row::new(&data.project),
+            records: data.records.iter().map(Row::new).collect(),
             other: Arc::new(editor.other.clone()),
         };
         Self {
@@ -74,13 +88,29 @@ impl<D: Document> States<D> {
         let charge = state.charge(last);
         let state = Arc::new(state);
         self.after.insert(step, Kept { state, charge });
-        while self.charge() > self.ceiling || self.copies() > COPIES {
-            self.after.pop_first();
-            // Why: The next state still holds the records it shared with the one that went.
-            if let Some(mut first) = self.after.first_entry() {
-                let charge = first.get().state.charge(&self.opening);
-                first.get_mut().charge = charge;
+        if self.copies() > COPIES {
+            while self.copies() > COPIES {
+                self.after.pop_first();
             }
+            self.recount();
+        }
+        // Why: A state too large on its own would drop every other one first and then itself.
+        let alone = |kept: &Kept<D>| kept.state.charge(&self.opening);
+        let last = self.after.values().next_back();
+        if self.charge() > self.ceiling && last.is_some_and(|kept| alone(kept) > self.ceiling) {
+            self.after.clear();
+        }
+        while self.charge() > self.ceiling {
+            self.after.pop_first();
+            self.recount();
+        }
+    }
+
+    // Why: The oldest state still holds the records it shared with the ones that went.
+    fn recount(&mut self) {
+        if let Some(mut first) = self.after.first_entry() {
+            let charge = first.get().state.charge(&self.opening);
+            first.get_mut().charge = charge;
         }
     }
 
@@ -92,29 +122,32 @@ impl<D: Document> States<D> {
     fn copies(&self) -> usize {
         let others = self.after.values().map(|kept| &kept.state.other);
         let before = std::iter::once(&self.opening.other).chain(others.clone());
-        before.zip(others).filter(|(a, b)| !Arc::ptr_eq(a, b)).count()
+        before
+            .zip(others)
+            .filter(|(a, b)| !Arc::ptr_eq(a, b))
+            .count()
     }
 }
 
 impl<D: Document> State<D> {
     fn next(&self, model: &Model, other: &D, copied: bool) -> Self {
         let data = model.records();
-        let share = |old: Option<&Arc<Record>>, row: &Record| match old {
-            Some(old) if same(old, row) => Arc::clone(old),
-            _ => Arc::new(row.clone()),
+        let share = |old: Option<&Arc<Row>>, row: &Record| match old {
+            Some(old) if same(&old.record, row) => Arc::clone(old),
+            _ => Row::new(row),
         };
         let places = OnceCell::new();
         let place = |id: &str| {
             let rows = self.records.iter().enumerate();
             let all = || {
-                rows.map(|(i, r)| (r.id.as_str(), i))
+                rows.map(|(i, r)| (r.record.id.as_str(), i))
                     .collect::<HashMap<_, _>>()
             };
             places.get_or_init(all).get(id).map(|&i| &self.records[i])
         };
         let records = data.records.iter().enumerate().map(|(i, row)| {
             // Why: An added or deleted record moves the ones after it.
-            let old = self.records.get(i).filter(|old| old.id == row.id);
+            let old = self.records.get(i).filter(|old| old.record.id == row.id);
             share(old.or_else(|| place(&row.id)), row)
         });
         Self {
@@ -141,21 +174,22 @@ impl<D: Document> State<D> {
         let fresh = rows.filter(|row| !held.contains(&Arc::as_ptr(row)));
         size_of::<Self>()
             + size_of_val(self.records.as_slice())
-            + fresh.map(|row| weight(row)).sum::<usize>()
+            + fresh.map(|row| row.weight).sum::<usize>()
     }
 
-    pub(super) fn restore<'a>(&self, editor: &Editor<'a, D>) -> Option<Editor<'a, D>> {
+    pub(super) fn restore<'a>(&self, editor: &Editor<'a, D>) -> Editor<'a, D> {
         let data = Draft {
             schema_version: self.schema.clone(),
-            project: (*self.project).clone(),
-            records: self.records.iter().map(|r| (**r).clone()).collect(),
+            project: self.project.record.clone(),
+            records: self.records.iter().map(|r| r.record.clone()).collect(),
         };
-        Some(Editor {
+        Editor {
             operations: editor.operations,
-            model: Model::from_records(data).ok()?,
+            // Why: These records passed the same validation when this state was made.
+            model: Model::from_records(data).unwrap(),
             other: (*self.other).clone(),
             sources: Arc::clone(&editor.sources),
-        })
+        }
     }
 }
 

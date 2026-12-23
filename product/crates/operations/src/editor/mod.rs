@@ -158,6 +158,8 @@ pub struct Editor<'a, D> {
 impl<'a, D: Document> Editor<'a, D> {
     pub fn new(operations: &'a Catalogue, model: Model, other: D) -> Result<Self, String> {
         other.validate()?;
+        // Why: The present state always has its text, whoever made the model.
+        model.stored();
         Ok(Self {
             operations,
             model,
