@@ -173,6 +173,14 @@ impl Held {
     }
 
     pub fn view_array(&self, basis: &Basis, kind: &str) -> Result<ViewArray<'_>, String> {
+        self.drawing(Some(basis), kind)
+    }
+
+    pub fn model_view_array(&self, kind: &str) -> Result<ViewArray<'_>, String> {
+        self.drawing(None, kind)
+    }
+
+    fn drawing(&self, basis: Option<&Basis>, kind: &str) -> Result<ViewArray<'_>, String> {
         let (definition, entries) = self.project_array(basis, kind, |source, unit| {
             let row = &source.row;
             let (si_value, si_unit) = Self::amount_in(row, unit, DisplayUnits::Si)?;

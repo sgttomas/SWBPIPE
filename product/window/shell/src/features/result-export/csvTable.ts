@@ -1,4 +1,5 @@
 import type { Sort } from "../results/resultSort.js";
+import type { ResultNames } from "@swbpipe/app";
 
 export type Source = Readonly<{ solve: string; revision: number; state: string }>;
 export type Job = Pick<Source, "solve" | "revision">;
@@ -30,6 +31,7 @@ export type ResultRow = Readonly<{
 
 export type ResultTable = Readonly<{
   identity: Source;
+  names?: ResultNames;
   current: boolean;
   selection: number;
   offset: number;

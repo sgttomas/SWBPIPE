@@ -1,4 +1,5 @@
 import type { NativeModelView, ResultBasis, SolveIdentity, SolvedView, ViewArray, ViewReading } from "@swbpipe/app";
+import { availableFor, publicationKey, verifyPublication } from "./resultGroups.js";
 import { field, unitless, type Vec3 } from "./geometry.js";
 
 export type Readings = ReadonlyMap<string,ViewArray>;
@@ -43,7 +44,7 @@ function sameSolve(actual:SolveIdentity,view:SolvedView) {
   return actual.solve===view.solve && actual.revision===view.revision && actual.state===view.state;
 }
 
-export function verifyArray(array:ViewArray,kind:string,view:SolvedView,basis:ResultBasis) {
+export function verifyArray(array:ViewArray,kind:string,view:SolvedView,basis:ResultBasis|null) {
   if (!sameSolve(array.identity,view) || array.current!==view.current) {
     throw Error("The array belongs to another solve or revision.");
   }
@@ -52,8 +53,8 @@ export function verifyArray(array:ViewArray,kind:string,view:SolvedView,basis:Re
   for (const entry of array.entries) {
     const row=entry.row;
     if (!Number.isSafeInteger(entry.ordinal) || entry.ordinal<=ordinal || row.kind!==kind || !row.id || ids.has(row.id) ||
-        row.basis_ref.ref_type!==basis.ref_type || row.basis_ref.ref_id!==basis.ref_id) {
-      throw Error("Unexpected array member for "+caseName(basis)+", "+kind);
+        row.basis_ref?.ref_type!==basis?.ref_type || row.basis_ref?.ref_id!==basis?.ref_id) {
+      throw Error("Unexpected array member for "+(basis ? caseName(basis) : "model")+", "+kind);
     }
     ordinal=entry.ordinal;
     ids.add(row.id);
@@ -70,17 +71,25 @@ export function verifyArray(array:ViewArray,kind:string,view:SolvedView,basis:Re
 export async function readArrays(host:ViewHost,view:SolvedView,basis:ResultBasis,revision:number,
   kinds:readonly string[]):Promise<Sources> {
   const arrays=new Map<string,ViewArray>();
-  for(const kind of new Set(kinds)) {
-    const request={solve:view.solve,revision:view.revision,basis,kind};
+  const list=availableFor(view,basis);
+  for(const key of new Set(kinds)) {
+    const item=list?.find(entry=>publicationKey(entry)===key);
+    if (list && !item) continue;
+    const kind=item?.kind ?? key;
+    const source=item ? item.basis : basis;
+    const request={solve:view.solve,revision:view.revision,basis:source ?? {model:true},kind};
     const response=await host.send("read_view_array",JSON.stringify(request),{model:revision}) as ViewArray;
-    verifyArray(response,kind,view,basis);
-    arrays.set(kind,response);
+    verifyArray(response,kind,view,source);
+    if (item) verifyPublication(response,item);
+    arrays.set(key,response);
   }
   if (basis.ref_type!=="combination") return {view,basis,arrays};
   const records=view.document.records;
   const combo=records.find(row=>row.id===basis.ref_id && row.kind==="combination");
   if (field(combo,"method")!=="algebraic") return {view,basis,arrays};
   const terms=records.filter(row=>row.kind==="term" && field(row,"combination")===basis.ref_id);
+  const inputs=view.quantities ? kinds.filter(kind=>displacementKinds.some(k=>k===kind) ||
+    rotationKinds.includes(kind) || kind===reactionKind) : kinds;
   const operands:Operand[]=[];
   for (const term of terms) {
     const id=field(term,"operand");
@@ -88,7 +97,7 @@ export async function readArrays(host:ViewHost,view:SolvedView,basis:ResultBasis
     if (factor===undefined) return {view,basis,arrays};
     if (!id) return {view,basis,arrays};
     if (!records.some(r=>r.kind==="case" && r.id===id)) return {view,basis,arrays};
-    const input=await readArrays(host,view,{ref_type:"load_case",ref_id:id},revision,kinds);
+    const input=await readArrays(host,view,{ref_type:"load_case",ref_id:id},revision,inputs);
     const rows=new Map<string,ViewReading>();
     for (const array of input.arrays.values()) {
       for (const row of array.entries) {

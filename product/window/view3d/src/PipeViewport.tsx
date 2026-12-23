@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type MutableRefObject } from "react"
 import type { SelectionKey } from "@swbpipe/app";
 import { entityKey, selectionKeys, type GeometryIndex } from "./geometry.js";
 import { Drawing, type ViewOptions } from "./display.js";
+import { SupportMarks } from "./SupportMarks.js";
 import { ResultValueLabels } from "./ResultValueLabels.js";
 import type { LinkedReading } from "./resultView.js";
 import type { Overlays } from "./layers.js";
@@ -122,6 +123,8 @@ export function PipeViewport({index, options, overlays, selected, reading, label
       }} />
     {active && drawing.current && labels && <ResultValueLabels resource={drawing.current.resource}
       index={index} selected={selected} reading={reading} overlays={overlays} hidden={options.hidden} onSelect={onSelect}/>}
+    {active && drawing.current && overlays.colours?.support && <SupportMarks index={index} resource={drawing.current.resource}
+      colours={overlays.colours} options={options} selected={selected} onSelect={onSelect}/>}
     {!active && <div className="figure-note" role="status">{state === "ready" ? "Drawing…" : state}</div>}
     {active && !index.nodes.length && <div className="figure-note">Draw a run or enter a layout row</div>}
     <div className="drawing-revision">

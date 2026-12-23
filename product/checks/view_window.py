@@ -53,7 +53,8 @@ def instrument(product):
                 std::fs::write(path.with_extension("diagnostics"), event.to_string()).unwrap();
             }""")
     # Why: IPC text loses the pre-serialization binary64 representation.
-    SCENE.after(product / "app/src/services/read_view_array.rs", "let data = table.view_array(&basis, kind)?;", """
+    publish = "let mut array = crate::wire::value(data);"
+    SCENE.replace(product / "app/src/services/read_view_array.rs", publish, """
             {
                 use std::io::Write;
                 let target = std::path::PathBuf::from(std::env::var_os("SWBPIPE_NATIVE_SMOKE_REPORT").unwrap())
@@ -65,7 +66,8 @@ def instrument(product):
                 )).collect();
                 let event = serde_json::json!({"current": current, "kind": kind, "array": &data, "bits": bits});
                 writeln!(stream, "{event}").unwrap();
-            }""")
+            }
+            """ + publish)
     SCENE.after(product / "window/view3d/src/display.ts", "const colours = overlays.colours;", """
     const movement = overlays.deformation;
     Object.assign(r.renderer.domElement, {drawingDeformation:movement && {
@@ -76,6 +78,26 @@ def instrument(product):
         [node,components.map(component=>component.reading.row.id)]))
     }});""")
     SCENE.capture(product, pictures=True)
+    # Why: The colour key can change even when the renderer omitted the fitting.
+    SCENE.after(product / "window/view3d/src/display.ts", "Object.assign(canvas,{drawingObservation:scene});", """
+        if (Reflect.get(window,"inspectStations")) {
+          const contours: object[] = [];
+          resource.resultLayer.traverseVisible(object=>{
+            if (!(object instanceof THREE.Mesh) || object.name!=="viewport-result-contour") return;
+            const paint=object.material;
+            if (Array.isArray(paint) || !paint.visible || !paint.vertexColors || !paint.colorWrite || !(paint.opacity>0)) return;
+            const colour=object.geometry.getAttribute("color");
+            const faces=object.geometry.getIndex();
+            if (!colour || !faces || !(object.geometry.drawRange.count>0)) return;
+            const shades=new Set<string>();
+            for (let i=0;i<faces.count;i++) {
+              const j=faces.getX(i);
+              shades.add([colour.getX(j),colour.getY(j),colour.getZ(j)].join(","));
+            }
+            contours.push({members:object.userData.viewportContourMembers,shades:shades.size});
+          });
+          Object.assign(canvas,{drawingContours:{sequence,contours}});
+        }""")
 
 
 def install(work, head):
@@ -117,6 +139,14 @@ def run(work):
         raise ValueError("Records changed after reopening the saved model")
     count = check(work, cases) + check_drawing(work) + check_offsets(work) + check_spans(work)
     count += check_reactions(work) + check_overlays(work)
+    spatial = json.loads((work / "spatial.json").read_bytes())
+    outcomes = {item["id"]: item for item in spatial["steps"]}
+    image = outcomes["show-all"]["image"]
+    raw = b64decode(image.removeprefix("data:image/png;base64,"), validate=True)
+    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("Missing the submitted station image")
+    (work / "bend-stations.png").write_bytes(raw)
+    count += len(outcomes)
     review_images(work)
     return count + check_revisions(work)
 
