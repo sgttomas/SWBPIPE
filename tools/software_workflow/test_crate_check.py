@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -296,3 +297,62 @@ def test_every_target_and_required_feature_sets(product):
     commands = [cmd for _, _, cmd in crate_check.tests(product, {"crates/probe"}, {}, {"crates/probe"})]
     assert commands == [test, [*test, "--all-targets", "--features", "cli"],
                         [*test, "--all-features", "--all-targets"]]
+
+
+@pytest.fixture
+def hosted(monkeypatch, tmp_path):
+    """The workspace command up to its first build, with what it chose to run."""
+    chosen, unit = {}, "crates/case-solving"
+    head, base = subprocess.check_output(["git", "rev-parse", "HEAD", "HEAD^1"], cwd=ROOT, text=True).split()
+    monkeypatch.setattr(crate_check.order, "detached", lambda root: frozenset())
+    monkeypatch.setattr(crate_check.order, "check", lambda *args: None)
+    monkeypatch.setattr(crate_check.rust_inputs, "sources", lambda *args, **options: None)
+    monkeypatch.setattr(workspace, "native_graph", lambda *args, **options: {unit: set()})
+    monkeypatch.setattr(workspace, "stage_window", lambda *args: None)
+    monkeypatch.setattr(workspace, "install_window", lambda *args: None)
+    monkeypatch.setattr(workspace, "window_graph", lambda stage: {})
+    monkeypatch.setattr(workspace, "check", lambda *args, **options: None)
+    monkeypatch.setattr(crate_check.change, "plan", lambda *args: selection.Plan({unit}, (), False, ()))
+    monkeypatch.setattr(crate_check, "tests", lambda *args, **options: chosen.update(options=options) or [])
+    monkeypatch.setattr(crate_check, "assignments", lambda *args: {
+        "primary": [], "cases": [crate_check.Command("a", "cargo", (), True)]})
+    monkeypatch.setattr(crate_check.Command, "identity", lambda self: ())
+    monkeypatch.setattr(crate_check.workspace_outputs, "expected", lambda *args: {"primary": "p", "cases": "c"})
+
+    class Built(Exception):
+        pass
+
+    def build(*args, second=False):
+        chosen["second"] = second
+        raise Built
+
+    monkeypatch.setattr(crate_check, "build_workspace", build)
+
+    def invoke(event, role):
+        chosen.clear()
+        supplied = "" if event in ("schedule", "workflow_dispatch") else base
+        for key, value in {"GITHUB_EVENT_NAME": event, "BASE_SHA": supplied, "GITHUB_OUTPUT": str(tmp_path / "out")}.items():
+            monkeypatch.setenv(key, value)
+        mode = ["--hosted", role] if role else ["--run"]
+        monkeypatch.setattr(sys, "argv", ["crate_check.py", *mode, "--event", event, "--base", supplied, "--head", head])
+        with pytest.raises(Built):
+            crate_check.main()
+        return dict(chosen)
+
+    return invoke
+
+
+@pytest.mark.parametrize("event", ["pull_request", "merge_group", "push", "schedule", "workflow_dispatch"])
+def test_only_the_second_mac_leaves_the_workspace_build_to_the_first(hosted, event):
+    assert [hosted(event, role)["second"] for role in ("primary", "cases", None)] == [False, True, False]
+
+
+@pytest.mark.parametrize("second", [False, True])
+def test_the_second_mac_still_compiles_the_window(monkeypatch, tmp_path, second):
+    ran, inspected = [], []
+    monkeypatch.setattr(crate_check.subprocess, "check_output", lambda argv, **options: ran.append(argv[0]) or b"")
+    monkeypatch.setattr(crate_check.subprocess, "run", lambda argv, **options: ran.append(argv[0]))
+    monkeypatch.setattr(crate_check.rust_inputs, "compiled", lambda *args, **options: inspected.append(args))
+    (tmp_path / "build").mkdir()
+    crate_check.build_workspace(tmp_path, {"app"}, {}, tmp_path, tmp_path, frozenset(), second=second)
+    assert ran == (["node"] if second else ["cargo", "node"]) and len(inspected) == (not second)

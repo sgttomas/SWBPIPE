@@ -46,7 +46,7 @@ runs:
         package-manager-cache: false
     # Warrant: CON-04: Build the workspace and inspect compiler inputs with the pinned Rust toolchain.
     - uses: dtolnay/rust-toolchain@1.97.1
-    # Warrant: CON-04: Build every unit and enforce dependency order and selected test results.
+    # Warrant: CON-04: Complete the builds and tests assigned to this role and enforce dependency order.
     - name: Resolve or execute the workspace assignment
       id: workspace
       shell: bash

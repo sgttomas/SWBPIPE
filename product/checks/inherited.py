@@ -48,11 +48,14 @@ def entries(product: Path) -> list[dict[str, str]]:
 def admitted(argv: list[str], product: Path) -> dict[tuple[str, str], str]:
     """The exclusions a Cargo command over this product tree owes, keyed by harness source and libtest name.
 
-    Only a moved declaration present in the tree counts; one still awaiting its move admits nothing.
+    Only a moved declaration present in the tree counts; one still awaiting its move admits nothing. A command
+    that names its test targets owes only theirs.
     """
     name = package(argv)
+    targets = {f"tests/{value}.rs" for flag, value in zip(argv, argv[1:]) if flag == "--test"}
     return {(entry["target"], entry["test"]): entry["reason"] for entry in entries(product)
-            if entry["package"] == name and (product.parent / entry["file"]).is_file()}
+            if entry["package"] == name and (product.parent / entry["file"]).is_file()
+            and (not targets or entry["target"] in targets)}
 
 
 def package(argv: list[str]) -> str | None:
