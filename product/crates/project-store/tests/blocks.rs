@@ -2,10 +2,15 @@
 pub mod support;
 use rusqlite::Connection;
 use serde_json::json;
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::Path,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 use support::history::{Folder, damage, every_row, free, kinds, record, rows, table};
 use swbpipe_model_records::model::Model;
-use swbpipe_project_store::{NewSolve, Project, Solver};
+use swbpipe_project_store::{Lease, Memory, NewSolve, Project, Solver};
 use swbpipe_results::reader::{Basis, ComponentBody, Held, Row};
 
 const DISPLACEMENT: &str = "global_nodal_displacement_x";
@@ -583,9 +588,20 @@ fn a_name_damaged_in_the_file_never_becomes_the_name_of_a_new_solve() {
     opened.verify("run", &free()).unwrap();
 }
 
-// Why: A check stops at the most names a solve can have, so every one must be counted.
+struct Asked(AtomicUsize);
+
+impl Memory for Asked {
+    fn reserve(&self, what: &str, bytes: u64) -> Result<Box<dyn Lease>, String> {
+        if what == "checking a solve" {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+        free().reserve(what, bytes)
+    }
+}
+
+// Why: A check that has to ask again was given too low a count of the solve's names.
 #[test]
-fn a_solve_with_as_many_names_as_it_can_have_is_not_taken_for_a_damaged_one() {
+fn a_check_asks_once_for_all_the_names_a_sound_solve_can_have() {
     let folder = Folder::new();
     let path = folder.file("line.swbpipe");
     let model = Model::from_records(support::complete()).unwrap();
@@ -630,7 +646,9 @@ fn a_solve_with_as_many_names_as_it_can_have_is_not_taken_for_a_damaged_one() {
     project.save(&path, &model, &free()).unwrap();
     let opened = Project::open(&path, &free()).unwrap().project;
     for n in 0..5 {
-        opened.verify(&format!("{n}"), &free()).unwrap();
+        let asked = Asked(AtomicUsize::new(0));
+        opened.verify(&format!("{n}"), &asked).unwrap();
+        assert_eq!(asked.0.load(Ordering::SeqCst), 1, "solve {n}");
     }
 }
 

@@ -7,6 +7,7 @@ code_paths:
   - product/app/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-06-01/**
+  - product/checks/native_history.py
 needs:
   - from: DEL-06-04
     condition: >-
@@ -264,6 +265,15 @@ needs:
       The completed generated load basis through IF-06 includes actual
       resolved weights, application points, couples and sources. Check that
       each recorded solve keeps its own basis through IF-04 (VER-001).
+  - from: DEL-03-09
+    gating: false
+    when: Checking the applied loads of a recorded solve through the project file.
+    condition: >-
+      IF-04 reads each solved case's applied forces, moments and sums from the
+      solve that recorded them, with their sources, points, axes, units and
+      couples (DEL-03-09: REQ-018, AC-018). Check that a recorded solve keeps
+      them through save and reopening, and that they are not formed again
+      from the current model or the reactions (REQ-002, AC-001, VER-001).
   - from: DEL-01-04
     gating: false
     when: Running VER-024 and VER-026.

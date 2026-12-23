@@ -181,8 +181,9 @@ Choices that define the product:
   check writes that record into the project's records directly, as section
   16's checks of DEL-05-04, DEL-05-05 and DEL-10-04 do for a kept attribute
   ("no importer needed"); DEL-09-03's own check saves and reopens imported
-  results by their real route. AC-001 gives the library and rule-pack file and
-  version to the project store through its own entry; the real route, through
+  results by their real route. AC-001 gives the project store a library
+  value's file and version with the value, in the model the store keeps whole,
+  and a rule pack's file and version with the outcome; the real route, through
   DEL-06-03's apply and DEL-08-01's evaluation with DEL-08-02's file, then a save, a move and a
   reopen, is held by DEL-06-03/AC-014 and DEL-08-02/AC-008, which are
   unordered with this piece (section 15).
