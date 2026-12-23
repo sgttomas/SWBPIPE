@@ -567,6 +567,33 @@ nearer the origin. With local y, the new components use the stored
 coordinates. An edit that leaves a pipe's stored ends unchanged leaves its
 weights unchanged.
 
+### Weights when any other edit turns a pipe
+
+Moving a node, reconnecting a pipe, changing a component's ends and
+changing local y can all turn the axes of a pipe. Each explicit weight on
+that pipe keeps its force fixed in model axes. The editor rewrites its local
+components in the same change, under the same author, and the receipt lists
+the weight. Ordinary local loads keep their components and turn with the
+pipe.
+
+An eccentricity and the arm behind a weight couple belong to the pipe. When
+the chord turns, they turn with it about the local y the pipe had. This
+applies to entries in local and model axes alike, and to pipes outside the
+selection of a connected transform. A couple follows the gravity rule above,
+so an edit that tilts its arm is refused. A new local y only names the axes
+again. It moves nothing, and an entry in model axes stays as it is.
+
+An edit is refused when it needs a direction nobody has given. Enter local y
+before turning a pipe that carries a local weight, or an offset or couple in
+model axes. Local y cannot be removed while a weight uses it across the pipe.
+The first valid local y gives earlier local components their direction, so
+it leaves them as entered. When a reconnection needs a new local y because
+the old one would lie along the pipe, a force can take both at once. For an
+offset or a couple, change local y in an earlier edit.
+
+Undoing or redoing an earlier step can turn a pipe under a weight that a
+later kept step entered. The editor refuses that and names the weight.
+
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains
 one for the moved part. Partitioning removes exhausted lists and keeps

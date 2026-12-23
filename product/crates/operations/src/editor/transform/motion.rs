@@ -59,7 +59,8 @@ pub(super) fn measured<'r>(
     let mut vector = [0.; 3];
     for (i, component) in quantities.iter().enumerate() {
         if let Some(q) = component {
-            vector[i] = in_units(q.value, &q.unit, common, dimension)?;
+            vector[i] = in_units(q.value, &q.unit, common, dimension)
+                .map_err(|reason| format!("{}: {reason}", row.id))?;
         }
     }
     Ok(Some(Measured {
@@ -87,7 +88,8 @@ pub(super) fn map_vector(
             put(
                 values,
                 &before.keys[i],
-                in_units(after[i], before.common, unit, dimension)?,
+                in_units(after[i], before.common, unit, dimension)
+                    .map_err(|reason| format!("{}: {reason}", row.id))?,
                 unit,
             );
         }

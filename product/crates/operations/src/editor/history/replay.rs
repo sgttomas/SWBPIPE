@@ -1,8 +1,9 @@
 //! Reapply retained edits in their original order on private documents.
 use super::{identical, History};
 use crate::editor::{
-    sources::Selected, Arguments, Call, Change, Document, Editor, Model, Origin, Record,
-    RecordChange,
+    sources::Selected,
+    transform::{bearing, same_bearing},
+    Arguments, Call, Change, Document, Editor, Model, Origin, Record, RecordChange,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,6 +12,29 @@ pub(super) struct Input {
     selected: Option<Selected>,
     imported: Option<Origin>,
     predecessors: Vec<String>,
+    stated: Vec<(String, Bearing)>,
+}
+
+type Bearing = Option<Vec<[f64; 3]>>;
+
+fn stated(model: &Model, change: &Change) -> Vec<(String, Bearing)> {
+    let values = |row: &Record| {
+        let entered = row
+            .fields
+            .keys()
+            .map(|key| (key.clone(), row.entered(key).cloned()));
+        entered.collect::<BTreeMap<_, _>>()
+    };
+    let mut rows = Vec::new();
+    for record in &change.records {
+        if let Some(after) = record.after.as_ref().map(|s| &s.record) {
+            let before = record.before.as_ref().map(|s| values(&s.record));
+            if before.is_none_or(|old| !identical(old, values(after))) {
+                rows.push((after.id.clone(), bearing(model, after)));
+            }
+        }
+    }
+    rows
 }
 
 fn insertion(args: &mut Arguments) -> Option<&mut usize> {
@@ -25,6 +49,7 @@ fn insertion(args: &mut Arguments) -> Option<&mut usize> {
 impl Input {
     pub(super) fn new(
         after: &Model,
+        change: &Change,
         call: &Call,
         selected: Option<Selected>,
         imported: Option<Origin>,
@@ -43,6 +68,7 @@ impl Input {
             selected,
             imported,
             predecessors,
+            stated: stated(after, change),
         }
     }
 
@@ -80,6 +106,14 @@ impl Input {
                 "The edit to {} depends on the selected work",
                 original.target
             ));
+        }
+        // Why: The same local components on a pipe that points elsewhere are a different weight.
+        for ((id, original), (_, now)) in self.stated.iter().zip(stated(editor.model(), &result)) {
+            if !same_bearing(original, &now) {
+                return Err(format!(
+                    "Weight {id} would turn because its entry depends on the selected work"
+                ));
+            }
         }
         Ok(())
     }
