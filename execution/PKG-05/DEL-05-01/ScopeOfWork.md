@@ -221,6 +221,40 @@ Choices that define the product:
   the difference between no choice and an explicitly empty list. A uniform
   wind pressure and a profile are alternative inputs. Keep the entered
   shape factor, without assuming a pressure or an elevation.
+- Keep an already quantified weight distinct from an ordinary applied
+  force or moment. On a point or distributed action, `is_weight` true
+  carries that meaning. False and absence retain the ordinary action.
+  No setting generates an action or supplies a missing quantity. The
+  load editor belongs to DEL-05-02. Generated weight remains separate.
+- The ordinary static projection carries entered quantities into the
+  existing case solver. It adds no mechanics. In a pressurised study,
+  preserve the member sequence and the indicated wall transfer at each
+  closed end. Keep thermal interval separate from the temperature used
+  to select the modulus. Preserve a bend's two flexibility factors and
+  pass an entered angle to the solver to check against the chord and
+  radius. A component id in a solved result identifies the original
+  member for reading its name and inputs. Edits use the member's own id.
+- Only an explicit `whole_bend` intensification pair applies along the
+  arc and at both ends. It stops at the ends. It requires a bend, takes
+  no distance and cannot overlap any other pair on it. Retain local
+  pairs at the places entered. Even identical pairs at the two ends
+  supply no factor between them. The current solver can apply only one
+  pair across the arc. Until DEL-03-08 can withhold only the affected
+  stress, stop the projection and identify the local pair. An absent
+  pair gives no intensified stress.
+- The two nodes set the span of a valve or flange. Its body length and
+  end sizes describe the component, independently of the reference pipe
+  section chosen for stiffness and stress. Keep each positive dimension
+  as entered. Centres of gravity use model axes relative to the end
+  node. The recorded weight is a property. A case applies only the
+  actions it names, and an eccentric weight entered as a load already
+  includes its stated couple.
+- Use the named translation on a support. A one-sided rest specifies
+  the sign of its reaction and a gap the sign of its closing displacement.
+  A bilateral rest constrains only that translation, including on X or Y.
+  A friction restraint identifies its bearing support and a distinct
+  orthogonal translation at the same node. Starting iteration states
+  belong to the solver. They supply no user input or final state.
 - Preserve the material selections used by the earlier solver. A named
   basis identifies one point for each material that uses it. Each point
   has its own identity. This lets different materials share the selection
@@ -243,7 +277,11 @@ Choices that define the product:
   alternatives, their units, the chosen basis and the gravity used for
   conversion stay distinct. The conversion basis describes the source
   quantity. It must agree with the selected weight's unit when both
-  are present. A bend holds both flexibility factors, and
+  are present. An existing section mass basis can use the section
+  dimensions and material density without storing a second mass per
+  length. A saved section weight keeps its original mass or force unit.
+  Neither that choice nor its conversion gravity adds to or rescales
+  the explicit case actions. A bend holds both flexibility factors, and
   each intensification record names a place and both planes.
 - Keep a mill tolerance as the person entered it. A length gives the
   absolute wall reduction that the earlier solver accepted. A quantity
@@ -251,8 +289,8 @@ Choices that define the product:
   choice preserves the basis for the reduced section of PRD/REQ-044.
 - Locate a point action at a node or by distance along an element from
   its start. Its eccentricity is a separate offset from that point.
-  Keep a component's centre of gravity as coordinates in the model axes
-  so an eccentric weight needs no extra piping node. A reducer's eccentric
+  Keep a component's centre of gravity as an offset from its end node
+  in model axes so an eccentric weight needs no extra piping node. A reducer's eccentric
   offset in the model axes stays separate from the run's layout offset.
   Both the position and the force matter to the moment in PRD/REQ-094.
 - The two lengths for PRD/REQ-093 can hold an offer distinct from an

@@ -14,6 +14,14 @@ pub fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
+pub fn operations() -> &'static open_pipe_stress_operation_applier::editor::Catalogue {
+    use open_pipe_stress_operation_applier::editor::Catalogue;
+    static LIST: std::sync::LazyLock<Catalogue> = std::sync::LazyLock::new(|| {
+        Catalogue::discover(&root().join("../crates/operations/declarations")).unwrap()
+    });
+    &LIST
+}
+
 pub fn catalogue() -> Capabilities {
     Capabilities::discover(
         &root().join("../crates/operations/declarations"),

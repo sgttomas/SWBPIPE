@@ -2037,6 +2037,38 @@ fn a_uniform_wind_is_explicit_and_separate_from_a_profile() {
 }
 
 #[test]
+fn an_arc_wide_pair_requires_a_bend_without_a_distance_or_an_overlapping_pair() {
+    let mut pair = record("intensification", "pair");
+    put(&mut pair, "element", text("arc"));
+    put(&mut pair, "place", text("whole_bend"));
+    put(&mut pair, "in_plane", q(2., "1"));
+    put(&mut pair, "out_of_plane", q(3., "1"));
+    let data = draft(vec![record("bend", "arc"), pair.clone()]);
+    let original = round_trip(&data);
+    let code = "MODEL-INTENSIFICATION";
+    let mut pipe = data.clone();
+    pipe.records[0].kind = "pipe".into();
+    assert!(original.changed(pipe.clone()).is_err());
+    refuses(pipe, code, "intensification[pair].element");
+    let mut station = data.clone();
+    put(&mut station.records[1], "distance", q(1., "m"));
+    refuses(station, code, "intensification[pair].distance");
+    for place in ["whole_bend", "start", "end", "along"] {
+        let mut conflict = data.clone();
+        let mut other = pair.clone();
+        other.id = "other".into();
+        put(&mut other, "place", text(place));
+        if place == "along" {
+            put(&mut other, "distance", q(0.2, "m"));
+        }
+        conflict.records.push(other);
+        refuses(conflict.clone(), code, "intensification[other].place");
+        conflict.records.reverse();
+        refuses(conflict, code, "intensification[pair].place");
+    }
+}
+
+#[test]
 fn a_tee_keeps_distinct_factors_for_the_header_and_the_branch() {
     let mut data = draft(vec![record("tee", "tee")]);
     for (id, k) in [("header", 1.4), ("branch", 2.15)] {
