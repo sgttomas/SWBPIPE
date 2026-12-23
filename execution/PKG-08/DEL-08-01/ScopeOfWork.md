@@ -201,7 +201,8 @@ Claims that define the piece of work and its boundary:
     Case and category selection belong to this piece. DEL-08-02 adapts
     the file representation and removes privacy and quarantine classes.
   - P-31d, rule runner and result selection, at `core/rules/rule_check_runner/`
-    and `apps/desktop/src-tauri/src/rule_solver_selection.rs`, adapted:
+    and `apps/desktop/src-tauri/src/rule_solver_selection.rs`, with its tests
+    in `rule_solver_selection_tests.rs` beside it, adapted:
     "Model values are read from the model, not typed in; the bounds path and
     the whole-run mechanics gate go." The bounds path to be taken out is
     `run_rule_checks_with_bounds` (`core/rules/rule_check_runner/src/lib.rs:388`);
@@ -213,6 +214,9 @@ Claims that define the piece of work and its boundary:
     (`core/rules/rule_check_runner/src/lib.rs:35-36`). Its default relation
     when a rule names none (line 37) is not carried, since it supplies a value
     silently (PRD/CON-10; PRD/REQ-003).
+    Two more test files stand there, `rule_check_handle_tests.rs` and
+    `rule_check_object_form_tests.rs`. They test the earlier native command,
+    so they are carried with the evaluating capability, or named as not carried.
   - P-37c, stress and ratio table, at
     `apps/desktop/src/features/results/StressRatioTablePanel` and
     `stressRatioTable.ts`, adapted so that its ratios come only from
