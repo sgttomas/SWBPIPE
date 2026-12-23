@@ -4,6 +4,7 @@ mod atomic_save;
 mod changed_file;
 #[cfg(feature = "compare-translations")]
 pub mod comparison;
+mod digests;
 mod entries;
 mod format;
 mod memory;

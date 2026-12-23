@@ -5,7 +5,7 @@ use std::path::Path;
 use support::history::{CONTEXT, Folder, cases, changed, free, kinds, record, rows, table};
 use swbpipe_model_records::model::{Datum, Draft, Model, definition::MODEL};
 use swbpipe_project_store::{
-    Annotation, NewSolve, Project, ProjectError, SolveHead, Solver, StateHead,
+    Annotation, Need, NewSolve, Project, ProjectError, SolveHead, Solver, StateHead,
 };
 
 fn history(project: &Project) -> Vec<StateHead> {
@@ -91,6 +91,11 @@ fn each_solve_names_the_state_it_solved_after_later_edits_and_reopening() {
     );
     assert_eq!(solve.cases, cases());
     assert_eq!(opened.project.context("b", &free()).unwrap(), CONTEXT);
+    let stored = opened.project.table("b").unwrap();
+    let messages = stored.read(kinds(), 0, Need::Messages, &free(), |held| {
+        Ok(held.context()?.into_owned())
+    });
+    assert_eq!(messages.unwrap(), CONTEXT);
 }
 
 fn vary(value: &Datum) -> Vec<Datum> {

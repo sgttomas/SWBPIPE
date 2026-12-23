@@ -134,12 +134,17 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
         cases: cases(),
     };
     let state = model.state_id();
+    // Why: A message can be larger than all the rows of the solve that gave it.
+    let long: String = (0..400_000_u64)
+        .map(|n| format!("{} ", n * 7919 % 100_003))
+        .collect();
     let path = folder.file("line.swbpipe");
     {
         let project = Project::new().unwrap();
         project.record_state(&model, &free()).unwrap();
         let first = NewSolve {
             state: &state,
+            context: &long,
             ..solve(&solved)
         };
         project.record_solve(first, &free()).unwrap();
@@ -190,6 +195,17 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
                 .map(|array| array.entries.len())
         })
     });
+    metered("the messages and the rows they name", |pool| {
+        stored.read(kinds.clone(), 0, Need::Messages, pool, |held| {
+            let messages = held.context()?.into_owned();
+            let page = held.page(&query(Some(Column::Id), 1000))?;
+            Ok((messages.len(), page.rows.len()))
+        })
+    });
+    let unasked = stored.read(kinds.clone(), 0, Need::Search(1000), &free(), |held| {
+        held.context().map(|messages| messages.len())
+    });
+    assert!(unasked.unwrap_err().to_string().contains("did not ask"));
     let fresh = || Project::open(&path, &free()).unwrap().project;
     prepared("recording a solve", fresh, |project, pool| {
         let next = NewSolve {

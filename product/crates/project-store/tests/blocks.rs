@@ -208,7 +208,9 @@ fn damage(path: &Path, act: &str) {
     for (name, _) in &rules {
         file.execute_batch(&format!("DROP TRIGGER {name}")).unwrap();
     }
-    assert!(file.execute(act, []).unwrap() > 0, "{act}");
+    let before = file.total_changes();
+    file.execute_batch(act).unwrap();
+    assert!(file.total_changes() > before, "{act}");
     for (_, sql) in &rules {
         file.execute_batch(sql).unwrap();
     }
@@ -317,5 +319,160 @@ fn a_missing_or_broken_block_is_refused_by_name_and_never_shows_fewer_rows() {
         let opened = Project::open(&broken, &free()).unwrap().project;
         let refusal = opened.verify("run", &free()).unwrap_err().to_string();
         assert!(refusal.contains("solve run"), "{act} gave {refusal}");
+    }
+}
+
+fn told(project: &Project, model: &Model, name: &str, rows: &[Row], context: &str, build: &str) {
+    let state = project.record_state(model, &free()).unwrap();
+    let solve = NewSolve {
+        state: &state,
+        model,
+        table: &table(name, &state, rows, true),
+        context,
+        mode: "sparse_interactive",
+        solver: Solver::Person,
+        build,
+        cases: vec![],
+    };
+    project.record_solve(solve, &free()).unwrap();
+}
+
+fn one(path: &Path, sql: &str) -> i64 {
+    let file = Connection::open(path).unwrap();
+    file.query_row(sql, [], |row| row.get(0)).unwrap()
+}
+
+// Why: Every name and number stays in the file, so only what joins them can be wrong.
+#[test]
+fn a_solve_whose_sound_parts_are_joined_differently_is_refused_by_name() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let other = support::history::changed(&model, 9.0);
+    let project = Project::new().unwrap();
+    let mut first = results(&line()[..60], 1.0);
+    first.extend(rows(3.0));
+    let mut second = first.clone();
+    second[7].entity_ref = "node:elsewhere".into();
+    second
+        .iter_mut()
+        .for_each(|row| row.value = row.value.map(|v| v * 0.5));
+    told(&project, &model, "run", &first, r#"{"status":"one"}"#, "1");
+    told(
+        &project,
+        &other,
+        "next",
+        &second,
+        r#"{"status":"two"}"#,
+        "2",
+    );
+    project.save(&path, &model, &free()).unwrap();
+    for name in ["run", "next"] {
+        let opened = Project::open(&path, &free()).unwrap().project;
+        opened.verify(name, &free()).unwrap();
+    }
+
+    // Why: Two blocks of one size leave the structure of the table whole when they change places.
+    let pair = "SELECT %s(a.first) FROM piece a JOIN block x ON x.id = a.block
+        WHERE a.layout = 1 AND x.rows = (SELECT y.rows FROM piece b JOIN block y ON y.id = b.block
+        WHERE b.layout = 1 GROUP BY y.rows HAVING count(DISTINCT b.block) > 1 LIMIT 1)";
+    let [low, high] = ["min", "max"].map(|end| one(&path, &pair.replace("%s", end)));
+    assert!(low < high);
+    let swap = |table: &str, columns: &[&str], key: &str, a: i64, b: i64| {
+        let set: Vec<_> = columns
+            .iter()
+            .map(|c| {
+                format!(
+                    "{c} = (SELECT t.{c} FROM temp.kept t WHERE t.{key} = {a} + {b} - {table}.{key})"
+                )
+            })
+            .collect();
+        format!(
+            "CREATE TEMP TABLE kept AS SELECT * FROM {table} WHERE {key} IN ({a}, {b});
+             UPDATE {table} SET {} WHERE {key} IN ({a}, {b}); DROP TABLE temp.kept;",
+            set.join(", ")
+        )
+    };
+    let named = ["head", "tail", "entity", "basis", "shape", "parts"];
+    let rows_of_a_block = |columns: &[&str]| {
+        let act = swap("slot", columns, "place", 1, 2);
+        act.replace("WHERE place", "WHERE block = 4 AND place")
+    };
+    let repeat = "UPDATE slot SET (head, tail, entity, basis, shape, parts) =
+        (SELECT head, tail, entity, basis, shape, parts FROM slot WHERE block = 4 AND place = 1)
+        WHERE block = 4 AND place = 2";
+    let label = |text: &str| {
+        one(
+            &path,
+            &format!("SELECT id FROM label WHERE text = '{text}'"),
+        )
+    };
+    let (a, b) = (label("node:3"), label("node:5"));
+    let alone = [
+        ("two rows change names", rows_of_a_block(&named)),
+        ("two rows change records", rows_of_a_block(&["tail"])),
+        ("two rows change kinds", rows_of_a_block(&["shape"])),
+        ("two blocks change places", {
+            let act = swap("piece", &["block"], "first", low, high);
+            act.replace("WHERE first IN", "WHERE layout = 1 AND first IN")
+        }),
+        ("one row repeats and another is lost", repeat.into()),
+        ("two numbers change rows", {
+            let act = swap("result", &["value"], "ordinal", 30, 31);
+            act.replace("WHERE ordinal IN", "WHERE solve = 1 AND ordinal IN")
+        }),
+        (
+            "it takes the other's row names",
+            "UPDATE solve SET layout = 2 WHERE id = 1".into(),
+        ),
+        (
+            "it takes the other's state",
+            "UPDATE solve SET state = 2 WHERE id = 1".into(),
+        ),
+    ];
+    let both = [
+        ("messages", swap("solve", &["bytes", "context"], "id", 1, 2)),
+        ("row names", swap("solve", &["layout"], "id", 1, 2)),
+        ("states", swap("solve", &["state"], "id", 1, 2)),
+        ("outcomes", swap("solve", &["head"], "id", 1, 2)),
+        ("digests", swap("solve", &["digest"], "id", 1, 2)),
+        (
+            "numbers",
+            "UPDATE result SET solve = solve + 10; UPDATE result SET solve = 13 - solve".into(),
+        ),
+        (
+            "member fields",
+            "UPDATE span SET first = first + (solve = 1) * 0.5".into(),
+        ),
+        ("texts", swap("label", &["text"], "id", a, b)),
+        ("texts and numbers", swap("label", &["hash", "text"], "id", a, b)),
+        ("layouts", swap("layout", &["digest"], "id", 1, 2).replace("UPDATE layout SET digest",
+            "UPDATE layout SET digest = digest || 'x' WHERE id IN (1, 2); UPDATE layout SET digest")),
+    ];
+    let broken = folder.file("broken.swbpipe");
+    let refuses = |what: &str, act: &str, name: &str| {
+        fs::copy(&path, &broken).unwrap();
+        damage(&broken, act);
+        let answer = Project::open(&broken, &free()).map(|opened| {
+            opened
+                .project
+                .verify(name, &free())
+                .map_err(|e| e.to_string())
+        });
+        let refusal = answer.unwrap().expect_err(what);
+        assert!(refusal.contains(name), "{what} gave {refusal}");
+    };
+    for (what, act) in &alone {
+        refuses(what, act, "run");
+    }
+    for (what, act) in &both {
+        let names: &[&str] = if *what == "member fields" {
+            &["run"]
+        } else {
+            &["run", "next"]
+        };
+        for name in names {
+            refuses(what, act, name);
+        }
     }
 }

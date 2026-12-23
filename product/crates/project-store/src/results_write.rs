@@ -1,10 +1,10 @@
 //! Record a solve's rows as numbers. Solves share the blocks of rows they name alike.
 use crate::{
     ProjectError, Store,
+    digests::{Marks, Shape, Stream, mark, number_of},
     memory::{self, Memory},
 };
 use rusqlite::{Connection, OptionalExtension, params};
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use swbpipe_results::reader::{Basis, Filter, Held, MAX_PAGE_ROWS, Published, Query, Row};
 
@@ -17,86 +17,18 @@ pub(crate) fn split(name: &str) -> (&str, &str) {
     name.split_at(name.rmatch_indices(':').nth(1).map_or(0, |(at, _)| at))
 }
 
-pub(crate) fn fingerprint(text: &str) -> i64 {
-    let digest = Sha256::digest(text.as_bytes());
-    i64::from_be_bytes(digest[..8].try_into().unwrap())
-}
-
-fn absorb(digest: &mut Sha256, text: Option<&str>) {
-    match text {
-        None => digest.update([0]),
-        Some(text) => {
-            digest.update([1]);
-            digest.update((text.len() as u64).to_le_bytes());
-            digest.update(text.as_bytes());
-        }
-    }
-}
-
-fn absorb_number(digest: &mut Sha256, value: Option<f64>) {
-    match value {
-        None => digest.update([0]),
-        Some(value) => {
-            digest.update([1]);
-            digest.update(value.to_bits().to_le_bytes());
-        }
-    }
-}
-
-#[derive(Clone, Default)]
-pub(crate) struct Naming(Sha256);
-
-impl Naming {
-    pub(crate) fn add(&mut self, row: &Row) {
-        let digest = &mut self.0;
-        for text in [&row.id, &row.kind, &row.unit, &row.entity_ref] {
-            absorb(digest, Some(text));
-        }
-        let basis = row.basis_ref.as_ref();
-        absorb(digest, basis.map(|b| b.ref_type.as_str()));
-        absorb(digest, basis.map(|b| b.ref_id.as_str()));
-        match &row.metadata {
-            None => digest.update([0]),
-            Some(m) => {
-                digest.update([1]);
-                for text in [
-                    &m.component,
-                    &m.coordinate_system,
-                    &m.location,
-                    &m.basis,
-                    &m.sign_convention,
-                ] {
-                    absorb(digest, Some(text));
-                }
-            }
-        }
-        digest.update((row.source_result_refs.len() as u64).to_le_bytes());
-        for source in &row.source_result_refs {
-            absorb(digest, Some(source));
-        }
-        let body = row.component_body.as_ref();
-        absorb(digest, body.map(|b| b.component_ref.as_str()));
-        absorb(digest, body.map(|b| b.section_role.as_str()));
-        absorb_number(digest, body.map(|b| b.stiffness_scale));
-    }
-
-    pub(crate) fn finish(self) -> String {
-        format!("{:x}", self.0.finalize())
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct Order(Sha256);
-
-impl Order {
-    pub(crate) fn add(&mut self, rows: i64, digest: &str) {
-        self.0.update(rows.to_le_bytes());
-        absorb(&mut self.0, Some(digest));
-    }
-
-    pub(crate) fn finish(self) -> String {
-        format!("{:x}", self.0.finalize())
-    }
+pub(crate) fn shape_of(row: &Row) -> Shape {
+    let m = row.metadata.as_ref();
+    [
+        Some(row.kind.clone()),
+        Some(row.unit.clone()),
+        row.basis_ref.as_ref().map(|b| b.ref_type.clone()),
+        m.map(|m| m.component.clone()),
+        m.map(|m| m.coordinate_system.clone()),
+        m.map(|m| m.location.clone()),
+        m.map(|m| m.basis.clone()),
+        m.map(|m| m.sign_convention.clone()),
+    ]
 }
 
 struct Cut {
@@ -107,7 +39,8 @@ struct Cut {
 #[derive(Default)]
 struct Cuts {
     record: Option<(String, Option<Basis>)>,
-    naming: Naming,
+    marks: Marks,
+    naming: Stream,
     rows: i64,
     made: Vec<Cut>,
 }
@@ -119,14 +52,14 @@ impl Cuts {
             .as_ref()
             .is_some_and(|(entity, basis)| *entity == row.entity_ref && *basis == row.basis_ref);
         // Why: A cut that depends only on the record stays put when rows elsewhere come or go.
-        let cut = !same && fingerprint(&row.entity_ref) % RECORDS_IN_A_BLOCK == 0;
+        let cut = !same && number_of(&self.marks.name(&row.entity_ref)) % RECORDS_IN_A_BLOCK == 0;
         if cut || self.rows == ROWS_IN_A_BLOCK {
             self.close();
         }
         if !same {
             self.record = Some((row.entity_ref.clone(), row.basis_ref.clone()));
         }
-        self.naming.add(row);
+        self.marks.row(&mut self.naming, row);
         self.rows += 1;
     }
 
@@ -142,33 +75,6 @@ impl Cuts {
     fn finish(mut self) -> Vec<Cut> {
         self.close();
         self.made
-    }
-}
-
-pub(crate) struct Record(Sha256);
-
-impl Record {
-    pub(crate) fn new(name: &str, state: &str, layout: &str, head: &str, context: &str) -> Self {
-        let mut digest = Sha256::new();
-        for text in [name, state, layout, head, context] {
-            absorb(&mut digest, Some(text));
-        }
-        Self(digest)
-    }
-
-    pub(crate) fn value(&mut self, value: Option<f64>) {
-        absorb_number(&mut self.0, value);
-    }
-
-    pub(crate) fn span(&mut self, ordinal: i64, span: [f64; 4]) {
-        self.0.update(ordinal.to_le_bytes());
-        for value in span {
-            absorb_number(&mut self.0, Some(value));
-        }
-    }
-
-    pub(crate) fn finish(self) -> String {
-        format!("{:x}", self.0.finalize())
     }
 }
 
@@ -223,7 +129,7 @@ pub(crate) fn text_bytes(row: &Row) -> usize {
 struct Names<'a> {
     store: &'a Store,
     recent: HashMap<String, i64>,
-    shapes: HashMap<[Option<String>; 8], i64>,
+    shapes: HashMap<Shape, i64>,
 }
 
 impl<'a> Names<'a> {
@@ -248,7 +154,7 @@ impl<'a> Names<'a> {
     }
 
     fn find_label(&self, text: &str) -> Result<i64, ProjectError> {
-        let hash = fingerprint(text);
+        let hash = number_of(&mark(text));
         for database in self.store.databases() {
             let found = self
                 .store
@@ -271,17 +177,7 @@ impl<'a> Names<'a> {
     }
 
     fn shape(&mut self, row: &Row) -> Result<i64, ProjectError> {
-        let m = row.metadata.as_ref();
-        let key = [
-            Some(row.kind.clone()),
-            Some(row.unit.clone()),
-            row.basis_ref.as_ref().map(|b| b.ref_type.clone()),
-            m.map(|m| m.component.clone()),
-            m.map(|m| m.coordinate_system.clone()),
-            m.map(|m| m.location.clone()),
-            m.map(|m| m.basis.clone()),
-            m.map(|m| m.sign_convention.clone()),
-        ];
+        let key = shape_of(row);
         if let Some(id) = self.shapes.get(&key) {
             return Ok(*id);
         }
@@ -293,7 +189,7 @@ impl<'a> Names<'a> {
         Ok(id)
     }
 
-    fn find_shape(&self, key: &[Option<String>; 8]) -> Result<i64, ProjectError> {
+    fn find_shape(&self, key: &Shape) -> Result<i64, ProjectError> {
         for database in self.store.databases() {
             let found = self
                 .store
@@ -448,10 +344,12 @@ fn insert(store: &Store, table: &Held, solve: &Written) -> Result<(), ProjectErr
         Ok(())
     })?;
     let cuts = cuts.finish();
-    let mut order = Order::default();
+    let mut order = Stream::default();
     for cut in &cuts {
-        order.add(cut.rows, &cut.digest);
+        order.whole(cut.rows);
+        order.text(cut.digest.as_bytes());
     }
+    order.whole(longest as i64);
     let naming = order.finish();
     let layout = store.row_of("layout", &naming)?;
     let fresh = layout.is_none();
@@ -467,19 +365,22 @@ fn insert(store: &Store, table: &Held, solve: &Written) -> Result<(), ProjectErr
         }
     };
     let id = store.next("solve")?;
-    let mut record = Record::new(
+    let context = memory::pack(solve.context.as_bytes());
+    let bytes = solve.context.len() as i64;
+    let mut record = record(
         &solve.name,
         &solve.hash,
         &naming,
         &solve.head,
-        &solve.context,
+        bytes,
+        &context,
     );
     let mut blocks = fresh.then(|| Blocks::new(store, layout, cuts));
     let mut value = link.prepare_cached("INSERT INTO main.result VALUES (?1, ?2, ?3)")?;
     pages(table, |published| {
         let ordinal = published.ordinal as i64;
         value.execute(params![id, ordinal, published.row.value])?;
-        record.value(published.row.value);
+        record.number(published.row.value);
         if let Some(blocks) = &mut blocks {
             blocks.add(&published.row)?;
         }
@@ -495,18 +396,36 @@ fn insert(store: &Store, table: &Held, solve: &Written) -> Result<(), ProjectErr
             layout,
             record.finish(),
             solve.head,
-            solve.context.len() as i64,
-            memory::pack(solve.context.as_bytes())
+            bytes,
+            context
         ],
     )?;
     Ok(())
+}
+
+// Why: The messages are hashed as they are kept, so a check need not unpack them.
+pub(crate) fn record(
+    name: &str,
+    state: &str,
+    layout: &str,
+    head: &str,
+    bytes: i64,
+    context: &[u8],
+) -> Stream {
+    let mut stream = Stream::default();
+    for text in [name, state, layout, head] {
+        stream.text(text.as_bytes());
+    }
+    stream.whole(bytes);
+    stream.text(context);
+    stream
 }
 
 fn insert_spans(
     link: &Connection,
     table: &Held,
     solve: i64,
-    record: &mut Record,
+    record: &mut Stream,
 ) -> Result<(), ProjectError> {
     let mut statement =
         link.prepare_cached("INSERT INTO main.span VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")?;
@@ -523,7 +442,10 @@ fn insert_spans(
                 middle,
                 last
             ])?;
-            record.span(ordinal as i64, [span.end_m, first, middle, last]);
+            record.whole(ordinal as i64);
+            for value in [span.end_m, first, middle, last] {
+                record.number(Some(value));
+            }
         }
     }
     Ok(())

@@ -46,8 +46,9 @@ which is safe to delete.
 
 An act whose size grows with the project asks for memory through `Memory`
 before it loads anything, and gives it back when it ends. A refusal loads
-nothing. Unsaved work keeps its memory until it is saved. SQLite's page
-cache has a fixed size.
+nothing. A reading that wants the solve's messages asks with
+`Need::Messages`, because they can be larger than its rows. Unsaved work
+keeps its memory until it is saved. SQLite's page cache has a fixed size.
 
 ## Other programs
 
@@ -55,9 +56,14 @@ The save refuses to replace a file that has changed since SWBPIPE last read
 or saved it. It also refuses a name with another program's `-journal` or
 `-wal` file beside it, because SQLite would apply that file to the new
 project. If the open file itself was rewritten, its results are no longer
-read. A save under another name first compares every record with the digest
-made when it was recorded. A name or number altered in place, with nothing
-missing, is found by that comparison and not when a page is read.
+read, and a save under another name first compares every record with the
+digest made when it was recorded.
+
+`Project::verify` makes that comparison for one solve. It finds a name or
+number altered in place, and sound parts joined differently, such as two
+rows that change names. Reading a page does not: a caller that shows or
+exports results asks for the check first. A missing or broken block is
+refused either way.
 
 The digests and the rules in the file catch SWBPIPE's own mistakes and
 accidental damage. They do not protect against a program that sets out to

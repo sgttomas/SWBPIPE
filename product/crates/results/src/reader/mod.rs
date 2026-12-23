@@ -110,6 +110,14 @@ impl Held {
         })
     }
 
+    /// The solve's status and messages, as the solve gave them. They can be long.
+    pub fn context(&self) -> Result<Cow<'_, str>, String> {
+        match &self.table {
+            Table::Frame(frame) => frame.context().map(Cow::Borrowed),
+            Table::Stored(rows) => rows.context().map(Cow::Owned),
+        }
+    }
+
     pub fn identity(&self) -> &Identity {
         &self.identity
     }

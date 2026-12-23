@@ -1,8 +1,9 @@
 //! Read a recorded solve from the project through the result reader, a row at a time.
 use crate::{
     Project, ProjectError, Store,
+    digests::{Mark, Shape, Stream, mark, mark_of_shape, number_of},
     memory::{self, Memory},
-    results_write::{Naming, Order, Record, text_bytes},
+    results_write::record,
 };
 use rusqlite::{OptionalExtension, Statement, params};
 use std::{
@@ -10,7 +11,8 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 use swbpipe_results::reader::{
-    Basis, ComponentBody, Held, Identity, Kinds, MemberSpan, Metadata, Row, Rows, Wanted,
+    Basis, ComponentBody, Held, Identity, Kinds, MAX_PAGE_ROWS, MemberSpan, Metadata, Row, Rows,
+    Wanted,
 };
 
 const RECENT: usize = 4096;
@@ -24,6 +26,8 @@ pub enum Need {
     Search(usize),
     /// Every row of one kind for a case or combination.
     Group { basis: Basis, kind: String },
+    /// The solve's messages, with a search for the rows they name.
+    Messages,
 }
 
 fn price(longest: u64, rows: u64, compared: u64) -> u64 {
@@ -45,9 +49,8 @@ pub struct SolveTable {
     longest: u64,
     name: String,
     state: String,
+    messages: bool,
 }
-
-type Shape = [Option<String>; 8];
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Piece {
@@ -381,12 +384,17 @@ impl SolveTable {
 
     /// The memory one reading takes, known before any of its rows is read.
     pub fn price(&self, need: &Need) -> Result<u64, ProjectError> {
+        let mut messages = 0;
         let (rows, compared) = match need {
             Need::Rows(rows) => (*rows as u64, 0),
             Need::Search(rows) => (*rows as u64, self.count),
             Need::Group { basis, kind } => (self.group_size(basis, kind)?, 0),
+            Need::Messages => {
+                messages = self.with(|store| store.context_bytes(self.solve))?;
+                (MAX_PAGE_ROWS as u64, self.count)
+            }
         };
-        Ok(price(self.longest, rows.min(self.count), compared))
+        Ok(price(self.longest, rows.min(self.count), compared).saturating_add(messages))
     }
 
     /// Take the memory, then lend the reader this solve's rows.
@@ -404,8 +412,10 @@ impl SolveTable {
             state: self.state.clone(),
             revision,
         };
+        let mut lent = self.clone();
+        lent.messages = need == Need::Messages;
         let mut table =
-            Held::stored(identity, Arc::new(self.clone()), kinds).map_err(ProjectError::Refused)?;
+            Held::stored(identity, Arc::new(lent), kinds).map_err(ProjectError::Refused)?;
         read(&mut table).map_err(ProjectError::Refused)
     }
 
@@ -518,6 +528,10 @@ impl Rows for SolveTable {
     }
 
     fn context(&self) -> Result<String, String> {
+        // Why: They can be larger than every row a page asks memory for.
+        if !self.messages {
+            return Err("This reading did not ask for the solve's messages.".into());
+        }
         self.with(|store| store.context(self.solve))
             .map_err(|error| error.to_string())
     }
@@ -544,7 +558,7 @@ impl Rows for SolveTable {
 
 impl Store {
     fn label_ids(&self, text: &str) -> Result<Vec<i64>, ProjectError> {
-        let hash = crate::results_write::fingerprint(text);
+        let hash = number_of(&mark(text));
         let mut ids = Vec::new();
         for database in self.databases() {
             let mut found = self.link.prepare_cached(&format!(
@@ -623,6 +637,7 @@ impl Project {
                 longest,
                 name: name.to_owned(),
                 state,
+                messages: false,
             });
         }
         Err(ProjectError::Refused(format!(
@@ -638,6 +653,83 @@ impl Project {
 }
 
 impl Store {
+    fn marks(&self) -> Result<Vec<Mark>, ProjectError> {
+        let mut marks = vec![[0; 16]; self.next("label")? as usize];
+        for database in self.databases() {
+            let mut found = self
+                .link
+                .prepare(&format!("SELECT id, hash, text FROM {database}.label"))?;
+            let mut found = found.query([])?;
+            while let Some(label) = found.next()? {
+                let text = label.get_ref(2)?.as_str().map_err(rusqlite::Error::from)?;
+                let mark = mark(text);
+                // Why: A label under a wrong number could not be found by its text.
+                if label.get::<_, i64>(1)? == number_of(&mark) {
+                    marks[label.get::<_, usize>(0)?] = mark;
+                }
+            }
+        }
+        Ok(marks)
+    }
+
+    fn names(&self, layout: i64, rows: i64, longest: i64) -> Result<(String, bool), ProjectError> {
+        let marks = self.marks()?;
+        let marked = |id: i64| marks.get(id as usize).copied().unwrap_or_default();
+        let mut shapes: HashMap<i64, Mark> = HashMap::new();
+        let mut order = Stream::default();
+        let mut whole = true;
+        self.pieces(layout, rows, |piece| {
+            let mut stream = Stream::default();
+            let mut slots = self.slots(piece.block)?;
+            let mut slots = slots.query([piece.block])?;
+            let mut place = 0;
+            while let Some(slot) = slots.next()? {
+                let slot = Slot::of(slot)?;
+                if slot.place != place {
+                    return Err(broken(piece.block));
+                }
+                place += 1;
+                let shape = match shapes.get(&slot.shape) {
+                    Some(mark) => *mark,
+                    None => {
+                        let mark = mark_of_shape(&self.shape(slot.shape)?);
+                        shapes.insert(slot.shape, mark);
+                        mark
+                    }
+                };
+                let names = [slot.head, slot.tail, slot.entity].map(marked);
+                stream.row(names, slot.basis.map(marked), shape, slot.parts);
+                if slot.parts > 0 {
+                    let mut parts = self.link.prepare_cached(&format!(
+                        "SELECT number, text, role, scale FROM {}.part
+                         WHERE block = ?1 AND place = ?2 ORDER BY number",
+                        self.holder("block", piece.block)
+                    ))?;
+                    let mut parts = parts.query(params![piece.block, place - 1])?;
+                    while let Some(part) = parts.next()? {
+                        let role: Option<i64> = part.get(2)?;
+                        stream.part(
+                            part.get(0)?,
+                            marked(part.get(1)?),
+                            role.map(marked),
+                            part.get(3)?,
+                        );
+                    }
+                }
+            }
+            if place != piece.rows {
+                return Err(broken(piece.block));
+            }
+            let digest = stream.finish();
+            order.whole(piece.rows);
+            order.text(digest.as_bytes());
+            whole &= self.row_of("block", &digest)? == Some(piece.block);
+            Ok(())
+        })?;
+        order.whole(longest);
+        Ok((order.finish(), whole))
+    }
+
     pub(crate) fn verify_solve(&self, id: i64, memory: &dyn Memory) -> Result<(), ProjectError> {
         let database = self.holder("solve", id);
         let missing = || ProjectError::Damaged("A recorded solve is missing.".into());
@@ -672,59 +764,59 @@ impl Store {
             )
             .optional()?
             .ok_or_else(missing)?;
-        let _held = memory::take(memory, "checking a solve", price(longest, 1, 0))?;
-        let mut record = {
-            let _held = memory::take(memory, "the solve's messages", self.context_bytes(id)?)?;
-            let context = self.context(id)?;
-            Record::new(&name, &self.state_hash(state)?, &named, &head, &context)
-        };
-        let mut naming = Naming::default();
-        let mut order = Order::default();
-        let mut whole = true;
-        let mut left = 0;
-        let mut found = 0;
-        let everything = Wanted {
-            id: true,
-            value: true,
-            sources: true,
-        };
-        self.scan(
-            id,
-            (layout, count as i64),
-            everything,
-            &mut |ordinal, row| {
-                let piece = self
-                    .piece(layout, ordinal as i64)
-                    .map_err(|error| error.to_string())?;
-                if left == 0 {
-                    left = piece.rows;
-                }
-                left -= 1;
-                found = found.max(text_bytes(row) as u64);
-                naming.add(row);
-                record.value(row.value);
-                if left == 0 {
-                    let digest = std::mem::take(&mut naming).finish();
-                    order.add(piece.rows, &digest);
-                    whole &= self
-                        .row_of("block", &digest)
-                        .is_ok_and(|b| b == Some(piece.block));
-                }
-                Ok(())
-            },
+        let packed: u64 = self.link.query_row(
+            &format!("SELECT octet_length(context) FROM {database}.solve WHERE id = ?1"),
+            [id],
+            |row| row.get(0),
         )?;
+        let labels = self.next("label")? as u64;
+        let most = labels
+            .saturating_mul(16)
+            .saturating_add(memory::text(packed))
+            .saturating_add(memory::FIXED);
+        let _held = memory::take(memory, "checking a solve", most)?;
+        let mut record = {
+            let state = self.state_hash(state)?;
+            self.link.query_row(
+                &format!("SELECT bytes, context FROM {database}.solve WHERE id = ?1"),
+                [id],
+                |row| {
+                    Ok(record(
+                        &name,
+                        &state,
+                        &named,
+                        &head,
+                        row.get(0)?,
+                        row.get_ref(1)?.as_blob()?,
+                    ))
+                },
+            )?
+        };
+        let (order, whole) = self.names(layout, count as i64, longest as i64)?;
+        let mut values = self.link.prepare(&format!(
+            "SELECT ordinal, value FROM {database}.result WHERE solve = ?1 ORDER BY ordinal"
+        ))?;
+        let mut values = values.query([id])?;
+        let mut held = 0;
+        while let Some(value) = values.next()? {
+            if value.get::<_, i64>(0)? != held {
+                return Err(ProjectError::Damaged("A result has no value.".into()));
+            }
+            held += 1;
+            record.number(value.get(1)?);
+        }
         let mut spans = self.link.prepare(&format!(
             "SELECT ordinal, end_m, first, middle, last FROM {database}.span
              WHERE solve = ?1 ORDER BY ordinal, place"
         ))?;
         let mut spans = spans.query([id])?;
         while let Some(span) = spans.next()? {
-            record.span(
-                span.get(0)?,
-                [span.get(1)?, span.get(2)?, span.get(3)?, span.get(4)?],
-            );
+            record.whole(span.get(0)?);
+            for place in 1..5 {
+                record.number(Some(span.get(place)?));
+            }
         }
-        if !whole || found != longest || order.finish() != named || record.finish() != digest {
+        if !whole || held as u64 != count || order != named || record.finish() != digest {
             return Err(ProjectError::Damaged(format!(
                 "The results of solve {name} are not the ones recorded."
             )));
