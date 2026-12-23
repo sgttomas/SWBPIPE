@@ -166,6 +166,11 @@ def test_one_complete_passed_run_of_the_same_content_stands_in_for_the_mac_jobs(
     assert "No Mac job ran" in said and f"/{REPO}/actions/runs/{RUN}/attempts/{attempt}" in said
 
 
+def test_a_job_that_starts_in_the_same_second_as_its_run_counts(main):
+    main.named("Route and document checks")["started_at"] = main.runs[0]["run_started_at"]
+    assert main.find()
+
+
 def wrong_tree(main):
     (main.root / "extra").write_text("resolved by hand")
     git(main.root, "add", "extra")
@@ -450,14 +455,14 @@ def test_the_workflow_skips_exactly_the_mac_jobs_and_the_nightly_never_skips():
     assert "evidence" not in nightly and not re.search(r"^    if: (?!always\(\)$)", nightly, re.M)
 
 
-def skipping_run(rely=RELY, safety="cancelled", **changes):
+def skipping_run(rely=RELY, safety="cancelled", relied=("success",), **changes):
     def entry(name, conclusion, steps=()):
         return {"id": 1, "name": name, "status": "completed", "conclusion": conclusion, "html_url": "",
                 "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z",
                 "steps": [{"name": step, "conclusion": result} for step, result in steps]}
 
     jobs = {name: entry(name, "skipped") for name in nightly_report.MAC_JOB_NAMES}
-    jobs["Route and document checks"] = entry("Route and document checks", "success", [(rely, "success")])
+    jobs["Route and document checks"] = entry("Route and document checks", "success", [(rely, result) for result in relied])
     jobs["Workspace selection"] = entry("Workspace selection", "success", [(CONFIRM, "skipped")])
     jobs["Safety scans and Python syntax"] = entry("Safety scans and Python syntax", safety)
     jobs["harness"] = entry("harness", "failure", [("Require every job of the route to have run and passed", "failure")])
@@ -473,6 +478,16 @@ def report(monkeypatch, jobs, **run):
     history = Stopped(runs=[attempt_of(1, **run)], jobs={(1, 1): jobs})
     reconcile(monkeypatch, history)
     return [issue["body"] for issue in history.issues]
+
+
+def test_only_one_successful_step_of_this_workflow_shows_reliance():
+    push = attempt_of(1)
+    assert nightly_report.relied_on(push, skipping_run()) == RELY
+    for relied in (("skipped",), ("failure",), ("cancelled",), (None,), ("success", "success"), ()):
+        assert nightly_report.relied_on(push, skipping_run(relied=relied)) is None, relied
+    assert nightly_report.relied_on(push, skipping_run(relied=("skipped", "success"))) == RELY
+    for name in ("nightly-full-ci", "main-watch", None):
+        assert nightly_report.relied_on({**push, "name": name}, skipping_run()) is None, name
 
 
 def test_the_watch_reads_a_skip_neither_as_a_failure_nor_as_proof(monkeypatch):

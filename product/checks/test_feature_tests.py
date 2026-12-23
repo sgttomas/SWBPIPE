@@ -66,12 +66,28 @@ def cargo(root, command, *extra):
 def test_the_short_run_is_the_shipped_build_and_the_named_targets(root):
     default, full = commands(root / "product")
     assert full == [*default, "--all-features", "--all-targets"]
-    named = [*default, "--all-features", "--test", "support_law_gate", "--test", "support_law_probe"]
+    named = [*default, "--all-features", "--examples", "--test", "support_law_gate", "--test", "support_law_probe"]
     assert commands(root / "product", once=True) == [default, named]
     assert commands(root / "product", KERNEL, once=True) == commands(root / "product", KERNEL)[:1]
     listed = [set(re.findall(r"^(\w+): test$", cargo(root, command, "--", "--list").stdout, re.M))
               for command in (default, full, named)]
     assert listed == [{"unit", "ordinary", "off"}, {"unit", "ordinary", "altered"}, {"altered"}]
+
+
+def test_a_new_test_in_an_example_needs_no_feature_to_run(root):
+    write(root, f"{UNIT}/examples/show.rs", "#[cfg_attr(all(), test)]\n#[allow(dead_code)]\nfn shown() { panic!() }\n", append=True)
+    assert feature_tests.reviewed(root, set())
+    default, named = commands(root / "product", once=True)
+    assert [cargo(root, command).returncode for command in (default, named)] == [0, 101]
+
+
+def test_what_a_feature_turns_on_is_recorded_whole(root):
+    manifest = root / "product" / UNIT / "Cargo.toml"
+    manifest.write_text(manifest.read_text().replace("law-probe = []\n", 'law-probe = [\n  "one",\n  "two",\n]\n'))
+    record(root)
+    assert feature_tests.reviewed(root, set())
+    manifest.write_text(manifest.read_text().replace('  "two",\n', '  "two",\n  "helper/loud",\n'))
+    assert not feature_tests.reviewed(root, set())
 
 
 # Why: Each of these six once passed the short run and failed the full one.
@@ -163,7 +179,7 @@ def test_the_application_never_turns_a_test_feature_on(tmp_path):
 def test_only_the_two_suites_are_cut_and_their_targets_exist(root):
     assert feature_tests.SUITES.keys() == {UNIT, KERNEL}
     for unit, names in feature_tests.SUITES.items():
-        assert all((ROOT / "product" / unit / "tests" / f"{name}.rs").is_file() for name in names)
+        assert all((ROOT / "product" / unit / "tests" / f"{name}.rs").is_file() for name in names if not name.startswith("--"))
     gated = {path.stem for path in (ROOT / "product" / UNIT).glob("tests/*.rs") if "#![cfg(feature" in path.read_text()}
     assert gated <= set(feature_tests.SUITES[UNIT])
     (root / "product" / UNIT).rename(root / "product/crates/other")

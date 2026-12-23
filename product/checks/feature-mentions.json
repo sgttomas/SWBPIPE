@@ -1,4 +1,10 @@
 {
+  "product/crates/case-solving/Cargo.toml [features]": [
+    "support-law-probe = []"
+  ],
+  "product/crates/solver-kernel/Cargo.toml [features]": [
+    "exact-operation-count = []"
+  ],
   "product/crates/case-solving/Cargo.toml": [
     "# The nonlinear support law gate's reviewer entry (`support_law_probe::with_alteration`): -> # a document solve with the gate's judged rows altered. No dev-dependency enables it; the",
     "# guard test `support_law_probe_is_off_in_the_ordinary_test_build` asserts it is off there. -> support-law-probe = []",

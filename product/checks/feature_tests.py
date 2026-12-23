@@ -10,25 +10,31 @@ import re
 import subprocess
 import tomllib
 
-# Why: These targets test the code the features add. The product never turns either feature on.
+# Why: These targets test the code the features add. The ordinary pass builds examples without running a test they hold.
 SUITES = {
-    "crates/case-solving": ("support_law_gate", "support_law_probe"),
+    "crates/case-solving": ("--examples", "--test", "support_law_gate", "--test", "support_law_probe"),
     "crates/solver-kernel": (),
 }
 REVIEWED = "product/checks/feature-mentions.json"
 
 
+def _declared(product: Path) -> dict[str, dict[str, list[str]]]:
+    return {unit: tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8")).get("features", {})
+            for unit in SUITES}
+
+
 def _features(product: Path) -> set[str]:
-    manifests = (tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8")) for unit in SUITES)
-    return {name for manifest in manifests for name in manifest.get("features", {}) if name != "default"}
+    return {name for declared in _declared(product).values() for name in declared if name != "default"}
 
 
 def mentions(root: Path) -> dict[str, list[str]]:
-    """Each line of Rust or Cargo source that mentions a feature of the suites, with the line it governs."""
+    """What each feature of the suites turns on, and each line of source that mentions one with the line after it."""
     names = "|".join(re.escape(name).replace(r"\-", "[-_]") for name in sorted(_features(root / "product")))
     anywhere, inside = re.compile(names, re.I), re.compile(rf"{names}|\bfeature\s*=|CARGO_FEATURE", re.I)
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "product/*.rs", "product/*.toml"], cwd=root)
-    found = {}
+    # Why: A list over several lines can change on a line that names no feature.
+    found = {f"product/{unit}/Cargo.toml [features]": [f"{name} = {json.dumps(on)}" for name, on in sorted(declared.items())]
+             for unit, declared in _declared(root / "product").items()}
     for path in sorted(tracked.decode().split("\0")[:-1]):
         if not (root / path).is_file():
             continue
@@ -69,8 +75,7 @@ def once(unit: str, commands: list[list[str]]) -> list[list[str]]:
     *others, last = commands
     if unit not in SUITES or last[-2:] != ["--all-features", "--all-targets"]:
         return commands
-    named = [arg for name in SUITES[unit] for arg in ("--test", name)]
-    return [*others, *([[*last[:-1], *named]] if named else [])]
+    return [*others, *([[*last[:-1], *SUITES[unit]]] if SUITES[unit] else [])]
 
 
 if __name__ == "__main__":
