@@ -118,6 +118,13 @@ Not settled by the sources, and stated here as such:
   search of a table held in memory took 0.3 s. Most of the rest is the store
   reading row names from the file, which a later table does not avoid by
   itself. It bears on DEL-07-02 and DEL-12-05, which measures it.
+- Open risk: whether a large array of a recorded solve, read from the project
+  file for the 3D view, meets the 0.1 s PRD/REQ-033 gives for showing a
+  selection. On the same day, rack and machine, at a load average of 27 to 38,
+  the largest array, 19,980 rows, took 0.6 to 1.0 s of processor time. The
+  same array of a table held in memory took under 0.03 s, and one of 1,000
+  rows read from the file took 0.03 to 0.05 s. The store reads each row by
+  itself.
 
 ## Completion and Reliance Basis — Epistemology
 

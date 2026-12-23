@@ -36,7 +36,7 @@ The check goes piece by piece and holds no more than it asked for. A solve that
 was damaged, altered, or put together from other sound parts is refused by
 name and gives no row. Later readings of that solve do not repeat the check.
 A save starts afresh, so the first reading of each solve after it checks
-again. On a line of 516,901 rows that took 0.3 s.
+again. On a line of 516,901 rows that took about 0.4 s of processor time.
 `verify` makes the same comparison on request. A new solve shares names
 already in the file only after they have been checked in the same way.
 
