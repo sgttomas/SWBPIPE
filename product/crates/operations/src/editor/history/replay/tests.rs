@@ -125,9 +125,7 @@ fn a_retained_write_cannot_gain_or_lose_related_rows() {
             altered.records.push(original.records[0].clone());
         }
         let mut staged = (*h.opening).clone();
-        let reason = tx.inputs[0]
-            .apply(&mut staged, &altered, 1, &mut Weights::default())
-            .unwrap_err();
+        let reason = tx.inputs[0].apply(&mut staged, &altered).unwrap_err();
         assert!(reason.contains("depends on the selected work"));
     }
 }

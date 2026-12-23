@@ -201,13 +201,6 @@ fn entry(axes: &str, force: Point) -> Value {
     step
 }
 
-fn removal() -> Value {
-    let mut step = call("delete_primitive_load", "added");
-    step["arguments"]["record"] = json!("distributed_load");
-    step["arguments"]["case"] = json!("case");
-    step
-}
-
 fn begin(list: &Catalogue, ends: [Point; 2], y: Point) -> History<'_, ()> {
     let model = Model::from_records(model(ends, y, vec![])).unwrap();
     History::new(Editor::new(list, model, ()).unwrap())
@@ -233,79 +226,8 @@ fn history_tells_opposite_axes_apart_under_a_nearly_parallel_local_y() {
                 Travel::UndoStep(1)
             };
             let reason = history.travel(actor, "alone", alone).unwrap_err();
-            assert!(reason.contains("Weight added on AB"), "{reason}");
+            assert!(reason.contains("weight added on AB"), "{reason}");
             assert_eq!(history.model().stored(), held);
         }
     }
-}
-
-#[test]
-fn only_the_latest_entry_of_a_weight_can_hold_an_undo_back() {
-    let list = catalogue();
-    let along = json!({"id":"along","operation":"update_load","arguments":{"target":"added",
-        "record":"distributed_load","values":vector("", [-4., 0., 0.], "N/m")}});
-    let mut again = entry("model", [0., 0., -9.]);
-    again["id"] = json!("again");
-    let mut gone = removal();
-    gone["id"] = json!("gone");
-    for later in [vec![along], vec![gone, again]] {
-        for actor in AUTHORS {
-            let mut history = begin(&list, [[0.; 3], [2., 0., 0.]], [0., 1., 0.]);
-            let first = [aim([0., 0., 1.]), entry("local", [0., 0., -17.])];
-            for step in first.iter().chain(&later) {
-                history.apply(actor, "one", &step.to_string()).unwrap();
-            }
-            let force = read(history.model().get("added").unwrap(), "");
-            history.travel(actor, "alone", Travel::UndoStep(1)).unwrap();
-            assert_eq!(read(history.model().get("added").unwrap(), ""), force);
-            assert_eq!(
-                read(history.model().get("AB").unwrap(), "local_y_"),
-                [0., 1., 0.]
-            );
-        }
-    }
-}
-
-#[test]
-fn every_step_a_refusal_names_can_be_taken_even_past_later_edits() {
-    let list = catalogue();
-    let actor = Author::Person;
-    let place = |node: &str, at: Point| set(node, "node", vector("", at, "m")).to_string();
-    let mut history = begin(&list, [[0.; 3], [2., 0., 0.]], [0., 1., 0.]);
-    let opened = history.model().stored().to_owned();
-    history
-        .apply(actor, "1", &aim([0., 0., 1.]).to_string())
-        .unwrap();
-    history.travel(actor, "back", Travel::Undo).unwrap();
-    history
-        .apply(actor, "2", &entry("local", [0., 0., -17.]).to_string())
-        .unwrap();
-    history
-        .apply(actor, "3", &place("A", [0., 0., 2.]))
-        .unwrap();
-    history.travel(actor, "back", Travel::Undo).unwrap();
-    history
-        .apply(actor, "4", &place("B", [0., 2., 2.]))
-        .unwrap();
-    history.apply(actor, "5", &removal().to_string()).unwrap();
-    for step in [1, 3] {
-        history
-            .travel(actor, "again", Travel::RedoStep(step))
-            .unwrap();
-    }
-    // Why: Undoing step 1 first would lay the pipe along local y, so step 3 has to go before it.
-    assert_eq!(
-        history.travel(actor, "back", Travel::Undo).unwrap_err(),
-        "Weight added on AB would go back to its entry in step 2, when AB had other axes. First \
-         undo step 3, then undo step 1"
-    );
-    for step in [3, 1] {
-        history
-            .travel(actor, "alone", Travel::UndoStep(step))
-            .unwrap();
-    }
-    for _ in 0..3 {
-        history.travel(actor, "back", Travel::Undo).unwrap();
-    }
-    assert_eq!(history.model().stored(), opened);
 }

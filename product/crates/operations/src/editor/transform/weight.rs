@@ -13,13 +13,13 @@
 //! moves nothing. These edits read the chord from the coordinates in metres, as the solver does.
 use super::motion::{map_vector, measured, Motion, Point, AXIS_ROUNDOFF};
 use super::{Ids, Values};
-use crate::editor::{creation, write_fields};
+use crate::editor::{component::is_component, creation, write_fields};
 use crate::geometry_operations::{add, convert, cross, dot, scale, sub};
 use crate::load_state_authoring::explicit_weight;
 use crate::pipe_reconnect::kernel_axes;
 use open_pipe_stress_canonical_json::model::{Author, Draft, Model, Quantity, Record};
 use open_pipe_stress_units::Dimension;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Frame = [Point; 3];
 type Ends = [[Quantity; 3]; 2];
@@ -802,72 +802,44 @@ pub(in crate::editor) fn settle(
         .map_err(|issues| issues[0].message.clone())
 }
 
-// Why: Two entries mean the same weight when their directions in model axes agree.
-#[derive(Default)]
-pub(in crate::editor) struct Bearing {
-    axes: Vec<Point>,
-    fixed: Vec<Point>,
-}
-
-impl Bearing {
-    pub(in crate::editor) fn agrees(&self, now: &Self) -> bool {
-        alike(&self.fixed, &now.fixed)
-    }
-
-    pub(in crate::editor) fn same_axes(&self, now: &Self) -> bool {
-        alike(&self.axes, &now.axes)
-    }
-}
-
-fn alike(a: &[Point], b: &[Point]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| near(*a, *b))
-}
-
-pub(in crate::editor) fn bearing(model: &Model, row: &Record) -> Option<Bearing> {
-    let local = row.text("axes") == Some("local");
-    let member = row.text("element").and_then(|id| model.get(id))?;
-    if !explicit_weight(row) {
-        return None;
-    }
-    let (name, dimension) = force_group(row);
-    let direction = |name, dimension| {
-        let entered = measured(row, name, dimension).ok().flatten();
-        entered.and_then(|m| unit(m.vector))
-    };
-    let arms = [
-        direction("moment", Dimension::Moment),
-        direction("eccentricity", Dimension::Length),
-    ];
-    let carried = arms.iter().any(Option::is_some);
-    let force = direction(name, dimension).filter(|_| local);
-    if !carried && force.is_none() {
-        return None;
-    }
+fn axes(model: &Model, member: &Record) -> Option<Vec<Point>> {
     let find = |id: &str| model.get(id);
-    let ends = ends(find, located(find, member)).ok()?;
-    let span = solved(&ends).ok()?;
-    let chord = unit(span)?;
-    let aim = reference(member).filter(|_| local);
-    let axes = aim.and_then(|y| frame(span, y));
-    // Why: An arm turns with the chord. A force along the pipe needs the chord alone.
-    let mut fixed = if carried || axes.is_none() {
-        vec![chord]
-    } else {
-        Vec::new()
-    };
-    if axes.is_none() {
-        fixed.extend(aim.and_then(unit));
-    }
-    if let Some(axes) = axes {
-        let vectors = [force].into_iter().chain(arms).flatten();
-        fixed.extend(vectors.map(|v| global(axes, v)));
-    }
-    Some(Bearing {
-        axes: axes.map_or_else(|| vec![chord], |axes| axes.to_vec()),
-        fixed,
-    })
+    let chord = solved(&ends(find, located(find, member)).ok()?).ok()?;
+    let mut axes = vec![unit(chord)?];
+    axes.extend(
+        reference(member)
+            .and_then(|y| frame(chord, y))
+            .into_iter()
+            .flatten(),
+    );
+    Some(axes)
 }
 
-pub(in crate::editor) fn coupled(row: &Record) -> bool {
-    row.kind == "point_load" && acts(row, "moment", Dimension::Moment).unwrap_or(true)
+pub(in crate::editor) fn turned(before: &Model, after: &Model) -> BTreeSet<String> {
+    let rows = after.records().records.iter();
+    let members = rows.filter(|r| r.kind == "pipe" || is_component(&r.kind));
+    let turned = members.filter(|row| {
+        before
+            .get(&row.id)
+            .is_some_and(|old| match (axes(before, old), axes(after, row)) {
+                (Some(a), Some(b)) => {
+                    a.len() != b.len() || a.iter().zip(&b).any(|(a, b)| !near(*a, *b))
+                }
+                (a, b) => a.is_some() != b.is_some(),
+            })
+    });
+    turned.map(|row| row.id.clone()).collect()
+}
+
+/// The pipe whose axes this weight depends on. A bare force in model axes depends on none.
+pub(in crate::editor) fn tied(row: &Record) -> Option<&str> {
+    let arm = [
+        ("moment", Dimension::Moment),
+        ("eccentricity", Dimension::Length),
+    ];
+    let arm = arm
+        .iter()
+        .any(|(name, dimension)| acts(row, name, *dimension).unwrap_or(true));
+    let depends = explicit_weight(row) && (arm || row.text("axes") == Some("local"));
+    row.text("element").filter(|_| depends)
 }

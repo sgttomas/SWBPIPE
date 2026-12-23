@@ -41,13 +41,48 @@ fn direction(model: &Model, id: &str) -> Option<Point> {
 }
 
 fn axes(model: &Model, id: &str) -> Option<[Point; 3]> {
-    let load = model.get(id)?;
-    let pipe = model.get(load.text("element")?)?;
+    Some(frame(model, model.get(id)?.text("element")?))
+}
+
+fn frame(model: &Model, pipe: &str) -> [Point; 3] {
+    let row = model.get(pipe).unwrap();
     let [a, b] =
-        ["from_node", "to_node"].map(|key| read(model.get(pipe.text(key).unwrap()).unwrap(), ""));
+        ["from_node", "to_node"].map(|key| read(model.get(row.text(key).unwrap()).unwrap(), ""));
     let x = unit(std::array::from_fn(|i| b[i] - a[i]));
-    let z = unit(cross(x, read(pipe, "local_y_")));
-    Some([x, cross(z, x), z])
+    let z = unit(cross(x, read(row, "local_y_")));
+    [x, cross(z, x), z]
+}
+
+// Why: One step turns pipes and the other edits a weight on one of them. Nothing else ties two steps.
+#[derive(Default)]
+struct Step {
+    turned: Vec<&'static str>,
+    weighed: Option<String>,
+    target: String,
+}
+
+fn observe(before: &Model, after: &Model, target: &str) -> Step {
+    let turned = PIPES.iter().map(|(pipe, ..)| *pipe).filter(|pipe| {
+        let [a, b] = [before, after].map(|m| frame(m, pipe));
+        (0..3).any(|i| far(a[i], b[i]))
+    });
+    let load = after.get(target).or(before.get(target));
+    Step {
+        turned: turned.collect(),
+        weighed: load.and_then(|r| r.text("element")).map(str::to_owned),
+        target: target.into(),
+    }
+}
+
+impl Step {
+    fn tied(&self, other: &Self) -> bool {
+        let on = |a: &Self, b: &Self| {
+            a.weighed
+                .as_deref()
+                .is_some_and(|pipe| b.turned.contains(&pipe))
+        };
+        on(self, other) || on(other, self)
+    }
 }
 
 fn far(a: Point, b: Point) -> bool {
@@ -175,18 +210,45 @@ fn history<'a>(list: &'a Catalogue, draw: &mut Draw) -> (History<'a, ()>, Steps)
     (history, steps)
 }
 
+// Why: A person has nothing but the message to go by, so follow exactly what it names.
+fn named(reason: &str, history: &History<()>) -> Vec<Travel> {
+    let Some(ways) = reason.split("First ").nth(1) else {
+        assert!(
+            reason.ends_with(". Undo from the newest step back instead"),
+            "{reason}"
+        );
+        let applied = history.steps().filter(|s| s.applied).count();
+        return vec![Travel::Undo; applied];
+    };
+    let ways = ways.split(", then ").map(|way| {
+        let (way, step) = way.split_once(" step ").unwrap();
+        let step = step.parse().unwrap();
+        if way == "redo" {
+            Travel::RedoStep(step)
+        } else {
+            Travel::UndoStep(step)
+        }
+    });
+    ways.collect()
+}
+
+fn tie(reason: &str) -> bool {
+    reason.contains("depend on each other through weight")
+}
+
 #[test]
-fn an_undo_out_of_order_is_refused_only_when_it_would_turn_a_later_weight() {
+fn an_undo_out_of_order_is_refused_for_a_later_turn_or_weight_on_the_same_pipe() {
     let list = catalogue();
     let mut draw = Draw(0x0503_0004);
     let mut tally = BTreeMap::new();
+    let actor = Author::Person;
     for _ in 0..HISTORIES {
         let (mut history, steps) = history(&list, &mut draw);
         let anchor = 1 + draw.below(steps.len()) as u64;
         let info: Vec<_> = history.steps().collect();
         let first = &info[anchor as usize - 1];
         let whole = first.author == Author::Assistant && draw.below(2) == 0;
-        let undone: Vec<bool> = info
+        let gone: Vec<bool> = info
             .iter()
             .map(|s| s.step == anchor || (whole && s.scope == first.scope))
             .collect();
@@ -194,94 +256,70 @@ fn an_undo_out_of_order_is_refused_only_when_it_would_turn_a_later_weight() {
 
         let mut full = Editor::new(&list, opening(), ()).unwrap();
         let mut without = Editor::new(&list, opening(), ()).unwrap();
-        let mut entered = BTreeMap::new();
+        let mut seen: Vec<Step> = Vec::new();
         let mut possible = true;
-        let mut changed = false;
-        for ((step, target), undone) in steps.iter().zip(&undone) {
-            let wire = step.to_string();
-            full.apply(Author::Person, "one", &wire).unwrap();
-            if !undone {
-                possible &= without.apply(Author::Person, "one", &wire).is_ok();
-                // Why: This is where the weight pointed when a step that stays entered it.
-                if let Some(d) = direction(full.model(), target) {
-                    entered.insert(target.clone(), d);
-                    let [then, now] = [&full, &without].map(|e| axes(e.model(), target));
-                    changed |= now.is_some_and(|b| (0..3).any(|i| far(then.unwrap()[i], b[i])));
-                }
+        for ((step, target), gone) in steps.iter().zip(&gone) {
+            let before = full.model().clone();
+            full.apply(actor, "one", &step.to_string()).unwrap();
+            seen.push(observe(&before, full.model(), target));
+            if !gone {
+                possible &= without.apply(actor, "one", &step.to_string()).is_ok();
             }
         }
-        let turned = entered
-            .iter()
-            .any(|(id, d)| direction(without.model(), id).is_some_and(|now| far(now, *d)));
-        let shared = steps.iter().zip(&undone).enumerate().any(|(i, (a, gone))| {
-            let later = steps.iter().zip(&undone).skip(i + 1);
-            *gone && later.into_iter().any(|(b, gone)| !gone && a.1 == b.1)
-        });
+        let pairs = |test: &dyn Fn(&Step, &Step) -> bool| {
+            (0..seen.len()).any(|i| {
+                gone[i] && (i + 1..seen.len()).any(|j| !gone[j] && test(&seen[i], &seen[j]))
+            })
+        };
+        let tied = pairs(&|a, b| a.tied(b));
+        let shared = pairs(&|a, b| a.target == b.target);
 
         let applied = history.model().stored().to_owned();
-        let count = history.steps().filter(|s| s.applied).count();
         let action = if whole {
             Travel::UndoRequest(anchor)
         } else {
             Travel::UndoStep(anchor)
         };
-        let kind = match history.travel(Author::Person, "back", action) {
+        let kind = match history.travel(actor, "back", action) {
             Ok(_) => {
-                assert!(possible && !turned, "{steps:?} {undone:?}");
+                assert!(possible && !tied, "{steps:?} {gone:?}");
                 let kept = |m: &Model| {
-                    let mut rows = m.records().records.clone();
-                    rows.sort_by(|a, b| a.id.cmp(&b.id));
-                    rows.into_iter()
-                        .map(|r| (r.id.clone(), read(&r, ""), read(&r, "local_y_")))
-                        .collect::<Vec<_>>()
+                    let rows = m.records().records.iter();
+                    let rows = rows.map(|r| (r.id.clone(), (read(r, ""), read(r, "local_y_"))));
+                    rows.collect::<BTreeMap<_, _>>()
                 };
                 assert_eq!(kept(history.model()), kept(without.model()));
-                history
-                    .travel(Author::Person, "again", Travel::Redo)
-                    .unwrap();
+                history.travel(actor, "again", Travel::Redo).unwrap();
                 "undone out of order"
             }
             Err(reason) => {
-                assert!(
-                    changed || shared || !possible,
-                    "{reason} {steps:?} {undone:?}"
-                );
-                assert_eq!(history.steps().filter(|s| s.applied).count(), count);
-                assert!(changed || !turned);
-                if changed && !shared && possible {
-                    assert!(reason.contains("Weight") && reason.contains("Undo step"));
-                    let number = reason.split("Undo step ").nth(1).unwrap();
-                    let number: u64 = number.split(' ').next().unwrap().parse().unwrap();
-                    assert!(!undone[number as usize - 1] && number > anchor.min(number - 1));
-                    if turned {
-                        "refused, would turn a later weight"
-                    } else {
-                        "refused, changes a value the turn had corrected"
+                assert!(tied || shared || !possible, "{reason} {steps:?} {gone:?}");
+                assert_eq!(tie(&reason), tied, "{reason} {steps:?} {gone:?}");
+                assert!(history.steps().all(|s| s.applied));
+                if tied {
+                    let mut later = history.clone();
+                    for step in named(&reason, &history) {
+                        later
+                            .travel(actor, "way", step)
+                            .unwrap_or_else(|why| panic!("{reason} then {why} {steps:?}"));
                     }
+                    if !shared && possible && reason.contains("First") {
+                        let done = later.travel(actor, "back", action);
+                        done.unwrap_or_else(|why| panic!("{reason} still {why} {steps:?}"));
+                    }
+                    "refused for a tied step"
                 } else {
-                    "refused, one value entered twice or a missing record"
+                    "refused as before"
                 }
             }
         };
         *tally.entry((whole, kind)).or_insert(0) += 1;
         assert_eq!(history.model().stored(), applied);
-        for _ in 0..steps.len() {
-            history
-                .travel(Author::Person, "back", Travel::Undo)
-                .unwrap();
-        }
-        assert_eq!(history.model().stored(), opening().stored());
-        for _ in 0..steps.len() {
-            history
-                .travel(Author::Person, "again", Travel::Redo)
-                .unwrap();
-        }
-        assert_eq!(history.model().stored(), applied);
     }
     println!("{tally:?}");
     for whole in [false, true] {
         assert!(tally[&(whole, "undone out of order")] > 15);
-        assert!(tally[&(whole, "refused, would turn a later weight")] > 1);
+        assert!(tally[&(whole, "refused for a tied step")] > 15);
     }
 }
 
@@ -306,185 +344,207 @@ fn entry(id: &str) -> Value {
     step
 }
 
-// Why: Follow only what the refusals say. A person has nothing else to go by.
-fn unwind(mut history: History<()>, note: &str) -> usize {
-    let actor = Author::Person;
-    let mut redone = 0;
-    while history.steps().any(|s| s.applied) {
-        let held = history.model().stored().to_owned();
-        let Err(reason) = history.travel(actor, "back", Travel::Undo) else {
-            continue;
-        };
-        assert_eq!(history.model().stored(), held);
-        let ways = reason.split("First ").nth(1);
-        let ways = ways.unwrap_or_else(|| panic!("{reason} {note}"));
-        for way in ways.split(", then ") {
-            let (way, step) = way.split_once(" step ").unwrap();
-            let step = step.parse().unwrap();
-            let action = match way {
-                "redo" => Travel::RedoStep(step),
-                _ => Travel::UndoStep(step),
-            };
-            history
-                .travel(actor, "way", action)
-                .unwrap_or_else(|why| panic!("{reason} then {why} {note}"));
-            redone += 1;
-        }
-        history
-            .travel(actor, "back", Travel::Undo)
-            .unwrap_or_else(|why| panic!("{reason} still {why} {note}"));
-        assert!(redone < 60, "{note}");
+fn ask(sequence: u64) -> RequestScope {
+    RequestScope {
+        session: "trial".into(),
+        sequence,
     }
-    assert_eq!(history.model().stored(), opening().stored());
-    redone
 }
 
 #[test]
-fn no_sequence_of_edits_undos_and_redos_ever_gets_stuck() {
+fn undo_in_order_always_reaches_the_opening_and_every_weight_keeps_its_direction() {
     let list = catalogue();
+    let actor = Author::Person;
     let mut draw = Draw(0x57ac_4001);
-    let (mut refused, mut released) = (0, 0);
+    let (mut later, mut earlier, mut plain) = (0, 0, 0);
     for walk in 0..WALKS {
         let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
+        let mut entered: Vec<(String, Option<Point>)> = Vec::new();
         let mut note = vec![format!("walk {walk}")];
-        // Why: Turn a pipe by itself on either side of a weight that came and went.
-        let actor = Author::Person;
-        let own = |history: &mut History<()>, step: Value| {
-            history.apply(actor, "own", &step.to_string()).unwrap();
-        };
-        own(&mut history, lift(4));
         if walk % 2 == 0 {
-            history.travel(actor, "back", Travel::Undo).unwrap();
+            // Why: With both undone, the weight alone must not come back before its turn.
+            for (step, target) in [(lift(4), "A"), (entry("early"), "early")] {
+                history.apply(actor, "own", &step.to_string()).unwrap();
+                let at = direction(history.model(), target);
+                entered.push((target.into(), at));
+            }
+            for _ in 0..2 {
+                history.travel(actor, "back", Travel::Undo).unwrap();
+            }
         }
-        own(&mut history, entry("early"));
-        own(&mut history, removal("early"));
-        let turn = if walk % 2 == 0 {
-            Travel::RedoStep(1)
-        } else {
-            Travel::UndoStep(1)
-        };
-        history.travel(actor, "alone", turn).unwrap();
-        for number in 0..8 {
+        for number in 0..14 {
             let steps = history.steps().count() as u64;
             let any = 1 + draw.below(steps.max(1) as usize) as u64;
-            let action = match draw.below(9) {
-                0 => Some(Travel::Undo),
-                1 => Some(Travel::Redo),
-                2 | 3 => Some(Travel::UndoStep(any)),
-                4 => Some(Travel::RedoStep(any)),
-                5 => Some(Travel::UndoRequest(any)),
+            let action = match draw.below(10) {
+                0 | 1 => Some(Travel::Undo),
+                2 => Some(Travel::Redo),
+                3 => Some(Travel::UndoStep(any)),
+                4 | 5 => Some(Travel::RedoStep(any)),
+                6 => Some(Travel::UndoRequest(any)),
                 _ => None,
             };
             let held = history.model().stored().to_owned();
             let flags: Vec<_> = history.steps().map(|s| s.applied).collect();
             let done = if let Some(action) = action {
                 note.push(format!("{action:?}"));
-                let done = history.travel(Author::Person, "go", action);
-                done.map(drop)
+                history.travel(actor, "go", action).map(drop)
             } else {
-                // Why: Only a weight that has gone again can block an undo in order.
-                let entered = (0..number).map(|n| format!("new{n}"));
-                let mut entered = entered.filter(|id| history.model().get(id).is_some());
-                let step = match (draw.below(4), entered.next()) {
-                    (0, Some(id)) => removal(&id),
-                    (1, _) => entry(&format!("new{number}")),
-                    (2, _) => lift(draw.below(5)),
-                    _ => edit(&mut draw, number).0,
+                let present = (0..number).map(|n| format!("new{n}"));
+                let present = present
+                    .filter(|id| history.model().get(id).is_some())
+                    .last();
+                let (step, target) = match (draw.below(4), present) {
+                    (0, Some(id)) => (removal(&id), id),
+                    (1, _) => (entry(&format!("new{number}")), format!("new{number}")),
+                    (2, _) => (lift(draw.below(5)), "A".into()),
+                    _ => edit(&mut draw, number),
                 };
                 note.push(step["arguments"].to_string());
-                let scope = RequestScope {
-                    session: "trial".into(),
-                    sequence: 1 + draw.below(2) as u64,
-                };
+                let scope = ask(1 + draw.below(2) as u64);
                 let done = history.apply_assistant(scope, "ask", &step.to_string());
+                if done.is_ok() {
+                    let at = direction(history.model(), &target);
+                    entered.push((target, at));
+                }
                 done.map(drop)
             };
-            if done.is_err() {
+            let note = note.join("; ");
+            if let Err(reason) = done {
                 assert_eq!(history.model().stored(), held);
-                assert!(history.steps().map(|s| s.applied).eq(flags));
-                refused += 1;
+                assert!(history.steps().map(|s| s.applied).eq(flags.clone()));
+                if tie(&reason) {
+                    let [a, b] =
+                        [1, 4].map(|i| reason.split(' ').nth(i).unwrap().parse::<u64>().unwrap());
+                    if b > a {
+                        later += 1;
+                    } else {
+                        earlier += 1;
+                    }
+                    let mut other = history.clone();
+                    for step in named(&reason, &history) {
+                        let done = other.travel(actor, "way", step);
+                        done.unwrap_or_else(|why| panic!("{reason} then {why} {note}"));
+                    }
+                } else {
+                    plain += 1;
+                }
             }
-            released += unwind(history.clone(), &note.join("; "));
+            for id in ["WAB", "WBC"]
+                .map(String::from)
+                .into_iter()
+                .chain(entered.iter().map(|e| e.0.clone()))
+            {
+                let live = entered.iter().zip(history.steps());
+                let last = live.filter(|(e, s)| s.applied && e.0 == id).last();
+                let expected = match last {
+                    Some((entry, _)) => entry.1,
+                    None => direction(&opening(), &id),
+                };
+                let found = direction(history.model(), &id);
+                assert_eq!(found.is_some(), expected.is_some(), "{id} {note}");
+                if let (Some(a), Some(b)) = (found, expected) {
+                    assert!(!far(a, b), "{id} {a:?} {b:?} {note}");
+                }
+            }
+            let mut back = history.clone();
+            while back.steps().any(|s| s.applied) {
+                let done = back.travel(actor, "back", Travel::Undo);
+                done.unwrap_or_else(|why| panic!("{why} {note}"));
+            }
+            assert_eq!(back.model().stored(), opening().stored());
         }
     }
-    println!("refused {refused}, released by a named redo {released}");
-    assert!(refused > 50 && released >= WALKS);
+    println!("refused for a later step {later}, for an earlier one {earlier}, as before {plain}");
+    assert!(later > 10 && earlier > 3);
 }
 
 #[test]
-fn an_undo_that_would_restore_a_turned_weight_names_the_step_to_redo() {
+fn a_weight_and_the_turn_before_it_only_go_back_and_forward_in_order() {
     let list = catalogue();
-    let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
     let actor = Author::Person;
-    for step in [lift(4), entry("added"), removal("added")] {
-        history.apply(actor, "own", &step.to_string()).unwrap();
-    }
-    history.travel(actor, "back", Travel::UndoStep(1)).unwrap();
-    let held = history.model().stored().to_owned();
-    assert_eq!(
-        history.travel(actor, "back", Travel::Undo).unwrap_err(),
-        "Weight added on AB would go back to its entry in step 2, when AB had other axes. First \
-         redo step 1"
-    );
-    assert_eq!(history.model().stored(), held);
-    history.travel(actor, "again", Travel::RedoStep(1)).unwrap();
-    for _ in 0..3 {
+    // Why: A weight can be entered with the turn in place, or while the turn is undone.
+    for turned in [true, false] {
+        let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
+        history.apply(actor, "own", &lift(4).to_string()).unwrap();
+        if !turned {
+            history.travel(actor, "back", Travel::Undo).unwrap();
+        }
+        history
+            .apply(actor, "own", &entry("added").to_string())
+            .unwrap();
+        let entered = history.model().stored().to_owned();
+        let change = if turned {
+            Travel::UndoStep(1)
+        } else {
+            Travel::RedoStep(1)
+        };
+        assert_eq!(
+            history.travel(actor, "alone", change).unwrap_err(),
+            "Step 1 and step 2 depend on each other through weight added on AB. First undo step 2"
+        );
         history.travel(actor, "back", Travel::Undo).unwrap();
+        history.travel(actor, "alone", change).unwrap();
+        let held = history.model().stored().to_owned();
+        let way = if turned { "redo" } else { "undo" };
+        assert_eq!(
+            history
+                .travel(actor, "alone", Travel::RedoStep(2))
+                .unwrap_err(),
+            format!(
+                "Step 2 and step 1 depend on each other through weight added on AB. First {way} \
+                 step 1"
+            )
+        );
+        assert_eq!(history.model().stored(), held);
+        let restore = if turned {
+            Travel::RedoStep(1)
+        } else {
+            Travel::UndoStep(1)
+        };
+        history.travel(actor, "way", restore).unwrap();
+        history.travel(actor, "alone", Travel::RedoStep(2)).unwrap();
+        assert_eq!(history.model().stored(), entered);
     }
-    assert_eq!(history.model().stored(), opening().stored());
 }
 
 #[test]
-fn undoing_or_removing_the_later_weight_lets_the_whole_request_go_back() {
+fn a_whole_request_waits_for_the_later_weight_and_then_goes_back_at_once() {
     let list = catalogue();
-    let scope = || RequestScope {
-        session: "trial".into(),
-        sequence: 1,
-    };
     let caption = json!({"id":"caption","operation":"rename_node",
         "arguments":{"target":"C","values":{"name":"Outlet"}}});
-    let ordinary = json!({"id":"plain","operation":"update_load","arguments":{"target":"added",
-        "record":"distributed_load","values":{"is_weight":false}}});
-    for remedy in [None, Some(removal("added")), Some(ordinary)] {
-        let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
+    let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
+    let actor = Author::Person;
+    history
+        .apply_assistant(ask(1), "ask", &lift(4).to_string())
+        .unwrap();
+    history
+        .apply(actor, "own", &entry("added").to_string())
+        .unwrap();
+    history
+        .apply_assistant(ask(1), "ask", &caption.to_string())
+        .unwrap();
+    history
+        .apply(actor, "own", &removal("added").to_string())
+        .unwrap();
+    let held = history.model().stored().to_owned();
+    let reason = history
+        .travel(actor, "back", Travel::UndoRequest(1))
+        .unwrap_err();
+    assert_eq!(
+        reason,
+        "Step 1 and step 2 depend on each other through weight added on AB. First undo step 4, \
+         then undo step 2"
+    );
+    assert_eq!(history.model().stored(), held);
+    assert!(history.steps().all(|s| s.applied));
+    for step in [4, 2] {
         history
-            .apply_assistant(scope(), "ask", &lift(4).to_string())
+            .travel(actor, "own", Travel::UndoStep(step))
             .unwrap();
-        history
-            .apply(Author::Person, "own", &entry("added").to_string())
-            .unwrap();
-        history
-            .apply_assistant(scope(), "ask", &caption.to_string())
-            .unwrap();
-        let held = history.model().stored().to_owned();
-        for action in [Travel::UndoRequest(1), Travel::UndoStep(1)] {
-            let reason = history.travel(Author::Person, "back", action).unwrap_err();
-            assert_eq!(
-                reason,
-                "Weight added on AB was entered in step 2, when AB had other axes. Undo step 2 or \
-                 delete the weight first"
-            );
-            assert_eq!(history.model().stored(), held);
-            assert!(history.steps().all(|s| s.applied));
-        }
-        match remedy {
-            None => drop(
-                history
-                    .travel(Author::Person, "own", Travel::UndoStep(2))
-                    .unwrap(),
-            ),
-            Some(step) => drop(
-                history
-                    .apply(Author::Person, "own", &step.to_string())
-                    .unwrap(),
-            ),
-        }
-        let movement = history
-            .travel(Author::Person, "back", Travel::UndoRequest(1))
-            .unwrap();
-        assert_eq!(movement.steps, [1, 3]);
-        for id in ["A", "C", "WAB"] {
-            assert_eq!(history.model().get(id), opening().get(id));
-        }
     }
+    let movement = history
+        .travel(actor, "back", Travel::UndoRequest(1))
+        .unwrap();
+    assert_eq!(movement.steps, [1, 3]);
+    assert_eq!(history.model().stored(), opening().stored());
 }

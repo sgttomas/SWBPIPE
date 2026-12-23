@@ -31,7 +31,7 @@ use open_pipe_stress_canonical_json::model::{
     Attribution, Author, Datum, Draft, Entry, Field, Model, Origin, Record,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 fn input(text: &str) -> Result<Canonical, String> {
     Canonical::declared(text, |path| match path {
@@ -111,6 +111,8 @@ pub struct Change {
     // Why: Replay derives a correction again, so it needs to know which records were not entered.
     #[serde(skip)]
     pub(crate) corrected: Vec<String>,
+    #[serde(skip)]
+    pub(crate) turned: BTreeSet<String>,
 }
 
 /// A provider works on a private copy of its own open document. The
@@ -172,7 +174,7 @@ impl<'a, D: Document> Editor<'a, D> {
 
     /// Preview one change or a batch without publishing either document.
     pub fn check(&self, author: Author, request: &str, text: &str) -> Result<Vec<Change>, String> {
-        self.prepare(author, request, text, |_, _, _, _| {})
+        self.prepare(author, request, text, |_, _, _| {})
             .map(|(_, changes)| changes)
     }
 
@@ -183,7 +185,7 @@ impl<'a, D: Document> Editor<'a, D> {
         request: &str,
         text: &str,
     ) -> Result<Vec<Change>, String> {
-        let (next, changes) = self.prepare(author, request, text, |_, _, _, _| {})?;
+        let (next, changes) = self.prepare(author, request, text, |_, _, _| {})?;
         *self = next;
         Ok(changes)
     }
@@ -193,7 +195,7 @@ impl<'a, D: Document> Editor<'a, D> {
         author: Author,
         request: &str,
         text: &str,
-        mut observe: impl FnMut(&Model, &Change, &Call, Option<sources::Selected>),
+        mut observe: impl FnMut(&Model, &Call, Option<sources::Selected>),
     ) -> Result<(Self, Vec<Change>), String> {
         let batch: Batch = parse(text)?;
         let calls = match &batch {
@@ -212,7 +214,7 @@ impl<'a, D: Document> Editor<'a, D> {
         let mut changes = Vec::with_capacity(calls.len());
         let next = crate::atomic_batch::staged(self, calls, |editor, _, call| {
             let (change, selected) = editor.step(author, request, call, None, None)?;
-            observe(&editor.model, &change, call, selected);
+            observe(&editor.model, call, selected);
             changes.push(change);
             Ok::<_, String>(())
         })?;
@@ -239,6 +241,7 @@ impl<'a, D: Document> Editor<'a, D> {
             records: Vec::new(),
             affected_loads: Vec::new(),
             corrected: Vec::new(),
+            turned: BTreeSet::new(),
         };
         let mut captured = None;
         match (definition.resolve(&call.arguments)?, imported) {
@@ -360,6 +363,7 @@ impl<'a, D: Document> Editor<'a, D> {
             changes.related.extend(changes.corrected.iter().cloned());
         }
         change.corrected = changes.corrected;
+        change.turned = transform::turned(&self.model, &next);
         for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str)) {
             change.records.push(RecordChange {
                 before: snapshot(&self.model, id),

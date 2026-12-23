@@ -1,5 +1,6 @@
 //! Applied editor transactions and selective undo on the native side.
 mod replay;
+mod ties;
 
 use super::{Change, Document, Editor, Model};
 use open_pipe_stress_canonical_json::model::Author;
@@ -7,6 +8,7 @@ use replay::Input;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use ties::Ties;
 
 // Why: Validated records contain only finite quantities. Their stored spelling distinguishes the two zeros.
 pub(super) fn identical<T: Serialize>(a: T, b: T) -> bool {
@@ -83,8 +85,7 @@ struct Transaction {
     changes: Vec<Change>,
     inputs: Vec<Input>,
     dependencies: BTreeMap<(String, String), Dependency>,
-    // Why: What a step entered can depend on exactly which earlier steps were applied at the time.
-    applied: Vec<bool>,
+    ties: Ties,
 }
 
 struct Dependency {
@@ -195,8 +196,8 @@ impl<'a, D: Document> History<'a, D> {
         let mut inputs = Vec::new();
         let (next, changes) =
             self.current
-                .prepare(author, request, text, |model, change, call, selected| {
-                    inputs.push(Input::new(model, change, call, selected, None));
+                .prepare(author, request, text, |model, call, selected| {
+                    inputs.push(Input::new(model, call, selected, None));
                 })?;
         // Why: A confirmation and an assignment can address the same stored value through different arguments.
         let mut dependencies = BTreeMap::new();
@@ -216,11 +217,11 @@ impl<'a, D: Document> History<'a, D> {
             }
         }
         let record = Transaction {
+            ties: Ties::new(&changes, self.applied()),
             scope,
             inputs,
             changes: changes.clone(),
             dependencies,
-            applied: self.applied(),
         };
         self.push(next, record);
         Ok(changes)
@@ -237,15 +238,15 @@ impl<'a, D: Document> History<'a, D> {
         let (next, change, call, origin) =
             self.current
                 .prepare_import(author, request, file, source_record, creation)?;
-        let input = Input::new(next.model(), &change, &call, None, Some(origin));
+        let input = Input::new(next.model(), &call, None, Some(origin));
         self.push(
             next,
             Transaction {
                 scope: None,
+                ties: Ties::new(std::slice::from_ref(&change), self.applied()),
                 inputs: vec![input],
                 changes: vec![change.clone()],
                 dependencies: BTreeMap::new(),
-                applied: self.applied(),
             },
         );
         Ok(change)
@@ -330,13 +331,12 @@ impl<'a, D: Document> History<'a, D> {
             return Err("Identify the history request".into());
         }
         let selected = self.select(action)?;
-        let restored = self.rebuild(&selected, action.redo())?;
-        if restored.blocked
-            && action != Travel::Undo
-            && !self.reaches_opening(&selected, action.redo())
-        {
-            return Err("Later steps could then no longer be undone. Undo from the newest step back instead".into());
+        self.keep_order(&selected, action.redo())?;
+        let mut live = self.applied();
+        for &i in &selected {
+            live[i] = action.redo();
         }
+        let restored = self.replay(&live)?;
         let movement = Movement {
             author,
             request: request.to_owned(),
@@ -359,7 +359,7 @@ impl<'a, D: Document> History<'a, D> {
         for i in selected {
             self.steps[i].applied = action.redo();
         }
-        self.current = restored.editor;
+        self.current = restored;
         Ok(movement)
     }
 }

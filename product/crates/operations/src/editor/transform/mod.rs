@@ -4,7 +4,7 @@ mod motion;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
 pub(super) use motion::Motion;
-pub(super) use weight::{bearing, coupled, divide, settle, Bearing};
+pub(super) use weight::{divide, settle, tied, turned};
 use open_pipe_stress_canonical_json::model::{
     definition::{Form, MODEL},
     Author, Datum, Draft, Entry, Model, Origin, Quantity, Record,
