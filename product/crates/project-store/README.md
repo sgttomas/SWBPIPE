@@ -31,7 +31,8 @@ The first reading of a solve after opening compares the whole solve with
 the digest made when it was recorded, together with the model of its state.
 An array finds its rows through indexes, and an index is a second copy that
 can be damaged by itself. The check therefore compares them with the rows.
-A lookup by name or hash is confirmed against the record itself.
+A lookup by name or hash is confirmed against the record itself. Recording a
+solve first confirms the whole index of blocks.
 The check goes piece by piece and holds no more than it asked for. A solve that
 was damaged, altered, or put together from other sound parts is refused by
 name and gives no row. Later readings of that solve do not repeat the check.

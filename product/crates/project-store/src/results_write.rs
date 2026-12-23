@@ -345,6 +345,9 @@ fn insert(
         known.layout(layout)?;
     }
     let fresh = layout.is_none();
+    if fresh {
+        store.check_blocks()?;
+    }
     let layout = match layout {
         Some(id) => id,
         None => {

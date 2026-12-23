@@ -612,7 +612,7 @@ impl Store {
             let mut groups = groups.query([piece.block])?;
             while let Some(group) = groups.next()? {
                 if found.len() >= held.len() * MORE_NAMES {
-                    held.push(take(MORE_NAMES as u64 * NAME)?);
+                    held.push(take(MORE_NAMES as u64 * GROUP)?);
                 }
                 *found.entry((group.get(0)?, group.get(1)?)).or_default() +=
                     group.get::<_, usize>(2)?;
@@ -641,7 +641,14 @@ impl Store {
                 "SELECT id FROM {database}.label WHERE hash = ?1 AND text = ?2"
             ))?;
             for id in found.query_map(params![hash, text], |row| row.get(0))? {
-                ids.push(id?);
+                let id = id?;
+                // Why: A row listed twice would give each of its case's results twice.
+                if ids.contains(&id) {
+                    return Err(ProjectError::Damaged(
+                        "Its index of names lists one of them twice.".into(),
+                    ));
+                }
+                ids.push(id);
             }
         }
         Ok(ids)
@@ -733,6 +740,8 @@ pub(crate) struct Layout {
 // Why: One name's number and mark, and a map that holds its old table while it grows.
 const NAME: u64 = 96;
 const MORE_NAMES: usize = 4096;
+// Why: One case and kind with its count, in a map that also holds its old table while it grows.
+const GROUP: u64 = 128;
 
 pub(crate) struct Known<'a> {
     store: &'a Store,

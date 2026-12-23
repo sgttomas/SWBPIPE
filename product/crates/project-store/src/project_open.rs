@@ -261,6 +261,25 @@ impl Store {
         Ok(added.unwrap_or_else(|| self.last(table)) + 1)
     }
 
+    // Why: A block its index lost would be stored twice, and a save would make that permanent.
+    pub(crate) fn check_blocks(&self) -> Result<(), ProjectError> {
+        let Some(base) = &self.base else {
+            return Ok(());
+        };
+        let lost = self
+            .link
+            .prepare_cached(&format!(
+                "SELECT 1 FROM {0}.block b NOT INDEXED WHERE NOT EXISTS
+                 (SELECT 1 FROM {0}.block i WHERE i.digest = b.digest AND +i.id = b.id)",
+                base.database
+            ))?
+            .exists([])?;
+        match lost {
+            true => Err(misled("block")),
+            false => Ok(()),
+        }
+    }
+
     // Why: A unique column is searched through an index, a copy that can be damaged by itself.
     pub(crate) fn find(
         &self,
@@ -280,7 +299,7 @@ impl Store {
                     let sql = format!("SELECT {column} = ?1 {from} NOT INDEXED WHERE id = ?2");
                     row(sql, &[&value, &id])? == Some(1)
                 }
-                // Why: A block sought in vain is stored again, which loses nothing.
+                // Why: Recording looks for many blocks, so it confirms their whole index once.
                 None if table == "block" => true,
                 None => {
                     let sql = format!("SELECT id {from} NOT INDEXED WHERE {column} = ?1");
@@ -288,9 +307,7 @@ impl Store {
                 }
             };
             if !sound {
-                return Err(ProjectError::Damaged(format!(
-                    "Its index of {table} records does not lead to the right one."
-                )));
+                return Err(misled(table));
             }
             if let Some(id) = id {
                 return Ok(Some((database, id)));
@@ -416,6 +433,12 @@ fn plain(path: &Path) -> Result<(), ProjectError> {
         ));
     }
     Ok(())
+}
+
+fn misled(table: &str) -> ProjectError {
+    ProjectError::Damaged(format!(
+        "Its index of {table} records does not lead to the right one."
+    ))
 }
 
 fn unmoved(origin: &Origin) -> Result<(), ProjectError> {

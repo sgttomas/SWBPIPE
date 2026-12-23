@@ -131,6 +131,42 @@ fn plant(path: &Path, index: &Index, there: &str, back: &str) {
     );
 }
 
+// Why: SQL cannot make one row's entry twice, so an entry of a removed row is turned into it.
+fn plant_twice(path: &Path) {
+    let index = &INDEXES[5];
+    assert_eq!(index.name, "label_hash");
+    let there = "INSERT INTO label SELECT -5, hash, 'ghost' FROM label WHERE text = 'SUS:1';";
+    plant(path, index, there, "DELETE FROM label WHERE id = -5;");
+    let (id, hash): (i64, i64) = Connection::open(path)
+        .unwrap()
+        .query_row(
+            "SELECT id, hash FROM label NOT INDEXED WHERE text = 'SUS:1'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    let mut entry = hash.to_be_bytes().to_vec();
+    entry.push(-5_i8 as u8);
+    let mut bytes = fs::read(path).unwrap();
+    let mut places = (0..bytes.len() - 9).filter(|&at| bytes[at..at + 9] == entry[..]);
+    let at = places.next().unwrap();
+    assert!(places.next().is_none());
+    bytes[at + 8] = i8::try_from(id).unwrap() as u8;
+    fs::write(path, bytes).unwrap();
+}
+
+fn once_each(path: &Path) {
+    let link = Connection::open(path).unwrap();
+    for index in &INDEXES[..5] {
+        let sql = format!(
+            "SELECT count(*) - count(DISTINCT {}) FROM {} NOT INDEXED",
+            index.column, index.table
+        );
+        let twice: i64 = link.query_row(&sql, [], |row| row.get(0)).unwrap();
+        assert_eq!(twice, 0, "{} holds a record twice", index.table);
+    }
+}
+
 const SOLVES: [&str; 3] = ["one", "two", "three"];
 const ENTRIES: [&str; 3] = ["first", "second", "third"];
 
@@ -263,9 +299,14 @@ fn no_reading_leaves_out_or_exchanges_what_a_damaged_index_lost() {
                 format!("DELETE FROM {of} WHERE {ghost};"),
             ),
             ("exchanged", exchange.clone(), exchange),
+            ("second", String::new(), String::new()),
         ] {
             fs::copy(&path, &broken).unwrap();
-            plant(&broken, index, &there, &back);
+            match (loss, *name) {
+                ("second", "label_hash") => plant_twice(&broken),
+                ("second", _) => continue,
+                _ => plant(&broken, index, &there, &back),
+            }
             let mut refused = Vec::new();
             for ((what, read), (_, whole)) in readings(&broken, &states).into_iter().zip(&sound) {
                 match read {
@@ -288,7 +329,10 @@ fn no_reading_leaves_out_or_exchanges_what_a_damaged_index_lost() {
             };
             let again = opened.project;
             let state = model.state_id();
+            let mut wider = rows(1.0);
+            wider.push(wider[0].clone());
             for (new, given) in [
+                ("wider", wider),
                 ("one", rows(1.0)),
                 ("fresh", rows(1.0)),
                 ("ghost", rows(5.0)),
@@ -319,6 +363,11 @@ fn no_reading_leaves_out_or_exchanges_what_a_damaged_index_lost() {
                         "{name}, {loss}: {new}"
                     );
                 }
+            }
+            // Why: A save must not turn a damaged index into damaged rows.
+            let place = folder.file("saved.swbpipe");
+            if again.save(&place, &model, &free()).is_ok() {
+                once_each(&place);
             }
         }
     }

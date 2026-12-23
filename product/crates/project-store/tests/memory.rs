@@ -1017,7 +1017,28 @@ fn listing_many_cases_or_long_ones_asks_for_what_it_holds() {
             })
         });
     };
-    solve("many cases", 400, &|n| format!("LC-{n:04}"), usize::MAX);
+    solve("many cases", 1000, &|n| format!("LC-{n:04}"), usize::MAX);
+    // Why: The map holds most just as it grows, which the memory for the names would hide.
+    let stored = project.table("many cases").unwrap();
+    let mut limit = FIXED;
+    let mut steps = 0;
+    loop {
+        let short = Pool::of(limit);
+        let (read, held) = peak(|| {
+            stored.read(kinds(), 0, Need::Quantities, &short, |held| {
+                held.quantities().map(|quantities| quantities.len())
+            })
+        });
+        if let Ok(found) = read {
+            assert!(found > 57_344, "the map does not grow late");
+            break;
+        }
+        let most = short.most().saturating_sub(FIXED) + ALLOWANCE;
+        assert!(held <= most, "step {steps} held {held} of {most}");
+        steps += 1;
+        limit += if steps < 40 { 200_000 } else { 100_000_000 };
+    }
+    assert!(steps > 30, "{steps}");
     let long = "n".repeat(100_000);
     solve("long cases", 60, &|n| format!("{long}{n}"), 1);
 }

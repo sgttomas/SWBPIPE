@@ -6,7 +6,7 @@ use crate::{
     memory::{self, Memory},
     states,
 };
-use rusqlite::{OptionalExtension, params};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
