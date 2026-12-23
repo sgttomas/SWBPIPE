@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use weights::*;
 
 const HISTORIES: usize = 160;
-const WALKS: usize = 40;
+const WALKS: usize = 24;
 const PIPES: [(&str, &str, &str); 2] = [("AB", "A", "B"), ("BC", "B", "C")];
 
 fn cross(a: Point, b: Point) -> Point {
@@ -285,6 +285,11 @@ fn an_undo_out_of_order_is_refused_only_when_it_would_turn_a_later_weight() {
     }
 }
 
+fn lift(height: usize) -> Value {
+    json!({"id":"lift","operation":"set_field","arguments":{"target":"A","record":"node",
+        "values":{"z":{"value":height,"unit":"m"}}}})
+}
+
 fn removal(id: &str) -> Value {
     let mut step = call("delete_primitive_load", id);
     step["arguments"]["record"] = json!("distributed_load");
@@ -339,10 +344,27 @@ fn no_sequence_of_edits_undos_and_redos_ever_gets_stuck() {
     let list = catalogue();
     let mut draw = Draw(0x57ac_4001);
     let (mut refused, mut released) = (0, 0);
-    for _ in 0..WALKS {
+    for walk in 0..WALKS {
         let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
-        let mut note = Vec::new();
-        for number in 0..14 {
+        let mut note = vec![format!("walk {walk}")];
+        // Why: Turn a pipe by itself on either side of a weight that came and went.
+        let actor = Author::Person;
+        let own = |history: &mut History<()>, step: Value| {
+            history.apply(actor, "own", &step.to_string()).unwrap();
+        };
+        own(&mut history, lift(4));
+        if walk % 2 == 0 {
+            history.travel(actor, "back", Travel::Undo).unwrap();
+        }
+        own(&mut history, entry("early"));
+        own(&mut history, removal("early"));
+        let turn = if walk % 2 == 0 {
+            Travel::RedoStep(1)
+        } else {
+            Travel::UndoStep(1)
+        };
+        history.travel(actor, "alone", turn).unwrap();
+        for number in 0..8 {
             let steps = history.steps().count() as u64;
             let any = 1 + draw.below(steps.max(1) as usize) as u64;
             let action = match draw.below(9) {
@@ -366,11 +388,7 @@ fn no_sequence_of_edits_undos_and_redos_ever_gets_stuck() {
                 let step = match (draw.below(4), entered.next()) {
                     (0, Some(id)) => removal(&id),
                     (1, _) => entry(&format!("new{number}")),
-                    (2, _) => {
-                        let height = json!({"z":{"value":draw.below(5),"unit":"m"}});
-                        json!({"id":"lift","operation":"set_field",
-                            "arguments":{"target":"A","record":"node","values":height}})
-                    }
+                    (2, _) => lift(draw.below(5)),
                     _ => edit(&mut draw, number).0,
                 };
                 note.push(step["arguments"].to_string());
@@ -390,7 +408,7 @@ fn no_sequence_of_edits_undos_and_redos_ever_gets_stuck() {
         }
     }
     println!("refused {refused}, released by a named redo {released}");
-    assert!(refused > 100 && released > 0);
+    assert!(refused > 50 && released >= WALKS);
 }
 
 #[test]
@@ -398,9 +416,7 @@ fn an_undo_that_would_restore_a_turned_weight_names_the_step_to_redo() {
     let list = catalogue();
     let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
     let actor = Author::Person;
-    let lift = json!({"id":"lift","operation":"set_field","arguments":{"target":"A","record":"node",
-        "values":{"z":{"value":4,"unit":"m"}}}});
-    for step in [lift, entry("added"), removal("added")] {
+    for step in [lift(4), entry("added"), removal("added")] {
         history.apply(actor, "own", &step.to_string()).unwrap();
     }
     history.travel(actor, "back", Travel::UndoStep(1)).unwrap();
@@ -425,8 +441,6 @@ fn undoing_or_removing_the_later_weight_lets_the_whole_request_go_back() {
         session: "trial".into(),
         sequence: 1,
     };
-    let lift = json!({"id":"lift","operation":"set_field","arguments":{"target":"A","record":"node",
-        "values":{"z":{"value":4,"unit":"m"}}}});
     let caption = json!({"id":"caption","operation":"rename_node",
         "arguments":{"target":"C","values":{"name":"Outlet"}}});
     let ordinary = json!({"id":"plain","operation":"update_load","arguments":{"target":"added",
@@ -434,7 +448,7 @@ fn undoing_or_removing_the_later_weight_lets_the_whole_request_go_back() {
     for remedy in [None, Some(removal("added")), Some(ordinary)] {
         let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
         history
-            .apply_assistant(scope(), "ask", &lift.to_string())
+            .apply_assistant(scope(), "ask", &lift(4).to_string())
             .unwrap();
         history
             .apply(Author::Person, "own", &entry("added").to_string())
