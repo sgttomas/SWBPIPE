@@ -4,14 +4,15 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 
 import pytest
 
 from product.checks import feature_tests, inherited, selection, verdict, workspace
 from tools.ci import crate_check
+from tools.software_workflow import test_crate_check
 
 ROOT = Path(__file__).resolve().parents[2]
+hosted = test_crate_check.hosted
 UNIT, KERNEL = "crates/case-solving", "crates/solver-kernel"
 FILES = {
     f"{KERNEL}/Cargo.toml": '[package]\nname = "kernel"\nversion = "0.0.0"\nedition = "2021"\n[features]\ncount-work = []\n[workspace]\n',
@@ -56,10 +57,10 @@ def commands(product, unit=UNIT, *, once=False):
     return [command for _, _, command in crate_check.tests(product, {unit}, {}, {unit}, once=once)]
 
 
-def cargo(root, command, *extra):
+def cargo(root, command, *extra, unit=UNIT):
     argv = [*(arg for arg in command if arg != "--locked"), "--target-dir", str(root / "target"), *extra]
     env = verdict.isolate_cargo(dict(os.environ, CARGO_TERM_COLOR="never", CARGO_NET_OFFLINE="true"), argv)
-    return subprocess.run(argv, cwd=root / "product" / UNIT, env=env, stdout=subprocess.PIPE,
+    return subprocess.run(argv, cwd=root / "product" / unit, env=env, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True)
 
 
@@ -125,6 +126,94 @@ def test_a_changed_or_removed_mention_repeats_both_suites(root, name, old, new):
     path = root / "product" / name
     assert old in path.read_text()
     path.write_text(path.read_text().replace(old, new, 1))
+    assert not feature_tests.reviewed(root, set())
+
+
+CONDITION = '#[cfg(feature = "law-probe")]\n'
+
+
+@pytest.mark.parametrize("before,after", [
+    (CONDITION + "#[test]\nfn first() {}\n#[test]\nfn second() { panic!() }\n",
+     "#[test]\nfn first() {}\n" + CONDITION + "#[test]\nfn second() { panic!() }\n"),
+    (CONDITION + "#[test] fn first() {}\n#[test] fn second() { panic!() }\n",
+     "#[test] fn first() {}\n" + CONDITION + "#[test] fn second() { panic!() }\n"),
+    ('#[cfg(all(\n    feature = "law-probe",\n))]\n#[test]\nfn first() {}\n#[test]\nfn second() { panic!() }\n',
+     '#[test]\nfn first() {}\n#[cfg(all(\n    feature = "law-probe",\n))]\n#[test]\nfn second() { panic!() }\n'),
+    ("mod a {\n    " + CONDITION + "    #[test]\n    fn same() {}\n}\nmod b {\n    #[test]\n    fn same() {}\n}\n",
+     "mod a {\n    #[test]\n    fn same() {}\n}\nmod b {\n    " + CONDITION + "    #[test]\n    fn same() {}\n}\n"),
+    ('fn a() {\n    let _ = cfg!(feature = "law-probe");\n}\nfn b() {\n}\n',
+     'fn a() {\n}\nfn b() {\n    let _ = cfg!(feature = "law-probe");\n}\n'),
+    (CONDITION + "#[test]\nfn first() {}\n#[test]\nfn second() { panic!() }\n",
+     CONDITION + "#[test]\nfn second() { panic!() }\n#[test]\nfn first() {}\n"),
+    ("fn a() {\n    " + CONDITION + "    step();\n    step();\n    step();\n}\nfn step() {}\n",
+     "fn a() {\n    step();\n    " + CONDITION + "    step();\n    step();\n}\nfn step() {}\n"),
+], ids=["two tests", "attributes on one line", "a condition over several lines", "the same test in two modules", "two functions",
+        "two tests swapped under it", "two lines that read the same"])
+def test_a_condition_moved_between_items_repeats_the_suite(root, before, after):
+    write(root, f"{UNIT}/tests/moved.rs", before)
+    record(root)
+    assert feature_tests.reviewed(root, set())
+    write(root, f"{UNIT}/tests/moved.rs", after)
+    assert not feature_tests.reviewed(root, set())
+
+
+def test_a_moved_condition_that_hides_a_failure_is_run(root):
+    """The reviewer's reproduction, with the real commands."""
+    broken = "#[test]\nfn first() {}\n%s#[test]\nfn second() { panic!() }\n"
+    write(root, f"{UNIT}/tests/moved.rs", CONDITION + "#[test]\nfn first() {}\n#[test]\nfn second() {}\n")
+    record(root)
+    write(root, f"{UNIT}/tests/moved.rs", broken % CONDITION)
+    assert not feature_tests.reviewed(root, set())
+    default, full = commands(root / "product")
+    assert [cargo(root, command).returncode for command in (default, full)] == [0, 101]
+
+
+@pytest.mark.parametrize("name", [f"{UNIT}/benches/pace.rs", f"{KERNEL}/benches/pace.rs", f"{KERNEL}/examples/show.rs"])
+def test_an_ordinary_test_in_a_new_target_is_run(root, name):
+    unit = name.rsplit("/", 2)[0]
+    assert commands(root / "product", unit, once=True) != commands(root / "product", unit)
+    write(root, name, "#[test] fn plain() { panic!() }\n" + ("fn main() {}\n" if "examples" in name else ""))
+    assert feature_tests.reviewed(root, set())
+    assert commands(root / "product", unit, once=True) == commands(root / "product", unit)
+    codes = [cargo(root, command, unit=unit).returncode for command in commands(root / "product", unit, once=True)]
+    assert codes == [0, 101]
+
+
+@pytest.mark.parametrize("text", ['[[test]]\nname = "ordinary"\ntest = false\n', '[[bench]]\nname = "pace"\npath = "src/lib.rs"\n',
+                                  '[lib]\ntest = false\n'])
+def test_a_target_left_out_by_the_manifest_repeats_the_suite(root, text):
+    write(root, f"{UNIT}/Cargo.toml", text, append=True)
+    assert commands(root / "product", once=True) == commands(root / "product")
+
+
+def test_a_build_script_leaves_the_suite_short(root):
+    write(root, f"{UNIT}/build.rs", "fn main() {}\n")
+    assert feature_tests.reviewed(root, set())
+    assert commands(root / "product", once=True) != commands(root / "product")
+
+
+def test_the_real_suites_are_shortened_with_no_target_left_untested():
+    for unit in feature_tests.SUITES:
+        assert feature_tests.uncovered(ROOT / "product", unit) == []
+        assert commands(ROOT / "product", unit, once=True) != commands(ROOT / "product", unit)
+
+
+def test_a_mention_changed_inside_a_suite_selects_that_suite():
+    graph = workspace.native_graph(ROOT / "product")
+    checks, tracked = selection.inventory(ROOT, None, None)
+    inside = [path for path in feature_tests.mentions(ROOT) if path.startswith("product/crates/") and "[" not in path]
+    assert inside
+    for path in inside:
+        plan = selection.select(graph, checks, tracked, {path})
+        assert next(unit for unit in feature_tests.SUITES if path.startswith(f"product/{unit}/")) in plan.units
+    assert not feature_tests.SUITES.keys() & selection.select(graph, checks, tracked, {feature_tests.REVIEWED}).units
+
+
+def test_an_unreadable_record_or_source_repeats_both_suites(root):
+    (root / feature_tests.REVIEWED).write_text("not JSON")
+    assert not feature_tests.reviewed(root, set())
+    record(root)
+    write(root, f"{UNIT}/src/lib.rs", "fn (\n", append=True)
     assert not feature_tests.reviewed(root, set())
 
 
@@ -197,66 +286,13 @@ def test_a_command_for_named_targets_owes_only_their_exclusions():
     assert named == {key: reason for key, reason in owed.items() if key[0] == "tests/rt_a3_nonlinear_k1_twins.rs"}
 
 
-@pytest.fixture
-def hosted(monkeypatch, tmp_path):
-    """The workspace command up to its first build, with what it chose to run."""
-    chosen = {}
-    head, base = subprocess.check_output(["git", "rev-parse", "HEAD", "HEAD^1"], cwd=ROOT, text=True).split()
-    monkeypatch.setattr(crate_check.order, "detached", lambda root: frozenset())
-    monkeypatch.setattr(crate_check.order, "check", lambda *args: None)
-    monkeypatch.setattr(crate_check.rust_inputs, "sources", lambda *args, **options: None)
-    monkeypatch.setattr(workspace, "native_graph", lambda *args, **options: {UNIT: set()})
-    monkeypatch.setattr(workspace, "stage_window", lambda *args: None)
-    monkeypatch.setattr(workspace, "install_window", lambda *args: None)
-    monkeypatch.setattr(workspace, "window_graph", lambda stage: {})
-    monkeypatch.setattr(workspace, "check", lambda *args, **options: None)
-    monkeypatch.setattr(crate_check.change, "plan", lambda *args: selection.Plan({UNIT}, (), False, ()))
-    monkeypatch.setattr(crate_check, "tests", lambda *args, once=False: chosen.update(once=once) or [])
-    monkeypatch.setattr(crate_check, "assignments", lambda *args: {
-        "primary": [], "cases": [crate_check.Command("a", "cargo", (), True)]})
-    monkeypatch.setattr(crate_check.Command, "identity", lambda self: ())
-    monkeypatch.setattr(crate_check.workspace_outputs, "expected", lambda *args: {"primary": "p", "cases": "c"})
-    monkeypatch.setattr(feature_tests, "reviewed", lambda root, changed: chosen["clean"])
-    monkeypatch.setattr(feature_tests, "require_unshipped", lambda product: chosen.update(proved=True))
-
-    class Built(Exception):
-        pass
-
-    def build(*args, second=False):
-        chosen["second"] = second
-        raise Built
-
-    monkeypatch.setattr(crate_check, "build_workspace", build)
-
-    def invoke(event, role, clean=True):
-        chosen.clear()
-        chosen.update(clean=clean, proved=False)
-        supplied = "" if event in ("schedule", "workflow_dispatch") else base
-        for key, value in {"GITHUB_EVENT_NAME": event, "BASE_SHA": supplied, "GITHUB_OUTPUT": str(tmp_path / "out")}.items():
-            monkeypatch.setenv(key, value)
-        mode = ["--hosted", role] if role else ["--run"]
-        monkeypatch.setattr(sys, "argv", ["crate_check.py", *mode, "--event", event, "--base", supplied, "--head", head])
-        with pytest.raises(Built):
-            crate_check.main()
-        return chosen["once"], chosen["proved"], chosen["second"]
-
-    return invoke
-
-
-def test_only_a_reviewed_pull_request_runs_once_and_only_the_second_mac_leaves_the_build(hosted):
+def test_only_a_reviewed_pull_request_runs_once(hosted, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(feature_tests, "reviewed", lambda root, changed: seen["clean"])
+    monkeypatch.setattr(feature_tests, "require_unshipped", lambda product: seen.update(proved=True))
     for event in ("pull_request", "merge_group", "push", "schedule", "workflow_dispatch"):
-        short = event == "pull_request"
         for role in ("primary", "cases", None):
-            assert hosted(event, role) == (short, short, role == "cases")
-            assert hosted(event, role, clean=False) == (False, short, role == "cases")
-
-
-@pytest.mark.parametrize("second", [False, True])
-def test_the_second_mac_still_compiles_the_window(monkeypatch, tmp_path, second):
-    ran, inspected = [], []
-    monkeypatch.setattr(crate_check.subprocess, "check_output", lambda argv, **options: ran.append(argv[0]) or b"")
-    monkeypatch.setattr(crate_check.subprocess, "run", lambda argv, **options: ran.append(argv[0]))
-    monkeypatch.setattr(crate_check.rust_inputs, "compiled", lambda *args, **options: inspected.append(args))
-    (tmp_path / "build").mkdir()
-    crate_check.build_workspace(tmp_path, {"app"}, {}, tmp_path, tmp_path, frozenset(), second=second)
-    assert ran == (["node"] if second else ["cargo", "node"]) and len(inspected) == (not second)
+            for clean in (True, False):
+                seen.update(clean=clean, proved=False)
+                short = event == "pull_request"
+                assert hosted(event, role)["options"] == {"once": short and clean} and seen["proved"] == short

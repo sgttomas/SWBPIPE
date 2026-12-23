@@ -36,7 +36,7 @@ def tests(product: Path, native, window, selected: set[str], *, once=False):
     for path in sorted(selected):
         if path in native:
             commands = workspace.cargo_tests(product, path, all_features=True)
-            for cargo in feature_tests.once(path, commands) if once else commands:
+            for cargo in feature_tests.once(product, path, commands) if once else commands:
                 yield path, "cargo", cargo
         if path in window:
             yield path, "node", [workspace.npm(), "test", "--workspace", path]

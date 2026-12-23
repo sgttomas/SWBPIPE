@@ -345,15 +345,20 @@ This gives something up. A fault that shows only with a test feature on, in a
 test outside those targets, is found by the nightly run and not in the pull
 request. The check that no detached test reaches the compiler with all features
 on moves to the nightly run with it, for the targets of these two suites that
-are not repeated. So would a test in a new benchmark, or in a new example of
-the kernel. Merge groups, pushes to `main` that run their jobs, and full runs
-repeat both suites.
+are not repeated. Merge groups, pushes to `main` that run their jobs, and full
+runs keep both passes.
+
+No test loses its only run. The check asks Cargo for the targets of each suite.
+If the ordinary run does not test one and the repeat does not name it, such as
+a new benchmark, that suite runs in full.
 
 `feature-mentions.json` records what each test feature turns on. It also records
 every line that mentions one in the two suites and their consumers, with the
-line after it. A pull request that adds, removes or changes any of these, or
-changes the record, repeats both suites in full. Until the record matches
-again, so does every later one. To update it, review each new mention. Add the target to `feature_tests.py` if it tests what
+item it bears on and the line after it. If a pull request adds, removes, moves
+or changes any of these, or changes the record, each of the two suites that the
+change selects runs in full. The record itself selects neither. Until it
+matches again, the same holds for every later pull request. To update it,
+review each new mention. Add the target to `feature_tests.py` if it tests what
 the feature adds. Then write the record again.
 
 ```sh

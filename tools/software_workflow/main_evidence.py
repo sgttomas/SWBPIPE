@@ -131,8 +131,10 @@ def find(root: Path, env, mode: str, read=lambda path: api("GET", path)) -> str:
     require(tested == second, "the run judged another head")
     require(base == before, "the run compared with a different base")
     # Why: GitHub empties this list once a pull request closes. Where it names one, it must be the same.
-    require(all((p["number"], p["head"]["sha"]) == (int(pull), second) for p in run["pull_requests"]),
-            "the run names another pull request")
+    named, home = run["pull_requests"], run["repository"]["id"]
+    require(isinstance(named, list) and all(
+        (p["number"], p["head"]["sha"], p["base"]["ref"], p["head"]["repo"]["id"], p["base"]["repo"]["id"])
+        == (int(pull), second, "main", home, home) for p in named), "the run names another pull request")
     request = read(f"/repos/{repository}/pulls/{pull}")
     require(request["number"] == int(pull) and request["head"]["sha"] == second and request["base"]["ref"] == "main"
             and request["base"]["repo"]["full_name"] == repository and request["head"]["repo"]["full_name"] == repository,

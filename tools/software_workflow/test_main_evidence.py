@@ -51,7 +51,7 @@ class Main:
         self.runs = [{
             "id": RUN, "run_attempt": 1, "path": main_evidence.WORKFLOW, "event": "pull_request", "head_sha": self.tested,
             "status": "completed", "conclusion": "success", "run_started_at": "2026-12-23T09:00:00Z",
-            "repository": {"full_name": REPO}, "head_repository": {"full_name": REPO}, "pull_requests": []}]
+            "repository": {"full_name": REPO, "id": 5}, "head_repository": {"full_name": REPO, "id": 5}, "pull_requests": []}]
         self.jobs = [self.job(name) for name in (*main_evidence.LINUX_JOBS.values(),
                                                  *(n for group in main_evidence.MAC_JOBS.values() for n in group))]
         self.named("harness")["steps"].append(
@@ -198,6 +198,17 @@ def two_merges(main):
     main.env["BASE_SHA"] = main.older
 
 
+def association(main, number=PULL, sha=None, ref="main", source=5, target=5):
+    """A pull request as GitHub's run listing names it while it is open."""
+    return {"number": number, "head": {"sha": sha or main.tested, "ref": "work", "repo": {"id": source}},
+            "base": {"sha": main.base, "ref": ref, "repo": {"id": target}}}
+
+
+def test_an_open_pull_request_named_by_the_run_agrees(main):
+    main.runs[0]["pull_requests"] = [association(main)]
+    assert main.find()
+
+
 def second_pull_request(main):
     main.runs.append({**deepcopy(main.runs[0]), "id": RUN + 1})
 
@@ -256,9 +267,20 @@ REFUSED = {
     "another pull request": (lambda m: m.pull.update(number=32), "not that pull request's head"),
     "abbreviated commit": (lambda m: m.pushed("HEAD"), "no full identity"),
     "the run names another pull request": (
-        lambda m: m.runs[0].update(pull_requests=[{"number": 32, "head": {"sha": m.tested}}]), "names another pull request"),
+        lambda m: m.runs[0].update(pull_requests=[association(m, number=32)]), "names another pull request"),
     "the run names another head": (
-        lambda m: m.runs[0].update(pull_requests=[{"number": PULL, "head": {"sha": m.older}}]), "names another pull request"),
+        lambda m: m.runs[0].update(pull_requests=[association(m, sha=m.older)]), "names another pull request"),
+    "the run names another base branch": (
+        lambda m: m.runs[0].update(pull_requests=[association(m, ref="stack")]), "names another pull request"),
+    "the run names another head repository": (
+        lambda m: m.runs[0].update(pull_requests=[association(m, source=6)]), "names another pull request"),
+    "the run names another base repository": (
+        lambda m: m.runs[0].update(pull_requests=[association(m, target=6)]), "names another pull request"),
+    "the run names a second pull request": (
+        lambda m: m.runs[0].update(pull_requests=[association(m), association(m, number=32)]), "names another pull request"),
+    **{f"associations given as {wrong!r}": (
+        lambda m, wrong=wrong: m.runs[0].update(pull_requests=wrong), "names another pull request")
+       for wrong in ({}, "", None, 0, False, ())},
     "pull request from a fork": (lambda m: m.pull["head"].update(repo={"full_name": "o/fork"}), "not that pull request's head"),
     "unmerged pull request": (lambda m: m.pull.update(merged=False), "not that pull request's merge"),
     "pull request merged by another commit": (lambda m: m.pull.update(merge_commit_sha=m.tested), "not that pull request's merge"),
