@@ -20,7 +20,7 @@ impl Memory for Unmetered {
 fn changes() -> Vec<(&'static str, &'static str, &'static str, Value)> {
     vec![
         ("project", "study", "up", json!("+Y")),
-        ("node", "b", "x", q(2.5, "m")),
+        ("node", "a", "x", q(-0.5, "m")),
         ("pipe", "span", "name", json!("Header")),
         ("material", "material", "elastic_modulus", q(190e9, "Pa")),
         ("section", "section", "wall_thickness", q(0.02, "m")),
@@ -37,6 +37,22 @@ fn changes() -> Vec<(&'static str, &'static str, &'static str, Value)> {
         ("intended_finding", "finding", "intended", json!(false)),
         ("spectrum", "spectrum", "damping_ratio", q(0.05, "1")),
         ("spectrum_point", "peak", "frequency", q(3., "Hz")),
+        ("bend", "elbow", "flexibility_in_plane", q(4., "1")),
+        ("intensification", "factors", "in_plane", q(1.5, "1")),
+        ("valve", "valve", "component_weight", q(900., "N")),
+        ("flange", "flange", "stiffness_scale", q(8., "1")),
+        ("material_point", "warm", "elastic_modulus", q(185e9, "Pa")),
+        ("condition", "running", "name", json!("Revised")),
+        (
+            "operating_values",
+            "contents",
+            "contents_density",
+            q(900., "kg/m^3"),
+        ),
+        ("end", "far", "name", json!("Revised")),
+        ("pressure_region", "bore", "pressure", q(2e6, "Pa")),
+        ("distributed_load", "wind", "y", q(60., "N/m")),
+        ("temperature_load", "heat", "interval", q(40., "K")),
     ]
 }
 
@@ -56,10 +72,99 @@ fn row(kind: &str, id: &str, fields: Value) -> Value {
         "source":{"author":"person","origin":{"kind":"entered"},"pending":false}})
 }
 
+// Why: Each component continues the run, so a change to any of them reaches the solver.
+fn run() -> Vec<Value> {
+    let place = |id: &str, x: f64, y: f64| {
+        row("node", id, json!({"x":q(x,"m"),"y":q(y,"m"),"z":q(0.,"m")}))
+    };
+    let member = |kind: &str, id: &str, ends: [&str; 2], more: Value| {
+        let mut fields = json!({"from_node":ends[0],"to_node":ends[1],"material":"material",
+            "section":"section","local_y_x":q(1.,"1"),"local_y_y":q(0.,"1"),
+            "local_y_z":q(0.,"1"),"geometry_source":"Invented","modifier_source":"Invented"});
+        let more = more.as_object().unwrap().clone();
+        fields.as_object_mut().unwrap().extend(more);
+        row(kind, id, fields)
+    };
+    let body = |length: f64| {
+        json!({"use_pipe_section":true,"rigid_body_length":q(length,"m"),"end_a_size":q(200.,"mm"),
+            "end_b_size":q(200.,"mm"),"centre_of_gravity_x":q(0.,"m"),
+            "centre_of_gravity_y":q(length / 2.,"m"),"centre_of_gravity_z":q(0.,"m"),
+            "stiffness_scale":q(10.,"1"),"stiffness_behaviour_reference":"Invented",
+            "component_weight":q(800.,"N")})
+    };
+    let point = |id: &str, at: f64, modulus: f64| {
+        row(
+            "material_point",
+            id,
+            json!({"material":"material","temperature":q(at,"degC"),
+            "elastic_modulus":q(modulus,"Pa"),"poisson_ratio":q(0.3,"1"),
+            "expansion_coefficient":q(1.2e-5,"1/K")}),
+        )
+    };
+    let end = |id: &str, node: &str| {
+        let fields = json!({"node":node,"kind":"closed","element":"span","name":"Invented"});
+        row("end", id, fields)
+    };
+    vec![
+        place("c", 3., 1.),
+        place("d", 3., 1.8),
+        place("e", 3., 2.),
+        member(
+            "bend",
+            "elbow",
+            ["b", "c"],
+            json!({"angle":q(90.,"deg"),"radius":q(1.,"m"),"flexibility_in_plane":q(2.,"1"),
+            "flexibility_out_of_plane":q(3.,"1"),"local_y_x":q(0.,"1"),"local_y_y":q(1.,"1")}),
+        ),
+        row(
+            "intensification",
+            "factors",
+            json!({"element":"elbow","place":"whole_bend","in_plane":q(2.,"1"),
+            "out_of_plane":q(3.,"1")}),
+        ),
+        member("valve", "valve", ["c", "d"], body(0.8)),
+        member("flange", "flange", ["d", "e"], body(0.2)),
+        point("cool", -20., 200e9),
+        point("warm", 300., 180e9),
+        row("condition", "running", json!({"name":"Invented"})),
+        row(
+            "operating_values",
+            "contents",
+            json!({"condition":"running","element":"span","contents_density":q(800.,"kg/m^3")}),
+        ),
+        end("near", "a"),
+        end("far", "b"),
+        row(
+            "pressure_region",
+            "bore",
+            json!({"members":["span"],"pressure":q(1e6,"Pa"),"pressure_basis":"gauge",
+            "terminals":["near","far"]}),
+        ),
+        row(
+            "distributed_load",
+            "wind",
+            json!({"element":"span","axes":"model","y":q(50.,"N/m")}),
+        ),
+        row(
+            "temperature_load",
+            "heat",
+            json!({"elements":["span"],"interval":q(30.,"K")}),
+        ),
+    ]
+}
+
 fn invented() -> Value {
     let mut model: Value =
         serde_json::from_str(include_str!("fixtures/supplied-model.json")).unwrap();
-    model["records"].as_array_mut().unwrap().extend([
+    let records = model["records"].as_array_mut().unwrap();
+    let case = records.iter_mut().find(|r| r["id"] == "tip-load").unwrap();
+    case["fields"]["loads"] = field(json!(["pull", "wind", "heat"]));
+    case["fields"]["pressure_regions"] = field(json!(["bore"]));
+    case["fields"]["modulus_basis_temperature"] = field(q(20., "degC"));
+    let metal = records.iter_mut().find(|r| r["id"] == "material").unwrap();
+    metal["fields"]["expansion_coefficient"] = field(q(1.2e-5, "1/K"));
+    records.extend(run());
+    records.extend([
         row(
             "support",
             "hanger",
@@ -219,10 +324,17 @@ fn a_solve_of_a_changed_model_is_refused_for_each_kind_the_solver_admits() {
     {
         let mut wider = source.clone();
         let records = wider["records"].as_array_mut().unwrap();
-        records.push(row(kind, "extra", json!({})));
+        // Why: A member without these is refused for want of them, whatever its kind.
+        let has = |name: &str| MODEL.records[kind].fields.contains_key(name);
+        let mut fields = json!({});
+        for name in ["material", "section"].into_iter().filter(|n| has(n)) {
+            fields[name] = json!(name);
+        }
+        records.push(row(kind, "extra", fields));
         let wider = Model::open(&wider.to_string()).unwrap_or_else(|e| panic!("{kind} {e:?}"));
         let refusal = wider.straight_static_input().unwrap_err();
-        assert!(refusal.contains(kind.as_str()), "{kind} {refusal}");
+        let unmapped = format!("{kind}[extra] requires a separate solver mapping");
+        assert_eq!(refusal, unmapped);
         supplied.push(kind.as_str());
     }
     println!("Real solves for {} kinds {solved:?}", solved.len());
