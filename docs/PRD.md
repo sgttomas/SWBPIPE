@@ -144,10 +144,10 @@ Suppose a line loads a pump nozzle more than the stress engineer will accept.
   the other the project file. A rule pack is a separate file and can carry
   the engineer's limits to the designer.
 
-In the first release both have the same capabilities, and there are no
-accounts (section 5). A layout can come in from plant design software
-(REQ-066). The designer takes any change back there by hand, because the
-first release exports no PCF file.
+SWBPIPE has no accounts (section 5). In the first release both have the same
+capabilities. A layout can come in from plant design software (REQ-066). The
+designer takes any change back there by hand, because the first release
+exports no PCF file.
 
 This document often says "the engineer" for the person doing the work. A
 designer can do the same work, including writing a rule pack and producing a
