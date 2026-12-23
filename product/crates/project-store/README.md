@@ -29,7 +29,10 @@ rules, and the model that was open when it was saved. It reads no result.
 
 The first reading of a solve after opening compares the whole solve with
 the digest made when it was recorded, together with the model of its state.
-It does so piece by piece and holds no more than it asked for. A solve that
+An array finds its rows through indexes, and an index is a second copy that
+can be damaged by itself. The check therefore compares them with the rows.
+A lookup by name or hash is confirmed against the record itself.
+The check goes piece by piece and holds no more than it asked for. A solve that
 was damaged, altered, or put together from other sound parts is refused by
 name and gives no row. Later readings of that solve do not repeat the check.
 A save starts afresh, so the first reading of each solve after it checks
@@ -123,7 +126,8 @@ cargo test --locked --manifest-path product/Cargo.toml -p swbpipe-project-store
 ```
 
 The tests stop saves at each stage, kill the process during them, fill a
-small disk image, and change the file from another program. One opens the
+small disk image, and change the file from another program. One damages each
+index in the file while leaving every row sound. One opens the
 moved file in a process that can read only the system, the test itself and
 that file. Another counts from inside SQLite which results are read. One records,
 saves and reads back 800 small random solves, always the same ones, to find

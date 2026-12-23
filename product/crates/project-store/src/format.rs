@@ -26,13 +26,11 @@ CREATE TABLE $.state(
 CREATE TABLE $.save(
   id INTEGER PRIMARY KEY, state INTEGER NOT NULL REFERENCES state(id), recorded TEXT NOT NULL,
   digest TEXT NOT NULL);
-CREATE INDEX $.save_state ON save(state);
 CREATE TABLE $.label(id INTEGER PRIMARY KEY, hash INTEGER NOT NULL, text TEXT NOT NULL);
 CREATE INDEX $.label_hash ON label(hash);
 CREATE TABLE $.shape(
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, unit TEXT NOT NULL, basis TEXT, component TEXT,
   axes TEXT, station TEXT, method TEXT, sign TEXT);
-CREATE INDEX $.shape_kind ON shape(kind);
 CREATE TABLE $.layout(
   id INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, rows INTEGER NOT NULL,
   longest INTEGER NOT NULL, keys INTEGER NOT NULL, links INTEGER NOT NULL);
@@ -58,7 +56,6 @@ CREATE TABLE $.solve(
   state INTEGER NOT NULL REFERENCES state(id),
   layout INTEGER NOT NULL REFERENCES layout(id), digest TEXT NOT NULL, head TEXT NOT NULL,
   bytes INTEGER NOT NULL, context BLOB NOT NULL);
-CREATE INDEX $.solve_state ON solve(state);
 CREATE TABLE $.result(
   solve INTEGER NOT NULL REFERENCES solve(id), ordinal INTEGER NOT NULL,
   value CHECK(value IS NULL OR (typeof(value) = 'real' AND value #)),

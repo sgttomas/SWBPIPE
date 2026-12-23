@@ -253,33 +253,25 @@ impl Store {
         if !nameable(name) {
             return Ok(None);
         }
-        for database in self.databases() {
-            let found = self
-                .link
-                .prepare_cached(&format!(
-                    "SELECT id, kind FROM {database}.entry WHERE name = ?1"
-                ))?
-                .query_row([name], |row| Ok((row.get(0)?, row.get(1)?)))
-                .optional()?;
-            if let Some((id, kind)) = found {
-                return Ok(Some((database, id, kind)));
-            }
-        }
-        Ok(None)
+        let Some((database, id)) = self.find("entry", "name", name)? else {
+            return Ok(None);
+        };
+        let kind = self
+            .link
+            .prepare_cached(&format!("SELECT kind FROM {database}.entry WHERE id = ?1"))?
+            .query_row([id], |row| row.get(0))?;
+        Ok(Some((database, id, kind)))
     }
 
     pub(crate) fn solve_row(&self, name: &str) -> Result<(i64, i64), ProjectError> {
-        for database in self.databases().filter(|_| nameable(name)) {
-            let found = self
+        if nameable(name)
+            && let Some((database, id)) = self.find("solve", "name", name)?
+        {
+            let state = self
                 .link
-                .prepare_cached(&format!(
-                    "SELECT id, state FROM {database}.solve WHERE name = ?1"
-                ))?
-                .query_row([name], |row| Ok((row.get(0)?, row.get(1)?)))
-                .optional()?;
-            if let Some(ids) = found {
-                return Ok(ids);
-            }
+                .prepare_cached(&format!("SELECT state FROM {database}.solve WHERE id = ?1"))?
+                .query_row([id], |row| row.get(0))?;
+            return Ok((id, state));
         }
         Err(ProjectError::Refused(format!(
             "The history has no solve {}.",

@@ -7,7 +7,7 @@ use crate::{
     model_document_file,
     results_read::Piece,
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension, ToSql};
 use serde::Serialize;
 use std::{
     cell::{Cell, RefCell},
@@ -259,6 +259,44 @@ impl Store {
             .prepare_cached(&format!("SELECT max(id) FROM main.{table}"))?
             .query_row([], |row| row.get(0))?;
         Ok(added.unwrap_or_else(|| self.last(table)) + 1)
+    }
+
+    // Why: A unique column is searched through an index, a copy that can be damaged by itself.
+    pub(crate) fn find(
+        &self,
+        table: &str,
+        column: &str,
+        value: &str,
+    ) -> Result<Option<(&'static str, i64)>, ProjectError> {
+        for database in self.databases() {
+            let row = |sql: String, values: &[&dyn ToSql]| {
+                let mut found = self.link.prepare_cached(&sql)?;
+                found.query_row(values, |row| row.get(0)).optional()
+            };
+            let from = format!("FROM {database}.{table}");
+            let id = row(format!("SELECT id {from} WHERE {column} = ?1"), &[&value])?;
+            let sound = match id {
+                Some(id) => {
+                    let sql = format!("SELECT {column} = ?1 {from} NOT INDEXED WHERE id = ?2");
+                    row(sql, &[&value, &id])? == Some(1)
+                }
+                // Why: A block sought in vain is stored again, which loses nothing.
+                None if table == "block" => true,
+                None => {
+                    let sql = format!("SELECT id {from} NOT INDEXED WHERE {column} = ?1");
+                    row(sql, &[&value])?.is_none()
+                }
+            };
+            if !sound {
+                return Err(ProjectError::Damaged(format!(
+                    "Its index of {table} records does not lead to the right one."
+                )));
+            }
+            if let Some(id) = id {
+                return Ok(Some((database, id)));
+            }
+        }
+        Ok(None)
     }
 
     pub(crate) fn added_bytes(&self) -> Result<u64, ProjectError> {

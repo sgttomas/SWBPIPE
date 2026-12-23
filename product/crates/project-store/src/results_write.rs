@@ -13,7 +13,7 @@ use swbpipe_results::reader::{
 
 const RECENT: usize = 4096;
 const RECORDS_IN_A_BLOCK: i64 = 8;
-const ROWS_IN_A_BLOCK: i64 = 4096;
+pub(crate) const ROWS_IN_A_BLOCK: i64 = 4096;
 
 // Why: Neighbouring rows share all but the last two parts of their names.
 pub(crate) fn split(name: &str) -> (&str, &str) {
@@ -453,19 +453,7 @@ fn insert_spans(
 
 impl Store {
     pub(crate) fn row_of(&self, table: &str, digest: &str) -> Result<Option<i64>, ProjectError> {
-        for database in self.databases() {
-            let found = self
-                .link
-                .prepare_cached(&format!(
-                    "SELECT id FROM {database}.{table} WHERE digest = ?1"
-                ))?
-                .query_row([digest], |row| row.get(0))
-                .optional()?;
-            if found.is_some() {
-                return Ok(found);
-            }
-        }
-        Ok(None)
+        Ok(self.find(table, "digest", digest)?.map(|(_, id)| id))
     }
 
     pub(crate) fn write_solve<'a>(

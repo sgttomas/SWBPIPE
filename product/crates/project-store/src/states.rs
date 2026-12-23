@@ -90,17 +90,7 @@ impl Store {
         if !nameable(hash) {
             return Ok(None);
         }
-        for database in self.databases() {
-            let found = self
-                .link
-                .prepare_cached(&format!("SELECT id FROM {database}.state WHERE hash = ?1"))?
-                .query_row([hash], |row| row.get(0))
-                .optional()?;
-            if found.is_some() {
-                return Ok(found);
-            }
-        }
-        Ok(None)
+        Ok(self.find("state", "hash", hash)?.map(|(_, id)| id))
     }
 
     pub(crate) fn state_known(&self, hash: &str) -> Result<i64, ProjectError> {

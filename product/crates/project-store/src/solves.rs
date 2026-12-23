@@ -8,7 +8,7 @@ use crate::{
 };
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
+use std::{borrow::Cow, collections::HashMap};
 use swbpipe_model_records::model::Model;
 use swbpipe_results::reader::Held;
 
@@ -112,16 +112,7 @@ impl Store {
     }
 
     fn solve_known(&self, name: &str) -> Result<bool, ProjectError> {
-        for database in self.databases().filter(|_| nameable(name)) {
-            if self
-                .link
-                .prepare_cached(&format!("SELECT 1 FROM {database}.solve WHERE name = ?1"))?
-                .exists([name])?
-            {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        Ok(nameable(name) && self.find("solve", "name", name)?.is_some())
     }
 
     fn annotation(&self, target: &str) -> Result<Annotation, ProjectError> {
@@ -148,14 +139,15 @@ impl Store {
         Ok(Annotation::default())
     }
 
-    fn solves_of(&self, state: i64, hash: &str) -> Result<Vec<SolveHead>, ProjectError> {
-        let mut solves = Vec::new();
+    fn solves(&self) -> Result<HashMap<i64, Vec<SolveHead>>, ProjectError> {
+        let mut solves: HashMap<i64, Vec<SolveHead>> = HashMap::new();
         for database in self.databases() {
             let mut found = self.link.prepare_cached(&format!(
-                "SELECT name, head, layout FROM {database}.solve WHERE state = ?1 ORDER BY id"
+                "SELECT name, head, layout, state FROM {database}.solve ORDER BY id"
             ))?;
-            let mut rows = found.query([state])?;
+            let mut rows = found.query([])?;
             while let Some(row) = rows.next()? {
+                let state = row.get(3)?;
                 let name: String = row.get(0)?;
                 let head: Head<'_> =
                     serde_json::from_str(&row.get::<_, String>(1)?).map_err(|_| {
@@ -170,10 +162,10 @@ impl Store {
                     [layout],
                     |row| row.get(0),
                 )?;
-                solves.push(SolveHead {
+                solves.entry(state).or_default().push(SolveHead {
                     label: self.annotation(&format!("solve:{name}"))?,
                     solve: name,
-                    state: hash.to_owned(),
+                    state: self.state_hash(state)?,
                     recorded: head.recorded,
                     revision: head.revision,
                     mode: head.mode.into_owned(),
@@ -217,22 +209,28 @@ impl Store {
         Ok(bytes)
     }
 
-    fn saves_of(&self, state: i64, hash: &str) -> Result<Vec<String>, ProjectError> {
+    fn saves(&self) -> Result<HashMap<i64, Vec<String>>, ProjectError> {
+        let mut saves: HashMap<i64, Vec<String>> = HashMap::new();
         let Some(base) = &self.base else {
-            return Ok(Vec::new());
+            return Ok(saves);
         };
-        self.link
-            .prepare_cached(&format!(
-                "SELECT id, recorded, digest FROM {}.save WHERE state = ?1 ORDER BY id",
-                base.database
-            ))?
-            .query_map([state], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-            .map(|save| check_save(hash, save?))
-            .collect()
+        let mut found = self.link.prepare_cached(&format!(
+            "SELECT id, recorded, digest, state FROM {}.save ORDER BY id",
+            base.database
+        ))?;
+        let mut rows = found.query([])?;
+        while let Some(row) = rows.next()? {
+            let state = row.get(3)?;
+            let save = (row.get(0)?, row.get(1)?, row.get(2)?);
+            let recorded = check_save(&self.state_hash(state)?, save)?;
+            saves.entry(state).or_default().push(recorded);
+        }
+        Ok(saves)
     }
 
     fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
         let _held = memory::measured(memory, "the history", || self.history_price())?;
+        let (mut solves, mut saves) = (self.solves()?, self.saves()?);
         let mut states = Vec::new();
         for database in self.databases() {
             let mut found = self.link.prepare_cached(&format!(
@@ -240,23 +238,16 @@ impl Store {
             ))?;
             let mut rows = found.query([])?;
             while let Some(row) = rows.next()? {
-                let hash: String = row.get(1)?;
+                let (id, hash): (i64, String) = (row.get(0)?, row.get(1)?);
                 states.push(StateHead {
-                    solves: self.solves_of(row.get(0)?, &hash)?,
-                    saves: self.saves_of(row.get(0)?, &hash)?,
+                    solves: solves.remove(&id).unwrap_or_default(),
+                    saves: saves.remove(&id).unwrap_or_default(),
                     label: self.annotation(&format!("state:{hash}"))?,
                     state: hash,
                     recorded: row.get(2)?,
                     saved: database != "main",
                 });
             }
-        }
-        // Why: A save of a state the file does not hold would otherwise be left out unseen.
-        let saves: usize = states.iter().map(|state| state.saves.len()).sum();
-        if saves as i64 != self.last("save") {
-            return Err(ProjectError::Damaged(
-                "One of its saves names a model state it does not hold.".into(),
-            ));
         }
         Ok(states)
     }

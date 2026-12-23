@@ -3,12 +3,12 @@ use crate::{
     Project, ProjectError, Store,
     digests::{Mark, Shape, Stream, mark, mark_of_shape, number_of},
     memory::{self, Lease, Memory},
-    results_write::record,
+    results_write::{ROWS_IN_A_BLOCK, record},
 };
 use rusqlite::{OptionalExtension, Statement, params};
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex, PoisonError},
 };
 use swbpipe_results::reader::{
@@ -188,7 +188,7 @@ impl Store {
                 )));
             }
             // Why: A block holds a row at least, and never one the solve does not have.
-            if !(1..=rows - next).contains(&piece.rows) {
+            if !(1..=ROWS_IN_A_BLOCK.min(rows - next)).contains(&piece.rows) {
                 return Err(broken(block));
             }
             see(piece)?;
@@ -718,6 +718,7 @@ pub(crate) struct Known<'a> {
     more: RefCell<Vec<Box<dyn Lease>>>,
     labels: RefCell<HashMap<i64, Mark>>,
     shapes: RefCell<HashMap<i64, Mark>>,
+    cases: RefCell<HashSet<i64>>,
     blocks: i64,
 }
 
@@ -753,19 +754,21 @@ impl Known<'_> {
         let mut slots = store.slots(block)?;
         let mut slots = slots.query([block])?;
         let mut place = 0;
+        let mut listed = Vec::new();
         while let Some(slot) = slots.next()? {
             let slot = Slot::of(slot)?;
             if slot.place != place || place == rows {
                 return Err(broken(block));
             }
             place += 1;
+            listed.push((slot.basis, slot.shape, slot.place));
             stream.row(
                 [
                     self.label(slot.head)?,
                     self.label(slot.tail)?,
                     self.label(slot.entity)?,
                 ],
-                slot.basis.map(|id| self.label(id)).transpose()?,
+                slot.basis.map(|id| self.case(id)).transpose()?,
                 self.shape(slot.shape)?,
                 slot.parts,
             );
@@ -791,7 +794,47 @@ impl Known<'_> {
         if place != rows {
             return Err(broken(block));
         }
+        self.indexed(block, listed)?;
         Ok(stream.finish())
+    }
+
+    // Why: Arrays find their rows through this index. Rows it lost would be left out unseen.
+    fn indexed(
+        &self,
+        block: i64,
+        mut listed: Vec<(Option<i64>, i64, i64)>,
+    ) -> Result<(), ProjectError> {
+        listed.sort_unstable();
+        let mut listed = listed.into_iter();
+        let mut index = self.store.link.prepare_cached(&format!(
+            "SELECT basis, shape, place FROM {}.slot INDEXED BY slot_basis
+             WHERE block = ?1 ORDER BY basis, shape, place",
+            self.store.holder("block", block)
+        ))?;
+        let mut index = index.query([block])?;
+        while let Some(row) = index.next()? {
+            if listed.next() != Some((row.get(0)?, row.get(1)?, row.get(2)?)) {
+                return Err(broken(block));
+            }
+        }
+        match listed.next() {
+            None => Ok(()),
+            Some(_) => Err(broken(block)),
+        }
+    }
+
+    // Why: Arrays look a case up by its name, through another index.
+    fn case(&self, id: i64) -> Result<Mark, ProjectError> {
+        let mark = self.label(id)?;
+        if self.cases.borrow_mut().insert(id) {
+            let found = self.store.label_ids(&self.store.label(id)?)?;
+            if !found.contains(&id) {
+                return Err(ProjectError::Damaged(
+                    "One of its cases cannot be found by its name.".into(),
+                ));
+            }
+        }
+        Ok(mark)
     }
 
     pub(crate) fn block(&self, id: i64, rows: i64, digest: &str) -> Result<(), ProjectError> {
@@ -883,6 +926,7 @@ impl Store {
             more: RefCell::default(),
             labels: RefCell::default(),
             shapes: RefCell::default(),
+            cases: RefCell::default(),
             blocks: self.next("block")? - 1,
         })
     }
