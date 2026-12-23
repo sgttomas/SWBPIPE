@@ -187,11 +187,16 @@ def callers(sources, queue):
 
 
 def removal(root, start, head, path):
-    """Find the one commit that removed a file, on whichever side of a merge it was made."""
-    # Why: Default history drops the branch when the other parent never had the file.
-    commit, = changeset.git(root, "log", "--full-history", "--format=%H", "--diff-filter=D",
-                            f"{start}..{head}", "--", path).decode().splitlines()
-    return commit
+    """Find the one commit after the move that removed a file, including a removal made by a merge."""
+    # Why: Default history drops the branch when the other parent never had the file. An unrelated branch may
+    # remove its own copy, so follow only the descendants of the move.
+    commits = changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames",
+                            "--diff-merges=combined", "--name-only", "--format=%x00%H", "--diff-filter=D",
+                            f"{start}..{head}", "--", path).decode().split("\0")[1:]
+    found = [commit for commit, *names in map(str.split, commits) if names == [path]]
+    if len(found) != 1:
+        raise ValueError(f"Expected one removal of {path} after {start}, found {found}")
+    return found[0]
 
 
 def check_moves(root, head, earlier, files, traces, carried):
@@ -931,17 +936,42 @@ class TransferControls(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 list(history_cycles(invalid))
 
-    def test_a_removal_on_a_merged_branch_is_found_from_either_side(self):
+    def join(self, snapshot, *parents):
+        ancestry = [part for parent in parents for part in ("-p", parent)]
+        return changeset.git(self.root, "-c", "user.name=Trial", "-c", "user.email=test@example.invalid",
+                             "commit-tree", snapshot + "^{tree}", *ancestry, "-m", "Merge control").decode().strip()
+
+    def test_the_removal_after_the_move_is_found_across_merges(self):
         path = SHELL + "trial.ts"
         moved = self.commit(BASELINE, BASELINE, {path: b"original\n"})
         removed = self.commit(moved, moved, {path: None})
         other = self.commit(BASELINE, BASELINE, {SHELL + "independent.ts": b"other\n"})
         for parents in [(other, removed), (removed, other)]:
             with self.subTest(parents=parents):
-                merged = changeset.git(self.root, "-c", "user.name=Trial", "-c", "user.email=test@example.invalid",
-                                       "commit-tree", other + "^{tree}", "-p", parents[0], "-p", parents[1],
-                                       "-m", "Merge control").decode().strip()
-                self.assertEqual(removal(self.root, moved, merged, path), removed)
+                self.assertEqual(removal(self.root, moved, self.join(other, *parents), path), removed)
+        left, right = (self.commit(moved, moved, {SHELL + name: b"other\n"}) for name in ("left.ts", "right.ts"))
+        merged = self.join(removed, left, right)
+        self.assertEqual(removal(self.root, moved, merged, path), merged)
+        copy = self.commit(BASELINE, BASELINE, {path: b"original\n", SHELL + "copy.ts": b"copy\n"})
+        self.assertNotEqual(copy, moved)
+        unrelated = self.commit(copy, copy, {path: None})
+        for parents in [(merged, unrelated), (unrelated, merged)]:
+            with self.subTest(parents=parents):
+                self.assertEqual(removal(self.root, moved, self.join(merged, *parents), path), merged)
+
+    def test_an_unrelated_repeated_or_missing_removal_is_refused(self):
+        path = SHELL + "trial.ts"
+        moved = self.commit(BASELINE, BASELINE, {path: b"original\n"})
+        removed = self.commit(moved, moved, {path: None})
+        copy = self.commit(BASELINE, BASELINE, {path: b"original\n", SHELL + "copy.ts": b"copy\n"})
+        unrelated = self.commit(copy, copy, {path: None})
+        again = self.commit(moved, moved, {path: None, SHELL + "again.ts": b"again\n"})
+        restored = self.commit(moved, removed, {})
+        for name, head in [("missing", moved), ("unrelated", self.join(moved, moved, unrelated)),
+                           ("both sides", self.join(removed, removed, again)),
+                           ("recreated", self.commit(restored, restored, {path: None}))]:
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "Expected one removal"):
+                removal(self.root, moved, head, path)
 
     def test_a_replacement_with_the_same_bytes_has_no_history(self):
         from product.checks.shell_history import sources
