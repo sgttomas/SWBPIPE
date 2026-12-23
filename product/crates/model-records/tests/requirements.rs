@@ -93,7 +93,7 @@ fn elements_carry_both_planes_and_run_specific_material_and_weight_data() {
         "radius:length flexibility_in_plane:dimensionless flexibility_out_of_plane:dimensionless",
     );
     fields("intensification","element:element_ref place:station distance:length in_plane:dimensionless out_of_plane:dimensionless");
-    domain("station", Form::Choice, "start end along header branch");
+    domain("station", Form::Choice, "start end along header branch whole_bend");
     domain("material_basis_ref", Form::Reference, "material_basis");
     fields("material_basis", "name:text");
     fields("material_point", "basis:material_basis_ref");

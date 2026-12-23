@@ -3507,7 +3507,8 @@
                 "end",
                 "along",
                 "header",
-                "branch"
+                "branch",
+                "whole_bend"
               ]
             }
           },
@@ -5127,6 +5128,9 @@
             },
             "end": {
               "$ref": "#/$defs/Field_length"
+            },
+            "is_weight": {
+              "$ref": "#/$defs/Field_switch"
             },
             "name": {
               "$ref": "#/$defs/Field_text"
@@ -7059,6 +7063,9 @@
             },
             "force_z": {
               "$ref": "#/$defs/Field_force"
+            },
+            "is_weight": {
+              "$ref": "#/$defs/Field_switch"
             },
             "moment_x": {
               "$ref": "#/$defs/Field_moment"

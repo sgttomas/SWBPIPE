@@ -1,12 +1,16 @@
 //! Keep entered units while moving points, polar vectors and axial vectors.
 use super::Values;
 use crate::editor::creation;
-use crate::geometry_operations::{convert, scale, Transform};
-use open_pipe_stress_canonical_json::model::{Datum, Quantity, Record};
+use crate::geometry_operations::{convert, scale, sub, Transform};
+use crate::load_state_authoring::explicit_weight;
+use open_pipe_stress_canonical_json::model::{Datum, Model, Quantity, Record};
 use open_pipe_stress_units::Dimension;
 use serde_json::Value;
 
-type Point = [f64; 3];
+pub(super) type Point = [f64; 3];
+
+// Why: A half-turn can leave a small transverse component on a reversed axis.
+pub(super) const AXIS_ROUNDOFF: f64 = 64. * f64::EPSILON;
 
 fn in_units(value: f64, from: &str, to: &str, dimension: Dimension) -> Result<f64, String> {
     let measured = convert(value, from, to, dimension).map_err(|e| e.message)?;
@@ -26,6 +30,69 @@ fn put(values: &mut Values, key: &str, number: f64, unit: &str) {
             unit: unit.into(),
         }),
     );
+}
+
+pub(super) struct Measured<'r> {
+    keys: [String; 3],
+    quantities: [Option<&'r Quantity>; 3],
+    common: &'r str,
+    pub vector: Point,
+}
+
+pub(super) fn measured<'r>(
+    row: &'r Record,
+    name: &str,
+    dimension: Dimension,
+) -> Result<Option<Measured<'r>>, String> {
+    let keys = ["x", "y", "z"].map(|a| {
+        if name.is_empty() {
+            a.to_string()
+        } else {
+            format!("{name}_{a}")
+        }
+    });
+    let quantities = keys.each_ref().map(|key| row.quantity(key));
+    let Some(first) = quantities.iter().flatten().next() else {
+        return Ok(None);
+    };
+    let common = &first.unit;
+    let mut vector = [0.; 3];
+    for (i, component) in quantities.iter().enumerate() {
+        if let Some(q) = component {
+            vector[i] = in_units(q.value, &q.unit, common, dimension)?;
+        }
+    }
+    Ok(Some(Measured {
+        keys,
+        quantities,
+        common,
+        vector,
+    }))
+}
+
+pub(super) fn map_vector(
+    row: &Record,
+    values: &mut Values,
+    name: &str,
+    dimension: Dimension,
+    map: impl FnOnce(Point) -> Result<Point, String>,
+) -> Result<(), String> {
+    let Some(before) = measured(row, name, dimension)? else {
+        return Ok(());
+    };
+    let after = map(before.vector)?;
+    for i in 0..3 {
+        if after[i] != before.vector[i] {
+            let unit = before.quantities[i].map_or(before.common, |q| &q.unit);
+            put(
+                values,
+                &before.keys[i],
+                in_units(after[i], before.common, unit, dimension)?,
+                unit,
+            );
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -61,7 +128,7 @@ impl<'a> Motion<'a> {
         })
     }
 
-    fn translated(&self) -> bool {
+    pub(super) fn translated(&self) -> bool {
         if let Transform::Translate(_) = self.movement {
             true
         } else {
@@ -69,7 +136,7 @@ impl<'a> Motion<'a> {
         }
     }
 
-    fn reflected(&self) -> bool {
+    pub(super) fn reflected(&self) -> bool {
         if let Transform::Mirror { .. } = self.movement {
             true
         } else {
@@ -88,10 +155,58 @@ impl<'a> Motion<'a> {
         }
     }
 
+    pub(super) fn still(&self) -> bool {
+        (0..3).all(|i| self.fixed(i))
+    }
+
+    pub(super) fn displacement(&self, node: &[Quantity; 3]) -> Result<Point, String> {
+        let raw = if self.translated() {
+            &self.description["translation"]
+        } else {
+            &self.description["origin"]
+        };
+        let source = raw["unit"].as_str().unwrap();
+        let length = |value, from: &str, to: &str| {
+            convert(value, from, to, Dimension::Length).map_err(|e| e.message)
+        };
+        let mut arm = [0.; 3];
+        for (i, (key, q)) in ["x", "y", "z"].into_iter().zip(node).enumerate() {
+            let entered = raw[key].as_f64().unwrap();
+            arm[i] = if self.translated() {
+                length(entered, source, "m")?
+            } else {
+                // Why: Only the distance from the pivot matters, however far both are from the origin.
+                length(q.value - length(entered, source, &q.unit)?, &q.unit, "m")?
+            };
+        }
+        if self.translated() {
+            return Ok(arm);
+        }
+        Ok(sub(self.direction(arm, false, false), arm))
+    }
+
+    pub(super) fn landed(&self, node: &[Quantity; 3]) -> Result<[Quantity; 3], String> {
+        let mut changes = Values::new();
+        self.place(node.each_ref(), &mut changes)?;
+        let mut after = node.clone();
+        for (key, q) in ["x", "y", "z"].into_iter().zip(&mut after) {
+            if let Some(Datum::Quantity(moved)) = changes.remove(key) {
+                *q = moved;
+            }
+        }
+        Ok(after)
+    }
+
     fn position(&self, row: &Record, values: &mut Values) -> Result<(), String> {
-        let metres = creation::position(row)?;
+        creation::position(row)?;
+        self.place(
+            ["x", "y", "z"].map(|name| row.quantity(name).unwrap()),
+            values,
+        )
+    }
+
+    fn place(&self, lengths: [&Quantity; 3], values: &mut Values) -> Result<(), String> {
         let keys = ["x", "y", "z"];
-        let lengths = keys.map(|name| row.quantity(name).unwrap());
         if let Transform::Translate(_) = self.movement {
             let offset = &self.description["translation"];
             let unit = offset["unit"].as_str().unwrap();
@@ -116,6 +231,10 @@ impl<'a> Motion<'a> {
                 x.unit.as_str(),
             )
         } else {
+            let mut metres = [0.; 3];
+            for (value, q) in metres.iter_mut().zip(lengths) {
+                *value = in_units(q.value, &q.unit, "m", Dimension::Length)?;
+            }
             (self.movement, metres, "m")
         };
         let after = transform.point(before);
@@ -128,7 +247,7 @@ impl<'a> Motion<'a> {
         Ok(())
     }
 
-    fn direction(&self, v: Point, local: bool, axial: bool) -> Point {
+    pub(super) fn direction(&self, v: Point, local: bool, axial: bool) -> Point {
         if local {
             // Why: Rebuilding a right-handed local frame after reflection reverses its third axis.
             if self.reflected() {
@@ -165,37 +284,9 @@ impl<'a> Motion<'a> {
         local: bool,
         axial: bool,
     ) -> Result<(), String> {
-        let keys = ["x", "y", "z"].map(|a| {
-            if name.is_empty() {
-                a.to_string()
-            } else {
-                format!("{name}_{a}")
-            }
-        });
-        let quantities = keys.each_ref().map(|key| row.quantity(key));
-        let Some(first) = quantities.iter().flatten().next() else {
-            return Ok(());
-        };
-        let common = &first.unit;
-        let mut before = [0.; 3];
-        for (i, component) in quantities.iter().enumerate() {
-            if let Some(q) = component {
-                before[i] = in_units(q.value, &q.unit, common, dimension)?;
-            }
-        }
-        let after = self.direction(before, local, axial);
-        for i in 0..3 {
-            if after[i] != before[i] {
-                let unit = quantities[i].map_or(common, |q| &q.unit);
-                put(
-                    values,
-                    &keys[i],
-                    in_units(after[i], common, unit, dimension)?,
-                    unit,
-                );
-            }
-        }
-        Ok(())
+        map_vector(row, values, name, dimension, |v| {
+            Ok(self.direction(v, local, axial))
+        })
     }
 
     fn named_axis(&self, label: &str) -> Result<(String, bool), String> {
@@ -209,7 +300,7 @@ impl<'a> Motion<'a> {
         let mut principal = direction
             .iter()
             .enumerate()
-            .filter(|(_, component)| component.abs() > 64. * f64::EPSILON);
+            .filter(|(_, component)| component.abs() > AXIS_ROUNDOFF);
         let (index, coordinate) = principal.next().unwrap();
         if principal.next().is_some() {
             return Err(format!(
@@ -348,12 +439,15 @@ impl<'a> Motion<'a> {
         }
     }
 
-    pub(super) fn values(&self, row: &Record) -> Result<Values, String> {
+    pub(super) fn values(&self, model: &Model, row: &Record) -> Result<Values, String> {
         let mut changes = Values::new();
         if row.kind == "node"
             || (row.kind == "end" && ["x", "y", "z"].iter().any(|key| row.entered(key).is_some()))
         {
             self.position(row, &mut changes)?;
+        }
+        if explicit_weight(row) {
+            return super::weight::attached(self, model, row);
         }
         if self.translated() {
             return Ok(changes);
