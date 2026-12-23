@@ -122,6 +122,9 @@ def stage_window(product: Path, stage: Path) -> None:
         path = Path(json.loads(line)).relative_to(product.resolve())
         shutil.copytree(product / path, stage / path, symlinks=True,
                         ignore=shutil.ignore_patterns("node_modules", "dist", "target", "*.tsbuildinfo", "__pycache__"))
+    # Why: A drawing test reads every declared result kind, so that a new kind without a drawing fails.
+    if (kinds := product / "crates/results/kinds").is_dir():
+        shutil.copytree(kinds, stage / "crates/results/kinds")
 
 
 def build_step(stage: Path, command, *, timeout=None) -> None:

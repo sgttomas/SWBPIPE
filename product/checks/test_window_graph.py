@@ -1,13 +1,14 @@
 """Read the real window build graph on clean copies, before TypeScript emits."""
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 
 import pytest
 
-from product.checks import order, structure, verdict, workspace
+from product.checks import order, selection, structure, verdict, workspace
 
 VIEW = "window/view3d"
 TABLES = "window/tables"
@@ -55,6 +56,32 @@ unittest.main()
     (tmp_path / "ci").write_text("raise SystemExit(1)")
     with pytest.raises(ValueError, match="exit status 1"):
         verdict.run(command, root, "external")
+
+
+def test_the_copy_the_window_tests_run_in_holds_what_they_read(tmp_path):
+    """npm runs each package's tests from its own folder, so a path that starts there must exist in the copy too."""
+    root = Path(__file__).resolve().parents[2]
+    product, stage = root / "product", tmp_path / "product"
+    workspace.stage_window(product, stage)
+    outside = set()
+    for test in subprocess.check_output(["git", "ls-files", "product/window/*.test.ts", "product/window/*.test.tsx"],
+                                        cwd=root, text=True).splitlines():
+        package = Path(*Path(test).parts[1:3])
+        for path in re.findall(r"""["'](\.\./[^"'\n]+)["']""", (root / test).read_text(encoding="utf-8")):
+            source = (product / package / path).resolve()
+            if source.exists() and source.is_relative_to(product):
+                outside.add(source.relative_to(product))
+    kinds = Path("crates/results/kinds")
+    assert kinds in outside
+    assert [path for path in outside if not (stage / path).exists()] == []
+    assert {path.name for path in (stage / kinds).iterdir()} == {path.name for path in (product / kinds).iterdir()}
+
+    # Why: A new kind must also run the tests that would miss its drawing.
+    workspace.install_window(stage)
+    graph = workspace.combined(workspace.native_graph(product), workspace.window_graph(stage))
+    checks, tracked = selection.inventory(root, None, None)
+    changed = min(path for path in tracked if path.startswith(f"product/{kinds}/"))
+    assert VIEW in selection.select(graph, checks, tracked, {changed}).units
 
 
 @pytest.fixture(scope="module")
