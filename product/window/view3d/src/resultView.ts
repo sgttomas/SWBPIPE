@@ -6,7 +6,7 @@ import { geometry, type GeometryIndex } from "./geometry.js";
 import { buildDeformationOverlay, buildRotationOverlay, deformationAtPhase } from "./deformationOverlay.js";
 import { buildReactionOverlay } from "./reactionOverlay.js";
 import { buildResultColourOverlay, drawingPlace, quantities, type ColourScale } from "./resultColourOverlay.js";
-import { availableFor, publicationKey, quantityKey, refine, type Group, type Publication, type Refinement } from "./resultGroups.js";
+import { availableFor, publicationKey, quantityKey, refine, summarisesMembers, type Group, type Publication, type Refinement } from "./resultGroups.js";
 import type { Overlays } from "./layers.js";
 
 export type Locate = Readonly<{
@@ -217,7 +217,7 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
         rotations:rotations ? buildRotationOverlay(index,source) : undefined,
         reactions:loads ? buildReactionOverlay(index,source) : undefined,
         colours:spatial ? buildResultColourOverlay(index,values,stations && !group?.selected.station ?
-          "station" : "member",group?.selected.station && scale==="minimum" ? "maximum" : scale) : undefined,
+          "station" : "member",scale==="minimum" && !summarisesMembers(values,group) ? "maximum" : scale) : undefined,
       }};
     } catch (error) {
       return {layers:{},problem:message(error)};

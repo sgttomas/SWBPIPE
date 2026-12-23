@@ -50,6 +50,12 @@ function attributes(item:Publication,{row}:ViewReading):Record<typeof fields[num
   };
 }
 
+/** Several stations are drawn as one value for the member only while no single station is chosen. */
+export function summarisesMembers(array:ViewArray,group?:Group) {
+  return (array.place==="member" || array.place==="connector") &&
+    (!group || group.options.some(option=>option.field==="station" && !option.value && option.values.includes("")));
+}
+
 function largest(rows:readonly ViewReading[]) {
   let best=rows[0];
   for (const entry of rows) {

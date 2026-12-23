@@ -248,6 +248,84 @@ test("following a model input leaves the chosen load case in place",async()=>{
   assert.equal(field("Table reading"),"5 unitless");
 });
 
+test("a record chosen in the open model does not hide an earlier solve that lacks it",async()=>{
+  const source=readings();
+  const quantities=[...source.arrays].map(([kind,a])=>published(kind,a));
+  const view={...source.view,current:false,quantities};
+  const {points,connections}=view.geometry;
+  const live={...view,revision:5,current:true,geometry:{...view.geometry,revision:5,
+    points:[...points,{id:"c",metres:[4,0,0]}],
+    connections:[...connections,{kind:"pipe",id:"bc",nodes:{from_node:"b",to_node:"c"}}]}};
+  const host:ViewHost={offered:testHost().host.offered,async send(name,request){
+    if (name==="read_model") return live;
+    if (name==="read_solved_view") return view;
+    return {...source.arrays.get(JSON.parse(request).kind),current:false};
+  }};
+  const key={kind:"pipe",id:"bc"};
+  render(<Viewport host={host} revision={5} previews={[view]} selected={key} onSelect={()=>{}} locate={{key}}/>);
+  await screen.findByRole("button",{name:"Draw"});
+  await show("Earlier revision");
+  assert.ok(!screen.queryByRole("alert"));
+  assert.equal(field("Drawing value"),"0.4 mm");
+  assert.equal(field("Drawing entity"),"b");
+  assert.equal(field("3D Fy"),"-1000 N");
+});
+
+test("the scale named in the key is the one drawn after leaving a member range",async()=>{
+  const source=readings();
+  const inputs=array("member",[sample("input",2,"governing","value","nominal_section")]);
+  const spans=array("member",[sample("i",-3,"end_i","value","nominal_section"),
+    sample("j",7,"end_j","value","nominal_section")]);
+  const arrays=new Map([...source.arrays,["spans",spans],["inputs",{...inputs,combine:"separate"}]] as [string,ViewArray][]);
+  for (const [kind,a] of arrays) arrays.set(kind,{...a,entries:a.entries.map(e=>({...e,row:{...e.row,kind}}))});
+  const view={...source.view,quantities:[...arrays].map(([kind,a])=>published(kind,a))};
+  const {host}=testHost({...source,view,arrays});
+  await open(host);
+  await show();
+  const scale=()=>screen.getByLabelText("Colour scale") as HTMLSelectElement;
+  enter("Colour by","spans");
+  await current();
+  enter("Colour scale","minimum");
+  assert.equal(field("Colour minimum"),"-3 MPa");
+  assert.equal(scale().value,"minimum");
+  enter("Colour by","inputs");
+  await current();
+  assert.equal(scale().value,"maximum");
+  assert.equal(field("Colour maximum"),"2 MPa");
+  enter("Colour by","spans");
+  await current();
+  assert.equal(scale().value,"minimum");
+});
+
+test("tension at one station and compression at the next are never blended through a high stress",()=>{
+  const model=geometry(cantilever());
+  const extreme=(...values:number[])=>({...array("member",values.map((value,i)=>
+    sample("s"+i,value,["end_i","midspan","end_j"][i],"sigma_plus","nominal_section"))),combine:"recover_at_station" as const});
+  const draw=(data:ViewArray,scale?:"maximum")=>buildResultColourOverlay(model,data,scale ? "member" : "station",scale);
+  const reversed=draw(extreme(20,-20,-5));
+  assert.equal(reversed.signGapIntervalCount,1);
+  assert.deepEqual(reversed.members.get("ab")!.stations.map(s=>s.sign),[1,-1,-1]);
+  assert.equal(draw(extreme(20,0,5)).signGapIntervalCount,0);
+  const signed=draw(extreme(20,-30,-5),"maximum");
+  assert.equal(signed.scale,"maximum");
+  assert.equal(signed.highest?.row.value,20);
+  assert.equal(draw(extreme(20,30,5),"maximum").scale,"absolute");
+});
+
+test("a followed row keeps its identity beside another with the same description",async()=>{
+  const twin=array("member",[sample("first",11,"end_i","inner","nominal_section"),
+    sample("second",11,"end_i","inner","nominal_section")]);
+  const source=readings();
+  const view={...source.view,quantities:[published(stress,twin)]};
+  const {host}=testHost({...source,view,arrays:new Map([[stress,twin]])});
+  const key={kind:"pipe",id:"ab"};
+  render(<Viewport host={host} revision={4} previews={[view]} selected={key} onSelect={()=>{}}
+    locate={{key,basis,source:view,reading:{ordinal:1,kind:stress,quantity:"Section stress",value:"11 MPa",
+      station:"end_i",frame:"pipe_section",component:"inner"}}}/>);
+  await screen.findByLabelText("Table reading");
+  assert.equal(document.querySelector(".drawing-key")?.getAttribute("data-id"),"second");
+});
+
 test("model inputs cannot shadow case data of the same kind or supply displacement vectors",async()=>{
   const source=readings();
   const kind="global_nodal_displacement_y";

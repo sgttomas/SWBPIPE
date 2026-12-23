@@ -74,7 +74,9 @@ function Workspace({open,host,revision,previews,selected,onSelect,menu,locate,on
   const [inspected,inspect]=useState<{solve:string;request?:Locate;key:SelectionKey}>();
   const result=useResultView(host,revision,previews,locate,open.state);
   const suspended=result.active && !result.view;
-  const request=result.choice?.request ?? (locate?.source ? undefined : locate);
+  // Why: A record chosen in the open model has no place in an earlier solve.
+  const live=!result.active || result.view?.current;
+  const request=result.choice?.request ?? (locate?.source || !live ? undefined : locate);
   const openIndex=useMemo(()=>geometry(open),[open]);
   const index=result.index ?? openIndex;
   const source=result.view || open;

@@ -26,10 +26,10 @@ export function press(name:string) {
 export function enter(name:string,value:string) {
   fireEvent.change(screen.getByLabelText(name),{target:{value}});
 }
-export async function show() {
+export async function show(status="Current revision") {
   press("Show results on model");
   await waitFor(()=>{
-    if (screen.queryByLabelText("Drawing results")?.textContent!=="Current revision") throw Error("Awaiting solved view");
+    if (screen.queryByLabelText("Drawing results")?.textContent!==status) throw Error("Awaiting solved view");
   });
 }
 

@@ -4,9 +4,9 @@ import { caseName, displacementKinds, reactionKind, shown, type Preview, type So
 import { DeflectedShapeControls, deflectionLabel } from "./DeflectedShapeControls.js";
 import { field, unitless, type Vec3 } from "./geometry.js";
 import { forceAxes, momentAxes, type ReactionOverlay } from "./reactionOverlay.js";
-import { drawingPlace, quantities, stationName, type Colours, type ColourScale } from "./resultColourOverlay.js";
+import { drawingPlace, hasSignedScale, quantities, stationName, type Colours, type ColourScale } from "./resultColourOverlay.js";
 import { StateMark } from "./SupportMarks.js";
-import { publicationKey, type Group } from "./resultGroups.js";
+import { publicationKey, summarisesMembers, type Group } from "./resultGroups.js";
 import type { LinkedReading, ResultView } from "./resultView.js";
 
 export function Readout({label,children}: {label:string; children:ReactNode}) {
@@ -160,7 +160,8 @@ function GroupKey({group,selected,colours}:{group:Group;selected?:SelectionKey;c
   const {entries}=array;
   const nonSpatial=item.place==="case" || item.place==="schedule";
   if (!colours && !nonSpatial) return null;
-  const location=selected && colours && (colours.readings.get(selected.id) ??
+  const linked=target && drawingPlace(target,array.names)===selected?.id ? target : undefined;
+  const location=selected && colours && (linked ?? colours.readings.get(selected.id) ??
     entries.find(entry=>drawingPlace(entry,array.names)===selected.id));
   const row=location ?? target ?? (colours?.states ? entries.find(entry=>entry.row.value!==null) : colours?.highest) ?? entries[0];
   if (!row) return <p>No readings of this quantity</p>;
@@ -281,8 +282,8 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
   const {choice,source,overlays} = view;
   if (!choice) return null;
   const quantity=source?.arrays.get(choice.quantity);
-  const member=(quantity?.place==="member" || quantity?.place==="connector") &&
-    (!view.group || view.group.options.some(option=>option.field==="station" && !option.value && option.values.includes("")));
+  const chosen=view.group?.array ?? quantity;
+  const member=chosen && summarisesMembers(chosen,view.group);
   const current=view.view?.current;
   return <div className="view-legend" aria-label="Results on model" aria-busy={view.pending}>
     <Readout label="Drawing results">{view.pending ? "Loading" : view.problem || missing ? "Unavailable"
@@ -305,7 +306,7 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
     {source && <>
       <Places label="Drawing case" ids={view.available.map(caseName)} at={caseName(source.basis)} choose={view.selectCase}/>
       <QuantityControls view={view}/>
-      {quantity && ["signed_component","separate"].includes(quantity.combine) && overlays.colours && <label>Colour scale
+      {chosen && hasSignedScale(chosen) && overlays.colours && <label>Colour scale
         <select aria-label="Colour scale" value={overlays.colours.scale}
           onChange={event=>view.setScale(event.currentTarget.value as ColourScale)}>
           <option value="absolute">Absolute values</option>

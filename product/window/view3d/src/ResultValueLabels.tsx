@@ -54,7 +54,7 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
     // Why: A member's peak colour can come from the opposite end with the opposite sign.
     if (picked && "from" in item.record) {
       notes.push(picked.value);
-      if (picked.station) attachment=" · "+stationName(picked.station);
+      if (picked.station && picked.station!==id) attachment=" · "+stationName(picked.station);
       const fraction=stationFraction(picked.station);
       if (fraction!==null) {
         const from=index.entities.get(entityKey({type:"node",id:item.record.from}))!.anchor;

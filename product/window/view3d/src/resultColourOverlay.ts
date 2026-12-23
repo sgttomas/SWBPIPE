@@ -146,7 +146,9 @@ function position(value: number, low: number, high: number) {
   return (value / 2 - low / 2) / (high / 2 - low / 2);
 }
 
-function stationsFor(rows: readonly ViewReading[], signed: boolean): ResultColourStation[] {
+/** An action needs its end converted to one sense along the member. A stress is already tension or compression. */
+function stationsFor(rows: readonly ViewReading[], sense?: "section" | "value"): ResultColourStation[] {
+  const signed = sense !== undefined;
   const groups = new Map<number, {list: ViewReading[]; signs: Set<number | null>}>();
   for (const entry of rows) {
     const {metadata, value} = entry.row;
@@ -156,7 +158,7 @@ function stationsFor(rows: readonly ViewReading[], signed: boolean): ResultColou
     const group = groups.get(fraction) ?? {list: [], signs: new Set<number | null>()};
     group.list.push(entry);
     if (value && signed) {
-      const factor = sectionSignFactor(metadata.sign_convention, metadata.location);
+      const factor = sense === "value" ? 1 : sectionSignFactor(metadata.sign_convention, metadata.location);
       group.signs.add(factor===null ? null : Math.sign(value)===factor ? 1 : -1);
     }
     groups.set(fraction, group);
@@ -183,6 +185,10 @@ export type Colours = ResultColourOverlay & Readonly<{
 export function drawingPlace(entry:ViewReading, names?:ResultNames) {
   return resultPlace(names,entry.row.entity_ref,entry.row.kind,entry.row.metadata?.location);
 }
+
+/** An extreme recovered at each station is signed too, although its operands do not add. */
+export const hasSignedScale=(array:ViewArray)=>["signed_component","separate"].includes(array.combine) ||
+  (array.combine==="recover_at_station" && array.entries.some(entry=>entry.row.value!==null && entry.row.value<0));
 
 export function buildResultColourOverlay(model: GeometryIndex, array: ViewArray, resolution: ResultColourResolution,
   requested: ColourScale = "absolute"): Colours {
@@ -213,7 +219,7 @@ export function buildResultColourOverlay(model: GeometryIndex, array: ViewArray,
   }
   if (units.size > 1) throw Error("Colour requires a common unit.");
   const states=support && array.combine==="state" ? statesFor(model,array.entries) : undefined;
-  const scale: ColourScale = !["signed_component","separate"].includes(array.combine) ? "absolute"
+  const scale: ColourScale = !hasSignedScale(array) ? "absolute"
     : !member && requested === "minimum" ? "maximum" : requested;
   const absolute = scale === "absolute";
   if (!member || !absolute) resolution = "member";
@@ -229,7 +235,8 @@ export function buildResultColourOverlay(model: GeometryIndex, array: ViewArray,
   let signGapIntervalCount = 0;
   for (const [id, entry] of readings) {
     const value = shownValue(entry.row.value!);
-    const stations = resolution === "member" ? [] : stationsFor(groups.get(id)!, array.combine === "signed_component");
+    const stations = resolution === "member" ? [] : stationsFor(groups.get(id)!,
+      array.combine === "signed_component" ? "section" : hasSignedScale(array) ? "value" : undefined);
     for (let i = 1; i < stations.length; i++) {
       if (signBreak(stations[i - 1], stations[i])) signGapIntervalCount++;
     }
