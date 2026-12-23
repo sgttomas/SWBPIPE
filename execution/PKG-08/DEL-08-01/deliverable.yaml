@@ -67,7 +67,10 @@ needs:
     when: When the reader's change for stored solves is on main.
   - from: DEL-03-09
     gating: false
-    when: Complete AC-006 when the three outcomes exist.
+    when: >-
+      Complete AC-006 when the three outcomes exist. Then read each case's
+      warnings from its outcome and remove this piece's own read of them from
+      the reader (DL-77).
     condition: >-
       Each case the admission check admits ending in exactly one of three
       outcomes, solved, solved with a named warning, or not solved with the

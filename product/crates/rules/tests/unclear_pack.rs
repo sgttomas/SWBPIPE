@@ -333,6 +333,13 @@ fn a_place_of_its_own_is_named_beside_every_place_a_rule_reads() {
     for evaluation in &whole.evaluations[2..] {
         assert_eq!(reasons(evaluation), [("RULE_MODEL_VALUE_MISSING", "wall")]);
     }
+    // Why: The model has no bend, and the value at Q must not stand in for one.
+    let mut none = pack.clone();
+    none["required_inputs"][0]["solver_result_ref"]["record_kind"] = json!("bend");
+    let none = run(&none, &model, &held(&model, &found));
+    assert_eq!(none.evaluations[0].label(), "sum, Case A, Q at i");
+    assert_eq!(reasons(&none.evaluations[0]), [("RULE_PLACE_MISSING", "stress")]);
+
     let missing = run(&pack, &model, &held(&model, &found[..2])).summary().statements();
     assert!(missing[0].contains("sum, Case A, at 2 of 2 places: S1 at i and Q at i, S2 at i and Q at i (RULE_SOLVER_RESULT_ROW_MISSING)"), "{missing:?}");
 }

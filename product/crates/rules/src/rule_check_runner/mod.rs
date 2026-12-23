@@ -782,10 +782,10 @@ impl Reader<'_> {
             return;
         }
         // Why: A rule for records the model has none of still has one evaluation, which says so.
-        let places: Vec<Vec<Place>> = match (every.is_empty(), places.is_empty()) {
-            (true, _) => vec![its_own],
-            (false, true) => vec![Vec::new()],
-            (false, false) => places.into_iter().map(|place| {
+        let has_none = places.is_empty();
+        let places: Vec<Vec<Place>> = match every.is_empty() || has_none {
+            true => vec![its_own],
+            false => places.into_iter().map(|place| {
                 let others = its_own.iter().filter(|own| **own != place).cloned().collect::<Vec<_>>();
                 [vec![place], others].concat()
             }).collect(),
@@ -794,7 +794,7 @@ impl Reader<'_> {
             let mut rows = fixed.clone();
             for (index, selector, record_kind, at, found) in &mut every {
                 let input = &rule.inputs[*index];
-                let read = match (places.first(), found) {
+                let read = match (places.first().filter(|_| !has_none), found) {
                     (_, Err(reason)) => Err(reason.clone()),
                     (None, _) => {
                         let message = format!("the model has no record of kind '{record_kind}'");
