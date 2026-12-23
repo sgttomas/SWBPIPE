@@ -3,6 +3,7 @@
 mod motion;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
+use crate::load_state_authoring::explicit_weight;
 pub(super) use motion::Motion;
 pub(super) use weight::{divide, settle, tied, turned};
 use open_pipe_stress_canonical_json::model::{
@@ -188,11 +189,14 @@ impl Run {
             }
         }
         data.records.extend(added);
-        let corrected = if copying {
-            Vec::new()
-        } else {
-            weight::neighbours(&movement, model, data, &selected, author)?
-        };
+        let mut corrected = Vec::new();
+        if !copying {
+            corrected = weight::neighbours(&movement, model, data, &selected, author)?;
+            // Why: The motion also turned these into their new axes. Nobody edited them.
+            let rows = data.records.iter().filter(|r| selected.contains(&r.id));
+            let weights = rows.filter(|r| explicit_weight(r) && !copies.contains_key(&r.id));
+            corrected.extend(weights.map(|r| r.id.clone()));
+        }
         self.stations(model, data, author)?;
         for row in &data.records {
             if row.id != target && model.get(&row.id) != Some(row) {

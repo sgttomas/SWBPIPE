@@ -682,8 +682,8 @@ impl<'r, F: Fn(&str) -> Option<&'r Record>> Edit<'r, F> {
                 unchanged
             } else {
                 Err(named(
-                    "it has no direction without local y. Keep local y while the weight uses \
-                     local axes"
+                    "it has no direction without local y. Keep local y while the weight, its \
+                     offset or its couple relies on it"
                         .into(),
                 ))
             };

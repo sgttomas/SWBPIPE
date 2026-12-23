@@ -59,6 +59,7 @@ struct Step {
     turned: Vec<&'static str>,
     weighed: Option<String>,
     target: String,
+    run: bool,
 }
 
 fn observe(before: &Model, after: &Model, target: &str) -> Step {
@@ -77,6 +78,7 @@ fn observe(before: &Model, after: &Model, target: &str) -> Step {
         turned: turned.collect(),
         weighed: load.and_then(|r| r.text("element")).map(str::to_owned),
         target: target.into(),
+        run: false,
     }
 }
 
@@ -124,7 +126,7 @@ fn edit(draw: &mut Draw, number: usize) -> (Value, String) {
         step["arguments"]["record"] = json!("distributed_load");
         step
     };
-    match draw.below(8) {
+    match draw.below(9) {
         0 | 1 => {
             let node = ["A", "B", "C"][draw.below(3)];
             let base = match node {
@@ -163,7 +165,13 @@ fn edit(draw: &mut Draw, number: usize) -> (Value, String) {
             step["arguments"]["case"] = json!("case");
             (load(step), id)
         }
-        6 if number > 0 => {
+        6 => {
+            let (axis, angle) = [([0., 1., 0.], 30.), ([0., 0., 1.], 90.)][draw.below(2)];
+            let mut turn = step(rotate([0.; 3], axis, angle), false);
+            turn["id"] = json!(format!("edit{number}"));
+            (turn, "AB".into())
+        }
+        7 if number > 0 => {
             let id = format!("new{}", draw.below(number));
             let mut step = call("delete_primitive_load", id.as_str());
             step["arguments"]["case"] = json!("case");
@@ -304,6 +312,7 @@ fn an_undo_out_of_order_is_refused_for_a_later_turn_or_weight_on_the_same_pipe()
             let before = full.model().clone();
             full.apply(author, "one", &step.to_string()).unwrap();
             seen.push(observe(&before, full.model(), target));
+            seen.last_mut().unwrap().run = step["arguments"]["run"].is_object();
             if !gone {
                 possible &= without.apply(author, "one", &step.to_string()).is_ok();
             }
@@ -314,7 +323,9 @@ fn an_undo_out_of_order_is_refused_for_a_later_turn_or_weight_on_the_same_pipe()
             })
         };
         let tied = pairs(&|a, b| a.tied(b));
-        let shared = pairs(&|a, b| a.target == b.target);
+        // Why: A transform also states where its own run went, so it relies on where that was.
+        let run = |a: &Step, b: &Step| a.run && b.turned.contains(&"AB");
+        let shared = pairs(&|a, b| a.target == b.target || run(a, b) || run(b, a));
 
         let applied = history.model().stored().to_owned();
         let action = if whole {
@@ -712,4 +723,73 @@ fn a_request_across_both_documents_never_turns_a_weight_entered_after_it() {
     }
     assert_eq!(state(&history).2, [true, true, false, false]);
     assert_eq!(history.other(), &Limit(80.));
+}
+
+#[test]
+fn a_transform_and_a_move_of_one_loaded_pipe_go_back_one_at_a_time() {
+    let list = catalogue();
+    let actor = Author::Person;
+    let turn = step(rotate([0.; 3], [0., 1., 0.], 30.), false);
+    let mut slide = lift(0);
+    slide["arguments"]["values"] = quantities("", [0., 0.5, 0.], "m");
+    // Why: Each rewrites the weight to keep it still. Nobody edited the weight itself.
+    for steps in [[&turn, &slide], [&slide, &turn]] {
+        let start = || History::new(Editor::new(&list, opening(), ()).unwrap());
+        let mut history = start();
+        for step in steps {
+            history.apply(actor, "own", &step.to_string()).unwrap();
+        }
+        let both = history.model().stored().to_owned();
+        assert_ne!(history.model().get("WAB"), opening().get("WAB"));
+        history.travel(actor, "back", Travel::UndoStep(1)).unwrap();
+        let mut alone = start();
+        alone.apply(actor, "own", &steps[1].to_string()).unwrap();
+        assert_eq!(history.model().stored(), alone.model().stored());
+        let [a, b] = [history.model(), &opening()].map(|m| direction(m, "WAB").unwrap());
+        assert!(!far(a, b), "{a:?} {b:?}");
+        history.travel(actor, "again", Travel::Redo).unwrap();
+        assert_eq!(history.model().stored(), both);
+    }
+}
+
+#[test]
+fn a_weight_deleted_and_entered_again_never_traps_the_history() {
+    let list = catalogue();
+    let actor = Author::Person;
+    let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
+    let apply = |h: &mut History<()>, step: Value| {
+        h.apply(actor, "own", &step.to_string()).unwrap();
+    };
+    for step in [lift(4), entry("added"), removal("added")] {
+        apply(&mut history, step);
+    }
+    // Why: Undoing the turn here once left later steps that could go neither back nor forward.
+    let way =
+        "Step 1 and step 2 depend on each other through weight added on AB. First undo step 3, \
+               then undo step 2";
+    let refused = history.travel(actor, "alone", Travel::UndoStep(1));
+    assert_eq!(refused.unwrap_err(), way);
+    for step in [3, 2, 1] {
+        history
+            .travel(actor, "way", Travel::UndoStep(step))
+            .unwrap();
+    }
+    for step in [entry("added"), removal("added")] {
+        apply(&mut history, step);
+    }
+    let refused = history.travel(actor, "alone", Travel::RedoStep(1));
+    assert_eq!(
+        refused.unwrap_err(),
+        "Step 1 and step 4 depend on each other through weight added on AB. First undo step 5, \
+         then undo step 4"
+    );
+    for _ in 0..2 {
+        history.travel(actor, "back", Travel::Undo).unwrap();
+    }
+    assert_eq!(history.model().stored(), opening().stored());
+    for step in [1, 2, 3] {
+        history
+            .travel(actor, "again", Travel::RedoStep(step))
+            .unwrap();
+    }
 }

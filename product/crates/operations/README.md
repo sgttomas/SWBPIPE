@@ -581,7 +581,9 @@ the chord turns, they turn with it about the local y the pipe had. This
 applies to entries in local and model axes alike, and to pipes outside the
 selection of a connected transform. A couple follows the gravity rule above,
 so an edit that tilts its arm is refused. A new local y only names the axes
-again. It moves nothing, and an entry in model axes stays as it is.
+again. It moves neither end, and an entry in model axes stays as it is. That
+holds on a bend too, although its arc then bows another way. Check any offset
+or couple entered there.
 
 An edit is refused when it needs a direction nobody has given. Enter local y
 before turning a pipe that carries a local weight, or an offset or couple in

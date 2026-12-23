@@ -92,8 +92,28 @@ fn a_nearly_parallel_local_y_still_gives_the_axes_the_solver_uses() {
 #[test]
 fn a_split_whose_join_rounds_keeps_the_direction_on_both_parts() {
     let base = 10_000_000_f64;
-    let split = json!({"id":"cut","operation":"split_pipe_run","arguments":{"target":"AB",
-        "split":{"fraction":0.4,"new_node":"J","new_pipe":"T"}}});
+    let cut = |fraction: f64| {
+        json!({"id":"cut","operation":"split_pipe_run","arguments":{"target":"AB",
+            "split":{"fraction":fraction,"new_node":"J","new_pipe":"T"}}})
+    };
+    let (far, step) = (1e12, 8. * 2_f64.powi(-13));
+    let ends = [[0., far, 0.], [0.5, far + step, step]];
+    let data = model(ends, [1., 0., 0.], vec![line("W", "AB", [0., 0., -23.])]);
+    stays(data, &cut(0.01), ["W", "T:W"]);
+
+    let split = cut(0.4);
+    let mut open = model(
+        [[0., 1e15, 0.], [0.2, 1e15 + 0.25, 0.]],
+        [0., 0., 1.],
+        vec![line("W", "AB", [-10., 0., 0.])],
+    );
+    get(&mut open, "AB")
+        .fields
+        .retain(|key, _| !key.starts_with("local_y"));
+    let list = catalogue();
+    let mut editor = Editor::new(&list, Model::from_records(open).unwrap(), ()).unwrap();
+    let reason = reject(&mut editor, Author::Person, &split);
+    assert!(reason.contains("W on AB"), "{reason}");
     for (rise, y) in [
         (base.next_up(), [1., 1e-5, 0.]),
         (base + 0.01234567, [0., 1., 0.]),
