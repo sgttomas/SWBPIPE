@@ -1,8 +1,12 @@
 """Find the tests of a package that only a build with its test features can hold or alter."""
 from pathlib import Path
 import re
+import tomllib
 
 from . import hygiene
+
+# Why: These two suites cost far more than the rest to repeat, and their features only instrument the code for tests.
+RUN_ONCE = ("crates/case-solving", "crates/solver-kernel")
 
 _BOTH = re.compile(r'any\(test,feature="[^"]+"\)')
 _TEST = re.compile(r"#\s*\[\s*(?:\w+\s*::\s*)*test\s*\]")
@@ -75,3 +79,14 @@ def targets(package: Path, manifest: dict) -> list[str] | None:
                 return None
             repeated.append(file.stem)
     return repeated if _exports_only(sources, names) else None
+
+
+def once(product: Path, unit: str, commands: list[list[str]]) -> list[list[str]]:
+    """The unit's commands, with a RUN_ONCE suite repeating only the tests its features can add or alter."""
+    *others, last = commands
+    if unit not in RUN_ONCE or last[-2:] != ["--all-features", "--all-targets"]:
+        return commands
+    repeated = targets(product / unit, tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8")))
+    if repeated is None:
+        return commands
+    return [*others, *([[*last[:-1], *(arg for name in repeated for arg in ("--test", name))]] if repeated else [])]

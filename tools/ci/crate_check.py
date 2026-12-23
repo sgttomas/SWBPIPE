@@ -21,7 +21,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from product.checks import change, changeset, hash_corpus, order, rust_inputs, structure, verdict, workspace
+from product.checks import change, changeset, feature_tests, hash_corpus, order, rust_inputs, structure, verdict, workspace
 from tools.software_workflow import workspace_outputs
 
 
@@ -39,7 +39,8 @@ def builds(window: list[str]) -> list[list[str]]:
 def tests(product: Path, native, window, selected: set[str], *, once=False):
     for path in sorted(selected):
         if path in native:
-            for cargo in workspace.cargo_tests(product, path, all_features=True, once=once):
+            commands = workspace.cargo_tests(product, path, all_features=True)
+            for cargo in feature_tests.once(product, path, commands) if once else commands:
                 yield path, "cargo", cargo
         if path in window:
             yield path, "node", [workspace.npm(), "test", "--workspace", path]

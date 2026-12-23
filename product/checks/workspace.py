@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import tomllib
 
-from . import departures, feature_tests, model_projections, order, rust_inputs, structure, verdict
+from . import departures, model_projections, order, rust_inputs, structure, verdict
 
 
 def npm() -> str:
@@ -85,15 +85,8 @@ def test_optimised(package: dict) -> bool:
     return declared.get("test-optimised", True)
 
 
-# Why: These two suites cost far more than the rest to repeat, and their features only instrument the code for tests.
-RUN_ONCE = ("crates/case-solving", "crates/solver-kernel")
-
-
-def cargo_tests(product: Path, unit: str, *, all_features: bool, once: bool = False) -> list[list[str]]:
+def cargo_tests(product: Path, unit: str, *, all_features: bool) -> list[list[str]]:
     """A native unit's test commands: the default build, each required feature set and, if asked, all features.
-
-    With `once`, the RUN_ONCE suites repeat only the tests their features can add or alter. The full run repeats
-    every test.
 
     Every command keeps debug assertions and overflow checks. It runs optimised unless the package sets
     `test-optimised = false` under `[package.metadata.swbpipe]`, which pins Cargo's ordinary level 0.
@@ -110,11 +103,7 @@ def cargo_tests(product: Path, unit: str, *, all_features: bool, once: bool = Fa
     for features in sorted(sets):
         commands.append([*command, "--all-targets", "--features", ",".join(features)])
     if all_features and set(manifest.get("features", {})) - {"default"}:
-        repeated = feature_tests.targets(product / unit, manifest) if once and unit in RUN_ONCE else None
-        if repeated is None:
-            commands.append([*command, "--all-features", "--all-targets"])
-        elif repeated:
-            commands.append([*command, "--all-features", *(arg for name in repeated for arg in ("--test", name))])
+        commands.append([*command, "--all-features", "--all-targets"])
     return commands
 
 

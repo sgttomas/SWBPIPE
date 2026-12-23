@@ -40,8 +40,8 @@ def write(product, name, text, *, append=False):
     path.write_text((path.read_text() if append else "") + text)
 
 
-def commands(product, **options):
-    return workspace.cargo_tests(product, UNIT, all_features=True, **options)
+def commands(product, unit=UNIT, *, once=False):
+    return [command for _, _, command in crate_check.tests(product, {unit}, {}, {unit}, once=once)]
 
 
 def listed(product, runs):
@@ -109,10 +109,10 @@ def test_a_test_that_names_the_feature_in_any_spelling_runs_again(product):
 
 
 def test_only_the_two_suites_and_only_a_proposed_change_run_once(product):
-    assert workspace.RUN_ONCE == ("crates/case-solving", "crates/solver-kernel")
+    assert feature_tests.RUN_ONCE == ("crates/case-solving", "crates/solver-kernel")
     other = product / "crates/other"
     (product / UNIT).rename(other)
-    [_, full] = workspace.cargo_tests(product, "crates/other", all_features=True, once=True)
+    [_, full] = commands(product, "crates/other", once=True)
     assert full[-2:] == ["--all-features", "--all-targets"]
 
 
@@ -121,7 +121,7 @@ def test_the_two_suites_keep_every_gated_target(unit, repeated):
     package = ROOT / "product" / unit
     gated = {path.stem for path in package.glob("tests/*.rs") if "#![cfg(feature" in path.read_text()}
     assert repeated <= gated
-    [default, *rest] = workspace.cargo_tests(ROOT / "product", unit, all_features=True, once=True)
+    [default, *rest] = commands(ROOT / "product", unit, once=True)
     assert "--all-features" not in default and "--test" not in default
     whole = any("--all-targets" in command for command in rest)
     assert whole or gated <= {value for command in rest for value in command}
