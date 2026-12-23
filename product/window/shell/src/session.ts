@@ -52,6 +52,13 @@ export type Snapshot = Readonly<{
   runs: readonly Run[];
 }>;
 
+// Why: Records are native projections. Drafts must never alias writable cells.
+function freezeView(view: unknown) {
+  if (!view || typeof view !== "object") return;
+  Object.freeze(view);
+  for (const child of Object.values(view)) freezeView(child);
+}
+
 function checkRevision(revision: number) {
   if (!Number.isSafeInteger(revision) || revision < 1) throw Error("Invalid native revision");
 }
@@ -130,6 +137,7 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
     const next = project(snapshot, event, nextPreview);
     if (next === snapshot) return;
     if (event.event === "view") {
+      freezeView(event.view);
       const document = event.view.document;
       kinds.clear();
       if (document?.project) kinds.set(document.project.id, document.project.kind);
@@ -144,7 +152,10 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw Error("Supply a JSON object");
     const envelope = JSON.stringify({ id: "window-" + ++sequence, request: "window", expected });
     // Why: Reprinting arguments would round large integers before native validation.
-    return commands[name](envelope.slice(0, -1) + ',"arguments":' + args + "}").catch(reason => {
+    return commands[name](envelope.slice(0, -1) + ',"arguments":' + args + "}").then(reply => {
+      if (name === "read_model" || name === "read_solved_view") freezeView(reply);
+      return reply;
+    }).catch(reason => {
       throw commandFailure(name, reason);
     });
   };

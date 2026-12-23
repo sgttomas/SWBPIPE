@@ -17,10 +17,10 @@ const choices = new Map([
   ["pressure_model",["constant_effective_area_reference_v1","unpressurized"]],
 ] as [string,string[]][]);
 
-export function FieldInput({row, field, options}: {
-  row: TableRow; field: string; options?: readonly string[];
+export function FieldInput({row, field, options, prefix=""}: {
+  row: TableRow; field: string; options?: readonly string[]; prefix?:string;
 }) {
-  const name = label(field);
+  const name = prefix+label(field);
   const current = row.fields[field]?.entered?.value;
   const text = initialText(current);
   const spec = fieldType(row,field);
@@ -30,6 +30,7 @@ export function FieldInput({row, field, options}: {
       <input aria-label={name} name="value" autoFocus defaultValue={text} onFocus={event => event.target.select()}/>
       <select name="unit" aria-label={name + " unit"} defaultValue={unit} required>
         {!unit && <option value="">Unit…</option>}
+        {unit && !spec.units.includes(unit) && <option disabled>{unit}</option>}
         {spec.units.map(item => <option key={item}>{item}</option>)}
       </select>
     </div>;
@@ -37,6 +38,7 @@ export function FieldInput({row, field, options}: {
   const items = spec.type === "switch" ? ["true","false"] : options ?? choices.get(field);
   if (items) return <select name="value" aria-label={name} autoFocus defaultValue={text} required>
     {!text && <option value="">Choose…</option>}
+    {text && !items.includes(text) && <option disabled>{text}</option>}
     {items.map(value => <option key={value} value={value}>
       {spec.type === "switch" ? (value === "true" ? "Yes" : "No") : display.has(field) ? value : label(value)}
     </option>)}

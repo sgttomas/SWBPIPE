@@ -1,0 +1,377 @@
+import {useId, useState} from "react";
+import {label, rowName, routes, type TableRow} from "@swbpipe/tables";
+import {Commit, Current, Input, quantity, text} from "../entry/controls.js";
+import type {Change, Entry, EntryProps} from "../entry/types.js";
+import {LoadReferenceStateInputs, CaseSupportChoices} from "./LoadReferenceStateInputs.js";
+import {HydrostaticTestControl, describeTestCondition} from "./HydrostaticTestControl.js";
+import {OPERATING_DIFFERENCE_SOLVE_NOTE, OPERATING_DIFFERENCE_TEMPLATE_LABEL, differenceTerms} from "./operatingDifferenceTemplate.js";
+import {
+  categories, primitiveField, primitiveLoadDefaultUnitChoice, primitiveLoadDirectionOptions,
+  primitiveLoadUnitOptions, primitiveLoadUsesPipeTarget, primitiveLoadUsesSupportTarget,
+  primitiveUnitField, type PrimitiveLoadCategory
+} from "./primitiveLoadVocabulary.js";
+import {combinationTerms, combinationTermsText, combinationTermText} from "./combinationOperands.js";
+import {
+  TERMS_BASES, combinationOperandRefusal, buildCreateCombinationTermIntent, combinationChanges, moveTerm, resolveReference,
+  termsDraftProblem, type TermDraft
+} from "./combinationAuthoring.js";
+import {SeismicTemplateSection} from "./SeismicTemplateSection.js";
+import {SEISMIC_TEMPLATE_LABEL} from "./seismicTemplate.js";
+import {CaseSectionList, More, basisLabel, categoryLabel, directionLabel, plural} from "./LoadsPageParts.js";
+import {buildDeleteCombinationIntent, buildDeleteCombinationTermIntent, combinationReferencePaths} from "./combinationDelete.js";
+import {conditionFields, readConditionUse} from "./storedValues.js";
+import {Text, NumberText, replaceAt} from "./loadStateAuthoring.js";
+import {EverySourceFill} from "./BulkFillControls.js";
+
+type Records = readonly TableRow[];
+const tasks = ["New load","New case","Edit case","Edit load","New combination","Edit combination","New envelope","Edit envelope",SEISMIC_TEMPLATE_LABEL];
+const ids = (records:Records,kind:string)=>records.filter(row=>row.kind===kind).map(row=>row.id);
+
+function choose(title:string, value:string, choices:readonly string[], set:(item:string)=>void,
+  shown:(item:string)=>string = item=>item) {
+  return <label>{title}
+    <select aria-label={title} value={value} onChange={e=>set(e.currentTarget.value)}>
+      <option value="">Choose…</option>
+      {choices.map(item=><option key={item} value={item}>{shown(item)}</option>)}
+    </select>
+  </label>;
+}
+
+export function buildCreateLoadCaseIntent(data: FormData, position: number):Change {
+  if (text(data,"initial") !== "Start empty" || text(data,"regions") !== "No pressure regions") {
+    throw Error("Choose the initial loads and pressure regions.");
+  }
+  const name = String(data.get("name") ?? "");
+  return {operation:"create_load_case",arguments:{
+    target:text(data,"caseId"),position,values:{category:text(data,"category"),loads:[],pressure_regions:[],
+      ...(name.trim() ? {name} : {})}
+  }};
+}
+
+function NewCase({records}: EntryProps) {
+  return <Commit label="Create case" build={data=>buildCreateLoadCaseIntent(data,records.length)}>
+    <Input name="caseId" label="Case ID" required/>
+    <Input name="name" label="Case name"/>
+    <Input name="category" required/>
+    <Input name="initial" label="Initial loads" options={["Start empty"]} required/>
+    <Input name="regions" label="Pressure regions" options={["No pressure regions"]} required/>
+  </Commit>;
+}
+
+export function buildCreatePrimitiveLoadIntent(data:FormData,position:number,category:PrimitiveLoadCategory,direction:string):Change {
+  const {record,field} = primitiveField(category,direction);
+  const target = text(data,"target");
+  const magnitude = quantity(data,"magnitude");
+  const location = category==="thermal" ? {elements:[target]} : category==="distributed_force" ? {element:target}
+    : primitiveLoadUsesSupportTarget(category) ? {support:target} : {node:target};
+  return {operation:"create_primitive_load",arguments:{
+    target:text(data,"loadId"),position,case:text(data,"case"),record,
+    values:{...location,...(category==="thermal" ? {} : {axes:text(data,"axes")}),[field]:magnitude}
+  }};
+}
+
+function NewLoad({records,project}:EntryProps) {
+  const [category,setCategory] = useState<PrimitiveLoadCategory|"">("");
+  const [direction,setDirection] = useState("");
+  const kind = category && primitiveLoadUsesPipeTarget(category) ? "pipe" :
+    category && primitiveLoadUsesSupportTarget(category) ? "support" : "node";
+  const units = category ? primitiveLoadUnitOptions(project,category,direction) : [];
+  const offer = category && primitiveLoadDefaultUnitChoice(project,category,direction);
+  return <Commit label="Add load" build={data=>{
+    if (!category) throw Error("Choose the load kind.");
+    return buildCreatePrimitiveLoadIntent(data,records.length,category,direction);
+  }}>
+    <Input name="case" label="Load case" options={ids(records,"case")} required/>
+    <Input name="loadId" label="Load ID" required/>
+    {choose("Load kind",category,categories,value=>{
+      setCategory(categories.find(item=>item===value) ?? "");
+      setDirection("");
+    },categoryLabel)}
+    <div key={category}>
+      <Input name="target" label={"Target "+kind} options={ids(records,kind)} required/>
+      {category && category!=="thermal" && <>
+        {choose("Direction",direction,primitiveLoadDirectionOptions(category),setDirection,directionLabel)}
+        <Input name="axes" options={["model"]} required/>
+      </>}
+      {category==="thermal" && <small>Enter a signed temperature interval.</small>}
+      {category==="distributed_force" && <small>The load covers the whole pipe.</small>}
+      <Input key={direction} name="magnitude" units={units} required/>
+      {offer && <small>Offered project unit · {offer}. Select a unit to use it.</small>}
+    </div>
+  </Commit>;
+}
+
+function editRoute(props:EntryProps,row:TableRow,field:string) {
+  const route = routes(props.offered,row.kind).fields.get(field);
+  return route?.action==="modify" ? route.command : undefined;
+}
+
+function loadCaseIds(records:Records,load:string) {
+  return records.filter(row=>{
+    const loads = row.fields.loads?.entered?.value;
+    return row.kind==="case" && Array.isArray(loads) && loads.includes(load);
+  }).map(row=>row.id);
+}
+
+function PrimitiveEditor({row,...props}:EntryProps & {row:TableRow}) {
+  const [field,setField] = useState("");
+  const cases = loadCaseIds(props.records,row.id);
+  const options = Object.keys(row.fields).filter(key=>{
+    const value = row.fields[key]?.entered?.value;
+    return value && typeof value==="object" && "unit" in value && editRoute(props,row,key);
+  });
+  const command = editRoute(props,row,field);
+  return <>
+    <Current row={row}/>
+    {cases.length>0 && <p>Used by {cases.join(", ")}. A change applies in every case using this load.</p>}
+    {options.length>0 && choose("Component",field,options,setField,label)}
+    {command && <Commit key={field} label="Change magnitude" build={data=>({
+      operation:command,arguments:{target:row.id,record:row.kind,values:{[field]:quantity(data,"magnitude")}}
+    })}>
+      <Input name="magnitude" label="New magnitude" units={primitiveUnitField(row,field)} required/>
+    </Commit>}
+    {row.kind!=="pressure_load" && <Commit label="Delete load" build={data=>({
+      operation:"delete_primitive_load",arguments:{target:row.id,record:row.kind,...(cases.length ? {case:text(data,"case")} : {})}
+    })}>
+      {cases.length>0 && <Input name="case" label="From case" options={cases} required/>}
+      <small>Remove {row.id}. A remaining reference prevents deletion.</small>
+    </Commit>}
+  </>;
+}
+
+function ListChoices({records,row}: {records:Records;row?:TableRow}) {
+  const choices = records.filter(item => item.id !== row?.id &&
+    ["case","combination","envelope"].includes(item.kind)).map(item => item.id);
+  const [selected,setSelected]=useState<string[]>([]);
+  return <fieldset>
+    <legend>Operands</legend>
+    {choices.map(id=><span key={id}>
+      <button type="button" aria-pressed={selected.includes(id)}
+        onClick={()=>{
+          setSelected(selected.includes(id) ? selected.filter(key=>key!==id) : [...selected,id]);
+        }}>
+        {selected.includes(id) ? "Remove " : "Include "}{id}
+      </button>
+      {selected.includes(id) && <input type="hidden" name="members" value={id}/>}
+    </span>)}
+  </fieldset>;
+}
+
+function Metadata({row,...props}:EntryProps & {row:TableRow}) {
+  const options=["name","category","method","operand","factor","operands","tags","notes"].filter(field=>editRoute(props,row,field));
+  const [field,setField] = useState("");
+  const operation = editRoute(props,row,field);
+  const title = row.kind==="term" ? "term "+row.id : row.kind;
+  const list = field==="operands";
+  function value(data:FormData) {
+    if (list) {
+      const members=data.getAll("members");
+      if (!members.length) throw Error("Choose the operands.");
+      return members;
+    }
+    if (field==="factor") return quantity(data,"value");
+    const raw=text(data,"value");
+    if (field==="tags") return raw.split("\n");
+    if (field==="operand") {
+      const owner=row.fields.combination?.entered?.value;
+      if (typeof owner!=="string") throw Error("This term has no combination.");
+      if (combinationTerms(props.records,owner).some(item=>item.id!==row.id && item.fields.operand?.entered?.value===raw)) {
+        throw Error("The operand is already present.");
+      }
+      const refusal=combinationOperandRefusal(props.records,owner,raw);
+      if (refusal) throw Error(refusal);
+    }
+    return raw;
+  }
+  if (!options.length) return null;
+  return <>
+    {choose("Change "+title+" field",field,options,setField,label)}
+    {operation && <Commit label={"Change "+label(field)} key={field} build={data=>({
+      operation,arguments:{record:row.kind,target:row.id,values:{[field]:value(data)}}
+    })}>
+      {list ? <ListChoices records={props.records} row={row}/> :
+        field==="tags" || field==="notes" ? <label>New {field}<textarea name="value" required/></label> :
+        <Input name="value" label={"New "+field} options={field==="method" ? TERMS_BASES :
+          field==="operand" ? operandIds(props.records) : undefined}
+          units={field==="factor" ? ["1"] : undefined} required/>}
+      {field==="tags" && <small>One tag per line</small>}
+    </Commit>}
+  </>;
+}
+
+function Envelope({row,...props}:EntryProps & {row?:TableRow}) {
+  if (row) return <>
+    <Current row={row}/>
+    <Metadata {...props} row={row}/>
+    <Commit label="Delete envelope" build={()=>({operation:"delete_envelope",arguments:{target:row.id}})}>
+      <small>Remove envelope {row.id}.</small>
+    </Commit>
+  </>;
+  return <Commit label="Create envelope" build={data=>{
+    const operands=data.getAll("members");
+    if (!operands.length) throw Error("Choose the operands.");
+    const name=String(data.get("name")??"");
+    const category=String(data.get("category")??"");
+    return {operation:"create_envelope",arguments:{target:text(data,"envelopeId"),position:props.records.length,
+      values:{operands,...(name.trim()?{name}:{}),...(category.trim()?{category}:{})}}};
+  }}>
+    <Input name="envelopeId" label="Envelope ID" required/>
+    <Input name="name" label="Envelope name"/>
+    <Input name="category"/>
+    <ListChoices records={props.records}/>
+    <small>Envelope operands have no factors.</small>
+  </Commit>;
+}
+
+function CaseEditor({row,...props}:EntryProps & {row:TableRow}) {
+  const loads = row.fields.loads?.entered?.value;
+  const members = props.records.filter(item=>Array.isArray(loads) && loads.includes(item.id));
+  const conditions = Object.fromEntries(conditionFields.filter(key=>row.fields[key]?.entered)
+    .map(key=>[key,row.fields[key]?.entered?.value]));
+  const use = readConditionUse(Object.keys(conditions).length ? conditions : undefined);
+  return <>
+    <Current row={row}/>
+    <Metadata {...props} row={row}/>
+    {use.state==="not-form" && <p>Unrecognised condition selections · {use.json}</p>}
+    <CaseSectionList caseId={row.id} sections={[
+      {id:"loads",title:"Loads",summary:plural(members.length,"load","loads"),hasContent:!!members.length,
+        render:()=>members.map(load=><article key={load.id}><b>{rowName(load)}</b><Current row={load}/></article>)},
+      {id:"hydrostatic",title:"Test condition",render:()=><HydrostaticTestControl {...props} loadCase={row}/>},
+      {id:"supports",title:"Support behaviour",render:()=><CaseSupportChoices {...props} loadCase={row}/>},
+      {id:"inputs",title:"Separate inputs",summary:describeTestCondition(row.fields.hydrostatic?.entered?.value),
+        hasContent:row.fields.hydrostatic?.entered?.value===true ||
+          props.records.some(input=>input.kind==="test_values" && input.fields.case?.entered?.value===row.id),
+        render:()=><LoadReferenceStateInputs {...props} loadCase={row}/>}
+    ]}/>
+    <Commit label="Delete case" build={()=>({operation:"delete_load_case",arguments:{target:row.id}})}>
+      <small>Remove case {row.id}. References from other records can prevent deletion.</small>
+    </Commit>
+  </>;
+}
+
+const operandIds = (records:Records)=>records.filter(row=>row.kind==="case" || row.kind==="combination").map(row=>row.id);
+const newTerm = ():TermDraft=>({kind:"load_case",ref:"",factor:""});
+
+function TermFields({records,term,onChange,index}:{
+  records:Records;term:TermDraft;onChange:(term:TermDraft)=>void;index:number;
+}) {
+  return <>
+    {choose("Operand "+index,term.ref,operandIds(records),ref=>{
+      const resolved = resolveReference(records,ref);
+      onChange({...term,ref,kind:resolved.kind==="combination" ? "combination" : "load_case"});
+    },ref=>ref+" · "+(resolveReference(records,ref).kind==="combination" ? "combination" : "case"))}
+    <NumberText label={"Factor "+index+" (dimensionless)"} value={term.factor} onChange={factor=>onChange({...term,factor})}/>
+  </>;
+}
+
+function NewCombination({records}:EntryProps) {
+  const [basis,setBasis] = useState("");
+  const [terms,setTerms] = useState<TermDraft[]>([]);
+  const difference = basis===OPERATING_DIFFERENCE_TEMPLATE_LABEL;
+  return <Commit label="Create combination" build={data=>{
+    const chosen = difference ? differenceTerms(text(data,"positive"),text(data,"negative"),text(data,"add"),text(data,"subtract")) : terms;
+    return combinationChanges(records,text(data,"combinationId"),difference ? "algebraic" : basis,chosen,
+      String(data.get("category") ?? ""),String(data.get("name") ?? ""));
+  }}>
+    <Input name="combinationId" label="Combination ID" required/>
+    <Input name="name" label="Combination name"/>
+    <Input name="category"/>
+    {choose("Combination method",basis,[...TERMS_BASES,OPERATING_DIFFERENCE_TEMPLATE_LABEL],value=>{
+      setBasis(value);
+      setTerms([]);
+    },basisLabel)}
+    {difference ? <>
+      <p>{OPERATING_DIFFERENCE_SOLVE_NOTE}</p>
+      <Input name="positive" label="Operating case" options={ids(records,"case")} required/>
+      <Input name="add" label="Operating factor (+1)" required/>
+      <Input name="negative" label="Sustained case" options={ids(records,"case")} required/>
+      <Input name="subtract" label="Sustained factor (−1)" required/>
+    </> : basis && <>
+      {terms.map((term,i)=><fieldset key={i}><legend>Term {i+1}</legend>
+        <TermFields records={records} term={term} index={i+1} onChange={next=>setTerms(replaceAt(terms,i,next))}/>
+        <button type="button" disabled={!i} onClick={()=>setTerms(moveTerm(terms,i,-1))}>Move up</button>
+        <button type="button" disabled={i===terms.length-1} onClick={()=>setTerms(moveTerm(terms,i,1))}>Move down</button>
+        <button type="button" onClick={()=>setTerms(terms.filter((_,n)=>n!==i))}>Remove term {i+1}</button>
+      </fieldset>)}
+      <button type="button" onClick={()=>setTerms([...terms,newTerm()])}>Add term</button>
+      <More><EverySourceFill list={terms.map(term=>({source_ref:term.ref,factor:term.factor}))}
+        primitives={ids(records,"case")} onChange={rows=>setTerms(rows.map((row,i)=>terms[i] ??
+          {kind:"load_case",ref:String(row.source_ref),factor:String(row.factor)}))}/></More>
+    </>}
+  </Commit>;
+}
+
+function CombinationEditor({row,...props}:EntryProps & {row:TableRow}) {
+  const {records} = props;
+  const [term,setTerm] = useState(newTerm);
+  const terms=combinationTerms(records,row.id);
+  const paths=combinationReferencePaths(records,row.id);
+  return <>
+    <Current row={row}/>
+    <Metadata {...props} row={row}/>
+    <p>{combinationTermsText(row,records) ?? "No terms entered"}</p>
+    {terms.map(item=><article key={item.id}>
+      <h4>{item.id} · {combinationTermText(item,records)}</h4>
+      <Current row={item}/>
+      <Metadata {...props} row={item}/>
+      <Commit label={"Delete term "+item.id} build={()=>buildDeleteCombinationTermIntent(item)}/>
+    </article>)}
+    <Commit label="Create term" build={data=>{
+      const problem=termsDraftProblem(records,[term],row.id);
+      if (problem) throw Error(problem);
+      if (terms.some(item=>item.fields.operand?.entered?.value===term.ref)) throw Error("The operand is already present.");
+      return buildCreateCombinationTermIntent(text(data,"termId"),row.id,term,records.length);
+    }}>
+      <Input name="termId" label="Term ID" required/>
+      <TermFields index={1} term={term} records={records} onChange={setTerm}/>
+    </Commit>
+    <Commit label="Delete combination" build={()=>buildDeleteCombinationIntent(row)}>
+      <p>Remove {row.id} and its terms.</p>
+      {paths.length>0 && <p>Referenced by {paths.join(", ")}.</p>}
+    </Commit>
+  </>;
+}
+
+export function LoadCaseManagerPanel(props:EntryProps) {
+  return <LoadCaseManagerPanelForDocument key={props.revision} {...props}/>;
+}
+
+function LoadCaseManagerPanelForDocument(props:EntryProps) {
+  const {records}=props;
+  const inventory=useId();
+  const [task,setTask] = useState(props.draft?.current ? "Edit case" : tasks[0]);
+  const [id,setId] = useState(props.draft?.current?.id ?? "");
+  const edit = task.startsWith("Edit ");
+  const kind = task.slice(5);
+  const choices = records.filter(row=>kind==="load" ? row.kind.endsWith("_load") || row.kind==="imposed_motion" : row.kind===kind);
+  const row=choices.find(item=>item.id===id);
+  return <>
+    <div>
+      <span id={inventory}>Load inventory</span>{" "}
+      <output aria-labelledby={inventory}>{[
+        plural(ids(records,"case").length,"case","cases"),
+        plural(records.filter(row=>row.kind.endsWith("_load") || row.kind==="imposed_motion").length,"load","loads"),
+        plural(ids(records,"combination").length,"combination","combinations"),
+        plural(ids(records,"term").length,"term","terms"),
+        plural(ids(records,"envelope").length,"envelope","envelopes")
+      ].join(" · ")}</output>
+    </div>
+    <label>Load task<select aria-label="Load task" value={task} onChange={event=>{
+      props.draft?.clear();
+      setTask(event.currentTarget.value);
+      setId("");
+    }}>{tasks.filter(name=>!name.includes("envelope") || props.offered.has("create_envelope")).map(name=><option key={name}>{name}</option>)}</select></label>
+    {task==="New envelope" && <Envelope {...props}/>}
+    {row && task==="Edit envelope" && <Envelope key={row.id} {...props} row={row}/>}
+    {task==="New load" && <NewLoad {...props}/>}
+    {task==="New case" && <NewCase {...props}/>}
+    {task==="New combination" && <NewCombination {...props}/>}
+    {task===SEISMIC_TEMPLATE_LABEL && <SeismicTemplateSection {...props}/>}
+    {edit && choose("Existing "+kind,id,choices.map(item=>item.id),next=>{props.draft?.clear();setId(next);})}
+    {row && task==="Edit case" && <CaseEditor key={id} row={row} {...props}/>}
+    {row && task==="Edit load" && <PrimitiveEditor key={id} row={row} {...props}/>}
+    {row && task==="Edit combination" && <CombinationEditor key={id} row={row} {...props}/>}
+  </>;
+}
+
+export default {title:"Loads and combinations",content:LoadCaseManagerPanel} satisfies Entry;

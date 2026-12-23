@@ -102,6 +102,8 @@ export function Window({ session, additions, surfaces }: {
   const viewport = surfaces?.viewport;
   const table = surfaces?.table;
   const props = { geometry: snapshot.view?.geometry, menu: setMenu };
+  const stale = snapshot.runs.filter(run => run.outcome?.report.result_available &&
+    (!run.outcome.current || run.revision !== snapshot.view?.revision));
   return <main className="app-shell" aria-label="Workspace" onKeyDown={event => {
     if (event.key === "Escape" && !event.defaultPrevented) {
       if (choosing) setChoosing(false);
@@ -153,6 +155,11 @@ export function Window({ session, additions, surfaces }: {
     </div>
     <footer className="status" aria-label="Session status">
       <span className="session-indicator" />Native session
+      {stale.length > 0 && <span className="stale-preview">
+        <span id="stale-count">Stale results</span>{" "}
+        <output aria-labelledby="stale-count" title={stale.map(run =>
+          (run.previewName ?? run.id)+" · revision "+run.revision).join(", ")}>{stale.length}</output>
+      </span>}
       <span id="revision-label">Revision</span>
       <strong aria-labelledby="revision-label">{snapshot.view ? snapshot.view.revision : "Unavailable"}</strong>
       {navigation.selected && <span className="selected-record" title={navigation.selected.id}>

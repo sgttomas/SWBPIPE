@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react";
-import {commitRow} from "./runSheetBatch.js";
+import {commitRow,LayoutRefusal} from "./runSheetBatch.js";
 import {changeOffset,planOffset,type Offset} from "./offset.js";
 import {assignRowNumber,DEFAULT_NUMBERING,type Key,type RunSheetHost,type RunSheetNumbering,type Sheet} from "./runSheetModel.js";
 import {newRow,newSupport} from "./runSheetView.js";
@@ -23,6 +23,7 @@ export function useRunSheetStore(host:RunSheetHost, revision:number, select:(key
   const [draft,setDraft]=useState<Draft>();
   const [numbering,setNumbering]=useState<RunSheetNumbering>(DEFAULT_NUMBERING);
   const [last,setLast]=useState<number>();
+  const [refused,setRefused]=useState(false);
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
   useEffect(()=>{
@@ -42,7 +43,7 @@ export function useRunSheetStore(host:RunSheetHost, revision:number, select:(key
   const current = sheet?.revision===revision ? sheet : undefined;
   const stale = !!draft && draft.revision!==revision;
   const loadingFailure=loadError===undefined ? undefined : String(loadError);
-  const cancel=()=>{setDraft(undefined);setProblem(undefined);};
+  const cancel=()=>{setRefused(false);setDraft(undefined);setProblem(undefined);};
   const begin=(placement:boolean,selected?:Key) => {
     if (!current) return;
     setProblem(undefined);
@@ -70,6 +71,7 @@ export function useRunSheetStore(host:RunSheetHost, revision:number, select:(key
     if (!draft) return;
     if (!current) return;
     if (stale) return;
+    setRefused(false);
     pending.current=true;
     setBusy(true);
     setProblem(undefined);
@@ -79,13 +81,14 @@ export function useRunSheetStore(host:RunSheetHost, revision:number, select:(key
       cancel();
       select(key);
     } catch(error) {
-      setProblem(String(error));
+      setRefused(error instanceof LayoutRefusal);
+      setProblem(error instanceof LayoutRefusal ? error.message : String(error));
     } finally {
       pending.current=false;
       setBusy(false);
     }
   };
-  return {sheet:current,busy,stale,loadingFailure,draft,begin,beginOffset,commit,cancel,setDraft,last,numbering,setNumbering,
+  return {sheet:current,busy,stale,refused:refused && !stale && !!draft,loadingFailure,draft,begin,beginOffset,commit,cancel,setDraft,last,numbering,setNumbering,
     problem:current && stale && !busy ? "The model changed. Cancel this row and begin again." : problem};
 }
 export type Store = ReturnType<typeof useRunSheetStore>;

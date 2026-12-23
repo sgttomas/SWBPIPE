@@ -182,11 +182,20 @@ pub(super) fn check_span(model: &Model, row: &Record) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
+fn common(model: &Model, row: &Record) -> Result<(), String> {
     check_span(model, row)?;
     super::creation::carried(model, row)?;
     vector(row, "offset", false)?;
-    weight(row)?;
+    weight(row)
+}
+
+pub(super) fn marker_radius(model: &Model, row: &Record) -> Result<(), String> {
+    present(row, &["geometry_source", "radius", "angle"])?;
+    common(model, row)
+}
+
+pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
+    common(model, row)?;
     match row.kind.as_str() {
         "bend" => bend(row),
         "branch" | "tee" | "olet" => branch(row),

@@ -108,7 +108,7 @@ fn representative() -> Model {
 fn record_arguments(action: &Action, args: &Value) -> Vec<String> {
     use swbpipe_model_records::model::definition::Form;
     let record = match action {
-        Action::Create { record } | Action::Assign { record } => record,
+        Action::Create { record, .. } | Action::Assign { record } => record,
         Action::Corner {} => return vec!["/corner/incoming".into()],
         _ => return vec!["/target".into()],
     };

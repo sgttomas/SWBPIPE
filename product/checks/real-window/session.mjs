@@ -25,6 +25,7 @@ function adapter() {
     if (!plan.steps.some(step => step.solve || step.call)) return {};
     const events = [];
     let afterTool = 0;
+    let held;
     const event = "session-change";
     const handler = window.__TAURI_INTERNALS__.transformCallback(message => events.push(message.payload));
     await invoke("plugin:event|listen", { event, target: { kind: "WebviewWindow", label: "main" }, handler });
@@ -47,6 +48,7 @@ function adapter() {
         const session = events.slice(start);
         const snapshot = await command("read_model", payload({}));
         const changes = session.filter(e => e.event === "change" || e.event === "history").map(e => ({
+          ...(receipt.before.state === receipt.after.state && e.change ? {change:e.change} : {}),
           event: e.event, model: e.model, author: (e.change ?? e.movement).author,
           request: (e.change ?? e.movement).request, operation: e.change?.operation, redo: e.movement?.redo,
         }));
@@ -62,7 +64,31 @@ function adapter() {
           (e.event === "history" && e.movement.author === "person"));
         return { revision: current.revision, modelState: current.state, start: events.length, laterPersonEdit: person?.model };
       },
-      async solution(before) {
+      async hold(step) {
+        held = {...await this.before(), step};
+        await invoke("native_smoke_delivery", {action:"hold"});
+      },
+      async pending() {
+        const deadline = Date.now() + 30000;
+        while (!(held.job = await invoke("native_smoke_delivery", {action:"pending"}))) {
+          if (Date.now() > deadline) throw Error("No real outcome waiting for delivery");
+          await pause();
+        }
+        const {job, revision, modelState} = held;
+        await until(() => events.slice(held.start).some(e => e.event === "progress" && e.solve === job),
+          15000, "the held job to start");
+        return {job, revision, modelState};
+      },
+      async solution(before, delayed) {
+        if (delayed) {
+          if (!held?.job || held.step !== delayed.start) throw Error("Wrong held solve");
+          before = held;
+          held = undefined;
+          await until(() => events.slice(before.start).some(e => e.event === "view" && e.view.revision > before.revision),
+            15000, "the edited model view");
+          if (events.slice(before.start).some(e => e.event === "outcome")) throw Error("Early solve delivery");
+          await invoke("native_smoke_delivery", {action:"release", job:before.job});
+        }
         const current = () => events.slice(before.start);
         await until(() => current().some(e => e.event === "outcome"), 30000, "the native solve outcome");
         const rows = current();
@@ -71,9 +97,24 @@ function adapter() {
         const id = end.report.job_id;
         const status = await command("solve_status", payload({ solve: id }));
         const progress = rows.slice(0, at).filter(e => e.event === "progress" && e.solve === id);
+        let delivery;
+        if (delayed) {
+          const {target, field} = delayed;
+          const edit = rows.findIndex(e => e.event === "change" && e.change.target === target);
+          const view = rows.findIndex(e => e.event === "view");
+          const change = rows[edit].change;
+          const old = await command("read_solved_record", payload({solve:id, revision:before.revision, record:target}));
+          const current = rows[view].view.document.records.find(row => row.id === target);
+          delivery = {start:before.step, job:before.job, order:[rows.indexOf(progress[0]), edit, view, at],
+            target:change.target, author:change.author, model:rows[edit].model, field,
+            revision:rows[view].view.revision, state:rows[view].view.state, kind:current.kind,
+            entered:change.entries[field].value, visible:current.fields[field].entered.value,
+            source:{solve:old.solve, revision:old.revision, state:old.state, current:old.current,
+              target:old.record.id, value:old.record.fields[field].entered.value}};
+        }
         await pause();
         return { revision: before.revision, modelState: before.modelState, id, current: end.current,
-          solved: end.revision, laterPersonEdit: before.laterPersonEdit,
+          ...(delivery && {delivery}), solved: end.revision, laterPersonEdit: before.laterPersonEdit,
           worker: end.report.resource.worker_pid, phase: end.report.state, available: end.report.result_available,
           progress: progress.map(e => ({revision: e.revision, state: e.state})),
           status: { id: status.solve, revision: status.revision, current: status.current, phase: status.report.state } };

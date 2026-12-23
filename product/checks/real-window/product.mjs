@@ -54,7 +54,7 @@ export function productFailures(plan, report, pid) {
     }
   }
   let changed;
-  let latest;
+  let latest, previous, held;
   let sequence = 0;
   for (const [index, step] of plan.steps.entries()) {
     const reply = report?.steps?.[index];
@@ -73,10 +73,21 @@ export function productFailures(plan, report, pid) {
         if (reply.tool.events.length) changed = reply.tool.after.revision;
       }
     }
+    if (step.holdOutcome) {
+      const pending = reply?.held;
+      if (held || !previous || !pending?.job || pending.job === latest || pending.revision !== previous.revision
+          || pending.modelState !== previous.modelState) reasons.push("PRODUCT-SOLVE: missing distinct held solve");
+      held = {...pending, start:step.id};
+    } else if (reply?.held !== undefined) reasons.push("PRODUCT-SOLVE: unexpected held job");
     if (step.solve) {
       const solve = reply?.solve;
+      const delayed = step.solve.delayed;
+      if (delayed ? !lateDelivery(solve, delayed, held) : held || solve?.native?.delivery !== undefined)
+        reasons.push("PRODUCT-SOLVE: wrong late delivery for " + step.id);
+      held = undefined;
+      previous = solve?.native;
       latest = solve?.native?.id;
-      if (!solve || !solutionMatches(solve, pid) || (changed !== undefined && !followsEdit(solve.native, changed))
+      if (!solve || !solutionMatches(solve, pid, !delayed) || (changed !== undefined && !followsEdit(solve.native, changed))
         || (plan.setup && changed !== undefined && !(changed > report.opened))) {
         reasons.push("PRODUCT-SOLVE: the displayed solve and native records disagree for " + step.id);
       } else if (!observedPanel(solve)) {
@@ -84,7 +95,25 @@ export function productFailures(plan, report, pid) {
       }
     }
   }
+  if (held) reasons.push("PRODUCT-SOLVE: solve outcome was never delivered");
   return reasons;
+}
+
+// Why: The outcome was current when emitted. Its status and the displayed preview must change after the edit.
+function lateDelivery(solve, delayed, held) {
+  const n = solve?.native;
+  const d = n?.delivery;
+  const q = value => Number.isFinite(value?.value) && typeof value.unit === "string" && value.unit.length > 0;
+  return !!held && !!d && held.job === n.id && held.revision === n.revision && held.modelState === n.modelState
+    && held.start === delayed.start && d.start === held.start && d.job === held.job
+    && Array.isArray(d.order) && d.order.length === 4 && d.order.every((v,i) =>
+      Number.isSafeInteger(v) && v >= 0 && (!i || v > d.order[i-1]))
+    && d.target === delayed.target && d.field === delayed.field && d.kind === "point_load" && d.author === "person"
+    && d.model === n.revision + 1 && d.revision === d.model && d.state && d.state !== n.modelState
+    && d.source?.solve === n.id && d.source.current === false && d.source.target === delayed.target
+    && d.source.revision === n.revision && d.source.state === n.modelState
+    && q(d.entered) && q(d.source.value) && isDeepStrictEqual(d.entered, d.visible)
+    && !isDeepStrictEqual(d.source.value, d.entered) && solve.preview === "Earlier revision";
 }
 
 function observedPanel({panel, job, outcome}) {
@@ -97,12 +126,12 @@ function followsEdit(native, changed) {
   return native.revision === changed || (native.revision > changed && native.laterPersonEdit === native.revision);
 }
 
-function solutionMatches({ native, job, revision, progress, outcome }, pid) {
+function solutionMatches({ native, job, revision, progress, outcome }, pid, current) {
   if (!native || !Number.isInteger(native.revision) || native.revision < 1 || native.solved !== native.revision
     || native.current !== true || native.phase !== "completed" || native.available !== true
     || !Number.isSafeInteger(pid) || pid < 1 || native.worker === pid || !Number.isSafeInteger(native.worker) || native.worker <= 0) return false;
   if (!native.id || job !== native.id || revision !== String(native.revision) || outcome !== "Completed") return false;
-  if (!isDeepStrictEqual(native.status, { id: job, revision: native.revision, current: true, phase: native.phase })) return false;
+  if (!isDeepStrictEqual(native.status, { id: job, revision: native.revision, current, phase: native.phase })) return false;
   return Array.isArray(progress) && progress.length > 0 && Array.isArray(native.progress) && progress.length === native.progress.length &&
     native.progress.every((e, i) => e.revision === native.revision && progress[i].toLowerCase() === e.state.replaceAll("_", " "));
 }
@@ -124,6 +153,7 @@ export function challenge(plan, report, pid) {
       change(trial.steps[index]);
       if (!productFailures(plan, trial, pid).length) throw Error("Falsified evidence passed for " + step.id);
     };
+    if (step.holdOutcome) reject(entry => { delete entry.held; });
     if (step.choice) {
       if (step.choice.kind === "csv") reject(entry => { delete entry.table; });
       reject(entry => { delete entry.choice; });
@@ -161,7 +191,14 @@ export function challenge(plan, report, pid) {
       reject(entry => { delete entry.solve.panel; });
       reject(entry => { entry.solve.panel += "\nNumerical standing: solver checks found no problem"; });
       reject(entry => { entry.solve.panel += "\nNumerical health: 1 sensitive"; });
-      reject(entry => { entry.solve.native.status.current = false; });
+      reject(entry => { entry.solve.native.status.current = !entry.solve.native.status.current; });
+      if (step.solve.delayed) {
+        reject(entry => { entry.solve.preview = "Current revision"; });
+        reject(entry => { entry.solve.native.delivery.order.reverse(); });
+        reject(entry => { entry.solve.native.delivery.source.current = true; });
+        reject(entry => { entry.solve.native.delivery.visible = entry.solve.native.delivery.source.value; });
+        reject(entry => { entry.solve.native.delivery.target += "-other"; });
+      }
     }
   }
 }

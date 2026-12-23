@@ -1,0 +1,25 @@
+{
+  "name": "create_support_choice",
+  "description": "Specify the behaviour of one support in one case.",
+  "effect": {
+    "action": "create",
+    "record": "support_choice",
+    "fields": [
+      "case",
+      "support",
+      "behaviour",
+      "name",
+      "tags",
+      "notes"
+    ]
+  },
+  "example": {
+    "target": "lock-spring",
+    "position": 0,
+    "values": {
+      "case": "case",
+      "support": "example-spring",
+      "behaviour": "locked"
+    }
+  }
+}

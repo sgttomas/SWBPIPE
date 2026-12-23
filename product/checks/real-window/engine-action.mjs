@@ -1,5 +1,17 @@
 // Why: A tool response alone cannot show that the window received the same revision.
 import { isDeepStrictEqual } from "node:util";
+import { readFileSync } from "node:fs";
+
+const declaration = new URL("../../crates/operations/declarations/confirm_value.json", import.meta.url);
+
+function isConfirmation(name) {
+  if (name + ".json" !== declaration.pathname.split("/").at(-1)) return false;
+  const entry = JSON.parse(readFileSync(declaration, "utf8"));
+  if (entry.name !== name || !isDeepStrictEqual(entry.effect, {action:"confirm"})) {
+    throw Error("Invalid confirmation declaration");
+  }
+  return true;
+}
 
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const positive = value => Number.isSafeInteger(value) && value > 0;
@@ -30,6 +42,19 @@ function matches(fields, message) {
     if (value !== expected) return false;
   }
   return true;
+}
+
+function retainedPending(args, change, event) {
+  const {target, field} = args;
+  if (!isDeepStrictEqual(args, {target,field}) || !target || !field || change?.target !== target
+      || !isDeepStrictEqual(change,event.change) || !Array.isArray(change.records) || change.records.length !== 1) return false;
+  const pair = change.records[0];
+  const record = pair?.before?.record;
+  const entry = record?.fields?.[field]?.entered;
+  return record?.id === target && isDeepStrictEqual(pair.before, pair.after)
+    && entry?.source?.author === "assistant" && entry.source.pending === true
+    && !Object.hasOwn(entry.source,"confirmation") && Object.hasOwn(entry,"value")
+    && isDeepStrictEqual(change.entries, {[field]:entry});
 }
 
 export function engineAnswer(step, tool, latest, solve) {
@@ -65,7 +90,8 @@ export function engineAnswer(step, tool, latest, solve) {
         || source.revision !== after.revision || sent.arguments.revision !== source.revision) return false;
   }
   if (effect === "read") return same;
-  if (after.revision !== before.revision + 1 || after.state === before.state || result.model !== after.revision
+  const confirm = effect === "change" && isConfirmation(tool.name);
+  if (after.revision !== before.revision + 1 || (after.state === before.state) !== confirm || result.model !== after.revision
       || events.length !== 1 || events[0]?.model !== after.revision || events[0].request !== key.request
       || events[0].author !== "assistant") return false;
   if (effect === "history") return ["undo", "redo"].includes(tool.name) && events[0].event === "history"
@@ -73,6 +99,7 @@ export function engineAnswer(step, tool, latest, solve) {
     && result.movement?.redo === events[0].redo && result.movement.author === "assistant"
     && result.movement.request === key.request;
   const [change] = Array.isArray(result.changes) ? result.changes : [];
-  return events[0].event === "change" && events[0].operation === tool.name && result.changes?.length === 1
+  return (!confirm || retainedPending(sent.arguments, change, events[0]))
+    && events[0].event === "change" && events[0].operation === tool.name && result.changes?.length === 1
     && change?.operation === tool.name && change.author === "assistant" && change.request === key.request;
 }

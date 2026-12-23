@@ -5,7 +5,7 @@ import { isQuantity } from "./quantitySortProjection.js";
 type Operation =
   | {action: "modify"; records: Record<string, readonly string[]>}
   | {action: "enter"; record: string; fields: readonly string[]}
-  | {action: "setting" | "display_unit" | "assign_section" | "confirm"};
+  | {action: "setting" | "display_unit" | "assign_section" | "confirm" | "note" | "remove_note" | "offer"};
 
 export type Route = {command: string; action: Operation["action"]};
 type Offers = ReadonlyMap<string, {operation?: object}>;
@@ -26,10 +26,16 @@ function fieldsFor(kind: string, operation: Operation) {
 export function routes(offered: Offers, kind: string) {
   const fields = new Map<string, Route>();
   let confirm: string | undefined;
+  let note: string | undefined;
+  let removeNote: string | undefined;
+  let offer: string | undefined;
   for (const [command, info] of offered) {
     const operation = info.operation as Operation | undefined;
     if (!operation) continue;
     if (operation.action === "confirm") confirm = command;
+    if (operation.action === "note") note = command;
+    if (operation.action === "remove_note") removeNote = command;
+    if (operation.action === "offer") offer = command;
     for (const field of fieldsFor(kind,operation)) {
       if (field === "kept" || field === "source" || field === "id") continue;
       // Why: A single-field edit can also match a narrower rename command.
@@ -37,7 +43,7 @@ export function routes(offered: Offers, kind: string) {
       if (!prior || operation.action === "modify") fields.set(field, {action:operation.action, command});
     }
   }
-  return {fields, confirm};
+  return {fields, confirm, note, removeNote, offer};
 }
 
 const length = ["mm","m","in","ft"];
@@ -49,7 +55,8 @@ const perLength = ["N/m","N/mm","kN/m","kN/mm","lbf/ft","lbf/in"];
 const angle = ["deg","rad"];
 export const display = new Map([
   ["display_length",length], ["display_pressure",pressure], ["display_stress",pressure],
-  ["display_temperature",temperature], ["display_force",force], ["display_moment",moment], ["display_angle",angle],
+  ["display_temperature",temperature.filter(symbol => symbol !== "C")], ["display_force",force],
+  ["display_moment",moment], ["display_angle",angle],
 ]);
 
 const quantities = new Map<string, string[]>();
@@ -63,7 +70,7 @@ register(length, "end_a_size end_b_size x y z");
 register([...length,"1"], "mill_tolerance");
 register(["kg/m^3","lb/in^3"], "coating_density contents_density density insulation_density lining_density");
 register(pressure, "pressure uniform_pressure elastic_modulus shear_modulus");
-register(temperature, "datum_temperature installation_temperature installed_reference_temperature temperature interval");
+register(temperature, "modulus_basis_temperature datum_temperature installation_temperature installed_reference_temperature temperature interval");
 register(["1/K","1/degC","1/degF"], "expansion_coefficient");
 register(angle, "angle connection_angle rotation_scale");
 register(["m/s^2"], "gravity");
@@ -93,7 +100,7 @@ const switches = new Set(["exposed_to_wind","hydrostatic","includes_pressure_dep
   "use_added_weight","use_pipe_section","use_wind_exposure","pressure_elongation"]);
 const lists = new Set(["elements","parts","restraints","rods","spans","tags"]);
 
-export function fieldType(row: TableRow, field: string) {
+export function fieldType(row: Pick<TableRow,"kind"|"fields">, field: string) {
   const cell = row.fields[field];
   const value = cell?.entered?.value ?? cell?.offered;
   const units = quantityUnits(row.kind,field) ?? (isQuantity(value) ? [value.unit] : undefined);
@@ -103,8 +110,29 @@ export function fieldType(row: TableRow, field: string) {
   return {type:"text"} as const;
 }
 
+const numeric = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
+
+/** For integer controls whose declared range fits exactly in a JS number. */
+export function exactInteger(input: string, min: number, max: number, field?: string): number {
+  const match = numeric.exec(input.trim());
+  if (!match) throw Error("Enter a finite number" + (field ? " for " + field : "") + ".");
+  if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min > max) {
+    throw Error("Invalid integer range.");
+  }
+  // Why: A fractional digit beyond binary64 precision must still refuse the entry.
+  const [,sign,mantissa,exponent] = match;
+  const [whole, fraction = ""] = mantissa.split(".");
+  const digits = (whole + fraction).replace(/^0+/, "");
+  const places = digits.length - fraction.length + Number(exponent?.slice(1) ?? 0);
+  if (!digits || (places > 0 && places <= 16 && !/[1-9]/.test(digits.slice(places)))) {
+    const value = !digits ? 0 : Number(sign + digits.slice(0,places).padEnd(places, "0"));
+    if (value >= min && value <= max) return value;
+  }
+  throw Error("Enter a whole number from " + min + " to " + max + ".");
+}
+
 export function decimal(input: string) {
-  const match = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.exec(input.trim());
+  const match = numeric.exec(input.trim());
   const value = Number(input);
   if (!match || !Number.isFinite(value) || (value === 0 && /[1-9]/.test(match[2]))) {
     throw Error("Enter a finite number in the selected unit.");

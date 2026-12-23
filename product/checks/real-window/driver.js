@@ -289,9 +289,9 @@
     if (!element.contains(hit)) throw new Error(`${what} is covered or off screen`);
   }
 
-  function reachable(element, what) {
+  function reachable(element, what, block = "nearest") {
     if (element.matches(":disabled") || element.closest('[aria-disabled="true"],[inert]')) throw new Error(`${what} is disabled`);
-    element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    element.scrollIntoView({ behavior: "instant", block, inline: "nearest" });
     exposed(element, what);
   }
 
@@ -322,8 +322,10 @@
 
   async function change({ label, text }, select, read, local) {
     const field = single(fields(label), `field "${label}"`);
-    reachable(field, `field "${label}"`);
-    field.focus();
+    // Why: A second scroll on focus can move a field at the panel edge before the reading.
+    reachable(field, `field "${label}"`, "center");
+    field.focus({ preventScroll: true });
+    exposed(field, `focused field "${label}"`);
     if (select) {
       if (!field.matches("select") || field.multiple) throw new Error(`expected a single choice for "${label}"`);
       const option = single([...field.options].filter(o => o.label === text), `option "${text}"`);
@@ -425,7 +427,8 @@
   async function perform(step, session) {
     const outcome = { id: step.id, observed: [] };
     try {
-      const before = step.solve ? await session.before() : null;
+      const before = step.solve && !step.solve.delayed ? await session.before() : null;
+      if (step.holdOutcome) await session.hold(step.id);
       if (step.call) outcome.tool = await session.tool(step.call);
       if (step.choice) {
         if (step.choice.kind === "csv") outcome.table = displayedTable();
@@ -433,6 +436,7 @@
         await call("native_smoke_choose", {path: step.choice.path});
       }
       if (step.click !== undefined) await click(step.click);
+      if (step.holdOutcome) outcome.held = await session.pending();
       const local = session ? pageTurn : pause;
       if (step.enter !== undefined) await change(step.enter, false, step.read, local);
       if (step.select !== undefined) await change(step.select, true, step.read, local);
@@ -445,7 +449,7 @@
       if (step.call) await pause();
       let card;
       if (step.solve) {
-        const native = await session.solution(before);
+        const native = await session.solution(before, step.solve.delayed);
         await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "solve output to settle");
         const labels = step.solve;
         // Why: Earlier solves can have the same revision and progress labels. Bind every reading to this outcome.
@@ -455,7 +459,7 @@
         exposed(list, "progress list");
         const value = label => read(label, undefined, card).value;
         const job = value(labels.job);
-        outcome.solve = { native, job, panel: solvePanel(list), revision: value(labels.revision),
+        outcome.solve = { native, job, ...(step.solve.delayed && {preview:value("Preview")}), panel: solvePanel(list), revision: value(labels.revision),
           progress: [...list.children].filter(drawn).map(text), outcome: value(labels.outcome + job) };
       }
       await until(windowSettled, SETTLE_MS, "the window to settle");

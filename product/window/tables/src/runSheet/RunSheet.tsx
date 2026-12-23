@@ -1,7 +1,8 @@
 import {useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent} from "react";
-import {number,numberingProblem,type Key,type Row,type RunSheetHost,type Sheet} from "./runSheetModel.js";
+import {exactInteger} from "../engineering/modelTableAdapter.js";
+import {numberingProblem,type Key,type Row,type RunSheetHost,type Sheet} from "./runSheetModel.js";
 import {reached} from "./runSheetLedger.js";
-import {details,layoutPlace,rowsOf} from "./runSheetView.js";
+import {details,layoutPlace,pendingValues,rowsOf} from "./runSheetView.js";
 import {useRunSheetStore,type Store} from "./runSheetStore.js";
 import {EditorCell,RowEditor} from "./RowEditor.js";
 
@@ -33,8 +34,9 @@ function Numbering({store,close}:{store:Store;close:()=>void}) {
   const [error,setError]=useState<string>();
   const save=()=>{
     try {
-      const next={...store.numbering,start:number(start,"the start"),step:number(step,"the step"),
-        pad:pad ? number(pad,"the padding") : undefined};
+      const whole = (text:string,name:string) => exactInteger(text,Number.MIN_SAFE_INTEGER,Number.MAX_SAFE_INTEGER,name);
+      const next={...store.numbering,start:whole(start,"the start"),step:whole(step,"the step"),
+        pad:pad ? whole(pad,"the padding") : undefined};
       const problem=numberingProblem(next);
       if (problem) throw Error(problem);
       store.setNumbering(next);
@@ -80,10 +82,15 @@ function Fit({row,fitToView}:{row:Row;fitToView:(target:Key)=>void}) {
 }
 
 function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps & {
-  sheet:Sheet;rows:ReturnType<typeof rowsOf>;editOffset:(id:string)=>void;
+  sheet:Sheet;rows:ReturnType<typeof rowsOf>;editOffset?:(id:string)=>void;
 }) {
   const [inspection,setInspection]=useState<string>();
   const [traced,setTraced]=useState<Trace>();
+  const pending=useMemo(()=>pendingValues(sheet.document.records),[sheet]);
+  function mark(...values:(string | undefined)[]) {
+    const text=values.filter(Boolean).join("\n");
+    return text ? <span className="layout-pending" role="img" title={text} aria-label={"Pending · "+text}/> : null;
+  }
   function choose(row:Key) {
     setInspection(undefined);
     setTraced(undefined);
@@ -108,7 +115,7 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
       {kind:"command",id:"select",label:"Select "+id,run:()=>choose(row)},
       {kind:"command",id:"details",label:detail+id,run:()=>inspect(id)},
     ];
-    if (kind==="pipe") {
+    if (kind==="pipe" && editOffset) {
       entries.push({kind:"command",id:"offset",label:"Change offset of "+id,run:()=>editOffset(id)});
     }
     menu!({key:{id,kind},request:{returnFocus,anchor:{x,y}},entries});
@@ -176,6 +183,8 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
         <tbody>
           {rows.map(({row,title,start,end,label,delta,material,section,startSupports,endSupports,loads,name})=>{
             const active = location === row;
+            const own=pending.get(row.id);
+            const from=pending.get(start), to=pending.get(end);
             return <tr key={row.id} ref={active ? activeRow : undefined} tabIndex={0} aria-selected={active}
               aria-keyshortcuts={menu ? "Shift+F10" : undefined}
               onContextMenu={event=>{
@@ -187,20 +196,26 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
               onClick={()=>choose(row)}
               onKeyDown={event=>navigate(event,row)}>
               <th scope="row">{link(row,row.kind,row.id)}</th>
-              <td>{title}</td><td>{link(row,"node",start)}</td><td>{link(row,"node",end)}</td><td>{label}</td>
-              {delta.map((n,i)=><td className="numeric" key={i}>{n}</td>)}
-              <td>{material}</td><td>{section}</td><td>{[...startSupports,...endSupports].map(
-                (support,i) => <span key={i}>{i !== 0 && ", "}{link(row,"support",support.id,support.text)}</span>
+              <td>{title}</td>
+              <td>{link(row,"node",start)}{mark(own?.get("from_node"))}</td>
+              <td>{link(row,"node",end)}{mark(own?.get("to_node"))}</td>
+              <td>{label}{mark(to?.get("number"))}</td>
+              {delta.map((n,i)=><td className="numeric" key={i}>{n}{mark(from?.get("xyz"[i]),to?.get("xyz"[i]))}</td>)}
+              <td>{material}{mark(own?.get("material"))}</td>
+              <td>{section}{mark(own?.get("section"),own?.get("use_pipe_section"))}</td>
+              <td>{[...startSupports,...endSupports].map(
+                (support,i) => <span key={i}>{i !== 0 && ", "}{link(row,"support",support.id,support.text)}
+                  {mark(...pending.get(support.id)?.values() ?? [])}</span>
               )}</td>
               {withLoads && <td>{loads.map((load,i)=><span key={load.id}>
-                {i!==0 && ", "}{link(row,load.kind,load.id,load.id+" · "+load.node)}
+                {i!==0 && ", "}{link(row,load.kind,load.id,load.id+" · "+load.node)}{mark(...pending.get(load.id)?.values() ?? [])}
               </span>)}</td>}
-              <td>{name}</td>
+              <td>{name}{mark(own?.get("name"))}</td>
               <td>
                 <button type="button" aria-label={"Inspect "+row.id} onClick={event=>{
                   event.stopPropagation();
                   inspect(row.id);
-                }}>Details</button>
+                }}>Details</button>{mark(...own?.values() ?? [])}
                 {onFit && <Fit row={row} fitToView={onFit}/>}
               </td>
             </tr>;
@@ -222,7 +237,7 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
         <Reading label="Stored end number" text={inspecting.label}/>
         {["ΔX (m)","ΔY (m)","ΔZ (m)"].map((label,i)=>
           <Reading key={label} label={label} text={inspecting.delta[i]}/>)}
-        {inspecting.row.kind==="pipe" && <button type="button"
+        {inspecting.row.kind==="pipe" && editOffset && <button type="button"
           onClick={()=>editOffset(inspecting.row.id)}>Change offset</button>}
       </div>
       <Detail sheet={sheet} row={inspecting.row} show={setTraced}/>
@@ -249,8 +264,11 @@ export function RunSheet(props: RunSheetProps) {
       setNumbering(false);
     }
   }}>
-    {store.problem && <p role="alert" className="issue">{store.problem}</p>}
-    {draft ? <RowEditor store={store}/> : <>
+    {store.problem && <p role="alert" className="issue">
+      {store.refused && <><Reading label="Layout entry" text="Refused"/>{" "}</>}{store.problem}
+    </p>}
+    {draft && <RowEditor store={store}/>}
+    {!draft && <>
       {numbering ? <Numbering store={store} close={()=>setNumbering(false)}/> : <div className="sheet-actions">
         <button type="button" className="primary" onClick={()=>store.begin(false)}>Add row</button>
         <button type="button" onClick={()=>store.begin(true,selected)}>Add support</button>
@@ -259,8 +277,8 @@ export function RunSheet(props: RunSheetProps) {
         <Reading label="Supports" text={String(supports.length)}/>
         {rows.length>0 && <Reading label="Last element" text={rows[rows.length-1].row.id}/>}
       </div>}
-      <Rows key={revision} {...props} sheet={sheet} rows={rows}
-        editOffset={id=>{setNumbering(false);store.beginOffset(id);}}/>
     </>}
+    {(!draft || store.problem) && <Rows key={revision} {...props} sheet={sheet} rows={rows}
+      editOffset={draft ? undefined : id=>{setNumbering(false);store.beginOffset(id);}}/>}
   </div>;
 }

@@ -334,7 +334,14 @@ pub(super) fn assignment(row: &Record) -> Result<(), String> {
 
 pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
     match row.kind.as_str() {
-        "condition" => required(row, "name").map(drop),
+        "condition" | "material_basis" => required(row, "name").map(drop),
+        "material_point" => super::inputs::material_point(row),
+        "support_choice" => super::inputs::support_choice(row),
+        "pressure_region" => super::inputs::region(model, row),
+        "end" => super::inputs::end(model, row),
+        "envelope" if row.list("operands").is_none_or(<[String]>::is_empty) => {
+            Err(missing(row, "operands"))
+        }
         "operating_values" | "test_values" => assignment(row),
         "node" => position(row).map(drop),
         "pipe" => pipe(model, row),
@@ -358,6 +365,10 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         }
         "case" if row.list("loads").is_some_and(|loads| !loads.is_empty()) => {
             Err("Create an empty case before assigning its loads".into())
+        }
+        "case" => {
+            super::inputs::basis_temperature(row)?;
+            super::inputs::case_regions(model, row)
         }
         _ => super::load::check(model, row),
     }

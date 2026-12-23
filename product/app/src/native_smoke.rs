@@ -14,6 +14,99 @@ use tauri::{webview::PageLoadEvent, AppHandle, Builder, Manager, Runtime};
 pub struct SmokeState {
     chosen: Mutex<VecDeque<PathBuf>>,
     driver_started: Mutex<bool>,
+    delivery: Mutex<Delivery>,
+}
+
+#[derive(Default)]
+enum Delivery {
+    #[default]
+    Open,
+    Waiting(u64),
+    Started(u64, String),
+    Held(Value),
+}
+
+impl Delivery {
+    fn intercept(&mut self, event: Value) -> Option<Value> {
+        match self {
+            Self::Waiting(revision) if event["event"] == "progress" && event["revision"] == *revision => {
+                if let Some(job) = event["solve"].as_str() {
+                    *self = Self::Started(*revision, job.into());
+                }
+            }
+            Self::Started(revision, job)
+                if event["event"] == "outcome" && event["revision"] == *revision
+                    && event["report"]["job_id"] == job.as_str() =>
+            {
+                *self = Self::Held(event);
+                return None;
+            }
+            _ => {}
+        }
+        Some(event)
+    }
+
+    fn release(&mut self, revision: u64, job: &str) -> Result<Value, String> {
+        if let Self::Held(event) = self {
+            if event["report"]["job_id"] == job
+                && event["revision"].as_u64().is_some_and(|old| old < revision)
+            {
+                let event = event.take();
+                *self = Self::Open;
+                return Ok(event);
+            }
+        }
+        Err("Expected a held outcome for this job before the model edit".into())
+    }
+}
+
+pub(crate) fn intercept<R: Runtime>(app: &AppHandle<R>, event: Value) -> Option<Value> {
+    app.state::<SmokeState>().delivery.lock().unwrap().intercept(event)
+}
+
+// Why: Delay only the window notification. The real worker, publication and status reads run normally.
+#[cfg(feature = "native-smoke")]
+#[tauri::command]
+pub fn native_smoke_delivery(app: AppHandle, action: String, job: Option<String>) -> Result<Option<String>, String> {
+    use tauri::Emitter;
+    let revision = app.state::<crate::Desktop>().current().0;
+    let state = app.state::<SmokeState>();
+    let mut gate = state.delivery.lock().unwrap();
+    match (action.as_str(), &*gate) {
+        ("hold", Delivery::Open) => {
+            *gate = Delivery::Waiting(revision);
+            Ok(None)
+        }
+        ("pending", Delivery::Waiting(_) | Delivery::Started(..)) => Ok(None),
+        ("pending", Delivery::Held(event)) => Ok(event["report"]["job_id"].as_str().map(str::to_owned)),
+        ("release", _) => {
+            let event = gate.release(revision, job.as_deref().ok_or("Missing solve identity")?)?;
+            drop(gate);
+            app.emit_to(crate::command_webview::COMMAND_WEBVIEW, "session-change", event)
+                .map_err(|e| e.to_string())?;
+            Ok(job)
+        }
+        _ => Err("Invalid solve delivery sequence".into()),
+    }
+}
+
+#[test]
+fn only_the_next_started_outcome_can_be_released_once_after_an_edit() {
+    use serde_json::json;
+    let mut gate = Delivery::Waiting(6);
+    let result = json!({"event":"outcome","revision":6,"current":true,"report":{"job_id":"J"}});
+    assert_eq!(gate.intercept(result.clone()), Some(result.clone()));
+    let start = json!({"event":"progress","revision":6,"solve":"J"});
+    assert_eq!(gate.intercept(start.clone()), Some(start));
+    let other = json!({"event":"outcome","revision":6,"report":{"job_id":"other"}});
+    assert_eq!(gate.intercept(other.clone()), Some(other));
+    assert!(gate.intercept(result.clone()).is_none());
+    let edit = json!({"event":"view","view":{"revision":7}});
+    assert_eq!(gate.intercept(edit.clone()), Some(edit));
+    assert!(gate.release(6,"J").is_err());
+    assert!(gate.release(7,"other").is_err());
+    assert_eq!(gate.release(7,"J").unwrap(), result);
+    assert!(gate.release(7,"J").is_err());
 }
 
 /// Strict chooser mode. With this variable set to this value, a chooser asked with no answer queued ends
