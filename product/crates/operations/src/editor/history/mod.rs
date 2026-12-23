@@ -83,6 +83,8 @@ struct Transaction {
     changes: Vec<Change>,
     inputs: Vec<Input>,
     dependencies: BTreeMap<(String, String), Dependency>,
+    // Why: What a step entered can depend on exactly which earlier steps were applied at the time.
+    applied: Vec<bool>,
 }
 
 struct Dependency {
@@ -218,6 +220,7 @@ impl<'a, D: Document> History<'a, D> {
             inputs,
             changes: changes.clone(),
             dependencies,
+            applied: self.applied(),
         };
         self.push(next, record);
         Ok(changes)
@@ -242,6 +245,7 @@ impl<'a, D: Document> History<'a, D> {
                 inputs: vec![input],
                 changes: vec![change.clone()],
                 dependencies: BTreeMap::new(),
+                applied: self.applied(),
             },
         );
         Ok(change)
@@ -253,6 +257,10 @@ impl<'a, D: Document> History<'a, D> {
             transaction: Arc::new(record),
         });
         self.current = next;
+    }
+
+    fn applied(&self) -> Vec<bool> {
+        self.steps.iter().map(|s| s.applied).collect()
     }
 
     fn index(&self, step: u64) -> Result<usize, String> {

@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use weights::*;
 
 const HISTORIES: usize = 160;
+const WALKS: usize = 40;
 const PIPES: [(&str, &str, &str); 2] = [("AB", "A", "B"), ("BC", "B", "C")];
 
 fn cross(a: Point, b: Point) -> Point {
@@ -250,7 +251,7 @@ fn an_undo_out_of_order_is_refused_only_when_it_would_turn_a_later_weight() {
                 if changed && !shared && possible {
                     assert!(reason.contains("Weight") && reason.contains("Undo step"));
                     let number = reason.split("Undo step ").nth(1).unwrap();
-                    let number: u64 = number.split(',').next().unwrap().parse().unwrap();
+                    let number: u64 = number.split(' ').next().unwrap().parse().unwrap();
                     assert!(!undone[number as usize - 1] && number > anchor.min(number - 1));
                     if turned {
                         "refused, would turn a later weight"
@@ -284,6 +285,139 @@ fn an_undo_out_of_order_is_refused_only_when_it_would_turn_a_later_weight() {
     }
 }
 
+fn removal(id: &str) -> Value {
+    let mut step = call("delete_primitive_load", id);
+    step["arguments"]["record"] = json!("distributed_load");
+    step["arguments"]["case"] = json!("case");
+    step
+}
+
+fn entry(id: &str) -> Value {
+    let values = json!({"element":"AB","axes":"local","is_weight":true,
+        "z":{"value":-5,"unit":"N/m"}});
+    let mut step = create("create_primitive_load", id, 0, values);
+    step["arguments"]["record"] = json!("distributed_load");
+    step["arguments"]["case"] = json!("case");
+    step
+}
+
+// Why: Follow only what the refusals say. A person has nothing else to go by.
+fn unwind(mut history: History<()>, note: &str) -> usize {
+    let actor = Author::Person;
+    let mut redone = 0;
+    while history.steps().any(|s| s.applied) {
+        let held = history.model().stored().to_owned();
+        let Err(reason) = history.travel(actor, "back", Travel::Undo) else {
+            continue;
+        };
+        assert_eq!(history.model().stored(), held);
+        let ways = reason.split("First ").nth(1);
+        let ways = ways.unwrap_or_else(|| panic!("{reason} {note}"));
+        for way in ways.split(", then ") {
+            let (way, step) = way.split_once(" step ").unwrap();
+            let step = step.parse().unwrap();
+            let action = match way {
+                "redo" => Travel::RedoStep(step),
+                _ => Travel::UndoStep(step),
+            };
+            history
+                .travel(actor, "way", action)
+                .unwrap_or_else(|why| panic!("{reason} then {why} {note}"));
+            redone += 1;
+        }
+        history
+            .travel(actor, "back", Travel::Undo)
+            .unwrap_or_else(|why| panic!("{reason} still {why} {note}"));
+        assert!(redone < 60, "{note}");
+    }
+    assert_eq!(history.model().stored(), opening().stored());
+    redone
+}
+
+#[test]
+fn no_sequence_of_edits_undos_and_redos_ever_gets_stuck() {
+    let list = catalogue();
+    let mut draw = Draw(0x57ac_4001);
+    let (mut refused, mut released) = (0, 0);
+    for _ in 0..WALKS {
+        let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
+        let mut note = Vec::new();
+        for number in 0..14 {
+            let steps = history.steps().count() as u64;
+            let any = 1 + draw.below(steps.max(1) as usize) as u64;
+            let action = match draw.below(9) {
+                0 => Some(Travel::Undo),
+                1 => Some(Travel::Redo),
+                2 | 3 => Some(Travel::UndoStep(any)),
+                4 => Some(Travel::RedoStep(any)),
+                5 => Some(Travel::UndoRequest(any)),
+                _ => None,
+            };
+            let held = history.model().stored().to_owned();
+            let flags: Vec<_> = history.steps().map(|s| s.applied).collect();
+            let done = if let Some(action) = action {
+                note.push(format!("{action:?}"));
+                let done = history.travel(Author::Person, "go", action);
+                done.map(drop)
+            } else {
+                // Why: Only a weight that has gone again can block an undo in order.
+                let entered = (0..number).map(|n| format!("new{n}"));
+                let mut entered = entered.filter(|id| history.model().get(id).is_some());
+                let step = match (draw.below(4), entered.next()) {
+                    (0, Some(id)) => removal(&id),
+                    (1, _) => entry(&format!("new{number}")),
+                    (2, _) => {
+                        let height = json!({"z":{"value":draw.below(5),"unit":"m"}});
+                        json!({"id":"lift","operation":"set_field",
+                            "arguments":{"target":"A","record":"node","values":height}})
+                    }
+                    _ => edit(&mut draw, number).0,
+                };
+                note.push(step["arguments"].to_string());
+                let scope = RequestScope {
+                    session: "trial".into(),
+                    sequence: 1 + draw.below(2) as u64,
+                };
+                let done = history.apply_assistant(scope, "ask", &step.to_string());
+                done.map(drop)
+            };
+            if done.is_err() {
+                assert_eq!(history.model().stored(), held);
+                assert!(history.steps().map(|s| s.applied).eq(flags));
+                refused += 1;
+            }
+            released += unwind(history.clone(), &note.join("; "));
+        }
+    }
+    println!("refused {refused}, released by a named redo {released}");
+    assert!(refused > 100 && released > 0);
+}
+
+#[test]
+fn an_undo_that_would_restore_a_turned_weight_names_the_step_to_redo() {
+    let list = catalogue();
+    let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
+    let actor = Author::Person;
+    let lift = json!({"id":"lift","operation":"set_field","arguments":{"target":"A","record":"node",
+        "values":{"z":{"value":4,"unit":"m"}}}});
+    for step in [lift, entry("added"), removal("added")] {
+        history.apply(actor, "own", &step.to_string()).unwrap();
+    }
+    history.travel(actor, "back", Travel::UndoStep(1)).unwrap();
+    let held = history.model().stored().to_owned();
+    assert_eq!(
+        history.travel(actor, "back", Travel::Undo).unwrap_err(),
+        "Weight added would return to AB, which had other axes when step 2 entered it. First redo \
+         step 1"
+    );
+    assert_eq!(history.model().stored(), held);
+    history.travel(actor, "again", Travel::RedoStep(1)).unwrap();
+    for _ in 0..3 {
+        history.travel(actor, "back", Travel::Undo).unwrap();
+    }
+    assert_eq!(history.model().stored(), opening().stored());
+}
+
 #[test]
 fn undoing_or_removing_the_later_weight_lets_the_whole_request_go_back() {
     let list = catalogue();
@@ -295,26 +429,15 @@ fn undoing_or_removing_the_later_weight_lets_the_whole_request_go_back() {
         "values":{"z":{"value":4,"unit":"m"}}}});
     let caption = json!({"id":"caption","operation":"rename_node",
         "arguments":{"target":"C","values":{"name":"Outlet"}}});
-    let mut entry = create(
-        "create_primitive_load",
-        "added",
-        0,
-        json!({"element":"AB","axes":"local","is_weight":true,"z":{"value":-5,"unit":"N/m"}}),
-    );
-    entry["arguments"]["record"] = json!("distributed_load");
-    entry["arguments"]["case"] = json!("case");
-    let mut removal = call("delete_primitive_load", "added");
-    removal["arguments"]["record"] = json!("distributed_load");
-    removal["arguments"]["case"] = json!("case");
     let ordinary = json!({"id":"plain","operation":"update_load","arguments":{"target":"added",
         "record":"distributed_load","values":{"is_weight":false}}});
-    for remedy in [None, Some(removal), Some(ordinary)] {
+    for remedy in [None, Some(removal("added")), Some(ordinary)] {
         let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
         history
             .apply_assistant(scope(), "ask", &lift.to_string())
             .unwrap();
         history
-            .apply(Author::Person, "own", &entry.to_string())
+            .apply(Author::Person, "own", &entry("added").to_string())
             .unwrap();
         history
             .apply_assistant(scope(), "ask", &caption.to_string())
@@ -324,8 +447,8 @@ fn undoing_or_removing_the_later_weight_lets_the_whole_request_go_back() {
             let reason = history.travel(Author::Person, "back", action).unwrap_err();
             assert_eq!(
                 reason,
-                "Weight added on AB was entered in step 2, when AB had other axes. Undo step 2, \
-                 delete the weight or put the pipe back first"
+                "Weight added on AB was entered in step 2, when AB had other axes. Undo step 2 or \
+                 delete the weight first"
             );
             assert_eq!(history.model().stored(), held);
             assert!(history.steps().all(|s| s.applied));

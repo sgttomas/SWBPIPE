@@ -591,12 +591,16 @@ it leaves them as entered. When a reconnection needs a new local y because
 the old one would lie along the pipe, a force can take both at once. For an
 offset or a couple, change local y in an earlier edit.
 
-Undo and redo work these corrections out again. In order they always
-succeed. Undoing an earlier step by itself, or a whole request, can leave a
+Undo and redo work these corrections out again. Undoing an earlier step by itself, or a whole request, can leave a
 weight that a later step entered on a pipe with other axes. When that would
 change the weight's direction, history refuses and leaves everything as it
 was. The message names the weight, its pipe and the step that entered it.
-Undo that step, delete the weight or put the pipe back, then try again.
+Undo that step or delete the weight, then try again.
+
+Undo in order can meet this once. Suppose the weight was deleted and the turn
+then undone by itself. The next undo would bring the weight back on other
+axes. The message names the steps to redo or undo first, in order. After
+those, undo continues to the start.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains
