@@ -159,7 +159,7 @@ def main() -> int:
 
         commands = [Command(path, kind, tuple(cmd), path in planned)
                     for path, kind, cmd in tests(product, native, window, selected.units,
-                                                      once=args.event in CANDIDATES)]
+                                                 once=args.event in CANDIDATES)]
         if args.hosted:
             groups = assignments(commands, selected.units)
             base, head = changeset.revisions(ROOT, args.event, args.base, args.head)
