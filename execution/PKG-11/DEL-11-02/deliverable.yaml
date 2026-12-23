@@ -108,9 +108,9 @@ needs:
     condition: >-
       The application's memory pool, carried with account row P-47
       (DEL-10-01: REQ-007). What P-59 and P-60 reserve before they open a
-      listener, a settings store or a connection counts on that pool, with
-      solves, and is refused when memory is short (this piece's CLM-002 and
-      AC-012).
+      listener, a settings store or a connection, or start a harness, counts
+      on that pool, with solves, and is refused when memory is short (this
+      piece's CLM-002 and AC-012).
   - from: DEL-11-01
     condition: >-
       IF-25 on the shared session and the compiled startup path into MOD-19
