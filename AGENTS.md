@@ -347,8 +347,13 @@ checked and what remains open. No receipts, run records, status files or
 handoff notes; a decision edits the text it governs. Accepted evidence and
 frozen snapshots are never rewritten. Agents save no memories.
 
-Clean up as [Before you finish](#before-you-finish) says, including the
-temporary folders your tools made. Keep what an open review, a named consumer
-or the owner still needs. Remove worktrees and branches with Git and without
-forcing, so that Git can refuse over unsaved work. Check that the agents you
-delegated have done the same, and remove what they could not.
+Clean up as [Before you finish](#before-you-finish) says. Remove only what was
+created or downloaded for the work, including the temporary folders its tools
+made. Keep and report uncommitted and unpushed work, the branch and checkout of
+a pull request that has yet to merge, and what a review that is open or due, a
+named consumer, recovery or the owner still needs. Remove worktrees and
+branches with Git and without forcing, so that Git can refuse over unsaved
+work. The caller checks this for the agents it delegated and removes what they
+left, including checkouts the host made for them. Cleaning up never reaches the
+private exchange folder. [Boundaries](#boundaries) governs it, and what may be
+said about it.
