@@ -15,6 +15,13 @@ APP = "product/app/"
 WORKER = "product/crates/solve-process/"
 STORE = "product/crates/project-store/"
 TOOLS = "product/crates/assistant-tools/"
+HOST = "product/crates/assistant-host/"
+AGENT = "src/embedded_agent/"
+# Why: Written from account rows P-59 and P-60, so a file that never arrives fails by name.
+HOST_FILES = {AGENT + name + ".rs" for name in (
+    "keychain_native", "provider_store", "http_relay", "http_relay/offer", "loopback", "relay_policy",
+    "sandbox", "macos", "process_scope")}
+AWAITED = HOST_FILES - {AGENT + "process_scope.rs"}
 WRITER = "src/atomic_report_package_save.rs"
 SHARED = "src/lib.rs"
 FRAME = re.compile(rb"\b(?:ATST|TAG_ATTESTATION|d_[MS]|SOLVED_(?:MODEL|RESULT)_DOMAIN|"
@@ -155,11 +162,28 @@ class NativeHistory(unittest.TestCase):
         for source, (target, _) in moves.items():
             self.assertNotIn(source, before_edits)
             self.assertEqual(before_edits[target], self.prior[source], source)
-        self.assertEqual(remaining, self.keep - models - csv - tools)
+        host = HOST_FILES - AWAITED
+        self.assertEqual(remaining, self.keep - models - csv - tools - host)
         self.assertEqual(set(self.carried) & remaining, {SHARED})
         for name in remaining:
             self.assertEqual(self.prior[EARLIER + name], self.present[EARLIER + name], name)
-        self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools), 138)
+        self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools | host), 138)
+
+    def test_each_assistant_host_file_moves_unchanged_or_is_still_awaited(self):
+        self.assertEqual(HOST_FILES, {name for name in self.keep for row in ("P-59", "P-60")
+                                      if re.fullmatch(RESERVED[row], name)})
+        for name in HOST_FILES:
+            with self.subTest(name=name):
+                if name in AWAITED:
+                    self.assertEqual(self.present[EARLIER + name], self.prior[EARLIER + name])
+                    self.assertNotIn(HOST + name, self.present)
+                    continue
+                self.assertIn(HOST + name, self.present)
+                self.assertNotIn(EARLIER + name, self.present)
+                commit = moved(self.root, BASELINE, self.head, EARLIER + name, HOST + name, self.prior[EARLIER + name][2])
+                self.assertEqual(tree(self.root, commit)[HOST + name], self.prior[EARLIER + name])
+                followed = changeset.git(self.root, "log", "--follow", "--format=", "--name-only", self.head, "--", HOST + name)
+                self.assertIn(EARLIER + name, followed.decode().splitlines())
 
     def test_model_files_move_with_the_writer_and_exclude_the_old_screening_path(self):
         earlier = {EARLIER + name: STORE + name for name in self.keep if re.fullmatch(RESERVED["P-27"], name)}
@@ -201,6 +225,10 @@ class NativeHistory(unittest.TestCase):
                 check_protocol("worker.rs", b"example " + token)
 
     def test_same_bytes_without_a_move_or_after_a_gap_do_not_count(self):
+        self.reject_broken_moves("native_smoke.rs", APP)
+        self.reject_broken_moves(AGENT + "process_scope.rs", HOST)
+
+    def reject_broken_moves(self, path, part):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
 
@@ -214,8 +242,7 @@ class NativeHistory(unittest.TestCase):
                 return git("rev-parse", "HEAD")
 
             git("init", "-q")
-            path = "native_smoke.rs"
-            old, new = root / EARLIER / path, root / APP / path
+            old, new = root / EARLIER / path, root / part / path
             old.parent.mkdir(parents=True)
             new.parent.mkdir(parents=True)
             old.write_text("fn observe() {}\n")
@@ -225,16 +252,22 @@ class NativeHistory(unittest.TestCase):
             new.write_bytes(old.read_bytes())
             copy = commit()
             old.unlink()
-            with self.assertRaisesRegex(ValueError, "native_smoke.rs"):
-                moved(root, base, commit(), EARLIER + path, APP + path, oid)
+            with self.assertRaisesRegex(ValueError, Path(path).name):
+                moved(root, base, commit(), EARLIER + path, part + path, oid)
             git("switch", "-qc", "transfer", base)
             new.parent.mkdir(parents=True, exist_ok=True)
             old.rename(new)
+            new.write_text("fn observe() { }\n")
+            with self.assertRaisesRegex(ValueError, Path(path).name):
+                moved(root, base, commit(), EARLIER + path, part + path, oid)
+            git("switch", "-qc", "unchanged", base)
+            new.parent.mkdir(parents=True, exist_ok=True)
+            old.rename(new)
             transfer = commit()
-            self.assertEqual(moved(root, base, transfer, EARLIER + path, APP + path, oid), transfer)
+            self.assertEqual(moved(root, base, transfer, EARLIER + path, part + path, oid), transfer)
             new.unlink()
             commit()
             new.parent.mkdir(parents=True, exist_ok=True)
-            new.write_text(git("show", f"{copy}:{APP}{path}") + "\n")
-            with self.assertRaisesRegex(ValueError, "native_smoke.rs"):
-                moved(root, base, commit(), EARLIER + path, APP + path, oid)
+            new.write_text(git("show", f"{copy}:{part}{path}") + "\n")
+            with self.assertRaisesRegex(ValueError, Path(path).name):
+                moved(root, base, commit(), EARLIER + path, part + path, oid)
