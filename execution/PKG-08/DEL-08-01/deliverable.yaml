@@ -8,6 +8,10 @@ code_paths:
   - product/app/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-08-01/**
+checks:
+  - product/checks/native_history.py
+  - product/runner/verification/record_move.py
+  - product/runner/verification/test_extraction.py
 needs:
   - from: DEL-05-01
     condition: >-
