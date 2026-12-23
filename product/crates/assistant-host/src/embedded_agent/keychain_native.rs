@@ -1080,7 +1080,11 @@ mod smoke_boundary {
         assert!(problems.is_empty(), "keychain_native.rs:\n{}", problems.join("\n"));
         let mut files = Vec::new();
         sources(&root, &mut files);
-        assert!(files.contains(&own) && files.len() > 1, "the check reads the crate's sources");
+        for known in ["lib", "embedded_agent/loopback", "embedded_agent/process_scope", "embedded_agent/provider_store",
+            "embedded_agent/relay_policy", "embedded_agent/sandbox", "embedded_agent/keychain_native"]
+        {
+            assert!(files.contains(&root.join(known).with_extension("rs")), "the check reads {known}.rs");
+        }
         let mut elsewhere = Vec::new();
         for file in files.iter().filter(|f| **f != own) {
             let text = std::fs::read_to_string(file).unwrap();
