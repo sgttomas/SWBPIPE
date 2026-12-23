@@ -37,25 +37,20 @@ fn line() -> Model {
         if weight {
             values["is_weight"] = json!(true);
         }
-        let mut call = step("create_primitive_load", id, values);
-        call["arguments"]["record"] = json!("distributed_load");
-        call["arguments"]["case"] = json!("case");
-        call
+        json!({"id":id,"operation":"create_primitive_load","arguments":{"target":id,"position":0,
+            "record":"distributed_load","case":"case","values":values}})
     };
-    let mut body = step("insert_component_symbol", "valve", valve);
-    body["arguments"]["record"] = json!("valve");
+    let node = |id: &str, at: Point| json!({"id":id,"operation":"create_node","arguments":{"target":id,"position":0,"values":position(at)}});
     let steps = json!([
-        step("create_node", "A", position([0., 0., 0.])),
-        step("create_node", "B", position([3., 0., 0.])),
-        step("create_node", "C", position([6., 0., 0.])),
-        step("create_node", "D", position([3., 0., 4.])),
-        step("connect_pipe_run", "pipe", pipe),
-        body,
-        step(
-            "create_load_case",
-            "case",
-            json!({"category":"Weight","loads":[]})
-        ),
+        node("A", [0., 0., 0.]),
+        node("B", [3., 0., 0.]),
+        node("C", [6., 0., 0.]),
+        node("D", [3., 0., 4.]),
+        {"id":"pipe","operation":"connect_pipe_run","arguments":{"target":"pipe","position":0,"values":pipe}},
+        {"id":"valve","operation":"insert_component_symbol","arguments":{"target":"valve","position":0,
+            "record":"valve","values":valve}},
+        {"id":"case","operation":"create_load_case","arguments":{"target":"case","position":0,
+            "values":{"category":"Weight","loads":[]}}},
         weight("hung", "pipe", true),
         weight("thrust", "pipe", false),
         weight("bonnet", "valve", true),

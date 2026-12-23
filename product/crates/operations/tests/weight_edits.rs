@@ -200,19 +200,15 @@ fn an_offset_and_a_couple_turn_with_the_pipe_however_they_were_entered() {
             ],
         );
         // Why: Lifting one end tips the unknown height of the arm behind the couple.
+        let mut lift = step(shift([0., 0., 1.]), false);
+        lift["arguments"]["target"] = json!("BC");
+        lift["arguments"]["run"]["pipes"] = json!(["BC"]);
         for steps in [
             place("B", [3., 0., 4.]),
             join("to", "B", "D", Some([1., 0., 0.])),
-            step(shift([0., 0., 1.]), false),
+            lift,
         ] {
-            if steps["operation"] == "transform_pipe_run" {
-                let mut steps = steps;
-                steps["arguments"]["target"] = json!("BC");
-                steps["arguments"]["run"]["pipes"] = json!(["BC"]);
-                refuses(&before, &steps, &["valve", "AB", "moment arm"]);
-            } else {
-                refuses(&before, &steps, &["valve", "AB", "moment arm"]);
-            }
+            refuses(&before, &steps, &["valve", "AB", "moment arm"]);
         }
     }
 }

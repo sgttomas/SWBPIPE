@@ -70,7 +70,9 @@ fn observe(before: &Model, after: &Model, target: &str) -> Step {
         });
         a != b
     });
-    let load = after.get(target).or(before.get(target));
+    // Why: Entering the value a weight already has edits nothing, so it ties nothing.
+    let rows = [before.get(target), after.get(target)];
+    let load = rows[1].or(rows[0]).filter(|_| rows[0] != rows[1]);
     Step {
         turned: turned.collect(),
         weighed: load.and_then(|r| r.text("element")).map(str::to_owned),
@@ -147,7 +149,7 @@ fn edit(draw: &mut Draw, number: usize) -> (Value, String) {
         }
         4 => {
             let id = format!("W{pipe}");
-            let mut step = call("update_load", &id);
+            let mut step = call("update_load", id.as_str());
             step["arguments"]["values"] = quantities("", force, "N/m");
             (load(step), id)
         }
@@ -157,13 +159,13 @@ fn edit(draw: &mut Draw, number: usize) -> (Value, String) {
             values["element"] = json!(pipe);
             values["axes"] = json!("local");
             values["is_weight"] = json!(true);
-            let mut step = create("create_primitive_load", &id, 0, values);
+            let mut step = create("create_primitive_load", id.as_str(), 0, values);
             step["arguments"]["case"] = json!("case");
             (load(step), id)
         }
         6 if number > 0 => {
             let id = format!("new{}", draw.below(number));
-            let mut step = call("delete_primitive_load", &id);
+            let mut step = call("delete_primitive_load", id.as_str());
             step["arguments"]["case"] = json!("case");
             (load(step), id)
         }
@@ -291,18 +293,19 @@ fn an_undo_out_of_order_is_refused_for_a_later_turn_or_weight_on_the_same_pipe()
             .iter()
             .map(|s| s.step == anchor || (whole && s.scope == first.scope))
             .collect();
+        let authors: Vec<_> = info.iter().map(|s| s.author).collect();
         drop(info);
 
         let mut full = Editor::new(&list, opening(), ()).unwrap();
         let mut without = Editor::new(&list, opening(), ()).unwrap();
         let mut seen: Vec<Step> = Vec::new();
         let mut possible = true;
-        for ((step, target), gone) in steps.iter().zip(&gone) {
+        for (((step, target), gone), author) in steps.iter().zip(&gone).zip(authors) {
             let before = full.model().clone();
-            full.apply(actor, "one", &step.to_string()).unwrap();
+            full.apply(author, "one", &step.to_string()).unwrap();
             seen.push(observe(&before, full.model(), target));
             if !gone {
-                possible &= without.apply(actor, "one", &step.to_string()).is_ok();
+                possible &= without.apply(author, "one", &step.to_string()).is_ok();
             }
         }
         let pairs = |test: &dyn Fn(&Step, &Step) -> bool| {
@@ -368,10 +371,8 @@ fn lift(height: usize) -> Value {
 }
 
 fn removal(id: &str) -> Value {
-    let mut step = call("delete_primitive_load", id);
-    step["arguments"]["record"] = json!("distributed_load");
-    step["arguments"]["case"] = json!("case");
-    step
+    json!({"id":id,"operation":"delete_primitive_load",
+        "arguments":{"target":id,"record":"distributed_load","case":"case"}})
 }
 
 fn entry(id: &str) -> Value {
