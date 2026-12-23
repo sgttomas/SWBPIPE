@@ -68,12 +68,29 @@ impl Input {
             self.imported.clone(),
             self.selected.as_ref(),
         )?;
+        // Why: The same components point another way on a pipe that lies elsewhere.
+        if result.relied != original.relied {
+            return Err(format!(
+                "The weight in the edit to {} would turn with its pipe",
+                original.target
+            ));
+        }
+        // Why: Each turn works its corrections out again, so they can differ without a conflict.
+        let [old, new] = [original, &result].map(|change| {
+            let entered = change.records.iter().filter(|record| {
+                let row = record.after.as_ref().or(record.before.as_ref());
+                let id = row.map(|s| &s.record.id);
+                !id.is_some_and(|id| {
+                    original.corrected.contains(id) || result.corrected.contains(id)
+                })
+            });
+            entered.collect::<Vec<_>>()
+        });
         if !identical(&result.entries, &original.entries)
-            || result.records.len() != original.records.len()
-            || !result
-                .records
-                .iter()
-                .zip(&original.records)
+            || new.len() != old.len()
+            || !new
+                .into_iter()
+                .zip(old)
                 .all(|(new, old)| equivalent(old, new, &original.target))
         {
             return Err(format!(
@@ -83,6 +100,36 @@ impl Input {
         }
         Ok(())
     }
+}
+
+// Why: When only corrections restated a value, a note on it stays and says the same about the new one.
+fn restated(change: &Change, model: &Model) -> Option<Change> {
+    let [record] = change.records.as_slice() else {
+        return None;
+    };
+    let (old, new) = record.before.as_ref().zip(record.after.as_ref())?;
+    let [field] = change.entries.keys().collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let entry = |row: &Record| row.fields.get(field)?.entered.clone();
+    let note = entry(&new.record)?.source.note;
+    let noted = |row: &Record| {
+        let mut row = row.clone();
+        let entry = row.fields.get_mut(field)?.entered.as_mut()?;
+        entry.source.note = note.clone();
+        Some(row)
+    };
+    if old.record == new.record || noted(&old.record)? != new.record {
+        return None;
+    }
+    let now = model.get(&change.target)?;
+    let mut change = change.clone();
+    let after = noted(now)?;
+    change.entries.insert(field.clone(), entry(&after)?);
+    let record = &mut change.records[0];
+    record.before.as_mut()?.record = now.clone();
+    record.after.as_mut()?.record = after;
+    Some(change)
 }
 
 fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) -> bool {
@@ -133,29 +180,35 @@ fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) ->
 }
 
 impl<'a, D: Document> History<'a, D> {
-    pub(super) fn rebuild(&self, selected: &[usize], redo: bool) -> Result<Editor<'a, D>, String> {
+    pub(super) fn replay(&self, live: &[bool]) -> Result<Editor<'a, D>, (usize, String)> {
         let mut result = (*self.opening).clone();
         let mut writers = BTreeMap::new();
         for (i, step) in self.steps.iter().enumerate() {
-            let chosen = selected.binary_search(&i).is_ok();
-            let live = if chosen { redo } else { step.applied };
-            if !live {
+            if !live[i] {
                 continue;
             }
             let tx = &step.transaction;
             for (key, dependency) in &tx.dependencies {
                 if writers.insert(key, i) != dependency.previous {
-                    return Err(format!(
-                        "Step {} depends on {}",
-                        super::number(i),
-                        dependency.input
-                    ));
+                    let reason =
+                        format!("Step {} depends on {}", super::number(i), dependency.input);
+                    return Err((i, reason));
                 }
             }
+            let settled = |id: &str| {
+                let moved = (0..i).filter(|&j| live[j] != tx.ties.applied(j));
+                moved
+                    .into_iter()
+                    .all(|j| !self.steps[j].transaction.edits(id))
+            };
             for (input, change) in tx.inputs.iter().zip(&tx.changes) {
-                input
-                    .apply(&mut result, change)
-                    .map_err(|e| format!("Step {} cannot be preserved: {e}", super::number(i)))?;
+                let noted = restated(change, result.model());
+                let expected = noted.filter(|_| settled(&change.target));
+                let expected = expected.as_ref().unwrap_or(change);
+                input.apply(&mut result, expected).map_err(|e| {
+                    let reason = format!("Step {} cannot be preserved: {e}", super::number(i));
+                    (i, reason)
+                })?;
             }
         }
         Ok(result)

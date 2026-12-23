@@ -199,6 +199,7 @@ impl Split {
         }
         data.records.extend([node, tail]);
         data.records.extend(added);
+        super::transform::divide(before, data, [id, &self.new_pipe], author)?;
         for row in &mut data.records {
             super::authoring::extend_lists(
                 row,
