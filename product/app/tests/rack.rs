@@ -269,6 +269,77 @@ fn editing_the_opened_rack_preserves_its_geometry_and_identifies_every_weight() 
     }
 }
 
+#[test]
+fn mirroring_after_an_up_change_keeps_each_flange_couple_with_its_weight() {
+    let model = opened_rack();
+    let list = catalogue();
+    let pipe = "pipe:RK-B000-05";
+    let run = |copy: bool| {
+        let mut run = json!({"mode":"in_place","pipes":[pipe],"transform":{"kind":"mirror",
+            "origin":{"x":0,"y":0,"z":6,"unit":"m"},"normal":{"x":0,"y":0,"z":1}}});
+        if copy {
+            run["mode"] = json!("copy");
+            run["identities"] = json!({pipe:"C","node:RK-B000-04":"C4","node:RK-B000-05":"C5"});
+        }
+        json!({"id":"mirror","operation":"transform_pipe_run","arguments":{"target":pipe,"run":run}})
+    };
+    let cases = ["SUS", "OPE1", "OPE2"];
+    let couple = |case: &str| format!("load:RK-{case}-W-FB000-MX");
+    let up = json!({"id":"up","operation":"set_model_setting","arguments":{
+        "target":model.records().project.id,"values":{"up":"+Y"}}});
+    for combined in [false, true] {
+        let mut edits = vec![up.clone()];
+        if combined {
+            edits.extend(cases.map(|case| {
+                json!({"id":case,"operation":"update_load","arguments":{
+                    "target":couple(case),"values":{"force_z":q(-220.,"N")}}})
+            }));
+        }
+        for copy in [false, true] {
+            for assistant in [false, true] {
+                for batch in [false, true] {
+                    let session = start(&list, model.clone());
+                    let client = session.begin("client", "R").unwrap();
+                    let who = assistant.then_some(&client);
+                    let mut steps = edits.clone();
+                    let mut revision = 1;
+                    if !batch {
+                        let first = request(json!({"changes":steps}), 1);
+                        command(&session, who, "apply_changes", &first).unwrap();
+                        revision = 2;
+                        steps.clear();
+                    }
+                    steps.push(run(copy));
+                    let last = request(json!({"changes":steps}), revision);
+                    let start = session.current().1;
+                    command(&session, who, "check_changes", &last).unwrap();
+                    assert_eq!(session.current().1.stored(), start.stored());
+                    if batch {
+                        command(&session, who, "apply_changes", &last).unwrap();
+                    } else {
+                        apply(&session, who, run(copy), revision).unwrap();
+                    }
+                    let after = Model::open(session.current().1.stored()).unwrap();
+                    assert_eq!(after.records().project.text("up"), Some("+Y"));
+                    for case in cases {
+                        let id = couple(case);
+                        let id = if copy { format!("C:{id}") } else { id };
+                        let load = after.get(&id).unwrap();
+                        // Why: The 220 N weight stays 0.075 m from the node along negative Y.
+                        let moment = load.quantity("moment_x").unwrap();
+                        assert_eq!((moment.value, moment.unit.as_str()), (16.5, "N*m"));
+                        assert!(load.quantity("moment_y").is_none_or(|m| m.value == 0.));
+                        assert!(load.quantity("moment_z").is_none_or(|m| m.value == 0.));
+                        let force = id.replace("-MX", if combined { "-MX" } else { "-FZ" });
+                        let force = after.get(&force).unwrap().quantity("force_z").unwrap();
+                        assert_eq!(force.value, -220.);
+                    }
+                }
+            }
+        }
+    }
+}
+
 // Why: Run all four solves in release and in the optimised hosted check that keeps debug assertions.
 #[cfg(any(not(debug_assertions), swbpipe_rack))]
 mod mechanics {

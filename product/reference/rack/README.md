@@ -32,13 +32,15 @@ The last command exports the committed sources. It opens the model in a
 fresh application session and checks every record, identity and hash
 against the generator. Both the window and assistant edit a separate
 copy, check the affected weight actions and submit the reopened inputs
-for admission. The check solves all three original cases with the production
-case solver. The test reads each final state from the result rows. It
-requires at least one gap to close, one rest to lift off and one friction
-support to slide. Three separate copies prevent those behaviours one at a
-time. The lift-off control moves the rests that lifted in any of the three
-cases to loaded valve nodes and checks all the rests again. Each copy must
-still solve, with only its intended observation missing.
+for admission. They also mirror a branch pipe after a change of up and check
+the flange weight and its couple in each case. The check solves all three
+original cases with the production case solver. The test reads each final
+state from the result rows. It requires at least one gap to close, one rest
+to lift off and one friction support to slide. Three separate copies prevent
+those behaviours one at a time. The lift-off control moves the rests that
+lifted in any of the three cases to loaded valve nodes and checks all the
+rests again. Each copy must still solve, with only its intended observation
+missing.
 
 To see case counts and warnings directly, use
 `cargo test --locked --release --manifest-path product/Cargo.toml -p swbpipe-app --features native-smoke --test rack -- --nocapture`.
