@@ -13,6 +13,8 @@ struct Label<'a> {
     kind: &'a str,
     name: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    member: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     number: Option<&'a str>,
 }
 
@@ -36,6 +38,7 @@ impl<'a> Names<'a> {
                 Label {
                     kind: &record.kind,
                     name: record.text("name"),
+                    member: (id != record.id).then_some(&record.id),
                     number: record.text("number"),
                 },
             );

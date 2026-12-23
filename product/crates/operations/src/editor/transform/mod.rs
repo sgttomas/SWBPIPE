@@ -3,6 +3,7 @@
 mod motion;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
+use crate::load_state_authoring::explicit_weight;
 pub(super) use motion::Motion;
 use open_pipe_stress_canonical_json::model::{
     definition::{Form, MODEL},
@@ -12,6 +13,7 @@ use open_pipe_stress_units::Dimension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+pub(super) use weight::{divide, relied, settle, swung, turned, Reliance};
 
 type Names = BTreeMap<String, String>;
 type Ids = BTreeSet<String>;
@@ -91,7 +93,7 @@ impl Run {
         author: Author,
         related: &mut Vec<String>,
         movement: Motion<'_>,
-    ) -> Result<BTreeMap<String, Entry>, String> {
+    ) -> Result<(BTreeMap<String, Entry>, Vec<String>), String> {
         let mut selected = self.selection(model)?;
         let mut copies = self.identities.clone().unwrap_or_default();
         let mut used = data.identities();
@@ -187,8 +189,13 @@ impl Run {
             }
         }
         data.records.extend(added);
+        let mut corrected = Vec::new();
         if !copying {
-            weight::neighbours(&movement, model, data, &selected, author)?;
+            corrected = weight::neighbours(&movement, model, data, &selected, author)?;
+            // Why: The motion also turned these into their new axes. Nobody edited them.
+            let rows = data.records.iter().filter(|r| selected.contains(&r.id));
+            let weights = rows.filter(|r| explicit_weight(r) && !copies.contains_key(&r.id));
+            corrected.extend(weights.map(|r| r.id.clone()));
         }
         self.stations(model, data, author)?;
         for row in &data.records {
@@ -196,7 +203,7 @@ impl Run {
                 related.push(row.id.clone());
             }
         }
-        Ok(entries)
+        Ok((entries, corrected))
     }
 
     fn stations(&self, before: &Model, data: &mut Draft, author: Author) -> Result<(), String> {

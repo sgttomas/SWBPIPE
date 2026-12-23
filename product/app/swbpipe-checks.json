@@ -18,6 +18,7 @@
         "product/crates/project-store/**",
         "product/crates/solve-process/**",
         "product/crates/assistant-tools/**",
+        "product/crates/assistant-host/**",
         "product/checks/changeset.py",
         "product/checks/departures.py",
         "product/checks/hygiene.py",

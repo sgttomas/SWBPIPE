@@ -448,7 +448,7 @@ export function applyVisibilityPresentation(
  */
 export type ResultColourTable = ReadonlyMap<EntityKey, Readonly<Record<ViewportThemePresentation, number>>>;
 
-const RESULT_COLOUR_ROLES: ReadonlySet<ViewportPaletteRole> = new Set<ViewportPaletteRole>(["pipe", "node", "componentRigid"]);
+const RESULT_COLOUR_ROLES: ReadonlySet<ViewportPaletteRole> = new Set<ViewportPaletteRole>(["pipe", "node", "componentRigid", "support"]);
 
 /**
  * Gives every instanced tube under the roots the result colour table, or takes it away (null),
@@ -841,6 +841,8 @@ export class ViewportResource {
     this.halo?.syncHover([this.modelLayer], this.selectedKeys, this.hiddenKeys, this.hoveredKey);
     this.invalidate();
   }
+
+  get activeTheme() { return this.themePresentation; }
 
   setThemePresentation(theme: ViewportThemePresentation): void {
     this.themePresentation = theme;
