@@ -234,9 +234,23 @@ Settled here, since the sources leave them open:
   depends on a result.
 - An expression case agrees when its value is within 1 part in 10^14 of the
   value its arithmetic gives, and exactly where binary64 holds every step.
-  Quantities in the same unit are compared exactly. Conversion rounds, so
-  two quantities in different units are the same quantity when they differ
-  by no more than 8 units of binary64 rounding (2 parts in 10^15).
+- Two quantities in the same unit are compared exactly. Where a comparison
+  converts a unit, numerical equality after conversion applies. Conversion
+  rounds, so the two are the same quantity when they differ by no more than
+  8 units of binary64 rounding (8 times 2^-52, about 2 parts in 10^15, of the
+  larger; for an absolute temperature, of the larger with the offset of its
+  scale). Comparing two entered quantities in catalogue units takes at most
+  12 roundings of half a unit, which is 6 units. This is the rounding of the
+  conversion and no tolerance on a limit. The limit is the number the person
+  wrote.
+- That one definition serves each relation, a condition, the ends and keys of
+  a table, and the outcome. The ratio of two quantities that are equal by it
+  is exactly 1 and their difference exactly 0, so what a person reads beside
+  an outcome agrees with it. Such equality is not transitive. Minimum and
+  maximum therefore do not use it. They give the operand whose converted
+  value is least or greatest, unchanged and in its own unit. Between
+  identical converted values the unit's name decides, then the exact value,
+  so the order of the operands never matters.
 
 ## Completion and Reliance Basis — Epistemology
 
