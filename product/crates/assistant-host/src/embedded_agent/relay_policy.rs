@@ -298,15 +298,9 @@ impl SecretGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        memory_pool::{test_host::ScriptedHost, MemoryPool},
-        solve_jobs::SolveJobRegistry,
-    };
+    use swbpipe_assistant_tools::ScriptedMemory;
     fn scope() -> std::sync::Arc<Loopback> {
-        Loopback::bind(&SolveJobRegistry::new(MemoryPool::new(
-            ScriptedHost::normal(),
-        )).expect("the registry is constructed"))
-        .unwrap()
+        Loopback::bind(&ScriptedMemory::new(64 << 30).grant()).unwrap()
     }
     fn head(scope: &Loopback, extra: &str) -> Vec<u8> {
         format!("POST /v1/responses HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}\r\nContent-Length: 2\r\n{}\r\n",scope.port(),scope.capability(),extra).into_bytes()
