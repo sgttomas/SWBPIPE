@@ -37,6 +37,19 @@ value identifies its file, version, content digest and entry. A reference
 the engineer gives for a component modifier is a separate entered value.
 It can have a source and note of its own.
 
+`Record::pressure_basis` says what a pressure is measured from. An
+operating pressure, a test pressure and a pressure load's own pressure
+are gauge. A pressure region states gauge or absolute in its own
+`pressure_basis`. Wind acts on a surface, so the pressures of a wind
+level and a wind load are neither. `schemas/records.json` states this
+for every pressure field, and the definition is refused if one is
+silent. The answer never depends on whether a pressure is entered.
+Today only a pressure region's pressure acts in a solve, and the solve
+refuses a region that is not gauge. An operating pressure is stored and
+has no effect on a result. A solve refuses a model that holds test
+values or a pressure load. This holds until DEL-03-03 connects the
+operating and test pressures.
+
 A case can select either a named material basis or an interpolation
 temperature, independently of the temperature load. Each point in a
 named basis belongs to one material. The joint axes use row-major

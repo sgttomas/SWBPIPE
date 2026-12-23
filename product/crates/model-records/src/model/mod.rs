@@ -10,6 +10,7 @@ pub mod definition;
 pub mod projection;
 mod solve;
 mod split;
+use definition::{Basis, MODEL};
 pub use split::same_after_conversion;
 
 use serde_json::Value;
@@ -202,6 +203,31 @@ impl Record {
             _ => None,
         }
     }
+
+    /// What this record's pressure is measured from. `None` means the field is not a pressure.
+    pub fn pressure_basis(&self, field: &str) -> Option<PressureBasis> {
+        let name = MODEL.records.get(&self.kind)?.fields.get(field)?;
+        Some(match MODEL.types[name].basis? {
+            Basis::Gauge => PressureBasis::Gauge,
+            Basis::NotApplicable => PressureBasis::NotApplicable,
+            Basis::StatedInRecord => match self.text("pressure_basis") {
+                Some("gauge") => PressureBasis::Gauge,
+                Some("absolute") => PressureBasis::Absolute,
+                _ => PressureBasis::NotStated,
+            },
+        })
+    }
+}
+
+/// The answer to `Record::pressure_basis`. It does not depend on an entered pressure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PressureBasis {
+    Gauge,
+    Absolute,
+    /// The record has to say and has not been answered.
+    NotStated,
+    /// A net pressure on a surface is neither gauge nor absolute.
+    NotApplicable,
 }
 
 /// Untrusted input from opening, an operation or direct construction.
