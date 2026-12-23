@@ -20,9 +20,11 @@ needs:
       DEL-06-03) and moves library apply out of MOD-09 (REQ-009, AC-009).
   - from: DEL-05-04
     condition: >-
-      The one entry point through which an operation on IF-08 expands into
-      existing ones, landed in MOD-09 (DL-76). Nothing in this piece uses
-      it. It lands first because both change MOD-09.
+      Its three changes to MOD-09, landed (DL-76): the transform for every
+      kind of component, the expansion of an operation into existing ones,
+      and the named step in the history. Nothing in this piece uses them.
+      They land first because both pieces change MOD-09. What DEL-05-04
+      only adds through IF-08 need not land first.
     when: Moving library apply out of MOD-09.
   - from: DEL-05-02
     condition: >-

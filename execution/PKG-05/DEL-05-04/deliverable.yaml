@@ -108,6 +108,12 @@ needs:
       the change chosen by a kept attribute through the tool path (VER-007).
       The runner exercises real-window steps for every edit with observed
       outcomes and named scope coverage, including failure probes (VER-010).
+      For VER-010 a step can also name the refusal it expects, such as a
+      change to a kept attribute. The step's judge, the examiner of its
+      record and the native adapter all accept that reason, still fail any
+      other, and check that the model and its history did not change. This is
+      a repair of that runner under DEL-01-04's own scope, and no native work
+      here waits for it.
   - from: DEL-10-08
     condition: >-
       The carried P-54 geometry and bulk controls use direct native
