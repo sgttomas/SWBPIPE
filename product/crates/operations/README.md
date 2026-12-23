@@ -517,13 +517,24 @@ value or proposal retains its source. A load case lists its copies in
 request order. A copy that takes members of a pressure region needs the
 whole region. A batch can place several copies, each with its own map.
 
-Model-axis forces, eccentricities, distributed loads and imposed movements
+Ordinary model-axis forces, eccentricities, distributed loads and imposed movements
 turn with the run. Moments and rotations are axial vectors. A mirror
 reverses their sign relative to ordinary reflected vectors. Local actions
 follow their member frame, with the third direction reversed on reflection
 to keep the frame right-handed. The same convention applies to connector
 frames, local offsets, prestress and coupled work coefficients. A changed
 frame or rod shared with an unmoved joint becomes a separate input.
+
+An explicit weight force keeps its direction in model axes. Its application
+point and eccentricity move with the run. Changing up lists the affected
+weights and leaves their entered components alone. For a local weight,
+the editor uses the pipe's local y reference to express the fixed force
+in the new frame. Without that reference, a translation still works.
+A purely axial force can also stay on the same line, reversing its local
+sign when the chord reverses. For other turns and reflections, supply
+the local y reference or enter the force in model axes. A separate
+weight couple needs the original offset to resolve a tilt relative
+to gravity.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains

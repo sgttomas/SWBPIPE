@@ -10,6 +10,9 @@ use serde_json::Value;
 
 type Point = [f64; 3];
 
+// Allow the same roundoff when recognizing a signed direction after a turn or reflection.
+const AXIS_ROUNDOFF: f64 = 64. * f64::EPSILON;
+
 fn in_units(value: f64, from: &str, to: &str, dimension: Dimension) -> Result<f64, String> {
     let measured = convert(value, from, to, dimension).map_err(|e| e.message)?;
     if measured == 0. && value != 0. {
@@ -223,7 +226,7 @@ impl<'a> Motion<'a> {
         let mut principal = direction
             .iter()
             .enumerate()
-            .filter(|(_, component)| component.abs() > 64. * f64::EPSILON);
+            .filter(|(_, component)| component.abs() > AXIS_ROUNDOFF);
         let (index, coordinate) = principal.next().unwrap();
         if principal.next().is_some() {
             return Err(format!(
@@ -369,13 +372,19 @@ impl<'a> Motion<'a> {
         (moved[1..] == up[1..]).then_some(if reversed { -1. } else { 1. })
     }
 
-    fn local_weight(
-        &self,
-        model: &Model,
-        row: &Record,
-        force: Point,
-        gravity_sign: Option<f64>,
-    ) -> Result<Point, String> {
+    fn axial_sign(&self, chord: Point) -> Option<f64> {
+        let length = chord[0].hypot(chord[1]).hypot(chord[2]);
+        if !length.is_finite() || length == 0. {
+            return None;
+        }
+        let axis = chord.map(|distance| distance / length);
+        let moved = self.direction(axis, false, false);
+        [1., -1.]
+            .into_iter()
+            .find(|sign| (0..3).all(|i| (moved[i] - sign * axis[i]).abs() <= AXIS_ROUNDOFF))
+    }
+
+    fn local_weight(&self, model: &Model, row: &Record, force: Point) -> Result<Point, String> {
         if force == [0.; 3] {
             return Ok(force);
         }
@@ -383,17 +392,6 @@ impl<'a> Motion<'a> {
             .text("element")
             .and_then(|id| model.get(id))
             .ok_or_else(|| format!("Local weight {} needs a member", row.id))?;
-        let [Some(x), Some(y), Some(z)] =
-            ["local_y_x", "local_y_y", "local_y_z"].map(|key| member.quantity(key))
-        else {
-            if let Some(sign) = gravity_sign {
-                return Ok(scale(self.direction(force, true, false), sign));
-            }
-            return Err(format!(
-                "Weight {} needs the local y reference on {} to keep its force fixed in model axes",
-                row.id, member.id
-            ));
-        };
         let endpoint = |key| {
             let node = member
                 .text(key)
@@ -402,6 +400,21 @@ impl<'a> Motion<'a> {
             creation::position(node)
         };
         let chord = sub(endpoint("to_node")?, endpoint("from_node")?);
+        let [Some(x), Some(y), Some(z)] =
+            ["local_y_x", "local_y_y", "local_y_z"].map(|key| member.quantity(key))
+        else {
+            // Why: Changing up leaves entered loads untouched. Without local y, only
+            // a purely axial force on the same line has a known direction in both frames.
+            if force[1] == 0. && force[2] == 0. {
+                if let Some(sign) = self.axial_sign(chord) {
+                    return Ok([sign * force[0], 0., 0.]);
+                }
+            }
+            return Err(format!(
+                "Weight {} needs the local y reference on {} to keep its force fixed in model axes",
+                row.id, member.id
+            ));
+        };
         let axes =
             FrameOrientation::from_x_axis_and_y_reference(chord, [x.value, y.value, z.value])
                 .map_err(|e| {
@@ -433,14 +446,13 @@ impl<'a> Motion<'a> {
             Some("local") => true,
             _ => return Err(format!("Weight {} needs model or local axes", row.id)),
         };
-        let gravity_sign = self.gravity_sign(model);
         if row.kind == "point_load" {
             Self::map_vector(row, &mut changes, "moment", Dimension::Moment, |couple| {
                 if couple == [0.; 3] {
                     return Ok(couple);
                 }
                 // Why: A stored couple loses the component of its source arm parallel to gravity.
-                let sign = gravity_sign.ok_or_else(|| {
+                let sign = self.gravity_sign(model).ok_or_else(|| {
                     let reason = if model.records().project.text("up").is_none() {
                         "the project up direction is missing"
                     } else {
@@ -469,7 +481,7 @@ impl<'a> Motion<'a> {
                 ("", Dimension::ForcePerLength)
             };
             Self::map_vector(row, &mut changes, key, dimension, |v| {
-                self.local_weight(model, row, v, gravity_sign)
+                self.local_weight(model, row, v)
             })?;
         }
         Ok(changes)

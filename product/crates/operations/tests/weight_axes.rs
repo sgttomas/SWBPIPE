@@ -236,7 +236,7 @@ fn a_stored_weight_couple_requires_its_source_arm_for_a_tilt() {
 }
 
 #[test]
-fn local_weights_need_a_member_frame_to_resolve_a_tilt() {
+fn transverse_weights_need_a_frame_even_when_a_turn_preserves_up() {
     let list = catalogue();
     for id in ["point", "line"] {
         let mut data = loaded();
@@ -247,12 +247,111 @@ fn local_weights_need_a_member_frame_to_resolve_a_tilt() {
         let original = Model::from_records(data).unwrap();
         refused(&original, rotate([1, 0, 0]), id);
         refused(&original, mirror([0, 1, 1]), "local");
+        // Why: With the chord along X, local Z can point along model Z or model Y.
+        // Only the first of those forces would survive a turn about model Z unchanged.
+        refused(&original, rotate([0, 0, 1]), id);
+        refused(&original, mirror([0, 1, 0]), id);
         for actor in AUTHORS {
-            for motion in [translate(), rotate([0, 0, 1])] {
+            let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+            apply(&mut editor, actor, &run(translate(), false));
+            assert_eq!(editor.model().get(id), original.get(id));
+        }
+    }
+}
+
+#[test]
+fn changing_up_cannot_redirect_an_axial_weight_on_a_later_turn() {
+    let list = catalogue();
+    for (id, x, z, magnitude, unit) in [
+        ("line", "x", "z", -23., "N/m"),
+        ("point", "force_x", "force_z", -2., "kN"),
+    ] {
+        let mut data = loaded();
+        text(&mut data.project, "up", "+X");
+        get(&mut data, "pipe")
+            .fields
+            .retain(|k, _| !k.starts_with("local_y_"));
+        let load = get(&mut data, id);
+        text(load, "axes", "local");
+        load.fields.remove(z);
+        q(load, x, magnitude, unit);
+        let original = Model::from_records(data).unwrap();
+        for actor in AUTHORS {
+            for copy in [false, true] {
                 let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
-                apply(&mut editor, actor, &run(motion, false));
+                let turn = run(rotate([0, 0, 1]), copy);
+                // Why: Carrying local X around this corner would turn a -X force into -Y.
+                let batch = json!([up("cantilever", "+Z"), turn]);
+                let problem = reject(&mut editor, actor, &batch);
+                assert!(
+                    problem.contains(id) && problem.contains("pipe") && problem.contains("local y"),
+                    "{problem}"
+                );
+                apply(&mut editor, actor, &up("cantilever", "+Z"));
                 assert_eq!(editor.model().get(id), original.get(id));
+                let reopened = Model::open(editor.model().stored()).unwrap();
+                let mut editor = Editor::new(&list, reopened.clone(), ()).unwrap();
+                reject(&mut editor, actor, &turn);
+                reject(&mut editor, actor, &run(mirror([1, 1, 0]), copy));
+
+                let mut half_turn = rotate([0, 0, 1]);
+                half_turn["angle"]["value"] = json!(180);
+                for (motion, sign) in [
+                    (rotate([1, 0, 0]), 1.),
+                    (mirror([0, 1, 0]), 1.),
+                    (mirror([1, 0, 0]), -1.),
+                    (half_turn, -1.),
+                ] {
+                    let mut editor = Editor::new(&list, reopened.clone(), ()).unwrap();
+                    apply(&mut editor, actor, &run(motion, copy));
+                    let target = if copy {
+                        format!("second:{id}")
+                    } else {
+                        id.to_owned()
+                    };
+                    let action = editor.model().get(&target).unwrap();
+                    let axial = action.quantity(x).unwrap();
+                    assert_eq!(axial.unit, unit);
+                    assert_eq!(axial.value * sign, magnitude);
+                    assert!(action.entered(z).is_none());
+                    assert_eq!(action.text("axes"), Some("local"));
+                }
             }
+        }
+    }
+}
+
+#[test]
+fn the_chord_alone_resolves_a_reversed_oblique_axial_weight_without_up() {
+    let list = catalogue();
+    let mut data = loaded();
+    data.project.fields.remove("up");
+    get(&mut data, "pipe")
+        .fields
+        .retain(|k, _| !k.starts_with("local_y_"));
+    let tip = get(&mut data, "tip");
+    q(tip, "x", 3000., "mm");
+    q(tip, "y", 4., "m");
+    let line = get(&mut data, "line");
+    text(line, "axes", "local");
+    line.fields.remove("z");
+    q(line, "x", -25., "N/m");
+    let original = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+        reject(&mut editor, actor, &run(mirror([3, -4, 0]), false));
+        apply(&mut editor, actor, &run(mirror([3, 4, 0]), false));
+        let after = editor.model();
+        let tip = after.get("tip").unwrap();
+        let axial = component(after.get("line").unwrap(), "x");
+        assert_eq!(axial, 25.);
+        let x = component(tip, "x") / 1000.;
+        let y = component(tip, "y");
+        let length = x.hypot(y);
+        // Why: The two model components are -15 and -20 N/m before and after reflection.
+        for (distance, expected) in [(x, -15.), (y, -20.)] {
+            let projected = axial * distance / length;
+            assert!((projected - expected).abs() <= 64. * f64::EPSILON * axial);
         }
     }
 }
@@ -272,6 +371,7 @@ fn a_known_local_frame_resolves_the_same_weight_in_the_moved_axes() {
             for (motion, point_key, line_key, sign) in [
                 (rotate([1, 0, 0]), "force_y", "y", -1.),
                 (rotate([0, 1, 0]), "force_x", "x", 1.),
+                (rotate([0, 0, 1]), "force_z", "z", -1.),
                 (mirror([1, 0, 0]), "force_z", "z", 1.),
                 (mirror([0, 0, 1]), "force_z", "z", -1.),
             ] {
