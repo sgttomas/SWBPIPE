@@ -8,10 +8,9 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use swbpipe_results::reader::{Filter, Held, MAX_PAGE_ROWS, Published, Query, Row};
 
-/// Texts looked up again within a few rows, such as a case or a member.
 const RECENT: usize = 4096;
 
-/// A row's own name differs from its neighbour's mostly in its last two parts.
+// Why: Neighbouring rows share all but the last two parts of their names.
 pub(crate) fn split(name: &str) -> (&str, &str) {
     name.split_at(name.rmatch_indices(':').nth(1).map_or(0, |(at, _)| at))
 }
@@ -42,7 +41,6 @@ fn absorb_number(digest: &mut Sha256, value: Option<f64>) {
     }
 }
 
-/// Everything a row says except its value.
 #[derive(Clone, Default)]
 pub(crate) struct Naming(Sha256);
 
@@ -85,7 +83,6 @@ impl Naming {
     }
 }
 
-/// The record of a solve: its state, what it says, and every number it gave.
 pub(crate) struct Record(Sha256);
 
 impl Record {
@@ -113,7 +110,6 @@ impl Record {
     }
 }
 
-/// Visit a held table one page at a time.
 fn pages(
     table: &Held,
     mut see: impl FnMut(Published) -> Result<(), ProjectError>,
@@ -135,7 +131,6 @@ fn pages(
     Ok(())
 }
 
-/// The most text one row can hold, for a reader that must ask before it loads the row.
 pub(crate) fn text_bytes(row: &Row) -> usize {
     let metadata = row.metadata.as_ref().map_or(0, |m| {
         m.component.len()
@@ -163,7 +158,6 @@ pub(crate) fn text_bytes(row: &Row) -> usize {
         + sources
 }
 
-/// Finds a text or shape recorded before, in the file or since, and adds it once if new.
 struct Names<'a> {
     store: &'a Store,
     recent: HashMap<String, i64>,
@@ -320,7 +314,6 @@ impl<'a> Names<'a> {
     }
 }
 
-/// Everything about a solve that its own row keeps.
 pub(crate) struct Written {
     pub(crate) name: String,
     pub(crate) state: i64,
@@ -427,7 +420,6 @@ fn insert_spans(
 }
 
 impl Store {
-    /// Record the whole solve or nothing of it.
     pub(crate) fn write_solve(
         &mut self,
         table: &Held,

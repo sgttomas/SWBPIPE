@@ -142,7 +142,6 @@ impl ProjectFile {
     }
 }
 
-/// The saved file, attached to read, and the last identity it gave each kind of record.
 #[derive(Debug)]
 pub(crate) struct Base {
     pub(crate) database: &'static str,
@@ -151,10 +150,9 @@ pub(crate) struct Base {
     pub(crate) last: BTreeMap<&'static str, i64>,
 }
 
-/// The tables whose records have an identity of their own.
 pub(crate) const NUMBERED: [&str; 6] = ["state", "label", "shape", "layout", "solve", "entry"];
 
-/// Additions are in `main` and never on disk. The saved file is attached beside them.
+// Why: Additions stay in memory. A temporary file would leave results outside the project.
 #[derive(Debug)]
 pub(crate) struct Store {
     pub(crate) link: Connection,
@@ -175,7 +173,6 @@ impl Store {
         self.held.push(lease);
     }
 
-    /// The saved file first, then what has been added since.
     pub(crate) fn databases(&self) -> impl Iterator<Item = &'static str> + use<> {
         self.base
             .as_ref()
@@ -206,7 +203,6 @@ impl Store {
         Ok(added.unwrap_or_else(|| self.last(table)) + 1)
     }
 
-    /// What is held in memory since the last save.
     pub(crate) fn added_bytes(&self) -> Result<u64, ProjectError> {
         let read = |name: &str| {
             self.link
@@ -215,7 +211,6 @@ impl Store {
         Ok(read("page_count")? * read("page_size")?)
     }
 
-    /// Attach a project file and read only what opening it needs.
     pub(crate) fn attached(
         path: &Path,
         memory: &dyn Memory,
@@ -240,7 +235,6 @@ impl Store {
         Ok((store, model, bytes))
     }
 
-    /// Check the format of an attached file and note how far its records go.
     pub(crate) fn examine(
         &self,
         path: &Path,
@@ -284,7 +278,6 @@ impl Store {
         })
     }
 
-    /// Refuse to read results from a file whose bytes changed underneath.
     pub(crate) fn trusted(&self) -> Result<(), ProjectError> {
         let Some(base) = &self.base else {
             return Ok(());
@@ -311,7 +304,6 @@ pub struct OpenedProject {
 
 const DATABASE: &[u8; 16] = b"SQLite format 3\0";
 
-/// Weigh a model file in small pieces before any of it is kept.
 fn weigh(path: &Path) -> Result<Option<Weight>, ProjectError> {
     let mut file = fs::File::open(path).map_err(ProjectError::Read)?;
     let mut buffer = vec![0; 64 * 1024];

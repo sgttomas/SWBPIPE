@@ -33,7 +33,6 @@ pub trait Rows: Debug + Send + Sync {
     fn group(&self, basis: Option<&Basis>, kind: &str) -> Result<Vec<usize>, String>;
 }
 
-/// The cells of one row, wherever its table is kept.
 pub(super) trait Cells<'a>: Copy {
     fn optional_text(self, field: Field) -> Result<Option<&'a str>, String>;
     fn amount(self) -> Result<Option<f64>, String>;

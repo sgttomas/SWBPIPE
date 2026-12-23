@@ -23,7 +23,6 @@ fn filled() -> (Project, Model) {
     (project, second)
 }
 
-/// Everything the file gives back, in one text.
 fn contents(path: &Path) -> String {
     let opened = Project::open(path, &free()).unwrap();
     let history: Vec<StateHead> = opened.project.history(&free()).unwrap();
@@ -49,7 +48,6 @@ fn contents(path: &Path) -> String {
 
 const CONTENTS: &str = "SWBPIPE_TRIAL_CONTENTS";
 
-/// Run in a child process that may read only the system and one project file.
 #[test]
 fn confined_reader() {
     if let Some(path) = std::env::var_os(CONTENTS) {

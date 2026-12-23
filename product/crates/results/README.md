@@ -51,6 +51,17 @@ row positions. Text ordering checks all admitted keys before sorting.
 `Held::array` reads one case or combination and kind from
 the directory. A row with no basis remains available through pages.
 
+## Rows another part keeps
+
+Use `Held::stored` to read a solve whose rows are not in memory, such as one
+recorded in a project. The holder implements `Rows`. It reads one row by
+ordinal, lists the rows of a case and kind, and visits all rows in order
+with only the parts a query compares. The reader applies the same filters,
+orders, units and refusals as for a frame, and never asks for the whole
+table. A page in publication order reads only its own rows. A search over
+the text of rows, or an order by value, also has to read the values it
+compares. `Held::bytes` counts only what the reader itself holds.
+
 ## Read a supplied member field
 
 For a signed force, moment or stress component whose declaration includes

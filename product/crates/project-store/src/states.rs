@@ -7,7 +7,6 @@ use rusqlite::{OptionalExtension, params};
 use std::time::{SystemTime, UNIX_EPOCH};
 use swbpipe_model_records::model::Model;
 
-/// The current time as the file records it, in UTC to the millisecond.
 pub(crate) fn now() -> Result<String, ProjectError> {
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -31,7 +30,6 @@ fn utc(milliseconds: i64) -> String {
     )
 }
 
-/// Convert days since 1970-01-01 to a proleptic Gregorian date.
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -51,7 +49,6 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 }
 
 impl Store {
-    /// Find a state by its hash, saved or not.
     pub(crate) fn state_row(&self, hash: &str) -> Result<Option<i64>, ProjectError> {
         for database in self.databases() {
             let found = self

@@ -40,7 +40,6 @@ static COUNTED: Counted = Counted;
 // Why: The counters belong to the process, so one measurement runs at a time.
 static ALONE: Mutex<()> = Mutex::new(());
 
-/// The most Rust and SQLite held above what they held before the act.
 fn peak<T>(act: impl FnOnce() -> T) -> (T, u64) {
     let (sqlite, _) = sqlite_bytes();
     let rust = NOW.load(Ordering::SeqCst);
@@ -51,12 +50,10 @@ fn peak<T>(act: impl FnOnce() -> T) -> (T, u64) {
     (answer, rust as u64 + most.saturating_sub(sqlite))
 }
 
-/// Run an act with all the memory it asks for, with exactly that, and with one byte less.
 fn metered<T>(name: &str, act: impl Fn(&Pool) -> Result<T, ProjectError>) {
     prepared(name, || (), |(), pool| act(pool));
 }
 
-/// The same for an act that needs a fresh project each time.
 fn prepared<P, T>(
     name: &str,
     before: impl Fn() -> P,
@@ -90,7 +87,6 @@ fn prepared<P, T>(
     assert_eq!(short.now(), 0, "{name} kept memory after a refusal");
 }
 
-/// Enough rows that a reading outweighs the fixed allowance.
 fn many() -> Vec<Row> {
     let few = rows(1.0);
     let mut all = Vec::new();
@@ -258,7 +254,6 @@ fn nothing(_: &Project, _: usize) -> Box<dyn Any> {
     Box::new(())
 }
 
-/// A fault that keeps every value of every solve.
 fn arrays(project: &Project, solves: usize) -> Box<dyn Any> {
     let read = |n| {
         let table = project.table(&format!("run {n}")).unwrap();
@@ -269,12 +264,10 @@ fn arrays(project: &Project, solves: usize) -> Box<dyn Any> {
     Box::new((0..solves).map(read).collect::<Vec<_>>())
 }
 
-/// A fault that keeps only a small note about each solve.
 fn notes(_: &Project, solves: usize) -> Box<dyn Any> {
     Box::new((0..solves).map(|n| (n, n as f64)).collect::<Vec<_>>())
 }
 
-/// Rust memory still held, and pages fetched, after opening a project and reading one page.
 fn retained(path: &Path, solves: usize, plant: Plant) -> (u64, u64) {
     forget_connections();
     drop(cells());

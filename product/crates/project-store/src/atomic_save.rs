@@ -198,7 +198,6 @@ pub(crate) trait AtomicSaveIo {
     fn write_all(&mut self, temp: &mut File, bytes: &[u8]) -> io::Result<()> {
         temp.write_all(bytes)
     }
-    /// Every byte has been written and nothing has been synced.
     fn filled(&mut self, _: &Path) -> io::Result<()> {
         Ok(())
     }
@@ -299,7 +298,6 @@ fn create_temp(
     Err(io::ErrorKind::AlreadyExists.into())
 }
 
-/// Put the whole new file at the destination, or leave there what was there before.
 pub(crate) fn write(
     destination: &Path,
     bytes: &[u8],
@@ -313,7 +311,6 @@ pub(crate) fn write(
         .map(|(replaced, durability, ())| (replaced, durability))
 }
 
-/// Fill a private file, sync it, and let the caller reopen it before it takes the place.
 pub(crate) fn place<I: AtomicSaveIo, T>(
     destination: &Path,
     operations: &mut I,

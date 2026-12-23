@@ -57,7 +57,7 @@ fn queries() -> Vec<Value> {
     queries
 }
 
-/// Compare numbers by their bits. Text alone would hide a lost sign of zero.
+// Why: Text alone would hide a lost sign of zero.
 fn bits(rows: &[Row]) -> Vec<Option<u64>> {
     rows.iter().map(|row| row.value.map(f64::to_bits)).collect()
 }

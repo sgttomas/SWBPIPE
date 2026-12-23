@@ -554,7 +554,6 @@ impl Store {
         Ok(body)
     }
 
-    /// Read the whole history again and compare each record with what was recorded.
     pub(crate) fn verify_all(&self, memory: &dyn Memory) -> Result<(), ProjectError> {
         let Some(base) = &self.base else {
             return Ok(());

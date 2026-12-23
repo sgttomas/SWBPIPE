@@ -5,7 +5,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// What the file system says of a file when SWBPIPE last read or wrote it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Seen {
     file: (u64, u64),
@@ -33,13 +32,12 @@ impl Seen {
     }
 }
 
-/// How the file at its place compares with the one SWBPIPE knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Now {
     Unchanged,
-    /// The same file holds other bytes. What SWBPIPE has open may be damaged.
+    // Why: Bytes changed under an open file, so what SWBPIPE has read may be damaged.
     Rewritten,
-    /// Another file has taken the place. The one SWBPIPE has open is whole.
+    // Why: The file SWBPIPE has open is still whole when another takes its name.
     Replaced,
     Absent,
 }
@@ -54,7 +52,7 @@ pub(crate) fn compare(path: &Path, seen: &Seen) -> io::Result<Now> {
     })
 }
 
-/// SQLite would apply one of these to whatever file has the name beside it.
+// Why: SQLite applies one of these to whatever file has the name beside it.
 fn unfinished(path: &Path) -> io::Result<Option<PathBuf>> {
     for ending in ["-journal", "-wal"] {
         let mut name = path.as_os_str().to_owned();
@@ -70,7 +68,6 @@ fn unfinished(path: &Path) -> io::Result<Option<PathBuf>> {
     Ok(None)
 }
 
-/// Refuse a name that another program's unfinished change would be applied to.
 pub(crate) fn settled(path: &Path) -> io::Result<()> {
     match unfinished(path)? {
         None => Ok(()),
@@ -82,7 +79,6 @@ pub(crate) fn settled(path: &Path) -> io::Result<()> {
     }
 }
 
-/// The person chose this name knowing the file as SWBPIPE last saw it.
 pub(crate) fn may_replace(path: &Path, known: &Path, seen: &Seen) -> Result<(), ProjectError> {
     let same_place = match (fs::canonicalize(path), fs::canonicalize(known)) {
         (Ok(chosen), Ok(known)) => chosen == known,

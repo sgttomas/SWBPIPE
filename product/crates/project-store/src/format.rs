@@ -3,20 +3,19 @@ use crate::ProjectError;
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 
-/// Names a SWBPIPE project in the SQLite header, so another program's database is not taken for one.
 pub(crate) const APPLICATION: i32 = 0x5357_4250;
 /// Raised only when an earlier SWBPIPE could no longer read or save the file safely.
 pub const FORMAT_VERSION: i32 = 1;
-/// The most SQLite keeps of one database in memory, whatever the size of the project.
+// Why: The page cache stays this small whatever the size of the project.
 pub(crate) const CACHE_BYTES: u64 = 2 * 1024 * 1024;
 
-/// The tables a save copies, in the order their references need.
+// Why: A record must be copied after the ones it names.
 pub(crate) const TABLES: [&str; 11] = [
     "state", "label", "shape", "layout", "slot", "part", "solve", "result", "span", "entry",
     "imported",
 ];
 
-/// A result is declared without a type. A `REAL` column would store -0.0 as 0.0.
+// Why: A result has no declared type. A REAL column would store -0.0 as 0.0.
 const SCHEMA: &str = "
 CREATE TABLE $.project(
   id INTEGER PRIMARY KEY CHECK(id = 1), state INTEGER NOT NULL REFERENCES state(id));
@@ -68,10 +67,8 @@ CREATE TABLE $.annotation(
   WITHOUT ROWID;
 ";
 
-/// SQLite reports these words when a rule in the file refuses a change to its history.
 pub(crate) const FIXED: &str = "PROJECT-HISTORY-FIXED";
 
-/// Each table of the history with the columns that identify a record.
 const HISTORY: [(&str, &[&str]); 11] = [
     ("state", &["id", "hash"]),
     ("label", &["id"]),
@@ -86,7 +83,6 @@ const HISTORY: [(&str, &[&str]); 11] = [
     ("imported", &["entry, ordinal"]),
 ];
 
-/// Refuse a change, a removal and a replacement of anything already in the history.
 fn rules() -> String {
     let mut sql = String::new();
     for (table, keys) in HISTORY {
@@ -118,7 +114,7 @@ fn rules() -> String {
     sql
 }
 
-/// Create the tables in one attached database. Work not yet saved needs no rules until it is.
+// Why: Work not yet saved can still be taken back, so its tables have no rules.
 pub(crate) fn create(connection: &Connection, database: &str) -> rusqlite::Result<()> {
     connection.execute_batch(&SCHEMA.replace('$', database))
 }
@@ -134,7 +130,6 @@ fn bound(connection: &Connection, database: &str) -> rusqlite::Result<()> {
     connection.pragma_update(Some(database), "cache_size", kibibytes)
 }
 
-/// Hold unsaved additions in memory. A saved project is attached beside them.
 pub(crate) fn workspace() -> rusqlite::Result<Connection> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
         | OpenFlags::SQLITE_OPEN_URI
@@ -164,7 +159,6 @@ fn uri(path: &Path, mode: &str) -> Result<String, ProjectError> {
     Ok(name + "?mode=" + mode)
 }
 
-/// Attach a file to read, or a new temporary file to fill.
 pub(crate) fn attach(
     connection: &Connection,
     path: &Path,
@@ -182,7 +176,6 @@ pub(crate) fn attach(
     Ok(())
 }
 
-/// Check the kind and version before any other table is read.
 pub(crate) fn recognise(connection: &Connection, database: &str) -> Result<(), ProjectError> {
     let read = |name: &str| {
         connection.pragma_query_value(Some(database), name, |row| row.get::<_, i32>(0))

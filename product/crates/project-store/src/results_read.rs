@@ -13,7 +13,6 @@ use swbpipe_results::reader::{
     Basis, ComponentBody, Held, Identity, Kinds, MemberSpan, Metadata, Row, Rows, Wanted,
 };
 
-/// Labels kept while visiting a table, so a member's name is not read again for each of its rows.
 const RECENT: usize = 4096;
 
 /// How much of a table one reading may hold at once.
@@ -27,7 +26,6 @@ pub enum Need {
     Group { basis: Basis, kind: String },
 }
 
-/// Bound a reading from the rows it returns and the rows it only compares.
 fn price(longest: u64, rows: u64, compared: u64) -> u64 {
     let row = longest.saturating_mul(3).saturating_add(1024);
     let kept = RECENT as u64 * (longest.min(4096) + 96);

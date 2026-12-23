@@ -27,18 +27,15 @@ pub(crate) fn take(
         })
 }
 
-/// Statements, small columns and SQLite's own records of an open file.
 const OVERHEAD: u64 = 512 * 1024;
 
-/// What each act holds whatever the size of the project, including both page caches.
 pub(crate) const FIXED: u64 = 2 * CACHE_BYTES + OVERHEAD;
 
-/// A growing buffer holds its old and new allocation together at its last doubling.
+// Why: A growing buffer holds its old and new allocation together at its last doubling.
 pub(crate) const fn text(bytes: u64) -> u64 {
     bytes.saturating_mul(3)
 }
 
-/// Bound the memory for opening a model from its text, without parsing it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Weight {
     bytes: u64,
@@ -55,7 +52,6 @@ impl Weight {
         weight
     }
 
-    /// Continue over the next piece of the text.
     pub(crate) fn add(&mut self, piece: &[u8]) {
         self.bytes += piece.len() as u64;
         for byte in piece {
@@ -78,7 +74,7 @@ impl Weight {
         }
     }
 
-    /// The parser, the validator and the canonical form each hold the model for a while.
+    // Why: The parser, the validator and the canonical form each hold the model for a while.
     pub(crate) fn price(&self) -> u64 {
         text(self.bytes)
             .saturating_add(self.containers.saturating_mul(1536))
@@ -87,12 +83,10 @@ impl Weight {
     }
 }
 
-/// Compress text that is only read whole. The original bytes come back exactly.
 pub(crate) fn pack(text: &[u8]) -> Vec<u8> {
     miniz_oxide::deflate::compress_to_vec_zlib(text, 6)
 }
 
-/// Restore exactly the stated number of bytes and refuse anything longer or shorter.
 pub(crate) fn unpack(packed: &[u8], bytes: u64) -> Result<String, ProjectError> {
     let damaged = || ProjectError::Damaged("A stored text does not have its stated size.".into());
     let limit = usize::try_from(bytes).map_err(|_| damaged())?;

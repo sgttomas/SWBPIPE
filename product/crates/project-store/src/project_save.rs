@@ -17,7 +17,6 @@ use std::{
 };
 use swbpipe_model_records::model::Model;
 
-/// The private file while a save fills it.
 const TARGET: &str = "target";
 const PAGES_AT_ONCE: i32 = 1024;
 
@@ -32,7 +31,7 @@ fn failed(error: impl Into<ProjectError>) -> io::Error {
     io::Error::other(error.into())
 }
 
-/// Give the store's own reason where it had one, unless a temporary file was also left behind.
+// Why: The writer's own error also reports a temporary file it could not remove.
 fn reason(mut error: AtomicSaveError) -> ProjectError {
     if error.cleanup.is_none() {
         match error.cause.downcast::<ProjectError>() {
@@ -43,7 +42,7 @@ fn reason(mut error: AtomicSaveError) -> ProjectError {
     ProjectError::File(FileError::Write(error))
 }
 
-/// Hash the bytes on disk, not the bytes the save meant to write.
+// Why: The hash is of the bytes on disk, not of the bytes the save meant to write.
 fn hash(path: &Path) -> io::Result<(String, u64)> {
     let mut file = File::open(path)?;
     let mut digest = Sha256::new();
@@ -59,8 +58,16 @@ fn hash(path: &Path) -> io::Result<(String, u64)> {
     }
 }
 
+struct Request<'a> {
+    destination: &'a Path,
+    model: &'a Model,
+    state: i64,
+    doubtful: bool,
+    memory: &'a dyn Memory,
+}
+
 impl Store {
-    /// Copy the open project's file page by page, so nothing in it is written anew.
+    // Why: A page copy keeps every earlier record, and kinds a later version added, as written.
     fn copy_base(&self, temporary: &Path) -> Result<(), ProjectError> {
         let Some(base) = &self.base else {
             return Ok(());
@@ -126,7 +133,6 @@ impl Store {
         Ok(())
     }
 
-    /// Say whether the file under the open project may have been damaged by another program.
     fn doubtful(&self, destination: &Path) -> Result<bool, ProjectError> {
         let Some(base) = &self.base else {
             return Ok(false);
@@ -136,7 +142,6 @@ impl Store {
         Ok(now == Now::Rewritten)
     }
 
-    /// Take back the last state recorded, and its memory.
     fn forget_state(&mut self, id: i64) -> Result<(), ProjectError> {
         self.link
             .execute("DELETE FROM main.state WHERE id = ?1", [id])?;
@@ -158,7 +163,14 @@ impl Store {
         let fresh = self.state_row(&model.state_id())?.is_none();
         let hash_of_state = self.record_state(model, memory)?;
         let state = self.state_known(&hash_of_state)?;
-        let outcome = self.replace(destination, model, state, doubtful, memory, operations, log);
+        let request = Request {
+            destination,
+            model,
+            state,
+            doubtful,
+            memory,
+        };
+        let outcome = self.replace(&request, operations, log);
         if outcome.is_err() && fresh {
             // Why: A state only this save would have recorded was never saved.
             self.forget_state(state)?;
@@ -166,20 +178,19 @@ impl Store {
         outcome
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "One private step separates the save from its undo"
-    )]
     fn replace(
         &mut self,
-        destination: &Path,
-        model: &Model,
-        state: i64,
-        doubtful: bool,
-        memory: &dyn Memory,
+        request: &Request<'_>,
         operations: &mut impl AtomicSaveIo,
         log: &mut impl Write,
     ) -> Result<SavedProject, ProjectError> {
+        let Request {
+            destination,
+            model,
+            state,
+            doubtful,
+            memory,
+        } = *request;
         let fill =
             |_: &mut _, _: &mut File, temporary: &Path| self.fill(temporary, state).map_err(failed);
         let reopen = |temporary: &Path| {
@@ -192,7 +203,9 @@ impl Store {
             }
             let (sha256, bytes) = hash(temporary)?;
             // Why: Another program may have changed the place while the new file was written.
-            self.doubtful(destination).map_err(failed)?;
+            if self.doubtful(destination).map_err(failed)? && !doubtful {
+                return Err(failed(ProjectError::Changed));
+            }
             changed_file::settled(destination)?;
             Ok((reopened, sha256, bytes))
         };

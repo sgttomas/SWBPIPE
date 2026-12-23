@@ -65,7 +65,7 @@ pub struct SolveHead {
     pub solve: String,
     pub state: String,
     pub recorded: String,
-    /// The model revision in the session that solved it.
+    /// The revision of the model where it was solved.
     pub revision: u64,
     pub mode: String,
     pub solver: Solver,
@@ -181,7 +181,7 @@ impl Store {
         Ok(solves)
     }
 
-    /// Bound the list from the sizes SQLite keeps, before reading any of it.
+    // Why: SQLite keeps the sizes, so the list is priced before any of it is read.
     fn history_price(&self) -> Result<u64, ProjectError> {
         let mut bytes = memory::FIXED;
         for database in self.databases() {

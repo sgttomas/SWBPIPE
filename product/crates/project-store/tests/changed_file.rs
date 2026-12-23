@@ -128,7 +128,7 @@ fn an_unfinished_change_beside_the_file_is_never_applied_to_a_project() {
     assert_eq!(fs::metadata(&path).unwrap().len(), bytes.len() as u64);
 }
 
-/// A killed SQLite program leaves a real journal. Saving over its missing file must not revive it.
+// Why: A killed SQLite program leaves a real journal that would change a file given its name.
 #[test]
 fn a_real_journal_from_a_killed_program_cannot_mix_with_a_new_project() {
     let folder = Folder::new();
@@ -162,7 +162,6 @@ fn a_real_journal_from_a_killed_program_cannot_mix_with_a_new_project() {
 
 const SAVER: &str = "SWBPIPE_TRIAL_SAVER";
 
-/// Run in a child process that is killed while it saves over and over.
 #[test]
 fn repeated_saver() {
     let Some(path) = std::env::var_os(SAVER) else {
@@ -238,7 +237,6 @@ fn a_kill_at_any_moment_of_a_save_leaves_one_whole_project() {
     assert!(interrupted > 0, "no kill fell inside a save");
 }
 
-/// A small disk image, detached when the trial ends.
 struct Disk {
     folder: Folder,
     mount: std::path::PathBuf,

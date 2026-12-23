@@ -34,7 +34,6 @@ fn offer(project: &Project, state: &str, model: &Model, name: &str) -> Result<()
     project.record_solve(solve, &free())
 }
 
-/// Every table row of a file, read by SQLite itself.
 fn raw(path: &Path, table: &str) -> Vec<Vec<Value>> {
     let file = Connection::open(path).unwrap();
     let mut statement = file
@@ -94,7 +93,6 @@ fn each_solve_names_the_state_it_solved_after_later_edits_and_reopening() {
     assert_eq!(opened.project.context("b", &free()).unwrap(), CONTEXT);
 }
 
-/// Change one entered value to another its field allows.
 fn vary(value: &Datum) -> Vec<Datum> {
     match value {
         Datum::Quantity(q) => [0.5, 1.5, 0.25]

@@ -168,7 +168,6 @@ fn draft(content: &str, opened_from: Option<&str>) -> Source {
     }
 }
 
-/// Every record of the trial, with the state and solve it names.
 fn records(a: &str, b: &str) -> Vec<(String, Entry, String, Option<&'static str>)> {
     let chosen = Match::Chosen {
         with: "one".into(),
@@ -309,7 +308,6 @@ fn a_record_must_fit_what_the_project_holds_and_is_made_once() {
     check(&project, &first, &second, false);
 }
 
-/// A later SWBPIPE can add a kind of record. This one lists it, keeps it and does not guess at it.
 #[test]
 fn a_kind_from_a_later_version_is_listed_and_kept_through_every_save() {
     let folder = Folder::new();

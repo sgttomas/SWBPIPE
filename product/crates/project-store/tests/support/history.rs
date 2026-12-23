@@ -181,7 +181,6 @@ pub fn member_length() -> f64 {
     3.0
 }
 
-/// A member field on the last row, with a jump inside the member.
 fn member() -> (Row, [MemberSpan; 2]) {
     let kinds = kinds();
     let mut row = kinds

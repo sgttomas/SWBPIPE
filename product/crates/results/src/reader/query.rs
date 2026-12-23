@@ -177,7 +177,6 @@ fn text_key<'a>(
     row.text(key).map(Cow::Borrowed)
 }
 
-/// Order numbers by magnitude within each stored unit, in the order the units first appear.
 struct Magnitudes<'a> {
     units: HashMap<Cow<'a, str>, usize>,
     keys: Vec<(usize, f64, usize)>,
