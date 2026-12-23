@@ -184,14 +184,18 @@ removals can share a case or line while retaining the relative order of
 the other members.
 
 History also keeps the state of both documents after an applied step.
-Undo and redo start from the nearest kept state before the first step that
-changes. While the state just before it is kept, undoing the newest step
-runs nothing again and redoing it runs that one step. Records that a step
-left alone are shared with the state before it and counted once.
+When no step at or after the first one that changes is applied, as in a redo
+of the newest, the replay starts from the present state. Otherwise it starts
+from the nearest kept state before that step. While the state just before it
+is kept, undoing the newest step runs nothing again. Redoing it runs that one
+step. Records that a step left alone are shared with the state before it and
+counted once.
 
-The kept states stay within 256 MiB, one thirty-second of the memory that
-PRD/REQ-033 allows. They hold at most 32 copies of the second document
-besides the opening one, because that document does not say how large it is.
+The records of the kept states stay within an estimated 256 MiB, one
+thirty-second of the memory that PRD/REQ-033 allows. The estimate errs on the
+high side. The states also hold at most 32 copies of the second document
+besides the opening one. That document does not say how large it is, so its
+copies are not part of the 256 MiB.
 When either limit is passed the oldest states go first. An undo that needs
 one of them starts further back or at the opening, takes longer and gives the
 same result and the same refusals. The opening state is kept as well, outside
