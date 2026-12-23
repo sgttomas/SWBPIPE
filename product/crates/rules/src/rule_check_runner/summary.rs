@@ -1,15 +1,31 @@
 //! What several evaluations come to, with none left out.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::Serialize;
 
-use super::{Evaluation, PackEvaluation, Standing};
+use super::{BasisRef, Evaluation, PackEvaluation, Place, Standing};
 
-/// The greatest ratio found, and the evaluation it belongs to.
+/// The greatest ratio found, and every evaluation whose ratio is that same number.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Greatest {
     pub ratio: f64,
     pub standing: Standing,
-    pub evaluation: String,
+    /// Where some of them exceed, only those.
+    pub evaluations: Vec<Group>,
+}
+
+/// Evaluations of one rule on one case that came to the same thing, each by what it reads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Group {
+    pub rule: String,
+    pub case: Option<String>,
+    /// The codes of the reasons there is no outcome. Empty where there is one.
+    pub reasons: Vec<String>,
+    /// The places of each evaluation.
+    pub places: Vec<Vec<Place>>,
+    /// How many evaluations the rule has on this case.
+    pub of: usize,
 }
 
 /// Counts and names over every evaluation of a pack.
@@ -18,30 +34,80 @@ pub struct Summary {
     pub rule_pack: String,
     pub within: usize,
     pub exceeding: usize,
-    pub exceeding_without_a_ratio: Vec<String>,
+    pub without_an_outcome: usize,
+    pub exceeding_without_a_ratio: Vec<Group>,
     pub greatest: Option<Greatest>,
     /// Whether the greatest ratio speaks for the whole pack.
     pub governing: bool,
-    pub without_an_outcome: Vec<String>,
-    pub within_without_a_ratio: Vec<String>,
+    pub not_evaluated: Vec<Group>,
+    pub within_without_a_ratio: Vec<Group>,
     pub rules_without_a_case: Vec<String>,
+    /// The codes of the solve's warnings, by the case they are about.
+    pub solved_with_a_warning: BTreeMap<String, BTreeSet<String>>,
+    pub warnings_of_no_case: BTreeSet<String>,
+}
+
+fn label(rule: &str, case: Option<&str>, places: &[Place]) -> String {
+    let parts = [Some(rule), case].into_iter().flatten().map(str::to_string);
+    parts.chain((!places.is_empty()).then(|| all_of(places))).collect::<Vec<_>>().join(", ")
+}
+
+fn all_of(places: &[Place]) -> String {
+    places.iter().map(ToString::to_string).collect::<Vec<_>>().join(" and ")
+}
+
+impl std::fmt::Display for Place {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.entity_ref)?;
+        self.location.iter().try_for_each(|location| write!(f, " at {location}"))
+    }
 }
 
 impl Evaluation {
-    /// The rule, its case or combination and its place.
+    /// The rule, its case or combination and its places.
     pub fn label(&self) -> String {
-        let mut label = self.rule.clone();
-        if let Some(case) = &self.case {
-            label = format!("{label}, {case}");
-        }
-        if let Some(place) = &self.place {
-            label = format!("{label}, {}", place.entity_ref);
-            if let Some(location) = &place.location {
-                label = format!("{label} at {location}");
-            }
-        }
-        label
+        label(&self.rule, self.case.as_deref(), &self.places)
     }
+}
+
+const NAMED_IN_A_LINE: usize = 3;
+
+impl Group {
+    /// Every evaluation of the group, by its rule, its case or combination and its place.
+    pub fn names(&self) -> impl Iterator<Item = String> + '_ {
+        self.places.iter().map(|place| label(&self.rule, self.case.as_deref(), place))
+    }
+
+    fn line(&self) -> String {
+        let only = self.places.first().filter(|_| self.of == 1).map_or(&[][..], Vec::as_slice);
+        let mut line = label(&self.rule, self.case.as_deref(), only);
+        let count = self.places.len();
+        let mut places: Vec<String> = self.places.iter().take(NAMED_IN_A_LINE).map(|one| all_of(one)).collect();
+        if self.of > 1 {
+            if count > places.len() {
+                places.push(format!("{} more", count - places.len()));
+            }
+            line = format!("{line}, at {count} of {} places: {}", self.of, places.join(", "));
+        }
+        if self.reasons.is_empty() { line } else { format!("{line} ({})", self.reasons.join(", ")) }
+    }
+}
+
+type Key<'a> = (&'a str, Option<&'a BasisRef>);
+
+fn add<'a>(groups: &mut Vec<Group>, at: &mut BTreeMap<(Key<'a>, Vec<String>), usize>, one: &'a Evaluation, of: usize) {
+    let mut reasons: Vec<String> = match &one.result {
+        Ok(_) => Vec::new(),
+        Err(reasons) => reasons.iter().map(|reason| reason.code.clone()).collect(),
+    };
+    reasons.sort();
+    reasons.dedup();
+    let key = ((one.rule_id.as_str(), one.basis.as_ref()), reasons);
+    let index = *at.entry(key).or_insert_with_key(|(_, reasons)| {
+        groups.push(Group { rule: one.rule.clone(), case: one.case.clone(), reasons: reasons.clone(), places: Vec::new(), of });
+        groups.len() - 1
+    });
+    groups[index].places.push(one.places.clone());
 }
 
 impl PackEvaluation {
@@ -49,35 +115,53 @@ impl PackEvaluation {
         let mut summary = Summary {
             rule_pack: self.rule_pack.clone(),
             rules_without_a_case: self.rules_without_a_case.clone(),
+            warnings_of_no_case: self.warnings_of_no_case.clone(),
             ..Summary::default()
         };
-        for evaluation in &self.evaluations {
-            let label = evaluation.label();
-            let Ok(outcome) = &evaluation.result else {
-                summary.without_an_outcome.push(label);
+        let mut sizes: BTreeMap<Key, usize> = BTreeMap::new();
+        for one in &self.evaluations {
+            *sizes.entry((&one.rule_id, one.basis.as_ref())).or_default() += 1;
+        }
+        let mut at: [BTreeMap<_, usize>; 4] = Default::default();
+        // Why: Of equal ratios those that exceed are shown. A strict rule exceeds at exactly 1.
+        let ratio_of = |one: &Evaluation| {
+            let outcome = one.result.as_ref().ok()?;
+            Some((outcome.ratio?, outcome.standing == Standing::Exceeding))
+        };
+        let first = |held: (f64, bool), one: (f64, bool)| if one.0 > held.0 || (one.0 == held.0 && one.1) { one } else { held };
+        let greatest = self.evaluations.iter().filter_map(ratio_of).reduce(first);
+        summary.greatest = greatest.map(|(ratio, exceeds)| {
+            let standing = if exceeds { Standing::Exceeding } else { Standing::Within };
+            Greatest { ratio, standing, evaluations: Vec::new() }
+        });
+        for one in &self.evaluations {
+            for warning in &one.warnings {
+                let codes = summary.solved_with_a_warning.entry(warning.case.clone()).or_default();
+                if !codes.contains(&warning.code) {
+                    codes.insert(warning.code.clone());
+                }
+            }
+            let of = sizes[&(one.rule_id.as_str(), one.basis.as_ref())];
+            let Ok(outcome) = &one.result else {
+                summary.without_an_outcome += 1;
+                add(&mut summary.not_evaluated, &mut at[0], one, of);
                 continue;
             };
             let exceeds = outcome.standing == Standing::Exceeding;
             *if exceeds { &mut summary.exceeding } else { &mut summary.within } += 1;
-            let Some(ratio) = outcome.ratio else {
-                let list = if exceeds {
-                    &mut summary.exceeding_without_a_ratio
-                } else {
-                    &mut summary.within_without_a_ratio
-                };
-                list.push(label);
-                continue;
-            };
-            // Why: Of equal ratios the one that exceeds is shown. A strict rule exceeds at exactly 1.
-            let leads = summary.greatest.as_ref().is_none_or(|held| {
-                ratio > held.ratio || (ratio == held.ratio && exceeds && held.standing == Standing::Within)
-            });
-            if leads {
-                summary.greatest = Some(Greatest { ratio, standing: outcome.standing, evaluation: label });
+            match outcome.ratio {
+                None if exceeds => add(&mut summary.exceeding_without_a_ratio, &mut at[1], one, of),
+                None => add(&mut summary.within_without_a_ratio, &mut at[2], one, of),
+                Some(ratio) => {
+                    let leads = summary.greatest.as_mut().filter(|_| greatest == Some((ratio, exceeds)));
+                    if let Some(greatest) = leads {
+                        add(&mut greatest.evaluations, &mut at[3], one, of);
+                    }
+                }
             }
         }
         summary.governing = summary.greatest.is_some()
-            && summary.without_an_outcome.is_empty()
+            && summary.not_evaluated.is_empty()
             && summary.exceeding_without_a_ratio.is_empty()
             && summary.rules_without_a_case.is_empty();
         summary
@@ -85,12 +169,13 @@ impl PackEvaluation {
 }
 
 impl Summary {
-    /// What the summary says, in the order a person should read it.
+    /// What the summary says, in the order a person should read it. A long group is counted
+    /// here and names its first places. [`Group::names`] gives them all.
     pub fn statements(&self) -> Vec<String> {
-        let named = |list: &[String]| list.join("; ");
+        let lines = |groups: &[Group]| groups.iter().map(Group::line).collect::<Vec<_>>().join("; ");
         let mut said = Vec::new();
         if !self.exceeding_without_a_ratio.is_empty() {
-            said.push(format!("Exceeding, with no ratio: {}", named(&self.exceeding_without_a_ratio)));
+            said.push(format!("Exceeding, with no ratio: {}", lines(&self.exceeding_without_a_ratio)));
         }
         if let Some(greatest) = &self.greatest {
             let name = if self.governing { "Governing ratio" } else { "Greatest ratio found" };
@@ -98,17 +183,27 @@ impl Summary {
                 Standing::Within => "within",
                 Standing::Exceeding => "exceeding",
             };
-            said.push(format!("{name}: {} ({standing}), {}", greatest.ratio, greatest.evaluation));
+            said.push(format!("{name}: {} ({standing}), {}", greatest.ratio, lines(&greatest.evaluations)));
         }
-        if !self.without_an_outcome.is_empty() {
-            let count = self.without_an_outcome.len();
-            said.push(format!("Without an outcome, {count}: {}", named(&self.without_an_outcome)));
+        if !self.solved_with_a_warning.is_empty() {
+            let named = |(case, codes): (&String, &BTreeSet<String>)| {
+                format!("{case} ({})", codes.iter().cloned().collect::<Vec<_>>().join(", "))
+            };
+            let cases: Vec<String> = self.solved_with_a_warning.iter().map(named).collect();
+            said.push(format!("Solved with a warning: {}", cases.join("; ")));
+        }
+        if !self.warnings_of_no_case.is_empty() {
+            let codes: Vec<&str> = self.warnings_of_no_case.iter().map(String::as_str).collect();
+            said.push(format!("Warnings of the solve that name no case: {}", codes.join(", ")));
+        }
+        if !self.not_evaluated.is_empty() {
+            said.push(format!("Without an outcome, {}: {}", self.without_an_outcome, lines(&self.not_evaluated)));
         }
         if !self.rules_without_a_case.is_empty() {
-            said.push(format!("No case or combination chosen: {}", named(&self.rules_without_a_case)));
+            said.push(format!("No case or combination chosen: {}", self.rules_without_a_case.join("; ")));
         }
         if !self.within_without_a_ratio.is_empty() {
-            said.push(format!("Within, with no ratio: {}", named(&self.within_without_a_ratio)));
+            said.push(format!("Within, with no ratio: {}", lines(&self.within_without_a_ratio)));
         }
         said.push(format!("{}: {} within, {} exceeding", self.rule_pack, self.within, self.exceeding));
         said

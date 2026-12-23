@@ -130,7 +130,8 @@ const PROVENANCE_VOCABULARY: [(&str, &[&str]); 4] = [
 ];
 
 const SELECTOR_REQUIRED: [&str; 1] = ["result_kind"];
-const SELECTOR_OPTIONAL: [&str; 6] = ["entity_ref", "place", "location", "component", "section_basis", "tie_rod"];
+const SELECTOR_OPTIONAL: [&str; 7] =
+    ["entity_ref", "record_kind", "location", "locations", "component", "section_basis", "tie_rod"];
 
 /// A load case or combination of the model, as a required load case names it
 /// and as an envelope row's `basis_ref` carries it.
@@ -174,11 +175,8 @@ impl BasisRef {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct SolverResultSelector {
     pub result_kind: String,
-    /// `None` reads the result at each place that has it, and then `location` is `None` too.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub entity_ref: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub location: Option<String>,
+    #[serde(flatten)]
+    pub place: SelectorPlace,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub component: Option<String>,
     /// `nominal_section` or `reduced_section` ([`SECTION_BASES`]).
@@ -187,6 +185,23 @@ pub struct SolverResultSelector {
     /// One rod id of a connector's `tie_rods` record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tie_rod: Option<String>,
+}
+
+/// Where a selector reads: one place, or every record of a kind in the model.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+#[serde(untagged)]
+pub enum SelectorPlace {
+    One {
+        entity_ref: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        location: Option<String>,
+    },
+    /// Without stations, the result is one that states none.
+    Every {
+        record_kind: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        locations: Vec<String>,
+    },
 }
 
 /// Read a `solver_result_ref` as a selector. `Err` names why it is unusable:
@@ -202,8 +217,8 @@ pub fn parse_solver_result_ref(value: &Value) -> Result<SolverResultSelector, St
     }) {
         return Err(format!(
             "solver_result_ref carries the unsupported member '{other}'; a 0.5.0 selector has \
-             result_kind, entity_ref (or place: each) and optionally location, component, \
-             section_basis, tie_rod"
+             result_kind, entity_ref and optionally location, or record_kind and optionally \
+             locations, and optionally component, section_basis, tie_rod"
         ));
     }
     let required = |key: &str| {
@@ -222,15 +237,17 @@ pub fn parse_solver_result_ref(value: &Value) -> Result<SolverResultSelector, St
     };
     let selector = SolverResultSelector {
         result_kind: required("result_kind")?,
-        entity_ref: match optional("place")?.as_deref() {
-            None => Some(required("entity_ref")?),
-            Some("each") if ["entity_ref", "location", "tie_rod"].iter().all(|key| !map.contains_key(*key)) => None,
-            Some("each") => {
-                return Err("a solver_result_ref that reads each place names no entity, location or rod".into())
+        place: match optional("record_kind")? {
+            None if map.contains_key("locations") => {
+                return Err("solver_result_ref 'locations' goes with 'record_kind'".into())
             }
-            Some(other) => return Err(format!("solver_result_ref place '{other}' is not 'each'")),
+            None => SelectorPlace::One { entity_ref: required("entity_ref")?, location: optional("location")? },
+            Some(_) if ["entity_ref", "location", "tie_rod"].iter().any(|key| map.contains_key(*key)) => {
+                return Err("a solver_result_ref that reads every record of a kind names no one record, \
+                            location or rod".into())
+            }
+            Some(record_kind) => SelectorPlace::Every { record_kind, locations: stations(map.get("locations"))? },
         },
-        location: optional("location")?,
         component: optional("component")?,
         section_basis: optional("section_basis")?,
         tie_rod: optional("tie_rod")?,
@@ -243,6 +260,20 @@ pub fn parse_solver_result_ref(value: &Value) -> Result<SolverResultSelector, St
         }
     }
     Ok(selector)
+}
+
+fn stations(value: Option<&Value>) -> Result<Vec<String>, String> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    let named: Option<Vec<String>> = value.as_array().and_then(|all| {
+        all.iter().map(|one| one.as_str().filter(|text| !text.is_empty()).map(str::to_string)).collect()
+    });
+    let named = named.filter(|named| !named.is_empty()).ok_or("solver_result_ref 'locations' lists station names")?;
+    match (1..named.len()).find(|index| named[..*index].contains(&named[*index])) {
+        Some(index) => Err(format!("solver_result_ref names the station '{}' twice", named[index])),
+        None => Ok(named),
+    }
 }
 
 /// One basis of a check: a required load case mapped to the check's category,

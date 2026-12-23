@@ -117,9 +117,10 @@ reads nothing else and changes nothing.
 
 **Where a rule applies.** A rule is evaluated on the load cases and
 combinations it names, and on every one that carries a category it names.
-A category is compared whole and as typed. A result is read at one place, or
-with `"place": "each"` at every place that has it. Each place on each case has
-its own evaluation.
+A category is compared whole and as typed. A result is read at one place, by
+`entity_ref` and `location`, or at every record of a `record_kind` in the
+model, at each of the `locations`. Each place on each case has its own
+evaluation. A record without the result has no outcome and is named.
 
 **What it reads.** Each value comes from where the pack says:
 
@@ -145,7 +146,17 @@ under a lower limit. It never decides the outcome.
 
 `PackEvaluation::summary` counts and names every evaluation. What exceeds
 without a ratio comes first. The greatest ratio is called governing only when
-no rule and no evaluation is missing from it.
+no rule and no evaluation is missing from it, and every evaluation with that
+same number is named. A long list is counted, such as 996 of 1,000 places, and
+`Group::names` gives every name. A name that two rules or two cases share is
+given with the id.
+
+What a pack declares twice, or refers to and does not declare, gives no
+outcome wherever a rule needs it. A pack without a name or without rules is
+refused.
+
+An outcome on a case solved with a warning gives the warning's code and its
+case. The solve keeps the text.
 
 ## Checks
 

@@ -10,7 +10,7 @@ use Standing::{Exceeding, Within};
 fn against(relation: Option<&'static str>, value: f64, limit: f64) -> swbpipe_rules::rule_check_runner::Evaluation {
     let model = model(vec![case("case", "A", "x")]);
     let rule = Rule { relation, ..stress_rule("rule", limit, &[On::Case("A")]) };
-    let pack = pack("Invented", vec![at_each_place()], &[rule]);
+    let pack = pack("Invented", vec![of_every_pipe()], &[rule]);
     run(&pack, &model, &held(&model, &[stress("A", "pipe", value)])).evaluations.remove(0)
 }
 
@@ -47,7 +47,7 @@ fn a_condition_reads_within_where_it_holds() {
     let model = model(vec![case("case", "A", "x")]);
     let condition = json!({"node": "compare", "operator": "less_than", "left": read("stress"), "right": literal(100.0, "MPa", "stress")});
     let rule = Rule { formula: condition, relation: None, limit: None, ..stress_rule("rule", 0.0, &[On::Case("A")]) };
-    let pack = pack("Invented", vec![at_each_place()], &[rule]);
+    let pack = pack("Invented", vec![of_every_pipe()], &[rule]);
     for (value, standing) in [(99.0, Within), (100.0, Exceeding)] {
         let run = run(&pack, &model, &held(&model, &[stress("A", "pipe", value)]));
         let outcome = outcome(&run.evaluations[0]);
@@ -61,14 +61,14 @@ fn a_value_and_its_limit_may_be_in_different_units() {
     let model = model(vec![case("case", "A", "x")]);
     for (limit, unit, standing) in [(14_503.0, "psi", Exceeding), (14_504.0, "psi", Within), (0.1, "GPa", Within)] {
         let rule = Rule { limit: Some(number(limit, unit, "stress")), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
-        let pack = pack("Invented", vec![at_each_place()], &[rule]);
+        let pack = pack("Invented", vec![of_every_pipe()], &[rule]);
         let run = run(&pack, &model, &held(&model, &[stress("A", "pipe", 100.0)]));
         let outcome = outcome(&run.evaluations[0]);
         assert_eq!(outcome.standing, standing, "{limit} {unit}");
         assert_eq!(outcome.ratio.unwrap() > 1.0, standing == Exceeding);
     }
     let rule = Rule { limit: Some(number(100.0, "mm", "length")), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
-    let pack = pack("Invented", vec![at_each_place()], &[rule]);
+    let pack = pack("Invented", vec![of_every_pipe()], &[rule]);
     let run = run(&pack, &model, &held(&model, &[stress("A", "pipe", 1.0)]));
     assert_eq!(reasons(&run.evaluations[0]), [("UnitMismatch", "rule")]);
 }

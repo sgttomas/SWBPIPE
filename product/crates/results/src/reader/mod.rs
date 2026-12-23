@@ -5,6 +5,7 @@ mod kinds;
 mod member;
 mod query;
 mod table;
+mod warnings;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -14,6 +15,7 @@ pub use frame::{Builder, Frame};
 pub use kinds::{Combination, Declaration, Kinds, Place, Section, StationSign, Unit};
 pub use member::{MemberBasis, MemberSpan, StationSide};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
+pub use warnings::Warnings;
 pub use table::{DisplayUnits, TablePage, TableRow, ViewArray, ViewEntry, CSV_ROWS_PER_CHUNK};
 
 pub use crate::{Reference as Basis, ResultMetadata as Metadata};

@@ -196,9 +196,24 @@ fn each_static_finding_is_reached() {
             RULE_PACK_REFERENCE_UNRESOLVED,
         ),
         (
-            "a selector of each place that also names one",
+            "a selector of every pipe that also names one record",
             |p| {
-                p["required_inputs"][0]["solver_result_ref"]["place"] = json!("each");
+                p["required_inputs"][0]["solver_result_ref"]["record_kind"] = json!("pipe");
+            },
+            RULE_SOLVER_RESULT_REF_MISSING,
+        ),
+        (
+            "stations without a kind of record",
+            |p| {
+                p["required_inputs"][0]["solver_result_ref"]["locations"] = json!(["end_i"]);
+            },
+            RULE_SOLVER_RESULT_REF_MISSING,
+        ),
+        (
+            "a station named twice",
+            |p| {
+                p["required_inputs"][0]["solver_result_ref"] =
+                    json!({"result_kind": "invented", "record_kind": "pipe", "locations": ["i", "i"]});
             },
             RULE_SOLVER_RESULT_REF_MISSING,
         ),

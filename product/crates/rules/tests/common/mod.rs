@@ -43,7 +43,9 @@ pub fn case(kind: &str, id: &str, category: &str) -> Record {
     record(kind, id, &[("name", word(&format!("Case {id}"))), ("category", word(category))])
 }
 
-pub fn model(records: Vec<Record>) -> Model {
+/// The records given, with one pipe called 'pipe' beside them.
+pub fn model(mut records: Vec<Record>) -> Model {
+    records.push(record("pipe", "pipe", &[]));
     let project = record("project", "invented_project", &[("up", word("+Z"))]);
     Model::from_records(Draft { schema_version: "1.0.0".into(), project, records }).unwrap()
 }
@@ -85,9 +87,19 @@ fn declaration(kind: &str) -> String {
 }
 
 pub fn held(model: &Model, found: &[Found]) -> Held {
-    let mut builder = Builder::new(found.len()).unwrap();
+    held_with(model, found, json!([]))
+}
+
+/// The results of a solve that gave these diagnostics.
+pub fn held_with(model: &Model, found: &[Found], diagnostics: Value) -> Held {
+    held_rows(model, found, diagnostics, |_| {})
+}
+
+pub fn held_rows(model: &Model, found: &[Found], diagnostics: Value, change: impl Fn(&mut Row)) -> Held {
+    let context = json!({"model_ref": "invented", "status": {}, "diagnostics": diagnostics}).to_string();
+    let mut builder = Builder::with_context(found.len(), usize::MAX, context).unwrap();
     for (index, found) in found.iter().enumerate() {
-        builder.push(Row {
+        let mut row = Row {
             id: found.id.map_or(format!("row-{index}"), str::to_string),
             kind: found.kind.into(),
             value: found.value,
@@ -103,7 +115,9 @@ pub fn held(model: &Model, found: &[Found]) -> Held {
                 sign_convention: "invented".into(),
             }),
             component_body: None,
-        }).unwrap();
+        };
+        change(&mut row);
+        builder.push(row).unwrap();
     }
     let kinds = Kinds::from_resources(["invented_stress", "invented_demo_quantity", "connector_tie_rod_force_v1"].map(declaration)).unwrap();
     let identity = Identity { solve: "solve-1".into(), state: model.state_id(), revision: 1 };
@@ -128,7 +142,7 @@ pub struct Rule {
     pub on: Vec<On>,
 }
 
-/// The stress at each place against an upper limit in MPa, that limit included.
+/// The stress of every pipe at its end i against an upper limit in MPa, that limit included.
 pub fn stress_rule(id: &'static str, limit: f64, on: &[On]) -> Rule {
     Rule {
         id,
@@ -178,8 +192,15 @@ pub fn model_input(id: &str, dimension: &str, reference: Value) -> Value {
     })
 }
 
-pub fn at_each_place() -> Value {
-    result_input("stress", json!({"result_kind": "invented_stress", "place": "each", "component": "total"}))
+/// The stress of every pipe at its end i.
+pub fn of_every_pipe() -> Value {
+    of_every("pipe", &["i"])
+}
+
+pub fn of_every(record_kind: &str, locations: &[&str]) -> Value {
+    result_input("stress", json!({
+        "result_kind": "invented_stress", "record_kind": record_kind, "locations": locations, "component": "total"
+    }))
 }
 
 pub fn pack(name: &str, inputs: Vec<Value>, rules: &[Rule]) -> Value {

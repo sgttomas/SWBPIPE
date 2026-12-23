@@ -6,12 +6,13 @@
 
 mod summary;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
+use open_pipe_stress_canonical_json::model::definition::{Domain, Form, MODEL};
 use open_pipe_stress_canonical_json::model::{Datum, Model, Record};
-use swbpipe_results::reader::{Basis, Held, Row};
-use serde::Serialize;
+use swbpipe_results::reader::{Basis, Held, Row, Warnings};
+use serde::{Serialize, Serializer};
 use serde_json::Value;
 
 use crate::completeness_checker::{
@@ -20,21 +21,27 @@ use crate::completeness_checker::{
 };
 use crate::expression_evaluator::{
     evaluate, share_of_limit, BindingSource, ComparisonOperator, Dimension, EvaluationInput,
-    EvaluationValue, Expression, FindingCode, Measure, Quantity, Unit, VariableBinding,
+    EvaluationValue, Expression, FindingCode, Measure, Quantity, Unit, VariableBinding, DEEPEST_PART,
 };
 use crate::rule_pack_document::{
-    decode_dimension, decode_expression, parse_solver_result_ref, plan_check_bases, BasisRef,
-    CaseChoice, SolverResultSelector, RULE_REQUIRED_LOAD_CASE_MISSING,
+    decode_dimension, decode_expression, nests_too_deep, parse_solver_result_ref, plan_check_bases, BasisRef,
+    CaseChoice, SelectorPlace, SolverResultSelector, RULE_REQUIRED_LOAD_CASE_MISSING,
     RULE_SOLVER_RESULT_ROW_AMBIGUOUS, RULE_SOLVER_RESULT_ROW_MISSING,
 };
 use crate::rule_solver_selection::{held_operand, row_matches, tie_rod_of};
 
-pub use summary::{Greatest, Summary};
+pub use summary::{Greatest, Group, Summary};
 
 /// The model holds no value where the rule reads one.
 pub const RULE_MODEL_VALUE_MISSING: &str = "RULE_MODEL_VALUE_MISSING";
-/// The rule reads a gauge pressure and the model holds an absolute one, or the reverse.
+/// The rule and the model do not both say gauge, or both say absolute.
 pub const RULE_PRESSURE_BASIS_MISMATCH: &str = "RULE_PRESSURE_BASIS_MISMATCH";
+/// The model has none of the records the rule is for.
+pub const RULE_PLACE_MISSING: &str = "RULE_PLACE_MISSING";
+/// The pack declares one id more than once, so what a rule reads could be either.
+pub const RULE_DECLARED_TWICE: &str = "RULE_DECLARED_TWICE";
+/// No result of the kind the rule reads is at the station it names.
+pub const RULE_STATION_UNKNOWN: &str = "RULE_STATION_UNKNOWN";
 /// The rule names no relation between its value and its limit.
 pub const RULE_RELATION_MISSING: &str = "RULE_RELATION_MISSING";
 /// The pack holds no number for the rule's limit.
@@ -122,6 +129,13 @@ pub struct Reading {
     pub ordinal: usize,
 }
 
+/// A warning the solve gave about a case, by its code. The solve holds its text.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct CaseWarning {
+    pub case: String,
+    pub code: String,
+}
+
 /// One rule on one case or combination at one place.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Evaluation {
@@ -129,10 +143,30 @@ pub struct Evaluation {
     pub rule: String,
     /// The case or combination, or `None` when the rule itself cannot be evaluated.
     pub basis: Option<BasisRef>,
+    /// Its name, with its id where another has the same name.
     pub case: Option<String>,
-    pub place: Option<Place>,
+    /// The record and station it applies to, or every one place its rule reads.
+    pub places: Vec<Place>,
+    #[serde(serialize_with = "outcome_or_reasons")]
     pub result: Result<Outcome, Vec<Reason>>,
     pub readings: Vec<Reading>,
+    /// The warnings of its case, or of the cases its combination is made of.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<CaseWarning>,
+}
+
+fn outcome_or_reasons<S: Serializer>(result: &Result<Outcome, Vec<Reason>>, to: S) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "snake_case")]
+    enum Shown<'a> {
+        Outcome(&'a Outcome),
+        NoOutcome(&'a [Reason]),
+    }
+    match result {
+        Ok(outcome) => Shown::Outcome(outcome),
+        Err(reasons) => Shown::NoOutcome(reasons),
+    }
+    .serialize(to)
 }
 
 /// The outcomes of the person's rule pack, by its name.
@@ -142,13 +176,15 @@ pub struct PackEvaluation {
     pub rule_pack: String,
     pub solve: String,
     pub model_state: String,
+    /// The codes of the solve's warnings that name no case or combination.
+    pub warnings_of_no_case: BTreeSet<String>,
     pub evaluations: Vec<Evaluation>,
     /// Rules that chose no case or combination of this model.
     pub rules_without_a_case: Vec<String>,
 }
 
 enum Source {
-    Result { selector: SolverResultSelector, each_place: bool },
+    Result(SolverResultSelector),
     Model(ModelValue),
     Named(Option<Quantity>),
     Library,
@@ -175,7 +211,7 @@ struct Input {
 
 struct Rule {
     id: String,
-    name: String,
+    name: Option<String>,
     inputs: Vec<Input>,
     formula: Result<(Expression, Vec<String>), Reason>,
     relation: Result<ComparisonOperator, Reason>,
@@ -189,7 +225,11 @@ struct Reader<'a> {
     grammar_version: &'a str,
     // Why: Rules share their results. Each kind on each case is read once.
     kinds: HashMap<(BasisRef, String), Result<Rows, Reason>>,
+    warnings: Warnings,
+    case_names: BTreeMap<String, String>,
 }
+
+type Declared<'a> = HashMap<&'a str, Vec<&'a Value>>;
 
 fn text<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
     value.pointer(pointer).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty())
@@ -199,34 +239,96 @@ fn items<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
 }
 
-fn by_id<'a>(pack: &'a Value, list: &str, key: &str) -> HashMap<&'a str, &'a Value> {
-    items(pack, list).iter().filter_map(|item| Some((item.get(key)?.as_str()?, item))).collect()
+fn by_id<'a>(pack: &'a Value, list: &str, key: &str) -> Declared<'a> {
+    let mut declared = Declared::new();
+    for item in items(pack, list) {
+        if let Some(id) = text(item, key) {
+            declared.entry(id).or_default().push(item);
+        }
+    }
+    declared
+}
+
+fn the_declared<'a>(declared: &Declared<'a>, id: &str) -> Result<&'a Value, Reason> {
+    match declared.get(id).map(Vec::as_slice) {
+        Some([one]) => Ok(one),
+        None | Some([]) => Err(Reason::new("INVALID_REFERENCE", id, "the pack does not declare this")),
+        Some(_) => Err(Reason::new(RULE_DECLARED_TWICE, id, "the pack declares this more than once")),
+    }
+}
+
+fn references(item: &Value, list: &str) -> Result<Vec<String>, Reason> {
+    let named = match item.get(list) {
+        None => Some(Vec::new()),
+        Some(Value::Array(all)) => all.iter().map(|one| text(one, "/ref_id").map(str::to_string)).collect(),
+        Some(_) => None,
+    };
+    named.ok_or_else(|| Reason::new("INVALID_REFERENCE", list, "every item of this list must name what it refers to"))
+}
+
+// Why: Two things may share a name. Told by name alone, one could hide the other.
+fn told_apart<'a>(named: impl Iterator<Item = (&'a str, &'a str)>) -> BTreeMap<String, String> {
+    let named: Vec<(&str, &str)> = named.collect();
+    let mut shared: HashMap<&str, usize> = HashMap::new();
+    for (_, name) in &named {
+        *shared.entry(name).or_default() += 1;
+    }
+    let told = |(id, name): (&str, &str)| {
+        (id.to_string(), if shared[name] == 1 { name.to_string() } else { format!("{name} ({id})") })
+    };
+    named.into_iter().map(told).collect()
 }
 
 /// Evaluates every rule of the pack on each case or combination it applies to, at each
-/// place it reads. `Err` when the results are not those of this state of the model.
+/// place it names. `Err` when the results are not those of this state of the model, or
+/// do not say how the solve went, or when the pack has no name or no list of rules.
 pub fn evaluate_rule_pack(input: RunInput) -> Result<PackEvaluation, String> {
     let identity = input.results.identity();
     let state = input.model.state_id();
     if identity.state != state {
         return Err("These results come from another state of the model".to_string());
     }
+    let rule_pack = text(input.pack, "/metadata/name").ok_or("The rule pack has no name")?.to_string();
+    let checks = items(input.pack, "check_definitions");
+    if checks.is_empty() {
+        return Err(format!("The rule pack '{rule_pack}' has no list of rules"));
+    }
+    let records = &input.model.records().records;
+    let cases = records.iter().filter(|record| RECORDS.iter().any(|(kind, _)| *kind == record.kind));
     let mut reader = Reader {
         input,
+        case_names: told_apart(cases.map(|record| (record.id.as_str(), record.text("name").unwrap_or(&record.id)))),
         grammar_version: text(input.pack, "/grammar_version").unwrap_or_default(),
         kinds: HashMap::new(),
+        warnings: input.results.warnings(&records.iter().filter_map(|record| {
+            let (_, basis_type) = RECORDS.iter().find(|(kind, _)| *kind == record.kind)?;
+            Some(Basis::new(*basis_type, &record.id))
+        }).collect::<Vec<_>>())?,
     };
-    let declared = by_id(input.pack, "required_inputs", "input_id");
-    let formulas = by_id(input.pack, "formula_declarations", "formula_id");
-    let slots = by_id(input.pack, "value_slots", "slot_id");
+    let declared = by_id(input.pack, "required_inputs", "/input_id");
+    let formulas = by_id(input.pack, "formula_declarations", "/formula_id");
+    let slots = by_id(input.pack, "value_slots", "/slot_id");
+    let by_check = by_id(input.pack, "check_definitions", "/check_id");
+    let mut rules: Vec<Rule> = checks.iter().enumerate().map(|(index, check)| {
+        let mut rule = Rule::read(check, &declared, &formulas, &slots);
+        // Why: Without an id of its own a rule is told by its place in the pack.
+        if let Err(reason) = the_declared(&by_check, &rule.id) {
+            rule.formula = Err(if rule.id.is_empty() { Reason::new("INVALID_REFERENCE", "check_id", "the rule has no id") } else { reason });
+            rule.id = [rule.id.as_str(), &format!("rule {}", index + 1)].join(" ").trim().to_string();
+        }
+        rule
+    }).collect();
+    let names = told_apart(rules.iter().map(|rule| (rule.id.as_str(), rule.name.as_deref().unwrap_or(&rule.id))));
+    for rule in &mut rules {
+        rule.name = names.get(&rule.id).cloned();
+    }
     let mut evaluations = Vec::new();
     let mut rules_without_a_case = Vec::new();
-    for (check, plan) in items(input.pack, "check_definitions").iter().zip(plan_check_bases(input.pack)) {
-        let rule = Rule::read(check, &declared, &formulas, &slots);
+    for (rule, plan) in rules.iter().zip(plan_check_bases(input.pack)) {
         let chosen = match plan.bases {
             Ok(bases) => bases,
             Err(message) => {
-                evaluations.push(rule.without(None, None, vec![Reason::new("RULE_CASES_MISSING", &rule.id, message)]));
+                evaluations.push(rule.without(None, Vec::new(), vec![Reason::new("RULE_CASES_MISSING", &rule.id, message)]));
                 continue;
             }
         };
@@ -237,20 +339,23 @@ pub fn evaluate_rule_pack(input: RunInput) -> Result<PackEvaluation, String> {
             }
         }
         if bases.is_empty() {
-            rules_without_a_case.push(rule.name.clone());
+            rules_without_a_case.push(rule.name().to_string());
         }
         for basis in bases {
-            reader.on_case(&rule, &basis, &mut evaluations);
+            let first = evaluations.len();
+            reader.on_case(rule, &basis, &mut evaluations);
+            let warnings = reader.warnings_of(&basis);
+            for evaluation in &mut evaluations[first..] {
+                evaluation.warnings.clone_from(&warnings);
+            }
         }
     }
     Ok(PackEvaluation {
         rule_pack_id: text(input.pack, "/metadata/rule_pack_id").unwrap_or_default().to_string(),
-        rule_pack: text(input.pack, "/metadata/name")
-            .or(text(input.pack, "/metadata/rule_pack_id"))
-            .unwrap_or("Unnamed rule pack")
-            .to_string(),
+        rule_pack,
         solve: identity.solve.clone(),
         model_state: state,
+        warnings_of_no_case: reader.warnings.of_no_case,
         evaluations,
         rules_without_a_case,
     })
@@ -302,14 +407,17 @@ fn named_quantity(declaration: &Value) -> Option<Quantity> {
     Quantity::new(value, dimension, unit).ok()
 }
 
-fn limit(check: &Value, slots: &HashMap<&str, &Value>) -> Result<Measure, Reason> {
-    let named: Vec<&str> =
-        items(check, "value_slot_refs").iter().filter_map(|slot| text(slot, "/ref_id")).collect();
+fn limit(check: &Value, slots: &Declared) -> Result<Measure, Reason> {
+    let named = references(check, "value_slot_refs")?;
     let refuse = |subject: &str, message: &str| Err(Reason::new(RULE_LIMIT_MISSING, subject, message));
     let [slot_id] = named.as_slice() else {
         return refuse("value_slot_refs", "a rule that gives a value names one limit");
     };
-    let Some(quantity) = slots.get(slot_id).and_then(|slot| named_quantity(slot)) else {
+    let slot = match the_declared(slots, slot_id) {
+        Err(reason) if reason.code == RULE_DECLARED_TWICE => return Err(reason),
+        slot => slot.ok(),
+    };
+    let Some(quantity) = slot.and_then(named_quantity) else {
         return refuse(slot_id, "the pack holds no number and unit for this limit");
     };
     match Unit::entered(&quantity.unit_ref, quantity.dimension) {
@@ -328,7 +436,7 @@ impl Source {
             Some("solver_result") => {
                 let reference = declaration.get("solver_result_ref").unwrap_or(&Value::Null);
                 let source = match parse_solver_result_ref(reference) {
-                    Ok(selector) => Self::Result { each_place: selector.entity_ref.is_none(), selector },
+                    Ok(selector) => Self::Result(selector),
                     Err(message) => unusable(message),
                 };
                 (SourceKind::SolverResult, source)
@@ -352,10 +460,13 @@ impl Source {
             _ => return Err("name one record of the model, or the place or the case of the evaluation".into()),
         };
         let field = text(reference, "/field").ok_or("name the field of the model to read")?;
-        let pressure_basis = text(reference, "/pressure_basis").map(str::to_string);
-        if pressure_basis.as_deref().is_some_and(|basis| !["gauge", "absolute"].contains(&basis)) {
-            return Err("a pressure is read as gauge or absolute".into());
-        }
+        let pressure_basis = match reference.get("pressure_basis") {
+            None => None,
+            Some(basis) => match basis.as_str() {
+                Some(basis @ ("gauge" | "absolute")) => Some(basis.to_string()),
+                _ => return Err("a pressure is read as gauge or absolute".into()),
+            },
+        };
         let path = field.split('.').map(str::to_string).collect();
         Ok(Self::Model(ModelValue { record, path, pressure_basis }))
     }
@@ -364,44 +475,50 @@ impl Source {
 impl Rule {
     fn read(
         check: &Value,
-        declared: &HashMap<&str, &Value>,
-        formulas: &HashMap<&str, &Value>,
-        slots: &HashMap<&str, &Value>,
+        declared: &Declared,
+        formulas: &Declared,
+        slots: &Declared,
     ) -> Self {
-        let id = text(check, "/check_id").unwrap_or("unnamed_rule").to_string();
-        let named = items(check, "required_input_refs").iter().filter_map(|input| text(input, "/ref_id"));
-        let inputs = named.map(|input_id| Input::read(input_id, declared.get(input_id).copied())).collect();
-        let formula_id = text(check, "/formula_ref/ref_id").unwrap_or_default();
-        let formula = match formulas.get(formula_id) {
-            None => Err(Reason::new("INVALID_REFERENCE", formula_id, "the pack does not hold the rule's expression")),
-            Some(formula) => decode_expression(
-                formula.pointer("/declaration_payload/expression_ast").unwrap_or(&Value::Null),
-            )
-            .map(|expression| {
-                let reads = items(formula, "input_refs").iter().filter_map(|input| text(input, "/ref_id"));
-                (expression, reads.map(str::to_string).collect())
-            })
-            .map_err(|error| Reason::new("DECODE_ERROR", formula_id, format!("{error:?}"))),
-        };
+        let named = references(check, "required_input_refs");
+        let inputs = named.iter().flatten().map(|id| Input::read(id, the_declared(declared, id))).collect();
         Self {
-            name: text(check, "/name").unwrap_or(&id).to_string(),
-            id,
+            id: text(check, "/check_id").unwrap_or_default().to_string(),
+            name: text(check, "/name").map(str::to_string),
             inputs,
-            formula,
+            formula: named.and_then(|_| Self::formula(check, formulas)),
             relation: relation(check),
             limit: limit(check, slots),
         }
     }
 
-    fn without(&self, basis: Option<(&BasisRef, &str)>, place: Option<Place>, reasons: Vec<Reason>) -> Evaluation {
+    fn formula(check: &Value, formulas: &Declared) -> Result<(Expression, Vec<String>), Reason> {
+        let formula_id = text(check, "/formula_ref/ref_id")
+            .ok_or_else(|| Reason::new("INVALID_REFERENCE", "formula_ref", "the rule names no expression"))?;
+        let formula = the_declared(formulas, formula_id)?;
+        let written = formula.pointer("/declaration_payload/expression_ast").unwrap_or(&Value::Null);
+        if nests_too_deep(written) {
+            let message = format!("the parts of an expression may nest at most {DEEPEST_PART} deep");
+            return Err(Reason::new(named(FindingCode::ExpressionTooLarge), formula_id, message));
+        }
+        let expression = decode_expression(written)
+            .map_err(|error| Reason::new("DECODE_ERROR", formula_id, error.to_string()))?;
+        Ok((expression, references(formula, "input_refs")?))
+    }
+
+    fn name(&self) -> &str {
+        self.name.as_deref().unwrap_or(&self.id)
+    }
+
+    fn without(&self, basis: Option<(&BasisRef, &str)>, places: Vec<Place>, reasons: Vec<Reason>) -> Evaluation {
         Evaluation {
             rule_id: self.id.clone(),
-            rule: self.name.clone(),
+            rule: self.name().to_string(),
             basis: basis.map(|(basis, _)| basis.clone()),
             case: basis.map(|(_, name)| name.to_string()),
-            place,
+            places,
             result: Err(reasons),
             readings: Vec::new(),
+            warnings: Vec::new(),
         }
     }
 
@@ -462,19 +579,17 @@ fn checked(dimension: Option<Dimension>) -> Checked {
 }
 
 impl Input {
-    fn read(input_id: &str, declaration: Option<&Value>) -> Self {
-        let Some(declaration) = declaration else {
-            let reason = Reason::new("INVALID_REFERENCE", input_id, "the pack does not declare this input");
-            return Self {
-                declared: RequiredInput::rule_check_input(
-                    input_id,
-                    input_id,
-                    SourceKind::Tbd,
-                    QuantityIntent::new(Checked::Tbd, ""),
-                ),
-                dimension: None,
-                source: Source::Unusable(reason),
-            };
+    fn read(input_id: &str, declaration: Result<&Value, Reason>) -> Self {
+        let declaration = match declaration {
+            Ok(declaration) => declaration,
+            Err(reason) => {
+                let intent = QuantityIntent::new(Checked::Tbd, "");
+                return Self {
+                    declared: RequiredInput::rule_check_input(input_id, input_id, SourceKind::Tbd, intent),
+                    dimension: None,
+                    source: Source::Unusable(reason),
+                };
+            }
         };
         let dimension = text(declaration, "/quantity_intent/dimension").and_then(decode_dimension);
         let unit = text(declaration, "/quantity_intent/unit_ref").unwrap_or_default();
@@ -502,7 +617,7 @@ impl Input {
 
     fn binding(&self) -> BindingSource {
         match self.source {
-            Source::Result { .. } => BindingSource::SolverResultField,
+            Source::Result(_) => BindingSource::SolverResultField,
             Source::Named(_) => BindingSource::UserSuppliedValue,
             _ => BindingSource::RulePackRequiredInput,
         }
@@ -513,7 +628,7 @@ struct At<'r> {
     rule: &'r Rule,
     basis: &'r BasisRef,
     case: &'r str,
-    place: Option<Place>,
+    places: Vec<Place>,
     rows: BTreeMap<usize, Result<(usize, Row), Reason>>,
 }
 
@@ -524,7 +639,33 @@ fn place_of(row: &Row) -> Place {
     }
 }
 
+fn named_warning(case: &str, name: &str) -> CaseWarning {
+    let [case, code] = [case, name].map(str::to_string);
+    CaseWarning { case, code }
+}
+
 impl Reader<'_> {
+    // Why: A combination is no better solved than the cases it is made of.
+    fn warnings_of(&self, basis: &BasisRef) -> Vec<CaseWarning> {
+        let records = &self.input.model.records().records;
+        let mut found = BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        let mut next = vec![basis.ref_id.as_str()];
+        while let Some(case) = next.pop() {
+            if !seen.insert(case) {
+                continue;
+            }
+            let Some(record) = self.input.model.get(case) else { continue };
+            let Some((_, basis_type)) = RECORDS.iter().find(|(kind, _)| *kind == record.kind) else { continue };
+            let name = &self.case_names[case];
+            let given = self.warnings.of(&Basis::new(*basis_type, case));
+            found.extend(given.map(|warning| named_warning(name, warning)));
+            let terms = records.iter().filter(|record| record.kind == "term" && record.text("combination") == Some(case));
+            next.extend(terms.filter_map(|term| term.text("operand")));
+        }
+        found.into_iter().collect()
+    }
+
     fn rows(&mut self, basis: &BasisRef, kind: &str) -> Result<Rows, Reason> {
         let key = (basis.clone(), kind.to_string());
         if let Some(rows) = self.kinds.get(&key) {
@@ -548,60 +689,82 @@ impl Reader<'_> {
     fn on_case(&mut self, rule: &Rule, basis: &BasisRef, evaluations: &mut Vec<Evaluation>) {
         let model = self.input.model;
         let Some(record) = case_record(model, basis) else {
-            let message = format!("the model has no {} '{}'", basis.ref_type.replace('_', " "), basis.ref_id);
+            let named = format!("{} '{}'", basis.ref_type.replace('_', " "), basis.ref_id);
+            let message = format!("the model has no {named}");
             let reason = Reason::new(RULE_REQUIRED_LOAD_CASE_MISSING, &basis.ref_id, message);
-            evaluations.push(rule.without(Some((basis, &basis.ref_id)), None, vec![reason]));
+            evaluations.push(rule.without(Some((basis, &named)), Vec::new(), vec![reason]));
             return;
         };
-        let case = record.text("name").unwrap_or(&record.id);
+        let case = self.case_names[&record.id].clone();
+        let case = case.as_str();
         let mut fixed = BTreeMap::new();
-        let mut each = Vec::new();
+        let mut its_own: Vec<Place> = Vec::new();
+        let mut every = Vec::new();
         let mut places: Vec<Place> = Vec::new();
-        let mut known = HashMap::new();
+        let mut known = HashSet::new();
         for (index, input) in rule.inputs.iter().enumerate() {
-            let Source::Result { selector, each_place } = &input.source else { continue };
-            let rows = self.rows(basis, &selector.result_kind);
-            let found = rows.map(|rows| {
-                let matching = rows.iter().filter(|(_, row, rod)| row_matches(selector, row, rod.as_deref()));
-                matching.map(|(ordinal, row, _)| (*ordinal, row.clone())).collect::<Vec<_>>()
-            });
-            if !each_place {
-                fixed.insert(index, found.and_then(|rows| the_one(input, basis, rows)));
-                continue;
-            }
-            let mut at: HashMap<Place, Vec<(usize, Row)>> = HashMap::new();
-            let mut unread = None;
-            match found {
-                Ok(rows) => {
-                    for (ordinal, row) in rows {
-                        let place = place_of(&row);
-                        if known.insert(place.clone(), ()).is_none() {
-                            places.push(place.clone());
-                        }
-                        at.entry(place).or_default().push((ordinal, row));
+            let Source::Result(selector) = &input.source else { continue };
+            let found = self.rows(basis, &selector.result_kind);
+            let (record_kind, locations) = match &selector.place {
+                SelectorPlace::One { entity_ref, location } => {
+                    let place = Place { entity_ref: entity_ref.clone(), location: location.clone() };
+                    if !its_own.contains(&place) {
+                        its_own.push(place.clone());
+                    }
+                    fixed.insert(index, found.and_then(|rows| {
+                        let here = rows.iter().filter(|(_, row, _)| place_of(row) == place);
+                        let here = here.filter(|(_, row, rod)| row_matches(selector, row, rod.as_deref()));
+                        let here = here.map(|(ordinal, row, _)| (*ordinal, row.clone())).collect();
+                        the_one(input, selector, basis, Some(&place), here, &rows)
+                    }));
+                    continue;
+                }
+                SelectorPlace::Every { record_kind, locations } => (record_kind, locations),
+            };
+            // Why: The model says which places there are. The rows only say which have a result.
+            let stations: Vec<Option<String>> =
+                if locations.is_empty() { vec![None] } else { locations.iter().cloned().map(Some).collect() };
+            for record in model.records().records.iter().filter(|record| record.kind == *record_kind) {
+                for location in &stations {
+                    let place = Place { entity_ref: record.id.clone(), location: location.clone() };
+                    if known.insert(place.clone()) {
+                        places.push(place);
                     }
                 }
-                Err(reason) => unread = Some(reason),
             }
-            each.push((index, at, unread));
+            let mut at: HashMap<Place, Vec<(usize, Row)>> = HashMap::new();
+            if let Ok(rows) = &found {
+                for (ordinal, row, rod) in rows.iter() {
+                    if row_matches(selector, row, rod.as_deref()) {
+                        at.entry(place_of(row)).or_default().push((*ordinal, row.clone()));
+                    }
+                }
+            }
+            every.push((index, selector, record_kind, at, found));
         }
-        // Why: A rule that found no place still has one evaluation, which says what is missing.
-        let places: Vec<Option<Place>> = if each.is_empty() || places.is_empty() {
-            vec![None]
-        } else {
-            places.into_iter().map(Some).collect()
+        // Why: A rule for records the model has none of still has one evaluation, which says so.
+        let places: Vec<Vec<Place>> = match (every.is_empty(), places.is_empty()) {
+            (true, _) => vec![its_own],
+            (false, true) => vec![Vec::new()],
+            (false, false) => places.into_iter().map(|place| vec![place]).collect(),
         };
-        for place in places {
+        for places in places {
             let mut rows = fixed.clone();
-            for (index, at, unread) in &mut each {
-                let here = place.as_ref().and_then(|place| at.remove(place)).unwrap_or_default();
-                let read = match unread {
-                    Some(reason) => Err(reason.clone()),
-                    None => the_one(&rule.inputs[*index], basis, here),
+            for (index, selector, record_kind, at, found) in &mut every {
+                let input = &rule.inputs[*index];
+                let read = match (places.first(), found) {
+                    (_, Err(reason)) => Err(reason.clone()),
+                    (None, _) => {
+                        let message = format!("the model has no record of kind '{record_kind}'");
+                        Err(Reason::new(RULE_PLACE_MISSING, &input.declared.input_id, message))
+                    }
+                    (Some(place), Ok(all)) => {
+                        the_one(input, selector, basis, Some(place), at.remove(place).unwrap_or_default(), all)
+                    }
                 };
                 rows.insert(*index, read);
             }
-            evaluations.push(self.evaluate(At { rule, basis, case, place, rows }));
+            evaluations.push(self.evaluate(At { rule, basis, case, places, rows }));
         }
     }
 
@@ -612,7 +775,7 @@ impl Reader<'_> {
         let mut supplied = Vec::new();
         for (index, input) in at.rule.inputs.iter().enumerate() {
             let read = match &input.source {
-                Source::Result { .. } => at.rows.remove(&index).unwrap().and_then(|(ordinal, row)| {
+                Source::Result(_) => at.rows.remove(&index).unwrap().and_then(|(ordinal, row)| {
                     let input_id = input.declared.input_id.clone();
                     let value = result_value(input, &row)?;
                     readings.push(Reading { input_id, row_id: row.id, ordinal });
@@ -620,7 +783,7 @@ impl Reader<'_> {
                 }),
                 Source::Model(value) => self.model_value(input, value, &at).map(Some),
                 Source::Named(value) => Ok(value.clone()),
-                Source::Library => Ok(self.library_value(input)),
+                Source::Library => self.library_value(input),
                 Source::Unusable(reason) => Err(reason.clone()),
             };
             match read {
@@ -669,16 +832,20 @@ impl Reader<'_> {
                 }
             }
         };
-        let mut evaluation = at.rule.without(Some((at.basis, at.case)), at.place, Vec::new());
+        let mut evaluation = at.rule.without(Some((at.basis, at.case)), at.places, Vec::new());
         evaluation.result = result;
         evaluation.readings = readings;
         evaluation
     }
 
-    fn library_value(&self, input: &Input) -> Option<Quantity> {
-        let named = |value: &&LibraryValue| value.input_id == input.declared.input_id;
-        let value = self.input.library_values.iter().find(named)?;
-        Quantity::new(value.value, input.dimension?, &value.unit).ok()
+    fn library_value(&self, input: &Input) -> Result<Option<Quantity>, Reason> {
+        let input_id = &input.declared.input_id;
+        let mut given = self.input.library_values.iter().filter(|value| value.input_id == *input_id);
+        let (Some(value), Some(dimension)) = (given.next(), input.dimension) else { return Ok(None) };
+        if given.next().is_some() {
+            return Err(Reason::new(RULE_DECLARED_TWICE, input_id, "the library gives this value more than once"));
+        }
+        Ok(Quantity::new(value.value, dimension, &value.unit).ok())
     }
 
     fn model_value(&self, input: &Input, value: &ModelValue, at: &At) -> Result<Quantity, Reason> {
@@ -687,22 +854,28 @@ impl Reader<'_> {
         let start = match &value.record {
             Start::Named(id) => id.as_str(),
             Start::Case => at.basis.ref_id.as_str(),
-            Start::Place => at.place.as_ref().map(|place| place.entity_ref.as_str())
-                .ok_or_else(|| missing("the evaluation has no place to read the model at".into()))?,
+            Start::Place => match at.places.as_slice() {
+                [place] => place.entity_ref.as_str(),
+                [] => return Err(missing("the evaluation has no place to read the model at".into())),
+                _ => return Err(missing("the rule reads several places, so it must name the record".into())),
+            },
         };
         let find = |id: &str| self.input.model.get(id).ok_or_else(|| missing(format!("the model has no record '{id}'")));
         let mut record = find(start)?;
         let (last, on_the_way) = value.path.split_last().unwrap();
         for field in on_the_way {
-            let next = record.text(field)
+            // Why: Other text, such as a category, can spell the id of a record it does not refer to.
+            let refers = domain(record, field).is_some_and(|domain| domain.form == Form::Reference);
+            let next = record.text(field).filter(|_| refers)
                 .ok_or_else(|| missing(format!("'{}' names no record in its field {field}", record.id)))?;
             record = find(next)?;
         }
         let Some(Datum::Quantity(quantity)) = record.entered(last) else {
             return Err(missing(format!("'{}' holds no value in its field {last}", record.id)));
         };
-        let held = record.text("pressure_basis").filter(|_| last == "pressure");
-        if held != value.pressure_basis.as_deref() {
+        let pressure = domain(record, last).is_some_and(|domain| domain.of.iter().any(|of| of == "pressure"));
+        let held = record.text("pressure_basis").filter(|_| pressure);
+        if held != value.pressure_basis.as_deref() || (pressure && held.is_none()) {
             let says = |basis: Option<&str>| basis.map_or("neither gauge nor absolute".to_string(), |basis| format!("{basis} pressure"));
             let message = format!("the rule reads {} and the model holds {}", says(value.pressure_basis.as_deref()), says(held));
             return Err(Reason::new(RULE_PRESSURE_BASIS_MISMATCH, subject, message));
@@ -712,18 +885,42 @@ impl Reader<'_> {
     }
 }
 
-fn the_one(input: &Input, basis: &BasisRef, mut rows: Vec<(usize, Row)>) -> Result<(usize, Row), Reason> {
+fn domain(record: &Record, field: &str) -> Option<&'static Domain> {
+    MODEL.types.get(MODEL.records.get(&record.kind)?.fields.get(field)?)
+}
+
+fn the_one(
+    input: &Input,
+    selector: &SolverResultSelector,
+    basis: &BasisRef,
+    place: Option<&Place>,
+    mut here: Vec<(usize, Row)>,
+    all: &[(usize, Row, Option<String>)],
+) -> Result<(usize, Row), Reason> {
     let subject = &input.declared.input_id;
-    let Source::Result { selector, .. } = &input.source else { unreachable!() };
     let on = format!("{} '{}'", basis.ref_type.replace('_', " "), basis.ref_id);
-    match rows.len() {
-        1 => Ok(rows.remove(0)),
+    let kind = &selector.result_kind;
+    match here.len() {
+        1 => Ok(here.remove(0)),
         0 => {
-            let message = format!("no result '{}' on {on} is the one this input names", selector.result_kind);
-            Err(Reason::new(RULE_SOLVER_RESULT_ROW_MISSING, subject, message))
+            let station = place.and_then(|place| place.location.as_ref());
+            let has = |station: &String| all.iter().any(|(_, row, _)| place_of(row).location.as_ref() == Some(station));
+            // Why: The stations of a kind are declared nowhere, so only the solve can show a wrong name.
+            match station {
+                Some(station) if !all.is_empty() && !has(station) => Err(Reason::new(
+                    RULE_STATION_UNKNOWN,
+                    subject,
+                    format!("no result '{kind}' on {on} is at a station named '{station}'"),
+                )),
+                _ => Err(Reason::new(
+                    RULE_SOLVER_RESULT_ROW_MISSING,
+                    subject,
+                    format!("no result '{kind}' on {on} is the one this input names"),
+                )),
+            }
         }
         many => {
-            let message = format!("{many} results '{}' on {on} fit this input, which must name one", selector.result_kind);
+            let message = format!("{many} results '{kind}' on {on} fit this input, which must name one");
             Err(Reason::new(RULE_SOLVER_RESULT_ROW_AMBIGUOUS, subject, message))
         }
     }

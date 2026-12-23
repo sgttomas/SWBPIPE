@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use open_pipe_stress_canonical_json::model::Datum;
-use serde_json::json;
+use serde_json::{json, Value};
 use swbpipe_rules::rule_check_runner::{LibraryValue, Standing};
 use Standing::{Exceeding, Within};
 
@@ -23,7 +23,7 @@ fn a_rule_is_evaluated_on_exactly_the_cases_it_names_or_whose_category_it_names(
     found.extend(["E", "F"].map(|id| on_combination(id, "pipe", 10.0)));
     let results = held(&model, &found);
     let on = |on: &[On]| {
-        let pack = pack("Invented", vec![at_each_place()], &[stress_rule("rule", 20.0, on)]);
+        let pack = pack("Invented", vec![of_every_pipe()], &[stress_rule("rule", 20.0, on)]);
         let run = run(&pack, &model, &results);
         assert!(run.evaluations.iter().all(|evaluation| evaluation.result.is_ok()));
         assert_eq!(run.rules_without_a_case.is_empty(), !run.evaluations.is_empty());
@@ -40,28 +40,56 @@ fn a_rule_is_evaluated_on_exactly_the_cases_it_names_or_whose_category_it_names(
 }
 
 #[test]
-fn each_place_with_a_result_has_its_own_outcome() {
-    let model = model(vec![case("case", "A", "x"), case("case", "B", "x")]);
+fn every_record_of_the_kind_has_an_evaluation_at_each_station_the_rule_names() {
+    let pipe = |id| record("pipe", id, &[]);
+    let model = model(vec![case("case", "A", "x"), case("case", "B", "x"), pipe("pipe-1"), pipe("pipe-2"), record("tee", "tee", &[])]);
     let far = |found: Found| Found { location: "j", ..found };
     let shear = |found: Found| Found { component: "shear", ..found };
+    let none = |found: Found| Found { value: None, ..found };
     let results = held(&model, &[
         stress("A", "pipe-1", 10.0),
         far(stress("A", "pipe-1", 30.0)),
-        shear(stress("A", "pipe-1", 99.0)),
-        stress("A", "pipe-2", 20.0),
+        shear(stress("A", "pipe-2", 99.0)),
+        far(stress("A", "pipe-2", 20.0)),
+        stress("A", "pipe", 5.0),
+        none(far(stress("A", "pipe", 0.0))),
+        stress("A", "tee", 500.0),
+        stress("A", "gone", 500.0),
         stress("B", "pipe-2", 21.0),
     ]);
-    let pack = pack("Invented", vec![at_each_place()], &[stress_rule("rule", 20.0, &[On::Category("x")])]);
-    let run = run(&pack, &model, &results);
-    assert_eq!(standings(&run), [
-        ("rule, Case A, pipe-1 at i".to_string(), Some(Within)),
-        ("rule, Case A, pipe-1 at j".to_string(), Some(Exceeding)),
-        ("rule, Case A, pipe-2 at i".to_string(), Some(Within)),
-        ("rule, Case B, pipe-2 at i".to_string(), Some(Exceeding)),
+    let rule = [stress_rule("rule", 20.0, &[On::Category("x")])];
+    let both = run(&pack("Invented", vec![of_every("pipe", &["i", "j"])], &rule), &model, &results);
+    let missing = None;
+    assert_eq!(standings(&both).iter().map(|(label, standing)| (label.as_str(), *standing)).collect::<Vec<_>>(), [
+        ("rule, Case A, pipe-1 at i", Some(Within)),
+        ("rule, Case A, pipe-1 at j", Some(Exceeding)),
+        ("rule, Case A, pipe-2 at i", missing),
+        ("rule, Case A, pipe-2 at j", Some(Within)),
+        ("rule, Case A, pipe at i", Some(Within)),
+        ("rule, Case A, pipe at j", missing),
+        ("rule, Case B, pipe-1 at i", missing),
+        ("rule, Case B, pipe-1 at j", missing),
+        ("rule, Case B, pipe-2 at i", Some(Exceeding)),
+        ("rule, Case B, pipe-2 at j", missing),
+        ("rule, Case B, pipe at i", missing),
+        ("rule, Case B, pipe at j", missing),
     ]);
-    let read: Vec<usize> = run.evaluations.iter().map(|evaluation| evaluation.readings[0].ordinal).collect();
-    assert_eq!(read, [0, 1, 3, 4]);
-    assert_eq!((run.solve.as_str(), &run.model_state), ("solve-1", &model.state_id()));
+    // Why: Case B has the kind of result and no station j, which case A has.
+    assert_eq!(reasons(&both.evaluations[2]), [("RULE_SOLVER_RESULT_ROW_MISSING", "stress")]);
+    assert_eq!(reasons(&both.evaluations[7]), [("RULE_STATION_UNKNOWN", "stress")]);
+    assert_eq!((both.solve.as_str(), &both.model_state), ("solve-1", &model.state_id()));
+
+    let odd = |input| run(&pack("Invented", vec![input], &rule), &model, &results);
+    for evaluation in odd(of_every("pipe", &["middle"])).evaluations {
+        assert_eq!(reasons(&evaluation), [("RULE_STATION_UNKNOWN", "stress")]);
+    }
+    let bend = odd(of_every("bend", &["i"]));
+    assert_eq!(bend.evaluations.len(), 2);
+    for evaluation in &bend.evaluations {
+        assert_eq!((reasons(evaluation), evaluation.places.len()), (vec![("RULE_PLACE_MISSING", "stress")], 0));
+    }
+    let tee = odd(of_every("tee", &["i"]));
+    assert_eq!(tee.evaluations[0].readings[0].ordinal, 6);
 }
 
 #[test]
@@ -95,7 +123,7 @@ fn a_value_that_is_missing_withholds_its_own_evaluation_and_no_other() {
         "input_id": "library", "source_kind": "private_library_value",
         "quantity_intent": {"dimension": "stress", "unit_ref": "MPa"}
     });
-    let inputs = vec![at_each_place(), wall_input, temperature(20.0), library];
+    let inputs = vec![of_every_pipe(), wall_input, temperature(20.0), library];
     let from_library = [LibraryValue { input_id: "library".into(), value: 1.0, unit: "MPa".into() }];
     let found = [stress("A", "pipe", 80.0), stress("B", "pipe", 80.0)];
     let complete = pack("Invented", inputs.clone(), &[rule.clone()]);
@@ -155,7 +183,7 @@ fn a_value_the_pack_does_not_name_is_not_read() {
     let mut named = number(3.0, "mm", "length");
     named["source_kind"] = json!("user_supplied_rule_value");
     named["input_id"] = json!("wall");
-    for (input, result) in [(wall, false), (named, false), (at_each_place(), true)] {
+    for (input, result) in [(wall, false), (named, false), (of_every_pipe(), true)] {
         let id = if result { "stress" } else { "wall" };
         let formula = if result {
             read("stress")
@@ -164,7 +192,7 @@ fn a_value_the_pack_does_not_name_is_not_read() {
         };
         let reads = if result { vec!["stress"] } else { vec!["stress", "wall"] };
         let rule = Rule { formula, reads, ..stress_rule("rule", 100.0, &[On::Case("A")]) };
-        let inputs = if result { vec![input] } else { vec![at_each_place(), input] };
+        let inputs = if result { vec![input] } else { vec![of_every_pipe(), input] };
         let complete = pack("Invented", inputs, &[rule]);
         assert_eq!(outcome(&run(&complete, &model, &results).evaluations[0]).standing, Within);
         let without = |list: &str, key: &str| {
@@ -202,7 +230,7 @@ fn a_value_of_the_model_is_read_from_the_model_as_it_stands() {
         limit: Some(number(100.0, "degC", "temperature")),
         ..stress_rule("heat rule", 0.0, &[On::Case("B")])
     };
-    let pack = pack("Invented", vec![at_each_place(), of_place, of_case], &[rule, hot]);
+    let pack = pack("Invented", vec![of_every("section", &["i"]), of_place, of_case], &[rule, hot]);
     let values = |model: &_| {
         let run = run(&pack, model, &held(model, &[stress("A", "S1", 40.0), stress("A", "S2", 40.0)]));
         let value = |one| outcome(one).value.as_ref().unwrap().value;
@@ -235,7 +263,8 @@ fn a_pressure_is_read_only_as_the_model_holds_it() {
         for held_as in [None, Some("gauge"), Some("absolute")] {
             let model = region(held_as);
             let run = run(&pack, &model, &held(&model, &[]));
-            if named == held_as {
+            // Why: Where either side does not say which pressure it is, there is no number to give.
+            if named == held_as && named.is_some() {
                 assert_eq!(outcome(&run.evaluations[0]).standing, Within);
             } else {
                 assert_eq!(reasons(&run.evaluations[0]), [("RULE_PRESSURE_BASIS_MISMATCH", "p")]);
@@ -246,12 +275,13 @@ fn a_pressure_is_read_only_as_the_model_holds_it() {
 
 #[test]
 fn evaluating_a_pack_changes_neither_document_nor_the_results() {
-    let model = model(vec![case("case", "A", "x"), record("section", "S1", &[("wall_thickness", size(4.0, "mm"))])]);
-    let results = held(&model, &[stress("A", "S1", 40.0), stress("A", "gone", 40.0)]);
+    let section = |id, fields: &[(&str, Datum)]| record("section", id, fields);
+    let model = model(vec![case("case", "A", "x"), section("S1", &[("wall_thickness", size(4.0, "mm"))]), section("S2", &[])]);
+    let results = held(&model, &[stress("A", "S1", 40.0), stress("A", "S2", 40.0)]);
     let wall = model_input("wall", "length", json!({"record_at": "place", "field": "wall_thickness"}));
     let formula = binary("divide", read("stress"), binary("divide", read("wall"), literal(4.0, "mm", "length")));
     let rule = Rule { formula, reads: vec!["stress", "wall"], ..stress_rule("rule", 30.0, &[On::Case("A")]) };
-    let pack = pack("Invented", vec![at_each_place(), wall], &[rule]);
+    let pack = pack("Invented", vec![of_every("section", &["i"]), wall], &[rule]);
     let everything = || {
         let basis = swbpipe_results::reader::Basis::new("load_case", "A");
         let rows = serde_json::to_string(&results.array(&basis, "invented_stress").unwrap()).unwrap();
@@ -313,7 +343,7 @@ fn a_result_of_one_section_basis_is_never_read_as_the_other() {
         on("held_status_operand", 40.0),
     ]);
     for (basis, value) in [(None, None), (Some("nominal_section"), Some(10.0)), (Some("reduced_section"), Some(20.0))] {
-        for place in [json!({"place": "each"}), json!({"entity_ref": "pipe", "location": "i"})] {
+        for place in [json!({"record_kind": "pipe", "locations": ["i"]}), json!({"entity_ref": "pipe", "location": "i"})] {
             let mut reference = place;
             reference["result_kind"] = json!("invented_stress");
             reference["component"] = json!("total");
@@ -326,4 +356,83 @@ fn a_result_of_one_section_basis_is_never_read_as_the_other() {
             assert_eq!((run.evaluations.len(), read), (1, value), "{basis:?}");
         }
     }
+}
+
+#[test]
+fn an_outcome_refers_to_the_warnings_of_its_case_and_never_copies_their_text() {
+    let term = |id, combination, operand| record("term", id, &[("combination", word(combination)), ("operand", word(operand))]);
+    let model = model(vec![
+        case("case", "A", "x"),
+        case("case", "B", "x"),
+        case("combination", "C", "x"),
+        case("combination", "D", "x"),
+        term("t1", "C", "B"),
+        term("t2", "D", "C"),
+    ]);
+    let named = |id, found: Found| Found { id: Some(id), ..found };
+    let found = [
+        named("result:a", stress("A", "pipe", 10.0)),
+        named("result:b", stress("B", "pipe", 10.0)),
+        on_combination("C", "pipe", 10.0),
+        on_combination("D", "pipe", 10.0),
+    ];
+    let evaluated = |text: &str| {
+        let give = |code: &str, severity: &str, refs: Value| json!({
+            "id": code, "code": code, "severity": severity, "message": text, "affected_refs": refs
+        });
+        let mut silent = give("NAMES_NOTHING", "warning", json!([]));
+        silent.as_object_mut().unwrap().remove("affected_refs");
+        let results = held_with(&model, &found, json!([
+            give("NAMES_THE_CASE", "warning", json!(["B"])),
+            give("NAMES_THE_CASE", "warning", json!(["B", "elsewhere"])),
+            give("NAMES_A_RESULT", "warning", json!(["result:b", "node"])),
+            give("NAMES_A_NODE", "warning", json!(["node"])),
+            silent,
+            give("ONLY_NOTED", "info", json!(["A", "B"])),
+        ]));
+        run(&pack("Invented", vec![of_every_pipe()], &[stress_rule("rule", 20.0, &[On::Category("x")])]), &model, &results)
+    };
+    let short = evaluated("Unresolved.");
+    let of_b = ["NAMES_A_RESULT", "NAMES_THE_CASE"].map(|code| ("Case B".to_string(), code.to_string()));
+    for (evaluation, expected) in short.evaluations.iter().zip([&[][..], &of_b, &of_b, &of_b]) {
+        let warnings = evaluation.warnings.iter().map(|one| (one.case.clone(), one.code.clone())).collect::<Vec<_>>();
+        assert_eq!(warnings, expected, "{}", evaluation.label());
+        assert_eq!(outcome(evaluation).standing, Within);
+    }
+    let summary = short.summary();
+    assert!(summary.governing);
+    let said = summary.statements();
+    assert_eq!(said[1], "Solved with a warning: Case B (NAMES_A_RESULT, NAMES_THE_CASE)");
+    assert_eq!(said[2], "Warnings of the solve that name no case: NAMES_A_NODE, NAMES_NOTHING");
+
+    let long = evaluated(&"Unresolved. ".repeat(500_000));
+    assert_eq!(serde_json::to_string(&long).unwrap(), serde_json::to_string(&short).unwrap());
+    assert_eq!(long.summary(), summary);
+}
+
+#[test]
+fn results_that_do_not_say_how_the_solve_went_are_refused() {
+    use swbpipe_results::reader::{Builder, Frame, Held, Identity, Kinds};
+    let model = model(vec![case("case", "A", "x")]);
+    let kinds = held(&model, &[]).kinds().declarations().map(|kind| serde_json::to_string(kind).unwrap()).collect::<Vec<_>>();
+    let frame = Frame::open(Builder::new(0).unwrap().finish().unwrap()).unwrap();
+    let identity = Identity { solve: "S".into(), state: model.state_id(), revision: 1 };
+    let results = Held::new(identity, frame, std::sync::Arc::new(Kinds::from_resources(kinds).unwrap())).unwrap();
+    let pack = pack("Invented", vec![of_every_pipe()], &[stress_rule("rule", 20.0, &[On::Case("A")])]);
+    let input = swbpipe_rules::rule_check_runner::RunInput { pack: &pack, model: &model, results: &results, library_values: &[] };
+    assert_eq!(swbpipe_rules::rule_check_runner::evaluate_rule_pack(input).unwrap_err(), "Missing solve context");
+}
+
+#[test]
+fn an_evaluation_names_the_one_place_its_rule_reads() {
+    let model = model(vec![case("case", "A", "x")]);
+    let results = held(&model, &[stress("A", "pipe", 10.0), Found { location: "j", ..stress("A", "pipe", 30.0) }]);
+    let at = |id, location| result_input(id, json!({
+        "result_kind": "invented_stress", "entity_ref": "pipe", "location": location, "component": "total"
+    }));
+    let one = stress_rule("one", 100.0, &[On::Case("A")]);
+    let both = Rule { formula: binary("add", read("stress"), read("far")), reads: vec!["stress", "far"], ..stress_rule("both", 100.0, &[On::Case("A")]) };
+    let run = run(&pack("Invented", vec![at("stress", "i"), at("far", "j")], &[one, both]), &model, &results);
+    assert_eq!(standings(&run), [("one, Case A, pipe at i".into(), Some(Within)), ("both, Case A, pipe at i and pipe at j".into(), Some(Within))]);
+    assert_eq!(outcome(&run.evaluations[1]).value.as_ref().unwrap().value, 40.0);
 }

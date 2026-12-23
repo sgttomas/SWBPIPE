@@ -61,15 +61,9 @@ fn row_section_basis(row: &Row) -> RowSectionBasis {
     }
 }
 
-// Why: A selector that reads each place names no entity or location.
+// Why: The caller compares the place. All else that tells rows apart is compared here.
 pub(crate) fn row_matches(selector: &SolverResultSelector, row: &Row, row_rod: Option<&str>) -> bool {
     let metadata = row.metadata.as_ref();
-    if let Some(entity) = &selector.entity_ref {
-        let location = metadata.map(|metadata| metadata.location.as_str());
-        if *entity != row.entity_ref || location != selector.location.as_deref() {
-            return false;
-        }
-    }
     if metadata.map(|metadata| metadata.component.as_str()) != selector.component.as_deref() {
         return false;
     }

@@ -2,6 +2,8 @@ id: DEL-08-01
 name: Rule language and evaluation
 code_paths:
   - product/crates/rules/**
+  - product/crates/results/src/reader/**
+  - product/crates/results/tests/**
   - product/crates/operations/**
   - product/app/**
   - product/window/shell/**
