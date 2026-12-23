@@ -145,7 +145,7 @@ Choices that define the product:
   75-minute limit for each job. Keep the regression job and divide the
   selected declarations among four jobs. Include the additional runner
   tests and the full selection on shared inputs.
-  Give the two-build comparison its own 45 minutes. Run its clean
+  Give the two-build comparison its own 75 minutes. Run its clean
   comparison and the two application checks in parallel, each subject
   to that limit. A timeout in any reader job fails the verdict (REQ-001).
 - The generator comparison runs each generator again and compares its output

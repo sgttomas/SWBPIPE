@@ -70,7 +70,7 @@ def sources():
         yield annular_reference.lmodel(float(length), radius, ratio, factor)
 
 
-def check(trials):
+def check(trials, *, product_route=False):
     from product.reference.validation.references.annular_bend_elasticity.generators import frame_solver
 
     names = set()
@@ -87,7 +87,7 @@ def check(trials):
             raw = trials.observe(name + "/original", original, mode)
             require(raw == [REFUSAL, REFUSAL], "unadapted L refusal changed")
             envelope = trials.solve(name + "/document", body, mode, ("BEND_USER_MODIFIER_INPUT_MISSING",))
-            observed = annular.reactions(envelope, source, "timoshenko", mode)
+            observed = annular.reactions(envelope, source, "timoshenko", mode, product_route=product_route)
             for case, data in truth.items():
                 largest = max(largest, annular.compare(body, case, data["reactions"], observed))
     require(len(names) == 150, "incomplete generated frame grid")

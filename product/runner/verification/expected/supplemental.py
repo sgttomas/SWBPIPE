@@ -51,13 +51,14 @@ def solved(admission, result, body, mode, warnings=()):
 
 
 class Trials:
-    def __init__(self):
+    def __init__(self, builds=None):
+        self.builds = live.builds if builds is None else builds
         self.runs = {}
 
     def observe(self, name, body, mode):
         require(mode in MODES and (name, mode) not in self.runs, "duplicate or unknown supplemental trial")
         data = encode(body)
-        replies = [tool.invoke("value", mode, data=data) for tool in live.builds]
+        replies = [tool.invoke("value", mode, data=data) for tool in self.builds]
         require(live.agreed(replies), f"{name} {mode}: supplemental admission or solve changed")
         self.runs[name, mode] = dict(name=name, mode=mode, request=sha256(data).hexdigest(),
                                     response=sha256(replies[0]).hexdigest())
@@ -114,14 +115,19 @@ def reconcile(before, after, transfer):
 
 
 def check():
+    from ..route_bindings import direct_entries
     from . import annular_element, generated_frames
     from .combination import witnesses
     from .support import snubber
 
     for tool in live.builds:
         sources(tool)
-    trials = Trials()
-    report = dict(elements=annular_element.check(), frames=generated_frames.check(trials), snubber=snubber.check(trials),
+    for builds, product in direct_entries(live.builds):
+        trials = Trials(builds)
+        frames = generated_frames.check(trials, product_route=product)
+        controls = snubber.check(trials)
+        require(len(trials.runs) == 744, "missing direct frame or snubber control")
+    report = dict(elements=annular_element.check(), frames=frames, snubber=controls,
                   witnesses=witnesses.check(trials), runs=list(trials.runs.values()))
     reconcile(report, report, False)
     return report

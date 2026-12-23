@@ -31,6 +31,8 @@ mod current_model;
 mod t4_u5b;
 #[path = "common/pressure_elongation.rs"]
 mod pressure_elongation;
+#[path = "common/reader_bytes.rs"]
+mod reader_bytes;
 
 const FIXTURE: &str = include_str!("../../../../fixtures/reports/exact_route_limitations.json");
 const WRITE_ENV: &str = "OPENPIPESTRESS_WRITE_EXACT_ROUTE_LIMITATIONS";
@@ -788,12 +790,19 @@ fn exact_report_witness_inputs_are_current() {
         assert_eq!(published_shape(&value), shape, "{name}: the envelope states its intended shape");
         assert_eq!(value["status"]["mechanics"], "MECHANICS_SOLVED", "{name}");
         let request_text = format!("{}\n", serde_json::to_string_pretty(&request).unwrap());
+        assert!(request_text == committed_request, "{name}: witness request changed");
+        if name == "pressure_2_realized_bend" {
+            let typed = open_pipe_stress_product_physics::run_linear_static_preview_with_mode(
+                serde_json::from_value(request).unwrap(), PreviewSolverMode::SparseInteractive,
+            );
+            assert!(raw == serde_json::to_string(&typed).unwrap(), "{name} entry mismatch");
+            reader_bytes::compare(committed_raw, &raw);
+        } else {
+            assert!(raw == committed_raw, "{name}: witness changed");
+        }
         if let Some(dir) = &target {
             std::fs::write(format!("{dir}/{name}.request.json"), &request_text).unwrap();
             std::fs::write(format!("{dir}/{name}-sparse_interactive.raw.json"), &raw).unwrap();
-            continue;
         }
-        assert!(request_text == committed_request, "{name}: the committed request is stale; regenerate with {WITNESS_INPUTS_ENV}=<dir>");
-        assert!(raw == committed_raw, "{name}: the committed raw bytes are stale; regenerate with {WITNESS_INPUTS_ENV}=<dir>");
     }
 }
