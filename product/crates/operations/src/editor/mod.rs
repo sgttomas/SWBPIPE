@@ -108,7 +108,7 @@ pub struct Change {
     pub entries: BTreeMap<String, Entry>,
     pub records: Vec<RecordChange>,
     pub affected_loads: Vec<String>,
-    // Why: A correction follows from the turn that made it, so replay works it out again.
+    // Why: A correction follows from the turn that made it, so replay can derive it.
     #[serde(skip)]
     pub(crate) corrected: Vec<String>,
 }
@@ -354,17 +354,11 @@ impl<'a, D: Document> Editor<'a, D> {
         let next = match edit {
             // Why: A transform has already placed its weights. A split divides a pipe without turning it.
             ModelEdit::Transform(..) | ModelEdit::Split(_) => next,
-            _ => {
-                let next = transform::settle(
-                    &self.model,
-                    next,
-                    change.author,
-                    &mut changes.corrected,
-                )?;
-                changes.related.extend(changes.corrected.iter().cloned());
-                next
-            }
+            _ => transform::settle(&self.model, next, change.author, &mut changes.corrected)?,
         };
+        if !matches!(edit, ModelEdit::Transform(..)) {
+            changes.related.extend(changes.corrected.iter().cloned());
+        }
         change.corrected = changes.corrected;
         for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str)) {
             change.records.push(RecordChange {

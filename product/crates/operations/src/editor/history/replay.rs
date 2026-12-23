@@ -3,7 +3,7 @@ use super::{identical, History};
 use crate::editor::{
     sources::Selected,
     transform::{bearing, coupled, Bearing},
-    Arguments, Call, Change, Document, Editor, Model, Origin, Record, RecordChange,
+    Arguments, Call, Change, Datum, Document, Editor, Model, Origin, Record, RecordChange,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,39 +15,35 @@ pub(super) struct Input {
     stated: Vec<(String, Bearing)>,
 }
 
+fn values(row: &Record) -> BTreeMap<&String, Option<&Datum>> {
+    let keys = row.fields.keys();
+    keys.map(|key| (key, row.entered(key))).collect()
+}
+
+fn after(change: &RecordChange) -> Option<&Record> {
+    change.after.as_ref().map(|s| &s.record)
+}
+
+fn before(change: &RecordChange) -> Option<&Record> {
+    change.before.as_ref().map(|s| &s.record)
+}
+
 // Why: A weight entered on a pipe is tied to where that pipe pointed at the time.
 fn stated(model: &Model, change: &Change) -> Vec<(String, Bearing)> {
-    let values = |row: &Record| {
-        let entered = row
-            .fields
-            .keys()
-            .map(|key| (key.clone(), row.entered(key).cloned()));
-        entered.collect::<BTreeMap<_, _>>()
-    };
-    let mut rows = Vec::new();
-    for record in &change.records {
-        if let Some(after) = record.after.as_ref().map(|s| &s.record) {
-            let before = record.before.as_ref().map(|s| values(&s.record));
-            let entered = before.is_none_or(|old| !identical(old, values(after)));
-            if entered && !change.corrected.contains(&after.id) {
-                if let Some(axes) = bearing(model, after) {
-                    rows.push((after.id.clone(), axes));
-                }
-            }
-        }
-    }
-    rows
+    let entered = change.records.iter().filter_map(|record| {
+        let row = after(record).filter(|row| !change.corrected.contains(&row.id))?;
+        let old = before(record).map(values);
+        old.is_none_or(|old| !identical(old, values(row)))
+            .then_some(row)
+    });
+    entered
+        .filter_map(|row| Some((row.id.clone(), bearing(model, row)?)))
+        .collect()
 }
 
 struct Turned {
     weight: String,
     step: u64,
-}
-
-#[derive(Default)]
-struct Weights<'c> {
-    turned: Vec<Turned>,
-    corrected: BTreeSet<&'c str>,
 }
 
 impl Turned {
@@ -62,6 +58,53 @@ impl Turned {
             pipe = row.text("element").unwrap_or("its pipe"),
             step = self.step,
         ))
+    }
+}
+
+#[derive(Default)]
+struct Weights<'c> {
+    turned: Vec<Turned>,
+    corrected: BTreeSet<&'c str>,
+    undone: BTreeSet<&'c str>,
+}
+
+impl Weights<'_> {
+    fn turned(&self, id: &str) -> bool {
+        self.turned.iter().any(|t| t.weight == id)
+    }
+
+    // Why: Only a turn made the difference here. An undone entry of the same weight is a real conflict.
+    fn derived(&self, id: &str) -> bool {
+        self.corrected.contains(id) && !self.undone.contains(id)
+    }
+
+    fn follows(&self, change: &Change, record: &RecordChange) -> bool {
+        after(record).or(before(record)).is_some_and(|row| {
+            // Why: A weight that is waiting to be removed cannot vouch for the sign of a couple.
+            let sure = self.turned.is_empty() || !coupled(row);
+            self.turned(&row.id) || (sure && change.corrected.contains(&row.id))
+        })
+    }
+
+    fn same_edit(&self, original: &Change, replayed: &Change) -> bool {
+        let target = original.target.as_str();
+        let entries = if self.derived(target) {
+            original.entries.keys().eq(replayed.entries.keys())
+        } else {
+            self.turned(target) || identical(&original.entries, &replayed.entries)
+        };
+        let [old, new] = [original, replayed].map(|change| {
+            let rows = change.records.iter();
+            rows.filter(|r| !self.follows(original, r) && !self.follows(replayed, r))
+                .collect::<Vec<_>>()
+        });
+        entries
+            && old.len() == new.len()
+            && old.into_iter().zip(new).all(|(old, new)| {
+                equivalent(old, new, target)
+                    || before(old).is_some_and(|row| self.derived(&row.id))
+                        && identical(after(old).map(values), after(new).map(values))
+            })
     }
 }
 
@@ -107,7 +150,6 @@ impl Input {
         step: u64,
         weights: &mut Weights<'_>,
     ) -> Result<(), String> {
-        let Weights { turned, corrected } = weights;
         let mut call = self.call.clone();
         if let Some(position) = insertion(&mut call.arguments) {
             let rows = &editor.model().records().records;
@@ -125,55 +167,24 @@ impl Input {
             self.imported.clone(),
             self.selected.as_ref(),
         )?;
-        let mut other_axes = false;
+        let mut held = None;
         for (id, entered) in &self.stated {
             let model = editor.model();
             let now = model.get(id).and_then(|row| bearing(model, row));
             let now = now.unwrap_or_default();
+            let turned = || Turned {
+                weight: id.clone(),
+                step,
+            };
             if !entered.agrees(&now) {
-                turned.push(Turned {
-                    weight: id.clone(),
-                    step,
-                });
+                weights.turned.push(turned());
             }
-            other_axes |= *id == original.target && !entered.same_axes(&now);
+            if *id == original.target && !entered.same_axes(&now) {
+                held = Some(turned());
+            }
         }
-        let moved = |id: &str| turned.iter().any(|t| t.weight == id);
-        let follows = |change: &Change, r: &RecordChange| {
-            let row = r.after.as_ref().or(r.before.as_ref()).map(|s| &s.record);
-            row.is_some_and(|row| {
-                // Why: A weight that is waiting to be removed cannot vouch for the sign of a couple.
-                moved(&row.id)
-                    || (change.corrected.contains(&row.id) && (turned.is_empty() || !coupled(row)))
-            })
-        };
-        let compared = |change: &Change| {
-            let rows = change
-                .records
-                .iter()
-                .filter(|r| !follows(original, r) && !follows(&result, r));
-            rows.cloned().collect::<Vec<_>>()
-        };
-        let (new, old) = (compared(&result), compared(original));
-        if (!moved(&original.target) && !identical(&result.entries, &original.entries))
-            || new.len() != old.len()
-            || !new.iter().zip(&old).all(|(new, old)| {
-                let row = old.before.as_ref().map(|s| s.record.id.as_str());
-                // Why: An undone turn also changes the values that a later edit replaced or removed.
-                let replaced = row.is_some_and(|id| corrected.contains(id))
-                    && identical(
-                        old.after.as_ref().map(|s| &s.record),
-                        new.after.as_ref().map(|s| &s.record),
-                    );
-                replaced || equivalent(old, new, &original.target)
-            })
-        {
-            if other_axes {
-                turned.push(Turned {
-                    weight: original.target.clone(),
-                    step,
-                });
-            }
+        if !weights.same_edit(original, &result) {
+            weights.turned.extend(held);
             return Err(format!(
                 "The edit to {} depends on the selected work",
                 original.target
@@ -242,6 +253,8 @@ impl<'a, D: Document> History<'a, D> {
             weights.corrected.extend(corrected.map(String::as_str));
             let live = if chosen { redo } else { step.applied };
             if !live {
+                let targets = tx.changes.iter().map(|c| c.target.as_str());
+                weights.undone.extend(targets);
                 continue;
             }
             for (key, dependency) in &tx.dependencies {
