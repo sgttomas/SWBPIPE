@@ -502,7 +502,7 @@ fn the_system_save_returns_before_its_held_directory_worker_is_released() {
     let saved = saved.unwrap();
     assert!(saved.replaced);
     assert_eq!(saved.durability, Durability::Uncertain);
-    assert_eq!(log, b"Model saved. Directory sync incomplete (TimedOut).\n");
+    assert_eq!(log, b"File saved. Directory sync incomplete (TimedOut).\n");
     assert_eq!(bytes.unwrap(), input());
     assert_eq!(open(&path).unwrap().file, saved.file);
     assert_eq!(
@@ -557,7 +557,7 @@ fn failed_and_stalled_folder_sync_are_logged_after_a_successful_rename() {
         assert_eq!(io.events.last(), Some(&Point::Directory));
         assert_eq!(
             String::from_utf8(log).unwrap(),
-            format!("Model saved. Directory sync incomplete ({kind}).\n")
+            format!("File saved. Directory sync incomplete ({kind}).\n")
         );
     }
 }

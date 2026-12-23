@@ -31,7 +31,7 @@ CREATE TABLE $.shape(
 CREATE INDEX $.shape_kind ON shape(kind);
 CREATE TABLE $.layout(
   id INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, rows INTEGER NOT NULL,
-  longest INTEGER NOT NULL, keys INTEGER NOT NULL);
+  longest INTEGER NOT NULL, keys INTEGER NOT NULL, links INTEGER NOT NULL);
 CREATE TABLE $.block(
   id INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, rows INTEGER NOT NULL);
 CREATE TABLE $.piece(
@@ -47,7 +47,7 @@ CREATE INDEX $.slot_basis ON slot(block, basis, shape);
 CREATE TABLE $.part(
   block INTEGER NOT NULL REFERENCES block(id), place INTEGER NOT NULL, number INTEGER NOT NULL,
   text INTEGER NOT NULL REFERENCES label(id), role INTEGER REFERENCES label(id),
-  scale CHECK(scale IS NULL OR typeof(scale) = 'real'),
+  scale CHECK(scale IS NULL OR (typeof(scale) = 'real' AND scale #)),
   PRIMARY KEY(block, place, number)) WITHOUT ROWID;
 CREATE TABLE $.solve(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, state INTEGER NOT NULL REFERENCES state(id),
@@ -56,14 +56,14 @@ CREATE TABLE $.solve(
 CREATE INDEX $.solve_state ON solve(state);
 CREATE TABLE $.result(
   solve INTEGER NOT NULL REFERENCES solve(id), ordinal INTEGER NOT NULL,
-  value CHECK(value IS NULL OR typeof(value) = 'real'),
+  value CHECK(value IS NULL OR (typeof(value) = 'real' AND value #)),
   PRIMARY KEY(solve, ordinal)) WITHOUT ROWID;
 CREATE TABLE $.span(
   solve INTEGER NOT NULL REFERENCES solve(id), ordinal INTEGER NOT NULL, place INTEGER NOT NULL,
-  end_m NOT NULL CHECK(typeof(end_m) = 'real'),
-  first NOT NULL CHECK(typeof(first) = 'real'),
-  middle NOT NULL CHECK(typeof(middle) = 'real'),
-  last NOT NULL CHECK(typeof(last) = 'real'),
+  end_m NOT NULL CHECK(typeof(end_m) = 'real' AND end_m #),
+  first NOT NULL CHECK(typeof(first) = 'real' AND first #),
+  middle NOT NULL CHECK(typeof(middle) = 'real' AND middle #),
+  last NOT NULL CHECK(typeof(last) = 'real' AND last #),
   PRIMARY KEY(solve, ordinal, place)) WITHOUT ROWID;
 CREATE TABLE $.entry(
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL UNIQUE,
@@ -71,7 +71,7 @@ CREATE TABLE $.entry(
   recorded TEXT NOT NULL, digest TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE $.imported(
   entry INTEGER NOT NULL REFERENCES entry(id), ordinal INTEGER NOT NULL,
-  value NOT NULL CHECK(typeof(value) = 'real'),
+  value NOT NULL CHECK(typeof(value) = 'real' AND value #),
   unit TEXT NOT NULL, quantity TEXT NOT NULL, component TEXT NOT NULL, axes TEXT NOT NULL,
   load_case TEXT NOT NULL, item TEXT NOT NULL, place TEXT, PRIMARY KEY(entry, ordinal)) WITHOUT ROWID;
 CREATE TABLE $.annotation(
@@ -131,7 +131,9 @@ fn rules() -> String {
 
 // Why: Work not yet saved can still be taken back, so its tables have no rules.
 pub(crate) fn create(connection: &Connection, database: &str) -> rusqlite::Result<()> {
-    connection.execute_batch(&SCHEMA.replace('$', database))
+    // Why: SQLite can hold an infinity as a number. A result never is one.
+    let finite = "BETWEEN -1.7976931348623157e308 AND 1.7976931348623157e308";
+    connection.execute_batch(&SCHEMA.replace('$', database).replace('#', finite))
 }
 
 pub(crate) fn seal(connection: &Connection, database: &str) -> rusqlite::Result<()> {

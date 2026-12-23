@@ -48,7 +48,7 @@ impl fmt::Display for AtomicSaveError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             out,
-            "Could not save the model at {:?}. {}",
+            "Could not save the file at {:?}. {}",
             self.stage, self.cause
         )?;
         if let Some(problem) = &self.cleanup {
@@ -370,7 +370,7 @@ pub(crate) fn place<I: AtomicSaveIo, T>(
         Err(error) => {
             let _ = writeln!(
                 log,
-                "Model saved. Directory sync incomplete ({:?}).",
+                "File saved. Directory sync incomplete ({:?}).",
                 error.kind()
             );
             Durability::Uncertain

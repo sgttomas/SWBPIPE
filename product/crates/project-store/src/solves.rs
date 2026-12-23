@@ -231,8 +231,7 @@ impl Store {
     }
 
     fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
-        self.trusted()?;
-        let _held = memory::take(memory, "the history", self.history_price()?)?;
+        let _held = memory::measured(memory, "the history", || self.history_price())?;
         let mut states = Vec::new();
         for database in self.databases() {
             let mut found = self.link.prepare_cached(&format!(
@@ -283,7 +282,7 @@ impl Project {
         solve: NewSolve<'_>,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
-        let mut store = self.lock();
+        let mut store = self.ready()?;
         let state = store.state_known(solve.state)?;
         let identity = solve.table.identity();
         for solved in [solve.model.state_id(), identity.state.clone()] {
@@ -320,7 +319,7 @@ impl Project {
 
     /// List every state with the solves recorded against it, in the order they were recorded.
     pub fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
-        self.lock().history(memory)
+        self.ready()?.history(memory)
     }
 
     pub fn label_state(
@@ -329,7 +328,7 @@ impl Project {
         label: &Annotation,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
-        let mut store = self.lock();
+        let mut store = self.ready()?;
         store.state_known(state)?;
         store.annotate(&format!("state:{state}"), label, memory)
     }
@@ -340,7 +339,7 @@ impl Project {
         label: &Annotation,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
-        let mut store = self.lock();
+        let mut store = self.ready()?;
         if !store.solve_known(solve)? {
             return Err(ProjectError::Refused(format!(
                 "The history has no solve {solve}."
@@ -351,8 +350,7 @@ impl Project {
 
     /// The status and diagnostics the solve gave.
     pub fn context(&self, solve: &str, memory: &dyn Memory) -> Result<String, ProjectError> {
-        let store = self.lock();
-        store.trusted()?;
+        let store = self.ready()?;
         let (solve, _) = store.solve_row(solve)?;
         store.sound(solve, memory)?;
         let _held = memory::take(memory, "the solve's messages", store.context_bytes(solve)?)?;

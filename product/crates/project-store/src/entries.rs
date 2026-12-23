@@ -185,6 +185,8 @@ pub enum Entry {
 }
 
 impl Entry {
+    const KINDS: [&'static str; 4] = ["export", "import", "comparison", "outcome"];
+
     fn kind(&self) -> &'static str {
         match self {
             Self::Export(_) => "export",
@@ -332,6 +334,24 @@ impl Store {
             .saturating_add(memory::text(text)))
     }
 
+    fn entries_price(&self) -> Result<u64, ProjectError> {
+        let mut bytes = memory::FIXED;
+        for database in self.databases() {
+            let (rows, largest): (u64, u64) = self.link.query_row(
+                &format!(
+                    "SELECT count(*), ifnull(max(octet_length(body)), 0) FROM {database}.entry"
+                ),
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            self.complete(database, "entry", rows)?;
+            bytes = bytes
+                .saturating_add(rows.saturating_mul(2048))
+                .saturating_add(largest.saturating_mul(24));
+        }
+        Ok(bytes)
+    }
+
     fn check_references(
         &self,
         entry: &Entry,
@@ -385,7 +405,7 @@ impl Project {
         values: &[ImportedValue],
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
-        let mut store = self.lock();
+        let mut store = self.ready()?;
         if name.trim().is_empty() || (!values.is_empty() && entry.kind() != "import") {
             return Err(ProjectError::Refused(
                 "An entry needs a name, and only an import has values.".into(),
@@ -495,23 +515,8 @@ impl Project {
 
     /// List exports, imports, comparisons and outcomes in the order they were recorded.
     pub fn entries(&self, memory: &dyn Memory) -> Result<Vec<EntryHead>, ProjectError> {
-        let store = self.lock();
-        store.trusted()?;
-        let mut bytes = memory::FIXED;
-        for database in store.databases() {
-            let (rows, largest): (u64, u64) = store.link.query_row(
-                &format!(
-                    "SELECT count(*), ifnull(max(octet_length(body)), 0) FROM {database}.entry"
-                ),
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?;
-            store.complete(database, "entry", rows)?;
-            bytes = bytes
-                .saturating_add(rows.saturating_mul(2048))
-                .saturating_add(largest.saturating_mul(24));
-        }
-        let _held = memory::take(memory, "the exchange records", bytes)?;
+        let store = self.ready()?;
+        let _held = memory::measured(memory, "the exchange records", || store.entries_price())?;
         let mut heads = Vec::new();
         for database in store.databases() {
             let mut found = store.link.prepare(&format!(
@@ -547,22 +552,24 @@ impl Project {
         name: &str,
         memory: &dyn Memory,
     ) -> Result<(Entry, Vec<ImportedValue>), ProjectError> {
-        let store = self.lock();
-        store.trusted()?;
+        let store = self.ready()?;
         let (database, id, kind) = store
             .entry_row(name)?
             .ok_or_else(|| ProjectError::Refused(format!("The project has no record {name}.")))?;
-        let _held = memory::take(
-            memory,
-            "an exchange record",
-            store.entry_price(database, id)?,
-        )?;
-        let body = store.check_entry(database, id)?;
-        let entry = Entry::read(&kind, &body).ok_or_else(|| {
+        let unread = || {
             ProjectError::Refused(format!(
                 "This version of SWBPIPE cannot read {name} ({kind}). It stays in the project."
             ))
+        };
+        // Why: Only the version that made a kind knows what its digest covers.
+        if !Entry::KINDS.contains(&kind.as_str()) {
+            return Err(unread());
+        }
+        let _held = memory::measured(memory, "an exchange record", || {
+            store.entry_price(database, id)
         })?;
+        let body = store.check_entry(database, id)?;
+        let entry = Entry::read(&kind, &body).ok_or_else(unread)?;
         Ok((entry, store.imported(database, id)?))
     }
 }

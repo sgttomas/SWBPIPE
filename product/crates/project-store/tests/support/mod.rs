@@ -241,6 +241,32 @@ pub fn complete() -> Draft {
         },
     );
     data.records.push(later);
+    // Why: Equal values can differ only in who gave them and what they noted.
+    for (id, author, note) in [
+        ("by person", Author::Person, Some("Read from the drawing")),
+        (
+            "by assistant",
+            Author::Assistant,
+            Some("Proposed in trial Δ"),
+        ),
+        ("without note", Author::Person, None),
+    ] {
+        let mut row = record("node", id);
+        put(&mut row, "x", q(1.25, "m"));
+        put(&mut row, "name", text("Same place"));
+        for field in row.fields.values_mut() {
+            let source = &mut field.entered.as_mut().unwrap().source;
+            source.author = author;
+            source.note = note.map(str::to_owned);
+            if author == Author::Assistant {
+                source.pending = true;
+                source.origin = Origin::Proposed {
+                    proposal: "selection-010".into(),
+                };
+            }
+        }
+        data.records.push(row);
+    }
     data
 }
 

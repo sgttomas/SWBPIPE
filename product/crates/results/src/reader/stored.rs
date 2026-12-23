@@ -19,6 +19,8 @@ pub struct TextSize {
     pub longest: usize,
     /// At least the text an order by any one column compares.
     pub keys: usize,
+    /// The source links and component bodies of all the rows.
+    pub links: usize,
 }
 
 // Why: An order by a name the kinds declare compares text that is not in the row.
@@ -45,7 +47,9 @@ impl TextSize {
             key = key.max(text);
         }
         let case = row.text(Field::BasisType)?.len() + row.text(Field::Set)?.len();
-        let sources: usize = row.sources()?.iter().map(|source| source.len() + LINK).sum();
+        let sources = row.sources()?;
+        self.links += sources.len() + usize::from(body > 0);
+        let sources: usize = sources.iter().map(|source| source.len() + LINK).sum();
         self.longest = self.longest.max(whole + case + sources);
         self.keys += key.max(case + 1);
         Ok(())

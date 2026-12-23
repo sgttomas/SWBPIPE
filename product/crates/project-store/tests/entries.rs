@@ -24,6 +24,8 @@ fn check(project: &Project, first: &Model, second: &Model, saved: bool) {
         let bits = |v: &[ImportedValue]| v.iter().map(|v| v.value.to_bits()).collect::<Vec<_>>();
         assert_eq!(bits(&numbers), bits(&values(name)));
         assert_eq!(numbers, values(name));
+        // Why: Equal numbers can differ in the sign of zero. Their text cannot.
+        assert_eq!(format!("{kept:?}"), format!("{entry:?}"), "{name}");
     }
 }
 
@@ -205,7 +207,8 @@ fn a_kind_from_a_later_version_is_listed_and_kept_through_every_save() {
         ]
     );
     let refusal = opened.project.entry("review", &free()).unwrap_err();
-    assert!(!refusal.to_string().is_empty());
+    assert!(matches!(refusal, ProjectError::Refused(_)), "{refusal}");
+    assert!(refusal.to_string().contains("stays in the project"));
     let third = changed(&first, 9.0);
     record(&opened.project, &third, "four", &rows(4.0));
     opened

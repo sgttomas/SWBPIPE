@@ -247,7 +247,7 @@ impl Store {
             .transpose()?;
         let mut labels: HashMap<i64, String> = HashMap::new();
         let mut row = blank();
-        let mut worn = (0, None);
+        let mut worn = None;
         self.pieces(layout, rows, |piece| {
             let mut slots = self.slots(piece.block)?;
             let mut slots = slots.query([piece.block])?;
@@ -269,10 +269,10 @@ impl Store {
                     Some(text) => Ok(text.clone()),
                     None => self.label(id),
                 };
-                if worn != (slot.shape, slot.basis) {
+                if worn != Some((slot.shape, slot.basis)) {
                     let basis = slot.basis.map(label).transpose()?;
                     shaped(&mut row, &self.shape(slot.shape)?, basis.as_deref())?;
-                    worn = (slot.shape, slot.basis);
+                    worn = Some((slot.shape, slot.basis));
                 }
                 row.entity_ref = label(slot.entity)?;
                 if wanted.id {
@@ -405,7 +405,7 @@ impl SolveTable {
         read: impl FnOnce(&mut Held) -> Result<T, String>,
     ) -> Result<T, ProjectError> {
         self.with(|store| store.sound(self.solve, memory))?;
-        let _held = memory::take(memory, "reading results", self.price(&need)?)?;
+        let _held = memory::measured(memory, "reading results", || self.price(&need))?;
         let identity = Identity {
             solve: self.name.clone(),
             state: self.state.clone(),
@@ -631,8 +631,7 @@ impl Store {
 impl Project {
     /// Find a recorded solve by its name.
     pub fn table(&self, name: &str) -> Result<SolveTable, ProjectError> {
-        let store = self.lock();
-        store.trusted()?;
+        let store = self.ready()?;
         let (solve, state) = store.solve_row(name)?;
         let database = store.holder("solve", solve);
         let layout = store.link.query_row(
@@ -648,7 +647,9 @@ impl Project {
             count: kept.rows as u64,
             size: kept.size,
             name: name.to_owned(),
-            state: store.state_hash(state)?,
+            state: store
+                .state_hash(state)
+                .map_err(|error| error.of_solve(name))?,
         })
     }
 
@@ -656,8 +657,7 @@ impl Project {
     ///
     /// Its first reading does this by itself. It reads the solve piece by piece.
     pub fn verify(&self, name: &str, memory: &dyn Memory) -> Result<(), ProjectError> {
-        let store = self.lock();
-        store.trusted()?;
+        let store = self.ready()?;
         let (solve, _) = store.solve_row(name)?;
         store.verify_solve(solve, memory)
     }
@@ -671,17 +671,20 @@ pub(crate) struct Layout {
 
 pub(crate) struct Known<'a> {
     store: &'a Store,
-    labels: Vec<Option<Mark>>,
+    longest: usize,
+    labels: RefCell<HashMap<i64, Mark>>,
     shapes: RefCell<HashMap<i64, Mark>>,
     blocks: i64,
 }
 
 impl Known<'_> {
     fn label(&self, id: i64) -> Result<Mark, ProjectError> {
-        usize::try_from(id)
-            .ok()
-            .and_then(|id| *self.labels.get(id)?)
-            .ok_or_else(|| ProjectError::Damaged("One of its names is missing or altered.".into()))
+        if let Some(mark) = self.labels.borrow().get(&id) {
+            return Ok(*mark);
+        }
+        let mark = self.store.label_mark(id, self.longest)?;
+        self.labels.borrow_mut().insert(id, mark);
+        Ok(mark)
     }
 
     fn shape(&self, id: i64) -> Result<Mark, ProjectError> {
@@ -762,6 +765,7 @@ impl Known<'_> {
         })?;
         order.whole(kept.size.longest as i64);
         order.whole(kept.size.keys as i64);
+        order.whole(kept.size.links as i64);
         if order.finish() != kept.digest {
             return Err(ProjectError::Damaged(
                 "Its rows are not named as they were recorded.".into(),
@@ -775,7 +779,7 @@ impl Store {
     fn layout(&self, id: i64) -> Result<Layout, ProjectError> {
         Ok(self.link.query_row(
             &format!(
-                "SELECT digest, rows, longest, keys FROM {}.layout WHERE id = ?1",
+                "SELECT digest, rows, longest, keys, links FROM {}.layout WHERE id = ?1",
                 self.holder("layout", id)
             ),
             [id],
@@ -786,54 +790,53 @@ impl Store {
                     size: TextSize {
                         longest: row.get(2)?,
                         keys: row.get(3)?,
+                        links: row.get(4)?,
                     },
                 })
             },
         )?)
     }
 
-    // Why: The longest label is measured by its size alone, before any label is read.
-    pub(crate) fn known_price(&self) -> Result<u64, ProjectError> {
-        let mut longest = 0;
-        for database in self.databases() {
-            longest = longest.max(self.link.query_row(
-                &format!("SELECT ifnull(max(octet_length(text)), 0) FROM {database}.label"),
-                [],
-                |row| row.get(0),
-            )?);
-        }
-        Ok((self.next("label")? as u64)
-            .saturating_mul(24)
-            .saturating_add((self.next("shape")? as u64).saturating_mul(96))
-            .saturating_add(memory::text(longest))
+    // Why: A check meets only the names of its own solve, however many the history has.
+    pub(crate) fn known_price(&self, rows: u64, size: TextSize) -> Result<u64, ProjectError> {
+        let names = rows
+            .saturating_mul(4)
+            .saturating_add((size.links as u64).saturating_mul(2))
+            .min(self.next("label")? as u64);
+        let shapes = rows.min(self.next("shape")? as u64);
+        Ok(names
+            .saturating_add(shapes)
+            .saturating_mul(96)
+            .saturating_add(memory::text(size.longest as u64))
             .saturating_add(memory::FIXED))
     }
 
-    pub(crate) fn known(&self) -> Result<Known<'_>, ProjectError> {
-        let mut labels = vec![None; self.next("label")? as usize];
-        for database in self.databases() {
-            let mut found = self
-                .link
-                .prepare(&format!("SELECT id, hash, text FROM {database}.label"))?;
-            let mut found = found.query([])?;
-            while let Some(label) = found.next()? {
-                let text = label.get_ref(2)?.as_str().map_err(rusqlite::Error::from)?;
-                let mark = mark(text);
-                let place = labels.get_mut(label.get::<_, usize>(0)?);
-                // Why: A label under a wrong number could not be found by its text.
-                if let Some(place) = place
-                    && label.get::<_, i64>(1)? == number_of(&mark)
-                {
-                    *place = Some(mark);
-                }
-            }
-        }
+    pub(crate) fn known(&self, longest: usize) -> Result<Known<'_>, ProjectError> {
         Ok(Known {
             store: self,
-            labels,
+            longest,
+            labels: RefCell::default(),
             shapes: RefCell::default(),
             blocks: self.next("block")? - 1,
         })
+    }
+
+    fn label_mark(&self, id: i64, longest: usize) -> Result<Mark, ProjectError> {
+        let damaged = || ProjectError::Damaged("One of its names is missing or altered.".into());
+        let mut found = self.link.prepare_cached(&format!(
+            "SELECT hash, CASE WHEN octet_length(text) <= ?2 THEN text END
+             FROM {}.label WHERE id = ?1",
+            self.holder("label", id)
+        ))?;
+        let mut found = found.query(params![id, longest as i64])?;
+        let label = found.next()?.ok_or_else(damaged)?;
+        let text = label.get_ref(1)?.as_str().map_err(|_| damaged())?;
+        let mark = mark(text);
+        // Why: A label under a wrong number could not be found by its text.
+        if label.get::<_, i64>(0)? != number_of(&mark) {
+            return Err(damaged());
+        }
+        Ok(mark)
     }
 
     pub(crate) fn sound(&self, solve: i64, memory: &dyn Memory) -> Result<(), ProjectError> {
@@ -846,19 +849,26 @@ impl Store {
 
     fn verify_solve(&self, id: i64, memory: &dyn Memory) -> Result<(), ProjectError> {
         let database = self.holder("solve", id);
-        let (text, state): (u64, i64) = self.link.query_row(
+        let (text, state, layout): (u64, i64, i64) = self.link.query_row(
             &format!(
-                "SELECT octet_length(name) + octet_length(head) + octet_length(context), state
-                 FROM {database}.solve WHERE id = ?1"
+                "SELECT octet_length(name) + octet_length(head) + octet_length(context), state,
+                 layout FROM {database}.solve WHERE id = ?1"
             ),
             [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )?;
-        let most = self
-            .known_price()?
-            .saturating_add(memory::text(text))
-            .saturating_add(self.model_text_price(state)?);
-        let _held = memory::take(memory, "checking a solve", most)?;
+        let priced = || {
+            let kept = self.layout(layout)?;
+            Ok(self
+                .known_price(kept.rows as u64, kept.size)?
+                .saturating_add(memory::text(text))
+                .saturating_add(self.model_text_price(state)?))
+        };
+        let of_solve = |error: ProjectError| match self.solve_name(id) {
+            Ok(name) => error.of_solve(&name),
+            Err(_) => error,
+        };
+        let _held = memory::take(memory, "checking a solve", priced().map_err(of_solve)?)?;
         let name = self.solve_name(id)?;
         self.compare(id, &name)
             .map_err(|error| error.of_solve(&name))
@@ -873,7 +883,8 @@ impl Store {
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )?;
         let state = self.check_model_text(state)?;
-        let kept = self.known()?.layout(layout)?;
+        let longest = self.layout(layout)?.size.longest;
+        let kept = self.known(longest)?.layout(layout)?;
         let mut record = self.link.query_row(
             &format!("SELECT bytes, context FROM {database}.solve WHERE id = ?1"),
             [id],

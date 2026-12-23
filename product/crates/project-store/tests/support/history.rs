@@ -176,6 +176,11 @@ pub fn rows(seed: f64) -> Vec<Row> {
         section_role: "reference_pipe_section".into(),
     });
     rows[12].source_result_refs = vec!["base".into()];
+    rows[16].component_body = Some(ComponentBody {
+        component_ref: "component:valve".into(),
+        stiffness_scale: -0.0,
+        section_role: "reference_pipe_section".into(),
+    });
     rows[13].id = "no colon".into();
     rows[14].id = rows[15].id.clone();
     rows

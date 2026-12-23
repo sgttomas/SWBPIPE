@@ -36,6 +36,18 @@ pub(crate) const fn text(bytes: u64) -> u64 {
     bytes.saturating_mul(3)
 }
 
+// Why: Measuring reads the file's sizes through SQLite's page cache, which needs memory itself.
+pub(crate) fn measured(
+    memory: &dyn Memory,
+    what: &str,
+    price: impl FnOnce() -> Result<u64, ProjectError>,
+) -> Result<Box<dyn Lease>, ProjectError> {
+    let measuring = take(memory, what, FIXED)?;
+    let bytes = price()?;
+    drop(measuring);
+    take(memory, what, bytes)
+}
+
 struct Count(u64);
 
 impl std::io::Write for Count {

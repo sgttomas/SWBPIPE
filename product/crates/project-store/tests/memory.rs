@@ -417,6 +417,41 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
     prepared("a long note", fresh, |project, pool| {
         project.label_state(&state, &label, pool)
     });
+    let mut distinct = rows(1.0);
+    for (n, row) in distinct.iter_mut().enumerate() {
+        row.entity_ref = format!("{n} {}", &long[..9000]);
+    }
+    record(&project, &model, "distinct", &distinct);
+    let mut linked = rows(1.0);
+    for row in &mut linked {
+        row.source_result_refs = (0..80).map(|n| format!("source {n}")).collect();
+    }
+    let linked: Vec<_> = (0..8).flat_map(|_| linked.clone()).collect();
+    record(&project, &model, "linked", &linked);
+    for name in ["distinct", "linked"] {
+        let stored = project.table(name).unwrap();
+        for column in [Column::Entity, Column::Value] {
+            metered(&format!("ordering the {name} rows"), |pool| {
+                stored.read(kinds(), 0, Need::Search(10), pool, |held| {
+                    held.page(&query(Some(column), 10)).map(|page| page.total)
+                })
+            });
+        }
+    }
+    let solved = table("many links", &state, &linked, true);
+    prepared("recording many links", fresh, |project, pool| {
+        let solve = NewSolve {
+            state: &state,
+            model: &model,
+            table: &solved,
+            context: CONTEXT,
+            mode: "sparse_interactive",
+            solver: Solver::Person,
+            build: "0.0.0",
+            cases: vec![],
+        };
+        project.record_solve(solve, pool)
+    });
     let value = |case: &str, place: &str| ImportedValue {
         value: 1.0,
         unit: "N".into(),
@@ -427,17 +462,40 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
         item: "10".into(),
         place: Some(place.into()),
     };
-    let import = Entry::Import(Import {
-        format: "invented".into(),
-        file: "x".into(),
-        sha256: "a".repeat(64),
-        unread: vec![long.clone()],
-    });
+    let import_of = |unread: &str| {
+        Entry::Import(Import {
+            format: "invented".into(),
+            file: "x".into(),
+            sha256: "a".repeat(64),
+            unread: vec![unread.into()],
+        })
+    };
+    let import = import_of(&long);
     for values in [[value(&long, "i")], [value("OPE", &long)]] {
         prepared("importing long text", fresh, |project, pool| {
             project.record_entry("import", &import, Some(&state), None, &values, pool)
         });
     }
+    let project = fresh();
+    for n in 0..300 {
+        let values = [value(&long[..3000], "i")];
+        let name = format!("import {n}");
+        project
+            .record_entry(
+                &name,
+                &import_of(&long[..3000]),
+                Some(&state),
+                None,
+                &values,
+                &free(),
+            )
+            .unwrap();
+    }
+    let many = folder.file("many.swbpipe");
+    project.save(&many, &model, &free()).unwrap();
+    let project = Project::open(&many, &free()).unwrap().project;
+    metered("listing the records", |pool| project.entries(pool));
+    metered("reading a record", |pool| project.entry("import 7", pool));
     let solved = table("next", &state, &wide, true);
     let ends = || {
         let mut ends = cases();

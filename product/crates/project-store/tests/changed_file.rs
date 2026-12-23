@@ -87,6 +87,11 @@ fn a_file_written_over_is_never_read_or_saved_again_wherever_it_moves() {
         rewritten(opened.project.history(&free()).map(drop));
         rewritten(opened.project.table("one").map(drop));
         rewritten(opened.project.entries(&free()).map(drop));
+        rewritten(opened.project.verify("one", &free()));
+        rewritten(opened.project.context("one", &free()).map(drop));
+        rewritten(opened.project.model(&opened.file.state, &free()).map(drop));
+        rewritten(opened.project.record_state(&edited, &free()).map(drop));
+        rewritten(table.spans(0, &free()).map(drop));
         rewritten(table.read(kinds(), 0, Need::Rows(1), &free(), |_| Ok(())));
         rewritten(opened.project.save(path, &edited, &free()).map(drop));
         let elsewhere = folder.file("elsewhere.swbpipe");
@@ -215,6 +220,13 @@ fn an_unfinished_change_beside_the_file_is_never_applied_to_a_project() {
         Project::open(&path, &free()).unwrap();
     }
     assert_eq!(fs::metadata(&path).unwrap().len(), bytes.len() as u64);
+    // Why: SQLite follows a link and looks beside the file it leads to.
+    let link = folder.file("link.swbpipe");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    Project::open(&link, &free()).unwrap();
+    fs::write(folder.file("line.swbpipe-journal"), b"left behind").unwrap();
+    let refusal = Project::open(&link, &free()).unwrap_err().to_string();
+    assert!(refusal.contains("unfinished change"), "{refusal}");
 }
 
 // Why: A killed SQLite program leaves a real journal that would change a file given its name.

@@ -268,6 +268,9 @@ fn a_missing_or_broken_block_is_refused_by_name_and_never_shows_fewer_rows() {
             "UPDATE slot SET basis = 999999 WHERE block = 1 AND place = 0",
             "UPDATE slot SET shape = 999999 WHERE block = 1 AND place = 0",
             "UPDATE slot SET entity = -1 WHERE block = 1 AND place = 0",
+            "UPDATE slot SET place = -1 WHERE block = 4 AND place = 0",
+            "UPDATE slot SET shape = 0, basis = NULL WHERE block = 1 AND place = 0",
+            "DELETE FROM shape WHERE id = (SELECT max(id) FROM shape)",
             "UPDATE part SET scale = scale + 0.5 WHERE scale IS NOT NULL",
             "UPDATE result SET ordinal = -1 WHERE ordinal = 0",
             "INSERT INTO result SELECT solve, max(ordinal) + 1, 1.5 FROM result",
@@ -295,6 +298,18 @@ fn a_missing_or_broken_block_is_refused_by_name_and_never_shows_fewer_rows() {
         };
         assert!(refusal.contains("damaged"), "{act} gave {refusal}");
         assert!(refusal.contains("Solve run"), "{act} gave {refusal}");
+    }
+    fs::copy(&path, &broken).unwrap();
+    let file = Connection::open(&broken).unwrap();
+    file.execute_batch(
+        "DROP TRIGGER result_UPDATE; DROP TRIGGER part_UPDATE; DROP TRIGGER span_UPDATE",
+    )
+    .unwrap();
+    for column in ["result SET value", "part SET scale", "span SET first"] {
+        for number in ["1e999", "-1e999", "1"] {
+            let refusal = file.execute(&format!("UPDATE {column} = {number}"), []);
+            assert!(refusal.is_err(), "{column} took {number}");
+        }
     }
     // Why: Names altered without a loss are found by the digests, as altered numbers are.
     for act in [

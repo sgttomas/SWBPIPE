@@ -81,11 +81,9 @@ impl Store {
         }
         let bytes = model.stored().len() as u64;
         // Why: The unsaved copy stays in memory until the person saves.
-        self.keep(memory::take(
-            memory,
-            "a model state",
-            memory::text(bytes).saturating_add(memory::FIXED),
-        )?);
+        let most = memory::text(bytes).saturating_add(memory::FIXED);
+        let mut lease = memory::take(memory, "a model state", most)?;
+        let before = self.added_bytes()?;
         let packed = memory::pack(model.stored().as_bytes());
         let id = self.next("state")?;
         self.link.execute(
@@ -99,6 +97,8 @@ impl Store {
                 packed
             ],
         )?;
+        lease.shrink_to(self.added_bytes()?.saturating_sub(before));
+        self.keep(lease);
         Ok(hash)
     }
 

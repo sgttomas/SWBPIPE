@@ -15,7 +15,7 @@ use swbpipe_model_records::{
     model::{Author, Model, Origin},
 };
 use swbpipe_project_store::{
-    Durability, Entry, FORMAT_VERSION, ImportedValue, Project, ProjectError, Solver,
+    Annotation, Durability, Entry, FORMAT_VERSION, ImportedValue, Project, ProjectError, Solver,
     save as save_model,
 };
 use swbpipe_results::reader::{Filter, Query, Row};
@@ -25,6 +25,14 @@ fn sha256(path: &Path) -> String {
 }
 
 type Fact = (String, String);
+
+fn label(name: &str) -> Annotation {
+    Annotation {
+        name: name.into(),
+        tags: vec!["issued".into(), "Δ".into()],
+        notes: "As sent on Monday".into(),
+    }
+}
 
 fn row_facts(solve: &str, rows: &[Row]) -> Vec<Fact> {
     rows.iter()
@@ -50,10 +58,22 @@ fn given(states: [&Model; 2], open: &Model) -> Vec<Fact> {
     let mut facts = vec![("open model".into(), open.stored().to_owned())];
     for (n, state) in states.into_iter().enumerate() {
         facts.push((format!("state {n}"), state.stored().to_owned()));
+        let named = if n == 0 {
+            label("Rev 0")
+        } else {
+            Annotation::default()
+        };
+        facts.push((format!("label of state {n}"), format!("{named:?}")));
         for (name, seed, _) in solves().into_iter().filter(|solve| solve.2 == n) {
             let told = ("sparse_interactive", Solver::Person, "0.0.0", cases());
             let head = format!("{} {told:?} {CONTEXT}", state.state_id());
             facts.push((format!("solve {name}"), head));
+            let named = if name == "two" {
+                label("Hot")
+            } else {
+                Annotation::default()
+            };
+            facts.push((format!("label of {name}"), format!("{named:?}")));
             let held = table(name, &state.state_id(), &rows(seed), true);
             let read = |offset| {
                 let page = held.page(&page_from(offset)).unwrap();
@@ -90,6 +110,7 @@ fn contents(path: &Path) -> Vec<Fact> {
     for (n, state) in project.history(&free()).unwrap().iter().enumerate() {
         let model = project.model(&state.state, &free()).unwrap();
         facts.push((format!("state {n}"), model.stored().to_owned()));
+        facts.push((format!("label of state {n}"), format!("{:?}", state.label)));
         for solve in &state.solves {
             let name = &solve.solve;
             let told = (
@@ -103,6 +124,7 @@ fn contents(path: &Path) -> Vec<Fact> {
                 format!("solve {name}"),
                 format!("{} {told:?} {context}", solve.state),
             ));
+            facts.push((format!("label of {name}"), format!("{:?}", solve.label)));
             let table = project.table(name).unwrap();
             facts.extend(row_facts(name, &every_row(&table)));
             let field = table.spans(table.len() - 1, &free()).unwrap();
@@ -127,6 +149,10 @@ fn compare(found: &[Fact], given: &[Fact]) {
 
 fn filled() -> (Project, Model, Model) {
     let (project, first, second) = exchange::filled();
+    project
+        .label_state(&first.state_id(), &label("Rev 0"), &free())
+        .unwrap();
+    project.label_solve("two", &label("Hot"), &free()).unwrap();
     let draft = first.records();
     println!("{} fields of every kind", inventory(draft).unwrap());
     let mut sources = BTreeSet::new();

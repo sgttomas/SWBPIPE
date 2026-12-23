@@ -392,6 +392,13 @@ impl Project {
         Store::empty().map(Self::over)
     }
 
+    // Why: Whatever reads or adds to the history first asks whether the file is still ours.
+    pub(crate) fn ready(&self) -> Result<MutexGuard<'_, Store>, ProjectError> {
+        let store = self.lock();
+        store.trusted()?;
+        Ok(store)
+    }
+
     pub(crate) fn lock(&self) -> MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -429,11 +436,11 @@ impl Project {
     }
 
     pub fn record_state(&self, model: &Model, memory: &dyn Memory) -> Result<String, ProjectError> {
-        self.lock().record_state(model, memory)
+        self.ready()?.record_state(model, memory)
     }
 
     /// Read the model a state holds.
     pub fn model(&self, state: &str, memory: &dyn Memory) -> Result<Model, ProjectError> {
-        self.lock().model(state, memory)
+        self.ready()?.model(state, memory)
     }
 }

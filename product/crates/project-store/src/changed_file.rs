@@ -67,8 +67,11 @@ impl Origin {
 
 // Why: SQLite applies one of these to whatever file has the name beside it.
 fn unfinished(path: &Path) -> io::Result<Option<PathBuf>> {
-    for ending in ["-journal", "-wal"] {
-        let mut name = path.as_os_str().to_owned();
+    // Why: SQLite looks beside the file a link leads to, not beside the link.
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let places = [path, &target].map(|place| ["-journal", "-wal"].map(|ending| (place, ending)));
+    for (place, ending) in places.into_iter().flatten() {
+        let mut name = place.as_os_str().to_owned();
         name.push(ending);
         let beside = PathBuf::from(name);
         match fs::symlink_metadata(&beside) {
