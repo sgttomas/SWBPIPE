@@ -394,8 +394,6 @@ impl SkewDirection {
 pub enum SkewCode {
     DirectionInvalid,
     DirectionZero,
-    /// §2.2 item 2 (S-K5 removes it).
-    ExactUnsupported,
     /// §2.2 item 3 (S-K4 removes it).
     NonlinearModelUnsupported,
     /// §2.2 item 4 (permanent).
@@ -418,12 +416,10 @@ pub enum SkewCode {
     ReactionRange,
 }
 
-/// The facts skew admission reads for one record (§2.2 items 2 to 4).
+/// Skew admission depends on the direction and the support laws in the model.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SkewRecordFacts {
     pub authored: [f64; 3],
-    /// The document has a `pressure_contract` (the EX route).
-    pub pressure_contract: bool,
     /// The model holds any nonlinear support.
     pub nonlinear_model: bool,
 }
@@ -437,9 +433,8 @@ pub struct SkewRefusal {
 
 /// Skew admission for one record, in gate order (§2.2): the validator's
 /// invalid and zero codes (which the document rules give first), then for a
-/// skewed vector the first that applies of 2 (EX), 3 (nonlinear model) and
-/// 4 (range). An exactly axis-aligned vector is `Ok(None)`: no basis, today's
-/// path.
+/// skewed vector a nonlinear model takes precedence over a range refusal.
+/// An exactly axis-aligned vector needs no skew basis and returns `Ok(None)`.
 pub fn judge(facts: &SkewRecordFacts) -> Result<Option<SkewDirection>, SkewRefusal> {
     let classified = SkewDirection::new(facts.authored);
     let refuse = |code: SkewCode, direction: Option<DirectionError>| -> Result<Option<SkewDirection>, SkewRefusal> {
@@ -452,9 +447,6 @@ pub fn judge(facts: &SkewRecordFacts) -> Result<Option<SkewDirection>, SkewRefus
         Err(DirectionError::Zero) => return refuse(SkewCode::DirectionZero, Some(DirectionError::Zero)),
         Err(DirectionError::AxisAligned { .. }) => return Ok(None),
         _ => {}
-    }
-    if facts.pressure_contract {
-        return refuse(SkewCode::ExactUnsupported, None);
     }
     if facts.nonlinear_model {
         return refuse(SkewCode::NonlinearModelUnsupported, None);

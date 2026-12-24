@@ -36,26 +36,59 @@ pub(super) fn extend_lists(
     }
 }
 
-fn membership(
-    data: &mut Draft,
-    case: &str,
-    target: &str,
-    attach: bool,
-    author: Author,
-) -> Result<(), String> {
-    let row = record(data, case)
+fn load_case<'a>(data: &'a mut Draft, case: &str) -> Result<&'a mut Record, String> {
+    record(data, case)
         .filter(|row| row.kind == "case")
-        .ok_or_else(|| format!("Unknown case {case}"))?;
-    let mut loads = row.list("loads").unwrap_or_default().to_vec();
-    if attach {
-        loads.push(target.to_owned());
-    } else {
-        let index = loads
-            .iter()
-            .position(|id| id == target)
-            .ok_or_else(|| format!("Case {case} does not contain {target}"))?;
-        loads.remove(index);
+        .ok_or_else(|| format!("Unknown case {case}"))
+}
+
+fn holds(case: &Record, load: &str) -> bool {
+    case.list("loads")
+        .is_some_and(|loads| loads.iter().any(|id| id == load))
+}
+
+fn release(data: &mut Draft, cases: &[String], load: &str, author: Author) -> Result<(), String> {
+    for case in cases {
+        let row = load_case(data, case)?;
+        if !holds(row, load) {
+            return Err(format!("Case {case} does not contain {load}"));
+        }
+        // Why: A case can only have its snubbers resist, or be offered, loads that it uses.
+        extend_lists(row, &["loads", "resisted_loads"], author, |ids| {
+            ids.iter().filter(|id| *id != load).cloned().collect()
+        });
     }
+    let missed: Vec<_> = data
+        .records
+        .iter()
+        .filter(|row| row.kind == "case" && holds(row, load))
+        .map(|row| row.id.as_str())
+        .collect();
+    if !missed.is_empty() {
+        return Err(format!(
+            "Load {load} is still used by {}. To delete it, name every case that uses it",
+            missed.join(", ")
+        ));
+    }
+    let concerned = data.records.iter().find(|row| {
+        row.kind == "intended_finding"
+            && row
+                .list("concerning")
+                .is_some_and(|ids| ids.iter().any(|id| id == load))
+    });
+    match concerned {
+        Some(finding) => Err(format!(
+            "Load {load} cannot be deleted while the intended finding {} concerns it",
+            finding.id
+        )),
+        None => Ok(()),
+    }
+}
+
+fn attach(data: &mut Draft, case: &str, target: &str, author: Author) -> Result<(), String> {
+    let row = load_case(data, case)?;
+    let mut loads = row.list("loads").unwrap_or_default().to_vec();
+    loads.push(target.to_owned());
     let update = Values::from([("loads".into(), Datum::List(loads))]);
     write_fields(row, &update, author);
     Ok(())
@@ -128,22 +161,22 @@ pub(super) fn edit(
                 entries.insert(field.clone(), entry);
             }
             if let Some(case) = case {
-                membership(data, case, target, true, author)?;
+                attach(data, case, target, author)?;
                 related.push(case.to_owned());
             }
             data.records.insert(position, row);
             entries
         }
-        ModelEdit::Delete(kind, case) => {
+        ModelEdit::Delete(kind, cases) => {
             let index = data
                 .records
                 .iter()
                 .position(|row| row.id == target && row.kind == kind)
                 .ok_or_else(|| format!("Unknown {kind} {target}"))?;
-            if let Some(case) = case {
-                membership(data, case, target, false, author)?;
-                related.push(case.to_owned());
+            if super::catalogue::is_load(kind) {
+                release(data, cases, target, author)?;
             }
+            related.extend_from_slice(cases);
             data.records.remove(index);
             if super::component::is_component(kind) {
                 data.records.retain(|row| {

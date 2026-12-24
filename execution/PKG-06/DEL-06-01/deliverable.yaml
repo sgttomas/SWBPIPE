@@ -2,9 +2,12 @@ id: DEL-06-01
 name: The project file and its history
 code_paths:
   - product/crates/project-store/**
+  - product/crates/results/src/reader/**
+  - product/crates/results/tests/**
   - product/app/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-06-01/**
+  - product/checks/native_history.py
 needs:
   - from: DEL-06-04
     condition: >-
@@ -44,8 +47,9 @@ needs:
       solve and the page; serving a page reads that page's rows only, and no
       reader builds a readable form of the whole result; and every page names
       the solve and the model state it comes from (DEL-07-01: AC-002, AC-003,
-      AC-005). A recorded solve's results are stored as numbers and read from
-      the project file in pages, never as a whole, and every check of this
+      AC-005). A recorded solve's results are stored as numbers, checked once
+      piece by piece, read from the project file in pages and never held as a
+      whole, and every check of this
       piece reads results back through the reader after the project is
       reopened (REQ-004, AC-001, AC-005, AC-006, AC-015, VER-001, VER-005,
       VER-006, VER-015). Verify older state navigation in AC-014 against the
@@ -261,6 +265,15 @@ needs:
       The completed generated load basis through IF-06 includes actual
       resolved weights, application points, couples and sources. Check that
       each recorded solve keeps its own basis through IF-04 (VER-001).
+  - from: DEL-03-09
+    gating: false
+    when: Checking the applied loads of a recorded solve through the project file.
+    condition: >-
+      IF-04 reads each solved case's applied forces, moments and sums from the
+      solve that recorded them, with their sources, points, axes, units and
+      couples (DEL-03-09: REQ-018, AC-018). Check that a recorded solve keeps
+      them through save and reopening, and that they are not formed again
+      from the current model or the reactions (REQ-002, AC-001, VER-001).
   - from: DEL-01-04
     gating: false
     when: Running VER-024 and VER-026.

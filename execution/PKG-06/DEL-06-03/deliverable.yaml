@@ -189,8 +189,8 @@ needs:
     condition: >-
       IF-15 as DEL-06-01 changes it to the project file: one file that keeps,
       for each value taken from a library, the library file and the version
-      of it that the project store is given for that value through its own
-      entry, and returns them after the project is saved, moved, copied and
+      of it that the value holds in the model, which the project store keeps
+      whole, and returns them after the project is saved, moved, copied and
       opened again where nothing but SWBPIPE and that file can be read
       (DEL-06-01: REQ-002, AC-001, VER-001). It does not stop this piece
       starting or running AC-014 early on the model file (DEL-06-04); once

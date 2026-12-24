@@ -268,13 +268,28 @@ def test_a_renamed_source_is_still_native_and_an_independent_unit_is_listed(prod
     git("commit", "-qm", "Moved module")
     with pytest.raises(ValueError, match=old):
         check(product)
+    # Why: From one later date on, git log --follow of Git 2.56 loses the original of a file another line deleted.
+    shared = git("rev-parse", "HEAD")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2099-01-01T00:00:00Z")
+    put(product / "helper/renamed.rs", "pub fn earlier() {}\npub fn later() {}\n")
+    git("commit", "-qam", "Edited module")
+    git("rm", "-q", "product/helper/renamed.rs")
+    git("commit", "-qm", "Deleted module")
+    deleted = git("rev-parse", "HEAD")
+    git("reset", "-q", "--hard", shared)
+    git("mv", "product/helper/renamed.rs", "product/helper/again.rs")
+    git("commit", "-qm", "Moved again")
+    git("reset", "-q", "--hard", git("commit-tree", "HEAD^{tree}", "-p", deleted, "-p", "HEAD", "-m", "Merge"))
+    with pytest.raises(ValueError, match=old):
+        check(product)
 
 
 def test_the_native_history_check_distinguishes_earlier_editor_state_from_the_window_menu(product, monkeypatch):
     prefix = "apps/desktop/src/features/workspace/"
     for name in ("operationsSessionState.ts", "sessionModel.ts", "workspaceSession.ts", "contextMenu/ContextMenu.tsx"):
         original = prefix + name
-        monkeypatch.setattr(build.changeset, "git", lambda *args: original.encode() + b"\0")
+        monkeypatch.setattr(build.changeset, "commit", lambda *args: "head")
+        monkeypatch.setattr(build.changeset, "earlier_names", lambda *args: {original})
         expected = None if name.startswith("contextMenu/") else original
         assert build.original(product.parent, "HEAD", "product/helper/view.ts") == expected
 

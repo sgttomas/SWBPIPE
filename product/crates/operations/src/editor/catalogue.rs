@@ -137,6 +137,8 @@ pub enum Arguments {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         case: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        cases: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         record: Option<String>,
     },
     Modify {
@@ -212,7 +214,7 @@ pub(super) enum ModelEdit<'a> {
         Option<&'a str>,
         Option<&'a [String]>,
     ),
-    Delete(&'a str, Option<&'a str>),
+    Delete(&'a str, &'a [String]),
     Enter(&'a str, &'a Values, bool),
     Set(&'a str, &'a Values),
     Clear(&'a str, &'a str),
@@ -266,13 +268,32 @@ pub(super) fn identified(text: &str) -> bool {
     !text.is_empty() && text.trim() == text
 }
 
-fn association(kind: &str, case: Option<&str>) -> bool {
+pub(super) fn is_load(kind: &str) -> bool {
     let loads = &MODEL.types[&MODEL.records["case"].fields["loads"]];
-    let primitive = loads.of.iter().any(|allowed| allowed == kind);
+    loads.of.iter().any(|allowed| allowed == kind)
+}
+
+fn association(kind: &str, case: Option<&str>) -> bool {
     match case {
-        Some(id) => primitive && identified(id),
-        None => !primitive,
+        Some(id) => is_load(kind) && identified(id),
+        None => !is_load(kind),
     }
+}
+
+fn released<'a>(
+    kind: &str,
+    case: Option<&'a String>,
+    cases: Option<&'a [String]>,
+) -> Option<&'a [String]> {
+    let named = match (case, cases) {
+        (None, None) => return Some(&[]),
+        (Some(one), None) => std::slice::from_ref(one),
+        (None, Some(all)) if is_load(kind) => all,
+        _ => return None,
+    };
+    let unique: BTreeSet<_> = named.iter().collect();
+    let valid = is_load(kind) && named.iter().all(|id| identified(id));
+    (valid && unique.len() == named.len()).then_some(named)
 }
 
 fn direct_field(field: &str) -> Result<(), String> {
@@ -455,15 +476,15 @@ impl Definition {
                 Action::Delete { record } | Action::Assign { record },
                 Arguments::Delete {
                     case,
+                    cases,
                     record: choice,
                     ..
                 },
             ) => {
                 let kind = record.selected(choice.as_deref())?;
-                if case.is_some() && !association(kind, case.as_deref()) {
-                    return Err(format!("Arguments do not match {}", self.name));
-                }
-                Ok(Edit::Model(ModelEdit::Delete(kind, case.as_deref())))
+                let cases = released(kind, case.as_ref(), cases.as_deref())
+                    .ok_or_else(|| format!("Arguments do not match {}", self.name))?;
+                Ok(Edit::Model(ModelEdit::Delete(kind, cases)))
             }
             (
                 Action::Modify {
@@ -551,6 +572,7 @@ impl Definition {
                 Action::ClearFields { record, fields },
                 Arguments::Delete {
                     case: None,
+                    cases: None,
                     record: None,
                     ..
                 },

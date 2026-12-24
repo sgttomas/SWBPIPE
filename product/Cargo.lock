@@ -3357,8 +3357,10 @@ version = "0.0.0"
 dependencies = [
  "getrandom 0.3.4",
  "libc",
+ "miniz_oxide 0.8.9",
  "open_pipe_stress_canonical_json",
  "open_pipe_stress_result_export",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",

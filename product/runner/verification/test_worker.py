@@ -284,7 +284,7 @@ class NativeComparison(unittest.TestCase):
         with (TemporaryDirectory() as scratch,
               patch.object(prepare, "export"), patch.object(prepare, "check_bindings"),
               patch.object(prepare, "probes"), patch.object(numerical, "separate"),
-              patch.object(prepare.subprocess, "run") as cargo,
+              patch.object(prepare.programs, "record"), patch.object(prepare.subprocess, "run") as cargo,
               ThreadPoolExecutor(max_workers=2) as compiler):
             for index, (cpus, setting, jobs) in enumerate([
                 (None, None, 1), (1, None, 1), (3, None, 1), (4, None, 1),
