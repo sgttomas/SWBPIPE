@@ -2,8 +2,8 @@
 
 A project is one SQLite file at the place the person chose. It holds the
 model, every model state, the solves recorded against those states with
-their results, and the records of exports, imports, comparisons and rule
-outcomes. Nothing of the project is kept anywhere else. A model file from
+their results, the runs of rule packs on those solves, and the records of
+exports, imports and comparisons. Nothing of the project is kept anywhere else. A model file from
 before projects still opens, as a project with no history.
 
 ## Open, record and save
@@ -16,14 +16,19 @@ rules, and the model that was open when it was saved. It reads no result.
   always the same state.
 - `record_solve` takes a solved table, the model it solved and the state
   it belongs to. It refuses a solve whose model does not hash to that
-  state, and a name already used.
-- `record_entry` adds an export, an import with its numbers, a comparison
-  or a rule outcome.
+  state, and a name already used. The status and messages are those the table
+  itself holds.
+- `record_run` adds a run of a rule pack on a recorded solve, with every
+  evaluation. See [Runs of a rule pack](#runs-of-a-rule-pack).
+- `record_entry` adds an export, an import with its numbers or a comparison.
+- A record of an export, an import or a run names a file without its folder. A
+  name with a folder in it is refused, because a project can be sent to others
+  and a folder often names a person. The model itself is kept as it was given.
 - `label_state` and `label_solve` set a name, tags and notes. These are
   the only parts of the history that can change.
 - The name of a solve or a record has at most 1,024 bytes. A longer one is
   refused before anything is recorded. What a person types goes in the label.
-- `history`, `entries`, `entry` and `model` read it back.
+- `history`, `entries`, `entry`, `runs` and `model` read it back.
 - `table` finds a recorded solve. `SolveTable::read` lends it to the result
   reader, which answers the same queries as for a table in memory.
 
@@ -41,6 +46,13 @@ again. On a line of 516,901 rows that took about 0.4 s of processor time.
 `verify` makes the same comparison on request. A new solve shares names
 already in the file only after they have been checked in the same way.
 
+The file counts the saves, states, solves and records it has been given. A
+project whose last save is gone is refused, because it could not say which
+model was open. It is also refused if the state that was open is gone. If another
+last state, or the last solve or record, is gone the project opens, and
+`OpenedProject::missing` says so in words for the person. One lost from the middle
+is noticed by the list it belongs to.
+
 What has been recorded since the last save is held in memory. It reaches a
 file only through `save`. An assistant's work is therefore in the file only
 after the person saves.
@@ -55,12 +67,37 @@ A process killed during a save leaves the earlier file whole. It can also
 leave its temporary file, `.swbpipe-` with 32 hexadecimal digits and `.tmp`,
 which is safe to delete.
 
+## Runs of a rule pack
+
+A run holds what it was given: the exact pack and library content, the solve and
+the library values. It also holds what it gave: the rules, the cases with their
+warnings, and every evaluation with its value, limit, ratio, reasons, readings
+and entered values.
+
+- The name of a run is a digest of all of that. The same run recorded again is the
+  one the project has. Another outcome, reason, converted number or warning makes
+  another run, and both stay.
+- The time and the version of SWBPIPE are recorded and are not part of the name.
+  The same run by a later version keeps the version that first gave it.
+- `given` is a digest of what a run was given alone. Two runs with the same
+  `given` and other names came to other outcomes from the same inputs.
+
+`runs` lists them without reading an evaluation. `run_page` and `run_at` read
+evaluations by place, with each result row they read, once, from the solve.
+`standings` gives what an order or a count of the evaluations needs. The list
+checks each head against its digest. The first reading of a run after opening or
+saving compares the whole run with its name. As for a solve, that check is an act
+of its own and asks for its own memory. If the page after it is then refused, the
+check has read values and the page has read none.
+
 ## Memory
 
 An act whose size grows with the project asks for memory through `Memory`
 before it loads anything, and gives it back when it ends. A refusal loads
 nothing. A reading that wants the solve's messages asks with
-`Need::Messages`, because they can be larger than its rows. One that lists the
+`Need::Messages`, because they can be larger than its rows. One that evaluates a
+rule pack names every group of rows it will read with `Need::Evaluation`, and
+gets the messages as well. A reading refuses a group it did not name. One that lists the
 quantities asks with `Need::Quantities`, which takes more memory as it finds them. Unsaved work
 keeps the memory it added until it is saved. SQLite's page cache has a fixed
 size. A check that meets more names than the file's counts led it to expect
@@ -103,12 +140,21 @@ header carries the application id `SWBP` and the format version.
 | `block`, `slot`, `part`, `shape`, `label` | What each row of a block is called. Blocks are shared by every solve that names those rows alike |
 | `result` | The number of each row |
 | `span` | The controls of a member field between its ends |
-| `entry`, `imported` | A record of exchange or a rule outcome, and an import's numbers |
+| `entry`, `imported` | A record of exchange or the head of a run, and an import's numbers |
+| `evaluation` | One rule of a run on one case at one place, with its numbers |
+| `detail` | The places, readings, reasons and entered values of an evaluation, in order |
+| `reason`, `entered` | Each different reason and entered value of a run, once |
+| `total` | How many saves, states, solves and records the file was given |
 | `annotation` | The name, tags and notes of a state or solve |
 
 Rows are cut into blocks where a model record begins, at about one record in
 eight and at least every 4,096 rows. The cut depends only on the record, so a
 change to the model stores again only the blocks around it.
+
+SQLite copies a whole record when it searches a table that is stored by its key.
+A table with long texts therefore has an index of its own, and the index trial
+covers it. Labels are the exception. An index that lost one would hide it, so
+setting a label asks for the memory of the longest one as well.
 
 The columns that hold results have no declared type and refuse anything but
 a floating-point number. SQLite would store −0.0 as 0.0 in a `REAL` column.

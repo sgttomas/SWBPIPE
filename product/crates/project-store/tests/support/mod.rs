@@ -2,6 +2,7 @@
 pub mod below;
 pub mod exchange;
 pub mod history;
+pub mod runs;
 use std::collections::{BTreeMap, BTreeSet};
 use swbpipe_model_records::model::definition::{Domain, Form, MODEL};
 use swbpipe_model_records::model::*;

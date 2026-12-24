@@ -1,10 +1,10 @@
-//! Invented records of exchange and of rule outcomes, and the project that holds them.
+//! Invented records of exchange, and the project that holds them.
 use super::history::{changed, free, record, rows};
 use std::collections::BTreeMap;
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{
-    Axes, Binding, Comparison, Entry, Export, Import, ImportedValue, Item, Loss, Match, Outcome,
-    Project, Reading, Source, Verdict,
+    Axes, Binding, Comparison, Entry, Export, Import, ImportedValue, Item, Loss, Match, Project,
+    Source,
 };
 
 pub fn item(kind: &str, id: &str, end: Option<&str>) -> Item {
@@ -124,26 +124,6 @@ pub fn comparison(state: Match<String>, solve: Match<String>, export: Match<Stri
     })
 }
 
-pub fn outcome(source: Source, verdict: Verdict) -> Entry {
-    let reading = |value| Reading {
-        value,
-        unit: "MPa".into(),
-    };
-    Entry::Outcome(Outcome {
-        source,
-        rule: "sustained stress".into(),
-        case: Some("SUS:1".into()),
-        item: Some(item("pipe", "p", Some("i"))),
-        reading: reading(90.0),
-        limit: reading(if verdict == Verdict::Within {
-            100.0
-        } else {
-            80.0
-        }),
-        verdict,
-    })
-}
-
 pub fn saved(content: &str) -> Source {
     Source::Saved {
         name: "Plant rules".into(),
@@ -175,7 +155,7 @@ pub fn chosen(with: &str, other: &str) -> Match<String> {
 
 /// Exports and solves of one state and of another, with matches settled in every way.
 pub fn records(a: &str, b: &str) -> Vec<(String, Entry, String, Option<&'static str>)> {
-    let mut records = vec![
+    vec![
         ("export-1".into(), export("line.mbf", "Z"), a.into(), None),
         ("export-2".into(), export("line.mbf", "Y"), b.into(), None),
         ("export-3".into(), export("again.mbf", "Y"), a.into(), None),
@@ -214,22 +194,7 @@ pub fn records(a: &str, b: &str) -> Vec<(String, Entry, String, Option<&'static 
             a.into(),
             None,
         ),
-    ];
-    // Why: All five carry the same name and version. Only their content and origin differ.
-    for (i, (source, verdict)) in [
-        (saved("1"), Verdict::Within),
-        (draft("2", Some("plant.rules")), Verdict::Exceeding),
-        (saved("2"), Verdict::Exceeding),
-        (draft("2", Some("other.rules")), Verdict::Exceeding),
-        (draft("3", None), Verdict::Exceeding),
     ]
-    .into_iter()
-    .enumerate()
-    {
-        let entry = outcome(source, verdict);
-        records.push((format!("outcome-{i}"), entry, a.into(), Some("one")));
-    }
-    records
 }
 
 pub fn values(name: &str) -> Vec<ImportedValue> {

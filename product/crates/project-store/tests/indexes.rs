@@ -3,7 +3,13 @@ pub mod support;
 use rusqlite::{Connection, params};
 use serde_json::json;
 use std::{collections::BTreeSet, fs, path::Path};
-use support::history::{Folder, changed, damage, every_row, free, kinds, record, rows, table};
+use support::history::{
+    Folder, changed, damage, every_row, free, groups, kinds, record, rows, table,
+};
+use support::{
+    exchange::value,
+    runs::{evaluations, run},
+};
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{Entry, Import, Need, NewSolve, Project, ProjectError, Solver};
 use swbpipe_results::reader::{Basis, Held};
@@ -18,13 +24,13 @@ struct Index {
     extra: &'static str,
 }
 
-const INDEXES: [Index; 7] = [
+const INDEXES: [Index; 10] = [
     Index {
         name: "sqlite_autoindex_state_1",
         table: "state",
         rows: ["id = 1", "id = 2"],
         column: "hash",
-        extra: "SELECT 99, 'ghost', recorded, bytes, weight, model",
+        extra: "SELECT 99, 'ghost', recorded, bytes, weight, model, digest",
     },
     Index {
         name: "sqlite_autoindex_solve_1",
@@ -68,9 +74,30 @@ const INDEXES: [Index; 7] = [
         column: "shape",
         extra: "SELECT block, 9999, head, tail, entity, basis, shape, parts",
     },
+    Index {
+        name: "sqlite_autoindex_imported_1",
+        table: "imported",
+        rows: ["value = 1.0", "value = 2.0"],
+        column: "ordinal",
+        extra: "SELECT entry, 99, 3.0, unit, quantity, component, axes, load_case, item, place",
+    },
+    Index {
+        name: "sqlite_autoindex_reason_1",
+        table: "reason",
+        rows: ["code = 'LIMIT_MISSING'", "code = 'VALUE_IMPOSSIBLE'"],
+        column: "number",
+        extra: "SELECT entry, 99, 'ghost', subject, message",
+    },
+    Index {
+        name: "sqlite_autoindex_entered_1",
+        table: "entered",
+        rows: ["rowid = 1", "rowid = 2"],
+        column: "number",
+        extra: "SELECT entry, 99, input, 8.5, unit",
+    },
 ];
 
-const GHOSTS: [&str; 7] = [
+const GHOSTS: [&str; 10] = [
     "id = 99",
     "id = 99",
     "id = 99",
@@ -78,6 +105,9 @@ const GHOSTS: [&str; 7] = [
     "id = 99999",
     "id = 99999",
     "place = 9999",
+    "ordinal = 99",
+    "number = 99",
+    "number = 99",
 ];
 
 // Why: The rows are changed with the index in place, then changed back without it.
@@ -102,11 +132,19 @@ fn plant(path: &Path, index: &Index, there: &str, back: &str) {
             |row| row.get(0),
         )
         .unwrap();
+    let plain = [
+        " UNIQUE",
+        ", PRIMARY KEY(entry, ordinal)",
+        ", PRIMARY KEY(entry, number)",
+    ]
+    .into_iter()
+    .fold(table.replace(",\n  PRIMARY", ", PRIMARY"), |sql, key| {
+        sql.replace(key, "")
+    });
     let set = "UPDATE sqlite_schema SET sql = ?1 WHERE name = ?2";
     link.execute("DELETE FROM sqlite_schema WHERE name = ?1", [index.name])
         .unwrap();
-    link.execute(set, [table.replace(" UNIQUE", "").as_str(), index.table])
-        .unwrap();
+    link.execute(set, [plain.as_str(), index.table]).unwrap();
     drop(link);
     damage(path, back);
     let link = open();
@@ -170,9 +208,11 @@ fn once_each(path: &Path) {
 const SOLVES: [&str; 3] = ["one", "two", "three"];
 const ENTRIES: [&str; 3] = ["first", "second", "third"];
 
+const CASES: [(&str, &str); 2] = [("load_case", "SUS:1"), ("load_case", "Δ hot")];
+
 fn arrays(held: &Held) -> Result<String, String> {
     let mut all = String::new();
-    for (ty, set) in [("load_case", "SUS:1"), ("load_case", "Δ hot")] {
+    for (ty, set) in CASES {
         for kind in kinds().declarations() {
             let array = held.view_array(&Basis::new(ty, set), &kind.kind)?;
             all += &json!(array).to_string();
@@ -205,7 +245,7 @@ fn readings(path: &Path, states: &[String]) -> Vec<(String, Result<String, Proje
     }
     for name in SOLVES {
         let read = project.table(name).and_then(|stored| {
-            stored.read(kinds(), 3, Need::Search(1000), &free(), |held| arrays(held))
+            stored.read(kinds(), 3, groups(&CASES), &free(), |held| arrays(held))
         });
         all.push((format!("the arrays of {name}"), read));
         let quantities = project.table(name).and_then(|stored| {
@@ -226,6 +266,11 @@ fn readings(path: &Path, states: &[String]) -> Vec<(String, Result<String, Proje
         let read = project.entry(name, &free()).map(|e| format!("{e:?}"));
         all.push((format!("the record {name}"), read));
     }
+    let page = project.runs(&free()).and_then(|runs| {
+        let page = project.run_page(&runs[0].name, 0, 100, &free())?;
+        Ok(format!("{runs:?} {page:?}"))
+    });
+    all.push(("the run".into(), page));
     all
 }
 
@@ -242,6 +287,10 @@ fn no_reading_leaves_out_or_exchanges_what_a_damaged_index_lost() {
     record(&project, &edited, "two", &other);
     record(&project, &model, "three", &rows(3.0));
     for name in ENTRIES {
+        let numbers: Vec<_> = match name {
+            "first" => [1.0, 2.0].map(|n| value(n, "OPE", None)).into(),
+            _ => vec![],
+        };
         let entry = Entry::Import(Import {
             format: "invented".into(),
             file: name.into(),
@@ -250,9 +299,17 @@ fn no_reading_leaves_out_or_exchanges_what_a_damaged_index_lost() {
         });
         let state = model.state_id();
         project
-            .record_entry(name, &entry, Some(&state), None, &[], &free())
+            .record_entry(name, &entry, Some(&state), None, &numbers, &free())
             .unwrap();
     }
+    let kept = project.record_run(
+        &run(),
+        || evaluations().into_iter(),
+        &model.state_id(),
+        "one",
+        &free(),
+    );
+    assert!(kept.unwrap().new);
     project.save(&path, &model, &free()).unwrap();
     let states = [model.state_id(), edited.state_id()];
     let sound = readings(&path, &states);
@@ -342,7 +399,6 @@ fn no_reading_leaves_out_or_exchanges_what_a_damaged_index_lost() {
                     state: &state,
                     model: &model,
                     table: &solved,
-                    context: "{}",
                     mode: "sparse_interactive",
                     solver: Solver::Person,
                     build: "0.0.0",
@@ -356,7 +412,7 @@ fn no_reading_leaves_out_or_exchanges_what_a_damaged_index_lost() {
                 if answer.is_ok() {
                     let stored = again.table(new).unwrap();
                     let read =
-                        stored.read(kinds(), 3, Need::Search(1000), &free(), |held| arrays(held));
+                        stored.read(kinds(), 3, groups(&CASES), &free(), |held| arrays(held));
                     assert_eq!(
                         read.unwrap(),
                         arrays(&solved).unwrap(),
