@@ -79,7 +79,7 @@ export function pairs() {
     for (const id of order) {
       const tag=i+"-"+id;
       steps.push({id:"find-"+tag,click:"Find "+id,read:"Selected",expect:"node · "+id},
-        {id:"number-"+tag,read:"Table reading",expect:"4.25000 mm"},
+        {id:"number-"+tag,scroll:"Table reading",read:"Table reading",expect:"4.25000 mm"},
         {id:"node-"+tag,scroll:"Drawing node",read:"Drawing node",expect:id},
         {id:"colour-"+tag,scroll:"Drawing value",read:"Drawing value",expect:"4.25000 mm"},
         {id:"source-"+tag,scroll:"Drawing entity",read:"Drawing entity",expect:id},
@@ -95,6 +95,14 @@ export function pairs() {
   targets["also-b"]=targets["node-0-b"];
   return {steps,targets,supplied:"cantilever"};
 }
+
+if (import.meta.main) test("each legend reading in the equal-value trial scrolls to itself", () => {
+  // Why: The legend keeps its scroll position between selections, so a reading cannot rely on the last one.
+  const legend=["Table reading","Drawing node","Drawing value","Drawing entity","Colour by"];
+  const readings=pairs().steps.filter(step=>legend.includes(step.read));
+  assert.equal(readings.length,21);
+  for (const step of readings) assert.equal(step.scroll,step.read,step.id);
+});
 
 export function junction() {
   const targets={};
