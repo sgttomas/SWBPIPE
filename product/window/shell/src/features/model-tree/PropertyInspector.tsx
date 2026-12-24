@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import {
-  FieldInput, fieldEdit, label, routes, rowName, shown, sourceText, type Route, type Source, type TableRow,
+  FieldInput, fieldEdit, fieldLabel, label, routes, rowName, shown, sourceText, type Route, type Source, type TableRow,
 } from "@swbpipe/tables";
 import type { Session } from "../../session.js";
 import type { SendEdit } from "./inspectorActions.js";
@@ -83,7 +83,7 @@ function SourceForm({row,field,command,remove,busy,send,cancel}: Pick<Props,"row
     }
   }}>
     <fieldset disabled={busy}>
-      <label>Source note for {label(field)}
+      <label>Source note for {fieldLabel(row.kind,field)}
         <textarea autoFocus rows={3} name="note" defaultValue={current}/>
       </label>
       <div className="record-tools">
@@ -127,7 +127,7 @@ function FieldForm({row,field,route,busy,send,cancel}: Pick<Props,"row"|"send"|"
     }
   }}>
     <fieldset disabled={busy}>
-      <legend>Change {label(field)}</legend>
+      <legend>Change {fieldLabel(row.kind,field)}</legend>
       <FieldInput row={row} field={field} options={field === "family" ? families : undefined}/>
       <div className="record-tools">
         <button type="submit" className="primary">Apply</button>
@@ -138,7 +138,7 @@ function FieldForm({row,field,route,busy,send,cancel}: Pick<Props,"row"|"send"|"
       {failure && <div role="alert">
         {refused && <>
           <span id={id}>Property edit</span>{" "}<output aria-labelledby={id}>Refused</output>
-          <div><span id={id+"-stored"}>Stored {label(field)}</span>{" "}
+          <div><span id={id+"-stored"}>Stored {fieldLabel(row.kind,field)}</span>{" "}
             <output aria-labelledby={id+"-stored"}>{row.fields[field]?.entered ?
               shown(row.fields[field].entered.value) : "Not entered"}</output></div>
         </>}
@@ -164,7 +164,7 @@ export function PropertyInspector({row,offered,send,busy,show}: Props) {
     const cell = row.fields[field];
     const entered = cell?.entered;
     const route = fields.get(field);
-    const title = label(field);
+    const title = fieldLabel(row.kind,field);
     const value = entered ? shown(entered.value) : "Not entered";
     const content = <><span>{title}</span><span className="record-value">{value}</span></>;
     const mode = editing?.field === field ? editing.mode : undefined;

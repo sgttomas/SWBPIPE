@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from product.checks import order, structure, verdict, workspace
+from product.checks import order, selection, structure, verdict, workspace
 
 VIEW = "window/view3d"
 TABLES = "window/tables"
@@ -55,6 +55,29 @@ unittest.main()
     (tmp_path / "ci").write_text("raise SystemExit(1)")
     with pytest.raises(ValueError, match="exit status 1"):
         verdict.run(command, root, "external")
+
+
+def test_the_window_copy_holds_the_declared_result_kinds_and_nothing_beside_them(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    product, first, second = root / "product", tmp_path / "first", tmp_path / "second"
+    workspace.stage_window(product, first)
+    kinds = first / workspace.RESULT_KINDS
+    (kinds / "dist").mkdir()
+    (kinds / "dist/orphan.json").write_text("{}")
+    (kinds / "linked.json").symlink_to(first / "package.json")
+    (kinds / "notes.txt").write_text("left over")
+    workspace.stage_window(first, second)
+    declared = {Path(path).name: (root / path).read_bytes() for path in subprocess.check_output(
+        ["git", "ls-files", f"product/{workspace.RESULT_KINDS}"], cwd=root, text=True).splitlines()}
+    assert declared
+    copied = second / workspace.RESULT_KINDS
+    assert {path.name: path.read_bytes() for path in copied.iterdir()} == declared
+    # Why: A new kind must also run the tests that would miss its drawing.
+    workspace.install_window(second)
+    graph = workspace.combined(workspace.native_graph(product), workspace.window_graph(second))
+    checks, tracked = selection.inventory(root, None, None)
+    changed = f"product/{workspace.RESULT_KINDS}/{min(declared)}"
+    assert VIEW in selection.select(graph, checks, tracked, {changed}).units
 
 
 @pytest.fixture(scope="module")

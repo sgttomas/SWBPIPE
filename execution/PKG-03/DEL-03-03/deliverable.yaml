@@ -91,6 +91,9 @@ needs:
       setting from a choice by either actor and represents per-support
       choices, case friction and individual overrides. Use these
       distinctions in REQ-005 and REQ-006.
+      An operating pressure and a test pressure are gauge (DEL-05-01:
+      REQ-002, AC-002). Take the basis from the definition when a case
+      starts to use them (REQ-001, REQ-006).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations: an operation added through it in a

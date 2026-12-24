@@ -81,7 +81,9 @@ export function pairs() {
       steps.push({id:"find-"+tag,click:"Find "+id,read:"Selected",expect:"node · "+id},
         {id:"number-"+tag,read:"Table reading",expect:"4.25000 mm"},
         {id:"node-"+tag,scroll:"Drawing node",read:"Drawing node",expect:id},
-        {id:"map-"+tag,scroll:"Colour by",read:"Colour by",expect:"No colouring"});
+        {id:"colour-"+tag,scroll:"Drawing value",read:"Drawing value",expect:"4.25000 mm"},
+        {id:"source-"+tag,scroll:"Drawing entity",read:"Drawing entity",expect:id},
+        {id:"map-"+tag,scroll:"Colour by",read:"Colour by",expect:"Trial displacement"});
       targets["node-"+tag]={kind:"node",id,line:"span",point:[id==="a"?0:2,0,0],controls:[[0,0,0],[2,0,0]]};
     }
   }

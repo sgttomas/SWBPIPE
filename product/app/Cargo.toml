@@ -16,6 +16,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(swbpipe_rack)'] }
 [features]
 default = []
 native-smoke = ["swbpipe-solve-process/measure-ingress"]
+scripted-memory = []
 
 [build-dependencies]
 glob = "0.3"

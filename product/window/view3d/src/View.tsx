@@ -74,7 +74,9 @@ function Workspace({open,host,revision,previews,selected,onSelect,menu,locate,on
   const [inspected,inspect]=useState<{solve:string;request?:Locate;key:SelectionKey}>();
   const result=useResultView(host,revision,previews,locate,open.state);
   const suspended=result.active && !result.view;
-  const request=result.active ? result.choice?.request : locate?.source ? undefined : locate;
+  // Why: A record chosen in the open model has no place in an earlier solve.
+  const live=!result.active || result.view?.current;
+  const request=result.choice?.request ?? (locate?.source || !live ? undefined : locate);
   const openIndex=useMemo(()=>geometry(open),[open]);
   const index=result.index ?? openIndex;
   const source=result.view || open;
@@ -83,7 +85,11 @@ function Workspace({open,host,revision,previews,selected,onSelect,menu,locate,on
   const conflict=request && !suspended && !historical &&
     (selected?.kind!==request.key.kind || selected.id!==request.key.id);
   const focus=suspended || conflict ? undefined : historical ? local ?? request?.key : selected;
-  const select=historical ? (key:SelectionKey)=>inspect({solve:historical.solve,request,key}) : onSelect;
+  const select=historical ? (key:SelectionKey)=>{
+    // Why: Keep the earlier solve and its display choices, but release the table's original row.
+    result.release();
+    inspect({solve:historical.solve,request,key});
+  } : onSelect;
   const tools=useDrawingTools(host,open,openIndex,drawing,onSelect,result.active);
   const drafting=!!tools.draft && !result.active;
   const selectedKeys=useMemo(()=>selectionKeys(index,focus),[index,focus]);

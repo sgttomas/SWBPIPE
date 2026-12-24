@@ -137,9 +137,13 @@ fn a_solved_component_name_and_its_input_belong_to_the_editable_bend() {
         let component = page["rows"][0]["row"]["entity_ref"].as_str().unwrap();
         assert_ne!(component, "pipe");
         let table = read("prepare_result_table", json!({"query":query,"units":"si"}));
-        for display in [&page, &table] {
+        let array = read("read_view_array", json!({
+            "basis":{"model":true}, "kind":"curved_bend_macro_element_review"
+        }));
+        for display in [&page, &table, &array] {
             assert_eq!(display["names"][component]["name"], "Steam elbow");
             assert_eq!(display["names"][component]["kind"], "bend");
+            assert_eq!(display["names"][component]["member"], "pipe");
         }
         let detail = read("read_solved_record", json!({"record":component}));
         assert_eq!(detail["record"]["id"], "pipe");

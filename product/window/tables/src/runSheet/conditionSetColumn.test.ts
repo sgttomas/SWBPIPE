@@ -116,7 +116,7 @@ test("the complete set of thermal, pressure, contents and layer columns keeps un
     const name=label.toLowerCase().replace(" ","_");
     expected.push([label,name,name,undefined,true,undefined]);
   }
-  for(const [key,label] of [["temperature","Temperature"],["pressure","Pressure"],["contents_name","Contents"],["contents_density","Contents density"]]){
+  for(const [key,label] of [["temperature","Temperature"],["pressure","Gauge pressure"],["contents_name","Contents"],["contents_density","Contents density"]]){
     expected.push([label+" · H","H."+key,key,"H",key!=="contents_name",undefined]);
   }
   assert.deepEqual(labels,expected);

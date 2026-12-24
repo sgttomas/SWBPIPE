@@ -107,6 +107,9 @@ def cargo_tests(product: Path, unit: str, *, all_features: bool) -> list[list[st
     return commands
 
 
+RESULT_KINDS = "crates/results/kinds"
+
+
 def stage_window(product: Path, stage: Path) -> None:
     """Run npm and TypeScript on clean member sources, never on orphaned build outputs."""
     stage.mkdir()
@@ -122,6 +125,12 @@ def stage_window(product: Path, stage: Path) -> None:
         path = Path(json.loads(line)).relative_to(product.resolve())
         shutil.copytree(product / path, stage / path, symlinks=True,
                         ignore=shutil.ignore_patterns("node_modules", "dist", "target", "*.tsbuildinfo", "__pycache__"))
+    # Why: A drawing test reads every declared result kind, so that a new kind without a drawing fails.
+    if (kinds := product / RESULT_KINDS).is_dir() and not kinds.is_symlink():
+        (stage / RESULT_KINDS).mkdir(parents=True)
+        for path in kinds.glob("*.json"):
+            if path.is_file() and not path.is_symlink():
+                shutil.copyfile(path, stage / RESULT_KINDS / path.name)
 
 
 def build_step(stage: Path, command, *, timeout=None) -> None:

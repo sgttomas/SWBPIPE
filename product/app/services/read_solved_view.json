@@ -1,6 +1,6 @@
 {
   "name": "read_solved_view",
-  "description": "Read the geometry and records of the selected solve without replacing the open model.",
+  "description": "Read the selected solve's geometry, records and quantities by basis without replacing the open model. A null basis identifies a model input.",
   "handler": "session_read",
   "layers": [
     "window",
