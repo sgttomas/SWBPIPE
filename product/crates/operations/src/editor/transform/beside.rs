@@ -116,7 +116,7 @@ fn reached<'a>(model: &'a Model, own: &[&'a Record]) -> Reached<'a> {
 }
 
 // Why: An imported part can state where it joins the line by a position alone.
-pub(super) fn stands(model: &Model, ends: &BTreeSet<&str>, nodes: &BTreeSet<&str>) -> bool {
+fn stands(model: &Model, ends: &BTreeSet<&str>, nodes: &BTreeSet<&str>) -> bool {
     let placed = |id: &&str| {
         let row = model.get(id)?;
         let whole = ["x", "y", "z"]

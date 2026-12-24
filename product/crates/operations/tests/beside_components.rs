@@ -1108,3 +1108,20 @@ fn an_unfinished_part_far_from_the_pipes_does_not_stop_a_turn() {
     let before = Model::from_records(d).unwrap();
     assert_eq!(refused(&before, &turn(&["line"], mirror(X))), None);
 }
+
+#[test]
+fn an_empty_load_interval_on_a_joint_does_not_stop_a_shift() {
+    // Why: The editor makes no such load, but an imported model can hold one.
+    let mut d = moved(joint(&[]), &[("G", [3., 0., 0.])]);
+    let mut load = row("distributed_load", "empty");
+    text(&mut load, "element", "part");
+    text(&mut load, "axes", "model");
+    q(&mut load, "start", 1., "m");
+    q(&mut load, "end", 1., "m");
+    q(&mut load, "y", 100., "N/m");
+    d.records.push(load);
+    let before = Model::from_records(d).unwrap();
+    let step = turn(&["first", "span", "next"], shift(Y));
+    assert_eq!(refused(&before, &step), None);
+    assert_eq!(turned(&before, &step).get("empty"), before.get("empty"));
+}
