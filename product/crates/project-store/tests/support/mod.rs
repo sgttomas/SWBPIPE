@@ -64,7 +64,7 @@ fn unit(domain: &Domain) -> &'static str {
 
 fn example(domain: &Domain) -> Datum {
     match domain.form {
-        Form::Text => text("Invented example"),
+        Form::Text | Form::FileName => text("Invented example"),
         Form::Flag => Datum::Flag(true),
         Form::Texts => list(&["A", "B"]),
         Form::RuleStatus => text("invented_non_engineering_example"),

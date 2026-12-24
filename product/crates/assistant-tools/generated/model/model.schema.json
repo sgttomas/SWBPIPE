@@ -62,7 +62,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "file": {
-                      "pattern": "\\S",
+                      "pattern": "^(?!\\s*\\.{0,2}\\s*(?![\\s\\S]))[^/\\\\]+(?![\\s\\S])",
                       "type": "string"
                     },
                     "kind": {
@@ -109,7 +109,7 @@
                       "type": "string"
                     },
                     "file": {
-                      "pattern": "\\S",
+                      "pattern": "^(?!\\s*\\.{0,2}\\s*(?![\\s\\S]))[^/\\\\]+(?![\\s\\S])",
                       "type": "string"
                     },
                     "kind": {
@@ -224,7 +224,7 @@
                       "type": "string"
                     },
                     "file": {
-                      "pattern": "\\S",
+                      "pattern": "^(?!\\s*\\.{0,2}\\s*(?![\\s\\S]))[^/\\\\]+(?![\\s\\S])",
                       "type": "string"
                     },
                     "kind": {
@@ -342,7 +342,7 @@
                       "type": "string"
                     },
                     "file": {
-                      "pattern": "\\S",
+                      "pattern": "^(?!\\s*\\.{0,2}\\s*(?![\\s\\S]))[^/\\\\]+(?![\\s\\S])",
                       "type": "string"
                     },
                     "kind": {
@@ -1726,6 +1726,32 @@
                 "snubber",
                 "undefined"
               ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_file_name": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "pattern": "^(?!\\s*\\.{0,2}\\s*(?![\\s\\S]))[^/\\\\]+(?![\\s\\S])",
+              "type": "string"
             }
           },
           "required": [
@@ -4247,7 +4273,7 @@
           "type": "array"
         },
         "file": {
-          "pattern": "\\S",
+          "pattern": "^(?!\\s*\\.{0,2}\\s*(?![\\s\\S]))[^/\\\\]+(?![\\s\\S])",
           "type": "string"
         },
         "id": {
@@ -4490,7 +4516,7 @@
           "additionalProperties": false,
           "properties": {
             "file": {
-              "pattern": "\\S",
+              "pattern": "^(?!\\s*\\.{0,2}\\s*(?![\\s\\S]))[^/\\\\]+(?![\\s\\S])",
               "type": "string"
             },
             "kind": {
@@ -4537,7 +4563,7 @@
               "type": "string"
             },
             "file": {
-              "pattern": "\\S",
+              "pattern": "^(?!\\s*\\.{0,2}\\s*(?![\\s\\S]))[^/\\\\]+(?![\\s\\S])",
               "type": "string"
             },
             "kind": {
@@ -5983,7 +6009,7 @@
           "additionalProperties": false,
           "properties": {
             "file": {
-              "$ref": "#/$defs/Field_text"
+              "$ref": "#/$defs/Field_file_name"
             },
             "mapped_x": {
               "$ref": "#/$defs/Field_axis"

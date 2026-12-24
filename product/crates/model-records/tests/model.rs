@@ -94,7 +94,7 @@ fn refuses(data: Draft, code: &str, path: &str) -> DocumentDiagnostic {
 
 fn example(domain: &Domain) -> Datum {
     match domain.form {
-        Form::Text => text("Invented example"),
+        Form::Text | Form::FileName => text("Invented example"),
         Form::Flag => Datum::Flag(true),
         Form::Texts => list(&["A", "B"]),
         Form::RuleStatus => text("invented_non_engineering_example"),
@@ -817,6 +817,60 @@ fn kept_source_bytes_stay_at_their_own_record_and_cannot_be_overwritten() {
             &format!("{owner}[ref].kept"),
         );
         assert!(issue.message.contains("Invalid original attribute attr"));
+    }
+}
+
+// Why: A project can be sent to others, and a folder often names a person.
+#[test]
+fn no_record_can_hold_the_folder_of_a_file() {
+    let library = |file: &str| Origin::Library {
+        file: file.into(),
+        version: "1".into(),
+        record: "r".into(),
+        content_sha256: "a".repeat(64),
+    };
+    let imported = |file: &str| Origin::Imported {
+        file: file.into(),
+        record: "row 1".into(),
+    };
+    let make = |origin: Option<Origin>, own: &str, attribute: &str| {
+        let mut line = record("line", "l");
+        let mut item = kept("attr", AttributeKind::Numbered);
+        item.file = attribute.into();
+        line.kept.push(item);
+        let mut frame = record("import_frame", "f");
+        put(&mut frame, "file", text(own));
+        if let Some(origin) = origin {
+            line.source.origin = origin.clone();
+            let entry = frame.fields.get_mut("file").unwrap().entered.as_mut();
+            entry.unwrap().source.origin = origin;
+        }
+        draft(vec![line, frame])
+    };
+    let good = "My line: 3 (Δ)..pcf";
+    for origin in [None, Some(library(good)), Some(imported(good))] {
+        round_trip(&make(origin, good, good));
+    }
+    for bad in [
+        "/Users/person/line.pcf",
+        "work/line.pcf",
+        "C:\\work\\line.pcf",
+        "line.pcf/",
+        "..",
+        " . ",
+        " ",
+    ] {
+        for origin in [library(bad), imported(bad)] {
+            let found = Model::from_records(make(Some(origin), good, good)).unwrap_err();
+            let paths: Vec<_> = found.iter().map(|one| (one.code, one.path.as_str())).collect();
+            let expected = [
+                ("MODEL-SOURCE", "line[l].source"),
+                ("MODEL-SOURCE", "import_frame[f].file"),
+            ];
+            assert_eq!(paths, expected, "{bad}");
+        }
+        refuses(make(None, bad, good), "MODEL-VALUE", "import_frame[f].file");
+        refuses(make(None, good, bad), "MODEL-KEPT", "line[l].kept");
     }
 }
 

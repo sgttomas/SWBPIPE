@@ -159,6 +159,8 @@ fn both_projections_include_exactly_the_declared_records_fields_and_choices() {
                 assert_eq!(item["x-record-kinds"], json!(domain.of));
             }
             Form::Text => assert_eq!(*item, json!({"type":"string","pattern":r"\S"})),
+            Form::FileName => assert_eq!(item, &defs["Origin"]["oneOf"].as_array().unwrap().iter()
+                .find(|origin| origin["properties"]["kind"]["const"] == "library").unwrap()["properties"]["file"]),
             Form::Flag => assert_eq!(*item, json!({"type":"boolean"})),
             form => {
                 assert_eq!(item["type"], "array");
@@ -257,9 +259,13 @@ fn offers_attribution_and_import_custody_are_explicit() {
             .unwrap();
         let digest = &defs["Field_digest"]["properties"]["entered"]["properties"]["value"];
         assert_eq!(&library["properties"]["content_sha256"], digest);
-        for key in ["file", "version", "record"] {
+        for key in ["version", "record"] {
             assert_eq!(library["properties"][key], fields["note"]);
         }
+        let file = &defs["Field_file_name"]["properties"]["entered"]["properties"]["value"];
+        assert_ne!(*file, fields["note"]);
+        assert_eq!(library["properties"]["file"], *file);
+        assert_eq!(defs["KeptAttribute"]["properties"]["file"], *file);
         assert_eq!(fields.get("confirmation").is_some(), confirmed);
         assert_eq!(
             one["required"]

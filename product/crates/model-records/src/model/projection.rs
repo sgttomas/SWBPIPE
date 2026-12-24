@@ -18,6 +18,15 @@ fn variants(items: impl IntoIterator<Item = Value>) -> Value {
 fn string() -> Value {
     map([("type", value("string")), ("pattern", value(r"\S"))])
 }
+fn file() -> Value {
+    map([
+        ("type", value("string")),
+        (
+            "pattern",
+            value(r"^(?!\s*\.{0,2}\s*(?![\s\S]))[^/\\]+(?![\s\S])"),
+        ),
+    ])
+}
 fn identity() -> Value {
     // Why: The final lookahead excludes even a trailing line break in a JSON identity.
     map([
@@ -44,6 +53,9 @@ fn digest() -> Value {
 pub(super) fn source_text(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     string().try_into().unwrap()
 }
+pub(super) fn source_file(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    file().try_into().unwrap()
+}
 pub(super) fn source_digest(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     digest().try_into().unwrap()
 }
@@ -65,6 +77,7 @@ fn choices(options: impl Serialize) -> Value {
 fn value_schema(domain: &Domain) -> Value {
     match domain.form {
         Form::Text => string(),
+        Form::FileName => file(),
         Form::Flag => map([("type", value("boolean"))]),
         Form::Reference => target(domain),
         Form::RuleStatus => choices(crate::document_validator::RULE_PACK_REDISTRIBUTION_STATUSES),

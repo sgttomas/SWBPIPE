@@ -45,6 +45,11 @@ fn nonblank(text: &str) -> bool {
     !text.trim().is_empty()
 }
 
+/// Whether a text names a file and says nothing of its folder, which can name a person.
+pub fn is_file_name(text: &str) -> bool {
+    !text.contains(['/', '\\']) && !["", ".", ".."].contains(&text.trim())
+}
+
 fn unique(values: &[String]) -> bool {
     let mut used = BTreeSet::<&String>::new();
     values
@@ -58,7 +63,7 @@ fn sourced(source: &Attribution) -> bool {
         Origin::EnteredByAssistant {} => source.author == Author::Assistant,
         Origin::Carried { record, field } => nonblank(record) && nonblank(field),
         Origin::Imported { file, record } => {
-            source.author == Author::Person && nonblank(file) && nonblank(record)
+            source.author == Author::Person && is_file_name(file) && nonblank(record)
         }
         Origin::Proposed { proposal } => nonblank(proposal),
         Origin::Library {
@@ -67,7 +72,7 @@ fn sourced(source: &Attribution) -> bool {
             content_sha256,
             record,
         } => {
-            nonblank(file)
+            is_file_name(file)
                 && nonblank(version)
                 && nonblank(record)
                 && super::is_sha256_hex(content_sha256)
@@ -111,6 +116,7 @@ impl Domain {
     fn accepts_with(&self, data: &Datum, reference: impl Fn(&String) -> bool) -> bool {
         match (self.form, data) {
             (Form::Text, Datum::Text(text)) => nonblank(text),
+            (Form::FileName, Datum::Text(text)) => is_file_name(text),
             (Form::Unit, Datum::Text(symbol)) => self.accepts_unit(symbol),
             (Form::Digest, Datum::Text(text)) => super::is_sha256_hex(text),
             (Form::RuleStatus, Datum::Text(status)) => {
@@ -296,7 +302,7 @@ impl Validator {
         }
         for a in &record.kept {
             if !kind.kept
-                || !nonblank(&a.file)
+                || !is_file_name(&a.file)
                 || !nonblank(&a.source_record)
                 || !nonblank(&a.key)
                 || a.bytes.is_empty()

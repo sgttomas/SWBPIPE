@@ -209,6 +209,7 @@ pub fn derived_shear_modulus_pa(elastic_modulus: f64, unit: &str, poisson_ratio:
 pub(crate) mod native {
     use super::{check_value, Member, COMPONENT, MATERIAL, SECTION};
     use crate::editor::{parse, RecordProvider, Sources, Values};
+    use open_pipe_stress_canonical_json::document_validator::is_file_name;
     use open_pipe_stress_canonical_json::model::{definition::MODEL, Origin};
     use serde::{Deserialize, Serialize};
     use std::collections::BTreeMap;
@@ -369,8 +370,11 @@ pub(crate) mod native {
         pub(crate) fn read(file: &str, bytes: &[u8]) -> Result<Self, String> {
             let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
             let data: Input = parse(text)?;
-            if file.trim().is_empty() || data.version.trim().is_empty() || data.records.is_empty() {
-                return Err("Supply the library file identity, version and records".into());
+            if !is_file_name(file) {
+                return Err("Name the library file without its folder".into());
+            }
+            if data.version.trim().is_empty() || data.records.is_empty() {
+                return Err("Supply the library's version and records".into());
             }
             for (id, row) in &data.records {
                 if id.trim().is_empty() || id.trim() != id {
