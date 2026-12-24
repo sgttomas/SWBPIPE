@@ -1,12 +1,17 @@
 """Exercise each reporting contract with real child processes."""
 from concurrent.futures import ThreadPoolExecutor
+import json
+import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
-from product.checks import workspace
+from product.checks import verdict, workspace
 from product.checks.verdict import run
 
 
@@ -80,8 +85,9 @@ def test_nested_metadata_keeps_diagnostics_separate_from_unittest_progress():
     reader = [sys.executable, "-c", """
 from pathlib import Path
 import sys
+import time
 import unittest
-from product.checks import workspace
+from product.checks import verdict, workspace
 
 class Reader(unittest.TestCase):
     def test_first(self):
@@ -113,6 +119,7 @@ def test_carried_benchmark_graph_keeps_a_package_cache_wait_between_progress_dot
 import json
 import subprocess
 import sys
+import time
 import unittest
 from product.reference.carriage.test_support import SupportTests
 
@@ -138,6 +145,7 @@ unittest.TextTestRunner().run(suite)
 def test_query_forwards_diagnostic_bytes_without_changing_the_command_result(tmp_path, capfdbinary, code):
     command = [sys.executable, "-c", """
 import sys
+import time
 sys.stderr.buffer.write(b"first\\r\\nsecond \\xff")
 print("{}")
 sys.exit(int(sys.argv[1]))
@@ -156,6 +164,7 @@ def test_query_reports_a_wait_before_the_child_can_finish():
     root = Path(__file__).resolve().parents[2]
     child = """
 import sys
+import time
 sys.stderr.buffer.write(b"waiting\\n")
 sys.stderr.flush()
 sys.stdin.read()
@@ -164,7 +173,8 @@ print("{}")
     reader = """
 from pathlib import Path
 import sys
-from product.checks import workspace
+import time
+from product.checks import verdict, workspace
 workspace.query(Path("product"), sys.executable, "-c", sys.argv[1])
 """
     with (ThreadPoolExecutor(max_workers=1) as pool,
@@ -228,6 +238,114 @@ def test_cargo_reports_each_harness_on_stdout(tmp_path):
                     emit(suite + "\nrunning 1 test"), emit(suite.replace("1 passed", "2 passed"))):
         with pytest.raises(ValueError):
             run(command, tmp_path, "cargo")
+
+
+def test_a_shared_folder_keeps_libraries_and_nothing_built_from_any_export(tmp_path, monkeypatch):
+    """Cargo alone judges by path and file time, so it would run one export's program for another."""
+    monkeypatch.setenv("CARGO_HOME", str(tmp_path / "home"))
+    library = tmp_path / "library"
+    (library / "src").mkdir(parents=True)
+    (library / "Cargo.toml").write_text('[package]\nname="library"\nversion="0.1.0"\nedition="2024"\n')
+    (library / "src/lib.rs").touch()
+    git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+    for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "library"]):
+        subprocess.run([*git, *command], cwd=library, check=True)
+    outside = f'library={{git="{library.as_uri()}"}}'
+
+    def export(product, answer, age, *, notice=False):
+        shutil.rmtree(product, ignore_errors=True)
+        # Why: `beside` is local but no member, as one runner binding is.
+        for name, needs in (("beside", ""), ("part", outside + '\nbeside={path="../beside"}'), ("app", 'part={path="../part"}')):
+            (product / name / "src").mkdir(parents=True)
+            (product / name / "Cargo.toml").write_text(
+                f'[package]\nname="{name}"\nversion="0.1.0"\nedition="2024"\n[dependencies]\n{needs}\n')
+        (product / "Cargo.toml").write_text('[workspace]\nmembers=["part","app"]\nexclude=["beside"]\nresolver="3"\n')
+        (product / "beside/src/lib.rs").write_text(f'pub const BESIDE: &str = "{answer}";')
+        (product / "part/src/lib.rs").write_text(f'pub const PART: &str = "{answer}"; pub use beside::BESIDE;')
+        copy = 'std::fs::write(std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("../../../NOTICE"), "").unwrap();'
+        (product / "app/build.rs").write_text(
+            f'fn main() {{ println!("cargo:rustc-env=SCRIPT={answer}"); {copy if notice else ""} }}')
+        (product / "app/src/main.rs").write_text('fn main() { println!("{} {} {}", part::PART, part::BESIDE, env!("SCRIPT")) }')
+        subprocess.run(["cargo", "generate-lockfile"], cwd=product, check=True, capture_output=True)
+        for path in product.rglob("*"):
+            os.utime(path, (age, age))
+        return product
+
+    def answer(product, target):
+        env = dict(os.environ, CARGO_INCREMENTAL="1")
+        built = subprocess.run(["cargo", "build", "--locked", "--message-format=json", "--target-dir", str(target)],
+                               cwd=product, check=True, capture_output=True, env=env)
+        fresh = {r["target"]["name"] for r in map(json.loads, built.stdout.splitlines()) if r.get("fresh")}
+        return set(subprocess.check_output([target / "debug/app"], text=True).split()), "library" in fresh, fresh
+
+    now, private = time.time(), tmp_path / "own"
+    one, two = tmp_path / "one/product", tmp_path / "two/product"
+    unguarded = tmp_path / "unguarded"
+    assert answer(export(one, "first", now), unguarded)[0] == answer(export(two, "second", now - 86400), unguarded)[0] == {"first"}
+
+    monkeypatch.delenv(verdict.LIBRARIES, raising=False)
+    assert verdict.library_target(one, private) == private
+    with verdict.libraries(tmp_path / "shared"):
+        target = verdict.library_target(export(one, "first", now, notice=True), private)
+        assert answer(one, target)[0] == {"first"} and (target / "debug/NOTICE").exists()
+        # Why: Try a second path, the same path with other and older source, and then the first path again.
+        for product, text in ((two, "second"), (two, "third"), (one, "first")):
+            export(product, text, now - 86400)
+            assert verdict.library_target(product, private) == target
+            left = [path for path in target.rglob("*") if re.search("app|part|beside|NOTICE|incremental", path.name)]
+            assert not left
+            assert answer(product, target) == ({text}, True, {"library"})
+        # Why: Cargo prefixes a library's file, so this test program has the stem of the outside library.
+        (one / "app/tests").mkdir()
+        (one / "app/tests/liblibrary.rs").write_text("#[test] fn product() {}")
+        subprocess.run(["cargo", "test", "--no-run", "--locked", "--target-dir", str(target)], cwd=one, check=True,
+                       capture_output=True)
+        assert list(target.glob("debug/deps/liblibrary-*[0-9a-f]"))
+        verdict.library_target(one, private)
+        assert not [path for path in target.rglob("*") if path.is_file() and not path.suffix and os.access(path, os.X_OK)
+                    and "build" not in path.parts]
+        (one / "Cargo.lock").unlink()
+        with pytest.raises(ValueError, match="Cannot tell libraries from the product"):
+            verdict.library_target(one, private)
+    assert verdict.library_target(one, private) == private
+
+
+def test_a_wait_for_cargo_while_cleaning_keeps_the_unittest_result(tmp_path, monkeypatch):
+    product, tools = tmp_path / "product", tmp_path / "tools"
+    (product / "src").mkdir(parents=True)
+    (product / "src/lib.rs").touch()
+    (product / "Cargo.toml").write_text('[package]\nname="probe"\nversion="0.1.0"\nedition="2024"\n[workspace]\n')
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+    (tmp_path / "target/debug/.fingerprint").mkdir(parents=True)
+    stale = tmp_path / "target/debug/probe"
+    stale.touch()
+    tools.mkdir()
+    (tools / "cargo").write_text('#!/bin/sh\necho "    Blocking waiting for file lock on package cache" >&2\n'
+                                 f'exec "{shutil.which("cargo")}" "$@"\n')
+    (tools / "cargo").chmod(0o755)
+    script = tmp_path / "trial.py"
+    script.write_text(f"""
+from pathlib import Path
+import sys
+import unittest
+sys.path.insert(0, {str(Path(__file__).resolve().parents[2])!r})
+from product.checks import verdict
+class Trial(unittest.TestCase):
+    def test_1(self): pass
+    def test_2(self): verdict.forget_product(Path({str(product)!r}), Path({str(tmp_path / "target")!r}))
+    def test_3(self): pass
+unittest.main()
+""")
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("RUSTC_WRAPPER", "/usr/bin/false")
+    assert run([sys.executable, "-B", str(script)], tmp_path, "external").passed == 3
+    assert not stale.exists()
+
+
+def test_a_failure_with_unreadable_output_keeps_its_exit_status(tmp_path):
+    code = "import sys; sys.stdout.buffer.write(b'bad \\xff\\ntest early ... FAILED\\n' + b'.' * 4000); sys.exit(7)"
+    with pytest.raises(ValueError, match="exit status 7\ntest early ... FAILED"):
+        run([sys.executable, "-c", code], tmp_path, "external")
 
 
 def test_node(tmp_path):

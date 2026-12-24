@@ -44,11 +44,13 @@ function build(work,head,mode="clean") {
 from pathlib import Path
 from importlib import import_module
 from product.checks.assurance_run import export
+from product.checks.verdict import library_target
 import sys
 work=Path(sys.argv[1])
 if sys.argv[3]=="clean":
     export(Path.cwd(),sys.argv[2],work,native_inputs=True)
-program=import_module("product.checks.real-window.product_window").build(work/"product",work/"target",engine=True)
+product=work/"product"
+program=import_module("product.checks.real-window.product_window").build(product,library_target(product,work/"target"),engine=True)
 (work/"executable").write_text(str(program))
 `;
   execFileSync("python3",["-B","-c",program,work,head,mode],{cwd:root,stdio:"inherit"});

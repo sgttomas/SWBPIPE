@@ -4,6 +4,7 @@ from collections import Counter
 from concurrent.futures import Future
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -368,6 +369,75 @@ def test_structure_is_a_workspace_and_regression_input_even_with_a_declared_read
     selected = selection.select(graph, [reader, other], set(), {structure.RECORD})
     assert selected.units == graph.keys() and selected.regressions
     assert selected.checks == (reader, other)
+    prose = selection.select(graph, [reader, other], set(), {structure.RECORD}, same_tables=True)
+    assert not prose.units and not prose.checks and not prose.fallback and prose.regressions
+    mixed = selection.select(graph, [reader, other], set(), {structure.RECORD, "product/app/a.rs"}, same_tables=True)
+    assert mixed.units == {"app"} and not mixed.checks and mixed.regressions
+    broad = selection.select(graph, [reader, other], set(), {structure.RECORD, "product/Cargo.lock"}, same_tables=True)
+    assert broad.fallback == ("product/Cargo.lock",) and broad.units == graph.keys()
+
+
+def test_only_prose_that_leaves_every_parsed_table_alone_narrows_the_structure_record(tmp_path):
+    git(tmp_path, "init", "-q")
+    record = tmp_path / structure.RECORD
+    record.parent.mkdir()
+    text = structure.source(ROOT)
+    record.write_text(text, encoding="utf-8")
+    base = commit(tmp_path)
+    built = next(line for line in text.split("### Locations", 1)[1].splitlines()
+                 if line.startswith("| MOD-") and "| built |" in line)
+    engine, place = (next(line for line in half.splitlines() if line.startswith("| MOD-20 |"))
+                     for half in text.split("### Locations", 1))
+    assert engine != place
+    live = next(line for line in text.splitlines() if line.startswith("| D-") and '{"paths"' in line)
+
+    def same(changed, revision=base):
+        record.write_text(changed, encoding="utf-8")
+        return change.same_tables(tmp_path, revision)
+
+    assert same(text + "\nMore explanation.\n")
+    for wrong in (text.replace(built, built.replace("| built |", "| planned |")), text.replace(built + "\n", ""),
+                  text.replace(live, live.replace('"product/', '"product/other/', 1)), text.replace(live + "\n", ""),
+                  text.replace(engine, engine.replace("| none |", "| MOD-01 |")), text.replace(place + "\n", ""),
+                  text.replace("### Locations", "### Places"), ""):
+        assert wrong != text and not same(wrong)
+    assert not same(text, None) and not same(text, "0" * 40)
+    record.unlink()
+    assert not change.same_tables(tmp_path, commit(tmp_path))
+
+
+def test_only_readers_that_run_in_turn_are_given_the_shared_folder(tmp_path, monkeypatch):
+    name, seen = change.verdict.LIBRARIES, []
+    monkeypatch.setattr(change.verdict, "run", lambda *args, **options: seen.append(os.environ.get(name)))
+    done = Future()
+    done.set_result(None)
+    for inherited in (None, str(tmp_path / "inherited")):
+        monkeypatch.delenv(name, raising=False)
+        if inherited:
+            monkeypatch.setenv(name, inherited)
+        change.declared(tmp_path, (check("reader"),))
+        change.declared(tmp_path, (check("reader"),), done)
+        turn, overlapping = seen
+        assert turn not in (None, inherited) and overlapping is None
+        assert os.environ.get(name) == inherited
+        seen.clear()
+
+
+def test_regressions_beside_readers_never_inherit_a_shared_folder(tmp_path, monkeypatch):
+    name, seen = change.verdict.LIBRARIES, []
+    monkeypatch.setenv(name, str(tmp_path / "inherited"))
+    monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind, **options: seen.append((kind, os.environ.get(name))))
+    change.external(tmp_path, selection.Plan(set(), (check("reader"),), True, ()))
+    assert sorted(seen) == [("external", None), ("pytest", None)]
+    assert os.environ[name] == str(tmp_path / "inherited")
+
+
+def test_the_definition_checksum_runs_the_regressions_that_read_it():
+    graph = {"app": set()}
+    other = check("other", "product/reference/other")
+    selected = selection.select(graph, [other], set(), {selection.PRD_PIN})
+    assert not selected.units and not selected.checks and not selected.fallback and selected.regressions
+    assert selection.select(graph, [other], set(), {"docs/other.sha256"}).fallback
 
 
 @pytest.mark.parametrize("path", [

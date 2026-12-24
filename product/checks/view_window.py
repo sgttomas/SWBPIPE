@@ -102,7 +102,7 @@ def instrument(product):
 def install(work, head):
     product = assurance_run.export(ROOT, head, work, native_inputs=True)
     instrument(product)
-    program = WINDOW.build(product, work / "target")
+    program = WINDOW.build(product, verdict.library_target(product, work / "target"))
     built = dict(head=head, app=str(program), sha256=sha256(program.read_bytes()).hexdigest())
     (work / "application.json").write_text(json.dumps(built))
 

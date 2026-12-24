@@ -1,4 +1,5 @@
 """Exercise the workspace check with the real build tools in disposable copies."""
+import os
 from pathlib import Path
 import json
 import shutil
@@ -286,7 +287,8 @@ def test_every_target_and_required_feature_sets(product):
         stream.write('[[bin]]\nname="probe"\nrequired-features=["cli"]\n')
     commands = crate_check.builds(["app"])
     commands.extend(cmd for _, _, cmd in crate_check.tests(product, {"crates/probe"}, {"app"}, {"crates/probe"}))
-    assert ["cargo", "build", "--locked", "--workspace", "--all-targets", "--config", "profile.dev.debug=false"] in commands
+    assert ["cargo", "build", "--locked", "--workspace", "--all-targets", "--config", "profile.dev.debug=false",
+            *workspace.CHECKED, *workspace.ORDINARY] in commands
     test = ["cargo", "test", "--locked", "-p", "probe", *workspace.CHECKED, *workspace.OPTIMISED]
     assert test in commands
     assert [*test, "--all-targets", "--features", "cli"] in commands
@@ -353,6 +355,28 @@ def test_the_second_mac_still_compiles_the_window(monkeypatch, tmp_path, second)
     monkeypatch.setattr(crate_check.subprocess, "check_output", lambda argv, **options: ran.append(argv[0]) or b"")
     monkeypatch.setattr(crate_check.subprocess, "run", lambda argv, **options: ran.append(argv[0]))
     monkeypatch.setattr(crate_check.rust_inputs, "compiled", lambda *args, **options: inspected.append(args))
-    (tmp_path / "build").mkdir()
+    for name in ("deps/tests-1", "deps/libpart-1.rlib", "deps/part-1.d", "examples/probe-1"):
+        file = tmp_path / "debug" / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.touch(0o755 if not file.suffix else 0o644)
     crate_check.build_workspace(tmp_path, {"app"}, {}, tmp_path, tmp_path, frozenset(), second=second)
     assert ran == (["node"] if second else ["cargo", "node"]) and len(inspected) == (not second)
+    kept = {path.name for path in (tmp_path / "debug").rglob("*") if path.is_file()}
+    assert kept == {"libpart-1.rlib", "part-1.d"} | ({"tests-1", "probe-1"} if second else set())
+
+
+def test_a_program_dropped_after_the_workspace_build_is_built_again_for_its_test(tmp_path):
+    product, target = tmp_path / "product", tmp_path / "target"
+    native_unit(product / "crates/probe")
+    (product / "crates/probe/src/lib.rs").write_text("#[test]\nfn part() {}\n")
+    (product / "crates/probe/tests").mkdir()
+    (product / "crates/probe/tests/whole.rs").write_text("#[test]\nfn whole() {}\n")
+    (product / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/probe"]\nresolver = "3"\n')
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+    command = crate_check.builds([])[0]
+    env = crate_check.verdict.isolate_cargo(dict(os.environ), command)
+    subprocess.run([*command, "--target-dir", str(target)], cwd=product, env=env, check=True)
+    crate_check.drop_programs(target)
+    assert not [path for path in (target / "debug/deps").iterdir() if not path.suffix]
+    test = [*workspace.cargo_tests(product, "crates/probe", all_features=False)[0], "--target-dir", str(target)]
+    assert crate_check.verdict.run(test, product, "cargo").passed == 2

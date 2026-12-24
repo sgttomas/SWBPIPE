@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 from typing import BinaryIO
@@ -43,6 +45,76 @@ def isolate_cargo(env: dict[str, str], argv: list[str] = ()) -> dict[str, str]:
     # Why: An empty wrapper setting in the environment overrides any configured compiler wrapper.
     env["CARGO_BUILD_RUSTC_WRAPPER"] = env["CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"] = ""
     return env
+
+
+LIBRARIES = "SWBPIPE_LIBRARIES"
+
+
+def forget_product(product: Path, target: Path) -> None:
+    """Keep only what Cargo built from locked third-party packages. Anything else in the folder goes."""
+    # Why: `cargo clean --workspace` leaves local packages outside the workspace and some outputs of build scripts.
+    command = ["cargo", "metadata", "--locked", "--all-features", "--format-version=1"]
+    # Why: Cargo's notice of a wait must not join the progress dots of the unittest that called this.
+    found = subprocess.run(command, cwd=product, env=isolate_cargo(dict(os.environ)), capture_output=True)
+    if found.returncode:
+        raise ValueError(f"Cannot tell libraries from the product in {target}: {found.stderr.decode(errors='replace')[-1200:]}")
+    data = json.loads(found.stdout)
+    own = {package["name"] for package in data["packages"] if package["source"] is None}
+    others = [package for package in data["packages"] if package["source"] and package["name"] not in own]
+    names = {package["name"] for package in others}
+
+    def stems(packages):
+        targets = {item["name"].replace("-", "_") for package in packages for item in package["targets"]}
+        return targets | {"lib" + name for name in targets}
+
+    crates = stems(others) - stems(package for package in data["packages"] if package["source"] is None)
+    kept = {".fingerprint": names, "build": names, "deps": crates}
+    for profile in list(target.iterdir()):
+        if not (profile / ".fingerprint").is_dir() or profile.is_symlink():
+            _remove(profile)
+            continue
+        for folder in list(profile.iterdir()):
+            if folder.name not in kept or folder.is_symlink():
+                _remove(folder)
+                continue
+            for path in list(folder.iterdir()):
+                name = re.fullmatch(r"(.+)-[0-9a-f]{16}(?:\..+)?", path.name)
+                if not name or name[1] not in kept[folder.name]:
+                    _remove(path)
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+@contextmanager
+def libraries(folder: Path | None):
+    """Name one Cargo folder to the checks started here, which take it in turn, or none if they overlap."""
+    previous = os.environ.pop(LIBRARIES, None)
+    if folder is not None:
+        os.environ[LIBRARIES] = str(folder)
+    try:
+        yield
+    finally:
+        os.environ.pop(LIBRARIES, None)
+        if previous is not None:
+            os.environ[LIBRARIES] = previous
+
+
+def library_target(product: Path, private: Path) -> Path:
+    """The Cargo folder this job's checks take in turn, or a private one outside such a job.
+
+    Every check exports and often alters the product, so none may run a program or library that another built.
+    """
+    if not (shared := os.environ.get(LIBRARIES)):
+        return private
+    target = Path(shared)
+    if target.exists():
+        forget_product(product, target)
+    return target
 
 
 def pytest_sessionfinish(session, exitstatus):
@@ -219,6 +291,13 @@ def _result(kind: str, out: Iterator[str], err: Iterator[str], admitted=None, *,
     return int(marker[1])
 
 
+def _failed(stream: BinaryIO) -> str:
+    # Why: A failure in an early test program can lie far above the tail of the log.
+    stream.seek(0)
+    lines = (raw.decode("utf-8", errors="replace").strip() for raw in stream)
+    return "".join(f"{line}\n" for line in lines if re.fullmatch(r"test .+ \.\.\. FAILED", line))
+
+
 def _tail(stream: BinaryIO) -> str:
     stream.seek(max(0, stream.seek(0, os.SEEK_END) - 3000))
     return stream.read().decode("utf-8", errors="replace").strip()
@@ -267,7 +346,7 @@ def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False, corpus
             if not passed and not (empty_ok and kind in {"node", "cargo"}):
                 raise ValueError("no tests passed")
         except (OSError, ValueError, RecursionError) as error:
-            raise ValueError(f"{' '.join(argv)}: {error}\n{_tail(out)}\n{_tail(err)}") from error
+            raise ValueError(f"{' '.join(argv)}: {error}\n{_failed(out)}{_tail(out)}\n{_tail(err)}") from error
     print(f"{' '.join(argv)}: {passed} passed", flush=True)
     for harness, test in excluded:
         print(f"  inherited exclusion, not run and not counted: {harness} {test}", flush=True)
