@@ -95,6 +95,12 @@ the base's whole report without the solver and requires every other byte
 to stay. Remove `restated.py` once the base prints the short text. Replay
 keeps the earlier text, so its replies stay identical.
 
+A solve warns of the values of an operating condition that no load case
+applied. `unused_conditions.py` derives each warning from the request
+without the solver. Only that warning may be added, and a solve that
+calls for it must hold it. Remove the module once the base gives the
+warning.
+
 Two archived requests use the same V-2 propped cantilever. Request
 `e5fd1709c1ab` declares the operating-minus-sustained differences.
 `781982eb3184` uses ordinary subtraction and a range envelope. The latter

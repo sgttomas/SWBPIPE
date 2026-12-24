@@ -6,7 +6,7 @@ solver, and require every other byte to stay. Remove this once the base prints t
 import json
 import re
 
-from . import replay
+from . import replay, unused_conditions
 from .expected.population import require
 
 ROW = re.compile(r"ResidualRow \{ global_dof: (\d+),[^}]*? guarded_ratio: ([^,]+), target: ([^,]+), passed")
@@ -58,7 +58,11 @@ def reports(value):
         yield from reports(item)
 
 
-def same(request, before, after, what):
+def same(request, before, after, what, *, product=True):
+    require(after is not None, what + " gave no reply")
+    after = unused_conditions.without(request, after, what, product=product)
+    # Why: Once the base gives the warning, both sides hold it.
+    before = unused_conditions.without(request, before, what + " at base", product=unused_conditions.CODE.encode() in before)
     if before == after:
         return
     nodes = [n["id"] for n in request["model"].get("nodes", [])]

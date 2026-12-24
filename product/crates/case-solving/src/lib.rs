@@ -2672,6 +2672,8 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     // refusals, then removes the members no later stage reads. Everything after it
     // is the existing pipeline applied to the lowered model.
     model.declared_test_contents = hydrostatic::declared_contents(&model); // DEL-05-01 REQ-014: before the lowering clears the conditions.
+    // Why: The earlier version said nothing, and replay reproduces its replies.
+    let unused_conditions = if replaying() { Vec::new() } else { operating_conditions::unused::warnings(&model) };
     let condition_added = operating_conditions::lower(&mut model, &mut diagnostics);
     pressure_runtime::validate_profile(&model, &mut diagnostics);
     // RT-A3 increment 1 (D-1): the junction closures' named warnings, once.
@@ -2706,6 +2708,7 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
 
     self_weight::validate_applied_self_weight(&model, &mut diagnostics);
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
+    diagnostics.extend(unused_conditions);
     // DEL-05-01 REQ-008: what the seismic warning prints as entered, and the plan's fresh primitives.
     let seismic_entered = seismic_warning::capture(&model, &condition_added);
     let test_contents = std::mem::take(&mut model.test_contents);

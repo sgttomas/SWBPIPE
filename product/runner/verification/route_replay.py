@@ -62,7 +62,7 @@ def check(pair, calls, base, candidate, historical, *, replay_values=None):
         label = f"{key} {route} {entry} {mode}"
         before = base.call(entry, data, mode)
         after = target.call(entry, data, mode)
-        restated.same(request, before, after, label + " admission or result bytes")
+        restated.same(request, before, after, label + " admission or result bytes", product=declared)
         if replay_values is not None and not declared and entry == "value":
             replay_values[mode] = after
         if declared:

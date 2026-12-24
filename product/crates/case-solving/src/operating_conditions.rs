@@ -19,6 +19,7 @@ pub use open_pipe_stress_canonical_json::records::operating_conditions::*;
 use crate::{Diagnostic, PreviewModel, PreviewPrimitiveLoad};
 mod codes;
 pub mod resolution;
+pub(crate) mod unused;
 
 /// A test case on the pressure-free route (DEL-05-01 REQ-014), refused by name.
 pub use crate::hydrostatic::LOAD_CASE_TEST_CONDITION_PRESSURE_FREE;
