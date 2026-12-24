@@ -194,7 +194,7 @@ impl Run {
         if !copying {
             // Why: Advice about a weight on a component would only lead to the refusal of the turn itself.
             corrected = weight::neighbours(&movement, model, data, &selected, author)
-                .map_err(|reason| self.beside(model, &movement).err().unwrap_or(reason))?;
+                .map_err(|reason| self.beside(model, None, &movement).err().unwrap_or(reason))?;
             // Why: The motion also turned these into their new axes. Nobody edited them.
             let rows = data.records.iter().filter(|r| selected.contains(&r.id));
             let weights = rows.filter(|r| explicit_weight(r) && !copies.contains_key(&r.id));
@@ -289,11 +289,16 @@ impl Run {
         Ok(())
     }
 
-    pub(super) fn beside(&self, before: &Model, movement: &Motion<'_>) -> Result<(), String> {
+    pub(super) fn beside(
+        &self,
+        before: &Model,
+        after: Option<&Model>,
+        movement: &Motion<'_>,
+    ) -> Result<(), String> {
         if self.mode == RunMode::Copy {
             return Ok(());
         }
-        beside::check(self, movement, before)
+        beside::check(self, movement, before, after)
     }
 
     pub(super) fn verify(&self, model: &Model, related: &[String]) -> Result<(), String> {

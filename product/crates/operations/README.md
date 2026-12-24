@@ -528,13 +528,16 @@ yet. An in-place rotation or mirror is therefore refused where a selected pipe
 meets a bend, a tee, a valve or any other component, whatever the component
 holds. Its direction and the loads on it would otherwise stay as they were
 without a word. A component meets a pipe if it names one of the nodes of that
-pipe, directly, through one of its ends or through a pipe that it replaces.
-The message names each component. A shift and a copy still work, and so does
-turning straight pipes elsewhere in the model.
+pipe, directly, through one of its ends or through a pipe that it replaces. It
+also meets the pipe if they share an end, or if one of its ends is at the
+position of such a node. The turn is refused as well if it would move any other
+node or end of a component left out, such as an end that a pressure region
+lists. The message names each component. A shift or a copy is not refused for
+this reason, and straight pipes elsewhere in the model still turn.
 
 An expansion joint turns with the pipe that it replaces, but only if the two
-name two nodes and no end, and neither is in a pressure region. Nothing would
-move a third node, an end or a terminal with them.
+name two nodes and no end, and neither is in a pressure region. Otherwise
+something of the joint could stay behind.
 
 For `copy` mode, add `identities` to `run`. This object maps every
 selected pipe and every distinct endpoint to a new identity. The operation

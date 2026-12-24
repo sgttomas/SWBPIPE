@@ -465,7 +465,59 @@ fn what_belongs() -> Vec<Case> {
             all(),
             plan(),
         ),
+        (
+            "a closed end that the region of a distant pipe carries off",
+            distant("cap", "closed_end"),
+            vec!["line"],
+            plan(),
+        ),
+        (
+            "a listed end that such a region carries off",
+            distant("valve", "ends"),
+            vec!["line"],
+            through(mirror(X), [1., 0., 0.]),
+        ),
+        (
+            "an end naming its component that such a region carries off",
+            distant("valve", "element"),
+            vec!["line"],
+            plan(),
+        ),
+        (
+            "an end at the node of a component that such a region carries off",
+            distant("valve", "node"),
+            vec!["line"],
+            plan(),
+        ),
+        (
+            "an end at the place of a component that such a region carries off",
+            distant("valve", "place"),
+            vec!["line"],
+            plan(),
+        ),
     ]
+}
+
+fn distant(kind: &str, link: &str) -> Draft {
+    let mut d = bare(kind);
+    let mut shut = end("outlet", None, None);
+    // Why: No pipe of the region comes near this component.
+    d.records.extend([
+        node("P", [0., 9., 0.]),
+        node("Q", [3., 9., 0.]),
+        pipe("line", "P", "Q"),
+        region(&["line"]),
+    ]);
+    vector(&mut shut, "", [2., 0., 0.], "m");
+    match link {
+        "closed_end" => text(get(&mut d, "part"), link, "outlet"),
+        "ends" => list(get(&mut d, "part"), link, &["outlet"]),
+        "element" => text(&mut shut, link, "part"),
+        "node" => text(&mut shut, link, "F"),
+        _ => {}
+    }
+    d.records.push(shut);
+    d
 }
 
 #[test]
@@ -533,7 +585,7 @@ fn a_component_meets_a_pipe_through_every_field_that_can_name_a_node() {
                 let reason = reason.unwrap_or_else(|| panic!("{kind}.{field} went through"));
                 assert!(reason.starts_with(&whole), "{kind}.{field}: {reason}");
                 assert!(
-                    reason.ends_with("A shift or a copy still works"),
+                    reason.ends_with("A shift or a copy is not refused for this reason"),
                     "{reason}"
                 );
             }
@@ -693,7 +745,8 @@ fn a_joint_turns_with_its_pipe_only_when_nothing_else_is_named() {
     .unwrap();
     assert_eq!(ended.as_ref(), Some(&reason));
     let whole = "Rotating these pipes in place could leave something of expansion joint part behind. \
-        An expansion joint can turn with its pipe only if they name two nodes, no end and no pressure region";
+        An expansion joint can turn with its pipe only if they name two nodes and no end, and neither is in a pressure region. \
+        A shift or a copy is not refused for this reason";
     assert_eq!(reason, whole);
     let before = Model::from_records(row_of(["flange", "valve", "tee"])).unwrap();
     let reason = refused(&before, &turn(&["first", "next"], plan)).unwrap();
