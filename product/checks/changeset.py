@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 import os
 from pathlib import Path
 import re
@@ -60,6 +61,62 @@ def revisions(root: Path, event: str, base: str, head: str) -> tuple[str, str]:
     if not base and event in ("local", "push"):
         raise ValueError(f"{event} comparison requires a base")
     return commit(root, base or current + "^1"), current
+
+
+_PAIR = re.compile(r"([0-9a-f]{40,64}) ([0-9a-f]{40,64})\n")
+
+
+@lru_cache(maxsize=None)
+def _additions(root: Path, base: str, head: str) -> tuple[dict[str, list[str]], dict[tuple[str, str], set[str]], set[str]]:
+    log = git(root, "log", "--boundary", "--format=%m %H %T %P", f"{base}..{head}").decode("ascii").splitlines()
+    trees = {oid: tree for _, oid, tree, *_ in map(str.split, log)}
+    rows = [line.split()[1:] for line in log if line[0] != "-"]
+    pairs = {(trees[p], tree): set() for _, tree, *parents in rows for p in parents}
+    raw = git(root, "diff-tree", "--stdin", "-r", "-z", "--no-renames", "--diff-filter=A", "--name-only",
+              data="".join(f"{old} {new}\n" for old, new in pairs).encode("ascii"))
+    for item in raw.decode("utf-8").split("\0"):
+        # Why: A pair without additions leaves only its header, so several can stand before one name.
+        while header := _PAIR.match(item):
+            names, item = pairs[header.groups()], item[header.end():]
+        if item:
+            names.add(item)
+    present = set(git(root, "ls-tree", "-rz", "--name-only", "--full-tree", head).decode("utf-8").split("\0"))
+    added = {(p, oid): pairs[trees[p], tree] for oid, tree, *parents in rows for p in parents}
+    return {oid: parents for oid, _, *parents in rows}, added, present
+
+
+@lru_cache(maxsize=None)
+def _sources(root: Path, before: str, after: str) -> dict[str, str]:
+    # Why: A copy also carries a name on, and the default limit would skip the search in a large commit.
+    fields = git(root, "diff-tree", "-r", "-z", "--find-copies-harder", "-l0", "--diff-filter=RC", "--name-status",
+                 "--no-ext-diff", "--no-textconv", before, after).decode("utf-8").split("\0")[:-1]
+    return dict(zip(fields[2::3], fields[1::3], strict=True))
+
+
+def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
+    """Give every earlier name, from base on, of the file at path, through moves and copies on every line of history.
+
+    Base and head are commit ids. A path deleted and added again is another file. A path absent at head has no names.
+    """
+    if not re.fullmatch(r"[0-9a-f]{40,64}", head):
+        raise ValueError("expected a commit object ID")
+    parents, added, present = _additions(root, base, head)
+    names, seen, ahead = set(), set(), [(head, path)] if path in present else []
+    while ahead:
+        step = ahead.pop()
+        if step in seen or step[0] not in parents:
+            continue
+        seen.add(step)
+        oid, name = step
+        # Why: A merge has the file from each parent that already had this name, and from no other.
+        if held := [p for p in parents[oid] if name not in added[p, oid]]:
+            ahead.extend((p, name) for p in held)
+            continue
+        for p in parents[oid]:
+            if source := _sources(root, p, oid).get(name):
+                names.add(source)
+                ahead.append((p, source))
+    return names
 
 
 def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:

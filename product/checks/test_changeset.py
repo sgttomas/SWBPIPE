@@ -290,3 +290,115 @@ def test_missing_blob_names_the_problem(repo):
     root, _ = repo
     with pytest.raises(ValueError, match="missing Git blob"):
         changeset._blobs(root, {"1" * len(git(root, "rev-parse", "HEAD"))})
+
+
+TEXT = "".join(f"line {n}\n" for n in range(40))
+
+
+def place(root, removed=(), **files):
+    """Commit files by their first name, with the given removals."""
+    for name in removed:
+        (root / name).unlink()
+    for name, text in files.items():
+        (root / name).write_text(text)
+    return save(root)
+
+
+def names(root, base, path):
+    return changeset.earlier_names(root, base, changeset.commit(root, "HEAD"), path)
+
+
+@pytest.fixture
+def lines(tmp_path, monkeypatch):
+    """A first move that both lines share, then a second on one line, while the other never has the last name."""
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+    git(tmp_path, "init", "-q", "-b", "work")
+    base = place(tmp_path, first=TEXT, other="other\n")
+    place(tmp_path, ["first"], early=TEXT)
+    git(tmp_path, "switch", "-qc", "moved")
+    place(tmp_path, ["early"], middle=TEXT.replace("line 7\n", "changed\n"))
+    place(tmp_path, ["middle"], last=TEXT.replace("line 7\n", "changed\n"))
+    # Why: Dated after the moves, this commit makes git log --follow of Git 2.55 lose names.
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-02T00:00:00Z")
+    git(tmp_path, "switch", "-q", "work")
+    place(tmp_path, other="changed\n")
+    return tmp_path, base
+
+
+@pytest.mark.parametrize("ours, theirs", [("work", "moved"), ("moved", "work")])
+def test_every_name_survives_a_merge_with_a_line_that_never_had_the_last_one(lines, ours, theirs):
+    root, base = lines
+    before_last = git(root, "rev-parse", "moved~1")
+    git(root, "switch", "-q", ours)
+    git(root, "merge", "-q", "--no-edit", theirs)
+    assert names(root, base, "last") == {"first", "early", "middle"}
+    place(root, last=TEXT + "later\n")
+    assert names(root, base, "last") == {"first", "early", "middle"}
+    assert names(root, before_last, "last") == {"middle"}
+
+
+# Why: git log --follow of Git 2.56 loses the first name when the merge's first parent is a line that deleted the file.
+@pytest.mark.parametrize("parents", [("moved", "work"), ("work", "moved")])
+def test_every_name_survives_a_merge_with_a_line_that_deleted_the_file(lines, monkeypatch, parents):
+    root, base = lines
+    place(root, early=TEXT + "later\n")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+    place(root, ["early"])
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-03T00:00:00Z")
+    merge = git(root, "commit-tree", "moved^{tree}", "-p", parents[0], "-p", parents[1], "-m", "merge")
+    git(root, "reset", "-q", "--hard", merge)
+    assert names(root, base, "last") == {"first", "early", "middle"}
+
+
+def test_a_file_that_only_another_line_had_under_the_name_does_not_count(lines):
+    root, base = lines
+    place(root, ["other"], stray="stray\n" * 9)
+    place(root, ["stray"], last="stray\n" * 9)
+    place(root, ["last"])
+    git(root, "switch", "-q", "moved")
+    git(root, "merge", "-q", "--no-edit", "work")
+    assert names(root, base, "last") == {"first", "early", "middle"}
+
+
+def test_names_from_both_lines_and_from_a_move_inside_a_merge_are_found(lines):
+    root, base = lines
+    git(root, "switch", "-qc", "renamed", base)
+    place(root, ["first"], aside=TEXT)
+    place(root, ["aside"], last=TEXT.replace("line 7\n", "changed\n"))
+    git(root, "merge", "-q", "--no-edit", "moved")
+    assert names(root, base, "last") == {"first", "early", "middle", "aside"}
+    git(root, "merge", "-q", "--no-commit", "work")
+    git(root, "mv", "last", "inside")
+    git(root, "commit", "-qm", "merge")
+    assert names(root, base, "inside") == {"first", "early", "middle", "aside", "last"}
+
+
+def test_a_copy_of_a_file_that_stays_still_names_its_source(lines):
+    root, base = lines
+    place(root, copy=TEXT + "more\n")
+    assert names(root, base, "copy") == {"early", "first"}
+
+
+def test_a_path_deleted_and_added_again_is_another_file(lines):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    place(root, ["last"])
+    place(root, last="".join(f"new {n}\n" for n in range(40)))
+    assert names(root, base, "last") == set()
+    git(root, "merge", "-q", "--no-edit", "work")
+    assert names(root, base, "last") == set()
+
+
+def test_a_path_that_never_moved_or_is_absent_has_no_earlier_name(lines):
+    root, base = lines
+    assert names(root, base, "other") == names(root, base, "first") == names(root, base, "never") == set()
+
+
+def test_unusual_names_are_read_and_a_moving_head_is_refused(repo):
+    root, base = repo
+    odd = "é space\ttab\nline"
+    (root / "source").rename(root / odd)
+    save(root)
+    assert names(root, base, odd) == {"source"}
+    with pytest.raises(ValueError, match="commit object ID"):
+        changeset.earlier_names(root, base, "HEAD", odd)
