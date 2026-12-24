@@ -124,7 +124,7 @@ pub enum DocumentChoice {
 }
 
 #[cfg(feature = "native-smoke")]
-impl Session<'_, ()> {
+impl<D: Document + Serialize> Session<'_, D> {
     /// Substitute only the document chooser in an isolated trial with a real solve process.
     pub fn native_smoke_document(
         &self,

@@ -388,3 +388,20 @@ fn a_pipe_without_a_result_is_named_wherever_it_stands_and_a_long_list_is_counte
     let line = "Without an outcome, 997: rule, Case A, at 997 of 1001 places: P4 at i, P5 at i, P6 at i, 994 more (RULE_SOLVER_RESULT_ROW_MISSING)";
     assert!(few.statements().contains(&line.to_string()), "{:?}", few.statements());
 }
+
+#[test]
+fn the_worst_come_first_and_every_evaluation_once() {
+    let missing = withheld("missing", Rule { formula: read("nowhere"), ..plain("missing", 1.0, "less_than", 1.0).rule });
+    let planted = [
+        plain("half", 50.0, "less_than", 100.0),
+        missing,
+        plain("negative", -5.0, "less_than", 100.0),
+        plain("double", 200.0, "less_than", 100.0),
+        condition("fails", false),
+        plain("most", 90.0, "less_than", 100.0),
+        plain("triple", 300.0, "less_than", 100.0),
+    ];
+    let run = evaluated(&planted.iter().collect::<Vec<_>>());
+    let order: Vec<&str> = run.worst_first().into_iter().map(|at| run.evaluations[at].rule_id.as_str()).collect();
+    assert_eq!(order, ["fails", "triple", "double", "most", "half", "negative", "missing"]);
+}

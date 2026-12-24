@@ -1,0 +1,19 @@
+{
+  "name": "set_rule_limit",
+  "description": "Change one limit of the working rule pack. Name the value slot that holds it.",
+  "effect": {
+    "action": "other",
+    "fields": [
+      "limit"
+    ]
+  },
+  "example": {
+    "target": "limit-1",
+    "values": {
+      "limit": {
+        "value": 100,
+        "unit": "MPa"
+      }
+    }
+  }
+}

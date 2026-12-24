@@ -6,13 +6,14 @@
 
 mod summary;
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use open_pipe_stress_canonical_json::model::definition::{Domain, Form, MODEL};
 use open_pipe_stress_canonical_json::model::{Datum, Model, PressureBasis, Record};
 use swbpipe_results::reader::{Basis, Combination, Held, Negative, Row, Warnings};
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
 use crate::completeness_checker::{
@@ -210,6 +211,35 @@ fn outcome_or_reasons<S: Serializer>(result: &Result<Outcome, Vec<Reason>>, to: 
     .serialize(to)
 }
 
+/// What an evaluation came to, in the order a person should read them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    LooksWrong,
+    Exceeding,
+    Within,
+    NoOutcome,
+}
+
+impl Evaluation {
+    pub fn kind(&self) -> Kind {
+        match &self.result {
+            Ok(outcome) if outcome.standing == Standing::Exceeding => Kind::Exceeding,
+            Ok(_) => Kind::Within,
+            Err(reasons) if reasons.iter().any(|reason| reason.code == RULE_VALUE_IMPOSSIBLE) => Kind::LooksWrong,
+            Err(_) => Kind::NoOutcome,
+        }
+    }
+
+    /// What stands in the place of the ratio of an outcome that has none.
+    pub fn without_a_ratio(&self) -> Option<String> {
+        match self.result.as_ref().ok()?.ratio {
+            Ratio::Formed(_) => None,
+            Ratio::Missing(why) => Some(why.to_string()),
+        }
+    }
+}
+
 /// The outcomes of the person's rule pack, by its name.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PackEvaluation {
@@ -224,6 +254,25 @@ pub struct PackEvaluation {
     pub evaluations: Vec<Evaluation>,
     /// Rules that chose no case or combination of this model.
     pub rules_without_a_case: Vec<String>,
+}
+
+impl PackEvaluation {
+    /// The place of each evaluation in the list, worst first. What exceeds and has no ratio
+    /// comes before every ratio, and equal ones keep the order of the pack.
+    pub fn worst_first(&self) -> Vec<usize> {
+        let ratio = |at: usize| self.evaluations[at].result.as_ref().ok().and_then(|outcome| outcome.ratio.number());
+        let mut order: Vec<usize> = (0..self.evaluations.len()).collect();
+        order.sort_by(|&one, &other| {
+            let kinds = self.evaluations[one].kind().cmp(&self.evaluations[other].kind());
+            let exceeds = self.evaluations[one].kind() == Kind::Exceeding;
+            kinds.then_with(|| match (ratio(one), ratio(other)) {
+                (Some(one), Some(other)) => other.total_cmp(&one),
+                (None, None) => Ordering::Equal,
+                (missing, _) => if missing.is_none() == exceeds { Ordering::Less } else { Ordering::Greater },
+            })
+        });
+        order
+    }
 }
 
 enum Source {

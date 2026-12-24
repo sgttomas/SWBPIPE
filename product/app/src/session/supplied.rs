@@ -12,7 +12,7 @@ struct Cantilever {
     rows: Vec<Row>,
 }
 
-impl Session<'_, ()> {
+impl<D: super::Document + super::Serialize> Session<'_, D> {
     pub(crate) fn supply_cantilever(&self) -> Result<String, String> {
         self.install_sample(SAMPLE, SAMPLE.len())
     }

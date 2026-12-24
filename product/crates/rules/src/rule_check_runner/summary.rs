@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use super::{BasisRef, Evaluation, PackEvaluation, Place, Ratio, Standing, RULE_VALUE_IMPOSSIBLE};
+use super::{BasisRef, Evaluation, Kind, PackEvaluation, Place, Ratio, Standing};
 
 /// The greatest ratio found, and every evaluation whose ratio is that same number.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -151,9 +151,9 @@ impl PackEvaluation {
             let of = sizes[&(one.rule_id.as_str(), one.basis.as_ref())];
             let outcome = match &one.result {
                 Ok(outcome) => outcome,
-                Err(reasons) => {
+                Err(_) => {
                     summary.without_an_outcome += 1;
-                    let wrong = reasons.iter().any(|reason| reason.code == RULE_VALUE_IMPOSSIBLE);
+                    let wrong = one.kind() == Kind::LooksWrong;
                     let (groups, at) = if wrong { (&mut summary.looks_wrong, 4) } else { (&mut summary.not_evaluated, 0) };
                     add(groups, &mut keys[at], one, of);
                     continue;

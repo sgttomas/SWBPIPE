@@ -6,9 +6,9 @@ use chirality_engine_core::api::{ProjectId, ThreadId, TurnId};
 use chirality_engine_mcp::{Bridge, Contained, Endpoint, Limits, Refusal, TurnLease};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
-use swbpipe_app::{Assistant, Desktop, RequestKey};
+use swbpipe_app::{Assistant, Desktop, RequestKey, WorkingPack};
 
-struct Active(Arc<Assistant<'static, ()>>);
+struct Active(Arc<Assistant<'static, WorkingPack>>);
 
 impl Drop for Active {
     fn drop(&mut self) {

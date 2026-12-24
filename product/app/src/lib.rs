@@ -34,6 +34,9 @@ mod views;
 mod wire;
 pub use session::{Assistant, Binding, Bindings, Checkpoint, RequestKey, Session};
 
+mod working_pack;
+pub use working_pack::WorkingPack;
+
 mod close_command;
 mod command_webview;
 #[cfg(feature = "native-smoke")]
@@ -45,7 +48,7 @@ use swbpipe_model_records::model::{
 };
 use tauri::{Emitter, Manager};
 
-pub type Desktop = Session<'static, ()>;
+pub type Desktop = Session<'static, WorkingPack>;
 
 pub fn blank() -> Model {
     let project = Record {
@@ -86,7 +89,7 @@ fn desktop(
     Session::open(
         catalogue.get().unwrap(),
         initial,
-        (),
+        WorkingPack::default(),
         Default::default(),
         jobs?,
         bindings,
