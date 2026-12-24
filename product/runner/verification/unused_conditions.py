@@ -10,7 +10,7 @@ import json
 from .expected.population import require
 
 CODE = "OPERATING_CONDITION_VALUES_NOT_USED"
-# Why: The exact definitions, rounded as the product rounds them, a pound-force being 4.4482216152605 N and an inch 0.0254 m.
+# Why: A pound-force is 4.4482216152605 N and an inch 0.0254 m, rounded as the product rounds them.
 PSI = 4.4482216152605 / 0.00064516
 PASCALS = {"Pa": 1.0, "kPa": 1e3, "MPa": 1e6, "GPa": 1e9, "bar": 1e5, "psi": PSI, "ksi": 1e3 * PSI}
 SAME = 1e-12
