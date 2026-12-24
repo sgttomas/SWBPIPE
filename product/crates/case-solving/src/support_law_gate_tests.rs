@@ -360,8 +360,9 @@ fn the_reviewer_s_wrong_shares_are_refused_and_right_shares_publish() {
 // Why: A row's allowance is its `target` times its `denominator`, and the short message prints only one row.
 fn reported_row_bound(global_dof: usize) -> f64 {
     crate::integrity_message::EQUILIBRIUM.with(|seen| {
-        let seen = seen.borrow();
-        let row = seen.as_ref().expect("the equilibrium report").rows.iter().find(|r| r.global_dof == global_dof).expect("the row");
+        // Why: Taking it stops a later solve that gives no report from reading this one.
+        let report = seen.borrow_mut().take().expect("the equilibrium report");
+        let row = report.rows.iter().find(|r| r.global_dof == global_dof).expect("the row");
         row.target * row.denominator
     })
 }

@@ -54,11 +54,12 @@ def _publication(producer, case, diagnostic):
     path = {"producer": producer, "integrity": diagnostic["code"]}
     if "recovery_method" in case:
         path["recovery_method"] = case["recovery_method"]
-    lead, mark, report = message.partition("StructuralReport {" if whole else "Structural solve ")
-    if not mark:
+    lead, mark, report = message.partition("StructuralReport {" if whole else "Structural solve quality: ")
+    # Why: A name that repeats the short text must not decide the quality.
+    if not mark or (not whole and message.count(mark) != 1):
         raise ValueError(f"No structural report for {case['load_case_id']}")
     path["statement"] = lead.strip()
-    quality = re.search(r"quality: (\w+)[,.]", report)
+    quality = re.search(r"quality: (\w+)," if whole else r"^(\w+)\.", report)
     if not quality:
         raise ValueError(f"Missing structural quality for {case['load_case_id']}")
     path["quality"] = quality.group(1)

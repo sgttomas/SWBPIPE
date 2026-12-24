@@ -81,8 +81,8 @@ def lists(value):
             yield from lists(item)
 
 
-def without(request, reply, what, *, product=True):
-    """The reply less its derived warnings. A solved product reply must hold each of them once."""
+def without(request, reply, what):
+    """The reply less its derived warnings. A solved reply must hold each of them once."""
     wanted = expected(request) if request.get("model", {}).get("condition_sets") else []
     text = reply.decode()
     if not wanted:
@@ -92,8 +92,8 @@ def without(request, reply, what, *, product=True):
     for findings, envelope in lists(json.loads(reply)):
         stated = [d for d in findings if d["code"] == CODE]
         fields = [{k: d[k] for k in wanted[0]} for d in stated]
-        if stated or (product and envelope and envelope["status"]["mechanics"] == "MECHANICS_SOLVED"):
-            require(product and fields == wanted, what + " does not name the condition values it left out")
+        if stated or (envelope and envelope["status"]["mechanics"] == "MECHANICS_SOLVED"):
+            require(fields == wanted, what + " does not name the condition values it left out")
         spelled.update(json.dumps(d, ensure_ascii=False, separators=(",", ":")) for d in stated)
     for one in spelled:
         text = text.replace("," + one, "").replace(one + ",", "").replace(one, "")

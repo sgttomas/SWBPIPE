@@ -47,12 +47,9 @@ class UnusedConditions(unittest.TestCase):
             with self.subTest(after=after), self.assertRaisesRegex(ValueError, "label"):
                 restated.same(asked, before, after, "label")
 
-    def test_a_refused_or_replayed_solve_says_nothing_new(self):
+    def test_a_refused_solve_says_nothing_new(self):
         asked, refused = request(), reply([], status="MODEL_INCOMPLETE")
         restated.same(asked, refused, refused, "label")
-        restated.same(asked, reply([]), reply([]), "label", product=False)
-        with self.assertRaisesRegex(ValueError, "label"):
-            restated.same(asked, reply([]), reply(unused_conditions.expected(asked)), "label", product=False)
         quiet = request(pressure=0.0)
         with self.assertRaisesRegex(ValueError, "without cause"):
             restated.same(quiet, reply([]), reply(unused_conditions.expected(asked)), "label")

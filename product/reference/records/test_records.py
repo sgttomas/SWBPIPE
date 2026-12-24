@@ -70,9 +70,12 @@ class Records(unittest.TestCase):
         for one, other in zip(whole, self.records(), strict=True):
             self.assertEqual((one["rcond"], one["path"]["quality"]), (other["rcond"], other["path"]["quality"]))
         self.assertEqual(other["path"]["statement"], "Load case x has a gap support.")
-        self.reports[0]["message"] = self.reports[0]["message"].replace("quality: Passed", "quality unknown")
-        with self.assertRaisesRegex(ValueError, "structural quality"):
-            self.records()
+        stated = self.reports[0]["message"]
+        for wrong, reason in ((stated.replace("quality: Passed", "quality: ?"), "structural quality"),
+                              ("Load case Structural solve quality: Passed. " + stated, "No structural report")):
+            self.reports[0]["message"] = wrong
+            with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
+                self.records()
 
     def test_units_distinguish_support_loads_and_movements(self):
         self.rows.extend([
