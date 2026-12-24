@@ -304,7 +304,8 @@ pub(super) fn run_case(
     }
     if let Gap = expect {
         assert_eq!(integrity.code, "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED", "{at}: {}", integrity.message);
-        assert!(integrity.message.contains("selected represented-exact-ratio"), "{at}: the exact strict-gap decisions select the state: {}", integrity.message);
+        let selected = if cfg!(swbpipe_replay) { "selected represented-exact-ratio" } else { "was decided by an exact comparison" };
+        assert!(integrity.message.contains(selected), "{at}: the exact strict-gap decisions select the state: {}", integrity.message);
         assert!(!integrity.message.contains(NONLINEAR_RELATIVE_DISPLACEMENT_CLAUSE), "{at}");
         assert!(records.is_empty(), "{at}: a gap case publishes no certified rows");
         // The exact state, or Active at the weak equality (the classifier admits R = 0).

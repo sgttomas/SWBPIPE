@@ -120,10 +120,11 @@ class FourKinds(unittest.TestCase):
 
     def test_one_byte_loss_or_omission_names_the_model(self):
         raw = encode(envelope())
-        four_entries.verify_bytes("request", raw, raw)
+        four_entries.verify_bytes("request", {}, raw, raw)
+        request = dict(model=dict(nodes=[]))
         for broken in (raw[:-1], None, raw.replace(b"SOLVED", b"FAILED")):
             with self.assertRaisesRegex(ValueError, "request"):
-                four_entries.verify_bytes("request", raw, broken)
+                four_entries.verify_bytes("request", request, raw, broken)
 
     def test_exact_evidence_and_standalone_admission_are_both_required(self):
         check = dict(formation=[], generation=[], solve=[])
