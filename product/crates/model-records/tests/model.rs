@@ -2199,6 +2199,45 @@ fn split_states() -> (Draft, Draft) {
 }
 
 #[test]
+fn every_way_to_make_a_state_gives_the_same_text_identity_and_refusal() {
+    let (before, after) = split_states();
+    let previous = open(&before);
+    let split = |data: Draft| previous.changed_after_pipe_split(data, "old", "tail");
+    let mut moved = before.clone();
+    put(&mut moved.records[1], "x", q(-0., "m"));
+    let written = serde_json::to_string(&moved).unwrap();
+    let finished = split(after.clone()).unwrap();
+    for (made, data, at_once) in [
+        (Model::open(&written), &moved, true),
+        (Model::from_records(moved.clone()), &moved, true),
+        (previous.changed(moved.clone()), &moved, false),
+        (previous.changed_text(&written), &moved, true),
+        (split(after.clone()), finished.records(), false),
+    ] {
+        let state = made.unwrap();
+        assert_eq!(state.is_written(), at_once);
+        let unread = state.clone();
+        let expected = round_trip(data);
+        assert_eq!(state.stored(), expected.stored());
+        assert_eq!(state.state_id(), expected.state_id());
+        assert_eq!(unread.stored(), expected.stored());
+        assert_eq!(unread.records(), expected.records());
+    }
+    let mut wrong = after;
+    put(&mut wrong.records[1], "x", q(f64::INFINITY, "m"));
+    let refused = Model::from_records(wrong.clone()).unwrap_err();
+    assert_eq!(previous.changed(wrong.clone()).unwrap_err(), refused);
+    assert_eq!(split(wrong.clone()).unwrap_err(), refused);
+    put(&mut wrong.records[1], "x", q(0., "furlong"));
+    let refused = Model::from_records(wrong.clone()).unwrap_err();
+    let text = serde_json::to_string(&wrong).unwrap();
+    assert_eq!(Model::open(&text).unwrap_err(), refused);
+    assert_eq!(previous.changed(wrong.clone()).unwrap_err(), refused);
+    assert_eq!(previous.changed_text(&text).unwrap_err(), refused);
+    assert_eq!(split(wrong).unwrap_err(), refused);
+}
+
+#[test]
 fn a_split_derives_opaque_originals_only_from_the_existing_pipe() {
     let (before, after) = split_states();
     let previous = open(&before);
@@ -2503,4 +2542,44 @@ fn conversion_roundoff_is_relative_and_requires_two_finite_measurements() {
         assert!(!same_after_conversion(magnitude, different));
     }
     assert!(same_after_conversion(0., -0.));
+}
+
+#[test]
+fn a_reader_learns_what_a_pressure_is_measured_from_whether_or_not_one_is_entered() {
+    for kind in ["operating_values", "test_values", "pressure_load"] {
+        let mut row = record(kind, "R");
+        assert_eq!(row.pressure_basis("pressure"), Some(PressureBasis::Gauge));
+        put(&mut row, "pressure", q(-0.7, "bar"));
+        assert_eq!(row.pressure_basis("pressure"), Some(PressureBasis::Gauge));
+    }
+    let mut region = record("pressure_region", "R");
+    let of = |row: &Record| row.pressure_basis("pressure");
+    put(&mut region, "pressure", q(1., "bar"));
+    assert_eq!(of(&region), Some(PressureBasis::NotStated));
+    put(&mut region, "pressure_basis", text("absolute"));
+    assert_eq!(of(&region), Some(PressureBasis::Absolute));
+    put(&mut region, "pressure_basis", text("gauge"));
+    assert_eq!(of(&region), Some(PressureBasis::Gauge));
+    for (kind, field) in [
+        ("wind_level", "pressure"),
+        ("wind_load", "uniform_pressure"),
+    ] {
+        assert_eq!(
+            record(kind, "R").pressure_basis(field),
+            Some(PressureBasis::NotApplicable)
+        );
+    }
+    for (kind, field) in [
+        ("material", "elastic_modulus"),
+        ("pressure_region", "pressure_basis"),
+        ("test_values", "reuse_pressure"),
+        ("test_values", "absent"),
+        ("absent", "pressure"),
+    ] {
+        assert_eq!(
+            record(kind, "R").pressure_basis(field),
+            None,
+            "{kind}.{field}"
+        );
+    }
 }

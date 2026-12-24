@@ -27,7 +27,7 @@ export function columns(rows: Row[]): Column[] {
     }
   }
   for (const condition of refs("condition")) {
-    for (const [field,label] of [["temperature","Temperature"],["pressure","Pressure"],
+    for (const [field,label] of [["temperature","Temperature"],["pressure","Gauge pressure"],
       ["contents_name","Contents"],["contents_density","Contents density"]]) {
       list.push({key:condition+"."+field, field, condition, label:label+" · "+condition, quantity:field!=="contents_name"});
     }

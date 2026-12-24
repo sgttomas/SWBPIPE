@@ -318,6 +318,7 @@ impl<D: Document> Editor<'_, D> {
             record: source_record.into(),
         };
         let (change, _) = staged.step(author, request, &call, Some(origin.clone()), None)?;
+        staged.model.stored();
         Ok((staged, change, call, origin))
     }
 }

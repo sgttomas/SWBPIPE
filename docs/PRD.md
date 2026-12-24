@@ -42,7 +42,9 @@ on 2026-12-09 and 2026-12-10 about the import of a layout. Pull request
 followed what the owner decided on 2026-12-10 about agreement with
 expected values. Pull request 790 records the proposal for SWBPIPE's
 enduring purpose and continuing development following the owner's
-direction of 2026-12-13.
+direction of 2026-12-13. Pull request 932 records the revision that
+names piping designers as users beside piping stress engineers, following
+the owner's direction of 2026-12-23.
 
 **The earlier version.** SWBPIPE was first developed up to commit
 `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`, where the owner stopped that
@@ -56,8 +58,8 @@ unless it is written here.
 
 ## 1. Purpose
 
-SWBPIPE exists to extend what piping engineers can understand, design,
-examine and responsibly undertake.
+SWBPIPE exists to extend what piping engineers and designers can
+understand, design, examine and responsibly undertake.
 
 An engineer may start with a line to design, a movement in the plant
 that nobody has explained, or a question about a calculation made years
@@ -96,9 +98,10 @@ of examining the line.
 
 ### What sets SWBPIPE apart
 
-SWBPIPE is a desktop application in which a piping engineer models a piping
-system, solves it for stresses, displacements and support loads, and gets
-results good enough to put their name to.
+SWBPIPE is a desktop application for modelling a piping system and
+solving it for stresses, displacements and support loads. A piping designer
+can use it to develop an arrangement. A piping stress engineer can use it to
+analyse the system and get results good enough to put their name to.
 
 SWBPIPE models the piping. The engineer decides what acceptable means.
 SWBPIPE's part is to give the engineer insight into the model, by methods
@@ -118,15 +121,55 @@ Three things set it apart:
 
 ## 2. Who it is for, and who is responsible
 
-**The user** is a practising piping stress engineer, working alone or in a
-small group, who today would use a commercial pipe stress program. The first
-user is the owner, on their own work. Other engineers follow soon after.
+**The users** are practising piping stress engineers and piping designers,
+working alone or in small groups. Today the stress engineer would use a
+commercial pipe stress program. The designer develops the route and proposes
+where the line is supported, usually in plant design software. The first
+user is the owner, on their own work. Other engineers and designers follow
+soon after.
+
+### Between the designer and the stress engineer
+
+SWBPIPE sits between these two users in the design and engineering cycle,
+where a line can go back and forth before both are satisfied with it. It can
+be useful to either of them alone, or to both.
+
+Suppose a line loads a pump nozzle more than the stress engineer will accept.
+
+- **The designer** tries a longer leg or moves a support, solves again and
+  reads the new movements and loads before passing the line on.
+- **The stress engineer** checks the cases, examines what the model
+  represents and decides what is acceptable.
+- **Both** can work on the same model, one after the other. Either can give
+  the other the project file. A rule pack is a separate file and can carry
+  the engineer's limits to the designer.
+
+SWBPIPE has no accounts (section 5). In the first release both have the same
+capabilities. A layout can come in from plant design software (REQ-066). The
+designer takes any change back there by hand, because the first release
+exports no PCF file.
+
+This document often says "the engineer" for the person doing the work. A
+designer can do the same work, including writing a rule pack and producing a
+report. Where a passage concerns who answers for a result, decides what is
+acceptable for it or issues the report, it means the engineer who takes that
+responsibility.
+
+### Who is responsible
 
 **The engineer is responsible for the result.** SWBPIPE computes mechanics from
 what the engineer entered and evaluates the engineer's own rules. It does not
 certify, approve or establish compliance with any code, and it never says that
 it does. The engineer is equally responsible for what they do with anything
 the assistant produced.
+
+A designer can solve a model and use what it shows to develop the
+arrangement. They answer for how they use the results in their design.
+Until an engineer takes responsibility for a result, it is the designer's
+working information. An engineer who takes responsibility for a result takes
+it for the whole model, whoever entered it. A completed solve is no evidence
+that an engineer has examined the model. An outcome within a rule pack's
+limits is not approval by the engineer who wrote the pack.
 
 The engineer judges whether the model represents the circumstances that
 matter. A second calculation can reproduce a result while sharing the
@@ -933,7 +976,7 @@ REQ-080 and OQ-6 in REQ-066. None is open.
 
 The first release is for the owner's own use, as a signed and notarized
 macOS application with a user guide and notes on the theory it implements. Releases to other
-engineers follow. Signing, notarizing and publishing any release, and its
+engineers and to piping designers follow. Signing, notarizing and publishing any release, and its
 licence, are the owner's.
 
 ## 10. Product intentions
@@ -955,12 +998,12 @@ Sometimes the next useful step is to find out how the line was installed.
 
 ### INT-02 · Develop the physical arrangement
 
-Give the engineer room to discover alternatives while working. Moving a
-support may improve access, increase movement at an equipment connection
-and change what the supporting structure has to carry. Let the engineer
-follow those consequences, try another arrangement and reconsider the
-original aim with the people it affects. They may decide to leave the
-line where it is.
+Give the designer and the engineer room to discover alternatives while
+working. Moving a support may improve access, increase movement at an
+equipment connection and change what the supporting structure has to
+carry. Let them follow those consequences, try another arrangement and
+reconsider the original aim with the people it affects. They may decide
+to leave the line where it is.
 
 ### INT-03 · Make piping calculations useful in new instruments
 

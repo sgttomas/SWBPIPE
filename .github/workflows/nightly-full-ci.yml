@@ -83,7 +83,7 @@ jobs:
       # Warrant: CON-04: Fetch the same build inputs and history for the second Mac.
       - uses: actions/checkout@v4
         with: *workspace-checkout
-      # Warrant: CON-04: Build every unit and run the selected case solving and window tests.
+      # Warrant: CON-04: Compile the window and run the selected case solving and window tests.
       - uses: ./.github/actions/check-workspace
         id: check
         with:

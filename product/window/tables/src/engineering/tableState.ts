@@ -28,6 +28,12 @@ export function label(key: string) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+const gaugePressure = new Set(["operating_values","test_values","pressure_load"]);
+/** The label of a record's field, naming the basis of a pressure the model's definition makes gauge. */
+export function fieldLabel(kind: string, field: string) {
+  return field === "pressure" && gaugePressure.has(kind) ? "Gauge pressure" : label(field);
+}
+
 export function rowName(row: TableRow) {
   const name = row.fields.name?.entered?.value;
   const number = row.fields.number?.entered?.value;

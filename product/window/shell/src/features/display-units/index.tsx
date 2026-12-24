@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import {label, type TableRow} from "@swbpipe/tables";
+import {fieldLabel, type TableRow} from "@swbpipe/tables";
 import type {Entry, EntryProps} from "../entry/types.js";
 import {Current} from "../entry/controls.js";
 import {DISPLAY_TARGETS, displayDimension, projectTarget, type DisplayUnitPreference} from "./targets.js";
@@ -134,7 +134,7 @@ function RecordQuantities({row}: {row:TableRow}) {
     {quantities.length === 0 ? <small>No entered quantities on this record.</small> :
       preference !== "entered" && <dl>
         {quantities.map(({field,quantity}) => <div key={field}>
-          <dt id={id+field}>Displayed {label(field)}</dt>
+          <dt id={id+field}>Displayed {fieldLabel(row.kind,field)}</dt>
           <dd><QuantityReadout labelledBy={id+field} quantity={quantity}/></dd>
         </div>)}
       </dl>}

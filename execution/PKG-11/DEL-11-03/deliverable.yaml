@@ -56,8 +56,8 @@ needs:
       no shell (DEL-11-02: AC-007, AC-008, AC-009, AC-010). Each harness's tool
       call comes from a process confined as its profile says, and each
       harness is held to it in VER-009 (this piece's AC-003, AC-009, VER-003,
-      VER-009). Section 15 has DEL-11-02 add MOD-22 and this piece change it,
-      with no order between them; these criteria can be examined only once
+      VER-009). Section 15 has DEL-11-02 add MOD-22 and this piece change it
+      afterwards; these criteria can be examined only once
       DEL-11-02's profiles exist (this piece's CLM-002).
   - from: DEL-11-02
     condition: >-

@@ -30,7 +30,7 @@ test("partial quantities fail explicitly and unchanged fields and origin are not
   await click("Update assignment op");
   assert.match(calls[0].text,/"value":9007199254740993/);
   assert.doesNotMatch(calls[0].text,/pressure|origin/);
-  assert.equal(screen.getByLabelText("op · Pressure").textContent,"25 bar");
+  assert.equal(screen.getByLabelText("op · Gauge pressure").textContent,"25 bar");
   assert.ok(screen.getByText(/Pending/));
 });
 
