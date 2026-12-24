@@ -38,12 +38,16 @@ pub(super) fn check(
         let span = row.text("replaces_span").and_then(|id| model.get(id));
         let own: Vec<_> = [Some(row), span].into_iter().flatten().collect();
         let mut part = reached(model, &own);
-        part.ends.extend(unclaimed(model, &own)?);
+        for id in unclaimed(model, &own) {
+            part.ends.insert(id);
+            part.nodes
+                .extend(model.get(id).and_then(|end| end.text("node")));
+        }
         if !span.is_some_and(chosen) {
             let meets = !part.nodes.is_disjoint(&turned.nodes)
                 || !part.ends.is_disjoint(&turned.ends)
-                || stands(model, &part.ends, &turned.nodes)?
-                || stands(model, &turned.ends, &part.nodes)?;
+                || stands(model, &part.ends, &turned.nodes)
+                || stands(model, &turned.ends, &part.nodes);
             if meets {
                 left.push(called(row));
             }
@@ -112,11 +116,7 @@ fn reached<'a>(model: &'a Model, own: &[&'a Record]) -> Reached<'a> {
 }
 
 // Why: An imported part can state where it joins the line by a position alone.
-pub(super) fn stands(
-    model: &Model,
-    ends: &BTreeSet<&str>,
-    nodes: &BTreeSet<&str>,
-) -> Result<bool, String> {
+pub(super) fn stands(model: &Model, ends: &BTreeSet<&str>, nodes: &BTreeSet<&str>) -> bool {
     let placed = |id: &&str| {
         let row = model.get(id)?;
         let whole = ["x", "y", "z"]
@@ -124,18 +124,16 @@ pub(super) fn stands(
             .all(|key| row.quantity(key).is_some());
         whole.then_some(row)
     };
-    for end in ends.iter().filter_map(placed) {
-        for node in nodes.iter().filter_map(placed) {
-            if same_position(end, node)? {
-                return Ok(true);
-            }
-        }
-    }
-    Ok(false)
+    let mut ends = ends.iter().filter_map(placed);
+    ends.any(|end| {
+        let mut nodes = nodes.iter().filter_map(placed);
+        // Why: A coordinate that cannot be read in metres must not stop a turn elsewhere in the model.
+        nodes.any(|node| same_position(end, node).unwrap_or(false))
+    })
 }
 
 // Why: Only the region links such a terminal to the part, for example at an end that is not entered yet.
-pub(super) fn unclaimed<'a>(model: &'a Model, own: &[&Record]) -> Result<Vec<&'a str>, String> {
+pub(super) fn unclaimed<'a>(model: &'a Model, own: &[&Record]) -> Vec<&'a str> {
     let mut found = Vec::new();
     let rows = model.records().records.iter();
     for region in rows.filter(|row| belongs(row, "members", own)) {
@@ -156,13 +154,13 @@ pub(super) fn unclaimed<'a>(model: &'a Model, own: &[&Record]) -> Result<Vec<&'a
             let node = model.get(id).and_then(|end| end.text("node"));
             let claimed = others.ends.contains(id.as_str())
                 || node.is_some_and(|node| others.nodes.contains(node))
-                || stands(model, &BTreeSet::from([id.as_str()]), &others.nodes)?;
+                || stands(model, &BTreeSet::from([id.as_str()]), &others.nodes);
             if !claimed {
                 found.push(id.as_str());
             }
         }
     }
-    Ok(found)
+    found
 }
 
 fn called(row: &Record) -> String {

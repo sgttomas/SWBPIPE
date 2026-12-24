@@ -40,7 +40,7 @@ pub(super) fn check(
                 straight(motion, before, after, part, pipe)?;
             }
         }
-        let alone = unclaimed(before, &[part])?;
+        let alone = unclaimed(before, &[part]);
         for end in rows.iter().filter(|row| row.kind == "end") {
             let id = end.id.as_str();
             let linked = alone.contains(&id);
@@ -52,7 +52,7 @@ pub(super) fn check(
                 if !moved.contains(node) {
                     return Err(left(part, end, "it names a node that stays"));
                 }
-            } else if linked && !stands(before, &BTreeSet::from([id]), &moved)? {
+            } else if linked && !stands(before, &BTreeSet::from([id]), &moved) {
                 let partial = rows.iter().find(|region| {
                     let members = region.list("members").unwrap_or_default();
                     lists(region, "terminals", id)

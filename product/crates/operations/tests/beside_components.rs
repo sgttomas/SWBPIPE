@@ -497,6 +497,18 @@ fn what_belongs() -> Vec<Case> {
             mirror(X),
         ),
         (
+            "a terminal that only its region links and that names only its node",
+            {
+                let mut d = unfinished(true);
+                for key in ["x", "y", "z"] {
+                    get(&mut d, "outlet").fields.remove(key);
+                }
+                d
+            },
+            vec!["line"],
+            mirror(X),
+        ),
+        (
             "a terminal that two regions list, with no node on the valve",
             unfinished(false),
             vec!["line"],
@@ -1002,6 +1014,10 @@ fn each_collected_case_turns_rightly_with_its_bend_selected_or_has_a_named_reaso
             left,
         ),
         (
+            "a terminal that only its region links and that names only its node",
+            left,
+        ),
+        (
             "a terminal that two regions list, with no node on the valve",
             left,
         ),
@@ -1042,12 +1058,22 @@ fn a_region_shared_with_a_component_elsewhere_does_not_stop_a_turn() {
     let mut outlet = end("outlet", None, None);
     vector(&mut outlet, "", [9., 0., 0.], "m");
     let mut whole = region(&["first", "part", "next", "last"]);
-    list(&mut whole, "terminals", &["start", "outlet"]);
+    // Why: Another member claims each of these by its place, by its node or by its element.
+    let named = end("named", None, Some("K"));
+    let mut owned = end("owned", Some("last"), None);
+    vector(&mut owned, "", [7., 0., 0.], "m");
+    list(
+        &mut whole,
+        "terminals",
+        &["start", "outlet", "named", "owned"],
+    );
     d.records.extend([
         node("K", [9., 0., 0.]),
         pipe("last", "B", "K"),
         start,
         outlet,
+        named,
+        owned,
         whole,
     ]);
     let before = Model::from_records(d).unwrap();
@@ -1058,4 +1084,27 @@ fn a_region_shared_with_a_component_elsewhere_does_not_stop_a_turn() {
         let at = after.get("outlet").unwrap().quantity(axis).unwrap().value;
         assert!((at - hand).abs() < 1e-12);
     }
+}
+
+#[test]
+fn an_unfinished_part_far_from_the_pipes_does_not_stop_a_turn() {
+    let mut d = bare("valve");
+    let mut apart = row("valve", "apart");
+    text(&mut apart, "to_node", "H");
+    let mut left = end("left", None, Some("H"));
+    vector(&mut left, "", [2.6, 1., 0.], "m");
+    // Why: The smallest number that can be stored is zero once it is read in metres.
+    q(&mut left, "z", f64::from_bits(1), "mm");
+    let mut own = region(&["apart"]);
+    list(&mut own, "terminals", &["left"]);
+    d.records.extend([
+        node("P", [0., 9., 0.]),
+        node("Q", [3., 9., 0.]),
+        pipe("line", "P", "Q"),
+        apart,
+        left,
+        own,
+    ]);
+    let before = Model::from_records(d).unwrap();
+    assert_eq!(refused(&before, &turn(&["line"], mirror(X))), None);
 }

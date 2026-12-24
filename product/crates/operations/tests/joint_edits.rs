@@ -833,6 +833,17 @@ fn a_load_at_the_far_end_of_a_turned_joint_stays_at_that_end_when_the_length_rou
             load["arguments"]["record"] = json!("point_load");
             apply(&mut ed, actor, &load);
         }
+        for (id, start, end) in [
+            ("over", 0.2, 0.23),
+            ("across", 0.1, 0.23),
+            ("whole", 0.05, 0.2),
+        ] {
+            let values = json!({"element":"joint","axes":"model","start":q(start,"m"),"end":q(end,"m"),"y":q(100.,"N/m")});
+            let mut load = create("create_primitive_load", id, 0, values);
+            load["arguments"]["case"] = json!("case");
+            load["arguments"]["record"] = json!("distributed_load");
+            apply(&mut ed, actor, &load);
+        }
         let mut turn = run_transform("mirror");
         // Why: So far away the stored nodes keep fewer digits, and the mirrored span is a little shorter.
         turn["arguments"]["run"]["transform"]["origin"]["x"] = json!(5e6);
@@ -846,5 +857,12 @@ fn a_load_at_the_far_end_of_a_turned_joint_stays_at_that_end_when_the_length_rou
         assert_eq!(read("middle", "distance"), 0.05);
         // Why: Nothing limits a load on a joint yet, so one that was beyond its end is left as entered.
         assert_eq!(read("beyond", "distance"), 0.3);
+        for (id, start, end) in [
+            ("over", 0.2, 0.23),
+            ("across", 0.1, 0.23),
+            ("whole", 0.05, length),
+        ] {
+            assert_eq!([read(id, "start"), read(id, "end")], [start, end], "{id}");
+        }
     }
 }
