@@ -14,7 +14,7 @@ from product.reference.archive import encode, identity
 
 from . import live
 from .binding import direct
-from .current import CurrentReport
+from .current import CurrentReport, largest
 from .report import Report
 
 
@@ -290,6 +290,28 @@ class CurrentTests(unittest.TestCase):
             self.assertEqual(current.misses[0][key], paired.misses[-1][key])
         with self.assertRaisesRegex(ValueError, "duplicate comparison"):
             current.compare("model", target, observed)
+
+    def test_each_reference_keeps_its_largest_use_of_the_rule(self):
+        report = CurrentReport()
+        # Why: Neither the last case nor the largest difference decides, but the share of its own allowance.
+        for request, target, answer in (("A", 10.0, 10.0001), ("B", 1e6, 1e6 + 0.5), ("C", 10.0, 10.00001)):
+            report.compare("model", reading(request, target), reading(request, answer))
+        other = dict(reading("D", 10.0), reference="exact")
+        report.compare("model", other, deepcopy(other))
+        uses = report.result()["largest_use"]
+        self.assertEqual({k: (v["request"], v["measurements"]) for k, v in uses.items()}, {"invented": ("A", 3), "exact": ("D", 1)})
+        held = uses["invented"]
+        # Why: CON-02 allows a force 1e-4 N and a millionth of itself, so 1e-4 N of 1.1e-4 N is used.
+        self.assertEqual(Fraction(held["share"]), Fraction(10, 11))
+        self.assertEqual(uses["exact"]["share"], "0")
+
+    def test_a_difference_under_a_zero_allowance_ranks_above_every_share(self):
+        rows = [comparison.Measurement("r", "rule", name, 1.0, Fraction(error), Fraction(limit))
+                for name, error, limit in (("miss", 9, 1), ("none", 1, 0), ("met", 0, 0))]
+        self.assertEqual(largest(rows)["criterion"], "none")
+        self.assertIsNone(largest(rows)["share"])
+        self.assertEqual(largest(rows[2:])["share"], "0")
+        self.assertIsNone(largest([]))
 
     def test_joint_states_omissions_and_unpublished(self):
         expected = reading("A", 10.0)
