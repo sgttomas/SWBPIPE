@@ -96,8 +96,10 @@ def reviewed(root: Path, changed: set[str]) -> bool:
 
 def require_unshipped(product: Path) -> None:
     """The default build must be the one the application ships, whatever features of its own are on."""
-    tree = subprocess.check_output(["cargo", "tree", "--locked", "--target", "all", "-p", "swbpipe-app", "--all-features",
-                                    "-e", "normal,build", "--prefix", "none", "-f", "{lib}|{f}"], cwd=product, text=True)
+    # Why: The hosted jobs ask Cargo for colour, which would hide the mark of a repeated package in its codes.
+    tree = subprocess.check_output(["cargo", "tree", "--color", "never", "--locked", "--target", "all", "-p", "swbpipe-app",
+                                    "--all-features", "-e", "normal,build", "--prefix", "none", "-f", "{lib}|{f}"],
+                                   cwd=product, text=True)
     enabled = {}
     for line in tree.splitlines():
         name, _, on = line.removesuffix(" (*)").partition("|")

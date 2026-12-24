@@ -258,7 +258,8 @@ def test_a_fault_behind_a_reviewed_mention_is_left_to_the_nightly_run(root):
     assert cargo(root, commands(root / "product")[-1]).returncode == 101
 
 
-def test_the_application_never_turns_a_test_feature_on(tmp_path):
+def test_the_application_never_turns_a_test_feature_on(tmp_path, monkeypatch):
+    monkeypatch.setenv("CARGO_TERM_COLOR", "always")
     feature_tests.require_unshipped(ROOT / "product")
     product = tmp_path / "product"
     for name, text in FILES.items():
