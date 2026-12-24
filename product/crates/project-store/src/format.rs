@@ -13,16 +13,33 @@ pub(crate) const CACHE_BYTES: u64 = 2 * 1024 * 1024;
 pub const NAME_BYTES: usize = 1024;
 
 // Why: A record must be copied after the ones it names.
-pub(crate) const TABLES: [&str; 13] = [
-    "state", "label", "shape", "layout", "block", "piece", "slot", "part", "solve", "result",
-    "span", "entry", "imported",
+pub(crate) const TABLES: [&str; 17] = [
+    "state",
+    "label",
+    "shape",
+    "layout",
+    "block",
+    "piece",
+    "slot",
+    "part",
+    "solve",
+    "result",
+    "span",
+    "entry",
+    "imported",
+    "reason",
+    "entered",
+    "evaluation",
+    "detail",
 ];
 
 // Why: A result has no declared type. A REAL column would store -0.0 as 0.0.
+// Why: SQLite copies whole records to search a table without row ids, so those with long texts have them.
+// Why: An index that lost a label would hide it, so labels stay without one and are priced for the copy.
 const SCHEMA: &str = "
 CREATE TABLE $.state(
   id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, recorded TEXT NOT NULL,
-  bytes INTEGER NOT NULL, weight INTEGER NOT NULL, model BLOB NOT NULL);
+  bytes INTEGER NOT NULL, weight INTEGER NOT NULL, model BLOB NOT NULL, digest TEXT NOT NULL);
 CREATE TABLE $.save(
   id INTEGER PRIMARY KEY, state INTEGER NOT NULL REFERENCES state(id), recorded TEXT NOT NULL,
   digest TEXT NOT NULL);
@@ -76,15 +93,41 @@ CREATE TABLE $.imported(
   entry INTEGER NOT NULL REFERENCES entry(id), ordinal INTEGER NOT NULL,
   value NOT NULL CHECK(typeof(value) = 'real' AND value #),
   unit TEXT NOT NULL, quantity TEXT NOT NULL, component TEXT NOT NULL, axes TEXT NOT NULL,
-  load_case TEXT NOT NULL, item TEXT NOT NULL, place TEXT, PRIMARY KEY(entry, ordinal)) WITHOUT ROWID;
+  load_case TEXT NOT NULL, item TEXT NOT NULL, place TEXT, PRIMARY KEY(entry, ordinal));
+CREATE TABLE $.reason(
+  entry INTEGER NOT NULL REFERENCES entry(id), number INTEGER NOT NULL, code TEXT NOT NULL,
+  subject TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(entry, number));
+CREATE TABLE $.entered(
+  entry INTEGER NOT NULL REFERENCES entry(id), number INTEGER NOT NULL, input TEXT NOT NULL,
+  value NOT NULL CHECK(typeof(value) = 'real' AND value #), unit TEXT NOT NULL,
+  PRIMARY KEY(entry, number));
+CREATE TABLE $.evaluation(
+  entry INTEGER NOT NULL REFERENCES entry(id), ordinal INTEGER NOT NULL, rule INTEGER NOT NULL,
+  load_case INTEGER, exceeds INTEGER,
+  value CHECK(value IS NULL OR (typeof(value) = 'real' AND value #)),
+  value_unit INTEGER REFERENCES label(id),
+  bound CHECK(bound IS NULL OR (typeof(bound) = 'real' AND bound #)),
+  bound_unit INTEGER REFERENCES label(id),
+  value_in_bound_unit CHECK(value_in_bound_unit IS NULL
+    OR (typeof(value_in_bound_unit) = 'real' AND value_in_bound_unit #)),
+  ratio CHECK(ratio IS NULL OR (typeof(ratio) = 'real' AND ratio #)),
+  no_ratio INTEGER REFERENCES label(id), inputs_converted INTEGER NOT NULL,
+  PRIMARY KEY(entry, ordinal)) WITHOUT ROWID;
+CREATE TABLE $.detail(
+  entry INTEGER NOT NULL REFERENCES entry(id), ordinal INTEGER NOT NULL, part INTEGER NOT NULL,
+  number INTEGER NOT NULL, name INTEGER REFERENCES label(id), at INTEGER,
+  PRIMARY KEY(entry, ordinal, part, number)) WITHOUT ROWID;
 CREATE TABLE $.annotation(
-  target TEXT PRIMARY KEY, name TEXT NOT NULL, tags TEXT NOT NULL, notes TEXT NOT NULL)
-  WITHOUT ROWID;
+  target TEXT PRIMARY KEY, name TEXT NOT NULL, tags TEXT NOT NULL, notes TEXT NOT NULL,
+  digest TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE $.total(
+  one INTEGER PRIMARY KEY CHECK(one = 1), save INTEGER NOT NULL, state INTEGER NOT NULL,
+  solve INTEGER NOT NULL, entry INTEGER NOT NULL, digest TEXT NOT NULL);
 ";
 
 pub(crate) const FIXED: &str = "PROJECT-HISTORY-FIXED";
 
-const HISTORY: [(&str, &[&str]); 14] = [
+const HISTORY: [(&str, &[&str]); 18] = [
     ("state", &["id", "hash"]),
     ("save", &["id"]),
     ("label", &["id"]),
@@ -98,7 +141,11 @@ const HISTORY: [(&str, &[&str]); 14] = [
     ("result", &["solve, ordinal"]),
     ("span", &["solve, ordinal, place"]),
     ("entry", &["id", "name"]),
-    ("imported", &["entry, ordinal"]),
+    ("imported", &["entry, ordinal", "rowid"]),
+    ("reason", &["entry, number", "rowid"]),
+    ("entered", &["entry, number", "rowid"]),
+    ("evaluation", &["entry, ordinal"]),
+    ("detail", &["entry, ordinal, part, number"]),
 ];
 
 fn rules() -> String {
@@ -157,6 +204,16 @@ pub(crate) fn check_name(name: &str) -> Result<(), ProjectError> {
         shown(name),
         name.len()
     )))
+}
+
+// Why: A project can be sent to others, and a folder often names a person.
+pub(crate) fn check_file(name: &str) -> Result<(), ProjectError> {
+    if !name.contains(['/', '\\']) && !["", ".", ".."].contains(&name.trim()) {
+        return Ok(());
+    }
+    Err(ProjectError::Refused(
+        "A record names a file without its folder.".into(),
+    ))
 }
 
 pub(crate) fn shown(name: &str) -> String {

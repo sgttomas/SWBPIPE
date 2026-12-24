@@ -102,14 +102,14 @@ fn pages(
     Ok(())
 }
 
-struct Names<'a> {
+pub(crate) struct Names<'a> {
     store: &'a Store,
     recent: HashMap<String, i64>,
     shapes: HashMap<Shape, i64>,
 }
 
 impl<'a> Names<'a> {
-    fn new(store: &'a Store) -> Self {
+    pub(crate) fn new(store: &'a Store) -> Self {
         Self {
             store,
             recent: HashMap::new(),
@@ -117,7 +117,7 @@ impl<'a> Names<'a> {
         }
     }
 
-    fn label(&mut self, text: &str) -> Result<i64, ProjectError> {
+    pub(crate) fn label(&mut self, text: &str) -> Result<i64, ProjectError> {
         if let Some(id) = self.recent.get(text) {
             return Ok(*id);
         }

@@ -15,12 +15,15 @@ use std::{
 use support::{
     below::{cells, forget_connections, pages_fetched, sqlite_bytes, watch},
     history::{
-        CONTEXT, Folder, Pool, cases, changed, damage, every_row, free, kinds, record, rows, table,
+        CONTEXT, Folder, Pool, cases, changed, damage, every_row, free, groups, kinds, record,
+        rows, table, telling,
     },
+    runs::{evaluations, reason, run},
 };
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{
-    Annotation, Entry, Import, ImportedValue, Need, NewSolve, Project, ProjectError, Solver,
+    Annotation, Entry, Evaluation, Import, ImportedValue, Need, NewSolve, Project, ProjectError,
+    Run, Solver,
 };
 use swbpipe_results::reader::{Basis, Column, ComponentBody, Direction, Filter, Query, Row, Sort};
 
@@ -128,30 +131,28 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     let kinds = kinds();
     let model = Model::from_records(support::complete()).unwrap();
     let all = many();
-    let solved = table("run", &model.state_id(), &all, true);
+    // Why: A message can be larger than all the rows of the solve that gave it.
+    let long: String = (0..400_000_u64)
+        .map(|n| format!("{} ", n * 7919 % 100_003))
+        .collect();
+    let solved = telling(&long, "run", &model.state_id(), &all, true);
     let next = table("next", &model.state_id(), &all, true);
     let solve = |table| NewSolve {
         state: "",
         model: &model,
         table,
-        context: CONTEXT,
         mode: "sparse_interactive",
         solver: Solver::Person,
         build: "0.0.0",
         cases: cases(),
     };
     let state = model.state_id();
-    // Why: A message can be larger than all the rows of the solve that gave it.
-    let long: String = (0..400_000_u64)
-        .map(|n| format!("{} ", n * 7919 % 100_003))
-        .collect();
     let path = folder.file("line.swbpipe");
     {
         let project = Project::new().unwrap();
         project.record_state(&model, &free()).unwrap();
         let first = NewSolve {
             state: &state,
-            context: &long,
             ..solve(&solved)
         };
         project.record_solve(first, &free()).unwrap();
@@ -215,6 +216,40 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
             held.quantities().map(|quantities| quantities.len())
         })
     });
+    // Why: The member field recorded beside these rows belongs to a case as well.
+    let in_a_case = 1 + all.iter().filter(|row| row.basis_ref.is_some()).count();
+    let price = |need| stored.price(&need).unwrap();
+    let every_kind = |case: &str| {
+        let basis = Some(Basis::new("load_case", case));
+        let groups = kinds
+            .declarations()
+            .map(|one| (basis.clone(), one.kind.clone()));
+        price(Need::Evaluation(groups.collect()))
+    };
+    let each = price(Need::Rows(2)) - price(Need::Rows(1));
+    let in_it = all
+        .iter()
+        .filter(|row| row.basis_ref == Some(Basis::new("load_case", "SUS:1")));
+    let in_it = 1 + in_it.count() as u64;
+    // Why: The fixed part of a price would hide a group that was left out of it.
+    assert_eq!(every_kind("SUS:1"), every_kind("none:") + in_it * each);
+    metered("every array of a solve at once", |pool| {
+        let cases = [
+            ("load_case", "SUS:1"),
+            ("load_case", "Δ hot"),
+            ("combination", "SUS:1"),
+        ];
+        stored.read(kinds.clone(), 0, groups(&cases), pool, |held| {
+            let mut arrays = Vec::new();
+            for (ty, id) in cases {
+                for kind in kinds.declarations() {
+                    arrays.push(held.array(&Basis::new(ty, id), &kind.kind)?.entries);
+                }
+            }
+            assert_eq!(arrays.iter().map(Vec::len).sum::<usize>(), in_a_case);
+            Ok(arrays.len())
+        })
+    });
     metered("the messages and the rows they name", |pool| {
         stored.read(kinds.clone(), 0, Need::Messages, pool, |held| {
             let messages = held.context()?.into_owned();
@@ -269,7 +304,6 @@ fn unsaved_work_keeps_its_memory_until_it_is_saved() {
         state: &state,
         model: &model,
         table: &table,
-        context: CONTEXT,
         mode: "sparse_interactive",
         solver: Solver::Person,
         build: "0.0.0",
@@ -282,6 +316,299 @@ fn unsaved_work_keeps_its_memory_until_it_is_saved() {
         .save(&folder.file("line.swbpipe"), &model, &pool)
         .unwrap();
     assert_eq!(pool.now(), 0);
+}
+
+#[test]
+fn each_act_on_a_run_holds_no_more_than_it_took() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let all = many();
+    let long = "Δx".repeat(300_000);
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &all);
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    // Why: Many short texts, a few long ones and none at all each press on another part of the price.
+    let forms = evaluations();
+    let some = |n: usize| {
+        let mut one = forms[n % forms.len()].clone();
+        for place in &mut one.places {
+            place.entity = format!("pipe:{n}");
+        }
+        for entered in &mut one.entered {
+            entered.read.value = n as f64;
+        }
+        for reading in &mut one.readings {
+            reading.ordinal = (n % all.len()) as u64;
+        }
+        one
+    };
+    let bare = |n: usize| Evaluation {
+        readings: vec![],
+        ..forms[2 + n % 2].clone()
+    };
+    let wordy = |n: usize| {
+        let mut one = forms[4].clone();
+        one.result = Err(vec![reason("LONG", &format!("{n} {long}"))]);
+        one.places[0].entity = format!("{n}{long}");
+        one.entered[0].input_id = format!("{long}{n}");
+        one
+    };
+    let mut heavy = run();
+    heavy.rules_without_a_case = vec![long.clone(); 2];
+    let few = run();
+    type Make<'a> = &'a dyn Fn(usize) -> Evaluation;
+    let sizes: [(&str, &Run, usize, Make); 4] = [
+        ("many texts", &few, 200, &some),
+        ("no texts", &few, 200, &bare),
+        ("long texts", &few, 4, &wordy),
+        ("a heavy head", &heavy, 3, &bare),
+    ];
+    for (what, run, count, make) in sizes {
+        let fresh = || Project::open(&path, &free()).unwrap().project;
+        let keep = |project: &Project, pool: &Pool| {
+            project.record_run(run, || (0..count).map(make), &state, "one", pool)
+        };
+        prepared(&format!("recording {what}"), fresh, keep);
+        let project = fresh();
+        let name = keep(&project, &free()).unwrap().name;
+        let kept = folder.file("kept.swbpipe");
+        project.save(&kept, &model, &free()).unwrap();
+        let fresh = || Project::open(&kept, &free()).unwrap().project;
+        prepared(&format!("recording {what} again"), fresh, keep);
+        prepared(&format!("checking {what}"), fresh, |project, pool| {
+            project.standings(&name, "LONG", pool)
+        });
+        let project = fresh();
+        let last = [count as u64 - 1, 0];
+        project.run_at(&name, &last, &free()).unwrap();
+        metered(&format!("listing {what}"), |pool| project.runs(pool));
+        metered(&format!("the head of {what}"), |pool| {
+            project.run(&name, pool)
+        });
+        metered(&format!("the outcomes of {what}"), |pool| {
+            project.standings(&name, "LONG", pool)
+        });
+        metered(&format!("a page of {what}"), |pool| {
+            project.run_page(&name, 0, 1000, pool)
+        });
+        metered(&format!("two of {what}"), |pool| {
+            project.run_at(&name, &last, pool)
+        });
+    }
+}
+
+#[test]
+fn a_large_run_is_priced_by_its_evaluations() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &rows(1.0));
+    let path = folder.file("line.swbpipe");
+    // Why: Below some megabytes the fixed part of a price would hide a wrong share for each one.
+    let forms = evaluations();
+    let made = |n: usize| {
+        let mut one = forms[0].clone();
+        one.places[0].entity = format!("pipe:{n}");
+        one.entered[1].read.value = n as f64;
+        one
+    };
+    let held = |what: &str, act: &mut dyn FnMut(&Pool)| {
+        let pool = free();
+        let ((), held) = peak(|| act(&pool));
+        println!("{what} took {}, held {held}", pool.most());
+        assert!(held > 8_000_000, "{what} held only {held}");
+        assert!(held <= pool.most(), "{what} held {held} of {}", pool.most());
+    };
+    let mut name = String::new();
+    held("a large run", &mut |pool| {
+        let kept = project.record_run(&run(), || (0..40_000).map(made), &state, "one", pool);
+        name = kept.unwrap().name;
+    });
+    project.save(&path, &model, &free()).unwrap();
+    let project = Project::open(&path, &free()).unwrap().project;
+    held("a large page", &mut |pool| {
+        let page = project.run_page(&name, 0, 10_000, pool).unwrap();
+        assert_eq!(page.evaluations.len(), 10_000);
+    });
+}
+
+// Why: Each of these once held more than it had asked for, or read before it asked.
+#[test]
+fn nothing_of_a_run_is_read_or_copied_before_its_memory_is_taken() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    watch();
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &rows(1.0));
+    let all = evaluations();
+    let keep = |pool: &Pool| {
+        let kept = project.record_run(&run(), || all.iter().cloned(), &state, "one", pool);
+        kept.unwrap().name
+    };
+    let name = keep(&free());
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let project = Project::open(&path, &free()).unwrap().project;
+    project.run_page(&name, 0, 5, &free()).unwrap();
+    let long = "z".repeat(15_000_000);
+    let within = |what: &str, act: &dyn Fn(&Pool)| {
+        let pool = free();
+        let ((), held) = peak(|| act(&pool));
+        assert!(held <= pool.most(), "{what} held {held} of {}", pool.most());
+    };
+    within("looking for a long code", &|pool| {
+        let standings = project.standings(&name, &long, pool).unwrap();
+        assert!(standings.iter().all(|one| !one.coded));
+    });
+    let stored = project.table("one").unwrap();
+    let absent = Basis::new("load_case", long.clone());
+    let needs = [
+        Need::Evaluation(vec![(
+            Some(absent.clone()),
+            "global_nodal_displacement_x".into(),
+        )]),
+        Need::Group {
+            basis: Some(absent.clone()),
+            kind: long.clone(),
+        },
+    ];
+    for need in needs {
+        // Why: The need is the caller's own. A copy made during the act would be counted as the store's.
+        let need = RefCell::new(Some(need));
+        within("a group that is not there", &|pool| {
+            let kinds = kinds();
+            let need = need.borrow_mut().take().unwrap();
+            let read = stored.read(kinds, 0, need, pool, |held| {
+                Ok(held.array(&absent, "global_nodal_displacement_x").is_ok())
+            });
+            read.unwrap();
+        });
+    }
+    let refused = Pool::of(0);
+    drop(cells());
+    // Why: A person must learn that memory was short, and not that the run is damaged.
+    let grown = |limit: u64| match project.run_page(&name, 0, 5, &Pool::of(limit)) {
+        Ok(_) => true,
+        Err(refusal @ ProjectError::Memory { .. }) => {
+            let said = refusal.to_string();
+            assert!(said.contains("not enough memory for") && !said.contains("damaged"));
+            false
+        }
+        Err(other) => panic!("{other}"),
+    };
+    let unread = || Project::open(&path, &free()).unwrap().project;
+    for limit in (0..40).map(|step| step * 500_000) {
+        match unread().run_page(&name, 0, 5, &Pool::of(limit)) {
+            Ok(_) | Err(ProjectError::Memory { .. }) => {}
+            Err(other) => panic!("a first page at {limit}: {other}"),
+        }
+    }
+    let (mut least, mut enough) = (0, 1 << 30);
+    while enough - least > 1 {
+        let middle = (least + enough) / 2;
+        drop(cells());
+        match grown(middle) {
+            true => enough = middle,
+            false => {
+                least = middle;
+                assert!(
+                    cells().is_empty(),
+                    "refused at {middle} after reading a value"
+                );
+            }
+        }
+    }
+    assert!(project.run_page(&name, 0, 5, &refused).is_err());
+    assert!(cells().is_empty());
+    assert!(grown(enough));
+    // Why: Each value once. One of the three outcomes and one of the four results have none.
+    let read = cells()
+        .iter()
+        .filter(|cell| cell.class == support::below::REAL)
+        .count();
+    assert_eq!(read, 2 + 3 + 4);
+    let import = Entry::Import(Import {
+        format: "invented".into(),
+        file: "line.csv".into(),
+        sha256: "b".repeat(64),
+        unread: vec![],
+    });
+    let number = |unit: &str| ImportedValue {
+        value: 1.0,
+        unit: unit.into(),
+        quantity: "force".into(),
+        component: "x".into(),
+        axes: "global".into(),
+        case: "one".into(),
+        item: "1".into(),
+        place: None,
+    };
+    for (name, unit) in [("short", "N"), ("long", &*long), ("another", "N")] {
+        let kept = project.record_entry(name, &import, None, None, &[number(unit)], &free());
+        kept.unwrap();
+    }
+    let note = |notes: &str| Annotation {
+        notes: notes.into(),
+        ..Annotation::default()
+    };
+    project.save(&path, &model, &free()).unwrap();
+    let project = Project::open(&path, &free()).unwrap().project;
+    for name in ["short", "another"] {
+        within("a short record beside a long one", &|pool| {
+            project.entry(name, pool).unwrap();
+        });
+    }
+    project.label_solve("one", &note(&long), &free()).unwrap();
+    within("a short label beside a long one", &|pool| {
+        project.label_state(&state, &note("other"), pool).unwrap();
+    });
+    let mut named = rows(2.0);
+    named[3].entity_ref = "h".repeat(15_000_000);
+    record(&project, &model, "one long name", &named);
+    let stored = project.table("one long name").unwrap();
+    project.verify("one long name", &free()).unwrap();
+    let ask = |need: Need| stored.read(kinds(), 0, need, &free(), |_| Ok(()));
+    ask(Need::Rows(1)).unwrap();
+    let absent = Basis::new("load_case", "z".repeat(12_000_000));
+    let need = Need::Evaluation(vec![(Some(absent), named[1].kind.clone())]);
+    let need = RefCell::new(Some(need));
+    // Why: The rest of the act asks for much more. Only a refusal shows what measuring held.
+    let pool = Pool::of(4_718_592);
+    let need = need.borrow_mut().take().unwrap();
+    let (refused, held) = peak(|| stored.read(kinds(), 0, need, &pool, |_| Ok(())).map(drop));
+    assert!(refused.is_err());
+    assert!(held <= 4_718_592, "measuring a long name held {held}");
+    let broken = folder.file("broken.swbpipe");
+    std::fs::copy(&path, &broken).unwrap();
+    damage(
+        &broken,
+        "UPDATE imported SET entry = 1 WHERE octet_length(unit) > 9",
+    );
+    let opened = Project::open(&broken, &free()).unwrap().project;
+    within("a list with a long number that is not a run's", &|pool| {
+        assert!(opened.runs(pool).is_err());
+    });
+    for act in [
+        "UPDATE reason SET message = printf('%.*c', 15000000, 'a') WHERE number = 0",
+        "UPDATE reason SET code = printf('%.*c', 15000000, 'a') WHERE number = 0",
+        "UPDATE entered SET unit = printf('%.*c', 15000000, 'a') WHERE number = 0",
+        "UPDATE label SET text = printf('%.*c', 15000000, 'a')
+         WHERE id = (SELECT max(name) FROM detail)",
+    ] {
+        std::fs::copy(&path, &broken).unwrap();
+        damage(&broken, act);
+        let opened = Project::open(&broken, &free()).unwrap().project;
+        within(act, &|pool| {
+            assert!(opened.standings(&name, "", pool).is_err(), "{act}");
+        });
+    }
 }
 
 type Plant = fn(&Project, usize) -> Box<dyn Any>;
@@ -413,6 +740,26 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
     stored
         .read(kinds(), 0, Need::Rows(1), &free(), |_| Ok(()))
         .unwrap();
+    let told = telling(&long, "told", &state, &rows(1.0), true);
+    let solve = NewSolve {
+        state: &state,
+        model: &model,
+        table: &told,
+        mode: "",
+        solver: Solver::Person,
+        build: "0.0.0",
+        cases: vec![],
+    };
+    project.record_solve(solve, &free()).unwrap();
+    let told = project.table("told").unwrap();
+    // Why: Few and short rows. Only the messages can account for what is held.
+    for need in [Need::Messages, Need::Evaluation(vec![])] {
+        metered(&format!("long messages alone, {need:?}"), |pool| {
+            told.read(kinds(), 0, need.clone(), pool, |held| {
+                held.context().map(|messages| messages.len())
+            })
+        });
+    }
     metered("ordering long names", |pool| {
         stored.read(kinds(), 0, Need::Search(1), pool, |held| {
             held.page(&query(Some(Column::Id), 1))
@@ -463,7 +810,6 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
                 state: &state,
                 model: &model,
                 table: &solved,
-                context: CONTEXT,
                 mode: "sparse_interactive",
                 solver: Solver::Person,
                 build: "0.0.0",
@@ -489,7 +835,6 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
             state: &state,
             model: &model,
             table: &solved,
-            context: CONTEXT,
             mode: "sparse_interactive",
             solver: Solver::Person,
             build: "0.0.0",
@@ -541,7 +886,7 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
     let project = Project::open(&many, &free()).unwrap().project;
     metered("listing the records", |pool| project.entries(pool));
     metered("reading a record", |pool| project.entry("import 7", pool));
-    let solved = table("next", &state, &wide, true);
+    let solved = telling(&long, "next", &state, &wide, true);
     let ends = || {
         let mut ends = cases();
         ends[0].id = long.clone();
@@ -557,7 +902,6 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
                 state: &state,
                 model: &model,
                 table: &solved,
-                context: &long,
                 mode: "sparse_interactive",
                 solver: Solver::Person,
                 build: "0.0.0",
@@ -571,7 +915,6 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
         state: &state,
         model: &model,
         table: &table("ends", &state, &rows(3.0), true),
-        context: CONTEXT,
         mode: "sparse_interactive",
         solver: Solver::Person,
         build: "0.0.0",
@@ -658,7 +1001,6 @@ fn unsaved_records_and_labels_keep_only_the_memory_they_added() {
             state: &state,
             model: &model,
             table: &table(name, &state, rows, true),
-            context: CONTEXT,
             mode: "sparse_interactive",
             solver: Solver::Person,
             build: "0.0.0",
@@ -823,7 +1165,6 @@ fn a_name_longer_than_any_the_project_can_hold_is_refused_without_being_copied()
             state: &state,
             model: &model,
             table: &solved,
-            context: CONTEXT,
             mode: "sparse_interactive",
             solver: Solver::Person,
             build: "0.0.0",
@@ -946,12 +1287,12 @@ fn no_sound_solve_is_refused_and_none_holds_more_than_it_took() {
                 0 => format!("{start}{}", "n".repeat(1024 - start.len())),
                 _ => start,
             };
-            let solved = table(&name, &state, &rows, false);
+            let context = if n % 3 == 0 { "" } else { CONTEXT };
+            let solved = telling(context, &name, &state, &rows, false);
             let solve = NewSolve {
                 state: &state,
                 model: &model,
                 table: &solved,
-                context: if n % 3 == 0 { "" } else { CONTEXT },
                 mode: "",
                 solver: Solver::Assistant,
                 build: "0.0.0",

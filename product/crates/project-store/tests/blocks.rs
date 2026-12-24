@@ -8,7 +8,9 @@ use std::{
     path::Path,
     sync::atomic::{AtomicUsize, Ordering},
 };
-use support::history::{Folder, damage, every_row, free, kinds, record, rows, table};
+use support::history::{
+    Folder, damage, every_row, free, groups, kinds, record, rows, table, telling,
+};
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{Lease, Memory, NewSolve, Project, Solver};
 use swbpipe_results::reader::{Basis, ComponentBody, Held, Row};
@@ -84,7 +86,12 @@ fn page(held: &Held, offset: usize, limit: usize, filter: serde_json::Value) -> 
 fn same(project: &Project, solved: &Held, starts: &[(i64, i64)]) {
     let name = &solved.identity().solve;
     project.verify(name, &free()).unwrap();
-    let need = swbpipe_project_store::Need::Search(1000);
+    let need = groups(&[
+        ("load_case", "SUS:1"),
+        ("load_case", "Δ hot"),
+        ("load_case", "none"),
+        ("combination", "SUS:1"),
+    ]);
     let stored = project.table(name).unwrap();
     stored
         .read(kinds(), 3, need, &free(), |held| {
@@ -197,7 +204,6 @@ fn a_solve_with_no_rows_reads_back_with_no_rows() {
         state: &state,
         model: &model,
         table: &empty,
-        context: "{}",
         mode: "sparse_interactive",
         solver: Solver::Person,
         build: "0.0.0",
@@ -219,7 +225,7 @@ fn answers(path: &Path) -> Result<Vec<String>, String> {
         .project
         .table("run")
         .map_err(|error| error.to_string())?;
-    let need = swbpipe_project_store::Need::Search(1000);
+    let need = groups(&[("load_case", "SUS:1")]);
     let read = |see: &dyn Fn(&Held) -> Result<String, String>| {
         stored
             .read(kinds(), 3, need.clone(), &free(), |held| see(held))
@@ -350,8 +356,7 @@ fn told(project: &Project, model: &Model, name: &str, rows: &[Row], context: &st
     let solve = NewSolve {
         state: &state,
         model,
-        table: &table(name, &state, rows, true),
-        context,
+        table: &telling(context, name, &state, rows, true),
         mode: "sparse_interactive",
         solver: Solver::Person,
         build,
@@ -583,7 +588,6 @@ fn a_name_damaged_in_the_file_never_becomes_the_name_of_a_new_solve() {
                 state: &state,
                 model: &model,
                 table: &table("fresh", &state, rows, true),
-                context: "{}",
                 mode: "sparse_interactive",
                 solver: Solver::Person,
                 build: "0.0.0",
@@ -647,7 +651,6 @@ fn a_check_asks_once_for_all_the_names_a_sound_solve_can_have() {
                 state: &state,
                 model: &model,
                 table: &table(&name, &state, std::slice::from_ref(&row), false),
-                context: "{}",
                 mode: "sparse_interactive",
                 solver: Solver::Person,
                 build: "0.0.0",
