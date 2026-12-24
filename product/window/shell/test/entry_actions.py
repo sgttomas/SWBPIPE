@@ -221,6 +221,10 @@ def entry_actions(plans, declarations):
             ("declarations/set_field.json", "P20"),
             ("declarations/set_source_note.json", "P20"))
 
+    plan, form = "geometry-turn-bend", "Geometry tools"
+    require("turn-apply", "Transform run", "geometry-tools/geometryDraft.ts",
+            ("declarations/transform_pipe_run.json", "in"))
+
     plan, form = "loads-combinations", "Loads and combinations"
     require("new-combination-commit", "Create combination", "load-cases/combinationAuthoring.ts",
             ("declarations/create_combination.json", "sum"),

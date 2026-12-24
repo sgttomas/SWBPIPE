@@ -42,11 +42,14 @@ export const emptyGeometryDraft = (): GeometryDraft => ({
 function identity(value: NewIdentity, label: string): NewIdentity {
   return { id: text(value.id, `${label} ID`), label: value.label, provenance: value.provenance };
 }
-export function selectedGeometry(model: Records, refs: string[]) {
+/** Translate, rotate and mirror also move the bends of a line. Split and reconnect take straight pipes only. */
+export const sourceKinds = (action: GeometryDraft["action"]) =>
+  ["translate", "rotate", "mirror"].includes(action) ? ["pipe", "bend"] : ["pipe"];
+export function selectedGeometry(model: Records, refs: string[], kinds = ["pipe"]) {
   if (!refs.length || new Set(refs).size !== refs.length) throw new Error("Select one or more distinct pipe runs.");
   const pipes = refs.map(ref => {
-    const matches = model.filter(p => p.kind === "pipe" && p.id === ref);
-    if (matches.length !== 1) throw new Error(`Pipe ${ref} no longer resolves uniquely.`);
+    const matches = model.filter(p => kinds.includes(p.kind) && p.id === ref);
+    if (matches.length !== 1) throw new Error(`${kinds.length > 1 ? "Pipe or bend" : "Pipe"} ${ref} no longer resolves uniquely.`);
     return matches[0];
   }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const ids = [...new Set(pipes.flatMap(p => [field(p,"from_node"), field(p,"to_node")]))].sort();
@@ -110,7 +113,7 @@ export function buildReconnectBatch(model: Records, draft: GeometryDraft): Chang
 }
 export function geometryPayload(model: Records, draft: GeometryDraft): Record<string, unknown> {
   if (draft.action === "reconnect") return reconnectPayload(model, draft);
-  const selected = selectedGeometry(model, draft.pipeRefs);
+  const selected = selectedGeometry(model, draft.pipeRefs, sourceKinds(draft.action));
   if (draft.action === "split") {
     if (draft.pipeRefs.length !== 1) throw new Error("Split requires exactly one pipe run.");
     const fraction = number(draft.fraction, "Split fraction");
@@ -119,6 +122,8 @@ export function geometryPayload(model: Records, draft: GeometryDraft): Record<st
   }
   if (!["translate", "rotate", "mirror"].includes(draft.action)) throw new Error("Choose a geometry tool.");
   if (!["copy", "in_place"].includes(draft.mode)) throw new Error("Choose copy or in-place mode explicitly.");
+  const bend = selected.pipe_segments.find(p => p.kind === "bend");
+  if (draft.mode === "copy" && bend) throw new Error(`A copy cannot include a bend yet. Remove ${bend.id} from the run.`);
   if (draft.coordinateSystem !== "global") throw new Error("Confirm the global coordinate system.");
   const vector = { x: numeric(draft.vector.x), y: numeric(draft.vector.y), z: numeric(draft.vector.z), unit: text(draft.vector.unit, "Length unit") };
   let transform: Record<string, unknown> = { kind: "translate", translation: vector };

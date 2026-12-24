@@ -1,4 +1,4 @@
-import {assert,it,trial,screen,enter,click,input,fireEvent,props,reconnectModel} from "./trial.js";
+import {assert,it,trial,screen,enter,click,input,fireEvent,props,reconnectModel,row} from "./trial.js";
 import {emptyGeometryDraft,buildGeometryBatch,type GeometryDraft} from "./geometryDraft.js";
 
 function fillSplit() {
@@ -28,7 +28,7 @@ it("applies one split directly and enters no unasked label or note",async () => 
 it("requires every explicit copy identity in the human transform form",async () => {
   const {calls} = trial(undefined,{...props(),selected:{kind:"pipe",id:"pipe:H"}});
   enter("Geometry tool","translate");
-  await click("Use selected pipe");
+  await click("Use selected pipe or bend");
   enter("Transform mode","copy");
   enter("Geometry coordinate system","global");
   for (const [field,value] of [["X","2"],["Y","1"],["Z","0"],["length unit","m"]]) enter("Geometry "+field,value);
@@ -80,4 +80,37 @@ it("changing the draft invalidates a clean preview and a newer revision cannot c
   state.revision++;
   await click("Commit Reconnect pipe");
   assert.deepEqual(calls.map(call => call.name),["check_changes","check_changes"]);
+});
+const bent = () => [...reconnectModel(),row("bend","elbow",{from_node:"node:B",to_node:"node:C"}),row("valve","valve",{from_node:"node:C",to_node:"node:D"})];
+const offered = (label:string) => [...(screen.getByLabelText(label) as HTMLSelectElement).options].map(option => option.value).filter(Boolean);
+it("turns a line together with its bend in one change",async () => {
+  const {calls} = trial(undefined,{...props(bent()),selected:{kind:"bend",id:"elbow"}});
+  enter("Geometry tool","rotate");
+  assert.deepEqual(offered("Add source pipe or bend"),["pipe:P","pipe:Q","elbow"]);
+  await click("Use selected pipe or bend");
+  enter("Add source pipe or bend","pipe:P");
+  enter("Transform mode","in_place");
+  enter("Geometry coordinate system","global");
+  for (const [field,value] of [["X","0"],["Y","0"],["Z","0"],["length unit","m"]]) enter("Geometry "+field,value);
+  for (const [axis,value] of [["X","0"],["Y","0"],["Z","1"]]) enter("Direction "+axis,value);
+  enter("Rotation angle","90");
+  enter("Rotation angle unit","deg");
+  await click("Transform run");
+  assert.deepEqual(calls[0].changes.map(change => [change.operation,change.arguments]),[["transform_pipe_run",{target:"elbow",
+    run:{mode:"in_place",pipes:["elbow","pipe:P"],transform:{kind:"rotate",origin:{x:0,y:0,z:0,unit:"m"},
+      axis:{x:0,y:0,z:1},angle:{value:90,unit:"deg"}}}}]]);
+});
+it("says that a copy cannot include a bend and offers no bend to split or reconnect",async () => {
+  const {calls} = trial(undefined,{...props(bent()),selected:{kind:"bend",id:"elbow"}});
+  enter("Geometry tool","translate");
+  await click("Use selected pipe or bend");
+  enter("Transform mode","copy");
+  assert.match(document.querySelector("#geometry-draft-reason")!.textContent!,/A copy cannot include a bend yet. Remove elbow from the run./);
+  await click("Transform run");
+  assert.equal(calls.length,0);
+  for (const action of ["split","reconnect"]) {
+    enter("Geometry tool",action);
+    assert.deepEqual(offered("Source pipe run"),["pipe:P","pipe:Q"]);
+    assert.equal((screen.getByRole("button",{name:"Use selected pipe"}) as HTMLButtonElement).disabled,true);
+  }
 });

@@ -7,7 +7,7 @@ import { SplitIntoPartsPanel } from "./SplitIntoPartsPanel.js";
 import { reconnectOperationExample } from "./reconnectExample.js";
 import { engineConvert, exactCoordinateText, type Vec3 } from "./directionArithmetic.js";
 import { positionIn } from "./splitIntoParts.js";
-import { buildGeometryBatch, emptyGeometryDraft, emptyIdentity, geometryPayload, orphanCleanupNode, selectedGeometry, type GeometryDraft, type NewIdentity } from "./geometryDraft.js";
+import { buildGeometryBatch, emptyGeometryDraft, emptyIdentity, geometryPayload, orphanCleanupNode, selectedGeometry, sourceKinds, type GeometryDraft, type NewIdentity } from "./geometryDraft.js";
 export { buildGeometryBatch, geometryPayload } from "./geometryDraft.js";
 export type { GeometryDraft } from "./geometryDraft.js";
 
@@ -29,6 +29,7 @@ export function GeometryToolsPanel(props: EntryProps) {
   const [example, setExample] = useState("");
   const invalid = useMemo(() => issue(() => geometryPayload(records, draft)), [draft, records]);
   const pipes = useMemo(() => records.filter(row => row.kind === "pipe"), [records]);
+  const sources = useMemo(() => records.filter(row => sourceKinds(draft.action).includes(row.kind)), [records, draft.action]);
   const nodes = useMemo(() => records.filter(row => row.kind === "node"), [records]);
   const reconnectSource = draft.action === "reconnect" && draft.pipeRefs.length === 1
     ? pipes.find(pipe => pipe.id === draft.pipeRefs[0]) : undefined;
@@ -61,7 +62,7 @@ export function GeometryToolsPanel(props: EntryProps) {
   function selectPipes(refs: string[]) {
     // Populate source identities only. New IDs, labels and provenance stay blank.
     let selected: ReturnType<typeof selectedGeometry> = { nodes: [], pipe_segments: [] };
-    try { if (refs.length) selected = selectedGeometry(records, refs); }
+    try { if (refs.length) selected = selectedGeometry(records, refs, sourceKinds(draft.action)); }
     catch { /* Retain selected IDs; the visible draft validation explains missing source records. */ }
     setDraft(previous => {
       const priorNodes = new Map(previous.copyNodes.map((row) => [row.source_ref, row]));
@@ -91,15 +92,15 @@ export function GeometryToolsPanel(props: EntryProps) {
           ? <TextField label="Source pipe run" choices={pipes.map(row => row.id)} value={draft.pipeRefs[0] ?? ""}
               onChange={id => selectPipes(id ? [id] : [])}/>
           : <>
-            <TextField label="Add source pipe" value=""
-              choices={pipes.map(pipe => pipe.id).filter(id => !draft.pipeRefs.includes(id))}
+            <TextField label="Add source pipe or bend" value=""
+              choices={sources.map(row => row.id).filter(id => !draft.pipeRefs.includes(id))}
               onChange={id => id && selectPipes([...draft.pipeRefs,id])}/>
             {draft.pipeRefs.map(id => <button key={id} type="button"
               onClick={() => selectPipes(draft.pipeRefs.filter(other => other !== id))}>Remove {id} from run</button>)}
           </>}
-        <button disabled={selected?.kind !== "pipe"} type="button"
-          onClick={() => selected && selectPipes([selected.id])}>Use selected pipe</button>
-        {draft.pipeRefs.map(id => <Current key={id} row={pipes.find(pipe => pipe.id === id)}/>)}
+        <button disabled={!selected || !sourceKinds(draft.action).includes(selected.kind)} type="button"
+          onClick={() => selected && selectPipes([selected.id])}>{sourceKinds(draft.action).length > 1 ? "Use selected pipe or bend" : "Use selected pipe"}</button>
+        {draft.pipeRefs.map(id => <Current key={id} row={sources.find(row => row.id === id)}/>)}
       </fieldset>
       {draft.action === "reconnect" ? <>
         <p data-testid="reconnect-current-ends">{reconnectSource
