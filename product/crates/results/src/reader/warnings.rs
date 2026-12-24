@@ -42,7 +42,7 @@ impl Held {
     /// id they share is about each of them.
     pub fn warnings(&self, cases: &[Basis]) -> Result<Warnings, String> {
         let context: Context =
-            serde_json::from_str(self.frame.context()?).map_err(|error| error.to_string())?;
+            serde_json::from_str(&self.context()?).map_err(|error| error.to_string())?;
         let given = context.diagnostics.into_iter();
         let given: Vec<Diagnostic> = given.filter(|one| one.severity == "warning").collect();
         let mut about: BTreeMap<&str, BTreeSet<(String, String)>> = BTreeMap::new();

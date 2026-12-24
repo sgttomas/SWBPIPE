@@ -73,6 +73,9 @@ needs:
       The result reader over rows the project store keeps, with the messages
       of a stored solve, so that a reopened solve gives the same outcomes and
       warnings as the fresh one (decomposition section 21, DL-77; AC-020).
+      Before the capability evaluates a stored solve, a reading that names
+      the solve's messages and every group of rows the evaluation will read,
+      with memory asked for all of them (section 12, the 8 GiB limit).
     when: When the reader's change for stored solves is on main.
   - from: DEL-03-09
     gating: false
