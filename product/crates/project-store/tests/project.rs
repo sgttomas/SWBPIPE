@@ -1,0 +1,542 @@
+//! One file holds the whole project and opens where nothing else can be read.
+pub mod support;
+use rusqlite::Connection;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeSet, fs, os::unix::process::ExitStatusExt, path::Path, process::Command,
+};
+use support::{
+    exchange::{self, records, values},
+    history::{CONTEXT, Folder, cases, damage, every_row, free, record, rows, table},
+    inventory,
+};
+use swbpipe_model_records::{
+    binary64::canonical_json_binary64_v1_text,
+    model::{Author, Model, Origin},
+};
+use swbpipe_project_store::{
+    Annotation, Durability, Entry, FORMAT_VERSION, ImportedValue, Project, ProjectError, Solver,
+    save as save_model,
+};
+use swbpipe_results::reader::{Filter, Query, Row};
+
+fn sha256(path: &Path) -> String {
+    format!("{:x}", Sha256::digest(fs::read(path).unwrap()))
+}
+
+type Fact = (String, String);
+
+fn label(name: &str) -> Annotation {
+    Annotation {
+        name: name.into(),
+        tags: vec!["issued".into(), "Δ".into()],
+        notes: "As sent on Monday".into(),
+    }
+}
+
+fn row_facts(solve: &str, rows: &[Row]) -> Vec<Fact> {
+    rows.iter()
+        .enumerate()
+        .map(|(n, row)| {
+            let bits = row.value.map(f64::to_bits);
+            (format!("row {n} of {solve}"), format!("{bits:?} {row:?}"))
+        })
+        .collect()
+}
+
+fn entry_facts(name: &str, held: &(Entry, Vec<ImportedValue>), of: String) -> Fact {
+    let bits: Vec<_> = held.1.iter().map(|v| v.value.to_bits()).collect();
+    (format!("record {name}"), format!("{of} {held:?} {bits:?}"))
+}
+
+fn solves() -> [(&'static str, f64, usize); 3] {
+    [("one", 1.0, 0), ("two", 2.0, 0), ("three", 3.0, 1)]
+}
+
+// Why: These come from what the test gave the store, never from a file the store wrote.
+fn given(states: [&Model; 2], open: &Model) -> Vec<Fact> {
+    let mut facts = vec![("open model".into(), open.stored().to_owned())];
+    for (n, state) in states.into_iter().enumerate() {
+        facts.push((format!("state {n}"), state.stored().to_owned()));
+        let named = if n == 0 {
+            label("Rev 0")
+        } else {
+            Annotation::default()
+        };
+        facts.push((format!("label of state {n}"), format!("{named:?}")));
+        for (name, seed, _) in solves().into_iter().filter(|solve| solve.2 == n) {
+            let told = ("sparse_interactive", Solver::Person, "0.0.0", cases());
+            let head = format!("{} {told:?} {CONTEXT}", state.state_id());
+            facts.push((format!("solve {name}"), head));
+            let named = if name == "two" {
+                label("Hot")
+            } else {
+                Annotation::default()
+            };
+            facts.push((format!("label of {name}"), format!("{named:?}")));
+            let held = table(name, &state.state_id(), &rows(seed), true);
+            let read = |offset| {
+                let page = held.page(&page_from(offset)).unwrap();
+                page.rows.into_iter().map(|p| p.row).collect::<Vec<_>>()
+            };
+            facts.extend(row_facts(name, &read(0)));
+            let last = held.len() - 1;
+            let field = held.member_basis(last).unwrap();
+            facts.push((format!("field of {name}"), format!("{:?}", field.spans())));
+        }
+    }
+    let ids = states.map(Model::state_id);
+    for (name, entry, state, solve) in records(&ids[0], &ids[1]) {
+        let of = format!("{:?} {solve:?}", Some(state));
+        facts.push(entry_facts(&name, &(entry, values(&name)), of));
+    }
+    facts
+}
+
+fn page_from(offset: usize) -> Query {
+    Query {
+        filter: Filter::default(),
+        sort: None,
+        offset,
+        limit: 1000,
+        locate: None,
+    }
+}
+
+fn contents(path: &Path) -> Vec<Fact> {
+    let opened = Project::open(path, &free()).unwrap();
+    let project = &opened.project;
+    let mut facts = vec![("open model".into(), opened.model.stored().to_owned())];
+    for (n, state) in project.history(&free()).unwrap().iter().enumerate() {
+        let model = project.model(&state.state, &free()).unwrap();
+        facts.push((format!("state {n}"), model.stored().to_owned()));
+        facts.push((format!("label of state {n}"), format!("{:?}", state.label)));
+        for solve in &state.solves {
+            let name = &solve.solve;
+            let told = (
+                solve.mode.as_str(),
+                solve.solver,
+                solve.build.as_str(),
+                &solve.cases,
+            );
+            let context = project.context(name, &free()).unwrap();
+            facts.push((
+                format!("solve {name}"),
+                format!("{} {told:?} {context}", solve.state),
+            ));
+            facts.push((format!("label of {name}"), format!("{:?}", solve.label)));
+            let table = project.table(name).unwrap();
+            facts.extend(row_facts(name, &every_row(&table)));
+            let field = table.spans(table.len() - 1, &free()).unwrap();
+            facts.push((format!("field of {name}"), format!("{field:?}")));
+        }
+    }
+    for head in project.entries(&free()).unwrap() {
+        let of = format!("{:?} {:?}", head.state, head.solve.as_deref());
+        let held = project.entry(&head.name, &free()).unwrap();
+        facts.push(entry_facts(&head.name, &held, of));
+    }
+    facts
+}
+
+fn compare(found: &[Fact], given: &[Fact]) {
+    for (found, given) in found.iter().zip(given) {
+        assert_eq!(found.0, given.0);
+        assert!(found.1 == given.1, "{} is not as it was given", given.0);
+    }
+    assert_eq!(found.len(), given.len());
+}
+
+fn filled() -> (Project, Model, Model) {
+    let (project, first, second) = exchange::filled();
+    project
+        .label_state(&first.state_id(), &label("Rev 0"), &free())
+        .unwrap();
+    project.label_solve("two", &label("Hot"), &free()).unwrap();
+    let draft = first.records();
+    println!("{} fields of every kind", inventory(draft).unwrap());
+    let mut sources = BTreeSet::new();
+    for field in draft.records.iter().flat_map(|row| row.fields.values()) {
+        let Some(entered) = &field.entered else {
+            continue;
+        };
+        let source = &entered.source;
+        if let Origin::Library { file, version, .. } = &source.origin {
+            sources.insert(format!("library {file} {version}"));
+        }
+        if source.author == Author::Assistant {
+            let confirmed = source.confirmation.is_some();
+            sources.insert(format!("assistant {} {confirmed}", source.pending));
+        }
+    }
+    let wanted = [
+        "assistant false true",
+        "assistant true false",
+        "library insulation.json 7",
+        "library invented.json 3",
+    ];
+    assert_eq!(sources.into_iter().collect::<Vec<_>>(), wanted);
+    (project, first, second)
+}
+
+const CONTENTS: &str = "SWBPIPE_TRIAL_CONTENTS";
+
+#[test]
+fn confined_reader() {
+    if let Some(path) = std::env::var_os(CONTENTS) {
+        println!(
+            "contents {}",
+            hex(&format!("{:?}", contents(Path::new(&path))))
+        );
+    }
+}
+
+fn hex(text: &str) -> String {
+    format!("{:x}", Sha256::digest(text))
+}
+
+fn confined(path: &Path, also_readable: &str) -> std::process::Output {
+    let test = std::env::current_exe().unwrap();
+    let kinds = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../results/kinds")
+        .canonicalize()
+        .unwrap();
+    let mut profile = String::from(
+        "(version 1)(deny default)(allow process-exec*)(allow sysctl-read)(allow mach-lookup)\
+         (allow file-read-metadata)(allow file-read* (literal \"/\") (subpath \"/usr/lib\")\
+         (subpath \"/System\") (subpath \"/private/var/db/dyld\") (subpath \"/dev\")",
+    );
+    for allowed in [test.as_path(), &kinds] {
+        profile += &format!("(subpath {:?})", allowed.to_str().unwrap());
+    }
+    profile += also_readable;
+    profile += ")";
+    Command::new("/usr/bin/sandbox-exec")
+        .args(["-p", &profile])
+        .arg(&test)
+        .args(["--exact", "confined_reader", "--nocapture"])
+        .env_clear()
+        .env(CONTENTS, path)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_moved_and_a_copied_file_each_open_whole_with_nothing_else_readable() {
+    let folder = Folder::new();
+    let (project, first, model) = filled();
+    let expected = given([&first, &model], &model);
+    let path = folder.file("line.swbpipe");
+    let saved = project.save(&path, &model, &free()).unwrap();
+    assert_eq!(saved.durability, Durability::Synced);
+    assert_eq!(saved.file.sha256.as_deref(), Some(sha256(&path).as_str()));
+    assert_eq!(saved.file.bytes, fs::metadata(&path).unwrap().len());
+    assert_eq!(folder.names(), ["line.swbpipe"]);
+    compare(&contents(&path), &expected);
+    let [moved, copied] = ["Moved", "Copied"].map(|name| {
+        let place = folder.file(name);
+        fs::create_dir(&place).unwrap();
+        place.join("sent.swbpipe")
+    });
+    fs::copy(&path, &copied).unwrap();
+    fs::rename(&path, &moved).unwrap();
+    for place in [&moved, &copied] {
+        compare(&contents(place), &expected);
+        // Why: Without this control, a sandbox that allowed everything would also pass.
+        assert!(!confined(place, "").status.success());
+        let output = confined(place, &format!("(literal {:?})", place.to_str().unwrap()));
+        let text = String::from_utf8(output.stdout).unwrap();
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{text}\n{errors}");
+        assert!(
+            text.contains(&format!("contents {}", hex(&format!("{expected:?}")))),
+            "{text}"
+        );
+        assert_eq!(fs::read_dir(place.parent().unwrap()).unwrap().count(), 1);
+    }
+    let database = Connection::open(&moved).unwrap();
+    let check: String = database
+        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(check, "ok");
+    assert!(
+        !database
+            .prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .exists([])
+            .unwrap()
+    );
+}
+
+#[test]
+fn an_unsaved_project_opens_no_file_and_a_saved_one_grows_only_by_what_was_added() {
+    let folder = Folder::new();
+    let (project, _, model) = filled();
+    assert!(folder.names().is_empty());
+    let path = folder.file("line.swbpipe");
+    let first = project.save(&path, &model, &free()).unwrap().file.bytes;
+    let same = project.save(&path, &model, &free()).unwrap();
+    assert!(same.replaced);
+    assert_eq!(same.file.bytes, first);
+    let before = contents(&path);
+    record(&project, &model, "four", &rows(9.0));
+    assert_eq!(contents(&path), before);
+    project.save(&path, &model, &free()).unwrap();
+    assert_ne!(contents(&path), before);
+}
+
+#[test]
+fn a_model_file_from_before_projects_opens_with_no_history_and_saves_as_a_project() {
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let old = folder.file("line.json");
+    let written = save_model(&old, &model).unwrap();
+    let opened = Project::open(&old, &free()).unwrap();
+    assert_eq!(opened.model.stored(), model.stored());
+    assert_eq!(opened.file.sha256, Some(written.file.sha256));
+    assert!(opened.project.history(&free()).unwrap().is_empty());
+    let bytes = fs::read(&old).unwrap();
+    let path = folder.file("line.swbpipe");
+    opened.project.save(&path, &opened.model, &free()).unwrap();
+    assert_eq!(fs::read(&old).unwrap(), bytes);
+    let again = Project::open(&path, &free()).unwrap();
+    assert_eq!(again.model.stored(), model.stored());
+    assert_eq!(again.project.history(&free()).unwrap().len(), 1);
+    fs::write(&old, "{\"schema_version\":").unwrap();
+    assert!(matches!(
+        Project::open(&old, &free()),
+        Err(ProjectError::File(_))
+    ));
+}
+
+fn altered(folder: &Folder, name: &str, sql: &str) -> Result<(), ProjectError> {
+    let (project, _, model) = filled();
+    let path = folder.file(name);
+    project.save(&path, &model, &free()).unwrap();
+    Connection::open(&path).unwrap().execute_batch(sql).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let answer = Project::open(&path, &free()).map(drop);
+    assert_eq!(fs::read(&path).unwrap(), bytes, "opening changed the file");
+    answer
+}
+
+#[test]
+fn newer_older_foreign_and_damaged_files_are_refused_by_name_and_left_alone() {
+    let folder = Folder::new();
+    let newer = format!("PRAGMA user_version = {}", FORMAT_VERSION + 1);
+    let refusal = altered(&folder, "newer", &newer).unwrap_err();
+    assert!(matches!(refusal, ProjectError::Newer { found } if found == FORMAT_VERSION + 1));
+    assert!(refusal.to_string().contains("newer SWBPIPE"));
+    let older = altered(&folder, "older", "PRAGMA user_version = 0").unwrap_err();
+    assert!(matches!(older, ProjectError::Damaged(_)));
+    let foreign = altered(&folder, "foreign", "PRAGMA application_id = 7").unwrap_err();
+    assert!(matches!(foreign, ProjectError::Foreign));
+    for (name, sql) in [
+        ("rule", "DROP TRIGGER solve_DELETE"),
+        ("table", "DROP TABLE span"),
+        ("save", "DROP TRIGGER save_DELETE; DELETE FROM save; CREATE TRIGGER save_DELETE BEFORE DELETE ON save
+                 BEGIN SELECT RAISE(ABORT, 'PROJECT-HISTORY-FIXED'); END"),
+        (
+            "state",
+            "PRAGMA foreign_keys = OFF; INSERT INTO save VALUES (99, 99, '', '')",
+        ),
+        (
+            "model",
+            "DROP TRIGGER state_UPDATE; UPDATE state SET bytes = bytes - 1;
+             CREATE TRIGGER state_UPDATE BEFORE UPDATE ON state
+                 BEGIN SELECT RAISE(ABORT, 'PROJECT-HISTORY-FIXED'); END",
+        ),
+    ] {
+        let refusal = altered(&folder, name, sql).unwrap_err();
+        assert!(
+            matches!(refusal, ProjectError::Damaged(_)),
+            "{name} {refusal}"
+        );
+    }
+    let kept = altered(&folder, "ahead", "PRAGMA journal_mode = WAL").unwrap_err();
+    assert!(kept.to_string().contains("journal mode"), "{kept}");
+    let beside = folder.names();
+    assert!(
+        !beside.iter().any(|name| name.starts_with("ahead-")),
+        "{beside:?}"
+    );
+    assert!(altered(&folder, "control", "SELECT 1").is_ok());
+
+    let (project, _, model) = filled();
+    let path = folder.file("cut");
+    project.save(&path, &model, &free()).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    for length in [16, 100, 4096, bytes.len() / 2] {
+        fs::write(&path, &bytes[..length]).unwrap();
+        let refusal = Project::open(&path, &free())
+            .map(|opened| {
+                let solves = ["one", "two", "three"];
+                solves.map(|name| opened.project.verify(name, &free()))
+            })
+            .map(|checks| checks.into_iter().find_map(Result::err));
+        assert!(!matches!(refusal, Ok(None)), "{length} bytes passed");
+    }
+}
+
+const WATCHED: &str = "SWBPIPE_TRIAL_WATCHED";
+
+#[test]
+fn watched_project() {
+    let Some(folder) = std::env::var_os(WATCHED) else {
+        return;
+    };
+    let folder = Path::new(&folder);
+    match std::env::var("SWBPIPE_TRIAL_FAULT").as_deref() {
+        Ok("connect") => drop(std::net::TcpStream::connect("127.0.0.1:9")),
+        Ok("write") => drop(fs::write(folder.with_extension("aside"), "x")),
+        _ => {}
+    }
+    let (project, first, model) = filled();
+    let path = folder.join("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    record(&project, &first, "again", &rows(6.0));
+    project.save(&path, &model, &free()).unwrap();
+    assert!(!contents(&path).is_empty());
+    println!("the whole trial ran");
+}
+
+// Why: The kernel kills the process at its first attempt, so an attempt cannot pass unseen.
+#[test]
+fn a_project_connects_to_nothing_and_writes_nothing_beside_its_own_file() {
+    let folder = Folder::new();
+    let place = folder.file("work");
+    fs::create_dir(&place).unwrap();
+    // Why: The system opens its tracing device in every program it starts.
+    let profile = format!(
+        "(version 1)(allow default)(deny network* (with send-signal SIGKILL))\
+         (deny file-write* (with send-signal SIGKILL))\
+         (allow file-write* (subpath {:?}) (literal \"/dev/null\") (literal \"/dev/dtracehelper\"))",
+        place.to_str().unwrap()
+    );
+    let run = |fault: &str| {
+        let output = Command::new("/usr/bin/sandbox-exec")
+            .args(["-p", &profile])
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", "watched_project", "--nocapture"])
+            .env(WATCHED, &place)
+            .env("SWBPIPE_TRIAL_FAULT", fault)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stdout).into_owned();
+        (
+            output.status,
+            said.contains("the whole trial ran"),
+            format!("{said}{}", String::from_utf8_lossy(&output.stderr)),
+        )
+    };
+    let (status, whole, said) = run("none");
+    assert!(status.success() && whole, "{status} {said}");
+    let left: Vec<_> = fs::read_dir(&place).unwrap().collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+    for fault in ["connect", "write"] {
+        let (status, whole, _) = run(fault);
+        assert_eq!(status.signal(), Some(9), "{fault}");
+        assert!(!whole, "{fault} was not noticed");
+    }
+}
+
+#[test]
+fn common_numeric_inputs_keep_their_bytes_and_hash_in_a_project() {
+    let folder = Folder::new();
+    let path = folder.file("numbers.swbpipe");
+    let vectors: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/canonical_hash/binary64_transport_vectors.json"
+    ))
+    .unwrap();
+    let sample = r#"{"schema_version":"1.0.0","project":{"id":"model","kind":"project","fields":{},"source":{"origin":{"kind":"entered"},"author":"person","pending":false}},"records":[{"kind":"node","id":"n72","source":{"author":"person","pending":false,"origin":{"kind":"entered"}},"fields":{"x":{"entered":{"value":{"value":NUMBER,"unit":"m"},"source":{"author":"person","origin":{"kind":"entered"},"pending":false}}}}}]}"#;
+    let mut states = BTreeSet::new();
+    let project = Project::new().unwrap();
+    for row in vectors["vectors"].as_array().unwrap() {
+        let raw = sample.replace("NUMBER", row["decimal"].as_str().unwrap());
+        let earlier = canonical_json_binary64_v1_text(&raw).unwrap();
+        let hash = format!("{:x}", Sha256::digest(earlier.as_bytes()));
+        let model = Model::open(&raw).unwrap();
+        project.save(&path, &model, &free()).unwrap();
+        let opened = Project::open(&path, &free()).unwrap();
+        assert_eq!(opened.file.state, hash);
+        for read in [opened.model, opened.project.model(&hash, &free()).unwrap()] {
+            assert_eq!(read.stored(), earlier);
+            let value = read.get("n72").unwrap().quantity("x").unwrap().value;
+            let bits = row["bits_hex"].as_str().unwrap();
+            assert_eq!(format!("{:016x}", value.to_bits()), bits);
+        }
+        states.insert(hash);
+    }
+    assert!(states.len() > 20);
+}
+
+#[test]
+fn an_altered_save_is_refused_by_name_and_never_opens_another_model() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let (project, first, second) = filled();
+    project.save(&path, &first, &free()).unwrap();
+    project.save(&path, &second, &free()).unwrap();
+    let broken = folder.file("broken.swbpipe");
+    let opened = |sql: &str| {
+        fs::copy(&path, &broken).unwrap();
+        damage(&broken, sql);
+        Project::open(&broken, &free())
+    };
+    let sound = opened("UPDATE save SET recorded = recorded").unwrap();
+    assert_eq!(sound.model.stored(), second.stored());
+    assert!(sound.project.history(&free()).is_ok());
+    for (sql, save) in [
+        (
+            "UPDATE save SET state = (SELECT state FROM save WHERE id = 1) WHERE id = 2",
+            "save 2",
+        ),
+        (
+            "UPDATE save SET recorded = '2001-01-01T00:00:00.000Z' WHERE id = 2",
+            "save 2",
+        ),
+        ("UPDATE save SET digest = '' WHERE id = 2", "save 2"),
+        ("UPDATE save SET id = 7 WHERE id = 1", "save 7"),
+    ] {
+        let refusal = opened(sql).map(drop).unwrap_err();
+        assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+        assert!(refusal.to_string().contains(save), "{sql} gave {refusal}");
+    }
+    let lost = opened("UPDATE save SET state = 999 WHERE id = 1").unwrap();
+    let refusal = lost.project.history(&free()).unwrap_err();
+    assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+    // Why: An earlier save shows only in the history, so it is checked there.
+    let earlier =
+        opened("UPDATE save SET state = (SELECT state FROM save WHERE id = 2) WHERE id = 1");
+    let refusal = earlier.unwrap().project.history(&free()).unwrap_err();
+    assert!(refusal.to_string().contains("save 1"), "{refusal}");
+}
+
+#[test]
+fn a_record_gone_from_the_middle_is_noticed_by_every_list_it_belongs_to() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let (project, first, second) = filled();
+    for model in [&first, &second, &first] {
+        project.save(&path, model, &free()).unwrap();
+    }
+    let broken = folder.file("broken.swbpipe");
+    for (table, records) in [
+        ("save", false),
+        ("solve", false),
+        ("state", false),
+        ("entry", true),
+    ] {
+        for which in ["1", "2"] {
+            fs::copy(&path, &broken).unwrap();
+            damage(&broken, &format!("DELETE FROM {table} WHERE id = {which}"));
+            let list = Project::open(&broken, &free()).and_then(|opened| match records {
+                true => opened.project.entries(&free()).map(drop),
+                false => opened.project.history(&free()).map(drop),
+            });
+            let refusal = list.expect_err(table);
+            assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+            println!("{table} {which}: {refusal}");
+        }
+    }
+}

@@ -6,13 +6,31 @@ use open_pipe_stress_canonical_json::model::definition::{Form, MODEL};
 use open_pipe_stress_canonical_json::model::{Model, Record};
 use std::collections::BTreeSet;
 
-pub(super) fn check(run: &Run, motion: &Motion, model: &Model) -> Result<(), String> {
+pub(super) fn check(
+    run: &Run,
+    motion: &Motion,
+    model: &Model,
+    after: Option<&Model>,
+) -> Result<(), String> {
     if motion.translated() || motion.still() {
         return Ok(());
     }
     let rows = &model.records().records;
     let pipes: Vec<_> = run.pipes.iter().filter_map(|id| model.get(id)).collect();
-    let turned = reached(model, &pipes);
+    let mut turned = reached(model, &pipes);
+    // Why: A pressure region can carry along an end that belongs to a part far from the pipes.
+    for row in rows.iter() {
+        if after.is_some_and(|after| after.get(&row.id) != Some(row)) {
+            match row.kind.as_str() {
+                "node" => drop(turned.nodes.insert(&row.id)),
+                "end" => {
+                    turned.ends.insert(&row.id);
+                    turned.nodes.extend(row.text("node"));
+                }
+                _ => {}
+            }
+        }
+    }
     let mut left = Vec::new();
     let mut tied = Vec::new();
     let chosen = |row: &Record| pipes.iter().any(|pipe| pipe.id == row.id);
@@ -23,7 +41,8 @@ pub(super) fn check(run: &Run, motion: &Motion, model: &Model) -> Result<(), Str
         if !span.is_some_and(chosen) {
             let meets = !part.nodes.is_disjoint(&turned.nodes)
                 || !part.ends.is_disjoint(&turned.ends)
-                || stands(model, &part.ends, &turned.nodes)?;
+                || stands(model, &part.ends, &turned.nodes)?
+                || stands(model, &turned.ends, &part.nodes)?;
             if meets {
                 left.push(called(row));
             }
@@ -47,14 +66,16 @@ pub(super) fn check(run: &Run, motion: &Motion, model: &Model) -> Result<(), Str
         return Err(format!(
             "{act} these pipes in place would leave {} facing the old way. Only pipes \
              and bends that you select can turn yet, and an expansion joint only with the pipe \
-             that it replaces. A shift or a copy still works",
+             that it replaces. A shift \
+             or a copy is not refused for this reason",
             left.join(", ")
         ));
     }
     if !tied.is_empty() {
         return Err(format!(
             "{act} these pipes in place could leave something of {} behind. An expansion joint \
-             can turn with its pipe only if they name two nodes, no end and no pressure region",
+             can turn with its pipe only if they name two nodes and no end, and neither \
+             is in a pressure region. A shift or a copy is not refused for this reason",
             tied.join(", ")
         ));
     }

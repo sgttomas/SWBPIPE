@@ -150,6 +150,11 @@ impl Held {
         Ok(())
     }
 
+    /// The rows that have a member field, in publication order.
+    pub fn member_ordinals(&self) -> impl Iterator<Item = usize> + '_ {
+        self.member_fields.keys().copied()
+    }
+
     pub fn member_basis(&self, ordinal: usize) -> Result<MemberBasis<'_>, String> {
         let (_, kind, _) = self.checked_row(ordinal)?;
         let field = self

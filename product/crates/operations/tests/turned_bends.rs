@@ -67,7 +67,8 @@ fn action(id: &str, axes: &str) -> Record {
     let mut load = row("point_load", id);
     text(&mut load, "element", "elbow");
     text(&mut load, "axes", axes);
-    q(&mut load, "distance", 0.6, "m");
+    // Why: This point lies on the arc of 0.785 m, beyond the length of its chord.
+    q(&mut load, "distance", 0.75, "m");
     vector(&mut load, "force", [30., 200., -70.], "N");
     vector(&mut load, "moment", [5., -6., 7.], "N*m");
     vector(&mut load, "eccentricity", [0.01, 0.05, 0.1], "m");
@@ -379,11 +380,24 @@ fn a_part_of_the_bend_that_would_stay_is_refused_by_name() {
         reason.contains("only part of pressure region region"),
         "{reason}"
     );
+    // Why: The first stands at the far end of the pipe that stays, and the second moves with its node.
+    for place in [[0.; 3], [5., 6., 0.]] {
+        let mut at = end("e", None);
+        vector(&mut at, "", place, "m");
+        let before = Model::from_records(line(vec![at, region(&LINE)])).unwrap();
+        assert_eq!(refused(&before, &roll), None);
+        let map = |v: Point| [v[0], -v[2], v[1]];
+        near(
+            "a kept terminal",
+            stored(&turned(&before, &roll), "e", ""),
+            map(place),
+        );
+    }
+    // Why: A terminal on the axis of a whole region stays in place and is still right.
     let mut at = end("e", None);
-    vector(&mut at, "", [0.; 3], "m");
+    vector(&mut at, "", [0., 0., 1.], "m");
     let before = Model::from_records(line(vec![at, region(&LINE)])).unwrap();
-    // Why: This terminal stands at the far end of the pipe that stays.
-    assert_eq!(refused(&before, &roll), None);
+    assert_eq!(refused(&before, &turn(&LINE, plan())), None);
 }
 
 #[test]

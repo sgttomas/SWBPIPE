@@ -277,8 +277,9 @@ needs:
       The parts of the earlier version that the account
       (`EarlierVersionAccount.csv`) names DEL-03-13 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
-      P-09b (Operating conditions); P-11a (Supports along an inclined
-      direction). Files in the new structure have history reaching
+      P-04c (Nonlinear solve loop); P-09b (Operating conditions); P-11a
+      (Supports along an inclined direction). DEL-03-01 moves P-04c.
+      Files in the new structure have history reaching
       `core/product_physics/src/operating_conditions.rs` and
       `core/product_physics/src/skew.rs` (DEL-03-13: AC-008). This
       piece's history check fails, naming the row, for a carried part
