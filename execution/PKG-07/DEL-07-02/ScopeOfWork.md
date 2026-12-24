@@ -96,7 +96,7 @@ Definitions and boundary:
   - `DEL-01-04`: the real-window runner; `DEL-01-06`: the history check over every carried part, made when the earlier version is retired.
 
   Sources: decomposition sections 11, 13 to 16; `Deliverables.csv`; `EarlierVersionAccount.csv`; `ScopeLedger.csv`.
-- **CLM-004** — MOD-04 changes in order DEL-03-01 > DEL-07-01 > DEL-03-12 > DEL-07-02. DEL-03-12 removes the verifiers and closes D-2. This piece extends the table carried by DEL-07-01 and uses DEL-10-06's IF-28. Start with available records and supplied later kinds. Run the checks requiring actual combinations, support actions, stresses and generated loads when those producers land. Those checks stay unmet until then.
+- **CLM-004** — MOD-04 changes in order DEL-03-01 > DEL-07-01 > DEL-03-12 > DEL-07-02. The reader's files change in order DEL-07-01 > DEL-06-01 > DEL-07-02 (decomposition §21, DL-75). DEL-03-12 removes the verifiers and closes D-2. This piece extends the table carried by DEL-07-01 and uses DEL-10-06's IF-28. Start with available records and supplied later kinds. Run the checks requiring actual combinations, support actions, stresses and generated loads when those producers land. Those checks stay unmet until then.
 - **CLM-005** — DEL-02-01's comparison reads the inherited-miss list with the reference data. Only the owner adds or removes entries, with each decision recorded. New or larger misses fail. An inherited miss remains unmet and blocks unless listed and no larger. PRD/CON-01 stays blocking.
 
 ## Completion and Reliance Basis — Epistemology

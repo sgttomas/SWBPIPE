@@ -141,8 +141,11 @@ fn model_keys_do_not_come_from_the_spreadsheet_text() {
     let shown = held.table(&page(), DisplayUnits::Stored).unwrap();
     assert_eq!(shown.rows[0].cells[1], "'-N1");
     assert_eq!(shown.rows[1].cells[1], "''-N1");
-    assert_eq!(held.record_refs(0).unwrap(), ("-N1", Some("A:1")));
-    assert_eq!(held.record_refs(1).unwrap(), ("'-N1", None));
+    assert_eq!(
+        held.record_refs(0).unwrap(),
+        ("-N1".into(), Some("A:1".into()))
+    );
+    assert_eq!(held.record_refs(1).unwrap(), ("'-N1".into(), None));
     assert!(held.record_refs(2).is_err());
     assert!(held.record_refs(usize::MAX).is_err());
 }
