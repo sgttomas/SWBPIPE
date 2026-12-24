@@ -96,6 +96,14 @@ export function pairs() {
   return {steps,targets,supplied:"cantilever"};
 }
 
+if (import.meta.main) test("each legend reading in the equal-value trial scrolls to itself", () => {
+  // Why: The legend keeps its scroll position between selections, so a reading cannot rely on the last one.
+  const legend=["Table reading","Drawing node","Drawing value","Drawing entity","Colour by"];
+  const readings=pairs().steps.filter(step=>legend.includes(step.read));
+  assert.equal(readings.length,21);
+  for (const step of readings) assert.equal(step.scroll,step.read,step.id);
+});
+
 export function junction() {
   const targets={};
   for (const source of ["layout","browser","drawing"]) {
