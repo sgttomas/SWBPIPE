@@ -2,6 +2,7 @@
 use crate::{
     Project, ProjectError, Store,
     digests::{Mark, Shape, Stream, mark, mark_of_shape, number_of},
+    format::shown,
     memory::{self, Lease, Memory},
     results_write::{ROWS_IN_A_BLOCK, record},
 };
@@ -80,8 +81,6 @@ pub struct SolveTable {
     name: String,
     state: String,
 }
-
-type LentRows = (BTreeMap<u64, Row>, Box<dyn Lease>);
 
 #[derive(Debug)]
 struct Lent {
@@ -476,22 +475,20 @@ impl SolveTable {
         })
     }
 
-    // Why: The rows are lent with the memory they take, because whoever asked holds both.
-    pub(crate) fn rows_at(
+    pub(crate) fn sound_in(&self, store: &Store, memory: &dyn Memory) -> Result<(), ProjectError> {
+        store
+            .sound(self.solve, memory)
+            .map_err(|error| error.of_solve(&self.name))
+    }
+
+    pub(crate) fn rows_in(
         &self,
+        store: &Store,
         ordinals: &BTreeSet<u64>,
-        memory: &dyn Memory,
-    ) -> Result<LentRows, ProjectError> {
-        self.with(|store| store.sound(self.solve, memory))?;
-        let held = memory::measured(memory, "reading results", || {
-            self.price(&Need::Rows(ordinals.len()))
-        })?;
-        // Why: Asking whether the file is still ours costs more than reading a row.
-        let rows = self.with(|store| {
-            let read = |at: &u64| Ok((*at, self.row_in(store, *at as usize)?));
-            ordinals.iter().map(read).collect()
-        })?;
-        Ok((rows, held))
+    ) -> Result<BTreeMap<u64, Row>, ProjectError> {
+        let read = |at: &u64| Ok((*at, self.row_in(store, *at as usize)?));
+        let rows: Result<_, ProjectError> = ordinals.iter().map(read).collect();
+        rows.map_err(|error| error.of_solve(&self.name))
     }
 
     fn read_row(&self, ordinal: usize) -> Result<Row, ProjectError> {
@@ -561,6 +558,11 @@ impl SolveTable {
         kind: &str,
         mut see: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<()>,
     ) -> Result<(), ProjectError> {
+        // Why: SQLite copies what it looks for, and no row of the solve has a longer text.
+        let named = basis.map_or(0, |basis| basis.ref_id.len().max(basis.ref_type.len()));
+        if named.max(kind.len()) > self.size.longest {
+            return Ok(());
+        }
         self.with(|store| {
             let database = store.holder("layout", self.layout);
             let labels = match basis {
@@ -631,6 +633,7 @@ impl Rows for Lent {
     fn group(&self, basis: Option<&Basis>, kind: &str) -> Result<Vec<usize>, String> {
         // Why: Memory was asked for only the groups the reading named.
         if !self.need.names(basis, kind) {
+            let kind = shown(kind);
             return Err(format!("This reading did not ask for {kind} of this case."));
         }
         self.table

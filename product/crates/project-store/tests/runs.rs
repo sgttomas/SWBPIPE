@@ -23,7 +23,7 @@ fn solved() -> (Project, Model, String) {
 
 fn keep(project: &Project, run: &Run, all: &[Evaluation], state: &str) -> Recorded {
     project
-        .record_run(run, all.iter().cloned(), state, "one", &free())
+        .record_run(run, || all.iter().cloned(), state, "one", &free())
         .unwrap()
 }
 
@@ -208,7 +208,7 @@ fn the_same_run_is_kept_once_and_any_other_outcome_is_another_run() {
         change(&mut run);
         another(&run, &evaluations(), same, what);
     }
-    let other = project.record_run(&run(), evaluations().into_iter(), &state, "two", &free());
+    let other = project.record_run(&run(), || evaluations().into_iter(), &state, "two", &free());
     let other = other.unwrap();
     assert!(other.new && !names.contains(&other.name));
     assert_eq!(project.runs(&free()).unwrap().len(), 30);
@@ -221,7 +221,7 @@ fn a_run_that_does_not_fit_is_refused_and_leaves_nothing() {
     let elsewhere = project.record_state(&moved, &free()).unwrap();
     let rows = project.table("one").unwrap().len() as u64;
     let refused = |run: &Run, all: Vec<Evaluation>, state: &str, solve: &str, what: &str| {
-        let answer = project.record_run(run, all.into_iter(), state, solve, &free());
+        let answer = project.record_run(run, || all.iter().cloned(), state, solve, &free());
         let refusal = answer.expect_err(what);
         assert!(
             matches!(refusal, ProjectError::Refused(_)),
@@ -277,26 +277,27 @@ fn a_run_that_does_not_fit_is_refused_and_leaves_nothing() {
         }
     }
     // Why: The evaluations are read twice. Others the second time must not lie under the first name.
-    let passes = Cell::new(0);
-    struct Fickle<'a>(&'a Cell<u32>, std::vec::IntoIter<Evaluation>);
-    impl Clone for Fickle<'_> {
-        fn clone(&self) -> Self {
-            self.0.set(self.0.get() + 1);
-            Self(self.0, self.1.clone())
-        }
+    type Second = fn(&mut Vec<Evaluation>);
+    let seconds: [Second; 5] = [
+        |all| all[0].inputs_converted ^= true,
+        |all| all[4].result = Err(vec![reason("LONG", &"x".repeat(1 << 24))]),
+        |all| all.push(all[0].clone()),
+        |all| drop(all.pop()),
+        |all| all[3].places = vec![all[0].places[0].clone(); 1000],
+    ];
+    for second in seconds {
+        let passes = Cell::new(0);
+        let fickle = || {
+            let mut all = evaluations();
+            if passes.replace(passes.get() + 1) > 0 {
+                second(&mut all);
+            }
+            all.into_iter()
+        };
+        let answer = project.record_run(&run(), fickle, &state, "one", &free());
+        let refusal = answer.unwrap_err().to_string();
+        assert!(refusal.contains("changed while"), "{refusal}");
     }
-    impl Iterator for Fickle<'_> {
-        type Item = Evaluation;
-        fn next(&mut self) -> Option<Evaluation> {
-            let mut one = self.1.next()?;
-            one.inputs_converted ^= self.0.replace(self.0.get() + 1) > 3;
-            Some(one)
-        }
-    }
-    let fickle = Fickle(&passes, evaluations().into_iter());
-    let answer = project.record_run(&run(), fickle, &state, "one", &free());
-    let refusal = answer.unwrap_err().to_string();
-    assert!(refusal.contains("changed while"), "{refusal}");
     assert!(project.runs(&free()).unwrap().is_empty());
     assert!(project.entries(&free()).unwrap().is_empty());
     let kept = keep(&project, &run(), &evaluations(), &state);
@@ -316,6 +317,10 @@ fn a_run_altered_or_lost_in_the_file_is_refused_by_name_and_the_rest_still_opens
     let broken = folder.file("broken.swbpipe");
     for act in [
         "UPDATE evaluation SET exceeds = 0 WHERE entry = 1 AND ordinal = 0",
+        "UPDATE evaluation SET exceeds = -1 WHERE entry = 1 AND ordinal = 3",
+        "UPDATE evaluation SET exceeds = 0 WHERE entry = 1 AND ordinal = 3",
+        "UPDATE evaluation SET load_case = -1 WHERE entry = 1 AND ordinal = 3",
+        "UPDATE evaluation SET load_case = 0 WHERE entry = 1 AND ordinal = 3",
         "UPDATE evaluation SET exceeds = NULL WHERE entry = 1 AND ordinal = 1",
         "UPDATE evaluation SET value = 91.0 WHERE entry = 1 AND ordinal = 0",
         "UPDATE evaluation SET value = 0.0 WHERE entry = 1 AND ordinal = 1",
@@ -368,7 +373,7 @@ fn a_run_altered_or_lost_in_the_file_is_refused_by_name_and_the_rest_still_opens
             assert!(matches!(refusal, ProjectError::Damaged(_)), "{act}: {refusal}");
             assert!(refusal.to_string().contains(&first), "{act}: {refusal}");
         }
-        let answer = opened.record_run(&run(), evaluations().into_iter(), &state, "one", &free());
+        let answer = opened.record_run(&run(), || evaluations().into_iter(), &state, "one", &free());
         assert!(matches!(answer, Err(ProjectError::Damaged(_))), "{act}");
         assert_eq!(opened.run(&second, &free()).unwrap().count(), 5, "{act}");
         assert_eq!(opened.run_page(&second, 0, 9, &free()).unwrap().evaluations, evaluations());
@@ -423,4 +428,37 @@ fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
         )
         .unwrap();
     assert!(kept);
+}
+
+#[test]
+fn the_list_of_runs_shows_no_altered_head_and_hides_no_lost_one() {
+    let folder = Folder::new();
+    let (project, model, state) = solved();
+    let mut names = Vec::new();
+    for content in ["1", "2", "3"] {
+        let run = Run {
+            source: saved(content),
+            ..run()
+        };
+        names.push(keep(&project, &run, &evaluations(), &state).name);
+    }
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let broken = folder.file("broken.swbpipe");
+    for (act, said) in [
+        (
+            "UPDATE entry SET body = replace(body, '0.0.0', '9.9.9') WHERE id = 2",
+            &*names[1],
+        ),
+        ("UPDATE entry SET name = 'renamed' WHERE id = 2", "renamed"),
+        ("UPDATE entry SET solve = 2 WHERE id = 2", &names[1]),
+        ("DELETE FROM entry WHERE id = 2", "2 of its 3 entry records"),
+    ] {
+        std::fs::copy(&path, &broken).unwrap();
+        damage(&broken, act);
+        let opened = Project::open(&broken, &free()).unwrap().project;
+        let refusal = opened.runs(&free()).expect_err(act).to_string();
+        assert!(refusal.contains(said), "{act}: {refusal}");
+        assert_eq!(opened.run(&names[2], &free()).unwrap().count(), 5, "{act}");
+    }
 }

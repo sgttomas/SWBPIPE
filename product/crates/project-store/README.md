@@ -21,9 +21,9 @@ rules, and the model that was open when it was saved. It reads no result.
 - `record_run` adds a run of a rule pack on a recorded solve, with every
   evaluation. See [Runs of a rule pack](#runs-of-a-rule-pack).
 - `record_entry` adds an export, an import with its numbers or a comparison.
-- A record names a file without its folder. A name with a folder in it is
-  refused, because a project can be sent to others and a folder often names a
-  person.
+- A record of an export, an import or a run names a file without its folder. A
+  name with a folder in it is refused, because a project can be sent to others
+  and a folder often names a person. The model itself is kept as it was given.
 - `label_state` and `label_solve` set a name, tags and notes. These are
   the only parts of the history that can change.
 - The name of a solve or a record has at most 1,024 bytes. A longer one is
@@ -48,9 +48,10 @@ already in the file only after they have been checked in the same way.
 
 The file counts the saves, states, solves and records it has been given. A
 project whose last save is gone is refused, because it could not say which
-model was open. If the last state, solve or record is gone the project opens,
-and `OpenedProject::missing` says so in words for the person. One lost from the
-middle is noticed by the list it belongs to.
+model was open. It is also refused if the state that was open is gone. If another
+last state, or the last solve or record, is gone the project opens, and
+`OpenedProject::missing` says so in words for the person. One lost from the middle
+is noticed by the list it belongs to.
 
 What has been recorded since the last save is held in memory. It reaches a
 file only through `save`. An assistant's work is therefore in the file only
@@ -83,8 +84,9 @@ and entered values.
 
 `runs` lists them without reading an evaluation. `run_page` and `run_at` read
 evaluations by place, with each result row they read, once, from the solve.
-`standings` gives what an order or a count of the evaluations needs. The first
-reading of a run after opening or saving compares the whole run with its name.
+`standings` gives what an order or a count of the evaluations needs. The list
+checks each head against its digest. The first reading of a run after opening or
+saving compares the whole run with its name.
 
 ## Memory
 
@@ -146,6 +148,11 @@ header carries the application id `SWBP` and the format version.
 Rows are cut into blocks where a model record begins, at about one record in
 eight and at least every 4,096 rows. The cut depends only on the record, so a
 change to the model stores again only the blocks around it.
+
+SQLite copies a whole record when it searches a table that is stored by its key.
+A table with long texts therefore has an index of its own, and the index trial
+covers it. Labels are the exception. An index that lost one would hide it, so
+setting a label asks for the memory of the longest one as well.
 
 The columns that hold results have no declared type and refuse anything but
 a floating-point number. SQLite would store −0.0 as 0.0 in a `REAL` column.

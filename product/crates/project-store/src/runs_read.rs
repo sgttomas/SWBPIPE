@@ -3,7 +3,8 @@ use crate::{
     Project, ProjectError, Store,
     digests::Mark,
     format::shown,
-    memory::{self, Lease, Memory},
+    memory::{self, Memory},
+    results_read::Need,
     runs::{
         Body, Detail, ENTERED, Entered, Evaluation, Judged, KIND, Outcome, PLACE, Place, READING,
         REASON, Reason, RowRead, Run, entered_mark, given, named, reason_mark,
@@ -11,7 +12,7 @@ use crate::{
 };
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use swbpipe_model_records::model::Quantity;
 use swbpipe_results::reader::Row;
 
@@ -66,6 +67,10 @@ pub(crate) fn read_body(kind: &str, body: &str) -> Option<Body> {
         .flatten()
 }
 
+fn unknown(ordinal: u64) -> ProjectError {
+    ProjectError::Refused(format!("The run has no evaluation {ordinal}."))
+}
+
 fn altered() -> ProjectError {
     ProjectError::Damaged("Its evaluations are not the ones recorded.".into())
 }
@@ -94,6 +99,17 @@ impl Line {
             texts: [row.get(8)?, row.get(9)?, row.get(10)?],
             converted: row.get(11)?,
         })
+    }
+}
+
+impl Line {
+    // Why: A number out of its range could be read as another answer than the one recorded.
+    fn fits(&self, run: &Run) -> bool {
+        let among = |at: i64, of: usize| usize::try_from(at).is_ok_and(|at| at < of);
+        among(self.rule, run.rules.len())
+            && self.case.is_none_or(|case| among(case, run.cases.len()))
+            && self.exceeds.is_none_or(|exceeds| among(exceeds, 2))
+            && among(self.converted, 2)
     }
 }
 
@@ -206,26 +222,33 @@ impl Store {
     // Why: Each different reason and entered value is read once, however many evaluations share it.
     fn marks(
         &self,
-        (table, columns): (&str, &str),
+        (table, number, texts): (&str, &str, &[&str]),
         entry: i64,
         (count, longest): (u64, u64),
         mark: impl Fn(&rusqlite::Row<'_>) -> rusqlite::Result<Mark>,
     ) -> Result<Vec<Mark>, ProjectError> {
         let database = self.holder("entry", entry);
-        let size: String = columns
-            .split(", ")
-            .map(|column| format!(" + octet_length({column})"))
+        let sizes: Vec<_> = texts
+            .iter()
+            .map(|text| format!("octet_length({text})"))
             .collect();
+        let small = format!("{} <= ?2", sizes.join(" + "));
+        let read: String = texts
+            .iter()
+            .map(|text| format!(", CASE WHEN {small} THEN {text} END"))
+            .collect();
+        // Why: A text that damage made longer is refused without being read.
         let mut found = self.link.prepare_cached(&format!(
-            "SELECT number, 0{size}, * FROM {database}.{table} WHERE entry = ?1 ORDER BY number"
+            "SELECT number, {small}, {number}{read} FROM {database}.{table}
+             WHERE entry = ?1 ORDER BY number"
         ))?;
-        let mut rows = found.query([entry])?;
+        let mut rows = found.query(params![entry, longest])?;
         let mut marks = Vec::new();
         while let Some(row) = rows.next()? {
             let next = marks.len() as i64;
             if row.get::<_, i64>(0)? != next
                 || marks.len() as u64 >= count
-                || row.get::<_, u64>(1)? > longest
+                || !row.get::<_, bool>(1)?
             {
                 return Err(altered());
             }
@@ -266,21 +289,21 @@ impl Store {
             longest: body.longest as usize,
             labels: HashMap::new(),
             reasons: self.marks(
-                ("reason", "code, subject, message"),
+                ("reason", "NULL", &["code", "subject", "message"]),
                 id,
                 (body.reasons, body.longest),
                 |row| {
                     let text = |at| Ok::<_, rusqlite::Error>(row.get_ref(at)?.as_str()?);
-                    Ok(reason_mark(text(4)?, text(5)?, text(6)?))
+                    Ok(reason_mark(text(3)?, text(4)?, text(5)?))
                 },
             )?,
             entered: self.marks(
-                ("entered", "input, unit"),
+                ("entered", "value", &["input", "unit"]),
                 id,
                 (body.entered, body.longest),
                 |row| {
                     let text = |at| Ok::<_, rusqlite::Error>(row.get_ref(at)?.as_str()?);
-                    Ok(entered_mark(text(4)?, row.get(5)?, text(6)?))
+                    Ok(entered_mark(text(3)?, row.get(2)?, text(4)?))
                 },
             )?,
         };
@@ -298,7 +321,7 @@ impl Store {
         let mut next = 0;
         while let Some(line) = lines.next()? {
             let line = Line::of(line)?;
-            if line.ordinal != next {
+            if line.ordinal != next || !line.fits(&body.run) {
                 return Err(altered());
             }
             next += 1;
@@ -352,7 +375,7 @@ impl Store {
             ))?
             .query_row(params![entry, ordinal], Line::of)
             .optional()?
-            .ok_or_else(|| ProjectError::Refused(format!("The run has no evaluation {ordinal}.")))
+            .ok_or_else(|| unknown(ordinal))
     }
 
     fn details(
@@ -414,7 +437,7 @@ impl Store {
         &self,
         entry: i64,
         ordinals: impl Iterator<Item = u64>,
-    ) -> Result<u64, ProjectError> {
+    ) -> Result<(u64, usize), ProjectError> {
         let database = self.holder("entry", entry);
         let label = |id: i64| -> Result<u64, ProjectError> {
             let database = self.holder("label", id);
@@ -433,17 +456,31 @@ impl Store {
                 ))?
                 .query_row([entry, number], |row| row.get(0))?)
         };
-        let mut bytes = memory::FIXED;
+        let (mut bytes, mut readings) = (memory::FIXED, 0);
         for ordinal in ordinals {
-            let line = self.line(entry, ordinal)?;
+            // Why: A page that is refused must not have read a value.
+            let texts: [Option<i64>; 3] = self
+                .link
+                .prepare_cached(&format!(
+                    "SELECT value_unit, bound_unit, no_ratio FROM {database}.evaluation
+                     WHERE entry = ?1 AND ordinal = ?2"
+                ))?
+                .query_row(params![entry, ordinal], |row| {
+                    Ok([row.get(0)?, row.get(1)?, row.get(2)?])
+                })
+                .optional()?
+                .ok_or_else(|| unknown(ordinal))?;
             bytes = bytes.saturating_add(1024);
-            for id in line.texts.into_iter().flatten() {
+            for id in texts.into_iter().flatten() {
                 bytes = bytes.saturating_add(memory::text(label(id)?));
             }
             self.details(entry, ordinal, |piece| {
                 let text = match piece.part {
                     PLACE => label(piece.name()?)? + piece.at.map(label).transpose()?.unwrap_or(0),
-                    READING => label(piece.name()?)?,
+                    READING => {
+                        readings += 1;
+                        label(piece.name()?)?
+                    }
                     REASON => {
                         let sizes =
                             "octet_length(code) + octet_length(subject) + octet_length(message)";
@@ -458,7 +495,7 @@ impl Store {
                 Ok(())
             })?;
         }
-        Ok(bytes)
+        Ok((bytes, readings))
     }
 
     fn evaluation(&self, entry: i64, ordinal: u64) -> Result<Evaluation, ProjectError> {
@@ -521,9 +558,12 @@ impl Store {
                 "SELECT name, recorded, body FROM {database}.entry WHERE id = ?1"
             ))?
             .query_row([id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        // Why: Only the version that made a head knows what its digest covers.
         let Some(body) = read_body(KIND, &text) else {
             return Ok(None);
         };
+        drop(text);
+        self.check_entry(database, id)?;
         Ok(Some(RunHead {
             name,
             state: self.state_hash(state)?,
@@ -541,14 +581,16 @@ impl Store {
     fn runs_price(&self) -> Result<u64, ProjectError> {
         let mut bytes = memory::FIXED;
         for database in self.databases() {
-            let (rows, text): (u64, u64) = self.link.query_row(
+            let (all, rows, text): (u64, u64, u64) = self.link.query_row(
                 &format!(
-                    "SELECT count(*), ifnull(sum(octet_length(body)), 0) FROM {database}.entry
-                     WHERE kind = ?1"
+                    "SELECT count(*), count(*) FILTER (WHERE kind = ?1),
+                     ifnull(sum(octet_length(body)) FILTER (WHERE kind = ?1), 0)
+                     FROM {database}.entry"
                 ),
                 [KIND],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )?;
+            self.complete(database, "entry", all)?;
             bytes = bytes
                 .saturating_add(rows.saturating_mul(4096))
                 .saturating_add(text.saturating_mul(24));
@@ -614,33 +656,37 @@ impl Project {
         memory: &dyn Memory,
         ordinals: impl FnOnce(u64) -> I,
     ) -> Result<RunPage, ProjectError> {
-        let (page, solve, _held) = {
+        let (id, ordinals, solve, bytes, readings) = {
             let store = self.ready()?;
             let (_, id) = store.run_row(name)?;
             store.sound_run(id, memory)?;
             let ordinals = ordinals(store.evaluations(id)?);
-            let held: Box<dyn Lease> = memory::measured(memory, "evaluations of a run", || {
-                store.evaluations_price(id, ordinals.clone())
-            })?;
-            let page: Result<Vec<_>, _> = ordinals.map(|at| store.evaluation(id, at)).collect();
-            let page = page.map_err(|error| store.of_run(id, error))?;
             let (_, solve) = store.run_of(id)?;
-            (page, store.solve_name(solve)?, held)
+            let _measuring = memory::take(memory, "evaluations of a run", memory::FIXED)?;
+            let (bytes, readings) = store.evaluations_price(id, ordinals.clone())?;
+            (id, ordinals, store.solve_name(solve)?, bytes, readings)
         };
-        let read = page.iter().flat_map(|one| &one.readings);
-        let read: BTreeSet<u64> = read.map(|reading| reading.ordinal).collect();
-        // Why: An evaluation that read no result needs nothing of the solve.
-        let (rows, _rows) = match read.is_empty() {
-            true => (BTreeMap::new(), None),
-            false => {
-                let (rows, held) = self.table(&solve)?.rows_at(&read, memory)?;
-                (rows, Some(held))
-            }
+        // Why: Evaluations that read no result need nothing of the solve.
+        let table = match readings {
+            0 => None,
+            _ => Some(self.table(&solve)?),
         };
-        Ok(RunPage {
-            evaluations: page,
-            rows,
-        })
+        let store = self.ready()?;
+        let mut most = bytes;
+        if let Some(table) = &table {
+            table.sound_in(&store, memory)?;
+            most = most.saturating_add(table.price(&Need::Rows(readings))?);
+        }
+        let _held = memory::take(memory, "evaluations of a run", most)?;
+        let evaluations: Result<Vec<_>, _> = ordinals.map(|at| store.evaluation(id, at)).collect();
+        let evaluations = evaluations.map_err(|error| store.of_run(id, error))?;
+        let read = evaluations.iter().flat_map(|one| &one.readings);
+        let read = read.map(|reading| reading.ordinal).collect();
+        let rows = match &table {
+            Some(table) => table.rows_in(&store, &read)?,
+            None => BTreeMap::new(),
+        };
+        Ok(RunPage { evaluations, rows })
     }
 
     /// What each evaluation came to, in the order of the run, and whether a reason has this code.
@@ -654,9 +700,19 @@ impl Project {
         let (database, id) = store.run_row(name)?;
         store.sound_run(id, memory)?;
         let count = store.evaluations(id)?;
+        let longest: u64 = store.link.query_row(
+            &format!(
+                "SELECT ifnull(max(octet_length(code)), 0) FROM {database}.reason WHERE entry = ?1"
+            ),
+            [id],
+            |row| row.get(0),
+        )?;
         let most = count
             .saturating_mul(size_of::<Standing>() as u64)
+            .saturating_add(memory::text(longest).saturating_mul(2))
             .saturating_add(memory::FIXED);
+        // Why: SQLite copies what it looks for, and the run holds no longer code.
+        let code = (code.len() as u64 <= longest).then_some(code);
         let _held = memory::take(memory, "the outcomes of a run", most)?;
         let mut standings = Vec::with_capacity(count as usize);
         let mut found = store.link.prepare_cached(&format!(

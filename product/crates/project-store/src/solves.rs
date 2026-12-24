@@ -280,7 +280,17 @@ impl Store {
         label: &Annotation,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
-        let most = memory::text(memory::written(label)?).saturating_add(memory::FIXED);
+        let measuring = memory::take(memory, "a label", memory::FIXED)?;
+        let longest: u64 = self.link.query_row(
+            "SELECT ifnull(max(octet_length(name) + octet_length(tags) + octet_length(notes)), 0)
+             FROM main.annotation",
+            [],
+            |row| row.get(0),
+        )?;
+        drop(measuring);
+        let most = memory::text(memory::written(label)?)
+            .saturating_add(memory::text(longest))
+            .saturating_add(memory::FIXED);
         let lease = memory::take(memory, "a label", most)?;
         let before = self.added_bytes()?;
         let tags = serde_json::to_string(&label.tags).expect("text always serializes");

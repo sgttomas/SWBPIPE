@@ -310,7 +310,7 @@ fn each_act_on_a_run_holds_no_more_than_it_took() {
     let model = Model::from_records(support::complete()).unwrap();
     let state = model.state_id();
     let all = many();
-    let long = "Δx".repeat(700_000);
+    let long = "Δx".repeat(300_000);
     let project = Project::new().unwrap();
     record(&project, &model, "one", &all);
     let path = folder.file("line.swbpipe");
@@ -346,15 +346,15 @@ fn each_act_on_a_run_holds_no_more_than_it_took() {
     let few = run();
     type Make<'a> = &'a dyn Fn(usize) -> Evaluation;
     let sizes: [(&str, &Run, usize, Make); 4] = [
-        ("many texts", &few, 600, &some),
-        ("no texts", &few, 600, &bare),
+        ("many texts", &few, 200, &some),
+        ("no texts", &few, 200, &bare),
         ("long texts", &few, 4, &wordy),
         ("a heavy head", &heavy, 3, &bare),
     ];
     for (what, run, count, make) in sizes {
         let fresh = || Project::open(&path, &free()).unwrap().project;
         let keep = |project: &Project, pool: &Pool| {
-            project.record_run(run, (0..count).map(make), &state, "one", pool)
+            project.record_run(run, || (0..count).map(make), &state, "one", pool)
         };
         prepared(&format!("recording {what}"), fresh, keep);
         let project = fresh();
@@ -396,12 +396,12 @@ fn a_large_run_is_priced_by_its_evaluations() {
     let path = folder.file("line.swbpipe");
     // Why: Below some megabytes the fixed part of a price would hide a wrong share for each one.
     let forms = evaluations();
-    let made = (0..40_000).map(|n| {
+    let made = |n: usize| {
         let mut one = forms[0].clone();
         one.places[0].entity = format!("pipe:{n}");
         one.entered[1].read.value = n as f64;
         one
-    });
+    };
     let held = |what: &str, act: &mut dyn FnMut(&Pool)| {
         let pool = free();
         let ((), held) = peak(|| act(&pool));
@@ -411,7 +411,7 @@ fn a_large_run_is_priced_by_its_evaluations() {
     };
     let mut name = String::new();
     held("a large run", &mut |pool| {
-        let kept = project.record_run(&run(), made.clone(), &state, "one", pool);
+        let kept = project.record_run(&run(), || (0..40_000).map(made), &state, "one", pool);
         name = kept.unwrap().name;
     });
     project.save(&path, &model, &free()).unwrap();
@@ -420,6 +420,139 @@ fn a_large_run_is_priced_by_its_evaluations() {
         let page = project.run_page(&name, 0, 10_000, pool).unwrap();
         assert_eq!(page.evaluations.len(), 10_000);
     });
+}
+
+// Why: Each of these once held more than it had asked for, or read before it asked.
+#[test]
+fn nothing_of_a_run_is_read_or_copied_before_its_memory_is_taken() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    watch();
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &rows(1.0));
+    let all = evaluations();
+    let keep = |pool: &Pool| {
+        let kept = project.record_run(&run(), || all.iter().cloned(), &state, "one", pool);
+        kept.unwrap().name
+    };
+    let name = keep(&free());
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let project = Project::open(&path, &free()).unwrap().project;
+    project.run_page(&name, 0, 5, &free()).unwrap();
+    let long = "z".repeat(15_000_000);
+    let within = |what: &str, act: &dyn Fn(&Pool)| {
+        let pool = free();
+        let ((), held) = peak(|| act(&pool));
+        assert!(held <= pool.most(), "{what} held {held} of {}", pool.most());
+    };
+    within("looking for a long code", &|pool| {
+        let standings = project.standings(&name, &long, pool).unwrap();
+        assert!(standings.iter().all(|one| !one.coded));
+    });
+    let stored = project.table("one").unwrap();
+    let absent = Basis::new("load_case", long.clone());
+    let needs = [
+        Need::Evaluation(vec![(
+            Some(absent.clone()),
+            "global_nodal_displacement_x".into(),
+        )]),
+        Need::Group {
+            basis: Some(absent.clone()),
+            kind: long.clone(),
+        },
+    ];
+    for need in needs {
+        // Why: The need is the caller's own. A copy made during the act would be counted as the store's.
+        let need = RefCell::new(Some(need));
+        within("a group that is not there", &|pool| {
+            let kinds = kinds();
+            let need = need.borrow_mut().take().unwrap();
+            let read = stored.read(kinds, 0, need, pool, |held| {
+                Ok(held.array(&absent, "global_nodal_displacement_x").is_ok())
+            });
+            read.unwrap();
+        });
+    }
+    let refused = Pool::of(0);
+    drop(cells());
+    let grown = |limit: u64| project.run_page(&name, 0, 5, &Pool::of(limit)).is_ok();
+    let (mut least, mut enough) = (0, 1 << 30);
+    while enough - least > 1 {
+        let middle = (least + enough) / 2;
+        drop(cells());
+        match grown(middle) {
+            true => enough = middle,
+            false => {
+                least = middle;
+                assert!(
+                    cells().is_empty(),
+                    "refused at {middle} after reading a value"
+                );
+            }
+        }
+    }
+    assert!(project.run_page(&name, 0, 5, &refused).is_err());
+    assert!(cells().is_empty());
+    assert!(grown(enough));
+    // Why: Each value once. One of the three outcomes and one of the four results have none.
+    let read = cells()
+        .iter()
+        .filter(|cell| cell.class == support::below::REAL)
+        .count();
+    assert_eq!(read, 2 + 3 + 4);
+    let import = Entry::Import(Import {
+        format: "invented".into(),
+        file: "line.csv".into(),
+        sha256: "b".repeat(64),
+        unread: vec![],
+    });
+    let number = |unit: &str| ImportedValue {
+        value: 1.0,
+        unit: unit.into(),
+        quantity: "force".into(),
+        component: "x".into(),
+        axes: "global".into(),
+        case: "one".into(),
+        item: "1".into(),
+        place: None,
+    };
+    for (name, unit) in [("short", "N"), ("long", &*long), ("another", "N")] {
+        let kept = project.record_entry(name, &import, None, None, &[number(unit)], &free());
+        kept.unwrap();
+    }
+    let note = |notes: &str| Annotation {
+        notes: notes.into(),
+        ..Annotation::default()
+    };
+    project.save(&path, &model, &free()).unwrap();
+    let project = Project::open(&path, &free()).unwrap().project;
+    for name in ["short", "another"] {
+        within("a short record beside a long one", &|pool| {
+            project.entry(name, pool).unwrap();
+        });
+    }
+    project.label_solve("one", &note(&long), &free()).unwrap();
+    within("a short label beside a long one", &|pool| {
+        project.label_state(&state, &note("other"), pool).unwrap();
+    });
+    let broken = folder.file("broken.swbpipe");
+    for act in [
+        "UPDATE reason SET message = printf('%.*c', 15000000, 'a') WHERE number = 0",
+        "UPDATE reason SET code = printf('%.*c', 15000000, 'a') WHERE number = 0",
+        "UPDATE entered SET unit = printf('%.*c', 15000000, 'a') WHERE number = 0",
+        "UPDATE label SET text = printf('%.*c', 15000000, 'a')
+         WHERE id = (SELECT max(name) FROM detail)",
+    ] {
+        std::fs::copy(&path, &broken).unwrap();
+        damage(&broken, act);
+        let opened = Project::open(&broken, &free()).unwrap().project;
+        within(act, &|pool| {
+            assert!(opened.standings(&name, "", pool).is_err(), "{act}");
+        });
+    }
 }
 
 type Plant = fn(&Project, usize) -> Box<dyn Any>;

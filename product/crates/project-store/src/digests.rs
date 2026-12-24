@@ -51,6 +51,11 @@ impl Stream {
         self.bytes(&value.to_le_bytes());
     }
 
+    pub(crate) fn maybe(&mut self, value: Option<i64>) {
+        self.bytes(&[u8::from(value.is_some())]);
+        self.whole(value.unwrap_or(0));
+    }
+
     pub(crate) fn text(&mut self, text: &[u8]) {
         self.whole(text.len() as i64);
         self.bytes(text);

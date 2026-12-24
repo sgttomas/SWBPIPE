@@ -170,8 +170,8 @@ pub(crate) struct Judged {
 impl Judged {
     pub(crate) fn add_to(&self, stream: &mut Stream) {
         stream.whole(self.rule);
-        stream.whole(self.case.unwrap_or(-1));
-        stream.whole(self.exceeds.unwrap_or(-1));
+        stream.maybe(self.case);
+        stream.maybe(self.exceeds);
         self.numbers.iter().for_each(|one| stream.number(*one));
         self.texts.iter().for_each(|text| stream.mark(*text));
         stream.whole(self.converted);
@@ -261,6 +261,11 @@ impl Found<'_> {
         Ok(())
     }
 
+    fn size(&self) -> (u64, usize) {
+        let texts = self.labels.len() + self.reasons.len() + self.entered.len();
+        (self.text, texts)
+    }
+
     fn sized(&mut self, bytes: usize) {
         self.text = self.text.saturating_add(bytes as u64);
         self.longest = self.longest.max(bytes as u64);
@@ -294,6 +299,10 @@ impl Found<'_> {
         }
         Ok(mark)
     }
+}
+
+fn changed() -> ProjectError {
+    refuse("The run changed while it was being recorded.".into())
 }
 
 fn refuse(why: String) -> ProjectError {
@@ -515,11 +524,12 @@ impl Writer<'_> {
 impl Project {
     /// Record a run of a rule pack on a recorded solve, with every evaluation in order.
     ///
-    /// The iterator is read twice. The same run again is the one the project already has.
-    pub fn record_run(
+    /// They are asked for twice, once to name the run and once to write it, and must be the same
+    /// each time. The same run again is the one the project already has.
+    pub fn record_run<I: Iterator<Item = Evaluation>>(
         &self,
         run: &Run,
-        evaluations: impl Iterator<Item = Evaluation> + Clone,
+        evaluations: impl Fn() -> I,
         state: &str,
         solve: &str,
         memory: &dyn Memory,
@@ -563,7 +573,7 @@ impl Project {
             longest: 0,
             details: 0,
         };
-        for evaluation in evaluations.clone() {
+        for evaluation in evaluations() {
             found.judge(&evaluation, run, rows, &mut stream)?;
             match &evaluation.result {
                 Ok(outcome) if outcome.exceeds => body.exceeding += 1,
@@ -606,15 +616,21 @@ impl Project {
                 entered: 0,
             };
             let mut stream = named(run, &body.given);
-            for (ordinal, evaluation) in evaluations.enumerate() {
+            let (known, details) = (found.size(), found.details);
+            for (ordinal, evaluation) in evaluations().enumerate() {
                 found.judge(&evaluation, run, rows, &mut stream)?;
+                // Why: Memory was asked for what the first reading gave, so nothing more is written.
+                if found.size() != known
+                    || found.details > 2 * details
+                    || ordinal as u64 >= body.count()
+                {
+                    return Err(changed());
+                }
                 writer.add(ordinal as i64, &evaluation, &found)?;
             }
             // Why: The evaluations are read twice. Others the second time would lie under this name.
             if stream.finish() != name {
-                return Err(refuse(
-                    "The run changed while it was being recorded.".into(),
-                ));
+                return Err(changed());
             }
             Ok(act.commit()?)
         })();

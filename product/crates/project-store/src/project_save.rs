@@ -38,6 +38,10 @@ fn reason(mut error: AtomicSaveError) -> ProjectError {
     if error.cleanup.is_none() {
         match error.cause.downcast::<ProjectError>() {
             Ok(own) => return own,
+            // Why: A disk can be too full even to begin the new file.
+            Err(cause) if cause.kind() == io::ErrorKind::StorageFull => {
+                return ProjectError::Read(cause);
+            }
             Err(cause) => error.cause = cause,
         }
     }

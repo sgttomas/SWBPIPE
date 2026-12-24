@@ -6,7 +6,7 @@ use std::{
     sync::Once,
 };
 
-/// One value of a row that SQLite returned from the results.
+/// One value of a row that SQLite returned from the results or from a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub class: c_int,
@@ -36,7 +36,8 @@ unsafe extern "C" fn row(
             return 0;
         }
         let sql = CStr::from_ptr(sql).to_string_lossy();
-        if !sql.contains(".result ") || !sql.starts_with("SELECT") {
+        let kept = [".result ", ".evaluation", ".entered"];
+        if !kept.iter().any(|table| sql.contains(table)) || !sql.starts_with("SELECT") {
             return 0;
         }
         for i in 0..ffi::sqlite3_column_count(statement) {

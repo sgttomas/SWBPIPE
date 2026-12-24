@@ -173,8 +173,13 @@ fn filled() -> (Project, Model, Model) {
         .unwrap();
     project.label_solve("two", &label("Hot"), &free()).unwrap();
     for (run, all) in runs_of_like_named_packs() {
-        let all = all.into_iter();
-        let kept = project.record_run(&run, all, &first.state_id(), "one", &free());
+        let kept = project.record_run(
+            &run,
+            || all.iter().cloned(),
+            &first.state_id(),
+            "one",
+            &free(),
+        );
         assert!(kept.unwrap().new);
     }
     let draft = first.records();

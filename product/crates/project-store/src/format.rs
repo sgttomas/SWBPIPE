@@ -34,6 +34,8 @@ pub(crate) const TABLES: [&str; 17] = [
 ];
 
 // Why: A result has no declared type. A REAL column would store -0.0 as 0.0.
+// Why: SQLite copies whole records to search a table without row ids, so those with long texts have them.
+// Why: An index that lost a label would hide it, so labels stay without one and are priced for the copy.
 const SCHEMA: &str = "
 CREATE TABLE $.state(
   id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, recorded TEXT NOT NULL,
@@ -91,14 +93,14 @@ CREATE TABLE $.imported(
   entry INTEGER NOT NULL REFERENCES entry(id), ordinal INTEGER NOT NULL,
   value NOT NULL CHECK(typeof(value) = 'real' AND value #),
   unit TEXT NOT NULL, quantity TEXT NOT NULL, component TEXT NOT NULL, axes TEXT NOT NULL,
-  load_case TEXT NOT NULL, item TEXT NOT NULL, place TEXT, PRIMARY KEY(entry, ordinal)) WITHOUT ROWID;
+  load_case TEXT NOT NULL, item TEXT NOT NULL, place TEXT, PRIMARY KEY(entry, ordinal));
 CREATE TABLE $.reason(
   entry INTEGER NOT NULL REFERENCES entry(id), number INTEGER NOT NULL, code TEXT NOT NULL,
-  subject TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(entry, number)) WITHOUT ROWID;
+  subject TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(entry, number));
 CREATE TABLE $.entered(
   entry INTEGER NOT NULL REFERENCES entry(id), number INTEGER NOT NULL, input TEXT NOT NULL,
   value NOT NULL CHECK(typeof(value) = 'real' AND value #), unit TEXT NOT NULL,
-  PRIMARY KEY(entry, number)) WITHOUT ROWID;
+  PRIMARY KEY(entry, number));
 CREATE TABLE $.evaluation(
   entry INTEGER NOT NULL REFERENCES entry(id), ordinal INTEGER NOT NULL, rule INTEGER NOT NULL,
   load_case INTEGER, exceeds INTEGER,
