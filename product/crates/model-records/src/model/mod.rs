@@ -41,7 +41,7 @@ pub enum Origin {
         field: String,
     },
     Imported {
-        #[schemars(schema_with = "projection::source_text")]
+        #[schemars(schema_with = "projection::source_file")]
         file: String,
         #[schemars(schema_with = "projection::source_text")]
         record: String,
@@ -51,7 +51,7 @@ pub enum Origin {
         proposal: String,
     },
     Library {
-        #[schemars(schema_with = "projection::source_text")]
+        #[schemars(schema_with = "projection::source_file")]
         file: String,
         #[schemars(schema_with = "projection::source_text")]
         version: String,
@@ -154,7 +154,7 @@ pub struct KeptAttribute {
     #[schemars(schema_with = "projection::source_id")]
     pub id: String,
     pub kind: AttributeKind,
-    #[schemars(schema_with = "projection::source_text")]
+    #[schemars(schema_with = "projection::source_file")]
     pub file: String,
     #[schemars(schema_with = "projection::source_text")]
     pub source_record: String,

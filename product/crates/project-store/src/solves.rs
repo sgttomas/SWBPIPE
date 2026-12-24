@@ -1,6 +1,7 @@
 //! A recorded solve belongs to the state whose model it solved. Its labels can change, it cannot.
 use crate::{
     Project, ProjectError, Store,
+    digests::Stream,
     format::{check_name, nameable, shown},
     memory::{self, Memory},
     results_write::Written,
@@ -42,9 +43,8 @@ pub struct NewSolve<'a> {
     pub state: &'a str,
     /// The model the solve was given.
     pub model: &'a Model,
+    /// The solved rows, with the status and messages the solve gave. All of it is recorded.
     pub table: &'a Held,
-    /// The solve's status and diagnostics, as the solve gave them.
-    pub context: &'a str,
     pub mode: &'a str,
     pub solver: Solver,
     /// The SWBPIPE version that solved it.
@@ -101,6 +101,13 @@ pub struct Annotation {
     pub notes: String,
 }
 
+fn label_digest(target: &str, texts: [&str; 3]) -> String {
+    let mut stream = Stream::default();
+    stream.text(target.as_bytes());
+    texts.iter().for_each(|text| stream.text(text.as_bytes()));
+    stream.finish()
+}
+
 impl Store {
     pub(crate) fn state_hash(&self, id: i64) -> Result<String, ProjectError> {
         let database = self.holder("state", id);
@@ -124,13 +131,22 @@ impl Store {
             let found = self
                 .link
                 .prepare_cached(&format!(
-                    "SELECT name, tags, notes FROM {database}.annotation WHERE target = ?1"
+                    "SELECT name, tags, notes, digest FROM {database}.annotation WHERE target = ?1"
                 ))?
                 .query_row([target], |row| {
-                    Ok((row.get(0)?, row.get::<_, String>(1)?, row.get(2)?))
+                    Ok((
+                        [row.get(0)?, row.get(1)?, row.get(2)?],
+                        row.get::<_, String>(3)?,
+                    ))
                 })
                 .optional()?;
-            if let Some((name, tags, notes)) = found {
+            if let Some((texts, digest)) = found {
+                if label_digest(target, texts.each_ref().map(String::as_str)) != digest {
+                    return Err(ProjectError::Damaged(format!(
+                        "The label of {target} is not the one recorded."
+                    )));
+                }
+                let [name, tags, notes] = texts;
                 let tags = serde_json::from_str(&tags)
                     .map_err(|_| ProjectError::Damaged("A label's tags are unreadable.".into()))?;
                 return Ok(Annotation { name, tags, notes });
@@ -234,17 +250,23 @@ impl Store {
         let mut states = Vec::new();
         for database in self.databases() {
             let mut found = self.link.prepare_cached(&format!(
-                "SELECT id, hash, recorded FROM {database}.state ORDER BY id"
+                "SELECT id, hash, recorded, digest FROM {database}.state ORDER BY id"
             ))?;
             let mut rows = found.query([])?;
             while let Some(row) = rows.next()? {
                 let (id, hash): (i64, String) = (row.get(0)?, row.get(1)?);
+                let recorded: String = row.get(2)?;
+                if states::state_digest(&hash, &recorded) != row.get::<_, String>(3)? {
+                    return Err(ProjectError::Damaged(format!(
+                        "The time of model state {hash} is not the one recorded."
+                    )));
+                }
                 states.push(StateHead {
                     solves: solves.remove(&id).unwrap_or_default(),
                     saves: saves.remove(&id).unwrap_or_default(),
                     label: self.annotation(&format!("state:{hash}"))?,
                     state: hash,
-                    recorded: row.get(2)?,
+                    recorded,
                     saved: database != "main",
                 });
             }
@@ -258,17 +280,24 @@ impl Store {
         label: &Annotation,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
-        let most = memory::text(memory::written(label)?).saturating_add(memory::FIXED);
+        let measuring = memory::take(memory, "a label", memory::FIXED)?;
+        let longest: u64 = self.link.query_row(
+            "SELECT ifnull(max(octet_length(name) + octet_length(tags) + octet_length(notes)), 0)
+             FROM main.annotation",
+            [],
+            |row| row.get(0),
+        )?;
+        drop(measuring);
+        let most = memory::text(memory::written(label)?)
+            .saturating_add(memory::text(longest))
+            .saturating_add(memory::FIXED);
         let lease = memory::take(memory, "a label", most)?;
         let before = self.added_bytes()?;
+        let tags = serde_json::to_string(&label.tags).expect("text always serializes");
+        let digest = label_digest(target, [&label.name, &tags, &label.notes]);
         self.link.execute(
-            "INSERT OR REPLACE INTO main.annotation VALUES (?1, ?2, ?3, ?4)",
-            params![
-                target,
-                label.name,
-                serde_json::to_string(&label.tags).expect("text always serializes"),
-                label.notes
-            ],
+            "INSERT OR REPLACE INTO main.annotation VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![target, label.name, tags, label.notes, digest],
         )?;
         self.keep(lease, before)
     }
@@ -296,6 +325,8 @@ impl Project {
         if store.solve_known(&identity.solve)? {
             return Err(ProjectError::Fixed(format!("Solve {}", identity.solve)));
         }
+        // Why: Taken apart from the rows, the messages could be those of another solve.
+        let context = solve.table.context().map_err(ProjectError::Refused)?;
         let head = Head {
             recorded: states::now()?,
             revision: identity.revision,
@@ -304,7 +335,7 @@ impl Project {
             build: solve.build.into(),
             cases: solve.cases,
         };
-        let text = memory::written(&head)? + solve.context.len() as u64;
+        let text = memory::written(&head)? + context.len() as u64;
         let text = text + identity.solve.len() as u64;
         let written = || {
             Ok(Written {
@@ -312,7 +343,7 @@ impl Project {
                 state,
                 hash: solve.state,
                 head: serde_json::to_string(&head).expect("it was just measured"),
-                context: solve.context,
+                context: &context,
             })
         };
         store.write_solve(solve.table, written, text, memory)

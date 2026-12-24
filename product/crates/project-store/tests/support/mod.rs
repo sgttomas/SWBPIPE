@@ -2,6 +2,7 @@
 pub mod below;
 pub mod exchange;
 pub mod history;
+pub mod runs;
 use std::collections::{BTreeMap, BTreeSet};
 use swbpipe_model_records::model::definition::{Domain, Form, MODEL};
 use swbpipe_model_records::model::*;
@@ -64,7 +65,7 @@ fn unit(domain: &Domain) -> &'static str {
 
 fn example(domain: &Domain) -> Datum {
     match domain.form {
-        Form::Text => text("Invented example"),
+        Form::Text | Form::FileName => text("Invented example"),
         Form::Flag => Datum::Flag(true),
         Form::Texts => list(&["A", "B"]),
         Form::RuleStatus => text("invented_non_engineering_example"),

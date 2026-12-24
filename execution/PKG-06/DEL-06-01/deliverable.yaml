@@ -38,7 +38,10 @@ needs:
       project file holds the model with every record and identity of IF-02,
       each origin and mark among them, and a project saved, moved, copied and
       reopened gives back the same model in every record, field and identity
-      (REQ-002, AC-001, VER-001). Compare IF-02 canonical bytes and hash with common-domain
+      (REQ-002, AC-001, VER-001). The model's one validator refuses a folder
+      in every field that names a file, and the application writes no project
+      file before that rule is in place, so no released project can hold a
+      folder in an earlier state (REQ-002). Compare IF-02 canonical bytes and hash with common-domain
       vectors, from original tokens through binding and reopening.
   - from: DEL-07-01
     condition: >-

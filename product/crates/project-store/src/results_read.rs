@@ -2,13 +2,14 @@
 use crate::{
     Project, ProjectError, Store,
     digests::{Mark, Shape, Stream, mark, mark_of_shape, number_of},
+    format::shown,
     memory::{self, Lease, Memory},
     results_write::{ROWS_IN_A_BLOCK, record},
 };
 use rusqlite::{OptionalExtension, Statement, params};
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::{Arc, Mutex, PoisonError},
 };
 use swbpipe_results::reader::{
@@ -31,6 +32,43 @@ pub enum Need {
     Quantities,
     /// The solve's messages, with a search for the rows they name.
     Messages,
+    /// The messages, and every row of each of these groups, all at once. A group can be empty.
+    Evaluation(Vec<(Option<Basis>, String)>),
+}
+
+fn searched(basis: Option<&Basis>, kind: &str) -> usize {
+    let case = basis.map_or(0, |basis| basis.ref_id.len().max(basis.ref_type.len()));
+    case.max(kind.len())
+}
+
+impl Need {
+    // Why: SQLite copies the names it looks for. It looks for none longer than the solve has.
+    fn names_price(&self, longest: usize) -> u64 {
+        let one = |basis: &Option<Basis>, kind: &str| searched(basis.as_ref(), kind);
+        let most = match self {
+            Self::Group { basis, kind } => Some(one(basis, kind)).filter(|len| *len <= longest),
+            Self::Evaluation(groups) => {
+                let lengths = groups.iter().map(|(basis, kind)| one(basis, kind));
+                lengths.filter(|len| *len <= longest).max()
+            }
+            _ => None,
+        };
+        memory::text(most.unwrap_or(0) as u64)
+    }
+
+    fn messages(&self) -> bool {
+        matches!(self, Self::Messages | Self::Evaluation(_))
+    }
+
+    fn names(&self, wanted: Option<&Basis>, of: &str) -> bool {
+        match self {
+            Self::Group { basis, kind } => basis.as_ref() == wanted && kind == of,
+            Self::Evaluation(groups) => groups
+                .iter()
+                .any(|(basis, kind)| basis.as_ref() == wanted && kind == of),
+            _ => false,
+        }
+    }
 }
 
 fn price(size: TextSize, rows: u64, compared: u64) -> u64 {
@@ -66,7 +104,7 @@ pub struct SolveTable {
 #[derive(Debug)]
 struct Lent {
     table: SolveTable,
-    messages: bool,
+    need: Need,
     counts: Option<Counts>,
 }
 
@@ -102,7 +140,7 @@ impl Store {
             })?)
     }
 
-    fn label(&self, id: i64) -> Result<String, ProjectError> {
+    pub(crate) fn label(&self, id: i64) -> Result<String, ProjectError> {
         let database = self.holder("label", id);
         Ok(self
             .link
@@ -389,18 +427,28 @@ impl SolveTable {
 
     /// The memory one reading takes, known before any of its rows is read.
     pub fn price(&self, need: &Need) -> Result<u64, ProjectError> {
-        let mut messages = 0;
         let (rows, compared) = match need {
             Need::Rows(rows) => (*rows as u64, 0),
             Need::Search(rows) => (*rows as u64, self.count),
             Need::Group { basis, kind } => (self.group_size(basis.as_ref(), kind)?, 0),
             Need::Quantities => (0, 0),
-            Need::Messages => {
-                messages = self.with(|store| store.context_bytes(self.solve))?;
-                (MAX_PAGE_ROWS as u64, self.count)
+            Need::Messages => (MAX_PAGE_ROWS as u64, self.count),
+            Need::Evaluation(groups) => {
+                // Why: The search for the rows the messages name holds a page beside the groups.
+                let mut rows = MAX_PAGE_ROWS as u64;
+                for (basis, kind) in groups {
+                    rows = rows.saturating_add(self.group_size(basis.as_ref(), kind)?);
+                }
+                (rows, self.count)
             }
         };
-        Ok(price(self.size, rows.min(self.count), compared).saturating_add(messages))
+        let messages = match need.messages() {
+            true => self.with(|store| store.context_bytes(self.solve))?,
+            false => 0,
+        };
+        Ok(price(self.size, rows.min(self.count), compared)
+            .saturating_add(messages)
+            .saturating_add(need.names_price(self.size.longest)))
     }
 
     /// Check the solve if this is its first reading. Then take the memory and lend its rows.
@@ -413,7 +461,9 @@ impl SolveTable {
         read: impl FnOnce(&mut Held) -> Result<T, String>,
     ) -> Result<T, ProjectError> {
         self.with(|store| store.sound(self.solve, memory))?;
-        let _held = memory::measured(memory, "reading results", || self.price(&need))?;
+        let names = need.names_price(self.size.longest);
+        let _held =
+            memory::measured_beside(memory, "reading results", names, || self.price(&need))?;
         let identity = Identity {
             solve: self.name.clone(),
             state: self.state.clone(),
@@ -428,7 +478,7 @@ impl SolveTable {
         let (counts, _counting) = counted.unzip();
         let lent = Lent {
             table: self.clone(),
-            messages: need == Need::Messages,
+            need,
             counts,
         };
         let mut table =
@@ -448,43 +498,61 @@ impl SolveTable {
         })
     }
 
+    pub(crate) fn sound_in(&self, store: &Store, memory: &dyn Memory) -> Result<(), ProjectError> {
+        store
+            .sound(self.solve, memory)
+            .map_err(|error| error.of_solve(&self.name))
+    }
+
+    pub(crate) fn rows_in(
+        &self,
+        store: &Store,
+        ordinals: &BTreeSet<u64>,
+    ) -> Result<BTreeMap<u64, Row>, ProjectError> {
+        let read = |at: &u64| Ok((*at, self.row_in(store, *at as usize)?));
+        let rows: Result<_, ProjectError> = ordinals.iter().map(read).collect();
+        rows.map_err(|error| error.of_solve(&self.name))
+    }
+
     fn read_row(&self, ordinal: usize) -> Result<Row, ProjectError> {
-        self.with(|store| {
-            if ordinal >= self.len() {
-                let unknown = format!("Unknown result ordinal {ordinal}");
-                return Err(ProjectError::Refused(unknown));
-            }
-            let ordinal = ordinal as i64;
-            let Piece { first, block, .. } = store.piece(self.layout, ordinal)?;
-            let slot = store
-                .link
-                .prepare_cached(&format!(
-                    "SELECT {} FROM {}.slot WHERE block = ?1 AND place = ?2",
-                    Slot::COLUMNS,
-                    store.holder("block", block)
-                ))?
-                .query_row(params![block, ordinal - first], Slot::of)
-                .optional()?
-                .ok_or_else(|| broken(block))?;
-            let mut row = blank();
-            row.id = store.label(slot.head)? + &store.label(slot.tail)?;
-            row.entity_ref = store.label(slot.entity)?;
-            let basis = slot.basis.map(|id| store.label(id)).transpose()?;
-            shaped(&mut row, &store.shape(slot.shape)?, basis.as_deref())?;
-            if slot.parts > 0 {
-                store.part(block, &slot, &mut row)?;
-            }
-            let database = store.holder("solve", self.solve);
-            row.value = store
-                .link
-                .prepare_cached(&format!(
-                    "SELECT value FROM {database}.result WHERE solve = ?1 AND ordinal = ?2"
-                ))?
-                .query_row(params![self.solve, ordinal], |row| row.get(0))
-                .optional()?
-                .ok_or_else(|| ProjectError::Damaged("A result has no value.".into()))?;
-            Ok(row)
-        })
+        self.with(|store| self.row_in(store, ordinal))
+    }
+
+    fn row_in(&self, store: &Store, ordinal: usize) -> Result<Row, ProjectError> {
+        if ordinal >= self.len() {
+            let unknown = format!("Unknown result ordinal {ordinal}");
+            return Err(ProjectError::Refused(unknown));
+        }
+        let ordinal = ordinal as i64;
+        let Piece { first, block, .. } = store.piece(self.layout, ordinal)?;
+        let slot = store
+            .link
+            .prepare_cached(&format!(
+                "SELECT {} FROM {}.slot WHERE block = ?1 AND place = ?2",
+                Slot::COLUMNS,
+                store.holder("block", block)
+            ))?
+            .query_row(params![block, ordinal - first], Slot::of)
+            .optional()?
+            .ok_or_else(|| broken(block))?;
+        let mut row = blank();
+        row.id = store.label(slot.head)? + &store.label(slot.tail)?;
+        row.entity_ref = store.label(slot.entity)?;
+        let basis = slot.basis.map(|id| store.label(id)).transpose()?;
+        shaped(&mut row, &store.shape(slot.shape)?, basis.as_deref())?;
+        if slot.parts > 0 {
+            store.part(block, &slot, &mut row)?;
+        }
+        let database = store.holder("solve", self.solve);
+        row.value = store
+            .link
+            .prepare_cached(&format!(
+                "SELECT value FROM {database}.result WHERE solve = ?1 AND ordinal = ?2"
+            ))?
+            .query_row(params![self.solve, ordinal], |row| row.get(0))
+            .optional()?
+            .ok_or_else(|| ProjectError::Damaged("A result has no value.".into()))?;
+        Ok(row)
     }
 
     fn group_size(&self, basis: Option<&Basis>, kind: &str) -> Result<u64, ProjectError> {
@@ -513,6 +581,10 @@ impl SolveTable {
         kind: &str,
         mut see: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<()>,
     ) -> Result<(), ProjectError> {
+        // Why: No row of the solve has a longer text.
+        if searched(basis, kind) > self.size.longest {
+            return Ok(());
+        }
         self.with(|store| {
             let database = store.holder("layout", self.layout);
             let labels = match basis {
@@ -553,7 +625,7 @@ impl Rows for Lent {
 
     fn context(&self) -> Result<String, String> {
         // Why: They can be larger than every row a page asks memory for.
-        if !self.messages {
+        if !self.need.messages() {
             return Err("This reading did not ask for the solve's messages.".into());
         }
         let table = &self.table;
@@ -581,6 +653,11 @@ impl Rows for Lent {
     }
 
     fn group(&self, basis: Option<&Basis>, kind: &str) -> Result<Vec<usize>, String> {
+        // Why: Memory was asked for only the groups the reading named.
+        if !self.need.names(basis, kind) {
+            let kind = shown(kind);
+            return Err(format!("This reading did not ask for {kind} of this case."));
+        }
         self.table
             .ordinals(basis, kind)
             .map_err(|error| error.to_string())
@@ -906,6 +983,16 @@ impl Known<'_> {
 }
 
 impl Store {
+    pub(crate) fn solve_rows(&self, solve: i64) -> Result<u64, ProjectError> {
+        let database = self.holder("solve", solve);
+        let layout = self.link.query_row(
+            &format!("SELECT layout FROM {database}.solve WHERE id = ?1"),
+            [solve],
+            |row| row.get(0),
+        )?;
+        Ok(self.layout(layout)?.rows as u64)
+    }
+
     fn layout(&self, id: i64) -> Result<Layout, ProjectError> {
         Ok(self.link.query_row(
             &format!(
@@ -964,7 +1051,7 @@ impl Store {
         })
     }
 
-    fn label_mark(&self, id: i64, longest: usize) -> Result<Mark, ProjectError> {
+    pub(crate) fn label_mark(&self, id: i64, longest: usize) -> Result<Mark, ProjectError> {
         let damaged = || ProjectError::Damaged("One of its names is missing or altered.".into());
         let mut found = self.link.prepare_cached(&format!(
             "SELECT hash, CASE WHEN octet_length(text) <= ?2 THEN text END
