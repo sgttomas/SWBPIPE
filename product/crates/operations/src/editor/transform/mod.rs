@@ -237,6 +237,17 @@ impl Run {
             let b = before.get(previous.text("to_node").unwrap()).unwrap();
             let c = updated[current.text("from_node").unwrap()];
             let d = updated[current.text("to_node").unwrap()];
+            // Why: Nothing limits a load on a joint, so one that does not fit its span stays as entered.
+            if joint.is_some() {
+                let fits = ["distance", "end", "start"].iter().all(|key| {
+                    row.quantity(key).is_none_or(|q| {
+                        creation::distance(a, b, &q.unit).is_ok_and(|length| q.value <= length)
+                    })
+                });
+                if !fits || super::load::interval(before, previous, row).is_err() {
+                    continue;
+                }
+            }
             let mut edits = Values::new();
             let mut shifted_end = None;
             let metres =
@@ -244,9 +255,6 @@ impl Run {
             for key in ["distance", "end", "start"] {
                 if let Some(q) = row.quantity(key) {
                     let original = creation::distance(a, b, &q.unit)?;
-                    if q.value > original && joint.is_some() {
-                        continue;
-                    }
                     if q.value > original {
                         return Err(format!("{}.{} lies beyond the original pipe", row.id, key));
                     }
