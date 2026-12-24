@@ -268,6 +268,14 @@ def test_a_renamed_source_is_still_native_and_an_independent_unit_is_listed(prod
     git("commit", "-qm", "Moved module")
     with pytest.raises(ValueError, match=old):
         check(product)
+    git("rm", "-q", "product/helper/renamed.rs")
+    git("commit", "-qm", "Deleted module")
+    put(product / "helper/renamed.rs", "pub fn earlier() {}\n// back\n")
+    git("add", ".")
+    git("commit", "-qm", "Restored with a comment")
+    with pytest.raises(ValueError, match=old):
+        check(product)
+    git("reset", "-q", "--hard", "HEAD~2")
     # Why: From one later date on, git log --follow of Git 2.56 loses the original of a file another line deleted.
     shared = git("rev-parse", "HEAD")
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2099-01-01T00:00:00Z")

@@ -135,11 +135,12 @@ class HistoryTests(unittest.TestCase):
                 start = save(old="text", decoy="decoy", keep="")
                 case(git, save, merge, start)
                 answer = history, (root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", start + ":old.rs"))
-                if name in ("plain", "edited_after", "moved_on"):
-                    self.assertEqual(answer[0](*answer[1]), git("rev-parse", "good"))
+                seed = start if name.startswith("stand_in") else None
+                if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line"):
+                    self.assertEqual(answer[0](*answer[1], seed=seed), git("rev-parse", "good"))
                 else:
                     with self.assertRaisesRegex(ValueError, "new.rs"):
-                        answer[0](*answer[1])
+                        answer[0](*answer[1], seed=seed)
 
     def case_plain(self, git, save, merge, start):
         git("tag", "good", save(old=None, new="text"))
@@ -150,9 +151,32 @@ class HistoryTests(unittest.TestCase):
         git("reset", "-q", "--hard", start)
         merge(save(keep="more"), moved)
 
+    def case_merged_with_an_older_line(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        git("reset", "-q", "--hard", start)
+        merge(save(keep="more"), "good")
+
     def case_moved_on(self, git, save, merge, start):
         self.case_plain(git, save, merge, start)
         save(new=None, later="text")
+
+    def case_moved_inside_a_merge(self, git, save, merge, start):
+        first = save(keep="first")
+        git("reset", "-q", "--hard", start)
+        merge(first, save(keep="second"), old=None, new="text")
+        git("tag", "good")
+
+    def case_moved_again_on_another_line(self, git, save, merge, start):
+        self.case_moved_inside_a_merge(git, save, merge, start)
+        git("reset", "-q", "--hard", start)
+        merge("good", save(old=None, new="text"))
+
+    def case_stand_in_from_a_merge(self, git, save, merge, start):
+        first = save(keep="first")
+        git("reset", "-q", "--hard", start)
+        merge(first, save(keep="second"), new="stand-in")
+        save(new=None)
+        save(old=None, new="text")
 
     def case_changed_before(self, git, save, merge, start):
         save(old="changed")
@@ -165,6 +189,23 @@ class HistoryTests(unittest.TestCase):
     def case_link(self, git, save, merge, start):
         (Path(git("rev-parse", "--show-toplevel")) / "new.rs").symlink_to("text")
         save(old=None)
+
+    def case_link_on_the_way(self, git, save, merge, start):
+        root = Path(git("rev-parse", "--show-toplevel"))
+        (root / "old.rs").unlink()
+        (root / "old.rs").symlink_to("text")
+        save()
+        (root / "old.rs").rename(root / "new.rs")
+        save()
+        (root / "new.rs").unlink()
+        save(new="text")
+
+    def case_link_afterwards(self, git, save, merge, start):
+        save(old=None, new="text")
+        target = Path(git("rev-parse", "--show-toplevel")) / "new.rs"
+        target.unlink()
+        target.symlink_to("text")
+        save()
 
     def case_back_and_again(self, git, save, merge, start):
         save(old=None, new="text")
