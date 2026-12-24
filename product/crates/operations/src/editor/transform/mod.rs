@@ -216,12 +216,20 @@ impl Run {
             let name = self.identities.as_ref().map_or(id, |map| &map[id]);
             members.insert(name.as_str(), before.get(id).unwrap());
         }
+        // Why: A joint spans the pipe that it replaces, so a load at its far end follows the same length.
+        let joints = data.records.iter().filter_map(|row| {
+            let (name, previous) = members.get_key_value(row.text("replaces_span")?)?;
+            Some((row.id.as_str(), (*name, *previous)))
+        });
+        let joints: BTreeMap<_, _> = joints.collect();
         let mut corrections = Vec::new();
         for (index, row) in data.records.iter().enumerate() {
             let Some(member) = row.text("element") else {
                 continue;
             };
-            let Some(previous) = members.get(member) else {
+            let joint = joints.get(member);
+            let own = members.get(member).map(|previous| (member, *previous));
+            let Some((member, previous)) = own.or(joint.copied()) else {
                 continue;
             };
             let current = updated[member];
@@ -236,6 +244,9 @@ impl Run {
             for key in ["distance", "end", "start"] {
                 if let Some(q) = row.quantity(key) {
                     let original = creation::distance(a, b, &q.unit)?;
+                    if q.value > original && joint.is_some() {
+                        continue;
+                    }
                     if q.value > original {
                         return Err(format!("{}.{} lies beyond the original pipe", row.id, key));
                     }

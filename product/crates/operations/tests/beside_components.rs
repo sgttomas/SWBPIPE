@@ -495,7 +495,52 @@ fn what_belongs() -> Vec<Case> {
             vec!["line"],
             plan(),
         ),
+        (
+            "a terminal that only its region links to an unfinished valve",
+            unfinished(true),
+            vec!["line"],
+            mirror(X),
+        ),
+        (
+            "a terminal that two regions list, with no node on the valve",
+            unfinished(false),
+            vec!["line"],
+            plan(),
+        ),
     ]
+}
+
+fn unfinished(noded: bool) -> Draft {
+    let mut d = loaded("B");
+    let mut part = row("valve", "part");
+    vector(&mut part, "local_y", Y, "1");
+    let place = |id: &str, x: f64| {
+        let mut end = row("end", id);
+        vector(&mut end, "", [x, 0., 0.], "m");
+        end
+    };
+    let (mut near, mut far) = (place("outlet", 2.), place("right", 3.));
+    if noded {
+        text(&mut near, "node", "B");
+        text(&mut far, "node", "C");
+        text(&mut far, "element", "part");
+        text(&mut part, "to_node", "C");
+    } else {
+        let mut run = region(&["line"]);
+        run.id = "run".into();
+        d.records.push(run);
+    }
+    d.records.extend([
+        node("A", [0.; 3]),
+        node("B", [2., 0., 0.]),
+        node("C", [3., 0., 0.]),
+        pipe("line", "A", "B"),
+        region(&["part"]),
+        part,
+        near,
+        far,
+    ]);
+    d
 }
 
 fn distant(kind: &str, link: &str) -> Draft {
@@ -580,8 +625,7 @@ fn a_component_meets_a_pipe_through_every_field_that_can_name_a_node() {
                 (mirror(Z), "Mirroring"),
             ] {
                 let reason = refused(&before, &turn(&["line"], motion));
-                let whole =
-                    format!("{act} these pipes in place would leave {name} facing the old way");
+                let whole = format!("{act} these pipes in place would leave {name} as it was");
                 let reason = reason.unwrap_or_else(|| panic!("{kind}.{field} went through"));
                 assert!(reason.starts_with(&whole), "{kind}.{field}: {reason}");
                 assert!(
@@ -752,7 +796,53 @@ fn a_joint_turns_with_its_pipe_only_when_nothing_else_is_named() {
     let reason = refused(&before, &turn(&["first", "next"], plan)).unwrap();
     // Why: The valve in the middle meets no pipe, but the two beside it do.
     assert!(
-        reason.contains("leave flange part0, tee part2 facing the old way"),
+        reason.contains("leave flange part0, tee part2 as they were"),
         "{reason}"
     );
+}
+
+#[test]
+fn a_valve_and_a_joint_that_both_stop_a_turn_are_both_named() {
+    let mut d = inline("valve");
+    let mut collar = row("expansion_joint", "collar");
+    text(&mut collar, "replaces_span", "first");
+    d.records
+        .extend([collar, end("port", Some("collar"), Some("A"))]);
+    let before = Model::from_records(d).unwrap();
+    let whole = "Mirroring these pipes in place would leave valve part as it was. Only straight pipes \
+        can turn yet, and an expansion joint only with the pipe that it replaces. Mirroring these pipes \
+        in place could leave something of expansion joint collar behind. An expansion joint can turn \
+        with its pipe only if they name two nodes and no end, and neither is in a pressure region. \
+        A shift or a copy is not refused for this reason";
+    assert_eq!(
+        refused(&before, &turn(&["first"], mirror(X))).unwrap(),
+        whole
+    );
+}
+
+#[test]
+fn a_region_shared_with_a_component_elsewhere_does_not_stop_a_turn() {
+    // Why: Both terminals of the region stand at the open ends of pipes, so neither belongs to the valve.
+    let mut d = bare("valve");
+    let mut start = end("start", None, None);
+    vector(&mut start, "", [0.; 3], "m");
+    let mut outlet = end("outlet", None, None);
+    vector(&mut outlet, "", [9., 0., 0.], "m");
+    let mut whole = region(&["first", "part", "next", "last"]);
+    list(&mut whole, "terminals", &["start", "outlet"]);
+    d.records.extend([
+        node("K", [9., 0., 0.]),
+        pipe("last", "B", "K"),
+        start,
+        outlet,
+        whole,
+    ]);
+    let before = Model::from_records(d).unwrap();
+    let step = turn(&["last"], rotate([5., 0., 0.], Z, 90.));
+    assert_eq!(refused(&before, &step), None);
+    let after = turned(&before, &step);
+    for (axis, hand) in ["x", "y", "z"].into_iter().zip([5., 4., 0.]) {
+        let at = after.get("outlet").unwrap().quantity(axis).unwrap().value;
+        assert!((at - hand).abs() < 1e-12);
+    }
 }

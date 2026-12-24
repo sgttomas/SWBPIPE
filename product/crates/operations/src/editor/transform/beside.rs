@@ -36,7 +36,8 @@ pub(super) fn check(
     for row in rows.iter().filter(|row| is_component(&row.kind)) {
         let span = row.text("replaces_span").and_then(|id| model.get(id));
         let own: Vec<_> = [Some(row), span].into_iter().flatten().collect();
-        let part = reached(model, &own);
+        let mut part = reached(model, &own);
+        part.ends.extend(unclaimed(model, &own)?);
         if !span.is_some_and(|span| pipes.iter().any(|pipe| pipe.id == span.id)) {
             let meets = !part.nodes.is_disjoint(&turned.nodes)
                 || !part.ends.is_disjoint(&turned.ends)
@@ -61,20 +62,31 @@ pub(super) fn check(
     } else {
         "Rotating"
     };
+    let mut reasons = Vec::new();
     if !left.is_empty() {
-        return Err(format!(
-            "{act} these pipes in place would leave {} facing the old way. Only straight pipes \
-             can turn yet, and an expansion joint only with the pipe that it replaces. A shift \
-             or a copy is not refused for this reason",
+        let stayed = if left.len() == 1 {
+            "as it was"
+        } else {
+            "as they were"
+        };
+        reasons.push(format!(
+            "{act} these pipes in place would leave {} {stayed}. Only straight pipes can turn \
+             yet, and an expansion joint only with the pipe that it replaces.",
             left.join(", ")
         ));
     }
     if !tied.is_empty() {
-        return Err(format!(
+        reasons.push(format!(
             "{act} these pipes in place could leave something of {} behind. An expansion joint \
              can turn with its pipe only if they name two nodes and no end, and neither \
-             is in a pressure region. A shift or a copy is not refused for this reason",
+             is in a pressure region.",
             tied.join(", ")
+        ));
+    }
+    if !reasons.is_empty() {
+        let reasons = reasons.join(" ");
+        return Err(format!(
+            "{reasons} A shift or a copy is not refused for this reason"
         ));
     }
     Ok(())
@@ -115,6 +127,30 @@ fn stands(model: &Model, ends: &BTreeSet<&str>, nodes: &BTreeSet<&str>) -> Resul
         }
     }
     Ok(false)
+}
+
+// Why: Only the region links such a terminal to the part, for example at an end that is not entered yet.
+fn unclaimed<'a>(model: &'a Model, own: &[&Record]) -> Result<Vec<&'a str>, String> {
+    let mut found = Vec::new();
+    let rows = model.records().records.iter();
+    for region in rows.filter(|row| belongs(row, "members", own)) {
+        let members = region.list("members").unwrap_or_default().iter();
+        let others: Vec<_> = members
+            .filter(|id| own.iter().all(|row| row.id != **id))
+            .filter_map(|id| model.get(id))
+            .collect();
+        let others = reached(model, &others);
+        for id in region.list("terminals").unwrap_or_default() {
+            let node = model.get(id).and_then(|end| end.text("node"));
+            let claimed = others.ends.contains(id.as_str())
+                || node.is_some_and(|node| others.nodes.contains(node))
+                || stands(model, &BTreeSet::from([id.as_str()]), &others.nodes)?;
+            if !claimed {
+                found.push(id.as_str());
+            }
+        }
+    }
+    Ok(found)
 }
 
 fn called(row: &Record) -> String {
