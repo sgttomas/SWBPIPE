@@ -380,7 +380,7 @@ def test_only_prose_that_leaves_every_parsed_table_alone_narrows_the_structure_r
     git(tmp_path, "init", "-q")
     record = tmp_path / structure.RECORD
     record.parent.mkdir()
-    text = (ROOT / structure.RECORD).read_text(encoding="utf-8")
+    text = structure.source(ROOT)
     record.write_text(text, encoding="utf-8")
     base = commit(tmp_path)
     built = next(line for line in text.split("### Locations", 1)[1].splitlines()

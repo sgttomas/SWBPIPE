@@ -12,6 +12,8 @@ import pytest
 from product.checks import verdict, workspace
 from product.checks.verdict import run
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def emit(stdout="", stderr="", exit_code=0):
     return [sys.executable, "-c", "import sys; print(sys.argv[1]); print(sys.argv[2], file=sys.stderr); "
@@ -280,6 +282,20 @@ def test_a_shared_folder_keeps_libraries_and_never_a_program_from_another_export
     assert verdict.library_target(second, tmp_path / "own") == target
     assert not (target / "debug/app").exists()
     assert answer(second, target) == ("second", {"library": True, "part": False, "app": False})
+
+
+def test_every_product_package_in_a_shared_build_is_one_that_cargo_removes():
+    """`cargo clean --workspace` passes over a local package that is not a member of the workspace."""
+    data = workspace.query(ROOT / "product", "cargo", "metadata", "--locked", "--all-features", "--format-version=1")
+    needs = {node["id"]: node["dependencies"] for node in data["resolve"]["nodes"]}
+    names = {package["id"]: package["name"] for package in data["packages"]}
+    reached = {i for i in data["workspace_members"]
+               if names[i] in {"swbpipe-app", "swbpipe-assistant-tools", "swbpipe-operations"}}
+    assert len(reached) == 3
+    while more := {need for i in reached for need in needs[i]} - reached:
+        reached |= more
+    local = {package["id"] for package in data["packages"] if package["source"] is None}
+    assert reached & local <= set(data["workspace_members"])
 
 
 def test_node(tmp_path):
