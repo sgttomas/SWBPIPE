@@ -4,7 +4,7 @@ use super::ConditionSetInput;
 use crate::{Diagnostic, PreviewComponent, PreviewLoadCase, PreviewModel, Quantity};
 use open_pipe_stress_result_export::support_law::clip;
 use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 pub const OPERATING_CONDITION_VALUES_NOT_USED: &str = "OPERATING_CONDITION_VALUES_NOT_USED";
 /// Two pressures are the same when they agree to this part of the larger, since each may have its own unit.
@@ -65,12 +65,8 @@ fn on_pipes(count: usize) -> String {
 
 pub(crate) fn warnings(model: &PreviewModel) -> Vec<Diagnostic> {
     let sets: HashMap<&str, &ConditionSetInput> = model.condition_sets.iter().map(|set| (set.id.as_str(), set)).collect();
-    let mut keys: Vec<&str> = Vec::new();
-    for condition in model.condition_sets.iter().flat_map(|set| set.conditions.iter().flatten()) {
-        if !keys.contains(&condition.key.as_str()) {
-            keys.push(&condition.key);
-        }
-    }
+    // Why: The order of the sets must not change a result, so the warnings follow the names.
+    let keys: BTreeSet<&str> = model.condition_sets.iter().flat_map(|set| set.conditions.iter().flatten()).map(|condition| condition.key.as_str()).collect();
     keys.into_iter().filter_map(|key| warning(model, &sets, key)).collect()
 }
 
@@ -138,7 +134,7 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
         return None;
     }
 
-    let mut text = format!("Operating condition `{}` holds values that are not in these results.", clip(key));
+    let mut text = format!("Some values of operating condition `{}` did not act.", clip(key));
     for (users, value) in [(&heated, "temperature"), (&filled, "contents density")] {
         if !users.is_empty() {
             let named = cases_named(users.iter().map(|case| format!("`{}`", clip(case))).collect());

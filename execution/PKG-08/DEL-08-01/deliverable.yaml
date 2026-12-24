@@ -56,16 +56,6 @@ needs:
       evaluation whose result is absent reports no outcome (REQ-003, REQ-005,
       AC-003, AC-005, AC-006, VER-002, VER-005). Compare governing sources, operation, factors and
       signed or unsigned component identity through IF-04.
-  - from: DEL-03-13
-    gating: false
-    when: Show the warnings of each held solve.
-    condition: >-
-      A solve names the operating condition values it left out by one warning
-      for each condition, with the stable code
-      `OPERATING_CONDITION_VALUES_NOT_USED`. Its message holds the condition,
-      the values, the cases and what the person can do, and its
-      `affected_refs` hold the condition's key and then at most ten of the
-      cases that use its values. Only a solved result holds it.
   - from: DEL-03-09
     gating: false
     when: Complete AC-006 when the three outcomes exist.

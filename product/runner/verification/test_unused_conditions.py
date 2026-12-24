@@ -39,6 +39,9 @@ class UnusedConditions(unittest.TestCase):
         self.assertEqual(unused.expected(request(pressure=0.0)), [])
         part, = unused.expected(request(regions=both[:1]))
         self.assertIn("in load case `C0` (pipe `P2`).", part["message"])
+        empty = request()
+        empty["model"]["load_cases"][0]["pressure_regions"] = [dict(id="R"), dict(id="S", member_pipe_ids=["P1"])]
+        self.assertEqual(unused.expected(empty), unused.expected(request()))
         alone, = unused.expected(request(use=None))
         self.assertIn("Its temperature (on 2 pipes) acts in no load case. No load case applies its pressure on all 2 pipes", alone["message"])
         many, = unused.expected(request(cases=12))

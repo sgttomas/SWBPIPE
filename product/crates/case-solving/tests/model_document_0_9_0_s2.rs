@@ -108,7 +108,9 @@ fn e2_variants_solve_or_refuse_as_their_twins() {
     }
     for (name, d) in [("none_exposed", none_exposed), ("no_weight", no_weight)] {
         for mode in MODES {
-            assert_same_but_warned(solve(&d, mode), &solve(&twin::twin(&d), mode), &format!("{name} {mode:?}"));
+            let named = assert_same_but_warned(solve(&d, mode), &solve(&twin::twin(&d), mode), &format!("{name} {mode:?}"));
+            // Why: The case that nothing exposes to wind is refused, so it has no result to warn about.
+            assert_eq!(named, if cfg!(swbpipe_replay) || name == "none_exposed" { vec![] } else { vec!["HYDRO", "OPE1"] }, "{name}");
         }
         assert_eq!(text(&json!(pre_formation(&d))), text(&json!(pre_formation(&twin::twin(&d)))), "{name}");
     }
@@ -166,7 +168,8 @@ fn e5_unused_sets_and_the_no_condition_baseline() {
     for mode in MODES {
         let solved = solve(&unused, mode);
         assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:?}", diagnostics(&solved));
-        assert_same_but_warned(solved, &solve(&bare, mode), &format!("{mode:?}: no condition use"));
+        let named = assert_same_but_warned(solved, &solve(&bare, mode), &format!("{mode:?}: no condition use"));
+        assert_eq!(named, if cfg!(swbpipe_replay) { vec![] } else { vec!["HYDRO", "OPE1"] });
         assert_same_bytes(&solve(&extra, mode), &solve(&document(), mode), &format!("{mode:?}: an unassigned set"));
     }
 }
@@ -333,7 +336,8 @@ fn analysis_state_owns_temperature_and_primitive_sources_but_allows_wind_exposur
     for mode in MODES {
         let solved = solve(&model, mode);
         assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED");
-        assert_same_but_warned(solved, &solve(&twin, mode), "wind beside analysis_state");
+        let named = assert_same_but_warned(solved, &solve(&twin, mode), "wind beside analysis_state");
+        assert_eq!(named, if cfg!(swbpipe_replay) { vec![] } else { vec!["OPE1"] });
     }
 }
 

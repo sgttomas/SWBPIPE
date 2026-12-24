@@ -46,7 +46,7 @@ fn a_pressure_that_did_not_act_names_its_condition_and_case() {
     let takes = json!({"temperature": "HOT"});
     let found = stated(&model(hot(1.5), json!([case("C1", takes.clone(), &[]), case("C2", Value::Null, &[("P1", 1.5, "MPa"), ("P2", 1.5, "MPa")])])));
     assert_eq!(found, [(
-        format!("Operating condition `HOT` holds values that are not in these results. Its temperature is used in load case `C1`. Its pressure does not act in load case `C1` (2 of 2 pipes). A load case takes such a value from an entry of its own: a pressure region with the same pressure.{END}"),
+        format!("Some values of operating condition `HOT` did not act. Its temperature is used in load case `C1`. Its pressure does not act in load case `C1` (2 of 2 pipes). A load case takes such a value from an entry of its own: a pressure region with the same pressure.{END}"),
         vec!["HOT".to_string(), "C1".to_string()],
     )]);
     // Why: One pipe without the pressure, or another pressure in the region, leaves the entered number out.
@@ -89,7 +89,7 @@ fn a_condition_that_no_case_takes_names_each_value() {
         "contents_density": {"value": 1000.0, "unit": "kg/m^3"}}]);
     let found = stated(&model(held, json!([case("C1", Value::Null, &[])])));
     assert_eq!(found, [(
-        format!("Operating condition `COLD` holds values that are not in these results. Its temperature (on 2 pipes) acts in no load case. Its contents density (on 2 pipes) acts in no load case. No load case applies its pressure on all 2 pipes that hold it. A load case takes such a value from an entry of its own: a temperature load with the change from the installation temperature, a distributed load with the weight of the contents, a pressure region with the same pressure.{END}"),
+        format!("Some values of operating condition `COLD` did not act. Its temperature (on 2 pipes) acts in no load case. Its contents density (on 2 pipes) acts in no load case. No load case applies its pressure on all 2 pipes that hold it. A load case takes such a value from an entry of its own: a temperature load with the change from the installation temperature, a distributed load with the weight of the contents, a pressure region with the same pressure.{END}"),
         vec!["COLD".to_string()],
     )]);
 }
@@ -105,10 +105,10 @@ fn a_case_that_uses_one_value_is_named_when_another_did_not_act() {
 }
 
 #[test]
-fn names_that_differ_only_in_punctuation_keep_their_own_identity() {
+fn each_name_keeps_its_own_identity_and_a_fixed_place() {
     let held = json!([{"key": "a:b", "pressure": {"value": 1.0, "unit": "MPa"}}, {"key": "a-b", "pressure": {"value": 1.0, "unit": "MPa"}}]);
     let ids: Vec<String> = warnings(&model(held, json!([case("C1", Value::Null, &[])]))).into_iter().map(|d| d.id).collect();
-    assert_eq!(ids, ["diagnostic:operating-condition:not-used:3:a:b", "diagnostic:operating-condition:not-used:3:a-b"]);
+    assert_eq!(ids, ["diagnostic:operating-condition:not-used:3:a-b", "diagnostic:operating-condition:not-used:3:a:b"]);
 }
 
 #[test]

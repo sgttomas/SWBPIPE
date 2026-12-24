@@ -24,7 +24,7 @@ def pascals(quantity):
 
 def equal(a, b):
     """Two pressures are the same when they agree to a part in 1e12 of the larger."""
-    return abs(a - b) <= SAME * max(abs(a), abs(b))
+    return None not in (a, b) and abs(a - b) <= SAME * max(abs(a), abs(b))
 
 
 def clip(name):
@@ -58,7 +58,7 @@ def unpressed(case, held, joints):
     acting = {}
     for region in case.get("pressure_regions") or []:
         for part in (region.get("member_pipe_ids") or []) + (region.get("member_connector_ids") or []):
-            acting.setdefault(part, pascals(region["pressure"]))
+            acting.setdefault(part, pascals(region["pressure"]) if region.get("pressure") else None)
     return [pipe for pipe, pressure in held.items() if not equal(acting.get(pipe, acting.get(joints.get(pipe), 0)), pressure)]
 
 
@@ -90,7 +90,7 @@ def expected(request):
     joints = replaced(components)
     use = lambda name, key: [i for i, c in cases.items() if (c.get("condition_use") or {}).get(name) == key]
     found = []
-    for key in dict.fromkeys(key for conditions in sets.values() for key in conditions):
+    for key in sorted({key for conditions in sets.values() for key in conditions}):
         holding = {p["id"]: sets[p["condition_set_ref"]][key] for p in model["pipe_segments"]
                    if key in sets.get(p.get("condition_set_ref"), ())}
         temperature, contents, pressure = ({p: c[name] for p, c in holding.items() if c.get(name)}
@@ -121,7 +121,7 @@ def expected(request):
             entries.append("a pressure region with the same pressure")
         if not parts:
             continue
-        text = f"Operating condition `{clip(key)}` holds values that are not in these results."
+        text = f"Some values of operating condition `{clip(key)}` did not act."
         for who, value in ((heated, "temperature"), ([i for i in filled if i not in dry], "contents density")):
             if who:
                 text += f" Its {value} is used in {named([f'`{clip(i)}`' for i in who])}."
