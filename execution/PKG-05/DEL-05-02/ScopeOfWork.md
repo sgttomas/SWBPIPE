@@ -283,10 +283,10 @@ Choices that define the product:
   component that is left out, or where the turn would move a node or an end of
   one, whatever the component holds, and name it. An expansion joint may turn
   with the pipe that it replaces only if the two name two nodes and no end, and
-  neither is in a pressure region. Until a component
-  can be selected, no line can be turned or mirrored in place beside a tee, a
-  valve or another such component. A shift still works, and so does a copy of
-  the pipes alone.
+  neither is in a pressure region. Until a component can be selected, no line
+  can be turned or mirrored in place beside a tee, a valve or another such
+  component. A shift is not refused for this reason, nor is a copy of the pipes
+  alone.
 - Every other edit that changes a pipe's chord or local Y keeps the explicit
   weights on it by one rule. The force stays fixed in model axes. When the
   chord turns, an offset and the arm of a stored couple turn with the pipe.

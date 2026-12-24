@@ -1,8 +1,8 @@
 //! Keep a bend whole when it moves with the selection. Refuse a move that would put a kink between
 //! the bend and a pipe left out, or that would leave an end or a terminal of the bend behind.
-use super::{Motion, Run};
+use super::{beside::unclaimed, Motion, Run};
 use crate::bend_authoring::sub;
-use crate::editor::{creation, routing::same_position};
+use crate::editor::creation;
 use open_pipe_stress_canonical_json::model::{Model, Record};
 use open_pipe_stress_product_physics::{arc_geometry, kink, TANGENCY_TOLERANCE_RAD};
 use open_pipe_stress_units::Dimension;
@@ -30,25 +30,29 @@ pub(super) fn check(
         for pipe in rows.iter().filter(|r| r.kind == "pipe" && !chosen(&r.id)) {
             straight(motion, before, after, bend, pipe)?;
         }
+        let alone = unclaimed(before, &[bend])?;
         for end in rows.iter().filter(|row| row.kind == "end") {
-            let own = end.text("element") == Some(&bend.id) || lists(bend, "ends", &end.id);
-            if own && end.text("node").is_some_and(|node| !moved.contains(node)) {
-                return Err(left(bend, end, "it names a node that stays"));
-            }
-        }
-        for region in rows.iter().filter(|row| lists(row, "members", &bend.id)) {
-            let members = region.list("members").unwrap_or_default();
-            let staying: Vec<_> = members.iter().filter(|id| !chosen(id)).collect();
-            for id in region.list("terminals").unwrap_or_default() {
-                let end = before.get(id).unwrap();
-                if staying.is_empty() || end.text("node").is_some() || after.get(id) != Some(end) {
-                    continue;
+            let linked = alone.contains(&end.id.as_str());
+            let own =
+                linked || end.text("element") == Some(&bend.id) || lists(bend, "ends", &end.id);
+            match end.text("node") {
+                Some(node) if own && !moved.contains(node) => {
+                    return Err(left(bend, end, "it names a node that stays"));
                 }
-                let stays = staying.iter().any(|member| stands(before, end, member));
-                if !stays {
-                    let why = format!("only part of pressure region {} is selected", region.id);
-                    return Err(left(bend, end, &why));
+                None if linked && after.get(&end.id) == Some(end) => {
+                    let mut regions = rows.iter().filter(|r| {
+                        lists(r, "terminals", &end.id) && lists(r, "members", &bend.id)
+                    });
+                    let whole = |region: &Record| {
+                        let members = region.list("members").unwrap_or_default();
+                        members.iter().all(|id| chosen(id))
+                    };
+                    if let Some(region) = regions.find(|region| !whole(region)) {
+                        let why = format!("only part of pressure region {} is selected", region.id);
+                        return Err(left(bend, end, &why));
+                    }
                 }
+                _ => {}
             }
         }
     }
@@ -64,14 +68,6 @@ fn left(bend: &Record, end: &Record, why: &str) -> String {
         "This move could leave end {} of bend {} behind, because {why}",
         end.id, bend.id
     )
-}
-
-fn stands(model: &Model, end: &Record, member: &str) -> bool {
-    let member = model.get(member).unwrap();
-    ["from_node", "to_node", "branch_node", "run_node"]
-        .iter()
-        .filter_map(|key| model.get(member.text(key)?))
-        .any(|node| same_position(end, node).unwrap_or(false))
 }
 
 fn straight(

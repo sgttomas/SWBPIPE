@@ -1883,7 +1883,7 @@ fn moving_an_incident_run_checks_resolved_connections_and_leaves_unanswered_draf
         refuses(
             &before,
             &request(turn()),
-            "leave branch other facing the old way",
+            "leave branch other as it was",
         );
     }
     q(get(&mut d, "untagged"), "z", f64::from_bits(1), "mm");
@@ -2062,7 +2062,7 @@ fn a_neighbouring_pressure_region_keeps_its_position_only_port_at_the_shared_nod
             for movement in [offset(0., 5., 0., "m"), turn()] {
                 if replaced && movement == turn() {
                     let step = single("run", movement);
-                    refuses(&original, &step, "leave expansion joint expansion facing");
+                    refuses(&original, &step, "leave expansion joint expansion as it was");
                     continue;
                 }
                 let after = changed(&original, actor, &single("run", movement));
