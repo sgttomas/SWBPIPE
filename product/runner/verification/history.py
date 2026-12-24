@@ -3,7 +3,6 @@ import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import re
 import sys
 
 from product.checks import changeset, departures, hygiene, structure
@@ -82,28 +81,32 @@ def mapping(crate, rel):
 
 
 def history(root, start, head, source, target, initial, *, seed=None):
-    log = changeset.git(root, "-c", "core.quotePath=false", "log", "--full-history", "--no-renames", "--raw", "--no-abbrev",
-                        "--format=%x00%H", f"{start}..{head}", "--", source, target).decode()
+    past = changeset.history(root, start, head)
+    kinds = {changeset.git(root, "ls-tree", "--full-tree", start, "--", source).decode()[:3]} - {""}
     moves = []
-    for entry in log.split("\0")[1:]:
-        commit, *lines = entry.split("\n")
-        rows = dict(reversed(line.split("\t")) for line in lines if line)
-        if len(rows) == 2:
-            before, _, old, _, gone = rows[source].split()
-            _, after, _, new, came = rows[target].split()
-            # Why: A file and a link can hold the same bytes.
-            if (gone, came) == ("D", "A") and old == new and before[1:3] == after[:2]:
+    for commit, parents in past.parents.items():
+        edges = [past.steps[p, commit] for p in parents]
+        # Why: A move made inside a merge counts too. A merge with a line that has the target is no move.
+        if edges and all(changeset.status(rows, target) == "A" for rows in edges):
+            new = edges[0][target]
+            gone = [rows[source] for rows in edges if changeset.status(rows, source) == "D" and rows[source].old == new.new]
+            if gone:
                 moves.append((commit, new))
+                kinds.update({new.mode[:3], *(step.old_mode[:3] for step in gone)})
     if len(moves) != 1:
         raise ValueError(f"{target}: no unique exact rename from {source}")
-    (moved, blob), = moves
-    if blob != initial:
+    (moved, new), = moves
+    if new.new != initial:
         raise ValueError(f"{target}: original blob did not move")
+    # Why: A file and a link can hold the same bytes.
+    if len(kinds) != 1 or any(changeset.status(rows, path) == "T" for rows in past.steps.values() for path in (source, target)):
+        raise ValueError(f"{target}: a file became a link, or a link a file")
     if changeset.came_back(root, start, head, target, moved):
         raise ValueError(f"{target}: deleted and added again after the move from {source}")
-    if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-filter=AM",
-                              "--format=%H", f"{seed}..{moved}^", "--", target):
-        raise ValueError(f"{target}: intervening stand-in")
+    if seed:
+        before = set(changeset.git(root, "rev-list", f"{seed}..{moved}").decode().split()) - {moved}
+        if any(after in before and changeset.status(rows, target) in ("A", "M", "T") for (_, after), rows in past.steps.items()):
+            raise ValueError(f"{target}: intervening stand-in")
     return moved
 
 

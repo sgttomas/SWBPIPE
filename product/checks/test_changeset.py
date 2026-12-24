@@ -445,6 +445,53 @@ def test_bytes_that_return_over_another_file_keep_their_names(lines, in_a_merge)
     assert names(root, base, "last") == {"first", "early", "middle"}
 
 
+@pytest.mark.parametrize("text, known", [
+    (TEXT.replace("line 7\n", "changed\n") + "// restored\n", True), (TEXT[len(TEXT) // 3:], True), (TEXT[-len(TEXT) // 3:], False)])
+def test_a_file_that_returns_half_alike_keeps_its_names(lines, text, known):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    place(root, ["last"])
+    place(root, last=text)
+    assert names(root, base, "last") == ({"first", "early", "middle"} if known else set())
+
+
+def test_a_file_written_afresh_on_another_line_keeps_the_names_of_the_deleted_one(lines):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    kept = (root / "last").read_text()
+    deleted = place(root, ["last"])
+    git(root, "switch", "-q", "work")
+    fresh = place(root, last=kept.replace("line 9\n", "ninth\n"))
+    git(root, "reset", "-q", "--hard", git(root, "commit-tree", fresh + "^{tree}", "-p", deleted, "-p", fresh, "-m", "merge"))
+    assert names(root, base, "last") >= {"first", "early", "middle"}
+
+
+def test_a_file_deleted_inside_a_merge_and_restored_keeps_its_names(lines):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    kept, fork = (root / "last").read_text(), git(root, "rev-parse", "HEAD")
+    side = place(root, other="one\n")
+    git(root, "reset", "-q", "--hard", fork)
+    place(root, ["last"])
+    git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", side, "-p", fork, "-m", "merge"))
+    place(root, last=kept)
+    assert names(root, base, "last") == {"first", "early", "middle"}
+
+
+@pytest.mark.parametrize("in_a_merge", [False, True])
+def test_a_file_moved_over_one_that_every_parent_had_keeps_its_names(lines, in_a_merge):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    fork = place(root, target="a short stub\n", spare="unlike\n" * 9)
+    side = place(root, other="one\n")
+    git(root, "reset", "-q", "--hard", fork)
+    (root / "last").replace(root / "target")
+    place(root, ["spare"])
+    if in_a_merge:
+        git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", side, "-p", fork, "-m", "merge"))
+    assert names(root, base, "target") == {"first", "early", "middle", "last"}
+
+
 def test_a_path_that_never_moved_or_is_absent_has_no_earlier_name(lines):
     root, base = lines
     assert names(root, base, "other") == names(root, base, "first") == names(root, base, "never") == set()
