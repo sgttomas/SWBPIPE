@@ -1,15 +1,16 @@
 //! Keep a bend whole when it moves with the selection. Refuse a move that would put a kink between
 //! the bend and a pipe left out, or that would leave an end or a terminal of the bend behind.
-use super::beside::{stands, unclaimed};
+use super::beside::unclaimed;
 use super::{Motion, Run};
 use crate::bend_authoring::sub;
-use crate::editor::component::{included_angle, radius_defined};
+use crate::editor::component::included_angle;
 use crate::editor::creation;
 use crate::pipe_reconnect::kernel_axes;
 use open_pipe_stress_canonical_json::model::{Model, Record};
-use open_pipe_stress_product_physics::{kink, TANGENCY_TOLERANCE_RAD};
+use open_pipe_stress_product_physics::{arc_geometry, kink, TANGENCY_TOLERANCE_RAD};
 use open_pipe_stress_units::Dimension;
 use std::collections::BTreeSet;
+use std::f64::consts::{PI, TAU};
 
 type Point = [f64; 3];
 
@@ -52,21 +53,31 @@ pub(super) fn check(
                 if !moved.contains(node) {
                     return Err(left(part, end, "it names a node that stays"));
                 }
-            } else if linked && !stands(before, &BTreeSet::from([id]), &moved) {
+            } else if linked && !followed(motion, end, after)? {
                 let partial = rows.iter().find(|region| {
                     let members = region.list("members").unwrap_or_default();
-                    lists(region, "terminals", id)
-                        && members.contains(&part.id)
-                        && !members.iter().all(|id| chosen(id))
+                    lists(region, "terminals", id) && !members.iter().all(|id| chosen(id))
                 });
-                if let Some(region) = partial {
-                    let why = format!("only part of pressure region {} is selected", region.id);
-                    return Err(left(part, end, &why));
-                }
+                let why = partial.map_or("it would not move along".into(), |region| {
+                    format!("only part of pressure region {} is selected", region.id)
+                });
+                return Err(left(part, end, &why));
             }
         }
     }
     Ok(())
+}
+
+// Why: Several rules decide which terminals move, so compare where this one is with where it belongs.
+fn followed(motion: &Motion, end: &Record, after: &Model) -> Result<bool, String> {
+    let place = |row: &Record| {
+        let [x, y, z] = ["x", "y", "z"].map(|key| row.quantity(key).cloned());
+        Some([x?, y?, z?])
+    };
+    let Some(old) = place(end) else {
+        return Ok(true);
+    };
+    Ok(after.get(&end.id).and_then(place) == Some(motion.landed(&old)?))
 }
 
 fn lists(row: &Record, key: &str, id: &str) -> bool {
@@ -134,23 +145,35 @@ fn at(model: &Model, node: &str) -> Result<Point, String> {
     creation::position(model.get(node).unwrap())
 }
 
-// Why: An imported bend can turn through a half circle or more, where the kernel defines no arc.
 fn tangents(model: &Model, bend: &Record) -> Result<Option<[Point; 2]>, String> {
     let y = ["local_y_x", "local_y_y", "local_y_z"].map(|key| bend.quantity(key));
     let [Some(x), Some(y), Some(z)] = y else {
         return Ok(None);
     };
+    let y = [x.value, y.value, z.value];
     let [from, to] = ["from_node", "to_node"].map(|key| at(model, bend.text(key).unwrap()));
     let chord = sub(to?, from?);
-    let angle = if bend.quantity("angle").is_some() {
-        creation::normalized(bend, "angle", Dimension::Angle, creation::Range::Positive)?
-    } else if radius_defined(bend) {
-        included_angle(bend, creation::span(model, bend, true)?)?
-    } else {
+    let positive = |key, dimension| {
+        let given = bend.quantity(key).is_some();
+        given
+            .then(|| creation::normalized(bend, key, dimension, creation::Range::Positive))
+            .transpose()
+    };
+    let radius = positive("radius", Dimension::Length)?;
+    let stated = positive("angle", Dimension::Angle)?;
+    // Why: The solver takes a minor arc from the chord and the radius, not from the angle stated beside them.
+    if let Some(radius) = radius.filter(|_| stated.is_none_or(|angle| angle < PI)) {
+        if let Ok(arc) = arc_geometry(chord, radius, y) {
+            return Ok(Some([arc.tangent_i, arc.tangent_j]));
+        }
+    }
+    // Why: An imported bend can turn through a half circle or more, where the kernel defines no arc.
+    let (Some(stated), Some([along, bow, _])) = (stated, kernel_axes(chord, y)) else {
         return Ok(None);
     };
-    let Some([along, bow, _]) = kernel_axes(chord, [x.value, y.value, z.value]) else {
-        return Ok(None);
+    let angle = match radius {
+        Some(_) if stated > PI => TAU - included_angle(bend, creation::span(model, bend, true)?)?,
+        _ => stated,
     };
     let (s, c) = (angle / 2.).sin_cos();
     Ok(Some(

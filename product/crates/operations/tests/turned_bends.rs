@@ -687,3 +687,156 @@ fn a_line_entered_in_mixed_units_turns_to_the_same_place() {
         near("the solved line", new, [-old[1], old[0], old[2]]);
     }
 }
+
+#[test]
+fn a_kink_is_measured_on_the_arc_that_the_solver_uses() {
+    // Why: The stated angle may differ a little from the arc of the chord and radius. That decides here.
+    let slope = 0.004503;
+    let mut d = elbow().records().clone();
+    for id in ["T2", "B"] {
+        q(get(&mut d, id), "x", 5.000_000_5, "m");
+    }
+    let mut inclined = d.clone();
+    q(get(&mut inclined, "A"), "y", slope, "m");
+    let inclined = Model::from_records(inclined).unwrap();
+    let step = turn(&["elbow", "next"], rotate([4.5, 0., 0.], Z, 20.));
+    let reason = refused(&inclined, &step).unwrap();
+    assert!(reason.contains("kink at T1"), "{reason}");
+    let level = Model::from_records(d).unwrap();
+    let down = turn(&["elbow", "next"], shift([0., -slope, 0.]));
+    assert_eq!(refused(&level, &down), None);
+}
+
+#[test]
+fn a_terminal_moves_with_its_owner_and_is_not_left_at_a_centre_or_tangent_node() {
+    let place = |id: &str, at: Point| {
+        let mut end = row("end", id);
+        vector(&mut end, "", at, "m");
+        end
+    };
+    let zone = |members: &[&str], terminals: &[&str]| {
+        let mut region = row("pressure_region", "region");
+        list(&mut region, "members", members);
+        list(&mut region, "terminals", terminals);
+        region
+    };
+    let along = |pipes: &[&str]| turn(pipes, shift([1., 0., 0.]));
+    for (key, at) in [("centre", [4.5, 0.5, 0.]), ("tangent", [5., 0., 0.])] {
+        let mut d = elbow().records().clone();
+        text(get(&mut d, "elbow"), key, "O");
+        d.records
+            .extend([node("O", at), place("e", at), zone(&LINE, &["e"])]);
+        let before = Model::from_records(d).unwrap();
+        let reason = refused(&before, &along(&["elbow", "next"])).unwrap();
+        assert!(
+            reason.contains("only part of pressure region region"),
+            "{key}: {reason}"
+        );
+    }
+    for owner in ["first", "elbow", "listed"] {
+        let mut d = elbow().records().clone();
+        let mut own = place("own", [-0.1, 0., 0.]);
+        if owner == "listed" {
+            list(get(&mut d, "elbow"), "ends", &["own"]);
+        } else {
+            text(&mut own, "element", owner);
+        }
+        let mut far = row("end", "far");
+        text(&mut far, "element", "last");
+        text(&mut far, "node", "K");
+        let mut last = pipe("last", "B", "K");
+        vector(&mut last, "local_y", Z, "1");
+        d.records.extend([
+            node("K", [5., 9., 0.]),
+            last,
+            own,
+            far,
+            zone(&["first", "elbow", "next", "last"], &["own", "far"]),
+        ]);
+        let before = Model::from_records(d).unwrap();
+        let step = along(&LINE);
+        assert_eq!(refused(&before, &step), None, "{owner}");
+        near(
+            owner,
+            stored(&turned(&before, &step), "own", ""),
+            [0.9, 0., 0.],
+        );
+    }
+}
+
+#[test]
+fn a_terminal_that_moves_is_accepted_and_one_that_stays_is_refused_however_it_is_linked() {
+    let some = ["elbow", "next"];
+    let floating = [4.6, 0.7, 0.];
+    let zone = |id: &str, members: &[&str]| {
+        let mut region = row("pressure_region", id);
+        list(&mut region, "members", members);
+        list(&mut region, "terminals", &["e"]);
+        region
+    };
+    let mut e = row("end", "e");
+    vector(&mut e, "", floating, "m");
+    let roll = |pipes: &[&str]| turn(pipes, rotate([0.; 3], X, 90.));
+    let line = |rows: Vec<Record>| {
+        let mut d = elbow().records().clone();
+        d.records.extend(rows);
+        d
+    };
+    let mut joint = row("expansion_joint", "ej");
+    text(&mut joint, "replaces_span", "first");
+    let whole = line(vec![
+        e.clone(),
+        joint,
+        zone("region", &["ej", "elbow", "next"]),
+    ]);
+    let mut cases = vec![(
+        "a whole region with a joint",
+        whole,
+        turn(&LINE, shift([1., 0., 0.])),
+        Some([5.6, 0.7, 0.]),
+    )];
+    for owner in ["elbow", "next"] {
+        let mut owned = e.clone();
+        text(&mut owned, "element", owner);
+        let d = line(vec![owned, zone("region", &LINE)]);
+        cases.push((owner, d, roll(&some), Some([4.6, 0., 0.7])));
+    }
+    let mut listed = line(vec![e.clone(), zone("region", &LINE)]);
+    list(get(&mut listed, "elbow"), "ends", &["e"]);
+    cases.push(("a listed end", listed, roll(&some), Some([4.6, 0., 0.7])));
+    let both = vec![e.clone(), zone("full", &some), zone("region", &LINE)];
+    cases.push(("two regions", line(both), roll(&some), Some([4.6, 0., 0.7])));
+    // Why: The terminal is where an unrelated pipe starts, but nothing links the two.
+    let mut other = pipe("other", "P", "Q");
+    vector(&mut other, "local_y", X, "1");
+    let beside = line(vec![
+        node("P", floating),
+        node("Q", [4.6, 0.7, 3.]),
+        other,
+        e.clone(),
+        zone("region", &LINE),
+    ]);
+    cases.push((
+        "another pipe",
+        beside,
+        roll(&["elbow", "next", "other"]),
+        None,
+    ));
+    let mut last = e.clone();
+    vector(&mut last, "", [5., 6., 0.], "m");
+    let outside = line(vec![last, zone("region", &["first", "elbow"])]);
+    cases.push(("a pipe outside the region", outside, roll(&some), None));
+    for (name, d, step, hand) in cases {
+        let before = Model::from_records(d).unwrap();
+        let reason = refused(&before, &step);
+        if let Some(hand) = hand {
+            assert_eq!(reason, None, "{name}");
+            near(name, stored(&turned(&before, &step), "e", ""), hand);
+        } else {
+            assert!(
+                reason.is_some_and(|why| why.contains("end e of bend elbow")),
+                "{name}"
+            );
+        }
+    }
+}
