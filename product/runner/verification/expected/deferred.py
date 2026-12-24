@@ -17,14 +17,11 @@ LARGE = {f"RF-LARGE-{model}-n10000-{load}": count
 
 def assignment(source, case):
     """Name only the sixteen original inputs and keep investigation separate from correction."""
-    if source == RF and case in LENGTHS.keys() | SCALES.keys() | LARGE.keys():
-        examination = "DEL-03-13"
-    elif source == ARC and case == NEAR_PI:
-        examination = "DEL-03-02"
-    else:
+    if not ((source == RF and case in LENGTHS.keys() | SCALES.keys() | LARGE.keys())
+            or (source == ARC and case == NEAR_PI)):
         return {}
     owner = "DEL-03-02" if case in LENGTHS or case in SCALES else "DEL-03-15"
-    return dict(next_examination=examination, first_responsible_piece=owner,
+    return dict(next_examination="DEL-03-02", first_responsible_piece=owner,
                 public_geometry_piece="DEL-03-09" if case in LENGTHS or case == NEAR_PI else None)
 
 

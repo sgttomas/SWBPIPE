@@ -318,7 +318,7 @@ fn the_interim_condition_uses_are_refused_by_name_on_both_routes_and_a_present_n
     #[cfg(swbpipe_replay)]
     pressure_free_condition_refusals();
     let mut exact = with_unused_members(exact_model());
-    exact["load_cases"][0]["condition_use"] = json!({"temperature": "OPE1"});
+    exact["load_cases"][0]["condition_use"] = json!({"pressure": "OPE1"});
     let found = refused(&exact);
     assert!(found.iter().any(|(code, _, _)| code == "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"), "{found:?}");
     assert!(!found.iter().any(|(code, _, _)| code == "LOAD_CASE_CONDITION_USE_UNSUPPORTED"), "{found:?}");
@@ -536,17 +536,35 @@ fn the_unsigned_bases_and_combination_operands_publish() {
     }
 }
 
+#[cfg(not(swbpipe_replay))]
 #[test]
-fn a_difference_basis_is_refused_by_name_on_the_exact_route() {
-    let mut exact = exact_model();
-    let case = exact["load_cases"][0]["id"].clone();
-    let mut second = exact["load_cases"][0].clone();
-    second["id"] = json!("case:second");
-    exact["load_cases"].as_array_mut().unwrap().push(second);
-    exact["combinations"] = json!([{"id": "C-DB", "basis": "result_state_subtraction", "minuend_id": case, "subtrahend_id": "case:second",
-        "difference_basis": "operating_minus_sustained", "provenance": PROV}]);
-    let found = refused(&exact);
-    assert!(found.iter().any(|(code, severity, _)| code == "LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED" && severity == "blocking"), "{found:?}");
+fn declared_differences_leave_the_cases_and_unrelated_combinations_available() {
+    for state in ["own", "minuend_final"] {
+        let mut document = with_combination(json!({
+            "id": "C-DB", "basis": "result_state_subtraction", "minuend_id": "L1", "subtrahend_id": "L2",
+            "difference_basis": "operating_minus_sustained", "subtrahend_support_state": state, "provenance": PROV,
+        }));
+        document["combinations"].as_array_mut().unwrap().extend([
+            json!({"id": "C-DEP2", "basis": "srss", "terms": [{"combination": "C-DEP", "factor": 1.0}], "provenance": PROV}),
+            json!({"id": "C-DEP", "basis": "result_state_subtraction", "minuend_id": "C-DB", "subtrahend_id": "L2", "provenance": PROV}),
+        ]);
+        for mode in MODES {
+            let solved = solve(&document, mode);
+            let reference = solve(&model(), mode);
+            assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED", "{state} {mode:?}: {:?}", diagnostics(&solved));
+            assert_eq!(solved["results"], reference["results"]);
+            assert!(!combination_rows(&solved, "C-SUB").is_empty());
+            for (id, code) in [
+                ("C-DB", "LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD"),
+                ("C-DEP", "LOAD_COMBINATION_OPERAND_WITHHELD"),
+                ("C-DEP2", "LOAD_COMBINATION_OPERAND_WITHHELD"),
+            ] {
+                assert!(combination_rows(&solved, id).is_empty());
+                assert!(solved["diagnostics"].as_array().unwrap().iter().any(|d|
+                    d["code"] == code && d["severity"] == "warning" && d["affected_refs"][0] == id));
+            }
+        }
+    }
 }
 
 #[test]

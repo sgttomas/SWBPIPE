@@ -7,6 +7,12 @@ const earlier="apps/desktop/src/features/model-tree/runSheet";
 const tables="product/window/tables";
 const current=tables+"/src/runSheet";
 
+const names=`import json, sys
+from pathlib import Path
+from product.checks.changeset import earlier_names
+base, head, *paths = sys.argv[1:]
+print(json.dumps([name for path in paths for name in earlier_names(Path.cwd(), base, head, path)]))`;
+
 function requireMoves(population,history) {
   for (const original of population) {
     assert.ok(history.has(original),"Missing layout history for "+original);
@@ -28,11 +34,9 @@ export function ancestry(root,head) {
     assert.doesNotMatch(source,/BatchReviewPanel|operationBatchService|registerBatch|[Qq]ueuedBatch|apps\/desktop\//,path);
   }
   const history=new Set();
-  for (const path of git("ls-tree","-r","--name-only",head,"--",current).split("\n")) {
-    const trail=git("log","--follow","--format=","--name-only",head,"--",path);
-    for (const file of trail.split("\n")) {
-      if (file.startsWith(earlier+"/")) history.add(file.slice(earlier.length+1));
-    }
+  const paths=git("ls-tree","-r","--name-only",head,"--",current).split("\n");
+  for (const file of JSON.parse(execFileSync("python3",["-B","-c",names,baseline,head,...paths],{cwd:root,encoding:"utf8"}))) {
+    if (file.startsWith(earlier+"/")) history.add(file.slice(earlier.length+1));
   }
   requireMoves(originals,history);
   return originals.length;

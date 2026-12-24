@@ -14,7 +14,9 @@ needs:
       the certifying machinery that change no published value, taken out of
       the kernel with their tests, every recorded case passing DEL-02-01's
       comparison after the step (DEL-03-02: AC-001, AC-004). Keep the ordinary
-      corrections and both entry comparisons through steps (c) to (e)
+      corrections, among them DEL-03-13's one residual correction at a
+      recurring dense contact boundary (`refine_once` in `structural.rs`),
+      and both entry comparisons through steps (c) to (e)
       (DEL-03-02 AC-018, AC-020 and VER-021, VER-017 here). This piece is
       next in MOD-03's order (DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12);
       it takes steps (c) to (e) out of the kernel as DEL-03-02 leaves it, and

@@ -51,7 +51,10 @@ needs:
       that case's solve and meeting `rt_g5_s2_conditions`' values, with the
       resolution of a case's operating condition (P-09c) written again on the
       exact route and the carried operating-conditions code (P-09b) moved with
-      its history (DEL-03-13: OUT-001, REQ-002, AC-002, AC-008). This piece
+      its history (DEL-03-13: OUT-001, REQ-002, AC-002, AC-008). A case with
+      an authored `analysis_state` states its own temperatures and load
+      sources. It refuses condition temperature and added weight and takes
+      only wind exposure. This piece
       rests on that ("The earlier version's own uses of operating conditions
       are restored before it, by DEL-03-13", its description in
       `Deliverables.csv`; SOW-057, "beside the temperature DEL-03-13 makes

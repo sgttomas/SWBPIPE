@@ -300,9 +300,7 @@ def form_request(field):
     for item in args.named_children:
         if item.type == "comment":
             continue
-        if item.type == "spread_element" and re.sub(rb"\s+", b"", item.text) in {
-            b"...(remove.length?{remove}:{})", b'...(cases.length?{case:text(data,"case")}:{})'
-        }:
+        if item.type == "spread_element" and re.sub(rb"\s+", b"", item.text) == b"...(remove.length?{remove}:{})":
             continue
         if item.type == "pair":
             key = item.child_by_field_name("key").text
@@ -314,7 +312,7 @@ def form_request(field):
             return False
         keys.add(key)
     return b"target" in keys and keys <= set(
-        b"target values record position field remove note case section split corner connection run basis gravity".split())
+        b"target values record position field remove note case cases section split corner connection run basis gravity".split())
 
 
 def trial_import(path, root, name, module):

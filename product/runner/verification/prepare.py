@@ -8,6 +8,7 @@ import tomllib
 
 from product.checks import changeset
 from product.reference.capture.suites import REVISION, ROOT
+from . import programs
 from .admission.probes import PHYSICS, compile_rust, inputs, library
 
 HERE = Path(__file__).resolve().parent
@@ -43,6 +44,7 @@ def compile_runner(root, target, path="product/runner", *, original=REFERENCE, j
 
     if path == "product/runner" and isolated(root):
         compile_replay(root, target / "historical", jobs)
+    programs.record(root, target)
     return target / "release"
 
 

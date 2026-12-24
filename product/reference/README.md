@@ -54,6 +54,14 @@ solve, `comparison.compare_expected` for an independent reference and
 `comparison.compare_change` to judge a change while retaining each verdict.
 Only the owner changes `comparison/owner_misses.json`.
 
+The [reference system specification](fixtures/reference_system/SPECIFICATION.md#8-load-cases-combinations-and-analyses)
+and [run sheet](fixtures/reference_system/RUN_SHEET.md#step-combinations)
+describe the earlier solver. Keep their original inputs and instructions
+for reproduction. Since DEL-03-13, the exact route can take temperature,
+added weight and wind exposure from conditions. It also solves the cases
+of a declared operating-minus-sustained difference. The [comparison](../runner/verification/README.md#restored-inputs-on-the-exact-route)
+subtracts the case readings. DEL-04-01 owns formation in the product.
+
 `archive.inventory()` yields one row per complete typed input. Its key is
 SHA-256 of sorted compact UTF-8 JSON. Each row has the package names,
 source classification (`origin`), value-entry outcome and either a solved

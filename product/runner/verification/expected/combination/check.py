@@ -16,6 +16,7 @@ from product.reference.archive import encode, identity, inventory
 
 from .. import binding, live
 from ..live import bins
+from .difference import Difference
 
 ROOT = Path("product/reference/validation/references")
 HERE = Path(__file__).resolve().parent
@@ -101,7 +102,7 @@ class Output:
                 )
                 self.states[r["entity_ref"]] = STATES[r["value"]]
 
-    def get(self, entity, kind, unit, component=None, location=None, basis=None):
+    def find(self, entity, kind, component=None, location=None, basis=None):
         matches = []
         for r in self.index[entity, kind]:
             meta = r.get("metadata") or {}
@@ -112,7 +113,10 @@ class Output:
             if section(meta) != basis:
                 continue
             matches.append(r)
-        return as_si(unique(matches, self.key, entity, kind, component, location, basis), unit)
+        return unique(matches, self.key, entity, kind, component, location, basis)
+
+    def get(self, entity, kind, unit, component=None, location=None, basis=None):
+        return as_si(self.find(entity, kind, component, location, basis), unit)
 
     def motion(self, entity, dof):
         linear = dof[0] == "u"
@@ -134,6 +138,31 @@ def equal_bits(x, y):
     return bits(x) == bits(y)
 
 
+def readings(package, request, key, values, states, outputs, *, combination=False):
+    """Read every point of one case or combination from each output."""
+    record = dict(request=request, case=key, reference=package, combination=combination, values=[])
+    if isinstance(states, list):
+        record["readings"] = [{"states": s, "values": []} for s in states]
+    else:
+        record["states"] = states
+    actual = [
+        dict(request=request, case=key, solved=True, combination=combination, states=o.states, values=[])
+        for o in outputs
+    ]
+    for label, unit, answer, query, criterion in values:
+        row = dict(id=label, kind=KIND[unit], unit=unit)
+        for observed, output in zip(actual, outputs, strict=True):
+            with binding.capture() as sources:
+                observed_value = query(output)
+            observed["values"].append(dict(row, value=observed_value, published=sources))
+        exp = dict(row, value=answer)
+        if criterion:
+            exp.update(origin="supplied_cases" if combination else "without_solve", criterion=criterion)
+        record["values"].append(exp)
+    need(record["values"] or record.get("readings"), "empty check", package, key)
+    return record, actual
+
+
 class Run:
     def __init__(self):
         self.stats = defaultdict(Counter)
@@ -142,29 +171,10 @@ class Run:
         self.exercised = defaultdict(dict)
         self.coverage = defaultdict(set)
         self.examples = {}
+        self.additional = []
 
     def check(self, package, request, key, values, states, outputs, *, combination=False):
-        record = dict(request=request, case=key, reference=package, combination=combination, values=[])
-        if isinstance(states, list):
-            record["readings"] = [{"states": s, "values": []} for s in states]
-        else:
-            record["states"] = states
-        actual = [
-            dict(request=request, case=key, solved=True, combination=combination, states=o.states, values=[])
-            for o in outputs
-        ]
-        for label, unit, answer, query, criterion in values:
-            row = dict(id=label, kind=KIND[unit], unit=unit)
-            for observed, output in zip(actual, outputs, strict=True):
-                with binding.capture() as sources:
-                    observed_value = query(output)
-                observed["values"].append(dict(row, value=observed_value, published=sources))
-            exp = dict(row, value=answer)
-            if criterion:
-                exp.update(origin="supplied_cases" if combination else "without_solve", criterion=criterion)
-            record["values"].append(exp)
-        need(record["values"] or record.get("readings"), "empty check", package, key)
-        self.compare(record, actual)
+        self.compare(*readings(package, request, key, values, states, outputs, combination=combination))
 
     def compare(self, record, actual):
         pkg = record["reference"]
@@ -667,7 +677,23 @@ def bar_rows(data):
     ]
 
 
+def v2_rows(data, p):
+    """The tip, prop and anchor of the four-metre A-1 cantilever."""
+    return [
+        point("u_tip", "m", float.fromhex(data["u_tip"]), lambda o: o.motion("node:T", "uz")),
+        point("R", "N", p * float.fromhex(data["R_over_P"]), lambda o: o.reaction("support:PROP", "Fz")),
+        point("My", "N*m", p * 4 * float.fromhex(data["My_over_PL"]), lambda o: o.reaction("support:ANCHOR", "My")),
+    ]
+
+
 def op1b(run, r, envs):
+    def subtraction(key):
+        combo = unique([c for c in m["combinations"] if c["id"] == key], r["id"], key)
+        # Why: The product publishes an ordinary subtraction, so forming that one here would hide a wrong row.
+        if "difference_basis" not in combo:
+            return outputs(envs, key, True)
+        return [Difference(env, combo) for env in envs]
+
     m = r["request"]["model"]
     table = reference(OP)
     cases = m["load_cases"]
@@ -701,7 +727,7 @@ def op1b(run, r, envs):
             ):
                 continue
             run.check(
-                OP, r["id"], key, bar_rows(ref["difference"]), {}, outputs(envs, key, True), combination=True
+                OP, r["id"], key, bar_rows(ref["difference"]), {}, subtraction(key), combination=True
             )
             run.coverage[OP].add(ref["name"])
     elif parent == "project:w16nl-a1":
@@ -712,24 +738,9 @@ def op1b(run, r, envs):
                 (False, "operating", "case:O-LIFT" if lift else "case:O-ACT"),
                 (True, "difference", "comb:lift" if lift else "comb:act"),
             ]:
-                data = ref[name]
-                values = [
-                    point("u_tip", "m", float.fromhex(data["u_tip"]), lambda o: o.motion("node:T", "uz")),
-                    point(
-                        "R",
-                        "N",
-                        p * float.fromhex(data["R_over_P"]),
-                        lambda o: o.reaction("support:PROP", "Fz"),
-                    ),
-                    point(
-                        "My",
-                        "N*m",
-                        p * 4 * float.fromhex(data["My_over_PL"]),
-                        lambda o: o.reaction("support:ANCHOR", "My"),
-                    ),
-                ]
+                values = v2_rows(ref[name], p)
                 states = {} if combo else {"support:PROP": "inactive" if lift else "active"}
-                run.check(OP, r["id"], key, values, states, outputs(envs, key, combo), combination=combo)
+                run.check(OP, r["id"], key, values, states, subtraction(key) if combo else outputs(envs, key), combination=combo)
             run.coverage[OP].add(ref["name"])
 
 
@@ -840,6 +851,29 @@ def group_point(member, place, kind, bound, gap):
     )
 
 
+def shared_actions(run, request, key, output, state, shared, values):
+    """D-4 withheld the signed rows. The product publishes them in addition to the internal groups."""
+    from ..current import evaluate
+
+    points = [support_point(entity, part, bound) for entity in sorted(shared)
+              for part, bound in zip(PARTS, state["signed"][entity]["components"], strict=True)]
+    # Why: CON-02 scales a zero by the largest expected value in the whole case, not among these supports alone.
+    record, (actual,) = readings(NL, request, key, [*values, *points], state["states"], [output])
+    result = evaluate(record, actual)
+    labels = {label for label, *_ in points}
+    measured = [m for m in result.head.measurements if m.result in labels]
+    need(result.passed and len(measured) == len(points) == len(labels), request, key, result.head.failures)
+    run.additional.append(dict(request=request, case=key, reference=NL, combination=False, measurements=len(points)))
+
+
+def check_guide_normal(name, output):
+    """A derived normal in the intact friction controls repeats the guide's own Y reaction in magnitude."""
+    if name == "c7" or (name == "b3" and output.key == "load:STICK"):
+        normal = output.get("support:NL-F", "nonlinear_support_friction_normal_reaction_derived", "N")
+        guide = output.reaction("support:N", "Fy")
+        need(equal_bits(normal, abs(guide)), name, output.key, "friction normal differs from its guide", normal, guide)
+
+
 def measure_motion(run, r, envs, observations):
     doc = canonical(r["request"])
     m = doc["model"]
@@ -908,12 +942,20 @@ def measure_motion(run, r, envs, observations):
             for dof, bound in zip(DOFS, bounds, strict=True):
                 values.append(motion_point(entity, dof, bound))
         withheld = {"c6": {"support:K", "support:VS"}, "c7": {"support:KY", "support:N"}}.get(name, set())
+        attributed = []
         for o, e in zip(pair, envs, strict=True):
             diagnosed = {
                 x["affected_refs"][0]
                 for x in e["diagnostics"]
                 if x["code"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD"
             }
+            exact = e["producer"]["semantic_contract_id"].endswith(("/pressure-3", "/pressure-source-1"))
+            if exact:
+                check_guide_normal(name, o)
+            if withheld and exact:
+                need(not diagnosed, name, key, diagnosed)
+                attributed.append(o)
+                continue
             need(diagnosed == withheld, name, key, diagnosed, withheld)
             need(
                 not any(o.index[s, "support_reaction_component_v2"] for s in withheld),
@@ -988,6 +1030,8 @@ def measure_motion(run, r, envs, observations):
             )
         if name in ("c1", "c1_hanger"):
             run.twins[name, key] = r["id"], pair
+        for o in attributed:
+            shared_actions(run, r["id"], key, o, state, withheld, values)
         run.check(package, r["id"], key, values, state["states"], pair)
 
 

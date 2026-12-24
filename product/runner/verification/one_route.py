@@ -16,6 +16,7 @@ from .expected import annular, dry_sections, generate, live, plane_factors, sour
 from .expected.__main__ import FAMILIES, run
 from .expected.current import CurrentReport
 from .expected.population import freeze, require
+from .programs import enforce
 from .route_history import BASE
 
 
@@ -164,7 +165,7 @@ def compare(root, folder, old, new, output):
     base, candidate = tools
     builds = tuple(replay.Build(t.root, t.bin, False) for t in (*tools, route_bindings.driver(candidate)))
     ctx = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1) as pool:
+    with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1, initializer=enforce) as pool:
         reports = [pool.submit(observe, t, prepared) for t in tools]
         rows["recorded"] = dict(replay.recorded(builds[1], live.present_metadata(), jobs=1))
         dry(candidate, rows)
@@ -197,6 +198,7 @@ def main():
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    enforce()
     path = args.output.resolve()
     root = prepare.ROOT
     if path.is_relative_to(root) or path.exists() or not __debug__:
