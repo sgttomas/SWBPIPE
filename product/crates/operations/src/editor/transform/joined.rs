@@ -30,54 +30,56 @@ pub(super) fn check(
     let moved: BTreeSet<_> = parts()
         .flat_map(|row| keys.iter().filter_map(|key| row.text(key)))
         .collect();
-    if !parts().any(|row| row.kind == "bend") {
+    let selected: Vec<_> = parts().collect();
+    let bend = selected.iter().copied().find(|row| row.kind == "bend");
+    let Some(bend) = bend else {
         return Ok(());
-    }
-    // Why: If nothing else claims a terminal, name the bend and not a pipe beside it.
-    let bend = |row: &&Record| row.kind == "bend";
-    for part in parts().filter(bend).chain(parts().filter(|row| !bend(row))) {
+    };
+    for part in selected.iter().filter(|row| row.kind == "bend") {
         for pipe in rows.iter().filter(|r| r.kind == "pipe" && !chosen(&r.id)) {
-            if part.kind == "bend" {
-                straight(motion, before, after, part, pipe)?;
-            }
+            straight(motion, before, after, part, pipe)?;
         }
-        let alone = unclaimed(before, &[part]);
-        for end in rows.iter().filter(|row| row.kind == "end") {
-            let id = end.id.as_str();
-            let linked = alone.contains(&id);
-            let own = linked || end.text("element") == Some(&part.id) || lists(part, "ends", id);
-            if !own {
-                continue;
+    }
+    // Why: Two selected parts can share a terminal, so ask only what the parts left out claim.
+    let alone = unclaimed(before, &selected);
+    for end in rows.iter().filter(|row| row.kind == "end") {
+        let id = end.id.as_str();
+        let linked = alone.contains(&id);
+        let owns =
+            |part: &&&Record| end.text("element") == Some(&part.id) || lists(part, "ends", id);
+        let owner = selected.iter().find(owns).copied();
+        let Some(part) = owner.or(linked.then_some(bend)) else {
+            continue;
+        };
+        if let Some(node) = end.text("node") {
+            // Why: A mirror in the plane of the line moves neither the node nor the terminal.
+            if !moved.contains(node) && !followed(motion, before.get(node).unwrap(), after)? {
+                return Err(left(part, end, "it names a node that stays"));
             }
-            if let Some(node) = end.text("node") {
-                if !moved.contains(node) {
-                    return Err(left(part, end, "it names a node that stays"));
-                }
-            } else if linked && !followed(motion, end, after)? {
-                let partial = rows.iter().find(|region| {
-                    let members = region.list("members").unwrap_or_default();
-                    lists(region, "terminals", id) && !members.iter().all(|id| chosen(id))
-                });
-                let why = partial.map_or("it would not move along".into(), |region| {
-                    format!("only part of pressure region {} is selected", region.id)
-                });
-                return Err(left(part, end, &why));
-            }
+        } else if linked && !followed(motion, end, after)? {
+            let partial = rows.iter().find(|region| {
+                let members = region.list("members").unwrap_or_default();
+                lists(region, "terminals", id) && !members.iter().all(|id| chosen(id))
+            });
+            let why = partial.map_or("it would not move along".into(), |region| {
+                format!("only part of pressure region {} is selected", region.id)
+            });
+            return Err(left(part, end, &why));
         }
     }
     Ok(())
 }
 
 // Why: Several rules decide which terminals move, so compare where this one is with where it belongs.
-fn followed(motion: &Motion, end: &Record, after: &Model) -> Result<bool, String> {
+fn followed(motion: &Motion, row: &Record, after: &Model) -> Result<bool, String> {
     let place = |row: &Record| {
         let [x, y, z] = ["x", "y", "z"].map(|key| row.quantity(key).cloned());
         Some([x?, y?, z?])
     };
-    let Some(old) = place(end) else {
+    let Some(old) = place(row) else {
         return Ok(true);
     };
-    Ok(after.get(&end.id).and_then(place) == Some(motion.landed(&old)?))
+    Ok(after.get(&row.id).and_then(place) == Some(motion.landed(&old)?))
 }
 
 fn lists(row: &Record, key: &str, id: &str) -> bool {
