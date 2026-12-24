@@ -15,6 +15,8 @@ pub mod retained_api {
 }
 mod sparse;
 
+use crate::measurement::{off, Step};
+
 // T4-U5b: `TieRod::reference_load`'s bound, from K-D5's own enclosure.
 pub(crate) use formation_check::tie_rod_reference_load_bounds;
 pub use formation_check::{
@@ -1903,7 +1905,7 @@ where
             // Sensitive when the formation check's estimate exceeds the
             // criterion or the check cannot re-form it. Values never change.
             let (formation_check,member_bound) = match prepared.gate_formation() {
-                Some(source) if !ordinary_sensitive => equations.formation_check(
+                Some(source) if !ordinary_sensitive && !off(Step::CertifiedPublication) => equations.formation_check(
                     source,
                     force_binding.assembled(),
                     condition,

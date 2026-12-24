@@ -32,4 +32,4 @@ support-law-probe = []
 open_pipe_stress_frame_kernel = { package = "open_pipe_stress_nonlinear_integration", path = "../solver-kernel", features = ["exact-operation-count"] }
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(swbpipe_replay)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(swbpipe_replay)', 'cfg(swbpipe_measure)'] }

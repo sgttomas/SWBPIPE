@@ -186,6 +186,7 @@ mod difference_basis;
 mod bend_pressure;
 mod u4b_rows;
 mod joint;
+use open_pipe_stress_frame_kernel::measurement::{off, Step};
 use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
 mod pressure_runtime;
 mod component_associations;
@@ -680,7 +681,7 @@ fn append_integrity_report(
         format!("{} represented original-equation structural evidence for load case {}: {:?}; global_dof_map={:?}. {} No certified inertia, guaranteed forward accuracy, or pressure/component/stress engineering qualification is claimed.", report.policy, case_id, report, integrity_dof_map(model),
             equilibrium.map(|e|format!("{} final same-state evaluated equilibrium and derived residual-work evidence: {:?}; residual units are N for global DOF%6<3 and N*m otherwise; work units N*m; observed maximum only, exact represented maximum not claimed; general-energy historical alias is residual work, not total energy balance; separate zero count/cap/contact/sliding checks passed",e.policy,e)).unwrap_or_else(||"The contribution audit distinguishes intended assembly from stored equations; physical formulation limitations remain applicable.".into())),
         vec![case_id.to_string()]));
-    if let (Some(finding), Some(record)) = (formation, diagnostics.last_mut()) {
+    if let (Some(finding), Some(record)) = (formation.filter(|_| !off(Step::Evidence)), diagnostics.last_mut()) {
         formation_guard::demote(record, finding);
     }
     if let (Some(check), Some(record)) = (formation_check, diagnostics.last_mut()) {
@@ -744,7 +745,7 @@ fn formation_check_evidence_line(model: &PreviewModel, check: &FormationCheck) -
 /// preview route selects no source blocks (W1 retains its cases); only the exact
 /// route's composite (pressure-source-1) attempts retained-source recovery.
 fn source_eligible(captured: bool, exact: bool, nonlinear: bool, combinations: bool) -> bool {
-    captured && exact && !nonlinear && !combinations
+    captured && exact && !nonlinear && !combinations && !off(Step::SourceRecovery)
 }
 
 /// S11-G revision 2.2 G-3 (T21): a retained-source response of a case whose
@@ -2644,7 +2645,9 @@ fn run_linear_static_preview_observed_inner(
     // RT-A3 §4 (DEL-05-02 Work `combination-certificate.md`): each combination's
     // derived groups with their stated bounds; only on a document with a combination.
     let case_ids: Vec<&str> = model.record.load_cases.iter().map(|case| case.id.as_str()).collect();
-    combination_certificate::publish(&model.record.combinations, &case_ids, &mut envelope, &certificate_operands);
+    if !off(Step::Evidence) {
+        combination_certificate::publish(&model.record.combinations, &case_ids, &mut envelope, &certificate_operands);
+    }
     envelope
 }
 
@@ -4557,6 +4560,7 @@ fn solve_prepared_load_case(
     // DEL-04-01 kd5-nonlinear-active-set.md §3.1: a nonlinear case publishes
     // the certified rows of its confirmed converged state (Stage B).
     let (confirmed_state, nonlinear_sentence) = match nonlinear_standing {
+        Some(NonlinearStanding::Confirmed(_)) if off(Step::ConfirmedState) => (None, Some("the confirmation of the support state is switched off".to_string())),
         Some(NonlinearStanding::Confirmed(state)) => (Some(state), None),
         Some(NonlinearStanding::NotEstablished(sentence)) => (None, Some(sentence)),
         None => (None, None),
@@ -4576,7 +4580,7 @@ fn solve_prepared_load_case(
     }
     let correction = linear_bound
         .or(confirmed_candidate.map(|state| &state.member_bound))
-        .filter(|_| displacements.iter().all(|value| value.is_finite()))
+        .filter(|_| !off(Step::CertifiedPublication) && displacements.iter().all(|value| value.is_finite()))
         .map(|bound| corrected_nodal_displacements(&displacements, bound));
     let correction_failure = match &correction {
         Some(Err(failure)) => Some(failure.clone()),
@@ -4676,7 +4680,7 @@ fn solve_prepared_load_case(
         }
         _ => None,
     };
-    let member_bound = member_bound.or(confirmed.map(|state| &state.member_bound));
+    let member_bound = member_bound.or(confirmed.map(|state| &state.member_bound)).filter(|_| !off(Step::CertifiedPublication));
     // U4a's test-only demotion exercises pressure-2's ordinary binary64
     // publication, which cannot naturally admit nonlinear supports yet.
     #[cfg(test)]

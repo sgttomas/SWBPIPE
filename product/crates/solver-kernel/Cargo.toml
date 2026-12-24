@@ -24,4 +24,4 @@ exact-operation-count = []
 test-optimised = false
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(swbpipe_replay)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(swbpipe_replay)', 'cfg(swbpipe_measure)'] }
