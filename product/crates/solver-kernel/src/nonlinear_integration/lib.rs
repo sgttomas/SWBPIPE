@@ -26,7 +26,6 @@ pub mod structural_adapter;
 mod shared_dof;
 pub use shared_dof::{SharedDofPublication, SharedDofShare, SLIDING_FORCE_CAPACITY_FRACTION};
 use open_pipe_stress_frame_kernel::load_ledger::AssembledForce;
-use open_pipe_stress_frame_kernel::measurement::{off, Step};
 use open_pipe_stress_frame_kernel::structural::{
     assemble_sparse_stiffness, reduce_sparse_system_with_prescribed_displacements_binary64,
     SharedSparseFactor, SparseAssemblyOptions, SparseStiffness, StiffnessBlock, StructuralError,
@@ -1330,13 +1329,6 @@ fn complete_iteration(
         &mut sliding_solve,
         &mut state.exact_gap_remaining_work,
     );
-    let strict_gap = match strict_gap {
-        StrictGapEvidence::Qualified(_) if off(Step::ConfirmedState) => StrictGapEvidence::Unsupported {
-            reason: "the exact comparison is switched off".to_string(),
-            work: Default::default(),
-        },
-        found => found,
-    };
     // DEL-04-04: the supports that share a DOF are judged together on their
     // DOF's law (`shared_dof`); every other support is judged below exactly as
     // before. Without such a DOF `group_step` is `None` and the lone sets are

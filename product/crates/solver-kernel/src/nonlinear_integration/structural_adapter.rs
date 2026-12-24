@@ -5,6 +5,7 @@ use open_pipe_stress_curved_bend::CurvedBendMacroElement;
 use open_pipe_stress_frame_kernel::connector::{ConnectorDefiniteness, ObjectiveConnector};
 use open_pipe_stress_frame_kernel::exact_sum::SumError;
 use open_pipe_stress_frame_kernel::load_ledger::{AssembledForce, ForceTerm, LedgerError};
+use open_pipe_stress_frame_kernel::measurement::{off, Step};
 use open_pipe_stress_frame_kernel::restraint_basis::{BasisError, GroundRow, RestraintBasis, SkewFormation};
 use open_pipe_stress_frame_kernel::rigid_body::{
     assess_constrained_bodies, assess_rigid_body, assess_rigid_body_rows, objective_sub_bodies,
@@ -3376,6 +3377,10 @@ pub(crate) fn scrutinize_gaps(
     let mut work = ExactGapWork::default();
     let unsupported =
         |reason: String, work: ExactGapWork| StrictGapEvidence::Unsupported { reason, work };
+    // Why: The comparison puts its exact response into the solve, so switched off it must not start.
+    if off(Step::ConfirmedState) {
+        return unsupported("the exact comparison is switched off".into(), work);
+    }
     if !input
         .nonlinear_supports
         .iter()
