@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from product.checks import assurance_run, changeset
+from product.checks import assurance_run, changeset, verdict
 
 ROOT = Path(__file__).resolve().parents[2]
 WINDOW = import_module("product.checks.real-window.product_window")
