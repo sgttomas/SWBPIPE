@@ -550,6 +550,20 @@ and angle stay. Three moves that include a bend are refused:
 - A move of part of a pressure region, if a terminal is given only by its
   position, no other member of the region ends there and the move would leave it.
 
+Three known limits concern an end or a terminal that is given only by its
+position. The first two also apply when only straight pipes are moved.
+
+- **Mixed units.** After a line has been turned, an end in another length unit
+  than its node can differ from it by rounding. A later move then takes the two
+  for separate points. The end stays behind without a message, or a correct move
+  is refused.
+- **Two nodes at one place.** Where a loop ends at the position of its start, a
+  terminal of the last pipe can go along with the first pipe instead.
+- **A shift that leaves a bend out.** An end or terminal at the centre of that
+  bend, or at an unused node beside it, can stay behind.
+
+Naming the node of the end or terminal avoids the first two (#942).
+
 The solver refuses a bend of 180° or more. At some angles the editor also
 refuses to turn a bend of exactly 180°, because its chord rounds longer than its
 diameter.
@@ -563,9 +577,9 @@ replaces. It also meets the selection if they share an end, or if an end of one
 is at the position of a node of the other. The turn is refused as well if it
 would move any other node or end of a component left out, such as an end that a
 pressure region lists. A terminal of a region belongs to a component in it
-unless another member of the region ends there. The message names each component. A shift is not refused
-for this reason, nor is a copy of the pipes alone, and lines elsewhere in the
-model still turn.
+unless another member of the region ends there. The message names each component.
+A shift is not refused for this reason, nor is a copy of the pipes alone, and
+lines elsewhere in the model still turn.
 
 An expansion joint turns with the pipe that it replaces, but only if the two
 name two nodes and no end, and neither is in a pressure region. Otherwise
