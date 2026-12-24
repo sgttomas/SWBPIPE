@@ -118,11 +118,12 @@ def status(rows: dict[str, Step], path: str) -> str:
 
 
 @lru_cache(maxsize=None)
-def _sources(root: Path, before: str, after: str) -> dict[str, str]:
-    # Why: A copy also carries a name on, and the default limit would skip the search in a large commit.
-    fields = git(root, "diff-tree", "-r", "-z", "--find-copies-harder", "-l0", "--diff-filter=RC", "--name-status",
-                 "--no-ext-diff", "--no-textconv", before, after).decode("utf-8").split("\0")[:-1]
-    return dict(zip(fields[2::3], fields[1::3], strict=True))
+def _source(root: Path, before: str, after: str, path: str) -> str | None:
+    # Why: Here --follow compares two trees for one file, and names its best source, moved or copied.
+    # Why: Only its walk through history, in git log, depends on the version of Git.
+    fields = git(root, "-c", "diff.renameLimit=0", "diff-tree", "-r", "-z", "--follow", "--name-status",
+                 before, after, "--", path).decode("utf-8").split("\0")
+    return fields[1] if fields[0][:1] in ("R", "C") else None
 
 
 @lru_cache(maxsize=None)
@@ -162,7 +163,7 @@ def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
             continue
         # Why: Every parent differs here, so the file can have come from another name or have returned.
         for p in edges:
-            if p not in held and (source := _sources(root, p, oid).get(name)):
+            if p not in held and (source := _source(root, p, oid, name)):
                 names.add(source)
                 ahead.append((p, source))
         new = next(iter(edges.values()))[name].new
