@@ -595,6 +595,9 @@ pub fn keep_hidden_page_running<R: Runtime>(context: &mut tauri::Context<R>) {
     }
 }
 
+// Why: Tauri counts the macOS title bar in every configured height, so the page gets 32 points less: issue #944.
+const TITLE_BAR: f64 = 32.0;
+
 fn prepare_windows<R: Runtime>(context: &mut tauri::Context<R>, plan: &Value) {
     let background = plan["background_session"] == true;
     for window in &mut context.config_mut().app.windows {
@@ -610,7 +613,8 @@ fn prepare_windows<R: Runtime>(context: &mut tauri::Context<R>, plan: &Value) {
         if plan["window"] == "product" {
             if let (Some(width), Some(height)) = (window.min_width, window.min_height) {
                 window.width = width;
-                window.height = height;
+                window.height = height + TITLE_BAR;
+                window.min_height = Some(window.height);
             }
         }
     }
@@ -671,13 +675,14 @@ mod hidden_page_tests {
             ((window.width, window.height), (window.min_width.unwrap(), window.min_height.unwrap()))
         };
         let (opening, least) = size(&context);
+        let driven = (least.0, least.1 + super::TITLE_BAR);
         assert!(least.0 < opening.0 && least.1 < opening.1);
         for plan in [serde_json::json!({}), serde_json::json!({"window":"other"}), serde_json::json!({"background_session":true})] {
             super::prepare_windows(&mut context, &plan);
             assert_eq!(size(&context), (opening, least));
         }
         super::prepare_windows(&mut context, &serde_json::json!({"window":"product"}));
-        assert_eq!(size(&context), (least, least));
+        assert_eq!(size(&context), (driven, driven));
     }
 
     #[test]

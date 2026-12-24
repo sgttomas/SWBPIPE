@@ -96,9 +96,13 @@ and the calculation. Only the 18 value readings contribute to REQ-040.
 
 The test hook opens the product window at the least size the product
 supports, here and on GitHub. `minWidth` and `minHeight` in
-`product/app/tauri.conf.json` are the only place that sets it. Each
-launch reports the size it got, and `judgedLaunch` fails one that got
-another. The hidden start-up checks in `native_launch.mjs` keep the size
+`product/app/tauri.conf.json` are the only place that sets it. Tauri
+counts the title bar in those heights, so the hook adds its 32 points to
+give the page the whole size
+([issue 944](https://github.com/sgttomas/SWBPIPE/issues/944)). A person
+can still make the page 32 points shorter than any check sees. Each
+launch reports the size the page got, and `judgedLaunch` fails one that
+got another. The hidden start-up checks in `native_launch.mjs` keep the size
 the product opens at. No check reads a visible window at that size.
 
 GitHub's screen is smaller than this window, so its right and lower parts
