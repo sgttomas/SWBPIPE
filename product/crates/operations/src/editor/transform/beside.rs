@@ -1,5 +1,5 @@
-//! Refuse to turn straight pipes in place where they meet a component. A transform cannot turn a
-//! component yet, so its directions and loads would stay as they were without a word.
+//! Refuse to turn a selection in place where it meets a component left out. A transform cannot turn
+//! that component, so its directions and loads would stay as they were without a word.
 use super::{Motion, Run};
 use crate::editor::{component::is_component, routing::same_position};
 use open_pipe_stress_canonical_json::model::definition::{Form, MODEL};
@@ -15,11 +15,12 @@ pub(super) fn check(run: &Run, motion: &Motion, model: &Model) -> Result<(), Str
     let turned = reached(model, &pipes);
     let mut left = Vec::new();
     let mut tied = Vec::new();
-    for row in rows.iter().filter(|row| is_component(&row.kind)) {
+    let chosen = |row: &Record| pipes.iter().any(|pipe| pipe.id == row.id);
+    for row in rows.iter().filter(|r| is_component(&r.kind) && !chosen(r)) {
         let span = row.text("replaces_span").and_then(|id| model.get(id));
         let own: Vec<_> = [Some(row), span].into_iter().flatten().collect();
         let part = reached(model, &own);
-        if !span.is_some_and(|span| pipes.iter().any(|pipe| pipe.id == span.id)) {
+        if !span.is_some_and(chosen) {
             let meets = !part.nodes.is_disjoint(&turned.nodes)
                 || !part.ends.is_disjoint(&turned.ends)
                 || stands(model, &part.ends, &turned.nodes)?;
@@ -44,9 +45,9 @@ pub(super) fn check(run: &Run, motion: &Motion, model: &Model) -> Result<(), Str
     };
     if !left.is_empty() {
         return Err(format!(
-            "{act} these pipes in place would leave {} facing the old way. Only straight pipes \
-             can turn yet, and an expansion joint only with the pipe that it replaces. A shift \
-             or a copy still works",
+            "{act} these pipes in place would leave {} facing the old way. Only pipes \
+             and bends that you select can turn yet, and an expansion joint only with the pipe \
+             that it replaces. A shift or a copy still works",
             left.join(", ")
         ));
     }

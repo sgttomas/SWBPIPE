@@ -1,6 +1,7 @@
 //! Transform a selected run once per shared node. Derive attachment
 //! membership from the original document before changing any references.
 mod beside;
+mod joined;
 mod motion;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
@@ -68,10 +69,16 @@ impl Run {
         for id in &self.pipes {
             let pipe = model
                 .get(id)
-                .filter(|r| r.kind == "pipe")
-                .ok_or_else(|| format!("Unknown pipe {id}"))?;
+                .filter(|r| ["pipe", "bend"].contains(&r.kind.as_str()))
+                .ok_or_else(|| format!("Unknown pipe or bend {id}"))?;
+            if pipe.kind == "bend" && self.mode == RunMode::Copy {
+                return Err(format!("A copy cannot include bend {id} yet"));
+            }
             component::check_span(model, pipe)?;
             names.insert(id.clone());
+            for key in ["centre", "tangent"] {
+                names.extend(pipe.text(key).map(String::from));
+            }
             for key in ["from_node", "to_node"] {
                 names.insert(pipe.text(key).unwrap().into());
             }
@@ -214,7 +221,11 @@ impl Run {
         let mut members = BTreeMap::new();
         for id in &self.pipes {
             let name = self.identities.as_ref().map_or(id, |map| &map[id]);
-            members.insert(name.as_str(), before.get(id).unwrap());
+            let member = before.get(id).unwrap();
+            // Why: A distance along a bend is not measured on its chord.
+            if member.kind == "pipe" {
+                members.insert(name.as_str(), member);
+            }
         }
         let mut corrections = Vec::new();
         for (index, row) in data.records.iter().enumerate() {
@@ -294,6 +305,18 @@ impl Run {
             return Ok(());
         }
         beside::check(self, movement, before)
+    }
+
+    pub(super) fn joined(
+        &self,
+        before: &Model,
+        after: &Model,
+        movement: &Motion<'_>,
+    ) -> Result<(), String> {
+        if self.mode == RunMode::Copy {
+            return Ok(());
+        }
+        joined::check(self, movement, before, after)
     }
 
     pub(super) fn verify(&self, model: &Model, related: &[String]) -> Result<(), String> {

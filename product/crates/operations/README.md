@@ -523,14 +523,28 @@ the far end stays there even if the stored length changes by a rounding
 step. Supports and nodal actions follow their nodes. An attached terminal
 can identify its node directly or give its position.
 
-Only straight pipes can be selected, and a transform cannot turn a component
-yet. An in-place rotation or mirror is therefore refused where a selected pipe
-meets a bend, a tee, a valve or any other component, whatever the component
-holds. Its direction and the loads on it would otherwise stay as they were
-without a word. A component meets a pipe if it names one of the nodes of that
-pipe, directly, through one of its ends or through a pipe that it replaces.
-The message names each component. A shift and a copy still work, and so does
-turning straight pipes elsewhere in the model.
+Name bends in `run.pipes` beside the pipes to move them too, in place only.
+A bend moves whole: its end nodes, its centre and tangent nodes, its ends,
+local y, offset, centre of gravity and everything attached to it. Its radius
+and angle stay. Three moves that include a bend are refused:
+
+- A move that would put a kink of more than 0.001 rad between the bend and a
+  pipe left out, where the two were in line before. This is the limit that
+  `insert_bend_at_corner` uses. A roll about that pipe's own axis keeps them in
+  line and goes through. If they already met at an angle, the move goes through
+  even where it makes the angle larger, and the receipt does not mention it.
+- A move of a bend with an end that names a node outside the move.
+- A move of part of a pressure region that includes the bend, if a terminal of
+  the region is given only by its position and would stay in a place where no
+  other member of the region ends.
+
+A transform cannot turn any other component yet. An in-place rotation or mirror
+is therefore refused where a selected pipe or bend meets a component left out,
+whatever that component holds. Its direction and the loads on it would otherwise
+stay as they were without a word. A component meets the selection if it names
+one of its nodes, directly, through one of its ends or through a pipe that it
+replaces. The message names each component. A shift and a copy still work, and
+so does turning pipes elsewhere in the model.
 
 An expansion joint turns with the pipe that it replaces, but only if the two
 name two nodes and no end, and neither is in a pressure region. Nothing would

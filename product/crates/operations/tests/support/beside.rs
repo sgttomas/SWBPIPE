@@ -110,6 +110,11 @@ pub fn rotate(at: Point, axis: Point, degrees: f64) -> Value {
         "axis":{"x":axis[0],"y":axis[1],"z":axis[2]},"angle":{"value":degrees,"unit":"deg"}})
 }
 
+pub fn through(mut motion: Value, at: Point) -> Value {
+    motion["origin"] = json!({"x":at[0],"y":at[1],"z":at[2],"unit":"m"});
+    motion
+}
+
 pub fn mirror(normal: Point) -> Value {
     json!({"kind":"mirror","origin":{"x":0,"y":0,"z":0,"unit":"m"},
         "normal":{"x":normal[0],"y":normal[1],"z":normal[2]}})

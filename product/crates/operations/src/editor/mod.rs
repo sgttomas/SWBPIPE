@@ -351,6 +351,7 @@ impl<'a, D: Document> Editor<'a, D> {
             ModelEdit::Transform(run, motion) => {
                 run.verify(&next, &changes.related)?;
                 run.beside(&self.model, &motion)?;
+                run.joined(&self.model, &next, &motion)?;
             }
             ModelEdit::Section(..) => fields::check_section(&next, next.get(target).unwrap())?,
             ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
