@@ -1,6 +1,6 @@
 //! Each act takes the memory it needs before it loads anything, and holds no more than it took.
 pub mod support;
-use rusqlite::Connection;
+use rusqlite::{Connection, ffi};
 use sha2::{Digest, Sha256};
 use std::{
     alloc::{GlobalAlloc, Layout, System},
@@ -8,12 +8,12 @@ use std::{
     cell::RefCell,
     path::Path,
     sync::{
-        Mutex, PoisonError,
+        Mutex, MutexGuard, PoisonError,
         atomic::{AtomicUsize, Ordering},
     },
 };
 use support::{
-    below::{cells, forget_connections, pages_fetched, sqlite_bytes, watch},
+    below::{cells, count_requests, forget_connections, pages_fetched, sqlite_bytes, watch},
     history::{
         CONTEXT, Folder, Pool, cases, changed, damage, every_row, free, groups, kinds, record,
         rows, table, telling,
@@ -49,6 +49,11 @@ static COUNTED: Counted = Counted;
 
 // Why: The counters belong to the process, so one measurement runs at a time.
 static ALONE: Mutex<()> = Mutex::new(());
+
+fn alone() -> MutexGuard<'static, ()> {
+    count_requests();
+    ALONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn peak<T>(act: impl FnOnce() -> T) -> (T, u64) {
     let (sqlite, _) = sqlite_bytes();
@@ -125,8 +130,24 @@ fn query(sort: Option<Column>, limit: usize) -> Query {
 }
 
 #[test]
+fn sqlite_is_measured_by_what_it_asks_for() {
+    let _alone = alone();
+    let (before, _) = sqlite_bytes();
+    // Why: The system may answer the request with this larger block.
+    drop(vec![1_u8; 14_000_000]);
+    // SAFETY: The block is not used and is given back once.
+    let added = unsafe {
+        let block = ffi::sqlite3_malloc(8_100_000);
+        let added = sqlite_bytes().0 - before;
+        ffi::sqlite3_free(block);
+        added
+    };
+    assert_eq!(added, 8_100_000);
+}
+
+#[test]
 fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     let folder = Folder::new();
     let kinds = kinds();
     let model = Model::from_records(support::complete()).unwrap();
@@ -293,7 +314,7 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
 
 #[test]
 fn unsaved_work_keeps_its_memory_until_it_is_saved() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     let folder = Folder::new();
     let model = Model::from_records(support::complete()).unwrap();
     let project = Project::new().unwrap();
@@ -320,7 +341,7 @@ fn unsaved_work_keeps_its_memory_until_it_is_saved() {
 
 #[test]
 fn each_act_on_a_run_holds_no_more_than_it_took() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     let folder = Folder::new();
     let model = Model::from_records(support::complete()).unwrap();
     let state = model.state_id();
@@ -402,7 +423,7 @@ fn each_act_on_a_run_holds_no_more_than_it_took() {
 
 #[test]
 fn a_large_run_is_priced_by_its_evaluations() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     let folder = Folder::new();
     let model = Model::from_records(support::complete()).unwrap();
     let state = model.state_id();
@@ -440,7 +461,7 @@ fn a_large_run_is_priced_by_its_evaluations() {
 // Why: Each of these once held more than it had asked for, or read before it asked.
 #[test]
 fn nothing_of_a_run_is_read_or_copied_before_its_memory_is_taken() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     watch();
     let folder = Folder::new();
     let model = Model::from_records(support::complete()).unwrap();
@@ -657,7 +678,7 @@ fn middle(mut runs: Vec<u64>) -> (u64, u64) {
 
 #[test]
 fn memory_and_pages_read_do_not_grow_with_the_number_of_solves() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     watch();
     kinds();
     let folder = Folder::new();
@@ -712,7 +733,7 @@ fn memory_and_pages_read_do_not_grow_with_the_number_of_solves() {
 // Why: Each of these once held more than it had asked for.
 #[test]
 fn unusually_long_text_is_priced_before_it_is_copied() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     let folder = Folder::new();
     let model = Model::from_records(support::complete()).unwrap();
     let state = model.state_id();
@@ -928,7 +949,7 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
 
 #[test]
 fn unsaved_records_and_labels_keep_only_the_memory_they_added() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     let folder = Folder::new();
     let model = Model::from_records(support::complete()).unwrap();
     let pool = free();
@@ -1052,7 +1073,7 @@ fn unsaved_records_and_labels_keep_only_the_memory_they_added() {
 #[test]
 fn a_damaged_count_never_lets_a_check_hold_more_than_it_took() {
     const EXTRA: i64 = 120_000;
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     let folder = Folder::new();
     let model = Model::from_records(support::complete()).unwrap();
     let project = Project::new().unwrap();
@@ -1110,7 +1131,7 @@ fn a_damaged_count_never_lets_a_check_hold_more_than_it_took() {
 
 #[test]
 fn a_name_longer_than_any_the_project_can_hold_is_refused_without_being_copied() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     let model = Model::from_records(support::complete()).unwrap();
     let state = model.state_id();
     let project = Project::new().unwrap();
@@ -1259,7 +1280,7 @@ impl Chance {
 
 #[test]
 fn no_sound_solve_is_refused_and_none_holds_more_than_it_took() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     let folder = Folder::new();
     let model = Model::from_records(support::complete()).unwrap();
     let state = model.state_id();
@@ -1339,7 +1360,7 @@ fn no_sound_solve_is_refused_and_none_holds_more_than_it_took() {
 
 #[test]
 fn listing_many_cases_or_long_ones_asks_for_what_it_holds() {
-    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _alone = alone();
     let model = Model::from_records(support::complete()).unwrap();
     let examples: Vec<_> = kinds().declarations().map(|k| k.example.clone()).collect();
     let project = Project::new().unwrap();
