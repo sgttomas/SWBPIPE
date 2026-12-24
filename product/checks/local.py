@@ -204,7 +204,7 @@ def examine(root, args, scratch, rows):
     print("Integration selection follows. Only integration runs that full selection.")
     issues = [] if dirty else None
     checks, tracked = selection.inventory(root, base, paths, preview_issues=issues)
-    plan = change.plan_from_inventory(root, native, window, paths, checks, tracked)
+    plan = change.plan_from_inventory(root, native, window, paths, checks, tracked, base=base)
     print("Direct units:", *sorted(local_work.units(graph, paths)) or ["none"])
     print("Gate trials:", gate_trials.selected(paths) or bool(plan.fallback))
     numerical = any(c.id == selection.NUMERICAL for c in plan.checks)

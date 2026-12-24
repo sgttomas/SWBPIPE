@@ -368,6 +368,45 @@ def test_structure_is_a_workspace_and_regression_input_even_with_a_declared_read
     selected = selection.select(graph, [reader, other], set(), {structure.RECORD})
     assert selected.units == graph.keys() and selected.regressions
     assert selected.checks == (reader, other)
+    prose = selection.select(graph, [reader, other], set(), {structure.RECORD}, same_tables=True)
+    assert not prose.units and not prose.checks and not prose.fallback and prose.regressions
+    mixed = selection.select(graph, [reader, other], set(), {structure.RECORD, "product/app/a.rs"}, same_tables=True)
+    assert mixed.units == {"app"} and not mixed.checks and mixed.regressions
+    broad = selection.select(graph, [reader, other], set(), {structure.RECORD, "product/Cargo.lock"}, same_tables=True)
+    assert broad.fallback == ("product/Cargo.lock",) and broad.units == graph.keys()
+
+
+def test_only_prose_that_leaves_every_parsed_table_alone_narrows_the_structure_record(tmp_path):
+    git(tmp_path, "init", "-q")
+    record = tmp_path / structure.RECORD
+    record.parent.mkdir()
+    text = (ROOT / structure.RECORD).read_text(encoding="utf-8")
+    record.write_text(text, encoding="utf-8")
+    base = commit(tmp_path)
+    built = next(line for line in text.split("### Locations", 1)[1].splitlines()
+                 if line.startswith("| MOD-") and "| built |" in line)
+    live = next(line for line in text.splitlines() if line.startswith("| D-") and '{"paths"' in line)
+
+    def same(changed, revision=base):
+        record.write_text(changed, encoding="utf-8")
+        return change.same_tables(tmp_path, revision)
+
+    assert same(text + "\nMore explanation.\n")
+    for wrong in (text.replace(built, built.replace("| built |", "| planned |")), text.replace(built + "\n", ""),
+                  text.replace(live, live.replace('"product/', '"product/other/', 1)), text.replace(live + "\n", ""),
+                  text.replace("### Locations", "### Places"), ""):
+        assert wrong != text and not same(wrong)
+    assert not same(text, None) and not same(text, "0" * 40)
+    record.unlink()
+    assert not change.same_tables(tmp_path, commit(tmp_path))
+
+
+def test_the_definition_checksum_runs_the_regressions_that_read_it():
+    graph = {"app": set()}
+    other = check("other", "product/reference/other")
+    selected = selection.select(graph, [other], set(), {selection.PRD_PIN})
+    assert not selected.units and not selected.checks and not selected.fallback and selected.regressions
+    assert selection.select(graph, [other], set(), {"docs/other.sha256"}).fallback
 
 
 @pytest.mark.parametrize("path", [

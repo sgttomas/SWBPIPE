@@ -70,18 +70,30 @@ def layout(root):
     return parts, locations, live
 
 
+def same_tables(root: Path, base) -> bool:
+    """Whether this change leaves every location, dependency and departure in the structure record as it was."""
+    if not base:
+        return False
+    try:
+        old, new = structure.source(root, base), structure.source(root)
+        return structure.parse(old) == structure.parse(new) and departures.parse(old) == departures.parse(new)
+    except (ValueError, IndexError, KeyError, OSError, subprocess.CalledProcessError):
+        return False
+
+
 def plan(root: Path, args, native, window, *, candidate=None) -> selection.Plan:
     base, paths = candidate or selection.candidate(root, args.event, args.base, args.head)
     checks, tracked = selection.inventory(root, base, paths)
-    return plan_from_inventory(root, native, window, paths, checks, tracked)
+    return plan_from_inventory(root, native, window, paths, checks, tracked, base=base)
 
 
-def plan_from_inventory(root, native, window, paths, checks, tracked) -> selection.Plan:
+def plan_from_inventory(root, native, window, paths, checks, tracked, *, base=None) -> selection.Plan:
     graph = workspace.combined(native, window)
     parts, locations, live = layout(root)
     separate = {row.unit for row in live.values() if row.operation == "separate" and row.caller in NUMERICAL_PARTS}
     reopens = require_numerical_reader(parts, checks, populated=populated_solver(root, parts, tracked), separate=separate)
-    selected = selection.select(graph, checks, tracked, paths, locations=locations)
+    prose = bool(paths) and structure.RECORD in paths and same_tables(root, base)
+    selected = selection.select(graph, checks, tracked, paths, locations=locations, same_tables=prose)
     if paths and not selected.fallback:
         readers = native_readers.readers(root, native, tracked, paths, parts, live, selected.units)
         if readers is None:

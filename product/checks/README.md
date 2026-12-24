@@ -237,8 +237,14 @@ under section 15. The earlier source stays out of the hosted comparison.
 The ordinary group also runs the repository regressions
 when the checks change. A unit change runs the live workspace audit. Unit
 manifest and TypeScript configuration changes also run the workspace
-discovery and lock trials. Changes to the structure record, workspace manifests,
-locks, shared fixtures and unclassified locations select all suites.
+discovery and lock trials. Changes to the tables of the structure record,
+workspace manifests, locks, shared fixtures and unclassified locations select
+all suites. The checks take that record only through its two parsers. If the
+base and the change parse to the same locations, dependencies and departures,
+only its prose differs, and it selects the repository regressions alone. A
+record that cannot be read or parsed on either side selects all suites. The
+checksum in `docs/PRD.sha256` is read by the safety job of every run and by
+the regressions, so it selects those.
 A registered comparison never narrows that selection. The numerical
 command uses the installed interpreter without a reader-specific
 requirements file. Changes to the decomposition, objectives, earlier-version
@@ -254,6 +260,14 @@ commands and surfaces. The window job takes the other window declarations,
 the real-window runner and the presentation comparison. The native job
 takes every remaining declaration, including any new one. Each job runs
 its declarations in order. No job repeats another job's commands.
+
+The checks of one job take one Cargo folder in turn, named to them by
+`SWBPIPE_LIBRARIES`. Before a check builds a different export of the product,
+Cargo removes everything built from the workspace's own packages. Only the
+locked third-party libraries stay, so that they compile once and not once per
+check. A check therefore compiles all product code from its own export and can
+never run a program that another check built or altered. A check run by itself
+uses a private folder.
 
 Each job writes its own result only after it succeeds, even when there
 is no work selected for it. Except on a push to `main` that rests on an earlier

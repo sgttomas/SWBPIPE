@@ -14,7 +14,6 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,7 +26,9 @@ from tools.software_workflow import workspace_outputs
 
 def builds(window: list[str]) -> list[list[str]]:
     return [
-        ["cargo", "build", "--locked", "--workspace", "--all-targets", "--config", "profile.dev.debug=false"],
+        # Why: With the settings of an ordinary test pass, that pass takes these libraries as they are.
+        ["cargo", "build", "--locked", "--workspace", "--all-targets", "--config", "profile.dev.debug=false",
+         *workspace.CHECKED, *workspace.ORDINARY],
         ["node", "node_modules/typescript/bin/tsc", "--build", "--force", "--verbose", *window],
     ]
 
@@ -109,7 +110,15 @@ def execute(tests, product, stage, target, detached, corpus):
     return completed
 
 
-def build_workspace(product, window, native, stage, scratch, detached, *, second=False):
+def drop_programs(target):
+    """Leave the libraries for the tests. The runner's disk cannot hold every program of two profiles."""
+    for folder in ("deps", "examples"):
+        for path in (target / "debug" / folder).iterdir():
+            if path.is_file() and not path.suffix and os.access(path, os.X_OK):
+                path.unlink()
+
+
+def build_workspace(product, window, native, stage, target, detached, *, second=False):
     for command in builds(sorted(window)):
         cargo = command[0] == "cargo"
         if cargo and second:
@@ -118,13 +127,11 @@ def build_workspace(product, window, native, stage, scratch, detached, *, second
             continue
         print("==", *command, flush=True)
         if cargo:
-            # Why: The whole-workspace build is a separate profile; dropping it keeps one target on the runner's disk.
-            built = Path(scratch) / "build"
-            output = subprocess.check_output([*command, "--target-dir", str(built),
+            output = subprocess.check_output([*command, "--target-dir", str(target),
                                               "--message-format=json-render-diagnostics"],
                                              cwd=product, env=verdict.isolate_cargo(dict(os.environ), command))
-            rust_inputs.compiled(product, built, native, output, detached=detached)
-            shutil.rmtree(built)
+            rust_inputs.compiled(product, target, native, output, detached=detached)
+            drop_programs(target)
         else:
             subprocess.run(command, cwd=stage, check=True)
 
@@ -182,7 +189,7 @@ def main() -> int:
                 raise ValueError("No second workspace job selected")
             commands = groups[args.hosted]
 
-        build_workspace(product, window, native, stage, scratch, detached, second=args.hosted == "cases")
+        build_workspace(product, window, native, stage, target, detached, second=args.hosted == "cases")
         corpus = hash_corpus.prepare(ROOT, args.head, {test.path for test in commands}, Path(scratch))
         completed = execute(commands, product, stage, target, detached, corpus)
         if args.hosted:
