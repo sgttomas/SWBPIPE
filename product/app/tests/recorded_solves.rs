@@ -317,6 +317,7 @@ fn a_solve_of_a_changed_model_is_refused_for_each_kind_the_solver_admits() {
 
     // Why: A kind the solver starts to admit must move to the list above.
     let mut supplied = Vec::new();
+    let loads = &MODEL.types[&MODEL.records["case"].fields["loads"]].of;
     for kind in MODEL
         .records
         .keys()
@@ -333,8 +334,14 @@ fn a_solve_of_a_changed_model_is_refused_for_each_kind_the_solver_admits() {
         records.push(row(kind, "extra", fields));
         let wider = Model::open(&wider.to_string()).unwrap_or_else(|e| panic!("{kind} {e:?}"));
         let refusal = wider.straight_static_input().unwrap_err();
-        let unmapped = format!("{kind}[extra] requires a separate solver mapping");
-        assert_eq!(refusal, unmapped);
+        if loads.contains(kind) {
+            let load = kind.replace('_', " ");
+            let named = format!("This model cannot be solved while it holds {load} extra. ");
+            assert!(refusal.starts_with(&named), "{refusal}");
+        } else {
+            let unmapped = format!("{kind}[extra] requires a separate solver mapping");
+            assert_eq!(refusal, unmapped);
+        }
         supplied.push(kind.as_str());
     }
     println!("Real solves for {} kinds {solved:?}", solved.len());
