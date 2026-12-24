@@ -97,8 +97,8 @@ def history(root, start, head, source, target, initial, *, seed=None):
     (moved, new), = moves
     if new.new != initial:
         raise ValueError(f"{target}: original blob did not move")
-    if changeset.came_back(root, start, head, target, moved):
-        raise ValueError(f"{target}: deleted and added again after the move from {source}")
+    if not changeset.unbroken(root, start, head, target, moved):
+        raise ValueError(f"{target}: lost after the move from {source}, and replaced")
     if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-merges=combined", "--diff-filter=AM",
                               "--name-only", "--format=", f"{moved}^@", f"^{seed}", "--", target).strip():
         raise ValueError(f"{target}: intervening stand-in")

@@ -126,14 +126,8 @@ def _source(root: Path, before: str, after: str, path: str) -> str | None:
     return fields[1] if fields[0][:1] in ("R", "C") else None
 
 
-def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
-    """Give every earlier name, from base on, of the file at path: what each commit that added it took it from, and so on.
-
-    Base and head are commit ids. It asks about names on every line of history, so a different file that had the
-    same path before counts too. One name too many costs a look, and one too few can hide a file.
-    """
-    past = history(root, base, head)
-    names, ahead = set(), [path] if path in past.present else []
+def _origins(root: Path, past: History, path: str) -> set[str]:
+    names, ahead = set(), [path]
     while ahead:
         name = ahead.pop()
         for before, after in past.added.get(name, ()):
@@ -144,10 +138,45 @@ def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
     return names
 
 
-def came_back(root: Path, base: str, head: str, path: str, since: str) -> bool:
-    """Tell whether, after a commit that had path, any line of history lost it and a later commit or merge had it again."""
-    later = set(git(root, "rev-list", "--ancestry-path", f"{since}..{head}").decode("ascii").split())
-    return any(before in later and status(rows, path) == "A" for (before, _), rows in history(root, base, head).steps.items())
+def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
+    """Give every earlier name, from base on, of the file at path: what each commit that added it took it from, and so on.
+
+    Base and head are commit ids. It asks about names on every line of history, so a different file that had the
+    same path before counts too. One name too many costs a look, and one too few can hide a file.
+    """
+    past = history(root, base, head)
+    return _origins(root, past, path) if path in past.present else set()
+
+
+def _arrivals(past: History, tip: str, path: str) -> set[str]:
+    found, seen, ahead = set(), set(), [tip]
+    while ahead:
+        oid = ahead.pop()
+        if oid in seen or oid not in past.parents:
+            continue
+        seen.add(oid)
+        held = [p for p in past.parents[oid] if status(past.steps[p, oid], path) != "A"]
+        ahead.extend(held)
+        if not held:
+            found.add(oid)
+    return found
+
+
+def unbroken(root: Path, base: str, head: str, path: str, since: str) -> bool:
+    """Tell whether the file at path is the one that arrived there with a commit, or went from there and came back.
+
+    If path is absent at head, this is asked wherever a later line of history last had it.
+    """
+    past = history(root, base, head)
+    tips = [head]
+    if path not in past.present:
+        later = {since, *git(root, "rev-list", "--ancestry-path", f"{since}..{head}").decode("ascii").split()}
+        tips = [before for (before, _), rows in past.steps.items() if before in later and status(rows, path) == "D"]
+    for arrived in (_arrivals(past, tip, path) for tip in tips):
+        sources = {_source(root, p, oid, path) for oid in arrived for p in past.parents[oid]} - {None}
+        if since not in arrived and not any(path in _origins(root, past, source) for source in sources):
+            return False
+    return True
 
 
 def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:

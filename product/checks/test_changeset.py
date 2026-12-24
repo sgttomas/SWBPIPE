@@ -425,6 +425,15 @@ def test_a_path_that_never_moved_or_is_absent_has_no_earlier_name(lines):
     assert names(root, base, "early") == names(root, base, "") == set()
 
 
+def test_a_path_is_never_read_as_a_pattern(lines):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    place(root, **{"a1": "one\n"})
+    kept = (root / "last").read_text()
+    place(root, ["last"], **{"a[1]": kept, "a1": "two\n"})
+    assert names(root, base, "a[1]") == {"first", "early", "middle", "last"}
+
+
 def test_unusual_names_are_read_and_a_moving_head_is_refused(repo):
     root, base = repo
     odd = "é space\ttab\nline"
