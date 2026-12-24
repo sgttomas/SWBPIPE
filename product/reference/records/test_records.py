@@ -62,6 +62,21 @@ class Records(unittest.TestCase):
         self.assertEqual(second["values"][0]["raw"], 1.5000000000000002)
         self.assertEqual(second["values"][0]["value"], 1.5000000000000002 / 1000)
 
+    def test_a_short_gap_warning_gives_the_same_figures_as_the_whole_report(self):
+        whole = self.records()
+        for report, estimate in zip(self.reports, ("4.25e-11", "0.4"), strict=True):
+            report["message"] = ("Load case x has a gap support. Structural solve quality: Passed. "
+                                 f"Reciprocal condition estimate: {estimate}, sensitive below 1.49e-8.")
+        for one, other in zip(whole, self.records(), strict=True):
+            self.assertEqual((one["rcond"], one["path"]["quality"]), (other["rcond"], other["path"]["quality"]))
+        self.assertEqual(other["path"]["statement"], "Load case x has a gap support.")
+        stated = self.reports[0]["message"]
+        for wrong, reason in ((stated.replace("quality: Passed", "quality: ?"), "structural quality"),
+                              ("Load case Structural solve quality: Passed. " + stated, "No structural report")):
+            self.reports[0]["message"] = wrong
+            with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
+                self.records()
+
     def test_units_distinguish_support_loads_and_movements(self):
         self.rows.extend([
             row("moment", "support_reaction_component_v2", "N*m", -3),

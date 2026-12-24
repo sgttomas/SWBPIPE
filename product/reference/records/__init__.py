@@ -42,7 +42,10 @@ def _publication(producer, case, diagnostic):
     # after recovery. The code alone loses the difference between the two
     # gap routes. Omit the structural matrices and iteration logs.
     message = diagnostic["message"]
-    estimates = re.findall(r"reciprocal_condition_estimate: ([^, ]+),", message)
+    # Why: The earlier version prints its whole report. The product states the same figures in words.
+    whole = "StructuralReport {" in message
+    label = "reciprocal_condition_estimate" if whole else "Reciprocal condition estimate"
+    estimates = re.findall(label + r": ([^, ]+),", message)
     if len(estimates) != 1:
         raise ValueError(f"Missing or ambiguous condition estimate for {case['load_case_id']}")
     estimate = _finite(float(estimates[0]))
@@ -51,11 +54,12 @@ def _publication(producer, case, diagnostic):
     path = {"producer": producer, "integrity": diagnostic["code"]}
     if "recovery_method" in case:
         path["recovery_method"] = case["recovery_method"]
-    if "StructuralReport {" not in message:
+    lead, mark, report = message.partition("StructuralReport {" if whole else "Structural solve quality: ")
+    # Why: A name that repeats the short text must not decide the quality.
+    if not mark or (not whole and message.count(mark) != 1):
         raise ValueError(f"No structural report for {case['load_case_id']}")
-    lead, report = message.split("StructuralReport {", 1)
     path["statement"] = lead.strip()
-    quality = re.search(r"quality: (\w+),", report)
+    quality = re.search(r"quality: (\w+)," if whole else r"^(\w+)\.", report)
     if not quality:
         raise ValueError(f"Missing structural quality for {case['load_case_id']}")
     path["quality"] = quality.group(1)

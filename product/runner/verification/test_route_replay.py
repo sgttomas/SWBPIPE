@@ -8,8 +8,9 @@ from unittest.mock import Mock, patch
 
 from product.reference.archive import encode
 from product.reference.raw.sources import MODES
-from . import held, replay, route_replay as routes
+from . import held, replay, restated, route_replay as routes
 from .product_source import EARLIER
+from .test_restated import REQUEST, WHOLE
 
 
 def envelope():
@@ -63,6 +64,22 @@ class RouteTests(unittest.TestCase):
                         run()
             with self.assertRaisesRegex(ValueError, "translated request"):
                 routes.check((pair[0], dict(request, materials=[])), {}, base, product, historical)
+
+    def test_replay_must_print_the_whole_gap_report(self):
+        for declared in (False, True):
+            request = dict(model=dict(nodes=REQUEST["model"]["nodes"], **({"pressure_contract": {}} if declared else {})))
+            replies = [dict(envelope(), diagnostics=[dict(id="diagnostic:numerical-integrity:c", message=text)])
+                       for text in (WHOLE["exact"], restated.message(WHOLE["exact"], ["A", "B"]))]
+            for reply, allowed in zip(replies, (not declared, declared), strict=True):
+                base, target = Mock(), Mock()
+                base.call.return_value, target.call.return_value = encode(replies[0]), encode(reply)
+                builds = (target, Mock()) if declared else (Mock(), target)
+                run = lambda: routes.check((dict(request=request, id="case"), request), {"case": {("typed", "SparseInteractive")}}, base, *builds)
+                if allowed:
+                    self.assertEqual(run()["translated"], 1)
+                else:
+                    with self.subTest(declared=declared), self.assertRaisesRegex(ValueError, "result bytes"):
+                        run()
 
     def test_compiled_fallback_is_rejected_even_with_identical_results(self):
         product = b"run_linear_static_preview_observed_inner"
