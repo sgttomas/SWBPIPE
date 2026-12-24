@@ -160,13 +160,13 @@ fn every_published_row_is_read_by_exactly_its_own_selector() {
         json_files(&root.join(folder), &mut files);
     }
     let of_connectors = files.iter().position(|path| path.ends_with("pressure_v3_connector_reader_corpus.json")).unwrap();
-    assert!(files.len() >= 37);
-    let mut connector_rows = 0;
+    let (mut holding, mut connector_rows) = (0, 0);
     let (mut solves, mut own, mut on_rods, mut held_operands, mut unmarked) = (0, 0, 0, 0, 0);
     for (number, path) in files.iter().enumerate() {
         let Ok(document) = serde_json::from_str::<Value>(&std::fs::read_to_string(path).unwrap()) else { continue };
         let mut envelopes = Vec::new();
         published(&document, &mut envelopes);
+        holding += usize::from(!envelopes.is_empty());
         for envelope in envelopes {
             let mut rows: Vec<Row> = envelope["results"].as_array().unwrap().iter().filter_map(|value| row(value, &kinds)).collect();
             tell_apart(&mut rows);
@@ -188,7 +188,7 @@ fn every_published_row_is_read_by_exactly_its_own_selector() {
             }
         }
     }
-    println!("{solves} solves, {own} rows, {on_rods} of tie rods, {held_operands} held operands, {unmarked} without metadata");
+    println!("{solves} solves in {holding} files, {own} rows, {unmarked} without metadata, {on_rods} of tie rods, {held_operands} held");
     // Why: The earlier version's test covered this much. A loss of the data must not pass unseen.
-    assert!(solves >= 55 && own >= 20_856 && on_rods >= 6 && held_operands > 0 && unmarked > 0 && connector_rows > 0);
+    assert!(holding >= 37 && solves >= 55 && own >= 20_856 && on_rods >= 6 && held_operands > 0 && unmarked > 0 && connector_rows > 0);
 }

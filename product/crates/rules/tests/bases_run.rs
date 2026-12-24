@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use open_pipe_stress_canonical_json::model::Datum;
 use serde_json::{json, Value};
+use swbpipe_results::reader::Held;
 use swbpipe_rules::rule_check_runner::{Evaluation, LibraryValue, Standing};
 use Standing::{Exceeding, Within};
 
@@ -467,14 +468,16 @@ fn a_result_of_one_rod_is_read_only_where_its_row_names_that_rod_alone() {
 fn a_result_of_one_section_basis_is_never_read_as_the_other() {
     let model = model(vec![case("case", "A", "x")]);
     let on = |basis_text, value| Found { basis_text, ..stress("A", "pipe", value) };
-    let results = held(&model, &[
-        on("invented; section_basis=nominal_section", 10.0),
-        on("invented; section_basis=reduced_section", 20.0),
-        on("invented; section_basis=unheard_of", 30.0),
-        on("section_basis=nominal_section", 35.0),
-        on("held_status_operand", 40.0),
-    ]);
-    for (basis, value) in [(None, None), (Some("nominal_section"), Some(10.0)), (Some("reduced_section"), Some(20.0))] {
+    let (nominal, reduced) = (Some("nominal_section"), Some("reduced_section"));
+    let rows = [
+        (on("invented; section_basis=nominal_section", 10.0), nominal),
+        (on("invented; section_basis=reduced_section", 20.0), reduced),
+        (on("invented; section_basis=unheard_of", 30.0), None),
+        (on("section_basis=nominal_section", 35.0), None),
+        (on("held_status_operand", 40.0), None),
+    ];
+    let all = held(&model, &rows.iter().map(|(row, _)| row.clone()).collect::<Vec<_>>());
+    let read = |results: &Held, basis: Option<&str>, expected: Option<f64>| {
         for place in [json!({"record_kind": "pipe", "locations": ["i"]}), json!({"entity_ref": "pipe", "location": "i"})] {
             let mut reference = place;
             reference["result_kind"] = json!("invented_stress");
@@ -483,9 +486,21 @@ fn a_result_of_one_section_basis_is_never_read_as_the_other() {
                 reference["section_basis"] = json!(basis);
             }
             let pack = pack("Invented", vec![result_input("stress", reference)], &[stress_rule("rule", 100.0, &[On::Case("A")])]);
-            let run = run(&pack, &model, &results);
-            let read = run.evaluations[0].result.as_ref().ok().map(|outcome| outcome.value.as_ref().unwrap().value);
-            assert_eq!((run.evaluations.len(), read), (1, value), "{basis:?}");
+            let run = run(&pack, &model, results);
+            assert_eq!(run.evaluations.len(), 1);
+            let one = &run.evaluations[0];
+            match expected {
+                Some(value) => assert_eq!(outcome(one).value.as_ref().unwrap().value, value, "{basis:?}"),
+                None => assert_eq!(reasons(one), [("RULE_SOLVER_RESULT_ROW_MISSING", "stress")], "{basis:?}"),
+            }
+        }
+    };
+    for (basis, value) in [(None, None), (nominal, Some(10.0)), (reduced, Some(20.0))] {
+        read(&all, basis, value);
+        // Why: Two rows read by mistake refuse each other as ambiguous. Alone, one would give an outcome.
+        for (row, own) in &rows {
+            let expected = value.filter(|_| basis == *own);
+            read(&held(&model, std::slice::from_ref(row)), basis, expected);
         }
     }
 }
