@@ -4,6 +4,7 @@
 //! Each evaluation is one rule on one case or combination at one place. It reads
 //! within or exceeding the person's limit, or has no outcome and says why.
 
+mod shown;
 mod summary;
 
 use std::cmp::Ordering;
@@ -33,6 +34,7 @@ use crate::rule_solver_selection::{held_operand, row_matches, tie_rod_of};
 
 /// One number with its unit, as the model's records hold one.
 pub use open_pipe_stress_canonical_json::model::Quantity as Amount;
+pub use shown::COLUMNS;
 pub use summary::{Greatest, Group, Summary};
 
 /// The model holds no value where the rule reads one.
@@ -240,6 +242,16 @@ impl Evaluation {
     }
 }
 
+/// A rule as it was evaluated.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RuleRead {
+    pub id: String,
+    pub name: String,
+    /// The relation it tests its value by, where it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relation: Option<&'static str>,
+}
+
 /// The outcomes of the person's rule pack, by its name.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PackEvaluation {
@@ -249,29 +261,33 @@ pub struct PackEvaluation {
     pub model_state: String,
     /// The codes of the solve's warnings that name no case or combination.
     pub warnings_of_no_case: BTreeSet<String>,
-    /// The relation each rule tests its value by, for a rule that has one.
-    pub relations: BTreeMap<String, &'static str>,
+    /// Every rule of the pack, in its order.
+    pub rules: Vec<RuleRead>,
     pub evaluations: Vec<Evaluation>,
     /// Rules that chose no case or combination of this model.
     pub rules_without_a_case: Vec<String>,
 }
 
+/// The order to show evaluations in, worst first, from what each came to and its ratio. What
+/// exceeds and has no ratio comes before every ratio, and equal ones keep the order given.
+pub fn worst_first(came_to: &[(Kind, Option<f64>)]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..came_to.len()).collect();
+    order.sort_by(|&one, &other| {
+        let ((kind, one), (of, other)) = (came_to[one], came_to[other]);
+        kind.cmp(&of).then_with(|| match (one, other) {
+            (Some(one), Some(other)) => other.total_cmp(&one),
+            (None, None) => Ordering::Equal,
+            (missing, _) => if missing.is_none() == (kind == Kind::Exceeding) { Ordering::Less } else { Ordering::Greater },
+        })
+    });
+    order
+}
+
 impl PackEvaluation {
-    /// The place of each evaluation in the list, worst first. What exceeds and has no ratio
-    /// comes before every ratio, and equal ones keep the order of the pack.
+    /// The place of each evaluation in the list, worst first.
     pub fn worst_first(&self) -> Vec<usize> {
-        let ratio = |at: usize| self.evaluations[at].result.as_ref().ok().and_then(|outcome| outcome.ratio.number());
-        let mut order: Vec<usize> = (0..self.evaluations.len()).collect();
-        order.sort_by(|&one, &other| {
-            let kinds = self.evaluations[one].kind().cmp(&self.evaluations[other].kind());
-            let exceeds = self.evaluations[one].kind() == Kind::Exceeding;
-            kinds.then_with(|| match (ratio(one), ratio(other)) {
-                (Some(one), Some(other)) => other.total_cmp(&one),
-                (None, None) => Ordering::Equal,
-                (missing, _) => if missing.is_none() == exceeds { Ordering::Less } else { Ordering::Greater },
-            })
-        });
-        order
+        let ratio = |one: &Evaluation| one.result.as_ref().ok().and_then(|outcome| outcome.ratio.number());
+        worst_first(&self.evaluations.iter().map(|one| (one.kind(), ratio(one))).collect::<Vec<_>>())
     }
 }
 
@@ -459,13 +475,13 @@ pub fn evaluate_rule_pack(input: RunInput) -> Result<PackEvaluation, String> {
             }
         }
     }
-    let said = |rule: &Rule| {
-        let relation = rule.relation.as_ref().ok()?;
-        let (name, _) = RELATIONS.iter().find(|(_, one)| one == relation)?;
-        Some((rule.id.clone(), *name))
+    let read = |rule: &Rule| {
+        let relation = rule.relation.as_ref().ok();
+        let named = relation.and_then(|relation| RELATIONS.iter().find(|(_, one)| one == relation));
+        RuleRead { id: rule.id.clone(), name: rule.name().to_string(), relation: named.map(|(name, _)| *name) }
     };
     Ok(PackEvaluation {
-        relations: rules.iter().filter_map(said).collect(),
+        rules: rules.iter().map(read).collect(),
         rule_pack_id: text(input.pack, "/metadata/rule_pack_id").unwrap_or_default().to_string(),
         rule_pack,
         solve: identity.solve.clone(),

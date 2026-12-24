@@ -6,7 +6,8 @@ mod common;
 use common::*;
 use serde_json::{json, Value};
 use swbpipe_rules::expression_evaluator::NoRatio;
-use swbpipe_rules::rule_check_runner::{Amount, PackEvaluation, Ratio, Standing};
+use std::collections::BTreeMap;
+use swbpipe_rules::rule_check_runner::{Amount, PackEvaluation, Ratio, Standing, COLUMNS};
 use Standing::{Exceeding, Within};
 
 fn amount(value: f64, unit: &str) -> Amount {
@@ -109,7 +110,7 @@ fn what_an_evaluation_read_is_given_as_it_was_solved_or_entered() {
             [("stress", "row-0", &amount(100.0, "MPa"))]);
         let entered: Vec<_> = one.entered.iter().map(|entered| (entered.input_id.as_str(), entered.read.clone())).collect();
         assert_eq!(entered, [("extra", amount(value, unit)), ("wall", amount(4.0, "mm"))]);
-        assert_eq!(run.relations.get("rule"), Some(&"less_than_or_equal"));
+        assert_eq!((run.rules.len(), run.rules[0].id.as_str(), run.rules[0].relation), (1, "rule", Some("less_than_or_equal")));
     }
 }
 
@@ -156,4 +157,95 @@ fn a_value_that_could_not_occur_has_no_outcome_and_is_said_first() {
     let run = evaluated(magnitude, -5.0);
     let message = &run.evaluations[0].result.as_ref().unwrap_err()[0].message;
     assert_eq!(message, "the value looks wrong: Invented stress is -5 MPa on Case A at pipe at i, and can never be negative there");
+}
+
+fn row(run: &PackEvaluation, at: usize) -> BTreeMap<&'static str, String> {
+    COLUMNS.iter().map(|(key, _)| *key).zip(run.cells(at)).collect()
+}
+
+fn pressed(value: f64, unit: &'static str) -> PackEvaluation {
+    let model = model(vec![case("case", "A", "x")]);
+    let results = held(&model, &[Found { kind: "invented_magnitude", ..stress("A", "pipe", value) }]);
+    let mut limit = mpa(300.0);
+    if unit != "MPa" {
+        limit = number(30.0, unit, "stress");
+    }
+    let every = result_input("stress", json!({"result_kind": "invented_magnitude", "entity_ref": "pipe", "location": "i", "component": "total"}));
+    let rule = Rule { limit: Some(limit), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
+    run(&pack("Invented", vec![every], &[rule]), &model, &results)
+}
+
+#[test]
+fn a_row_of_the_table_says_what_was_compared_and_never_leaves_the_place_of_the_ratio_blank() {
+    let texts = |row: &BTreeMap<&str, String>, keys: &[&str]| keys.iter().map(|key| row[key].clone()).collect::<Vec<_>>();
+    let compared = ["outcome", "ratio", "value", "unit", "relation", "limit", "limit_unit", "conversion", "reason"];
+
+    // Why: 200 MPa is 29.007547546 ksi, and 29.007547546 / 30 is 0.96691825.
+    let two_units = row(&pressed(200.0, "ksi"), 0);
+    let want = ["Within", "0.966918", "200.000", "MPa", "less than or equal to", "30.0000", "ksi", "Value compared as 29.0075 ksi", ""];
+    assert_eq!(texts(&two_units, &compared), want);
+    assert_eq!(texts(&two_units, &["rule", "case", "place", "inputs"]), ["rule", "Case A", "pipe at i", "stress: 200 MPa"]);
+
+    let one_unit = row(&pressed(450.0, "MPa"), 0);
+    let want = ["Exceeding", "1.50000", "450.000", "MPa", "less than or equal to", "300.000", "MPa", "", ""];
+    assert_eq!(texts(&one_unit, &compared), want);
+
+    let wrong = row(&pressed(-5.0, "MPa"), 0);
+    assert_eq!(texts(&wrong, &["outcome", "ratio", "value", "limit"]), ["Value looks wrong", "No ratio: no outcome", "", ""]);
+    let named = "stress: the value looks wrong: Invented stress is -5 MPa on Case A at pipe at i, and can never be negative there";
+    assert_eq!((wrong["reason"].as_str(), wrong["inputs"].as_str()), (named, "stress: -5 MPa"));
+
+    let beyond = judged(literal(1.0e308, "MPa", "stress"), Some("less_than"), Some(number(1.0, "Pa", "stress")));
+    assert_eq!(row(&beyond, 0)["conversion"], "Value compared in Pa, where no one number holds it");
+    for &reason in NoRatio::ALL {
+        let (formula, relation, limit, standing) = example(reason);
+        let row = row(&judged(formula, relation, limit), 0);
+        assert_eq!((row["ratio"].clone(), row["outcome"].clone()), (reason.to_string(), format!("{standing:?}")));
+    }
+}
+
+#[test]
+fn the_file_holds_the_rows_of_the_table_in_its_order() {
+    let model = model(vec![case("case", "A", "x")]);
+    let found = [stress("A", "pipe", 50.0)];
+    let rules = [stress_rule("=wide, \"so to say\"", 100.0, &[On::Case("A")]), stress_rule("narrow", 10.0, &[On::Case("A")])];
+    let run = run(&pack("Invented", vec![of_every_pipe()], &rules), &model, &held(&model, &found));
+    let order = run.worst_first();
+    assert_eq!(order, [1, 0]);
+    let mut file = Vec::new();
+    assert_eq!(run.write_csv(&[("Rule pack", "Invented".into())], &order, &mut file).unwrap(), 2);
+    let text = String::from_utf8(file).unwrap();
+    let quoted = |cells: &[String]| cells.iter().map(|cell| format!("\"{}\"", cell.replace('"', "\"\""))).collect::<Vec<_>>().join(",");
+    let lines: Vec<&str> = text.trim_start_matches('\u{feff}').trim_end().split("\r\n").collect();
+    assert_eq!(lines[0], "\"Rule pack\",\"Invented\"");
+    assert!(lines[1].starts_with("\"Summary\",\"Governing ratio: 5 (exceeding), narrow, Case A"), "{text}");
+    assert_eq!(lines[lines.len() - 3], quoted(&COLUMNS.map(|(_, heading)| heading.to_string())));
+    assert_eq!(lines[lines.len() - 2..], order.iter().map(|&at| quoted(&run.cells(at))).collect::<Vec<_>>());
+    assert_eq!(row(&run, 0)["rule"], "'=wide, \"so to say\"", "no spreadsheet takes a name for a formula");
+}
+
+#[test]
+fn the_same_inputs_give_the_same_evaluations_in_the_same_order() {
+    let names: Vec<String> = (0..12).map(|at| format!("pipe {at}")).collect();
+    let mut records = vec![case("case", "A", "x"), case("case", "B", "x")];
+    records.extend(names.iter().map(|name| record("pipe", name, &[])));
+    let model = model(records);
+    let found: Vec<Found> = names[..9].iter().map(|name| stress("A", String::leak(name.clone()), 50.0)).collect();
+    let missing = ["one", "two", "three"].map(|id| {
+        let mut input = number(1.0, "MPa", "stress");
+        input["input_id"] = json!(id);
+        input["source_kind"] = json!("owner_design_basis");
+        input.as_object_mut().unwrap().remove("supplied_value");
+        input
+    });
+    let sum = ["one", "two", "three"].iter().fold(read("stress"), |sum, id| binary("add", sum, read(id)));
+    let rule = Rule { formula: sum, reads: vec!["stress", "three", "one", "two"], ..stress_rule("sum", 100.0, &[On::Category("x")]) };
+    let plain = stress_rule("plain", 100.0, &[On::Category("x")]);
+    let pack = pack("Invented", [vec![of_every_pipe()], missing.to_vec()].concat(), &[rule, plain]);
+    let results = held(&model, &found);
+    let first = run(&pack, &model, &results);
+    assert!(first.evaluations.iter().any(|one| one.result.as_ref().is_err_and(|reasons| reasons.len() > 2)));
+    for _ in 0..20 {
+        assert_eq!(run(&pack, &model, &results), first);
+    }
 }

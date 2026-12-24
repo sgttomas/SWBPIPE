@@ -7,12 +7,11 @@ use std::sync::Arc;
 use swbpipe_model_records::binary64::engineering::Canonical;
 use swbpipe_model_records::model::{Attribution, Datum, Entry};
 
-/// The working pack, and who gave each part of it.
+/// The working pack, and who gave its text and each limit changed since, by its slot.
 #[derive(Clone, Default, Serialize)]
 pub struct WorkingPack {
     #[serde(serialize_with = "written")]
     content: Option<Arc<Value>>,
-    /// The source of the whole text and of each limit changed since, by its slot.
     text: Option<Attribution>,
     limits: BTreeMap<String, Attribution>,
 }
