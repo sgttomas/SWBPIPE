@@ -79,7 +79,7 @@ export function pairs() {
     for (const id of order) {
       const tag=i+"-"+id;
       steps.push({id:"find-"+tag,click:"Find "+id,read:"Selected",expect:"node · "+id},
-        {id:"number-"+tag,read:"Table reading",expect:"4.25000 mm"},
+        {id:"number-"+tag,scroll:"Table reading",read:"Table reading",expect:"4.25000 mm"},
         {id:"node-"+tag,scroll:"Drawing node",read:"Drawing node",expect:id},
         {id:"colour-"+tag,scroll:"Drawing value",read:"Drawing value",expect:"4.25000 mm"},
         {id:"source-"+tag,scroll:"Drawing entity",read:"Drawing entity",expect:id},
