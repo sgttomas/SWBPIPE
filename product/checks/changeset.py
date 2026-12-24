@@ -66,33 +66,55 @@ def revisions(root: Path, event: str, base: str, head: str) -> tuple[str, str]:
 _OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
+@dataclass(frozen=True)
+class Step:
+    """How one path differs between a parent and its commit: added, deleted, modified or of another type."""
+    old_mode: str
+    mode: str
+    old: str
+    new: str
+    status: str
+
+
+@dataclass(frozen=True)
+class History:
+    """Every commit after a base, and what each differs in from each of its parents."""
+    parents: dict[str, list[str]]
+    steps: dict[tuple[str, str], dict[str, Step]]
+    present: frozenset[str]
+    added: dict[str, list[tuple[str, str]]]
+
+
 @lru_cache(maxsize=None)
-def _additions(root: Path, base: str, head: str) -> tuple[set[str], dict[str, list[tuple[str, str]]]]:
+def history(root: Path, base: str, head: str) -> History:
+    """Read all of it at once. git log leaves out what a merge changes, and --follow depends on the version of Git."""
     if not (_OID.fullmatch(base) and _OID.fullmatch(head)):
         raise ValueError("expected a commit object ID")
     log = git(root, "log", "--boundary", "--format=%m %H %T %P", f"{base}..{head}").decode("ascii").splitlines()
     trees = {oid: tree for _, oid, tree, *_ in map(str.split, log)}
     parents = {line.split()[1]: line.split()[3:] for line in log if line[0] != "-"}
     pairs = {f"{trees[p]} {trees[oid]}": {} for oid, before in parents.items() for p in before}
-    # Why: git log leaves out what a merge changes, so each commit is compared with each of its parents.
-    raw = git(root, "diff-tree", "--stdin", "-r", "-z", "--name-status", "--no-renames",
+    raw = git(root, "diff-tree", "--stdin", "-r", "-z", "--raw", "--no-abbrev", "--no-renames",
               data="".join(pair + "\n" for pair in pairs).encode("ascii")).decode("utf-8").split("\0")
     for lead, name in zip(raw[::2], raw[1::2]):
-        # Why: A pair of equal trees leaves only its header, so several can stand before one status.
-        *headers, status = lead.split("\n")
+        # Why: A pair of equal trees leaves only its header, so several can stand before one row.
+        *headers, row = lead.split("\n")
         if headers:
             rows = pairs[headers[-1]]
-        rows[name] = status
+        rows[name] = Step(*row.removeprefix(":").split())
+    steps = {(p, oid): pairs[f"{trees[p]} {trees[oid]}"] for oid, before in parents.items() for p in before}
     added = {}
-    for oid, before in parents.items():
-        edges = {p: pairs[f"{trees[p]} {trees[oid]}"] for p in before}
-        for p, rows in edges.items():
-            for name, status in rows.items():
-                # Why: A merge adds only what none of its parents already had like this.
-                if status == "A" and all(name in others for others in edges.values()):
-                    added.setdefault(name, []).append((p, oid))
+    for (p, oid), rows in steps.items():
+        for name, step in rows.items():
+            # Why: A merge adds only what none of its parents already had like this.
+            if step.status == "A" and all(name in steps[other, oid] for other in parents[oid]):
+                added.setdefault(name, []).append((p, oid))
     present = git(root, "ls-tree", "-rz", "--name-only", "--full-tree", head).decode("utf-8").split("\0")[:-1]
-    return set(present), added
+    return History(parents, steps, frozenset(present), added)
+
+
+def status(rows: dict[str, Step], path: str) -> str:
+    return rows[path].status if path in rows else ""
 
 
 @lru_cache(maxsize=None)
@@ -110,16 +132,71 @@ def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
     Base and head are commit ids. It asks about names on every line of history, so a different file that had the
     same path before counts too. One name too many costs a look, and one too few can hide a file.
     """
-    present, added = _additions(root, base, head)
-    names, ahead = set(), [path] if path in present else []
+    past = history(root, base, head)
+    names, ahead = set(), [path] if path in past.present else []
     while ahead:
         name = ahead.pop()
-        for before, after in added.get(name, ()):
+        for before, after in past.added.get(name, ()):
             source = _source(root, before, after, name)
             if source and source not in names:
                 names.add(source)
                 ahead.append(source)
     return names
+
+
+def _sources(root: Path, past: History, before: str, after: str, path: str) -> set[str]:
+    rows = past.steps[before, after]
+    new = rows[path]
+    # Why: Git names one source. Another file with the same bytes may be the one that moved.
+    same = {name for name, step in rows.items()
+            if step.status == "D" and step.old == new.new and step.old_mode[:3] == new.mode[:3]}
+    return same | ({_source(root, before, after, path)} - {None})
+
+
+def _met(root: Path, past: History, tip: str, path: str, moves: dict[str, str]) -> set[str]:
+    met, seen, ahead = set(), set(), [(tip, path)]
+    while ahead:
+        oid, name = ahead.pop()
+        if (oid, name) in seen or oid not in past.parents:
+            continue
+        seen.add((oid, name))
+        if name == path and oid in moves:
+            met.add(oid)
+        found = {p: status(past.steps[p, oid], name) for p in past.parents[oid]}
+        # Why: A merge that has one parent's file unchanged has that file, whatever the others held.
+        held = [p for p, how in found.items() if not how] or [p for p, how in found.items() if how == "M"]
+        ahead.extend((p, name) for p in held)
+        if set(found.values()) == {"A"}:
+            ahead.extend((p, source) for p in found for source in _sources(root, past, p, oid, name))
+    return met
+
+
+def _after(past: History, commits: set[str]) -> set[str]:
+    children, seen, ahead = {}, set(), list(commits)
+    for oid, before in past.parents.items():
+        for p in before:
+            children.setdefault(p, []).append(oid)
+    while ahead:
+        oid = ahead.pop()
+        if oid not in seen:
+            seen.add(oid)
+            ahead.extend(children.get(oid, ()))
+    return seen
+
+
+def moves_made(root: Path, base: str, head: str, path: str, moves: dict[str, str], original: str) -> set[str]:
+    """Give those of these commits by which the file at path came there, followed back from head by itself.
+
+    Moves names the blob each commit moved. If path is absent at head, the file is followed from wherever a line of
+    history after a move of the original last had it. A file there that none of them brought makes the answer empty.
+    """
+    past = history(root, base, head)
+    tips = {head}
+    if path not in past.present:
+        later = _after(past, {oid for oid, blob in moves.items() if blob == original})
+        tips = {before for (before, _), rows in past.steps.items() if before in later and status(rows, path) == "D"}
+    met = [_met(root, past, tip, path, moves) for tip in tips]
+    return set().union(*met) if all(met) else set()
 
 
 def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:

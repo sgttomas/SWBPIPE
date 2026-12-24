@@ -3,7 +3,6 @@ import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import re
 import sys
 
 from product.checks import changeset, departures, hygiene, structure
@@ -82,16 +81,25 @@ def mapping(crate, rel):
 
 
 def history(root, start, head, source, target, initial, *, seed=None):
-    trace = changeset.git(root, "log", "--follow", "--find-renames=100%", "--format=%H",
-                          "--name-status", f"{start}..{head}", "--", target).decode().splitlines()
-    rename = f"R100\t{source}\t{target}"
-    if trace.count(rename) != 1:
+    past = changeset.history(root, start, head)
+    moves = {}
+    for commit, parents in past.parents.items():
+        edges = [past.steps[p, commit] for p in parents]
+        # Why: A move made inside a merge counts too. A merge with a line that has the target is no move.
+        if edges and all(changeset.status(rows, target) == "A" for rows in edges):
+            new = edges[0][target]
+            # Why: A file and a link can hold the same bytes, and every original is a file.
+            if new.mode[:3] == "100" and any(changeset.status(rows, source) == "D" and rows[source].old == new.new
+                                             and rows[source].old_mode[:3] == "100" for rows in edges):
+                moves[commit] = new.new
+    made = changeset.moves_made(root, start, head, target, moves, initial)
+    if len(made) != 1:
         raise ValueError(f"{target}: no unique exact rename from {source}")
-    moved = next(line for line in reversed(trace[:trace.index(rename)]) if re.fullmatch("[0-9a-f]{40}", line))
-    if changeset.git(root, "rev-parse", f"{moved}:{target}").decode().strip() != initial:
+    moved, = made
+    if moves[moved] != initial:
         raise ValueError(f"{target}: original blob did not move")
-    if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-filter=AM",
-                              "--format=%H", f"{seed}..{moved}^", "--", target):
+    if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-merges=combined", "--diff-filter=AM",
+                              "--name-only", "--format=", f"{moved}^@", f"^{seed}", "--", target).strip():
         raise ValueError(f"{target}: intervening stand-in")
     return moved
 
