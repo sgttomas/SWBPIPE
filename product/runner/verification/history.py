@@ -82,24 +82,28 @@ def mapping(crate, rel):
 
 
 def history(root, start, head, source, target, initial, *, seed=None):
-    log = changeset.git(root, "log", "--full-history", "--no-renames", "--raw", "--no-abbrev", "--format=%x00%H",
-                        f"{start}..{head}", "--", source, target).decode()
+    log = changeset.git(root, "-c", "core.quotePath=false", "log", "--full-history", "--no-renames", "--raw", "--no-abbrev",
+                        "--format=%x00%H", f"{start}..{head}", "--", source, target).decode()
     moves = []
     for entry in log.split("\0")[1:]:
-        moved, *lines = entry.split()
-        rows = {path: (old, new, status) for _, _, old, new, status, path in zip(*[iter(lines)] * 6, strict=True)}
-        old, _, gone = rows.get(source, ("", "", ""))
-        _, new, came = rows.get(target, ("", "", ""))
-        if (gone, came) == ("D", "A") and old == new:
-            moves.append((moved, new))
+        commit, *lines = entry.split("\n")
+        rows = dict(reversed(line.split("\t")) for line in lines if line)
+        if len(rows) == 2:
+            before, _, old, _, gone = rows[source].split()
+            _, after, _, new, came = rows[target].split()
+            # Why: A file and a link can hold the same bytes.
+            if (gone, came) == ("D", "A") and old == new and before[1:3] == after[:2]:
+                moves.append((commit, new))
     if len(moves) != 1:
         raise ValueError(f"{target}: no unique exact rename from {source}")
     (moved, blob), = moves
-    if changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames", "--diff-filter=A", "--format=%H",
-                     f"{moved}..{head}", "--", target):
-        raise ValueError(f"{target}: added again after the move from {source}")
     if blob != initial:
         raise ValueError(f"{target}: original blob did not move")
+    # Why: A target absent at head can have moved on. One still there must never have been away.
+    gaps = "AD" if changeset.git(root, "ls-tree", "--full-tree", head, "--", target) else "A"
+    if changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames", "--diff-merges=combined",
+                     "--name-only", "--format=", f"--diff-filter={gaps}", f"{moved}..{head}", "--", target).strip():
+        raise ValueError(f"{target}: deleted or added again after the move from {source}")
     if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-filter=AM",
                               "--format=%H", f"{seed}..{moved}^", "--", target):
         raise ValueError(f"{target}: intervening stand-in")

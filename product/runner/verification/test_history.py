@@ -1,5 +1,6 @@
 """Check continuous history, relocated symbols and live inspection of moved runner sources."""
 import os
+from itertools import count
 from pathlib import Path
 import shutil
 import subprocess
@@ -105,57 +106,104 @@ class HistoryTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         history(*args, seed=start)
 
-    def test_a_second_move_or_another_file_at_the_target_is_refused(self):
-        for case in ("back and again", "another file", "written again", "changed before", "changed in the move"):
-            with self.subTest(case=case), TemporaryDirectory() as folder:
-                root = Path(folder)
+    def test_only_one_unbroken_move_counts(self):
+        cases = {name.removeprefix("case_"): getattr(self, name) for name in dir(self) if name.startswith("case_")}
+        for name, case in cases.items():
+            with self.subTest(case=name), TemporaryDirectory() as folder:
+                root, clock = Path(folder), count(1700000000, 60)
 
                 def git(*args):
-                    return subprocess.check_output(["git", "-c", "user.name=Test", "-c",
-                                                    "user.email=test@example.invalid", "-c",
-                                                    "commit.gpgsign=false", *args],
-                                                   cwd=root, text=True).strip()
+                    # Why: Which commit git log --follow of Git 2.56 visits first depends on the dates.
+                    return subprocess.check_output(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                                    "-c", "commit.gpgsign=false", *args], cwd=root, text=True,
+                                                   env=dict(os.environ, GIT_COMMITTER_DATE=f"{next(clock)} +0000")).strip()
 
-                def move(old, new):
-                    (root / old).rename(root / new)
+                def save(**files):
+                    for path, text in files.items():
+                        path = root / (path + ".rs")
+                        path.unlink() if text is None else path.write_text(text)
                     git("add", "-A")
-                    git("commit", "-qm", "move")
+                    git("commit", "-qm", "step")
                     return git("rev-parse", "HEAD")
 
+                def merge(first, second, **files):
+                    git("reset", "-q", "--hard", second)
+                    tree = save(**files) if files else second
+                    git("reset", "-q", "--hard", git("commit-tree", tree + "^{tree}", "-p", first, "-p", second, "-m", "merge"))
+
                 git("init", "-q")
-                (root / "old.rs").write_text("pub struct Model;\n")
-                (root / "decoy.rs").write_text("pub struct Other;\n")
-                git("add", "-A")
-                git("commit", "-qm", "start")
-                start, blob = git("rev-parse", "HEAD"), git("rev-parse", "HEAD:old.rs")
-                if case.startswith("changed"):
-                    (root / "old.rs").write_text("pub struct Changed;\n")
-                    git("commit", "-qam", "change")
-                    if case == "changed in the move":
-                        (root / "old.rs").write_text("pub struct Model;\n")
-                    move("old.rs", "new.rs")
-                    with self.assertRaisesRegex(ValueError, "new.rs"):
-                        history(root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", blob)
-                    continue
-                first = move("old.rs", "new.rs")
-                self.assertEqual(history(root, start, first, "old.rs", "new.rs", blob), first)
-                if case == "back and again":
-                    back = move("new.rs", "old.rs")
-                    side = move("decoy.rs", "new.rs")
-                    git("reset", "-q", "--hard", back)
-                    again = move("old.rs", "new.rs")
-                    # Why: git log --follow of Git 2.56 can leave the shared first move, and see only one.
-                    git("reset", "-q", "--hard", git("commit-tree", again + "^{tree}", "-p", side, "-p", again, "-m", "merge"))
-                elif case == "another file":
-                    (root / "new.rs").unlink()
-                    git("commit", "-qam", "delete")
-                    move("decoy.rs", "new.rs")
+                start = save(old="text", decoy="decoy", keep="")
+                case(git, save, merge, start)
+                answer = history, (root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", start + ":old.rs"))
+                if name in ("plain", "edited_after", "moved_on"):
+                    self.assertEqual(answer[0](*answer[1]), git("rev-parse", "good"))
                 else:
-                    text = (root / "new.rs").read_text()
-                    (root / "new.rs").unlink()
-                    git("commit", "-qam", "delete")
-                    (root / "new.rs").write_text(text)
-                    git("add", "-A")
-                    git("commit", "-qm", "write")
-                with self.assertRaisesRegex(ValueError, "new.rs"):
-                    history(root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", blob)
+                    with self.assertRaisesRegex(ValueError, "new.rs"):
+                        answer[0](*answer[1])
+
+    def case_plain(self, git, save, merge, start):
+        git("tag", "good", save(old=None, new="text"))
+
+    def case_edited_after(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        moved = save(new="edited")
+        git("reset", "-q", "--hard", start)
+        merge(save(keep="more"), moved)
+
+    def case_moved_on(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        save(new=None, later="text")
+
+    def case_changed_before(self, git, save, merge, start):
+        save(old="changed")
+        save(old=None, new="changed")
+
+    def case_changed_in_the_move(self, git, save, merge, start):
+        save(old="changed")
+        save(old=None, new="text")
+
+    def case_link(self, git, save, merge, start):
+        (Path(git("rev-parse", "--show-toplevel")) / "new.rs").symlink_to("text")
+        save(old=None)
+
+    def case_back_and_again(self, git, save, merge, start):
+        save(old=None, new="text")
+        back = save(old="text", new=None)
+        side = save(decoy=None, new="decoy")
+        git("reset", "-q", "--hard", back)
+        merge(side, save(old=None, new="text"))
+
+    def case_again_inside_a_merge(self, git, save, merge, start):
+        save(old=None, new="text")
+        back = save(old="text", new=None)
+        merge(save(keep="more"), back, old=None, new="text")
+
+    def case_another_file(self, git, save, merge, start):
+        save(old=None, new="text")
+        save(new=None)
+        save(decoy=None, new="decoy")
+
+    def case_written_again(self, git, save, merge, start):
+        save(old=None, new="text")
+        save(new=None)
+        save(new="text")
+
+    def case_written_again_inside_a_merge(self, git, save, merge, start):
+        moved = save(old=None, new="text")
+        first = save(new=None)
+        git("reset", "-q", "--hard", moved)
+        merge(first, save(new=None, keep="more"), new="other")
+
+    def case_lost_and_written_again_inside_merges(self, git, save, merge, start):
+        fork = save(old=None, new="text")
+        for text in (None, "text"):
+            first = save(keep=f"first {text}")
+            git("reset", "-q", "--hard", fork)
+            merge(first, save(keep=f"second {text}"), new=text)
+            fork = git("rev-parse", "HEAD")
+
+    def case_deleted_and_taken_from_another_line(self, git, save, merge, start):
+        save(old=None, new="text")
+        deleted = save(new=None)
+        git("reset", "-q", "--hard", start)
+        merge(deleted, save(new="other"))

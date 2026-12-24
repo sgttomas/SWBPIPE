@@ -429,6 +429,22 @@ def test_a_file_that_returns_with_the_same_bytes_keeps_its_names(lines):
     assert names(root, base, "last") == set()
 
 
+@pytest.mark.parametrize("in_a_merge", [False, True])
+def test_bytes_that_return_over_another_file_keep_their_names(lines, in_a_merge):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    kept = (root / "last").read_text()
+    place(root, ["last"])
+    side = place(root, other="between\n")
+    git(root, "reset", "-q", "--hard", "HEAD^")
+    stub = place(root, last="a short stub\n")
+    assert names(root, base, "last") == set()
+    place(root, last=kept)
+    if in_a_merge:
+        git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", stub, "-p", side, "-m", "merge"))
+    assert names(root, base, "last") == {"first", "early", "middle"}
+
+
 def test_a_path_that_never_moved_or_is_absent_has_no_earlier_name(lines):
     root, base = lines
     assert names(root, base, "other") == names(root, base, "first") == names(root, base, "never") == set()

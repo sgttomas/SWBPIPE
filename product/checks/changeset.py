@@ -145,8 +145,8 @@ def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
                 if p not in held and (source := _sources(root, p, oid).get(name)):
                     names.add(source)
                     ahead.append((p, source))
-        if not held and name in _removed(root, base, head):
-            ahead.extend((p, name) for p in _returned(root, base, oid, name))
+            if name in _removed(root, base, head):
+                ahead.extend((p, name) for p in _returned(root, base, oid, name))
     return names
 
 
