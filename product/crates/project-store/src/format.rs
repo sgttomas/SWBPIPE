@@ -13,9 +13,24 @@ pub(crate) const CACHE_BYTES: u64 = 2 * 1024 * 1024;
 pub const NAME_BYTES: usize = 1024;
 
 // Why: A record must be copied after the ones it names.
-pub(crate) const TABLES: [&str; 13] = [
-    "state", "label", "shape", "layout", "block", "piece", "slot", "part", "solve", "result",
-    "span", "entry", "imported",
+pub(crate) const TABLES: [&str; 17] = [
+    "state",
+    "label",
+    "shape",
+    "layout",
+    "block",
+    "piece",
+    "slot",
+    "part",
+    "solve",
+    "result",
+    "span",
+    "entry",
+    "imported",
+    "reason",
+    "entered",
+    "evaluation",
+    "detail",
 ];
 
 // Why: A result has no declared type. A REAL column would store -0.0 as 0.0.
@@ -77,6 +92,29 @@ CREATE TABLE $.imported(
   value NOT NULL CHECK(typeof(value) = 'real' AND value #),
   unit TEXT NOT NULL, quantity TEXT NOT NULL, component TEXT NOT NULL, axes TEXT NOT NULL,
   load_case TEXT NOT NULL, item TEXT NOT NULL, place TEXT, PRIMARY KEY(entry, ordinal)) WITHOUT ROWID;
+CREATE TABLE $.reason(
+  entry INTEGER NOT NULL REFERENCES entry(id), number INTEGER NOT NULL, code TEXT NOT NULL,
+  subject TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(entry, number)) WITHOUT ROWID;
+CREATE TABLE $.entered(
+  entry INTEGER NOT NULL REFERENCES entry(id), number INTEGER NOT NULL, input TEXT NOT NULL,
+  value NOT NULL CHECK(typeof(value) = 'real' AND value #), unit TEXT NOT NULL,
+  PRIMARY KEY(entry, number)) WITHOUT ROWID;
+CREATE TABLE $.evaluation(
+  entry INTEGER NOT NULL REFERENCES entry(id), ordinal INTEGER NOT NULL, rule INTEGER NOT NULL,
+  load_case INTEGER, exceeds INTEGER,
+  value CHECK(value IS NULL OR (typeof(value) = 'real' AND value #)),
+  value_unit INTEGER REFERENCES label(id),
+  bound CHECK(bound IS NULL OR (typeof(bound) = 'real' AND bound #)),
+  bound_unit INTEGER REFERENCES label(id),
+  value_in_bound_unit CHECK(value_in_bound_unit IS NULL
+    OR (typeof(value_in_bound_unit) = 'real' AND value_in_bound_unit #)),
+  ratio CHECK(ratio IS NULL OR (typeof(ratio) = 'real' AND ratio #)),
+  no_ratio INTEGER REFERENCES label(id), inputs_converted INTEGER NOT NULL,
+  PRIMARY KEY(entry, ordinal)) WITHOUT ROWID;
+CREATE TABLE $.detail(
+  entry INTEGER NOT NULL REFERENCES entry(id), ordinal INTEGER NOT NULL, part INTEGER NOT NULL,
+  number INTEGER NOT NULL, name INTEGER REFERENCES label(id), at INTEGER,
+  PRIMARY KEY(entry, ordinal, part, number)) WITHOUT ROWID;
 CREATE TABLE $.annotation(
   target TEXT PRIMARY KEY, name TEXT NOT NULL, tags TEXT NOT NULL, notes TEXT NOT NULL,
   digest TEXT NOT NULL) WITHOUT ROWID;
@@ -87,7 +125,7 @@ CREATE TABLE $.total(
 
 pub(crate) const FIXED: &str = "PROJECT-HISTORY-FIXED";
 
-const HISTORY: [(&str, &[&str]); 14] = [
+const HISTORY: [(&str, &[&str]); 18] = [
     ("state", &["id", "hash"]),
     ("save", &["id"]),
     ("label", &["id"]),
@@ -102,6 +140,10 @@ const HISTORY: [(&str, &[&str]); 14] = [
     ("span", &["solve, ordinal, place"]),
     ("entry", &["id", "name"]),
     ("imported", &["entry, ordinal"]),
+    ("reason", &["entry, number"]),
+    ("entered", &["entry, number"]),
+    ("evaluation", &["entry, ordinal"]),
+    ("detail", &["entry, ordinal, part, number"]),
 ];
 
 fn rules() -> String {

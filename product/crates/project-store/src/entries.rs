@@ -1,9 +1,11 @@
-//! Records of exchange and of rule outcomes, each kept as it was made.
+//! Records of exchange, each kept as it was made. A run of a rule pack is an entry as well.
 //! A later part adds a kind here. An earlier SWBPIPE keeps a kind it does not know.
 use crate::{
     Project, ProjectError, Store,
     format::{NAME_BYTES, check_file, check_name, nameable, shown},
     memory::{self, Memory},
+    runs::KIND,
+    runs_read::read_body,
     states,
 };
 use rusqlite::params;
@@ -133,7 +135,7 @@ pub struct Comparison {
     pub axes: Option<Axes>,
 }
 
-/// The exact library or rule pack content behind a value or an outcome. A file is named without its folder.
+/// The exact library or rule pack content behind a value or a run. A file is named without its folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Source {
@@ -153,38 +155,12 @@ pub enum Source {
 }
 
 impl Source {
-    fn file(&self) -> Option<&str> {
+    pub(crate) fn file(&self) -> Option<&str> {
         match self {
             Self::Saved { file, .. } => Some(file),
             Self::Draft { opened_from, .. } => opened_from.as_ref().map(|(file, _)| file.as_str()),
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Verdict {
-    Within,
-    Exceeding,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Reading {
-    pub value: f64,
-    pub unit: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Outcome {
-    pub source: Source,
-    pub rule: String,
-    pub case: Option<String>,
-    pub item: Option<Item>,
-    pub reading: Reading,
-    pub limit: Reading,
-    pub verdict: Verdict,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -193,30 +169,24 @@ pub enum Entry {
     Export(Export),
     Import(Import),
     Comparison(Comparison),
-    Outcome(Outcome),
 }
 
 impl Entry {
-    const KINDS: [&'static str; 4] = ["export", "import", "comparison", "outcome"];
+    const KINDS: [&'static str; 3] = ["export", "import", "comparison"];
 
     fn kind(&self) -> &'static str {
         match self {
             Self::Export(_) => "export",
             Self::Import(_) => "import",
             Self::Comparison(_) => "comparison",
-            Self::Outcome(_) => "outcome",
         }
     }
 
-    fn files(&self) -> impl Iterator<Item = &str> {
-        let (own, source) = match self {
-            Self::Export(Export { file, .. }) | Self::Import(Import { file, .. }) => {
-                (Some(file.as_str()), None)
-            }
-            Self::Outcome(outcome) => (None, outcome.source.file()),
-            Self::Comparison(_) => (None, None),
-        };
-        own.into_iter().chain(source)
+    fn file(&self) -> Option<&str> {
+        match self {
+            Self::Export(Export { file, .. }) | Self::Import(Import { file, .. }) => Some(file),
+            Self::Comparison(_) => None,
+        }
     }
 
     fn read(kind: &str, body: &str) -> Option<Self> {
@@ -224,7 +194,6 @@ impl Entry {
             "export" => serde_json::from_str(body).ok().map(Self::Export),
             "import" => serde_json::from_str(body).ok().map(Self::Import),
             "comparison" => serde_json::from_str(body).ok().map(Self::Comparison),
-            "outcome" => serde_json::from_str(body).ok().map(Self::Outcome),
             _ => None,
         }
     }
@@ -242,7 +211,7 @@ pub struct EntryHead {
     pub saved: bool,
 }
 
-fn digest(parts: [Option<&str>; 6], values: &[ImportedValue]) -> String {
+pub(crate) fn entry_digest(parts: [Option<&str>; 6], values: &[ImportedValue]) -> String {
     let mut digest = Sha256::new();
     let mut add = |text: Option<&str>| {
         digest.update([u8::from(text.is_some())]);
@@ -268,10 +237,27 @@ fn digest(parts: [Option<&str>; 6], values: &[ImportedValue]) -> String {
     format!("{:x}", digest.finalize())
 }
 
+pub(crate) fn insert_entry(
+    store: &Store,
+    [kind, name, _, _, recorded, body]: [Option<&str>; 6],
+    (state, solve): (Option<i64>, Option<i64>),
+    digest: &str,
+) -> Result<i64, ProjectError> {
+    let id = store.next("entry")?;
+    store.link.execute(
+        "INSERT INTO main.entry VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![id, kind, name, state, solve, recorded, digest, body],
+    )?;
+    Ok(id)
+}
+
 const IMPORTED: &str = "value, unit, quantity, component, axes, load_case, item, place";
 
 impl Store {
-    fn entry_row(&self, name: &str) -> Result<Option<(&'static str, i64, String)>, ProjectError> {
+    pub(crate) fn entry_row(
+        &self,
+        name: &str,
+    ) -> Result<Option<(&'static str, i64, String)>, ProjectError> {
         if !nameable(name) {
             return Ok(None);
         }
@@ -310,6 +296,15 @@ impl Store {
         )?)
     }
 
+    pub(crate) fn entry_name(&self, id: i64) -> Result<String, ProjectError> {
+        let database = self.holder("entry", id);
+        Ok(self.link.query_row(
+            &format!("SELECT name FROM {database}.entry WHERE id = ?1"),
+            [id],
+            |row| row.get(0),
+        )?)
+    }
+
     fn imported(&self, database: &str, entry: i64) -> Result<Vec<ImportedValue>, ProjectError> {
         Ok(self
             .link
@@ -331,7 +326,7 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
-    fn entry_price(&self, database: &str, id: i64) -> Result<u64, ProjectError> {
+    pub(crate) fn entry_price(&self, database: &str, id: i64) -> Result<u64, ProjectError> {
         let body: u64 = self.link.query_row(
             &format!(
                 "SELECT octet_length(body) + octet_length(name) FROM {database}.entry WHERE id = ?1"
@@ -441,7 +436,7 @@ impl Project {
             ));
         }
         check_name(name)?;
-        entry.files().try_for_each(check_file)?;
+        entry.file().map_or(Ok(()), check_file)?;
         let written = memory::written(entry)?;
         let text: usize = values
             .iter()
@@ -489,33 +484,18 @@ impl Project {
             ));
         }
         let recorded = states::now()?;
-        let id = store.next("entry")?;
-        let digest = digest(
-            [
-                Some(entry.kind()),
-                Some(name),
-                state,
-                solve,
-                Some(&recorded),
-                Some(&body),
-            ],
-            values,
-        );
+        let parts = [
+            Some(entry.kind()),
+            Some(name),
+            state,
+            solve,
+            Some(&recorded),
+            Some(&body),
+        ];
+        let digest = entry_digest(parts, values);
         let before = store.added_bytes()?;
         let act = store.link.unchecked_transaction()?;
-        store.link.execute(
-            "INSERT INTO main.entry VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![
-                id,
-                entry.kind(),
-                name,
-                state_id,
-                solve_id,
-                recorded,
-                digest,
-                body
-            ],
-        )?;
+        let id = insert_entry(&store, parts, (state_id, solve_id), &digest)?;
         for (ordinal, value) in values.iter().enumerate() {
             store
                 .link
@@ -539,7 +519,7 @@ impl Project {
         store.keep(lease, before)
     }
 
-    /// List exports, imports, comparisons and outcomes in the order they were recorded.
+    /// List exports, imports, comparisons and runs in the order they were recorded.
     pub fn entries(&self, memory: &dyn Memory) -> Result<Vec<EntryHead>, ProjectError> {
         let store = self.ready()?;
         let _held = memory::measured(memory, "the exchange records", || store.entries_price())?;
@@ -554,7 +534,8 @@ impl Project {
                 let body = row.get_ref(5)?.as_str().unwrap_or_default();
                 heads.push(EntryHead {
                     name: row.get(0)?,
-                    readable: Entry::read(&kind, body).is_some(),
+                    readable: Entry::read(&kind, body).is_some()
+                        || read_body(&kind, body).is_some(),
                     kind,
                     state: row
                         .get::<_, Option<i64>>(2)?
@@ -582,6 +563,11 @@ impl Project {
         let (database, id, kind) = store.entry_row(name)?.ok_or_else(|| {
             ProjectError::Refused(format!("The project has no record {}.", shown(name)))
         })?;
+        if kind == KIND {
+            return Err(ProjectError::Refused(format!(
+                "{name} is a run of a rule pack. It is read with its evaluations."
+            )));
+        }
         let unread = || {
             ProjectError::Refused(format!(
                 "This version of SWBPIPE cannot read {name} ({kind}). It stays in the project."
@@ -601,7 +587,7 @@ impl Project {
 }
 
 impl Store {
-    fn check_entry(&self, database: &str, id: i64) -> Result<String, ProjectError> {
+    pub(crate) fn check_entry(&self, database: &str, id: i64) -> Result<String, ProjectError> {
         type Kept = (
             String,
             String,
@@ -639,7 +625,7 @@ impl Store {
             Some(&recorded),
             Some(&body),
         ];
-        if digest(parts, &self.imported(database, id)?) != kept {
+        if entry_digest(parts, &self.imported(database, id)?) != kept {
             return Err(ProjectError::Damaged(format!(
                 "The record {name} is not the one recorded."
             )));

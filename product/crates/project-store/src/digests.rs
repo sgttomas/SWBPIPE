@@ -24,7 +24,7 @@ pub(crate) fn mark_of_shape(shape: &Shape) -> Mark {
     for text in shape {
         stream.mark(text.as_deref().map(mark));
     }
-    stream.close()[..16].try_into().unwrap()
+    stream.half()
 }
 
 // Why: Many small updates cost more than the hashing itself.
@@ -90,6 +90,10 @@ impl Stream {
     fn close(mut self) -> [u8; 32] {
         self.digest.update(&self.waiting);
         self.digest.finalize().into()
+    }
+
+    pub(crate) fn half(self) -> Mark {
+        self.close()[..16].try_into().unwrap()
     }
 
     pub(crate) fn finish(self) -> String {

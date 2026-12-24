@@ -17,10 +17,12 @@ use support::{
     history::{
         CONTEXT, Folder, Pool, cases, changed, damage, every_row, free, kinds, record, rows, table,
     },
+    runs::{evaluations, reason, run},
 };
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{
-    Annotation, Entry, Import, ImportedValue, Need, NewSolve, Project, ProjectError, Solver,
+    Annotation, Entry, Evaluation, Import, ImportedValue, Need, NewSolve, Project, ProjectError,
+    Run, Solver,
 };
 use swbpipe_results::reader::{Basis, Column, ComponentBody, Direction, Filter, Query, Row, Sort};
 
@@ -282,6 +284,125 @@ fn unsaved_work_keeps_its_memory_until_it_is_saved() {
         .save(&folder.file("line.swbpipe"), &model, &pool)
         .unwrap();
     assert_eq!(pool.now(), 0);
+}
+
+#[test]
+fn each_act_on_a_run_holds_no_more_than_it_took() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let all = many();
+    let long = "Δx".repeat(700_000);
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &all);
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    // Why: Many short texts, a few long ones and none at all each press on another part of the price.
+    let forms = evaluations();
+    let some = |n: usize| {
+        let mut one = forms[n % forms.len()].clone();
+        for place in &mut one.places {
+            place.entity = format!("pipe:{n}");
+        }
+        for entered in &mut one.entered {
+            entered.read.value = n as f64;
+        }
+        for reading in &mut one.readings {
+            reading.ordinal = (n % all.len()) as u64;
+        }
+        one
+    };
+    let bare = |n: usize| Evaluation {
+        readings: vec![],
+        ..forms[2 + n % 2].clone()
+    };
+    let wordy = |n: usize| {
+        let mut one = forms[4].clone();
+        one.result = Err(vec![reason("LONG", &format!("{n} {long}"))]);
+        one.places[0].entity = format!("{n}{long}");
+        one.entered[0].input_id = format!("{long}{n}");
+        one
+    };
+    let mut heavy = run();
+    heavy.rules_without_a_case = vec![long.clone(); 2];
+    let few = run();
+    type Make<'a> = &'a dyn Fn(usize) -> Evaluation;
+    let sizes: [(&str, &Run, usize, Make); 4] = [
+        ("many texts", &few, 600, &some),
+        ("no texts", &few, 600, &bare),
+        ("long texts", &few, 4, &wordy),
+        ("a heavy head", &heavy, 3, &bare),
+    ];
+    for (what, run, count, make) in sizes {
+        let fresh = || Project::open(&path, &free()).unwrap().project;
+        let keep = |project: &Project, pool: &Pool| {
+            project.record_run(run, (0..count).map(make), &state, "one", pool)
+        };
+        prepared(&format!("recording {what}"), fresh, keep);
+        let project = fresh();
+        let name = keep(&project, &free()).unwrap().name;
+        let kept = folder.file("kept.swbpipe");
+        project.save(&kept, &model, &free()).unwrap();
+        let fresh = || Project::open(&kept, &free()).unwrap().project;
+        prepared(&format!("recording {what} again"), fresh, keep);
+        prepared(&format!("checking {what}"), fresh, |project, pool| {
+            project.standings(&name, "LONG", pool)
+        });
+        let project = fresh();
+        let last = [count as u64 - 1, 0];
+        project.run_at(&name, &last, &free()).unwrap();
+        metered(&format!("listing {what}"), |pool| project.runs(pool));
+        metered(&format!("the head of {what}"), |pool| {
+            project.run(&name, pool)
+        });
+        metered(&format!("the outcomes of {what}"), |pool| {
+            project.standings(&name, "LONG", pool)
+        });
+        metered(&format!("a page of {what}"), |pool| {
+            project.run_page(&name, 0, 1000, pool)
+        });
+        metered(&format!("two of {what}"), |pool| {
+            project.run_at(&name, &last, pool)
+        });
+    }
+}
+
+#[test]
+fn a_large_run_is_priced_by_its_evaluations() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &rows(1.0));
+    let path = folder.file("line.swbpipe");
+    // Why: Below some megabytes the fixed part of a price would hide a wrong share for each one.
+    let forms = evaluations();
+    let made = (0..40_000).map(|n| {
+        let mut one = forms[0].clone();
+        one.places[0].entity = format!("pipe:{n}");
+        one.entered[1].read.value = n as f64;
+        one
+    });
+    let held = |what: &str, act: &mut dyn FnMut(&Pool)| {
+        let pool = free();
+        let ((), held) = peak(|| act(&pool));
+        println!("{what} took {}, held {held}", pool.most());
+        assert!(held > 8_000_000, "{what} held only {held}");
+        assert!(held <= pool.most(), "{what} held {held} of {}", pool.most());
+    };
+    let mut name = String::new();
+    held("a large run", &mut |pool| {
+        let kept = project.record_run(&run(), made.clone(), &state, "one", pool);
+        name = kept.unwrap().name;
+    });
+    project.save(&path, &model, &free()).unwrap();
+    let project = Project::open(&path, &free()).unwrap().project;
+    held("a large page", &mut |pool| {
+        let page = project.run_page(&name, 0, 10_000, pool).unwrap();
+        assert_eq!(page.evaluations.len(), 10_000);
+    });
 }
 
 type Plant = fn(&Project, usize) -> Box<dyn Any>;

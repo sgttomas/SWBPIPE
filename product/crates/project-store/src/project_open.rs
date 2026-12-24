@@ -198,6 +198,7 @@ pub(crate) struct Store {
     // Why: A model file has an origin but no history, so it has no base.
     pub(crate) origin: Option<Origin>,
     pub(crate) checked: RefCell<HashSet<i64>>,
+    pub(crate) checked_runs: RefCell<HashSet<i64>>,
 }
 
 impl Store {
@@ -209,6 +210,7 @@ impl Store {
             near: Cell::new(None),
             origin: None,
             checked: RefCell::default(),
+            checked_runs: RefCell::default(),
         })
     }
 

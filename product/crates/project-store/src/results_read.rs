@@ -8,7 +8,7 @@ use crate::{
 use rusqlite::{OptionalExtension, Statement, params};
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::{Arc, Mutex, PoisonError},
 };
 use swbpipe_results::reader::{
@@ -63,6 +63,8 @@ pub struct SolveTable {
     state: String,
 }
 
+type LentRows = (BTreeMap<u64, Row>, Box<dyn Lease>);
+
 #[derive(Debug)]
 struct Lent {
     table: SolveTable,
@@ -102,7 +104,7 @@ impl Store {
             })?)
     }
 
-    fn label(&self, id: i64) -> Result<String, ProjectError> {
+    pub(crate) fn label(&self, id: i64) -> Result<String, ProjectError> {
         let database = self.holder("label", id);
         Ok(self
             .link
@@ -448,43 +450,63 @@ impl SolveTable {
         })
     }
 
+    // Why: The rows are lent with the memory they take, because whoever asked holds both.
+    pub(crate) fn rows_at(
+        &self,
+        ordinals: &BTreeSet<u64>,
+        memory: &dyn Memory,
+    ) -> Result<LentRows, ProjectError> {
+        self.with(|store| store.sound(self.solve, memory))?;
+        let held = memory::measured(memory, "reading results", || {
+            self.price(&Need::Rows(ordinals.len()))
+        })?;
+        // Why: Asking whether the file is still ours costs more than reading a row.
+        let rows = self.with(|store| {
+            let read = |at: &u64| Ok((*at, self.row_in(store, *at as usize)?));
+            ordinals.iter().map(read).collect()
+        })?;
+        Ok((rows, held))
+    }
+
     fn read_row(&self, ordinal: usize) -> Result<Row, ProjectError> {
-        self.with(|store| {
-            if ordinal >= self.len() {
-                let unknown = format!("Unknown result ordinal {ordinal}");
-                return Err(ProjectError::Refused(unknown));
-            }
-            let ordinal = ordinal as i64;
-            let Piece { first, block, .. } = store.piece(self.layout, ordinal)?;
-            let slot = store
-                .link
-                .prepare_cached(&format!(
-                    "SELECT {} FROM {}.slot WHERE block = ?1 AND place = ?2",
-                    Slot::COLUMNS,
-                    store.holder("block", block)
-                ))?
-                .query_row(params![block, ordinal - first], Slot::of)
-                .optional()?
-                .ok_or_else(|| broken(block))?;
-            let mut row = blank();
-            row.id = store.label(slot.head)? + &store.label(slot.tail)?;
-            row.entity_ref = store.label(slot.entity)?;
-            let basis = slot.basis.map(|id| store.label(id)).transpose()?;
-            shaped(&mut row, &store.shape(slot.shape)?, basis.as_deref())?;
-            if slot.parts > 0 {
-                store.part(block, &slot, &mut row)?;
-            }
-            let database = store.holder("solve", self.solve);
-            row.value = store
-                .link
-                .prepare_cached(&format!(
-                    "SELECT value FROM {database}.result WHERE solve = ?1 AND ordinal = ?2"
-                ))?
-                .query_row(params![self.solve, ordinal], |row| row.get(0))
-                .optional()?
-                .ok_or_else(|| ProjectError::Damaged("A result has no value.".into()))?;
-            Ok(row)
-        })
+        self.with(|store| self.row_in(store, ordinal))
+    }
+
+    fn row_in(&self, store: &Store, ordinal: usize) -> Result<Row, ProjectError> {
+        if ordinal >= self.len() {
+            let unknown = format!("Unknown result ordinal {ordinal}");
+            return Err(ProjectError::Refused(unknown));
+        }
+        let ordinal = ordinal as i64;
+        let Piece { first, block, .. } = store.piece(self.layout, ordinal)?;
+        let slot = store
+            .link
+            .prepare_cached(&format!(
+                "SELECT {} FROM {}.slot WHERE block = ?1 AND place = ?2",
+                Slot::COLUMNS,
+                store.holder("block", block)
+            ))?
+            .query_row(params![block, ordinal - first], Slot::of)
+            .optional()?
+            .ok_or_else(|| broken(block))?;
+        let mut row = blank();
+        row.id = store.label(slot.head)? + &store.label(slot.tail)?;
+        row.entity_ref = store.label(slot.entity)?;
+        let basis = slot.basis.map(|id| store.label(id)).transpose()?;
+        shaped(&mut row, &store.shape(slot.shape)?, basis.as_deref())?;
+        if slot.parts > 0 {
+            store.part(block, &slot, &mut row)?;
+        }
+        let database = store.holder("solve", self.solve);
+        row.value = store
+            .link
+            .prepare_cached(&format!(
+                "SELECT value FROM {database}.result WHERE solve = ?1 AND ordinal = ?2"
+            ))?
+            .query_row(params![self.solve, ordinal], |row| row.get(0))
+            .optional()?
+            .ok_or_else(|| ProjectError::Damaged("A result has no value.".into()))?;
+        Ok(row)
     }
 
     fn group_size(&self, basis: Option<&Basis>, kind: &str) -> Result<u64, ProjectError> {
@@ -906,6 +928,16 @@ impl Known<'_> {
 }
 
 impl Store {
+    pub(crate) fn solve_rows(&self, solve: i64) -> Result<u64, ProjectError> {
+        let database = self.holder("solve", solve);
+        let layout = self.link.query_row(
+            &format!("SELECT layout FROM {database}.solve WHERE id = ?1"),
+            [solve],
+            |row| row.get(0),
+        )?;
+        Ok(self.layout(layout)?.rows as u64)
+    }
+
     fn layout(&self, id: i64) -> Result<Layout, ProjectError> {
         Ok(self.link.query_row(
             &format!(
@@ -964,7 +996,7 @@ impl Store {
         })
     }
 
-    fn label_mark(&self, id: i64, longest: usize) -> Result<Mark, ProjectError> {
+    pub(crate) fn label_mark(&self, id: i64, longest: usize) -> Result<Mark, ProjectError> {
         let damaged = || ProjectError::Damaged("One of its names is missing or altered.".into());
         let mut found = self.link.prepare_cached(&format!(
             "SELECT hash, CASE WHEN octet_length(text) <= ?2 THEN text END
