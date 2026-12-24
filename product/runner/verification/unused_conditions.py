@@ -17,6 +17,12 @@ def pascals(quantity):
     return Fraction(repr(float(quantity["value"]))) * PASCALS[quantity["unit"]]
 
 
+def clip(name):
+    """A long name is cut to 64 bytes, as the support-law message cuts it."""
+    raw = name.encode()
+    return name if len(raw) <= 64 else raw[:61].decode(errors="ignore") + "..."
+
+
 def pipes(count):
     return f"on {count} pipe" + "s" * (count != 1)
 
@@ -53,17 +59,17 @@ def expected(request):
         named = without[:NAMED]
         if without or (pressure and all(gaps.values())):
             only = len(pressure) == 1
-            start = "No load case applied its pressure " + (f"(pipe `{next(iter(pressure))}`)." if only else
+            start = "No load case applied its pressure " + (f"(pipe `{clip(next(iter(pressure)))}`)." if only else
                                                             f"on all {len(pressure)} pipes that hold it.")
             if without:
                 rest = f" and {len(without) - NAMED} more" if len(without) > NAMED else ""
-                where = {i: f"pipe `{gaps[i][0]}`" if len(gaps[i]) == 1 else f"{len(gaps[i])} of {len(pressure)} pipes" for i in named}
+                where = {i: f"pipe `{clip(gaps[i][0])}`" if len(gaps[i]) == 1 else f"{len(gaps[i])} of {len(pressure)} pipes" for i in named}
                 start = (f"Its pressure was not applied in load case{'s' * (len(without) > 1)} "
-                         + ", ".join(f"`{i}` ({where[i]})" for i in named) + rest + ", which used the condition's other values.")
+                         + ", ".join(f"`{clip(i)}` ({where[i]})" for i in named) + rest + ", which used the condition's other values.")
             parts.append(start + " To apply it, enter the same pressure in a pressure region that the load case lists.")
         if parts:
             found.append(dict(id=f"diagnostic:operating-condition:{key.replace(':', '-')}:not-used", code=CODE, severity="warning",
-                              message=f"Operating condition `{key}` holds values that are not in these results. " + " ".join(parts),
+                              message=f"Operating condition `{clip(key)}` holds values that are not in these results. " + " ".join(parts),
                               affected_refs=[key, *named]))
     return found
 

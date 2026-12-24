@@ -9,6 +9,7 @@ import re
 
 from . import replay, unused_conditions
 from .expected.population import require
+from .unused_conditions import clip
 
 ROW = re.compile(r"ResidualRow \{ global_dof: (\d+),[^}]*? guarded_ratio: ([^,]+), target: ([^,]+), passed")
 MARKS = (b"selected represented-exact-ratio global", b"retains source-bound ordinary binary64")
@@ -22,12 +23,6 @@ INSPECT = "Use the results of this case for inspection only."
 def number(text):
     lead, power = f"{float(text):.2e}".split("e")
     return f"{lead}e{int(power)}"
-
-
-def clip(name):
-    """A long name is cut to 64 bytes, as the support-law message cuts it."""
-    raw = name.encode()
-    return name if len(raw) <= 64 else raw[:61].decode(errors="ignore") + "..."
 
 
 def nearest(text, nodes):

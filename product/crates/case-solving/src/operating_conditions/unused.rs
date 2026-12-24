@@ -1,6 +1,7 @@
 //! Name the values entered for an operating condition that no load case applied.
 use super::{ConditionSetInput, ConditionUseInput};
 use crate::{Diagnostic, PreviewLoadCase, PreviewModel, Quantity};
+use open_pipe_stress_result_export::support_law::clip;
 use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
 use std::collections::HashMap;
 
@@ -24,10 +25,10 @@ fn applies(case: &PreviewLoadCase, pipe: &str, pressure: &Quantity) -> bool {
 // Why: A case may give the pressure to some of the pipes, so it must say where the pressure is missing.
 fn listed(cases: &[(&str, Vec<&str>)], held: usize) -> String {
     let place = |missing: &[&str]| match missing {
-        [pipe] => format!("pipe `{pipe}`"),
+        [pipe] => format!("pipe `{}`", clip(pipe)),
         _ => format!("{} of {held} pipes", missing.len()),
     };
-    let mut text = cases.iter().take(NAMED).map(|(case, missing)| format!("`{case}` ({})", place(missing))).collect::<Vec<_>>().join(", ");
+    let mut text = cases.iter().take(NAMED).map(|(case, missing)| format!("`{}` ({})", clip(case), place(missing))).collect::<Vec<_>>().join(", ");
     if cases.len() > NAMED {
         text += &format!(" and {} more", cases.len() - NAMED);
     }
@@ -83,7 +84,7 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
         } else if cases.iter().any(|case| left_out(case).is_empty()) {
             None
         } else if let [(pipe, _)] = pressures.as_slice() {
-            Some(format!("No load case applied its pressure (pipe `{pipe}`)."))
+            Some(format!("No load case applied its pressure (pipe `{}`).", clip(pipe)))
         } else {
             Some(format!("No load case applied its pressure on all {} pipes that hold it.", pressures.len()))
         };
@@ -100,7 +101,7 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
         &format!("diagnostic:operating-condition:{}:not-used", crate::stable_suffix(key)),
         OPERATING_CONDITION_VALUES_NOT_USED,
         "warning",
-        format!("Operating condition `{key}` holds values that are not in these results. {}", missing.join(" ")),
+        format!("Operating condition `{}` holds values that are not in these results. {}", clip(key), missing.join(" ")),
         refs,
     ))
 }

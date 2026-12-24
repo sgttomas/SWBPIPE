@@ -83,4 +83,9 @@ fn the_message_does_not_grow_with_the_cases() {
     let (message, refs) = stated(&model(hot(1.5), json!(cases))).remove(0);
     assert!(message.contains("`C9` (2 of 2 pipes) and 390 more"), "{message}");
     assert!(message.len() < 700 && refs.len() == 11);
+    let long = "n".repeat(5_000);
+    let cases: Vec<Value> = (0..400).map(|i| case(&format!("{long}{i}"), json!({"temperature": "HOT"}), &[])).collect();
+    let (message, refs) = stated(&model(hot(1.5), json!(cases))).remove(0);
+    assert!(message.len() < 1_300, "{}", message.len());
+    assert_eq!(refs[1], format!("{long}0"), "the reference keeps the whole name");
 }
