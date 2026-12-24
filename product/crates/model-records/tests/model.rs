@@ -847,30 +847,35 @@ fn no_record_can_hold_the_folder_of_a_file() {
         }
         draft(vec![line, frame])
     };
-    let good = "My line: 3 (Δ)..pcf";
-    for origin in [None, Some(library(good)), Some(imported(good))] {
-        round_trip(&make(origin, good, good));
-    }
-    for bad in [
-        "/Users/person/line.pcf",
-        "work/line.pcf",
-        "C:\\work\\line.pcf",
-        "line.pcf/",
-        "..",
-        " . ",
-        " ",
-    ] {
-        for origin in [library(bad), imported(bad)] {
-            let found = Model::from_records(make(Some(origin), good, good)).unwrap_err();
-            let paths: Vec<_> = found.iter().map(|one| (one.code, one.path.as_str())).collect();
-            let expected = [
-                ("MODEL-SOURCE", "line[l].source"),
-                ("MODEL-SOURCE", "import_frame[f].file"),
-            ];
-            assert_eq!(paths, expected, "{bad}");
+    // Why: The check of the schema for tools reads the same names, so the two cannot drift apart.
+    let names: BTreeMap<String, Vec<String>> =
+        serde_json::from_str(include_str!("fixtures/file_names.json")).unwrap();
+    let good = "line.pcf";
+    for name in &names["accepted"] {
+        for origin in [None, Some(library(name)), Some(imported(name))] {
+            round_trip(&make(origin, name, name));
         }
+    }
+    let said = |data: Draft| -> Vec<_> {
+        let found = Model::from_records(data).unwrap_err();
+        let told = |one: DocumentDiagnostic| (one.path, one.message);
+        found.into_iter().map(told).collect()
+    };
+    let row = |path: &str, message: &str| {
+        let why = "Its file must be a name without a folder";
+        (path.to_owned(), format!("{path} {message}. {why}"))
+    };
+    for bad in &names["refused"] {
+        for origin in [library(bad), imported(bad)] {
+            let expected = [
+                row("line[l].source", "Invalid record attribution"),
+                row("import_frame[f].file", "Invalid entered-value attribution"),
+            ];
+            assert_eq!(said(make(Some(origin), good, good)), expected, "{bad:?}");
+        }
+        let expected = [row("line[l].kept", "Invalid original attribute attr")];
+        assert_eq!(said(make(None, good, bad)), expected, "{bad:?}");
         refuses(make(None, bad, good), "MODEL-VALUE", "import_frame[f].file");
-        refuses(make(None, good, bad), "MODEL-KEPT", "line[l].kept");
     }
 }
 

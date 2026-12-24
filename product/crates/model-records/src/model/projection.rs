@@ -1,6 +1,7 @@
 //! Generate the tool schema first. The window receives the types of those same records.
 use super::definition::{Domain, Form, Offer, MODEL};
 use super::{map, value, Attribution, KeptAttribute};
+use crate::document_validator::BLANK;
 use open_pipe_stress_units::catalog_definitions;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -19,11 +20,21 @@ fn string() -> Value {
     map([("type", value("string")), ("pattern", value(r"\S"))])
 }
 fn file() -> Value {
+    let escaped = |one: char| format!(r"\u{:04x}", one as u32);
+    let blank: String = BLANK
+        .iter()
+        .map(|(from, to)| match from == to {
+            true => escaped(*from),
+            false => format!("{}-{}", escaped(*from), escaped(*to)),
+        })
+        .collect();
     map([
         ("type", value("string")),
         (
             "pattern",
-            value(r"^(?!\s*\.{0,2}\s*(?![\s\S]))[^/\\]+(?![\s\S])"),
+            value(format!(
+                r"^(?![{blank}]*\.{{0,2}}[{blank}]*(?![\s\S]))[^/\\]+(?![\s\S])"
+            )),
         ),
     ])
 }

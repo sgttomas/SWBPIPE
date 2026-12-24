@@ -237,6 +237,8 @@ fn only_the_personal_provider_can_import_and_an_ordinary_edit_cannot_claim_a_fil
         (assistant, "read", file, source_row, creation.clone()),
         (person, " ", file, source_row, creation.clone()),
         (person, "read", "", source_row, creation.clone()),
+        (person, "read", "/Users/person/rows.json", source_row, creation.clone()),
+        (person, "read", r"work\rows.json", source_row, creation.clone()),
         (person, "read", file, " ", creation.clone()),
         (person, "read", file, source_row, input.to_string()),
         (

@@ -219,3 +219,25 @@ const invalid: Field_length = {entered: {source: model.project.source, value: {u
     assert result.returncode != 0
     for line in (4, 5, 6):
         assert f"consumer.ts({line}," in result.stdout, result.stdout
+
+
+def test_every_file_field_of_the_schema_takes_the_names_the_model_takes():
+    schema = json.loads((ROOT / FILES["tool-schemas"]).read_text())
+    names = json.loads((ROOT / views.ROOT / "tests/fixtures/file_names.json").read_text())
+    found = []
+
+    def walk(part):
+        if isinstance(part, dict):
+            file = part.get("properties", {}).get("file")
+            found.extend([file] if file and "pattern" in file else [])
+            part = list(part.values())
+        for one in part if isinstance(part, list) else ():
+            walk(one)
+
+    walk(schema)
+    found.append(schema["$defs"]["Field_file_name"]["properties"]["entered"]["properties"]["value"])
+    assert len(found) >= 8
+    for file in found:
+        check = jsonschema.Draft202012Validator(file)
+        assert all(check.is_valid(name) for name in names["accepted"])
+        assert not any(check.is_valid(name) for name in names["refused"])

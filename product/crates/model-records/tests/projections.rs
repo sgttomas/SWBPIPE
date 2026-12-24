@@ -264,7 +264,13 @@ fn offers_attribution_and_import_custody_are_explicit() {
         }
         let file = &defs["Field_file_name"]["properties"]["entered"]["properties"]["value"];
         assert_ne!(*file, fields["note"]);
-        assert_eq!(library["properties"]["file"], *file);
+        let origins = defs["Origin"]["oneOf"].as_array().unwrap();
+        let named = |one: &&Value| one["properties"].get("file").is_some();
+        let files: Vec<_> = origins.iter().filter(named).collect();
+        assert_eq!(files.len(), 2);
+        for origin in files {
+            assert_eq!(origin["properties"]["file"], *file);
+        }
         assert_eq!(defs["KeptAttribute"]["properties"]["file"], *file);
         assert_eq!(fields.get("confirmation").is_some(), confirmed);
         assert_eq!(
