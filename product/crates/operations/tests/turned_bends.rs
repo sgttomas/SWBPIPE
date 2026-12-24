@@ -161,6 +161,12 @@ fn everything_on_a_selected_bend_turns_and_one_undo_puts_it_back() {
             stored(&after, "local", "moment"),
             [sign * mx, sign * my, mz],
         );
+        let [ex, ey, ez] = stored(&before, "local", "eccentricity");
+        near(
+            name,
+            stored(&after, "local", "eccentricity"),
+            [ex, ey, sign * ez],
+        );
         for key in ["radius", "angle"] {
             let of = |model: &Model| model.get("elbow").unwrap().quantity(key).cloned();
             assert_eq!(of(&before), of(&after), "{name}");
@@ -480,4 +486,217 @@ fn a_load_at_the_very_end_of_a_bend_stays_there_when_the_turned_chord_rounds() {
         }
     }
     assert!(shifted > 0);
+}
+
+fn wide(degrees: f64, from: Point, to: Point, y: Point, legs: [Point; 2]) -> Draft {
+    let mut d = elbow().records().clone();
+    for (id, place) in [("T1", from), ("T2", to), ("A", legs[0]), ("B", legs[1])] {
+        vector(get(&mut d, id), "", place, "m");
+    }
+    let part = get(&mut d, "elbow");
+    q(part, "angle", degrees, "deg");
+    vector(part, "local_y", y, "1");
+    d
+}
+
+#[test]
+fn a_bend_of_a_half_circle_or_more_meets_its_pipes_along_its_own_arc() {
+    // Why: This arc leaves along -X, runs three quarters round and arrives along -Y.
+    let major = wide(
+        270.,
+        [4.5, 0., 0.],
+        [5., 0.5, 0.],
+        [-1., 1., 0.],
+        [[8., 0., 0.], [5., -4., 0.]],
+    );
+    let kinked = turn(&["elbow", "next"], rotate([4.5, 0., 0.], Z, 20.));
+    let before = Model::from_records(major.clone()).unwrap();
+    let reason = refused(&before, &kinked).unwrap();
+    assert!(
+        reason.contains("kink at T1 between bend elbow and pipe first"),
+        "{reason}"
+    );
+    let roll = turn(&["elbow", "next"], rotate([0.; 3], X, 90.));
+    assert_eq!(refused(&before, &roll), None);
+    let half = wide(180., [5., 0., 0.], [5., 1., 0.], X, [[0.; 3], [0., 1., 0.]]);
+    for (mut d, at, stub) in [
+        (major, [4.5, -3., 0.], "stub"),
+        (half.clone(), [5., 0., 2.], "stub"),
+    ] {
+        d.records.extend([node("K", at), pipe(stub, "K", "T1")]);
+        let before = Model::from_records(d).unwrap();
+        let whole = turn(&LINE, rotate([0.; 3], Z, 5.));
+        // Why: The stub never was in line with the bend.
+        assert_eq!(refused(&before, &whole), None);
+    }
+    let before = Model::from_records(half).unwrap();
+    for degrees in 1..90 {
+        let step = turn(&LINE, rotate([0.3, 0.7, 0.], Z, f64::from(degrees)));
+        assert_eq!(refused(&before, &step), None, "{degrees}");
+    }
+    let mut d = before.records().clone();
+    q(get(&mut d, "T2"), "y", 1. + 1e-9, "m");
+    let long = Model::from_records(d).unwrap();
+    let reason = refused(&long, &turn(&LINE, rotate([0.; 3], Z, 5.))).unwrap();
+    assert!(
+        reason.contains("chord longer than its diameter"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn a_kink_that_only_the_stored_nodes_have_is_refused() {
+    // Why: So far away the rounded chord turns the ends of this bend, which is almost a half circle.
+    let base = 3e11;
+    let top = base + (89.5_f64).to_radians().sin();
+    let mut d = wide(
+        179.,
+        [base, base, 0.],
+        [base, top, 0.],
+        X,
+        [[base - 5., base, 0.], [base - 5., top, 0.]],
+    );
+    get(&mut d, "elbow").fields.remove("angle");
+    // Why: The bend takes its angle from the chord as stored, and the pipe has to meet that arc.
+    let half = (top - base).asin();
+    let leg = [half.cos(), half.sin()];
+    vector(
+        get(&mut d, "A"),
+        "",
+        [base - 1e4 * leg[1], base - 1e4 * leg[0], 0.],
+        "m",
+    );
+    let before = Model::from_records(d).unwrap();
+    let mut stopped = 0;
+    for degrees in 1..90 {
+        let axis = [leg[1], leg[0], 0.];
+        let motion = rotate([base, base, 0.], axis, f64::from(degrees));
+        if let Some(reason) = refused(&before, &turn(&["elbow", "next"], motion)) {
+            stopped += usize::from(reason.contains("kink at T1"));
+        }
+    }
+    assert!(stopped > 0);
+}
+
+#[test]
+fn a_part_of_a_region_beside_a_bend_may_move_when_its_terminal_is_right() {
+    let mut e = row("end", "e");
+    vector(&mut e, "", [5., 6., 0.], "m");
+    let mut region = row("pressure_region", "region");
+    list(&mut region, "members", &LINE);
+    list(&mut region, "terminals", &["e"]);
+    for place in [[5., 6., 0.], [5., 0.5, 0.]] {
+        let mut e = e.clone();
+        vector(&mut e, "", place, "m");
+        let mut d = elbow().records().clone();
+        d.records.extend([e, region.clone()]);
+        let before = Model::from_records(d).unwrap();
+        // Why: The whole line lies in the plane of the mirror, so nothing has to move.
+        assert_eq!(refused(&before, &turn(&["elbow", "next"], mirror(Z))), None);
+    }
+    let mut d = elbow().records().clone();
+    let mut joint = row("expansion_joint", "ej");
+    text(&mut joint, "replaces_span", "first");
+    vector(&mut e, "", [0.; 3], "m");
+    list(&mut region, "members", &["ej", "elbow", "next"]);
+    d.records.extend([joint, e, region]);
+    let before = Model::from_records(d).unwrap();
+    let along = turn(&["elbow", "next"], shift([1., 0., 0.]));
+    assert_eq!(refused(&before, &along), None);
+}
+
+#[test]
+fn an_end_of_a_pipe_moved_with_a_bend_does_not_stay_behind() {
+    for placed in [false, true] {
+        let mut d = elbow().records().clone();
+        let mut e = row("end", "e");
+        text(&mut e, "element", "first");
+        text(&mut e, "node", "H");
+        if placed {
+            vector(&mut e, "", [4., 2., 0.], "m");
+        }
+        d.records.extend([node("H", [4., 2., 0.]), e]);
+        let before = Model::from_records(d).unwrap();
+        let reason = refused(&before, &turn(&LINE, rotate([0.; 3], Z, 90.))).unwrap();
+        assert!(reason.contains("end e of pipe first behind"), "{reason}");
+    }
+}
+
+#[test]
+fn a_transform_does_not_report_a_weight_that_turned_with_its_bend() {
+    let mut d = elbow().records().clone();
+    let mut weight = action("weight", "model");
+    for key in ["moment_x", "moment_y", "moment_z"] {
+        weight.fields.remove(key);
+    }
+    vector(&mut weight, "force", [0., 0., -70.], "N");
+    set(&mut weight, "is_weight", Datum::Flag(true));
+    d.records.push(weight);
+    let before = Model::from_records(d).unwrap();
+    for motion in [rotate([0.; 3], Z, 180.), rotate([0.; 3], X, 90.), mirror(X)] {
+        let mut editor = Editor::new(&OPERATIONS, before.clone(), ()).unwrap();
+        let receipt = apply(&mut editor, Author::Person, &turn(&LINE, motion.clone()));
+        assert!(receipt[0].affected_loads.is_empty());
+        near(
+            "a weight in model axes",
+            stored(editor.model(), "weight", "force"),
+            [0., 0., -70.],
+        );
+        let mut local = before.records().clone();
+        let load = get(&mut local, "weight");
+        text(load, "axes", "local");
+        vector(load, "force", [0., 0., 70.], "N");
+        let after = turned(&Model::from_records(local).unwrap(), &turn(&LINE, motion));
+        let ends = ["T1", "T2"].map(|id| stored(&after, id, ""));
+        let chord = [0, 1, 2].map(|i| ends[1][i] - ends[0][i]);
+        let global = in_model_axes(
+            chord,
+            stored(&after, "elbow", "local_y"),
+            stored(&after, "weight", "force"),
+        );
+        near("a weight in local axes", global, [0., 0., -70.]);
+    }
+}
+
+// Why: The axes are worked out here from their definition, apart from the code under test.
+fn in_model_axes(chord: Point, y: Point, v: Point) -> Point {
+    let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let unit = |a: Point| a.map(|v| v / dot(a, a).sqrt());
+    let x = unit(chord);
+    let along = dot(y, x);
+    let y = unit([0, 1, 2].map(|i| y[i] - along * x[i]));
+    let z = [0, 1, 2].map(|i| {
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+        x[j] * y[k] - x[k] * y[j]
+    });
+    [0, 1, 2].map(|i| v[0] * x[i] + v[1] * y[i] + v[2] * z[i])
+}
+
+#[test]
+fn a_line_entered_in_mixed_units_turns_to_the_same_place() {
+    let mut d = elbow().records().clone();
+    q(get(&mut d, "B"), "y", 6000., "mm");
+    q(get(&mut d, "T1"), "x", 4.5 / 0.3048, "ft");
+    q(get(&mut d, "T2"), "y", 0.5 / 0.0254, "in");
+    let before = Model::from_records(d).unwrap();
+    let after = turned(&before, &turn(&LINE, rotate([0.; 3], Z, 90.)));
+    let metres = |id: &str| {
+        ["x", "y", "z"].map(|key| {
+            let found = after.get(id).unwrap().quantity(key).unwrap();
+            let factor = match found.unit.as_str() {
+                "mm" => 1e-3,
+                "ft" => 0.3048,
+                "in" => 0.0254,
+                _ => 1.,
+            };
+            found.value * factor
+        })
+    };
+    near("B", metres("B"), [-6., 5., 0.]);
+    near("T1", metres("T1"), [0., 4.5, 0.]);
+    near("T2", metres("T2"), [-0.5, 5., 0.]);
+    let old = moves(&before);
+    for (old, new) in old.iter().zip(moves(&after)) {
+        near("the solved line", new, [-old[1], old[0], old[2]]);
+    }
 }

@@ -545,10 +545,10 @@ and angle stay. Three moves that include a bend are refused:
   `insert_bend_at_corner` uses. A roll about that pipe's own axis keeps them in
   line and goes through. If they already met at an angle, the move goes through
   even where it makes the angle larger, and the receipt does not mention it.
-- A move of a bend with an end that names a node outside the move.
-- A move of part of a pressure region that includes the bend, if a terminal of
-  the region is given only by its position and would stay in a place where no
-  other member of the region ends.
+- A move of a bend and pipes where an end or a terminal of one of them names a
+  node outside the move.
+- A move of part of a pressure region, if a terminal is given only by its
+  position, no other member of the region ends there and the move would leave it.
 
 A transform cannot turn any other component yet. An in-place rotation or mirror
 is therefore refused where a selected pipe or bend meets a component left out,

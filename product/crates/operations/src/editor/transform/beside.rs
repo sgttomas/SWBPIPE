@@ -112,7 +112,11 @@ fn reached<'a>(model: &'a Model, own: &[&'a Record]) -> Reached<'a> {
 }
 
 // Why: An imported part can state where it joins the line by a position alone.
-fn stands(model: &Model, ends: &BTreeSet<&str>, nodes: &BTreeSet<&str>) -> Result<bool, String> {
+pub(super) fn stands(
+    model: &Model,
+    ends: &BTreeSet<&str>,
+    nodes: &BTreeSet<&str>,
+) -> Result<bool, String> {
     let placed = |id: &&str| {
         let row = model.get(id)?;
         let whole = ["x", "y", "z"]
@@ -139,6 +143,13 @@ pub(super) fn unclaimed<'a>(model: &'a Model, own: &[&Record]) -> Result<Vec<&'a
         let others: Vec<_> = members
             .filter(|id| own.iter().all(|row| row.id != **id))
             .filter_map(|id| model.get(id))
+            .flat_map(|row| {
+                [
+                    Some(row),
+                    row.text("replaces_span").and_then(|id| model.get(id)),
+                ]
+            })
+            .flatten()
             .collect();
         let others = reached(model, &others);
         for id in region.list("terminals").unwrap_or_default() {
