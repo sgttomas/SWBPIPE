@@ -129,8 +129,9 @@ const PROVENANCE_VOCABULARY: [(&str, &[&str]); 4] = [
     ),
 ];
 
-const SELECTOR_REQUIRED: [&str; 2] = ["result_kind", "entity_ref"];
-const SELECTOR_OPTIONAL: [&str; 4] = ["location", "component", "section_basis", "tie_rod"];
+const SELECTOR_REQUIRED: [&str; 1] = ["result_kind"];
+const SELECTOR_OPTIONAL: [&str; 7] =
+    ["entity_ref", "record_kind", "location", "locations", "component", "section_basis", "tie_rod"];
 
 /// A load case or combination of the model, as a required load case names it
 /// and as an envelope row's `basis_ref` carries it.
@@ -174,9 +175,8 @@ impl BasisRef {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct SolverResultSelector {
     pub result_kind: String,
-    pub entity_ref: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub location: Option<String>,
+    #[serde(flatten)]
+    pub place: SelectorPlace,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub component: Option<String>,
     /// `nominal_section` or `reduced_section` ([`SECTION_BASES`]).
@@ -185,6 +185,35 @@ pub struct SolverResultSelector {
     /// One rod id of a connector's `tie_rods` record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tie_rod: Option<String>,
+}
+
+/// Where a selector reads: one place, or every record of a kind in the model.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+#[serde(untagged)]
+pub enum SelectorPlace {
+    One {
+        entity_ref: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        location: Option<String>,
+    },
+    /// Without stations, the result is one that states none.
+    Every {
+        record_kind: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        locations: Vec<String>,
+    },
+}
+
+impl SelectorPlace {
+    /// Whether two selectors read the same places. The order of the stations does not matter.
+    pub fn same_places(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Every { record_kind, locations }, Self::Every { record_kind: kind, locations: others }) => {
+                record_kind == kind && locations.len() == others.len() && locations.iter().all(|one| others.contains(one))
+            }
+            _ => self == other,
+        }
+    }
 }
 
 /// Read a `solver_result_ref` as a selector. `Err` names why it is unusable:
@@ -200,7 +229,8 @@ pub fn parse_solver_result_ref(value: &Value) -> Result<SolverResultSelector, St
     }) {
         return Err(format!(
             "solver_result_ref carries the unsupported member '{other}'; a 0.5.0 selector has \
-             result_kind, entity_ref and optionally location, component, section_basis, tie_rod"
+             result_kind, entity_ref and optionally location, or record_kind and optionally \
+             locations, and optionally component, section_basis, tie_rod"
         ));
     }
     let required = |key: &str| {
@@ -219,8 +249,17 @@ pub fn parse_solver_result_ref(value: &Value) -> Result<SolverResultSelector, St
     };
     let selector = SolverResultSelector {
         result_kind: required("result_kind")?,
-        entity_ref: required("entity_ref")?,
-        location: optional("location")?,
+        place: match optional("record_kind")? {
+            None if map.contains_key("locations") => {
+                return Err("solver_result_ref 'locations' goes with 'record_kind'".into())
+            }
+            None => SelectorPlace::One { entity_ref: required("entity_ref")?, location: optional("location")? },
+            Some(_) if ["entity_ref", "location", "tie_rod"].iter().any(|key| map.contains_key(*key)) => {
+                return Err("a solver_result_ref that reads every record of a kind names no one record, \
+                            location or rod".into())
+            }
+            Some(record_kind) => SelectorPlace::Every { record_kind, locations: stations(map.get("locations"))? },
+        },
         component: optional("component")?,
         section_basis: optional("section_basis")?,
         tie_rod: optional("tie_rod")?,
@@ -235,12 +274,48 @@ pub fn parse_solver_result_ref(value: &Value) -> Result<SolverResultSelector, St
     Ok(selector)
 }
 
+fn stations(value: Option<&Value>) -> Result<Vec<String>, String> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    let named: Option<Vec<String>> = value.as_array().and_then(|all| {
+        all.iter().map(|one| one.as_str().filter(|text| !text.trim().is_empty()).map(str::to_string)).collect()
+    });
+    let named = named.filter(|named| !named.is_empty()).ok_or("solver_result_ref 'locations' lists station names")?;
+    match (1..named.len()).find(|index| named[..*index].contains(&named[*index])) {
+        Some(index) => Err(format!("solver_result_ref names the station '{}' twice", named[index])),
+        None => Ok(named),
+    }
+}
+
 /// One basis of a check: a required load case mapped to the check's category,
 /// in the mapping's order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedBasis {
     pub required_load_case_id: String,
-    pub basis_ref: BasisRef,
+    pub chooses: CaseChoice,
+}
+
+/// How a pack names what a rule applies to.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CaseChoice {
+    /// One load case or combination of the model.
+    Named(BasisRef),
+    /// Every load case and combination that carries this category, as the person typed it.
+    Category(String),
+}
+
+impl CaseChoice {
+    /// Reads `basis_ref` or `model_category`. `None` unless exactly one is well formed.
+    pub fn from_required_load_case(item: &Value) -> Option<Self> {
+        match (item.get("basis_ref"), item.get("model_category")) {
+            (Some(basis), None) => BasisRef::from_value(basis).map(Self::Named),
+            (None, Some(category)) => {
+                category.as_str().filter(|name| !name.trim().is_empty()).map(|name| Self::Category(name.to_string()))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// A check's category and bases. `bases` is `Err(message)` when the pack's
@@ -348,10 +423,8 @@ fn plan_category(
                 ))
             }
         };
-        let basis_ref = declared
-            .get("basis_ref")
-            .and_then(BasisRef::from_value)
-            .ok_or_else(|| format!("required load case '{id}' carries no well-formed basis_ref"))?;
+        let chooses = CaseChoice::from_required_load_case(declared)
+            .ok_or_else(|| format!("required load case '{id}' carries no well-formed basis_ref or model_category"))?;
         if bases.iter().any(|basis| basis.required_load_case_id == id) {
             return Err(format!(
                 "the mapping of category '{category}' names required load case '{id}' twice"
@@ -359,7 +432,7 @@ fn plan_category(
         }
         bases.push(PlannedBasis {
             required_load_case_id: id.to_string(),
-            basis_ref,
+            chooses,
         });
     }
     Ok(bases)
@@ -488,7 +561,7 @@ pub fn format_findings(document: &Value) -> Vec<ValidationFinding> {
     // Required load cases: name and provenance (§2.3), unique ids,
     // well-formed and unique basis_ref.
     let mut load_case_ids: HashSet<&str> = HashSet::new();
-    let mut basis_refs: HashSet<BasisRef> = HashSet::new();
+    let mut chosen: HashSet<CaseChoice> = HashSet::new();
     for (index, item) in items(document, "required_load_cases").iter().enumerate() {
         let subject = format!("required_load_cases[{index}]");
         record_findings(item, &subject, &mut findings);
@@ -505,19 +578,25 @@ pub fn format_findings(document: &Value) -> Vec<ValidationFinding> {
             )),
             Some(_) => {}
         }
-        match item.get("basis_ref").and_then(BasisRef::from_value) {
+        match CaseChoice::from_required_load_case(item) {
             None => findings.push(finding(
                 RULE_PACK_REFERENCE_UNRESOLVED,
                 format!("{subject}.basis_ref"),
-                "basis_ref must name a model load_case or combination by a non-empty ref_id",
+                "basis_ref must name a model load_case or combination by a non-empty ref_id, or \
+                 model_category a category, and not both",
             )),
-            Some(basis) if !basis_refs.insert(basis.clone()) => findings.push(finding(
+            Some(choice) if !chosen.insert(choice.clone()) => findings.push(finding(
                 RULE_PACK_DUPLICATE_ID,
                 format!("{subject}.basis_ref"),
-                format!(
-                    "two required load cases name the same {} '{}'",
-                    basis.ref_type, basis.ref_id
-                ),
+                match choice {
+                    CaseChoice::Named(basis) => format!(
+                        "two required load cases name the same {} '{}'",
+                        basis.ref_type, basis.ref_id
+                    ),
+                    CaseChoice::Category(category) => {
+                        format!("two required load cases choose the category '{category}'")
+                    }
+                },
             )),
             Some(_) => {}
         }

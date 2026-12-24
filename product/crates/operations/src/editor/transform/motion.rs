@@ -466,7 +466,7 @@ impl<'a> Motion<'a> {
         };
         let local = row.text("axes") == Some("local");
         let groups: &[(&str, Dimension, bool, bool)] = match row.kind.as_str() {
-            "pipe" | "expansion_joint" => {
+            "pipe" | "expansion_joint" | "bend" => {
                 if let Some(axis) = row.text("added_weight_axis") {
                     let (rotated, _) = self.named_axis(axis)?;
                     if rotated != axis {
