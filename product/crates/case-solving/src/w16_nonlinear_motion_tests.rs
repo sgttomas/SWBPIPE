@@ -304,7 +304,8 @@ pub(super) fn run_case(
     }
     if let Gap = expect {
         assert_eq!(integrity.code, "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED", "{at}: {}", integrity.message);
-        assert!(integrity.message.contains("selected represented-exact-ratio"), "{at}: the exact strict-gap decisions select the state: {}", integrity.message);
+        let selected = if cfg!(swbpipe_replay) { "selected represented-exact-ratio" } else { "was decided by an exact comparison" };
+        assert!(integrity.message.contains(selected), "{at}: the exact strict-gap decisions select the state: {}", integrity.message);
         assert!(!integrity.message.contains(NONLINEAR_RELATIVE_DISPLACEMENT_CLAUSE), "{at}");
         assert!(records.is_empty(), "{at}: a gap case publishes no certified rows");
         // The exact state, or Active at the weak equality (the classifier admits R = 0).
@@ -926,10 +927,6 @@ fn r_d_refusals_are_named() {
         assert!(codes(&output).contains(&"SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT".to_string()), "{mode:?}: {:?}", codes(&output));
         assert!(output.results.is_empty(), "{mode:?}");
     }
-    // The exact route refuses every support-targeted primitive before any
-    // target classification (`tests/w16_imposed_motion.rs`,
-    // the_exact_route_refuses_support_targeted_primitives); R-d does not
-    // change that path.
 }
 
 /// R-d byte identity: an authored zero on a mixed record's rigid restraint is

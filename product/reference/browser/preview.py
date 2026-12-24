@@ -1,4 +1,4 @@
-"""Expected changes to the preview at the switch to one solve route."""
+"""Expected preview changes on dry models and restored condition inputs."""
 
 
 def blocking(identifier, code, message, reference):
@@ -6,19 +6,24 @@ def blocking(identifier, code, message, reference):
                 affected_refs=[reference], source="core/product_physics")
 
 
-def deferred(case):
-    return blocking(f"load-case:{case}:condition-use", "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED",
-                    f"load case `{case}` uses operating conditions that the exact route cannot yet resolve, "
-                    "so nothing is solved", case)
-
-
-def current(row):
-    """Keep every capture intact. D-4 still has to reproduce each one in full."""
+def current(row, *, replay=False):
+    """Keep the browser answer unless a specific input now has a different requirement."""
     original = row["preview"]
     if row["kind"] != "condition":
         return original
     name = row["pointer"]
-    if name in ("/rows/12/model", "/rows/13/model", "/cases/11/base_model"):
+    if name == "/rows/4/model":
+        # Why: Once temperature is supported, the missing set on the member blocks resolution.
+        issue = blocking("load-case:case:condition:temperature:independent-member:set-missing",
+                         "OPERATING_CONDITION_SET_MISSING",
+                         "load case `case` uses temperature from conditions and pipe `independent-member` "
+                         "carries no condition set; no pipe is skipped and no value is assumed, so nothing is solved",
+                         "case")
+        issue["affected_refs"].extend(["independent-member", "temperature"])
+        findings = [issue]
+    elif replay:
+        return original
+    elif name in ("/rows/12/model", "/rows/13/model", "/cases/11/base_model"):
         # Why: A dry section needs no allowance or empty region list. An invalid contract still blocks.
         retired = {"EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED", "EXACT_PRESSURE_REGIONS_REQUIRED"}
         findings = [item for item in original["diagnostics"] if item["code"] not in retired]
@@ -28,15 +33,6 @@ def current(row):
                              "hydrostatic test case `HT` selects no contents density; a test case takes its "
                              "contents from the condition its condition_use.contents_density names and none "
                              "is assumed, so nothing is solved", "HT")]
-    elif name in ("/rows/0/model", "/rows/1/model", "/rows/2/model", "/rows/5/model"):
-        # Why: The production route still refuses both uses until it can solve their cases.
-        findings = [] if name == "/rows/5/model" else [deferred(case) for case in ("OPE", "SUS", "WIND")]
-        findings.append(blocking("combination:C-DB:difference-basis-exact",
-                                 "LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED",
-                                 "combination `C-DB` declares a difference basis that the exact route "
-                                 "cannot yet resolve", "C-DB"))
-    elif name == "/cases/7/base_model":
-        findings = [deferred("SUS")]
     else:
         return original
     return dict(document_kind="openpipestress.operating_condition_preview", cases=[],

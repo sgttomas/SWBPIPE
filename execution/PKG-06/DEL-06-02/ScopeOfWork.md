@@ -96,7 +96,7 @@ Claims:
   and saves a model file with the atomic write carried, and DEL-06-01, which
   makes it the project file, land in MOD-14 before this piece; DEL-09-01
   (export to CAEPIPE 15.10) and DEL-09-03 (CAEPIPE results side by side) land
-  in MOD-14 after it. MOD-19 file acts follow DEL-10-01. Other entries
+  in MOD-14 after it. MOD-19 file acts follow DEL-10-01 and DEL-06-01. Other entries
   used for both checks are defined in
   phase 2: IF-08 (DEL-05-02), IF-09 (DEL-05-03), IF-22, the window to native
   side boundary, and IF-29 (DEL-10-01), IF-28 (DEL-10-06), and the real-window
@@ -188,6 +188,12 @@ Not settled by the sources, and stated here as such:
   before overwriting a file. That it does not then overwrite the file is
   settled (REQ-005).
 - What the window shows of backups.
+- Idea, not a requirement: macOS can exchange two files in one step
+  (`renamex_np` with `RENAME_SWAP`). A save that exchanged the new file with
+  the one at the chosen place would still have the replaced file. It could
+  check that file after the exchange and put it back if it was not the one
+  expected. That would close the gap DEL-06-01's CLM-011 states, and the
+  replaced file could serve as the backup.
 
 ## Completion and Reliance Basis — Epistemology
 

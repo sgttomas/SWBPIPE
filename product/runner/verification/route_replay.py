@@ -8,14 +8,14 @@ import subprocess
 from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
 from product.reference.translator import typed_only
-from . import held, replay
+from . import held, replay, restated
 from .expected.live import present_metadata
 from .expected.population import require
+from .product_source import EXACT, ProductBuild
 
 # Why: An omitted input, entry or mode on both sides would otherwise escape the comparison.
 ENTRIES = "fef69a52836c2e0f78a2ad6bd6adb3188ff2da84fc31ded73a07653f6dd876da"
 CANTILEVER = "174afabf7e3b521e6262a845f82e53c1d7d4d858042b747882c7333e9d8be7fb"
-EXACT = {"openpipestress.result_semantics/0.3.0/" + name for name in ("pressure-3", "pressure-source-1")}
 
 
 def entries(root, rows):
@@ -48,7 +48,7 @@ def exact(envelope, label):
             and envelope["producer"]["semantic_contract_id"] in EXACT, label + " missing exact solve")
 
 
-def check(pair, calls, base, candidate, historical):
+def check(pair, calls, base, candidate, historical, *, replay_values=None):
     row, request = pair
     key = row["id"]
     data = encode(request)
@@ -62,7 +62,13 @@ def check(pair, calls, base, candidate, historical):
         label = f"{key} {route} {entry} {mode}"
         before = base.call(entry, data, mode)
         after = target.call(entry, data, mode)
-        replay.same(before, after, label + " admission or result bytes")
+        # Why: Replay gives the earlier version's own bytes, so nothing in its reply may be restated.
+        if declared:
+            restated.same(request, before, after, label + " admission or result bytes")
+        else:
+            replay.same(before, after, label + " admission or result bytes")
+        if replay_values is not None and not declared and entry == "value":
+            replay_values[mode] = after
         if declared:
             result = json.loads(after)
             exact(result[1]["Ok"] if entry == "value" else result, label)
@@ -112,6 +118,7 @@ def symbols(binary, historical):
 
 def product_nonfinite(candidate, rows):
     """An exact admission veto can precede the historical diagnostic. No entry can publish."""
+    candidate = ProductBuild(candidate)
     count = 0
     for row in rows:
         if row.get("reason") != "typed only":
@@ -127,7 +134,7 @@ def product_nonfinite(candidate, rows):
     return count
 
 
-def compare(base, candidate, historical, *, jobs=2):
+def prepare(base, candidate, historical, previous=None):
     """Candidate and historical use one source export and distinct product and replay binaries."""
     require(base.root != candidate.root == historical.root and not any(
         b.original for b in (base, candidate, historical)), "need the product base and both candidate builds")
@@ -148,13 +155,22 @@ def compare(base, candidate, historical, *, jobs=2):
         require("missing exact solve" in str(exc), "unexpected fallback control failure")
     else:
         raise ValueError("historical fallback passed the production entry check")
-    counts = Counter(raw_refusals=replay.raw_refusals((base, historical)),
+    if previous is not None:
+        require(previous.root == base.root and previous.profile != base.profile, "missing separate base replay")
+        symbols(previous.profile / "value", True)
+    prior = previous or base
+    counts = Counter(raw_refusals=replay.raw_refusals((prior, historical)),
                      product_raw_refusals=replay.raw_refusals((base, candidate)))
     # Why: Only the typed probe can restore the nonfinite bits and reproduce the original refusals.
-    typed, wire = replay.requests(rows, (base, historical), after)
+    typed, wire = replay.requests(rows, (prior, historical), after)
     counts["typed_nonfinite"] = typed
     counts["product_nonfinite"] = product_nonfinite(candidate, rows)
-    held.verify(rows, (base, historical), isolated=True)
+    held.verify(rows, (prior, historical), isolated=True, replay_base=previous is not None)
+    return counts, wire, calls
+
+
+def compare(base, candidate, historical, *, jobs=2):
+    counts, wire, calls = prepare(base, candidate, historical)
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for result in pool.map(lambda pair: check(pair, calls, base, candidate, historical), wire):
             counts.update(result)

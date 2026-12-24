@@ -169,6 +169,17 @@ class Trial(unittest.TestCase):
         tool.invoke.return_value = encode([{"Ok": [[], []]}, {"Err": FLOAT}])
         with self.assertRaisesRegex(ValueError, "mismatched number admission"):
             attempt(tool, {}, "dense_scrutiny", "value")
+        stop = dict(code=EXACT, severity="blocking", affected_refs=["stop"])
+        request = dict(model=dict(schema_version="0.9.0"))
+        for producer, accepted in (("pressure-3", True), ("preview-physics-2", False)):
+            tool.invoke.return_value = encode(dict(
+                status=dict(mechanics="MODEL_INCOMPLETE"), results=[], diagnostics=[stop],
+                producer=dict(semantic_contract_id="openpipestress.result_semantics/0.3.0/" + producer)))
+            if accepted:
+                self.assertEqual(attempt(tool, request, "dense_scrutiny", "typed"), (None, [(EXACT, ("stop",))]))
+            else:
+                with self.assertRaisesRegex(ValueError, "not the product's"):
+                    attempt(tool, request, "dense_scrutiny", "typed")
 
     def test_signed_up_reverses_the_transverse_frame(self):
         vector = [1, 2, 3]

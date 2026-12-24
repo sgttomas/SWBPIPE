@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 import os
 from pathlib import Path
 import re
@@ -60,6 +61,65 @@ def revisions(root: Path, event: str, base: str, head: str) -> tuple[str, str]:
     if not base and event in ("local", "push"):
         raise ValueError(f"{event} comparison requires a base")
     return commit(root, base or current + "^1"), current
+
+
+_OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+
+
+@lru_cache(maxsize=None)
+def _additions(root: Path, base: str, head: str) -> tuple[set[str], dict[str, list[tuple[str, str]]]]:
+    if not (_OID.fullmatch(base) and _OID.fullmatch(head)):
+        raise ValueError("expected a commit object ID")
+    log = git(root, "log", "--boundary", "--format=%m %H %T %P", f"{base}..{head}").decode("ascii").splitlines()
+    trees = {oid: tree for _, oid, tree, *_ in map(str.split, log)}
+    parents = {line.split()[1]: line.split()[3:] for line in log if line[0] != "-"}
+    pairs = {f"{trees[p]} {trees[oid]}": {} for oid, before in parents.items() for p in before}
+    # Why: git log leaves out what a merge changes, so each commit is compared with each of its parents.
+    raw = git(root, "diff-tree", "--stdin", "-r", "-z", "--name-status", "--no-renames",
+              data="".join(pair + "\n" for pair in pairs).encode("ascii")).decode("utf-8").split("\0")
+    for lead, name in zip(raw[::2], raw[1::2]):
+        # Why: A pair of equal trees leaves only its header, so several can stand before one status.
+        *headers, status = lead.split("\n")
+        if headers:
+            rows = pairs[headers[-1]]
+        rows[name] = status
+    added = {}
+    for oid, before in parents.items():
+        edges = {p: pairs[f"{trees[p]} {trees[oid]}"] for p in before}
+        for p, rows in edges.items():
+            for name, status in rows.items():
+                # Why: A merge adds only what none of its parents already had like this.
+                if status == "A" and all(name in others for others in edges.values()):
+                    added.setdefault(name, []).append((p, oid))
+    present = git(root, "ls-tree", "-rz", "--name-only", "--full-tree", head).decode("utf-8").split("\0")[:-1]
+    return set(present), added
+
+
+@lru_cache(maxsize=None)
+def _source(root: Path, before: str, after: str, path: str) -> str | None:
+    # Why: Here --follow compares two trees for one file, and names its best source, moved or copied.
+    # Why: Only its walk through history, in git log, depends on the version of Git.
+    fields = git(root, "--literal-pathspecs", "-c", "diff.renameLimit=0", "diff-tree", "-r", "-z", "--follow", "--name-status",
+                 before, after, "--", path).decode("utf-8").split("\0")
+    return fields[1] if fields[0][:1] in ("R", "C") else None
+
+
+def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
+    """Give every earlier name, from base on, of the file at path: what each commit that added it took it from, and so on.
+
+    Base and head are commit ids. It asks about names on every line of history, so a different file that had the
+    same path before counts too. One name too many costs a look, and one too few can hide a file.
+    """
+    present, added = _additions(root, base, head)
+    names, ahead = set(), [path] if path in present else []
+    while ahead:
+        name = ahead.pop()
+        for before, after in added.get(name, ()):
+            source = _source(root, before, after, name)
+            if source and source not in names:
+                names.add(source)
+                ahead.append(source)
+    return names
 
 
 def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:

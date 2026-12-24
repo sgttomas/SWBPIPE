@@ -51,8 +51,11 @@ needs:
     condition: >-
       The solver kernel (MOD-03) as DEL-03-13 leaves it: the gate that refused
       an inclined direction on the exact route changed so that an inclined
-      support in a model whose supports are all linear is admitted, every
-      exact-route model giving identical result bytes before and after, and
+      support in a model whose supports are all linear is admitted, and a
+      dense solve with prescribed motion makes one residual correction when a
+      contact boundary recurs. That correction is part of the ordinary solve
+      and stays when certifying checks go. Every exact-route model gives
+      identical result bytes before and after, and
       every recorded case passing DEL-02-01's comparison (DEL-03-13: REQ-003,
       AC-006, AC-007). DEL-03-13 is immediately before measurement and removal in MOD-03's
       order (DEL-03-13 > DEL-03-02, section 15). This piece makes its
