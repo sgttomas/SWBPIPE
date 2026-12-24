@@ -99,11 +99,8 @@ def history(root, start, head, source, target, initial, *, seed=None):
     (moved, blob), = moves
     if blob != initial:
         raise ValueError(f"{target}: original blob did not move")
-    # Why: A target absent at head can have moved on. One still there must never have been away.
-    gaps = "AD" if changeset.git(root, "ls-tree", "--full-tree", head, "--", target) else "A"
-    if changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames", "--diff-merges=combined",
-                     "--name-only", "--format=", f"--diff-filter={gaps}", f"{moved}..{head}", "--", target).strip():
-        raise ValueError(f"{target}: deleted or added again after the move from {source}")
+    if changeset.came_back(root, start, head, target, moved):
+        raise ValueError(f"{target}: deleted and added again after the move from {source}")
     if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-filter=AM",
                               "--format=%H", f"{seed}..{moved}^", "--", target):
         raise ValueError(f"{target}: intervening stand-in")
