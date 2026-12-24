@@ -383,6 +383,26 @@ mod held_records {
     }
 
     #[test]
+    fn an_imported_record_names_its_file_without_a_folder() {
+        let list = catalogue();
+        let mut editor = Editor::new(&list, held::document(), ()).unwrap();
+        let before = editor.model().stored().to_owned();
+        let q = |n: f64| json!({"value":n,"unit":"mm"});
+        let node = create("create_node", "surveyed", 0, json!({"x":q(1.),"y":q(2.),"z":q(3.)}));
+        let node = node.to_string();
+        for file in ["/Users/person/rows.json", r"work\rows.json"] {
+            let refusal = editor
+                .import_record(Author::Person, "read", file, "row-7", &node)
+                .unwrap_err();
+            assert!(refusal.contains("a name without a folder"), "{refusal}");
+            assert_eq!(editor.model().stored(), before);
+        }
+        editor
+            .import_record(Author::Person, "read", "rows.json", "row-7", &node)
+            .unwrap();
+    }
+
+    #[test]
     fn property_selection_uses_the_carried_family_rules_and_editor_checks_the_result() {
         let q = |n, unit: &str| json!({"value":n,"unit":unit});
         let mut inputs = Sources::default();
