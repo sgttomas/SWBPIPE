@@ -35,8 +35,9 @@ fn project_orientation_and_source_are_independent_of_import_and_geometry() {
     domain("audit_length", Form::Quantity, "length");
     fields(
         "import_frame",
-        "file:text source_up:axis mapped_x:axis mapped_y:axis mapped_z:axis transformed:switch",
+        "file:file_name source_up:axis mapped_x:axis mapped_y:axis mapped_z:axis transformed:switch",
     );
+    domain("file_name", Form::FileName, "");
     domain("axis", Form::Choice, "+X +Y +Z -X -Y -Z");
     domain("treatment", Form::Choice, "exact_pressure_v3");
     assert!(!MODEL.records["project"]
