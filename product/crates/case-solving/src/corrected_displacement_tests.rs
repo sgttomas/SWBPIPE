@@ -460,7 +460,8 @@ fn a_blocked_document_keeps_its_evaluations_for_inspection_only() {
             assert!(message.starts_with(&format!("{INSPECTION_ONLY_LEAD}NUMERICAL_INTEGRITY_CHECKS_PASSED{INSPECTION_ONLY_TAIL}")), "{mode:?} {case}: {message}");
             let (prior, original) = semantic_contract::inspection_only_prior(message).unwrap();
             assert_eq!(prior, "NUMERICAL_INTEGRITY_CHECKS_PASSED");
-            assert!(original.starts_with(&format!("M03-INTEGRITY-v1 numerical checks of load case {case}. ")), "{mode:?} {case}");
+            let evidence = if cfg!(swbpipe_replay) { "represented original-equation structural evidence for" } else { "numerical checks of" };
+            assert!(original.starts_with(&format!("M03-INTEGRITY-v1 {evidence} load case {case}")), "{mode:?} {case}: {original}");
             if case == "load:L-100" {
                 assert_eq!(original, solved_message(case), "{mode:?}: the completed case's evaluation is kept verbatim");
             }
