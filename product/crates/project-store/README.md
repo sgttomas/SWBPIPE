@@ -106,7 +106,9 @@ asks for more memory, and is refused only when there is none.
 
 SQLite and the allocator keep up to 128 KiB beyond what an act asked for, for
 statements and lists of pages. That does not grow with the number of solves,
-records or failed saves.
+records or failed saves. An act is priced by the memory that it asks the system
+for. The system may answer with a larger block that the program freed before,
+and that surplus is not counted.
 
 ## Other programs
 
