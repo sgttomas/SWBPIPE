@@ -322,6 +322,9 @@ def test_the_safety_run_follows_the_hosted_definition(tmp_path, capfd, monkeypat
     with pytest.raises(ValueError, match="Failed safety steps: Install"):
         monkeypatch.setattr(local.subprocess, "run", lambda *args, **options: subprocess.CompletedProcess(args, 5))
         local.safety(tmp_path, "b" * 40, "c" * 40, "product")
+    for option in (["--against", "other"], ["--consider", "DEL-01-01"], ["--worktrees"]):
+        with pytest.raises(SystemExit):
+            local.options(["safety", *option])
     file.write_text(setup)
     with pytest.raises(ValueError, match="No checks"):
         local.safety(tmp_path, "b" * 40, "c" * 40, "product")

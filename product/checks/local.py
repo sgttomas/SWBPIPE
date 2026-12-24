@@ -36,8 +36,10 @@ def options(argv):
     inputs.add_argument("--history", type=Path, help="Read saved Actions attempt directories under this path")
     inputs.add_argument("--refresh", action="store_true", help="Refresh private timing summary from GitHub Actions")
     args = parser.parse_args(argv)
-    if args.mode == "costs" and (args.log or args.against or args.consider or args.worktrees):
-        parser.error("Logging and overlap options are available for plan, focus, safety and integration")
+    if args.mode in ("costs", "safety") and (args.against or args.consider or args.worktrees):
+        parser.error("Overlap options are available for plan, focus and integration")
+    if args.mode == "costs" and args.log:
+        parser.error("Logging is available for plan, focus, safety and integration")
     if (args.unit or args.target) and args.mode != "focus":
         parser.error("--unit and --target are only available with focus")
     return args
@@ -159,7 +161,7 @@ def safety_steps(root):
         if step.keys() != {"name", "shell", "run"} or step["shell"] != "bash":
             raise ValueError(f"The local safety run cannot follow a step of {SAFETY}: {step}")
         # Why: The parsers are a local prerequisite. A check must not change the person's Python.
-        if not re.fullmatch(r"python3 -m pip install [^;&|\n]+", step["run"].strip()):
+        if not re.fullmatch(r"python3 -m pip install [^;&|$`<>\r\n]+", step["run"].strip()):
             steps.append((step["name"], step["run"]))
     if not steps:
         raise ValueError(f"No checks in {SAFETY}")
