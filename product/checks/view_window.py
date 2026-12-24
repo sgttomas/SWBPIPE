@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from product.checks import assurance_run, changeset
+from product.checks import assurance_run, changeset, verdict
 
 ROOT = Path(__file__).resolve().parents[2]
 WINDOW = import_module("product.checks.real-window.product_window")
@@ -102,7 +102,7 @@ def instrument(product):
 def install(work, head):
     product = assurance_run.export(ROOT, head, work, native_inputs=True)
     instrument(product)
-    program = WINDOW.build(product, work / "target")
+    program = WINDOW.build(product, verdict.library_target(product, work / "target"))
     built = dict(head=head, app=str(program), sha256=sha256(program.read_bytes()).hexdigest())
     (work / "application.json").write_text(json.dumps(built))
 

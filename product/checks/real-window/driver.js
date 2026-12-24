@@ -493,6 +493,7 @@
       await until(() => document.body?.dataset.ready === "true", READY_MS, "the page to be ready");
       let session;
       if (plan.window === "product") {
+        report.size = [window.innerWidth, window.innerHeight];
         const request = new TextEncoder().encode(JSON.stringify({ id: "identify", request: "window-check", arguments: {} }));
         const list = await call("read_capabilities", request);
         report.identity = { title: document.title, capabilities: Object.keys(list).sort() };

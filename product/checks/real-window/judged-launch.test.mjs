@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { judgedLaunch } from "./judged-launch.mjs";
@@ -44,6 +44,20 @@ test("an orderly launch that reports and exits 0 passes", async (t) => {
   const outcome = await launch(t, {}, (child, env) => { writeReport(env); child.emit("exit", 0, null); });
   assert.deepEqual(outcome.failures, []);
   assert.equal(outcome.pid, 4242);
+});
+
+test("a product window of any size but the least supported fails, and says so before a step it hides", async (t) => {
+  const [{ minWidth, minHeight, width, height }] = JSON.parse(readFileSync(new URL("../../app/tauri.conf.json", import.meta.url))).app.windows;
+  const open = (extra, plan = { window: "product" }) => launch(t, plan, (child, env) => { writeReport(env, extra); child.emit("exit", 0, null); });
+  assert.deepEqual((await open({ size: [minWidth, minHeight] })).failures, []);
+  const wrong = `LAUNCH-WINDOW-SIZE: expected ${minWidth} by ${minHeight}, found`;
+  for (const size of [[width, height], [minWidth, minHeight - 1], [minHeight, minWidth], undefined]) {
+    const [width, height] = size ?? ["none", "none"];
+    assert.deepEqual((await open({ size })).failures, [`${wrong} ${width} by ${height}`]);
+  }
+  const hidden = await open({ size: [1024, 642], completed: false, error: "covered or off screen" });
+  assert.deepEqual(hidden.failures, [`${wrong} 1024 by 642`, "LAUNCH-PLAN-INCOMPLETE: covered or off screen"]);
+  assert.deepEqual((await open({}, { window: "purpose-built" })).failures, []);
 });
 
 test("the window is given only its home and the runner's variables", async (t) => {

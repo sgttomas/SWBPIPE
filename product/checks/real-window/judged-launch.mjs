@@ -1,10 +1,21 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { awaitNoProcesses, buildLaunchEnv, refusedLaunchEnv } from "./launch-env.mjs";
 import { readReport, windowLaunchFailures } from "./launch-outcome.mjs";
 import { marksCheck, marksRefuse } from "./marks-check.mjs";
 
 const STDERR_LIMIT = 64 * 1024;
+const CONFIGURATION = new URL("../../app/tauri.conf.json", import.meta.url);
+
+/** The product window opens at the least size the product supports. Its own configuration is the only place that says so. */
+export function sizeFailures(plan, report) {
+  if (plan.window !== "product" || !report) return [];
+  const [{ minWidth, minHeight }] = JSON.parse(readFileSync(CONFIGURATION, "utf8")).app.windows;
+  const [width, height] = report.size ?? [];
+  return width === minWidth && height === minHeight ? []
+    : [`LAUNCH-WINDOW-SIZE: expected ${minWidth} by ${minHeight}, found ${width ?? "none"} by ${height ?? "none"}`];
+}
+
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -45,9 +56,10 @@ export async function judgedLaunch({ app, home, tmpdir, driver, plan, reportPath
   clearTimeout(timer);
   const counted = await awaitNoProcesses(app, { boundMs: censusMs, ...(census ? { census } : {}) });
   const { report, problem } = readReport(reportPath);
-  const failures = outcome.error ? [`LAUNCH-NOT-STARTED: ${outcome.error.message}`] : windowLaunchFailures({
+  // Why: A wrong size can fail the first step it hides. The size then has to be the failure that is read.
+  const failures = outcome.error ? [`LAUNCH-NOT-STARTED: ${outcome.error.message}`] : [...sizeFailures(plan, report), ...windowLaunchFailures({
     ending: plan.ending, status: outcome.status, signal: outcome.signal, timedOut, census: counted,
     report, problem, nonce: plan.nonce, head: plan.head, launch: plan.launch,
-  });
+  })];
   return { pid: child.pid ?? null, status: outcome.status, signal: outcome.signal, timedOut, report, stderr, failures };
 }
