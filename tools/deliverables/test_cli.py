@@ -139,6 +139,46 @@ def test_touches_shared_relevance_and_unmapped_paths(repo, capsys):
     assert result['unmapped_paths'] == ['.keep']
 
 
+def test_touches_reports_apart_a_deliverable_that_names_the_file_only_as_a_check(repo, capsys):
+    root = repo / 'project'
+    files = ['checks/a.py', 'checks/deep/b.py', 'checks/gone.py', 'checks/other.txt', 'src/whole.py']
+    for name in files:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text('check')
+    # Why: Its folder's name is as long as the project's, so a match by length alone would take it.
+    (repo / 'outside' / 'checks').mkdir(parents=True)
+    (repo / 'outside' / 'checks' / 'a.py').write_text('not in the project')
+    first, second = (put(repo, f'DEL-01-0{n}', code_paths=['src/**'] if n == 1 else []) for n in (1, 2))
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-qm', 'checks')
+    (root / 'checks' / 'gone.py').unlink()
+    before = query(capsys, 'touches', 'HEAD')[1]
+    assert before['relevant_by_check'] == {}
+    folder = second.parent.relative_to(root).as_posix()
+
+    def by_check(*checks):
+        put(repo, 'DEL-01-01', code_paths=['src/**'], checks=['src/whole.py'])
+        put(repo, 'DEL-01-02', code_paths=[], checks=[folder + '/*', *checks])
+        code, result = query(capsys, 'touches', 'HEAD')
+        assert code == 0, result
+        for field in ('relevant', 'unmapped_paths', 'unknown_deliverables'):
+            assert result[field] == before[field]
+        assert set(result['relevant_by_check']) <= {'DEL-01-02'}
+        return [path.removeprefix('project/') for path in result['relevant_by_check'].get('DEL-01-02', [])]
+
+    assert by_check('src/whole.py', 'checks/a.py::test_one[a]', 'checks/gone.py#part') == ['checks/a.py', 'checks/gone.py', 'src/whole.py']
+    assert by_check('checks/*.py') == ['checks/a.py', 'checks/gone.py']
+    assert by_check('checks/**/*.py', 'checks/a.py') == files[:3]
+    assert by_check('checks/**') == files[:4]
+    assert by_check('**/whole.py') == ['src/whole.py']
+    assert by_check('**/' * 2_000 + 'whole.py') == ['src/whole.py']
+    assert by_check('checks', 'a.py', 'checks/a.py/b', 'checks/a.py/**') == []
+    put(repo, 'DEL-01-02', checks=['project/checks/*.py', 'outside/**'])
+    assert cli.main(['--project', '.', 'touches', 'HEAD']) == 0
+    at_root = json.loads(capsys.readouterr().out)['relevant_by_check']
+    assert at_root == {'DEL-01-02': ['outside/checks/a.py', 'project/checks/a.py', 'project/checks/gone.py']}
+
+
 def stub_gh(bin_dir, monkeypatch, response):
     """Put a fake `gh` first on PATH that records its arguments and prints `response`."""
     (bin_dir / 'response.json').write_text(json.dumps(response))

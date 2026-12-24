@@ -1,5 +1,5 @@
 ScopeItemID,InOutStatus,ScopeItemStatement,SourceRef,PackageID,DeliverableIDs,ObjectiveIDs,DecisionRef,OpenIssue,Notes
-SOW-001,IN,"SWBPIPE is a desktop application in which a piping engineer models a piping system and solves it for stresses, displacements and support loads.",PRD 1,PKG-10,DEL-10-01;DEL-10-06,OBJ-001,,FALSE,
+SOW-001,IN,"SWBPIPE is a desktop application for modelling a piping system and solving it for stresses, displacements and support loads.",PRD 1,PKG-10,DEL-10-01;DEL-10-06,OBJ-001,,FALSE,
 SOW-002,IN,"SWBPIPE does not certify, approve or establish compliance with any code, and it never says that it does.",PRD 2; REQ-052; REQ-082,PKG-07,DEL-07-03;DEL-08-01,OBJ-011,,FALSE,
 SOW-003,IN,"The person reads the results in tables, sorting any table by any column to bring the largest values first, and on the 3D model. Beyond the greatest and least support loads of REQ-045, SWBPIPE gives no separate summary of the largest values.",PRD 3 A step 4; REQ-040,PKG-07,DEL-07-02,OBJ-001,DL-12,FALSE,"The owner's resolution of F-03, 2026-12-09, now in the PRD (pull request 735)."
 SOW-004,IN,The person can model a piping system as nodes joined by straight pipes and bends.,REQ-001,PKG-03,DEL-03-01;DEL-03-02;DEL-05-01;DEL-10-02;DEL-03-15,OBJ-001,,FALSE,

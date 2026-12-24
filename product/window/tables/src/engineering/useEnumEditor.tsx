@@ -1,4 +1,4 @@
-import { label, type TableRow } from "./tableState.js";
+import { fieldLabel, label, type TableRow } from "./tableState.js";
 import { display, fieldType, initialText } from "./modelTableAdapter.js";
 import { isQuantity } from "./quantitySortProjection.js";
 
@@ -20,7 +20,7 @@ const choices = new Map([
 export function FieldInput({row, field, options, prefix=""}: {
   row: TableRow; field: string; options?: readonly string[]; prefix?:string;
 }) {
-  const name = prefix+label(field);
+  const name = prefix+fieldLabel(row.kind,field);
   const current = row.fields[field]?.entered?.value;
   const text = initialText(current);
   const spec = fieldType(row,field);

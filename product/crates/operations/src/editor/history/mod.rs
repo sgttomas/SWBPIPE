@@ -1,5 +1,6 @@
 //! Applied editor transactions and selective undo on the native side.
 mod replay;
+mod states;
 mod ties;
 
 use super::{Change, Document, Editor, Model};
@@ -7,6 +8,7 @@ use open_pipe_stress_canonical_json::model::Author;
 use replay::Input;
 use serde::Serialize;
 use std::collections::BTreeMap;
+use states::States;
 use std::sync::Arc;
 use ties::Ties;
 
@@ -123,11 +125,13 @@ pub struct History<'a, D> {
     current: Editor<'a, D>,
     steps: Vec<Step>,
     redo: Vec<Vec<usize>>,
+    states: States<D>,
 }
 
 impl<'a, D: Document> History<'a, D> {
     pub fn new(editor: Editor<'a, D>) -> Self {
         Self {
+            states: States::new(&editor),
             opening: Arc::new(editor.clone()),
             current: editor,
             steps: Vec::new(),
@@ -264,6 +268,8 @@ impl<'a, D: Document> History<'a, D> {
             applied: true,
             transaction: Arc::new(record),
         });
+        let step = self.steps.len() - 1;
+        self.states.add(step, &next, self.documents(&[step]).pack);
         self.current = next;
     }
 
@@ -343,7 +349,11 @@ impl<'a, D: Document> History<'a, D> {
         for &i in &selected {
             live[i] = action.redo();
         }
-        let restored = self.replay(&live).map_err(|(_, reason)| reason)?;
+        let mut states = self.states.clone();
+        let restored = self.replay(&live, Some(&mut states));
+        let (restored, _) = restored.map_err(|(_, reason)| reason)?;
+        // Why: The text of the new state must exist before that state replaces the present one.
+        restored.model.stored();
         let movement = Movement {
             author,
             request: request.to_owned(),
@@ -366,6 +376,7 @@ impl<'a, D: Document> History<'a, D> {
         for i in selected {
             self.steps[i].applied = action.redo();
         }
+        self.states = states;
         self.current = restored;
         Ok(movement)
     }
