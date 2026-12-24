@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from tempfile import TemporaryDirectory
 
 
 @dataclass(frozen=True)
@@ -83,7 +82,7 @@ class History:
     parents: dict[str, list[str]]
     steps: dict[tuple[str, str], dict[str, Step]]
     present: frozenset[str]
-    deleted: dict[str, list[tuple[str, str]]]
+    added: dict[str, list[tuple[str, str]]]
 
 
 @lru_cache(maxsize=None)
@@ -104,13 +103,14 @@ def history(root: Path, base: str, head: str) -> History:
             rows = pairs[headers[-1]]
         rows[name] = Step(*row.removeprefix(":").split())
     steps = {(p, oid): pairs[f"{trees[p]} {trees[oid]}"] for oid, before in parents.items() for p in before}
-    deleted = {}
-    for edge, rows in steps.items():
+    added = {}
+    for (p, oid), rows in steps.items():
         for name, step in rows.items():
-            if step.status == "D":
-                deleted.setdefault(name, []).append(edge)
+            # Why: A merge adds only what none of its parents already had like this.
+            if step.status == "A" and all(name in steps[other, oid] for other in parents[oid]):
+                added.setdefault(name, []).append((p, oid))
     present = git(root, "ls-tree", "-rz", "--name-only", "--full-tree", head).decode("utf-8").split("\0")[:-1]
-    return History(parents, steps, frozenset(present), deleted)
+    return History(parents, steps, frozenset(present), added)
 
 
 def status(rows: dict[str, Step], path: str) -> str:
@@ -121,53 +121,26 @@ def status(rows: dict[str, Step], path: str) -> str:
 def _source(root: Path, before: str, after: str, path: str) -> str | None:
     # Why: Here --follow compares two trees for one file, and names its best source, moved or copied.
     # Why: Only its walk through history, in git log, depends on the version of Git.
-    fields = git(root, "-c", "diff.renameLimit=0", "diff-tree", "-r", "-z", "--follow", "--name-status",
+    fields = git(root, "--literal-pathspecs", "-c", "diff.renameLimit=0", "diff-tree", "-r", "-z", "--follow", "--name-status",
                  before, after, "--", path).decode("utf-8").split("\0")
     return fields[1] if fields[0][:1] in ("R", "C") else None
 
 
-@lru_cache(maxsize=None)
-def _alike(root: Path, one: str, two: str) -> bool:
-    if one == two:
-        return True
-    # Why: Git itself judges the pair, as it would judge a move.
-    with TemporaryDirectory() as folder:
-        for side, oid in (("a", one), ("b", two)):
-            (Path(folder) / side).mkdir()
-            (Path(folder) / side / oid).write_bytes(git(root, "cat-file", "blob", oid))
-        result = subprocess.run(["git", "-c", "core.autocrlf=false", "diff", "--no-index", "-M", "--diff-filter=R", "--name-only",
-                                 "a", "b"], cwd=folder, stdout=subprocess.PIPE)
-    if result.returncode > 1:
-        raise ValueError("Git could not compare two files")
-    return bool(result.stdout)
-
-
 def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
-    """Give every earlier name, from base on, of the file at path, through moves and copies on every line of history.
+    """Give every earlier name, from base on, of the file at path: what each commit that added it took it from, and so on.
 
-    Base and head are commit ids. A path deleted and added again is another file, unless it is still half alike.
-    A path absent at head has no names.
+    Base and head are commit ids. It asks about names on every line of history, so a different file that had the
+    same path before counts too. One name too many costs a look, and one too few can hide a file.
     """
     past = history(root, base, head)
-    names, seen, ahead = set(), set(), [(head, path)] if path in past.present else []
+    names, ahead = set(), [path] if path in past.present else []
     while ahead:
-        at = ahead.pop()
-        if at in seen or at[0] not in past.parents:
-            continue
-        seen.add(at)
-        oid, name = at
-        edges = {p: past.steps[p, oid] for p in past.parents[oid]}
-        held = [p for p in edges if status(edges[p], name) != "A"]
-        ahead.extend((p, name) for p in held)
-        if not edges or not all(name in edges[p] for p in held):
-            continue
-        # Why: Every parent differs here, so the file can have come from another name or have returned.
-        for p in edges:
-            if p not in held and (source := _source(root, p, oid, name)):
+        name = ahead.pop()
+        for before, after in past.added.get(name, ()):
+            source = _source(root, before, after, name)
+            if source and source not in names:
                 names.add(source)
-                ahead.append((p, source))
-        new = next(iter(edges.values()))[name].new
-        ahead.extend((p, name) for p, after in past.deleted.get(name, ()) if _alike(root, past.steps[p, after][name].old, new))
+                ahead.append(source)
     return names
 
 

@@ -350,16 +350,6 @@ def test_every_name_survives_a_merge_with_a_line_that_deleted_the_file(lines, mo
     assert names(root, base, "last") == {"first", "early", "middle"}
 
 
-def test_a_file_that_only_another_line_had_under_the_name_does_not_count(lines):
-    root, base = lines
-    place(root, ["other"], stray="stray\n" * 9)
-    place(root, ["stray"], last="stray\n" * 9)
-    place(root, ["last"])
-    git(root, "switch", "-q", "moved")
-    git(root, "merge", "-q", "--no-edit", "work")
-    assert names(root, base, "last") == {"first", "early", "middle"}
-
-
 def test_names_from_both_lines_and_from_a_move_inside_a_merge_are_found(lines):
     root, base = lines
     git(root, "switch", "-qc", "renamed", base)
@@ -415,76 +405,16 @@ def test_a_copy_of_a_file_that_stays_still_names_its_source(lines):
     assert names(root, base, "copy") == {"early", "first"}
 
 
-def test_a_path_deleted_and_added_again_is_another_file(lines):
+@pytest.mark.parametrize("text", [TEXT, TEXT.replace("\n", "\r\n"), "another file\n"])
+def test_a_path_deleted_and_added_again_keeps_every_name_it_had(lines, text):
     root, base = lines
     git(root, "switch", "-q", "moved")
-    place(root, ["last"])
-    place(root, last="".join(f"new {n}\n" for n in range(40)))
-    assert names(root, base, "last") == set()
-    git(root, "merge", "-q", "--no-edit", "work")
-    assert names(root, base, "last") == set()
-
-
-def test_a_file_that_returns_with_the_same_bytes_keeps_its_names(lines):
-    root, base = lines
-    git(root, "switch", "-q", "moved")
-    kept = (root / "last").read_text()
-    place(root, ["last"])
-    place(root, other="between\n")
-    place(root, last=kept)
-    place(root, last=kept + "later\n")
-    assert names(root, base, "last") == {"first", "early", "middle"}
-    place(root, ["last"])
-    place(root, last=kept.replace("line", "row"))
-    assert names(root, base, "last") == set()
-
-
-@pytest.mark.parametrize("in_a_merge", [False, True])
-def test_bytes_that_return_over_another_file_keep_their_names(lines, in_a_merge):
-    root, base = lines
-    git(root, "switch", "-q", "moved")
-    kept = (root / "last").read_text()
-    place(root, ["last"])
-    side = place(root, other="between\n")
-    git(root, "reset", "-q", "--hard", "HEAD^")
-    stub = place(root, last="a short stub\n")
-    assert names(root, base, "last") == set()
-    place(root, last=kept)
-    if in_a_merge:
-        git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", stub, "-p", side, "-m", "merge"))
-    assert names(root, base, "last") == {"first", "early", "middle"}
-
-
-@pytest.mark.parametrize("text, known", [
-    (TEXT.replace("line 7\n", "changed\n") + "// restored\n", True), (TEXT.replace("\n", "\r\n"), True), (TEXT[len(TEXT) // 3:], True), (TEXT[-len(TEXT) // 3:], False)])
-def test_a_file_that_returns_half_alike_keeps_its_names(lines, text, known):
-    root, base = lines
-    git(root, "switch", "-q", "moved")
-    place(root, ["last"])
-    place(root, last=text)
-    assert names(root, base, "last") == ({"first", "early", "middle"} if known else set())
-
-
-def test_a_file_written_afresh_on_another_line_keeps_the_names_of_the_deleted_one(lines):
-    root, base = lines
-    git(root, "switch", "-q", "moved")
-    kept = (root / "last").read_text()
+    place(root, last="wiped\n")
     deleted = place(root, ["last"])
-    git(root, "switch", "-q", "work")
-    fresh = place(root, last=kept.replace("line 9\n", "ninth\n"))
-    git(root, "reset", "-q", "--hard", git(root, "commit-tree", fresh + "^{tree}", "-p", deleted, "-p", fresh, "-m", "merge"))
-    assert names(root, base, "last") >= {"first", "early", "middle"}
-
-
-def test_a_file_deleted_inside_a_merge_and_restored_keeps_its_names(lines):
-    root, base = lines
-    git(root, "switch", "-q", "moved")
-    kept, fork = (root / "last").read_text(), git(root, "rev-parse", "HEAD")
-    side = place(root, other="one\n")
-    git(root, "reset", "-q", "--hard", fork)
-    place(root, ["last"])
-    git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", side, "-p", fork, "-m", "merge"))
-    place(root, last=kept)
+    place(root, last=text)
+    assert names(root, base, "last") == {"first", "early", "middle"}
+    orphan = git(root, "commit-tree", "HEAD^{tree}", "-m", "no parent")
+    git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", deleted, "-p", orphan, "-m", "merge"))
     assert names(root, base, "last") == {"first", "early", "middle"}
 
 

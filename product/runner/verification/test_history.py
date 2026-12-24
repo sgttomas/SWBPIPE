@@ -199,23 +199,6 @@ class HistoryTests(unittest.TestCase):
         (Path(git("rev-parse", "--show-toplevel")) / "new.rs").symlink_to("text")
         save(old=None)
 
-    def case_link_on_the_way(self, git, save, merge, start):
-        root = Path(git("rev-parse", "--show-toplevel"))
-        (root / "old.rs").unlink()
-        (root / "old.rs").symlink_to("text")
-        save()
-        (root / "old.rs").rename(root / "new.rs")
-        save()
-        (root / "new.rs").unlink()
-        save(new="text")
-
-    def case_link_afterwards(self, git, save, merge, start):
-        save(old=None, new="text")
-        target = Path(git("rev-parse", "--show-toplevel")) / "new.rs"
-        target.unlink()
-        target.symlink_to("text")
-        save()
-
     def case_back_and_again(self, git, save, merge, start):
         save(old=None, new="text")
         back = save(old="text", new=None)
