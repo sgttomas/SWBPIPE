@@ -550,6 +550,10 @@ and angle stay. Three moves that include a bend are refused:
 - A move of part of a pressure region, if a terminal is given only by its
   position, no other member of the region ends there and the move would leave it.
 
+The solver refuses a bend of 180° or more. At some angles the editor also
+refuses to turn a bend of exactly 180°, because its chord rounds longer than its
+diameter.
+
 A transform cannot turn any other component yet. An in-place rotation or mirror
 is therefore refused where a selected pipe or bend meets a component left out,
 whatever that component holds. Its direction and the loads on it would otherwise

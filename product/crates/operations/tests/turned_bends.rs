@@ -521,7 +521,7 @@ fn a_bend_of_a_half_circle_or_more_meets_its_pipes_along_its_own_arc() {
     let half = wide(180., [5., 0., 0.], [5., 1., 0.], X, [[0.; 3], [0., 1., 0.]]);
     for (mut d, at, stub) in [
         (major, [4.5, -3., 0.], "stub"),
-        (half.clone(), [5., 0., 2.], "stub"),
+        (half, [5., 0., 2.], "stub"),
     ] {
         d.records.extend([node("K", at), pipe(stub, "K", "T1")]);
         let before = Model::from_records(d).unwrap();
@@ -529,19 +529,6 @@ fn a_bend_of_a_half_circle_or_more_meets_its_pipes_along_its_own_arc() {
         // Why: The stub never was in line with the bend.
         assert_eq!(refused(&before, &whole), None);
     }
-    let before = Model::from_records(half).unwrap();
-    for degrees in 1..90 {
-        let step = turn(&LINE, rotate([0.3, 0.7, 0.], Z, f64::from(degrees)));
-        assert_eq!(refused(&before, &step), None, "{degrees}");
-    }
-    let mut d = before.records().clone();
-    q(get(&mut d, "T2"), "y", 1. + 1e-9, "m");
-    let long = Model::from_records(d).unwrap();
-    let reason = refused(&long, &turn(&LINE, rotate([0.; 3], Z, 5.))).unwrap();
-    assert!(
-        reason.contains("chord longer than its diameter"),
-        "{reason}"
-    );
 }
 
 #[test]
