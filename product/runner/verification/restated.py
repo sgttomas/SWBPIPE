@@ -66,9 +66,12 @@ def message(text, nodes):
 
 
 def reports(value):
+    """The numerical finding of each case, from the solves themselves and nowhere else in the reply."""
     if isinstance(value, dict):
-        if str(value.get("id", "")).startswith("diagnostic:numerical-integrity:"):
-            yield value["message"]
+        if isinstance(value.get("diagnostics"), list) and "results" in value:
+            for finding in value["diagnostics"]:
+                if str(finding.get("id", "")).startswith("diagnostic:numerical-integrity:"):
+                    yield finding["message"]
         value = list(value.values())
     for item in value if isinstance(value, list) else ():
         yield from reports(item)
