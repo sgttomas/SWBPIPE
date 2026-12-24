@@ -67,7 +67,7 @@ fn a_file_another_program_replaced_is_kept_and_the_open_project_saves_elsewhere(
 #[test]
 fn a_file_written_over_is_never_read_or_saved_again_wherever_it_moves() {
     let folder = Folder::new();
-    let label = "INSERT INTO annotation VALUES ('solve:one', 'theirs', '[]', '')";
+    let label = "INSERT INTO annotation VALUES ('solve:one', 'theirs', '[]', '', '')";
     let value = "DROP TRIGGER result_UPDATE; UPDATE result SET value = 999.0 WHERE ordinal = 30;
         CREATE TRIGGER result_UPDATE BEFORE UPDATE ON result
             BEGIN SELECT RAISE(ABORT, 'PROJECT-HISTORY-FIXED'); END;";

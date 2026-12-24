@@ -222,8 +222,14 @@ fn member() -> (Row, [MemberSpan; 2]) {
 }
 
 pub fn table(name: &str, state: &str, rows: &[Row], field: bool) -> Held {
+    telling(CONTEXT, name, state, rows, field)
+}
+
+/// A solved table with these messages.
+pub fn telling(context: &str, name: &str, state: &str, rows: &[Row], field: bool) -> Held {
     let (last, spans) = member();
-    let mut builder = Builder::new(rows.len() + usize::from(field)).unwrap();
+    let count = rows.len() + usize::from(field);
+    let mut builder = Builder::with_context(count, usize::MAX, context.into()).unwrap();
     for row in rows {
         builder.push(row.clone()).unwrap();
     }
@@ -288,7 +294,6 @@ pub fn record(project: &Project, model: &Model, name: &str, rows: &[Row]) {
         state: &state,
         model,
         table: &table,
-        context: CONTEXT,
         mode: "sparse_interactive",
         solver: Solver::Person,
         build: "0.0.0",
@@ -311,6 +316,18 @@ pub fn changed(model: &Model, x: f64) -> Model {
     };
     quantity.value = x;
     Model::from_records(draft).unwrap()
+}
+
+/// Every declared kind for each of these cases, and for no case.
+pub fn groups(cases: &[(&str, &str)]) -> Need {
+    let cases = cases.iter().map(|(ty, id)| Some(Basis::new(*ty, *id)));
+    let cases: Vec<_> = cases.chain([None]).collect();
+    let kinds = kinds();
+    let of = |kind: &str| {
+        let kind = kind.to_owned();
+        cases.iter().map(move |case| (case.clone(), kind.clone()))
+    };
+    Need::Evaluation(kinds.declarations().flat_map(|one| of(&one.kind)).collect())
 }
 
 /// Every row of a recorded solve, read a page at a time.

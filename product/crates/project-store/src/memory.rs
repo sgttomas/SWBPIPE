@@ -42,7 +42,16 @@ pub(crate) fn measured(
     what: &str,
     price: impl FnOnce() -> Result<u64, ProjectError>,
 ) -> Result<Box<dyn Lease>, ProjectError> {
-    let measuring = take(memory, what, FIXED)?;
+    measured_beside(memory, what, 0, price)
+}
+
+pub(crate) fn measured_beside(
+    memory: &dyn Memory,
+    what: &str,
+    beside: u64,
+    price: impl FnOnce() -> Result<u64, ProjectError>,
+) -> Result<Box<dyn Lease>, ProjectError> {
+    let measuring = take(memory, what, FIXED.saturating_add(beside))?;
     let bytes = price()?;
     drop(measuring);
     take(memory, what, bytes)
