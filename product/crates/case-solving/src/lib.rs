@@ -678,7 +678,8 @@ fn append_integrity_report(
         "NUMERICAL_INTEGRITY_CHECKS_PASSED"
     };
     diagnostics.push(diag(&integrity_diagnostic_id(case_id), code, if report.quality == SolveQuality::Sensitive { "warning" } else { "info" },
-        integrity_message::checked(model, case_id, report, equilibrium),
+        format!("{} represented original-equation structural evidence for load case {}: {:?}; global_dof_map={:?}. {} No certified inertia, guaranteed forward accuracy, or pressure/component/stress engineering qualification is claimed.", report.policy, case_id, report, integrity_dof_map(model),
+            equilibrium.map(|e|format!("{} final same-state evaluated equilibrium and derived residual-work evidence: {:?}; residual units are N for global DOF%6<3 and N*m otherwise; work units N*m; observed maximum only, exact represented maximum not claimed; general-energy historical alias is residual work, not total energy balance; separate zero count/cap/contact/sliding checks passed",e.policy,e)).unwrap_or_else(||"The contribution audit distinguishes intended assembly from stored equations; physical formulation limitations remain applicable.".into())),
         vec![case_id.to_string()]));
     if let (Some(finding), Some(record)) = (formation, diagnostics.last_mut()) {
         formation_guard::demote(record, finding);

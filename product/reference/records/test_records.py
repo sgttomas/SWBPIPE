@@ -62,17 +62,14 @@ class Records(unittest.TestCase):
         self.assertEqual(second["values"][0]["raw"], 1.5000000000000002)
         self.assertEqual(second["values"][0]["value"], 1.5000000000000002 / 1000)
 
-    def test_the_short_message_gives_the_same_record_as_the_whole_report(self):
+    def test_a_short_gap_warning_gives_the_same_figures_as_the_whole_report(self):
         whole = self.records()
-        for report, estimate, last in zip(self.reports, ("4.25e-11", "0.4"), ("second", "first"), strict=True):
-            report["message"] = ("M03-INTEGRITY-v1 numerical checks of load case x. Structural solve quality: Passed. "
-                                 f"Reciprocal condition estimate: {estimate}, sensitive below 1.49e-8. "
-                                 f"That any pipe, component or stress is acceptable. {last}")
-        short = self.records()
-        for one, other in zip(whole, short, strict=True):
-            self.assertEqual(one["rcond"], other["rcond"])
-            self.assertEqual(one["path"]["quality"], other["path"]["quality"])
-            self.assertEqual(one["path"]["statement"].split()[-1], other["path"]["statement"].split()[-1])
+        for report, estimate in zip(self.reports, ("4.25e-11", "0.4"), strict=True):
+            report["message"] = ("Load case x has a gap support. Structural solve quality: Passed. "
+                                 f"Reciprocal condition estimate: {estimate}, sensitive below 1.49e-8.")
+        for one, other in zip(whole, self.records(), strict=True):
+            self.assertEqual((one["rcond"], one["path"]["quality"]), (other["rcond"], other["path"]["quality"]))
+        self.assertEqual(other["path"]["statement"], "Load case x has a gap support.")
         self.reports[0]["message"] = self.reports[0]["message"].replace("quality: Passed", "quality unknown")
         with self.assertRaisesRegex(ValueError, "structural quality"):
             self.records()

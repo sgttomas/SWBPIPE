@@ -62,7 +62,7 @@ def _publication(producer, case, diagnostic):
     if not quality:
         raise ValueError(f"Missing structural quality for {case['load_case_id']}")
     path["quality"] = quality.group(1)
-    suffix = report.partition("engineering qualification is claimed." if whole else "component or stress is acceptable.")[2].strip()
+    suffix = report.partition("engineering qualification is claimed.")[2].strip()
     if suffix:
         path["statement"] += " " + suffix
     return estimate, path

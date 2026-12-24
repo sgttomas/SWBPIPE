@@ -89,13 +89,11 @@ both, and an invalid schema or contract names the earlier producer in
 both. Of the refused captured trials those are 71 and 12. The program
 check covers them.
 
-A solved case's numerical message states a few figures. It used to print
-every equation. `restated.py` derives the short text from the base's
-whole report without the solver and requires every other byte to stay.
-A source receipt charges for the text and seals the reply, so its charge
-and hashes are derived too.
-Remove `restated.py` once the base prints the short text. Replay keeps
-the earlier text, so its replies stay identical.
+The warning on a gap support that stays unresolved states a few figures.
+It used to print every equation. `restated.py` derives the short text from
+the base's whole report without the solver and requires every other byte
+to stay. Remove `restated.py` once the base prints the short text. Replay
+keeps the earlier text, so its replies stay identical.
 
 Two archived requests use the same V-2 propped cantilever. Request
 `e5fd1709c1ab` declares the operating-minus-sustained differences.
