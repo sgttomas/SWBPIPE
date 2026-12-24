@@ -23,18 +23,19 @@ def reply(findings, value=1.0, status="MECHANICS_SOLVED"):
 class UnusedConditions(unittest.TestCase):
     def test_the_request_decides_what_did_not_act(self):
         named, = unused_conditions.expected(request())
-        self.assertIn("(on 2 pipes) was not applied in load case `C0`, which used", named["message"])
+        self.assertIn("was not applied in load case `C0` (2 of 2 pipes), which used", named["message"])
         self.assertEqual(named["affected_refs"], ["HOT", "C0"])
         both = [("P1", 1500.0, "kPa"), ("P2", 1.5, "MPa")]
         self.assertEqual(unused_conditions.expected(request(regions=both)), [])
         self.assertEqual(unused_conditions.expected(request(pressure=0.0)), [])
-        self.assertEqual(len(unused_conditions.expected(request(regions=both[:1]))), 1)
+        part, = unused_conditions.expected(request(regions=both[:1]))
+        self.assertIn("load case `C0` (pipe `P2`), which", part["message"])
         alone, = unused_conditions.expected(request(use=None))
         self.assertIn("No load case took its temperature (on 2 pipes).", alone["message"])
-        self.assertIn("No load case applied its pressure (on 2 pipes).", alone["message"])
+        self.assertIn("No load case applied its pressure on all 2 pipes that hold it.", alone["message"])
         many, = unused_conditions.expected(request(cases=12))
-        self.assertIn("load cases `C0`, ", many["message"])
-        self.assertIn("`C9` and 2 more, which", many["message"])
+        self.assertIn("load cases `C0` (2 of 2 pipes), ", many["message"])
+        self.assertIn("`C9` (2 of 2 pipes) and 2 more, which", many["message"])
 
     def test_only_the_derived_warning_may_be_added(self):
         asked, before = request(), reply([])

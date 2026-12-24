@@ -21,13 +21,13 @@ def pipes(count):
     return f"on {count} pipe" + "s" * (count != 1)
 
 
-def applied(case, held):
-    """Whether the case's regions give every pipe the pressure its condition holds."""
+def missing(case, held):
+    """The pipes that hold the pressure in the condition and do not get it from the case's regions."""
     acting = {}
     for region in case.get("pressure_regions") or []:
         for pipe in region["member_pipe_ids"]:
             acting.setdefault(pipe, pascals(region["pressure"]))
-    return all(acting.get(pipe, 0) == pressure for pipe, pressure in held.items())
+    return [pipe for pipe, pressure in held.items() if acting.get(pipe, 0) != pressure]
 
 
 def expected(request):
@@ -48,14 +48,18 @@ def expected(request):
                 parts.append(f"No load case took its {words} ({pipes(len(having[name]))}). {advice}")
         pressure = {p: pascals(held[p]["pressure"]) for p in having["pressure"]}
         users = {i for ids in taking.values() for i in ids}
-        without = [i for i, _, case in cases if i in users and not applied(case, pressure)]
+        gaps = {i: missing(case, pressure) for i, _, case in cases}
+        without = [i for i in gaps if i in users and gaps[i]]
         named = without[:NAMED]
-        if without or (pressure and not any(applied(case, pressure) for _, _, case in cases)):
-            start = f"No load case applied its pressure ({pipes(len(pressure))})."
+        if without or (pressure and all(gaps.values())):
+            only = len(pressure) == 1
+            start = "No load case applied its pressure " + (f"(pipe `{next(iter(pressure))}`)." if only else
+                                                            f"on all {len(pressure)} pipes that hold it.")
             if without:
                 rest = f" and {len(without) - NAMED} more" if len(without) > NAMED else ""
-                start = (f"Its pressure ({pipes(len(pressure))}) was not applied in load case{'s' * (len(without) > 1)} "
-                         + ", ".join(f"`{i}`" for i in named) + rest + ", which used the condition's other values.")
+                where = {i: f"pipe `{gaps[i][0]}`" if len(gaps[i]) == 1 else f"{len(gaps[i])} of {len(pressure)} pipes" for i in named}
+                start = (f"Its pressure was not applied in load case{'s' * (len(without) > 1)} "
+                         + ", ".join(f"`{i}` ({where[i]})" for i in named) + rest + ", which used the condition's other values.")
             parts.append(start + " To apply it, enter the same pressure in a pressure region that the load case lists.")
         if parts:
             found.append(dict(id=f"diagnostic:operating-condition:{key.replace(':', '-')}:not-used", code=CODE, severity="warning",

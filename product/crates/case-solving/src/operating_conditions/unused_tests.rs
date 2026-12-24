@@ -44,12 +44,13 @@ fn a_pressure_that_did_not_act_names_its_condition_and_case() {
     let takes = json!({"temperature": "HOT"});
     let found = stated(&model(hot(1.5), json!([case("C1", takes.clone(), &[]), case("C2", Value::Null, &[("P1", 1.5, "MPa"), ("P2", 1.5, "MPa")])])));
     assert_eq!(found, [(
-        "Operating condition `HOT` holds values that are not in these results. Its pressure (on 2 pipes) was not applied in load case `C1`, which used the condition's other values. To apply it, enter the same pressure in a pressure region that the load case lists.".to_string(),
+        "Operating condition `HOT` holds values that are not in these results. Its pressure was not applied in load case `C1` (2 of 2 pipes), which used the condition's other values. To apply it, enter the same pressure in a pressure region that the load case lists.".to_string(),
         vec!["HOT".to_string(), "C1".to_string()],
     )]);
     // Why: One pipe without the pressure, or another pressure in the region, leaves the entered number out.
     for pressures in [&[("P1", 1.5, "MPa")][..], &[("P1", 1.5, "MPa"), ("P2", 1.6, "MPa")]] {
-        assert_eq!(stated(&model(hot(1.5), json!([case("C1", takes.clone(), pressures)]))).len(), 1);
+        let (message, _) = stated(&model(hot(1.5), json!([case("C1", takes.clone(), pressures)]))).remove(0);
+        assert!(message.contains("was not applied in load case `C1` (pipe `P2`), which"), "{message}");
     }
 }
 
@@ -71,7 +72,7 @@ fn a_condition_that_no_case_takes_names_each_value() {
         "contents_density": {"value": 1000.0, "unit": "kg/m^3"}}]);
     let found = stated(&model(held, json!([case("C1", Value::Null, &[])])));
     assert_eq!(found, [(
-        "Operating condition `COLD` holds values that are not in these results. No load case took its temperature (on 2 pipes). To apply one, enter the change from the installation temperature as a temperature load in the load case. No load case took its contents density (on 2 pipes). To include the weight of the contents, enter it as a distributed load in the load case. No load case applied its pressure (on 2 pipes). To apply it, enter the same pressure in a pressure region that the load case lists.".to_string(),
+        "Operating condition `COLD` holds values that are not in these results. No load case took its temperature (on 2 pipes). To apply one, enter the change from the installation temperature as a temperature load in the load case. No load case took its contents density (on 2 pipes). To include the weight of the contents, enter it as a distributed load in the load case. No load case applied its pressure on all 2 pipes that hold it. To apply it, enter the same pressure in a pressure region that the load case lists.".to_string(),
         vec!["COLD".to_string()],
     )]);
 }
@@ -80,6 +81,6 @@ fn a_condition_that_no_case_takes_names_each_value() {
 fn the_message_does_not_grow_with_the_cases() {
     let cases: Vec<Value> = (0..400).map(|i| case(&format!("C{i}"), json!({"temperature": "HOT"}), &[])).collect();
     let (message, refs) = stated(&model(hot(1.5), json!(cases))).remove(0);
-    assert!(message.contains("`C9` and 390 more"), "{message}");
-    assert!(message.len() < 600 && refs.len() == 11);
+    assert!(message.contains("`C9` (2 of 2 pipes) and 390 more"), "{message}");
+    assert!(message.len() < 700 && refs.len() == 11);
 }

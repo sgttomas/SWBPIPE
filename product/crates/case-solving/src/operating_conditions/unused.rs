@@ -21,12 +21,17 @@ fn applies(case: &PreviewLoadCase, pipe: &str, pressure: &Quantity) -> bool {
     acting.zip(pascals(pressure)).is_some_and(|(a, b)| (a - b).abs() <= 1e-12 * a.abs().max(b.abs()))
 }
 
-fn listed(names: &[&str]) -> String {
-    let mut text = names.iter().take(NAMED).map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ");
-    if names.len() > NAMED {
-        text += &format!(" and {} more", names.len() - NAMED);
+// Why: A case may give the pressure to some of the pipes, so it must say where the pressure is missing.
+fn listed(cases: &[(&str, Vec<&str>)], held: usize) -> String {
+    let place = |missing: &[&str]| match missing {
+        [pipe] => format!("pipe `{pipe}`"),
+        _ => format!("{} of {held} pipes", missing.len()),
+    };
+    let mut text = cases.iter().take(NAMED).map(|(case, missing)| format!("`{case}` ({})", place(missing))).collect::<Vec<_>>().join(", ");
+    if cases.len() > NAMED {
+        text += &format!(" and {} more", cases.len() - NAMED);
     }
-    format!("load case{} {text}", if names.len() == 1 { "" } else { "s" })
+    format!("load case{} {text}", if cases.len() == 1 { "" } else { "s" })
 }
 
 fn on_pipes(count: usize) -> String {
@@ -64,17 +69,23 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
     if contents > 0 && !cases.iter().any(|case| takes(case, |using| &using.contents_density)) {
         missing.push(format!("No load case took its contents density ({}). To include the weight of the contents, enter it as a distributed load in the load case.", on_pipes(contents)));
     }
-    let applied = |case: &PreviewLoadCase| pressures.iter().all(|(pipe, pressure)| applies(case, pipe, pressure));
-    let without: Vec<&str> = cases.iter()
-        .filter(|case| (takes(case, |using| &using.temperature) || takes(case, |using| &using.contents_density)) && !applied(case))
-        .map(|case| case.id.as_str())
+    let left_out = |case: &PreviewLoadCase| -> Vec<&str> {
+        pressures.iter().filter(|(pipe, pressure)| !applies(case, pipe, pressure)).map(|(pipe, _)| *pipe).collect()
+    };
+    let without: Vec<(&str, Vec<&str>)> = cases.iter()
+        .filter(|case| takes(case, |using| &using.temperature) || takes(case, |using| &using.contents_density))
+        .map(|case| (case.id.as_str(), left_out(case)))
+        .filter(|(_, missing)| !missing.is_empty())
         .collect();
     if !pressures.is_empty() {
-        let held = on_pipes(pressures.len());
         let finding = if !without.is_empty() {
-            Some(format!("Its pressure ({held}) was not applied in {}, which used the condition's other values.", listed(&without)))
+            Some(format!("Its pressure was not applied in {}, which used the condition's other values.", listed(&without, pressures.len())))
+        } else if cases.iter().any(|case| left_out(case).is_empty()) {
+            None
+        } else if let [(pipe, _)] = pressures.as_slice() {
+            Some(format!("No load case applied its pressure (pipe `{pipe}`)."))
         } else {
-            (!cases.iter().any(applied)).then(|| format!("No load case applied its pressure ({held})."))
+            Some(format!("No load case applied its pressure on all {} pipes that hold it.", pressures.len()))
         };
         if let Some(finding) = finding {
             missing.push(format!("{finding} To apply it, enter the same pressure in a pressure region that the load case lists."));
@@ -84,7 +95,7 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
         return None;
     }
     let mut refs = vec![key.to_string()];
-    refs.extend(without.iter().take(NAMED).map(|id| id.to_string()));
+    refs.extend(without.iter().take(NAMED).map(|(case, _)| case.to_string()));
     Some(crate::diag(
         &format!("diagnostic:operating-condition:{}:not-used", crate::stable_suffix(key)),
         OPERATING_CONDITION_VALUES_NOT_USED,
