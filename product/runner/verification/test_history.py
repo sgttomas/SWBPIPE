@@ -134,12 +134,14 @@ class HistoryTests(unittest.TestCase):
                 git("init", "-q")
                 start = save(old="text", decoy="decoy", keep="")
                 case(git, save, merge, start)
+                start = git("rev-parse", "begin") if git("tag", "-l", "begin") else start
                 answer = history, (root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", start + ":old.rs"))
                 seed = git("rev-parse", "seed") if git("tag", "-l", "seed") else None
                 if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line", "placeholder_kept_by_a_merge", "moved_away_and_back",
                             "deleted_on_another_line", "link_elsewhere", "same_bytes_moved_beside_it",
                             "another_file_moved_the_same_way", "gone_beside_another_file",
-                            "moved_away_inside_a_merge", "path_used_again_and_left", "replaced_and_moved_on"):
+                            "moved_away_inside_a_merge", "path_used_again_and_left", "replaced_and_moved_on",
+                            "moved_out_of_the_second_line"):
                     self.assertEqual(answer[0](*answer[1], seed=seed), git("rev-parse", "good"))
                 else:
                     with self.assertRaisesRegex(ValueError, "new.rs"):
@@ -314,10 +316,10 @@ class HistoryTests(unittest.TestCase):
         save()
 
     def case_same_bytes_moved_beside_it(self, git, save, merge, start):
-        save(twin="text")
+        save(alpha="text")
         self.case_plain(git, save, merge, start)
-        save(new=None, aside="text", twin=None, a_twin="text")
-        save(aside=None, a_twin=None, new="text", twin="text")
+        save(new=None, aside="text", alpha=None, a_twin="text")
+        save(aside=None, a_twin=None, new="text", alpha="text")
 
     def case_another_file_moved_the_same_way(self, git, save, merge, start):
         save(old="another")
@@ -375,3 +377,48 @@ class HistoryTests(unittest.TestCase):
         self.link(git, "new.rs")
         save()
         save(new=None)
+
+    LONG = "".join(f"line {n}\n" for n in range(40))
+    LIKE = LONG[:180] + "".join(f"other {n}\n" for n in range(14))
+
+    def case_moved_again_with_an_edit(self, git, save, merge, start):
+        save(old=self.LONG)
+        self.begin(git)
+        save(old=None, new=self.LONG)
+        save(new=None, old=self.LONG)
+        save(old=None, new=self.LONG + "edited")
+
+    def case_replaced_by_a_like_file(self, git, save, merge, start):
+        save(old=self.LONG)
+        self.begin(git)
+        save(old=None, new=self.LONG)
+        save(new=None, aside=self.LONG, other=self.LIKE)
+        save(aside=None)
+        save(other=None, new=self.LIKE)
+
+    def begin(self, git):
+        git("tag", "begin")
+
+    def case_link_that_moved_as_a_file(self, git, save, merge, start):
+        self.link(git, "old.rs")
+        save()
+        save(old=None, new="text")
+
+    def case_stand_in_changed_in_place(self, git, save, merge, start):
+        git("tag", "seed", save(new="placeholder"))
+        save(new="stand-in")
+        save(new=None)
+        save(old=None, new="text")
+
+    def case_stand_in_only_on_the_second_line(self, git, save, merge, start):
+        git("tag", "seed", start)
+        first = save(keep="first")
+        git("reset", "-q", "--hard", start)
+        save(new="stand-in")
+        merge(first, save(new=None), old=None, new="text")
+
+    def case_moved_out_of_the_second_line(self, git, save, merge, start):
+        first = save(old=None)
+        git("reset", "-q", "--hard", start)
+        merge(first, save(keep="more"), old=None, new="text")
+        git("tag", "good")

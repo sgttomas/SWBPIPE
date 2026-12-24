@@ -144,24 +144,20 @@ def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
     return names
 
 
-def _before(root: Path, past: History, oid: str, path: str) -> list[tuple[str, str]]:
+def _before(past: History, oid: str, path: str) -> list[tuple[str, str]]:
     rows = {p: past.steps[p, oid] for p in past.parents[oid]}
     found = {p: status(rows[p], path) for p in rows}
     # Why: A merge that has one parent's file unchanged has that file, whatever the others held.
     if held := [(p, path) for p, how in found.items() if not how]:
         return held
-    # Why: The bytes tell a file that moved in from another that was edited or replaced on the way.
+    # Why: Equal bytes show what moved. A likeness is a guess, and a file that stays where it was did not move.
     if moved := [(p, name) for p, how in found.items() if how == "A" for name, step in rows[p].items()
                  if step.status == "D" and step.old == rows[p][path].new and step.old_mode[:3] == rows[p][path].mode[:3]]:
         return moved
-    if edited := [(p, path) for p, how in found.items() if how == "M"]:
-        return edited
-    sources = [(p, _source(root, p, oid, path)) for p, how in found.items() if how == "A" and set(found.values()) == {"A"}]
-    # Why: Where the source stays, the file at path is a copy, and the one that moved is elsewhere.
-    return [(p, name) for p, name in sources if name and status(rows[p], name) == "D"]
+    return [(p, path) for p, how in found.items() if how == "M"]
 
 
-def _met(root: Path, past: History, tip: str, path: str, moves: dict[str, str], source: str) -> set[str]:
+def _met(past: History, tip: str, path: str, moves: dict[str, str], source: str) -> set[str]:
     later, seen, ahead, first = {}, set(), [(tip, path)], []
     while ahead:
         here = ahead.pop()
@@ -171,7 +167,7 @@ def _met(root: Path, past: History, tip: str, path: str, moves: dict[str, str], 
         if here[0] not in past.parents:
             first.extend([here] if here[1] == source else [])
             continue
-        for one in _before(root, past, *here):
+        for one in _before(past, *here):
             later.setdefault(one, []).append(here)
             ahead.append(one)
     # Why: A move counts only if the file it moved is the one the base has, and not one made again since.
@@ -208,7 +204,7 @@ def moves_made(root: Path, base: str, head: str, path: str, moves: dict[str, str
     if path not in past.present:
         later = _after(past, {oid for oid, blob in moves.items() if blob == original})
         tips = {before for (before, _), rows in past.steps.items() if before in later and status(rows, path) == "D"}
-    return set().union(*(_met(root, past, tip, path, moves, source) for tip in tips))
+    return set().union(*(_met(past, tip, path, moves, source) for tip in tips))
 
 
 def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:

@@ -98,7 +98,7 @@ def history(root, start, head, source, target, initial, *, seed=None):
     moved, = made
     if moves[moved] != initial:
         raise ValueError(f"{target}: original blob did not move")
-    if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-merges=combined", "--diff-filter=AM",
+    if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-merges=combined", "--diff-filter=AMT",
                               "--name-only", "--format=", f"{moved}^@", f"^{seed}", "--", target).strip():
         raise ValueError(f"{target}: intervening stand-in")
     return moved
