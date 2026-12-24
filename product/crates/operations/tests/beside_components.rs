@@ -799,6 +799,21 @@ fn a_joint_turns_with_its_pipe_only_when_nothing_else_is_named() {
         An expansion joint can turn with its pipe only if they name two nodes and no end, and neither is in a pressure region. \
         A shift or a copy is not refused for this reason";
     assert_eq!(reason, whole);
+    // Why: The ends of this region lie at the pipes beside the joint, so only its members tie the joint.
+    for member in ["part", "span"] {
+        let mut region = row("pressure_region", "r");
+        list(&mut region, "members", &["first", member, "next"]);
+        list(&mut region, "terminals", &["a", "b"]);
+        let ends = [
+            end("a", Some("first"), Some("A")),
+            end("b", Some("next"), Some("B")),
+        ];
+        let mut d = with(joint(&[]), ends);
+        d.records.push(region);
+        let before = Model::from_records(d).unwrap();
+        assert_eq!(refused(&before, &turn(&all, plan.clone())).unwrap(), whole);
+        assert_eq!(refused(&before, &turn(&all, shift([1., 0., 0.]))), None);
+    }
     let before = Model::from_records(row_of(["flange", "valve", "tee"])).unwrap();
     let reason = refused(&before, &turn(&["first", "next"], plan)).unwrap();
     // Why: The valve in the middle meets no pipe, but the two beside it do.
