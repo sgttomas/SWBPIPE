@@ -558,7 +558,8 @@ one of its nodes, directly, through one of its ends or through a pipe that it
 replaces. It also meets the selection if they share an end, or if an end of one
 is at the position of a node of the other. The turn is refused as well if it
 would move any other node or end of a component left out, such as an end that a
-pressure region lists. The message names each component. A shift is not refused
+pressure region lists. A terminal of a region belongs to a component in it
+unless another member of the region ends there. The message names each component. A shift is not refused
 for this reason, nor is a copy of the pipes alone, and lines elsewhere in the
 model still turn.
 

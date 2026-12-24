@@ -809,3 +809,42 @@ fn rotating_around_the_span_itself_must_still_validate_the_transformed_connector
         reject(&mut editor, actor, &json!([edit, turn]));
     }
 }
+
+#[test]
+fn a_load_at_the_far_end_of_a_turned_joint_stays_at_that_end_when_the_length_rounds() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut ed = Editor::new(&list, fixture::document(), ()).unwrap();
+        let near = edit("node", "end", json!({"x":q(0.2,"m")}));
+        apply(&mut ed, actor, &near);
+        let mut short = joint();
+        short["arguments"]["values"]["installed_geometry"] = json!("0.2 m span");
+        apply(&mut ed, actor, &json!([frame(), span(), short]));
+        for (id, on, at) in [
+            ("on-pipe", "span", q(0.2, "m")),
+            ("on-joint", "joint", q(0.2, "m")),
+            ("in-mm", "joint", q(200., "mm")),
+            ("middle", "joint", q(0.05, "m")),
+            ("beyond", "joint", q(0.3, "m")),
+        ] {
+            let values = json!({"element":on,"axes":"model","distance":at,"force_y":q(100.,"N")});
+            let mut load = create("create_primitive_load", id, 0, values);
+            load["arguments"]["case"] = json!("case");
+            load["arguments"]["record"] = json!("point_load");
+            apply(&mut ed, actor, &load);
+        }
+        let mut turn = run_transform("mirror");
+        // Why: So far away the stored nodes keep fewer digits, and the mirrored span is a little shorter.
+        turn["arguments"]["run"]["transform"]["origin"]["x"] = json!(5e6);
+        apply(&mut ed, actor, &turn);
+        let read = |id: &str, key: &str| ed.model().get(id).unwrap().quantity(key).unwrap().value;
+        let length = read("origin", "x") - read("end", "x");
+        assert!(length < 0.2 && length > 0.199_999);
+        assert_eq!(read("on-pipe", "distance"), length);
+        assert_eq!(read("on-joint", "distance"), length);
+        assert!((read("in-mm", "distance") - 1000. * length).abs() < 1e-9);
+        assert_eq!(read("middle", "distance"), 0.05);
+        // Why: Nothing limits a load on a joint yet, so one that was beyond its end is left as entered.
+        assert_eq!(read("beyond", "distance"), 0.3);
+    }
+}

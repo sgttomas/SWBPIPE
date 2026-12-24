@@ -370,6 +370,13 @@ fn a_part_of_the_bend_that_would_stay_is_refused_by_name() {
             assert!(reason.contains("end e of bend elbow"), "{name}: {reason}");
         }
     }
+    // Why: Only the region links this terminal to the bend.
+    let linked = line(vec![end("e", Some("H")), region(&LINE)]);
+    let reason = refused(&Model::from_records(linked).unwrap(), &turn(&LINE, plan())).unwrap();
+    assert!(
+        reason.contains("end e of bend elbow behind, because it names a node that stays"),
+        "{reason}"
+    );
     let d = line(vec![end("e", None), region(&LINE)]);
     let before = Model::from_records(d).unwrap();
     let after = turned(&before, &turn(&LINE, plan()));
