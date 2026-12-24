@@ -1,8 +1,10 @@
 //! Watch what SQLite itself reads and holds, without asking the store.
 use rusqlite::ffi;
 use std::{
+    alloc::{GlobalAlloc, Layout, System},
     cell::RefCell,
     ffi::{CStr, c_char, c_int, c_uint, c_void},
+    ptr,
     sync::Once,
 };
 
@@ -119,4 +121,91 @@ pub fn sqlite_bytes() -> (u64, u64) {
         let most = ffi::sqlite3_memory_highwater(1);
         (ffi::sqlite3_memory_used() as u64, most as u64)
     }
+}
+
+// Why: The size SQLite asked for lies before each block, which keeps its alignment.
+const HEAD: usize = 16;
+
+fn layout(bytes: usize) -> Layout {
+    Layout::from_size_align(bytes + HEAD, HEAD).unwrap()
+}
+
+// SAFETY: The caller passes a pointer that `request` or `resize` gave and that is not given back.
+unsafe fn block(at: *mut c_void) -> (*mut u8, usize) {
+    // SAFETY: The head lies before the bytes that SQLite uses.
+    unsafe {
+        let start = at.cast::<u8>().sub(HEAD);
+        (start, start.cast::<usize>().read())
+    }
+}
+
+// SAFETY: The caller passes null or a block of `layout(bytes)`.
+unsafe fn headed(start: *mut u8, bytes: usize) -> *mut c_void {
+    if start.is_null() {
+        return ptr::null_mut();
+    }
+    // SAFETY: The block begins with the head and is aligned for it.
+    unsafe {
+        start.cast::<usize>().write(bytes);
+        start.add(HEAD).cast()
+    }
+}
+
+unsafe extern "C" fn request(bytes: c_int) -> *mut c_void {
+    let bytes = usize::try_from(bytes).unwrap();
+    // SAFETY: The layout is never empty.
+    unsafe { headed(System.alloc(layout(bytes)), bytes) }
+}
+
+unsafe extern "C" fn give_back(at: *mut c_void) {
+    // SAFETY: SQLite gives back only what `request` or `resize` gave it.
+    unsafe {
+        let (start, bytes) = block(at);
+        System.dealloc(start, layout(bytes));
+    }
+}
+
+unsafe extern "C" fn resize(at: *mut c_void, bytes: c_int) -> *mut c_void {
+    let bytes = usize::try_from(bytes).unwrap();
+    // SAFETY: As for `give_back`, and the layout is never empty.
+    unsafe {
+        let (start, before) = block(at);
+        headed(System.realloc(start, layout(before), bytes + HEAD), bytes)
+    }
+}
+
+unsafe extern "C" fn size(at: *mut c_void) -> c_int {
+    // SAFETY: As for `give_back`.
+    unsafe { block(at).1.try_into().unwrap() }
+}
+
+unsafe extern "C" fn whole_words(bytes: c_int) -> c_int {
+    (bytes + 7) & !7
+}
+
+unsafe extern "C" fn started(_: *mut c_void) -> c_int {
+    ffi::SQLITE_OK
+}
+
+unsafe extern "C" fn stopped(_: *mut c_void) {}
+
+/// Count what SQLite asks for, and not what the system says a block holds. On macOS the system may
+/// answer with a larger block that was freed before. Call this before anything else uses SQLite.
+pub fn count_requests() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let methods = ffi::sqlite3_mem_methods {
+            xMalloc: Some(request),
+            xFree: Some(give_back),
+            xRealloc: Some(resize),
+            xSize: Some(size),
+            xRoundup: Some(whole_words),
+            xInit: Some(started),
+            xShutdown: Some(stopped),
+            pAppData: ptr::null_mut(),
+        };
+        // SAFETY: SQLite copies the methods, and refuses them once it is in use.
+        let answer = unsafe { ffi::sqlite3_config(ffi::SQLITE_CONFIG_MALLOC, &raw const methods) };
+        assert_eq!(answer, ffi::SQLITE_OK);
+    });
 }
