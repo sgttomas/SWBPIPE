@@ -6,6 +6,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, replace
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -134,6 +135,9 @@ def declared(root: Path, checks: tuple[selection.Check, ...], regressions: Futur
     """Run the declarations in order, retaining the private interpreter for each requirements file."""
     with tempfile.TemporaryDirectory() as temp:
         environments = {}
+        if regressions is None:
+            # Why: One reader at a time may use the shared folder. The regressions run alongside the readers.
+            os.environ[verdict.LIBRARIES] = str(Path(temp) / "libraries")
         for check in checks:
             if regressions is not None and regressions.done():
                 regressions.result()

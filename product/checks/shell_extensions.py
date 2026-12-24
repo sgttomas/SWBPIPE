@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 
-from product.checks import assurance_run, workspace
+from product.checks import assurance_run, verdict, workspace
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,6 +84,7 @@ class WindowTrial(unittest.TestCase):
         cls.steps.rename(cls.original)
         (cls.steps / "DEL-10-06").mkdir(parents=True)
         cls.base = shell_inputs(cls.product)
+        cls.target = verdict.library_target(cls.product, cls.work / "target")
 
     def drive(self, target, actions, setup=None, solve=False):
         example = {"window": "product", "steps": actions}
@@ -134,7 +135,7 @@ class Extensions(WindowTrial):
                 self.assertIn(name.parts[:2], [("src", "other"), ("src", "features")])
             active = [panels[tag] for tag in names]
             for clean in (False, True):
-                target = self.work / ("clean" if clean else "incremental")
+                target = self.work / "clean" if clean else self.target
                 if clean:
                     if target.exists():
                         workspace.build_step(self.product, ["cargo", "clean", "--target-dir", str(target),
@@ -231,7 +232,6 @@ class Commands(WindowTrial):
     def test_native_list_and_invocations(self):
         services = self.product / "app/services"
         operations = self.product / "crates/operations/declarations"
-        target = self.work / "commands"
         window = "trial_" + secrets.token_hex(6)
         assistant = "private_" + secrets.token_hex(6)
         sample = json.loads((services / "read_model.json").read_bytes())
@@ -280,7 +280,7 @@ inventory::submit! {
                     ["main", "Workspace"], ["header", "Workspace toolbar"], ["footer", "Session status"]]))
         actions.extend([read("blank-solve", {"list": "regions"}, OPEN, click="Solve"),
                         read("blank-reason", {"list": "regions"}, OPEN, click="Dismiss")])
-        data = self.drive(target, command_steps(names, actions))
+        data = self.drive(self.target, command_steps(names, actions))
         groups[-1] += ("solve",)
         for launch, group in zip(data["launches"], groups, strict=True):
             identity = launch["identity"]
@@ -346,13 +346,13 @@ inventory::submit! {
             actions.append(read("run-" + name, {"list": "regions"}, OPEN, click=caption(name)))
             if name == window:
                 actions.append(read("answer-after-restart", "Commands", message + " 1"))
-        data = self.drive(target, command_steps(names, actions))
+        data = self.drive(self.target, command_steps(names, actions))
         for launch, tasks in zip(data["launches"], [[edit, window], reads], strict=True):
             listing = launch["identity"]
             self.assertEqual(listing["capabilities"], sorted(names))
             self.assertEqual(listing["native_calls"], ["read_capabilities", "read_model", "read_capabilities", *tasks])
         shutil.rmtree(addition)
-        restored = self.drive(target, [
+        restored = self.drive(self.target, [
             read("menu-restored", {"list": "regions"}, OPEN, click="Commands"),
             read("ordinary-answer", "Commands", caption(window) + " requested", click=caption(window)),
         ])
@@ -386,7 +386,7 @@ class Surfaces(WindowTrial):
                     read(name + "-open", name + " reply", "Waiting", click=name + " actions"),
                     read(name + "-choice", name + " reply", after, click=name + " " + label),
                 ])
-            self.drive(self.work / "surface-target", actions, setup=setup)
+            self.drive(self.target, actions, setup=setup)
 
 
 class RealSurfaces(WindowTrial):
@@ -421,7 +421,7 @@ class RealSurfaces(WindowTrial):
         exercise = (self.product / "checks/shell_pair.js").read_text(encoding="utf8")
         insert(driver, marker, marker + "\n" + exercise)
         setup = json.loads((self.original / "DEL-10-03/five-spans.json").read_bytes())["setup"]
-        data = self.drive(self.work / "pair-target", [
+        data = self.drive(self.target, [
             read("view", "Drawing revision", "2"), read("table", "Elements", "5"),
         ], setup=setup)
         actual = data["launches"][0]["identity"]["surfaces"]

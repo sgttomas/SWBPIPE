@@ -45,6 +45,34 @@ def isolate_cargo(env: dict[str, str], argv: list[str] = ()) -> dict[str, str]:
     return env
 
 
+LIBRARIES = "SWBPIPE_LIBRARIES"
+
+
+def forget_product(product: Path, target: Path) -> None:
+    """Remove everything built from the workspace's own packages. Only locked third-party libraries stay."""
+    command = ["cargo", "clean", "--workspace", "--locked", "--target-dir", str(target)]
+    subprocess.run(command, cwd=product, env=isolate_cargo(dict(os.environ), command), check=True, capture_output=True)
+
+
+def library_target(product: Path, private: Path) -> Path:
+    """The Cargo folder this job's checks take in turn, or a private one outside such a job.
+
+    Every check exports and often alters the product, so none may run a program or library that another built.
+    A check that builds the same export again keeps its own work.
+    """
+    shared = os.environ.get(LIBRARIES)
+    if not shared:
+        return private
+    target = Path(shared)
+    taken = target.with_name(target.name + ".product")
+    owner = str(product.resolve())
+    if target.exists() and not (taken.is_file() and taken.read_text() == owner):
+        taken.unlink(missing_ok=True)
+        forget_product(product, target)
+    taken.write_text(owner)
+    return target
+
+
 def pytest_sessionfinish(session, exitstatus):
     """Loaded only for repository regressions. JUnit omits deselections."""
     reporter = session.config.pluginmanager.get_plugin("terminalreporter")

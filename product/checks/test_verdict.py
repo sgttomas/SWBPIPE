@@ -1,12 +1,15 @@
 """Exercise each reporting contract with real child processes."""
 from concurrent.futures import ThreadPoolExecutor
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 import pytest
 
-from product.checks import workspace
+from product.checks import verdict, workspace
 from product.checks.verdict import run
 
 
@@ -80,8 +83,9 @@ def test_nested_metadata_keeps_diagnostics_separate_from_unittest_progress():
     reader = [sys.executable, "-c", """
 from pathlib import Path
 import sys
+import time
 import unittest
-from product.checks import workspace
+from product.checks import verdict, workspace
 
 class Reader(unittest.TestCase):
     def test_first(self):
@@ -113,6 +117,7 @@ def test_carried_benchmark_graph_keeps_a_package_cache_wait_between_progress_dot
 import json
 import subprocess
 import sys
+import time
 import unittest
 from product.reference.carriage.test_support import SupportTests
 
@@ -138,6 +143,7 @@ unittest.TextTestRunner().run(suite)
 def test_query_forwards_diagnostic_bytes_without_changing_the_command_result(tmp_path, capfdbinary, code):
     command = [sys.executable, "-c", """
 import sys
+import time
 sys.stderr.buffer.write(b"first\\r\\nsecond \\xff")
 print("{}")
 sys.exit(int(sys.argv[1]))
@@ -156,6 +162,7 @@ def test_query_reports_a_wait_before_the_child_can_finish():
     root = Path(__file__).resolve().parents[2]
     child = """
 import sys
+import time
 sys.stderr.buffer.write(b"waiting\\n")
 sys.stderr.flush()
 sys.stdin.read()
@@ -164,7 +171,8 @@ print("{}")
     reader = """
 from pathlib import Path
 import sys
-from product.checks import workspace
+import time
+from product.checks import verdict, workspace
 workspace.query(Path("product"), sys.executable, "-c", sys.argv[1])
 """
     with (ThreadPoolExecutor(max_workers=1) as pool,
@@ -228,6 +236,50 @@ def test_cargo_reports_each_harness_on_stdout(tmp_path):
                     emit(suite + "\nrunning 1 test"), emit(suite.replace("1 passed", "2 passed"))):
         with pytest.raises(ValueError):
             run(command, tmp_path, "cargo")
+
+
+def test_a_shared_folder_keeps_libraries_and_never_a_program_from_another_export(tmp_path, monkeypatch):
+    """An earlier export has newer files, so Cargo alone would run its program for the later one."""
+    library = tmp_path / "library"
+    (library / "src").mkdir(parents=True)
+    (library / "Cargo.toml").write_text('[package]\nname="library"\nversion="0.1.0"\nedition="2024"\n')
+    (library / "src/lib.rs").touch()
+
+    def export(answer, age):
+        product = tmp_path / answer / "product"
+        for name in ("part", "app"):
+            (product / name / "src").mkdir(parents=True)
+            (product / name / "Cargo.toml").write_text(f'[package]\nname="{name}"\nversion="0.1.0"\nedition="2024"\n[dependencies]\n'
+                                                       + ('part={path="../part"}\n' if name == "app" else f'library={{path="{library}"}}\n'))
+        (product / "Cargo.toml").write_text('[workspace]\nmembers=["part","app"]\nresolver="3"\n')
+        (product / "part/src/lib.rs").write_text(f'pub const ANSWER: &str = "{answer}";')
+        (product / "app/src/main.rs").write_text('fn main() { println!("{}", part::ANSWER) }')
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+        for path in product.rglob("*"):
+            os.utime(path, (age, age))
+        return product
+
+    def answer(product, target):
+        built = subprocess.run(["cargo", "build", "--locked", "--offline", "--message-format=json", "--target-dir", str(target)],
+                               cwd=product, check=True, capture_output=True)
+        fresh = {r["target"]["name"]: r["fresh"] for r in map(json.loads, built.stdout.splitlines()) if "fresh" in r}
+        return subprocess.check_output([target / "debug/app"], text=True).strip(), fresh
+
+    now = time.time()
+    first, second = export("first", now), export("second", now - 86400)
+    unguarded = tmp_path / "unguarded"
+    assert answer(first, unguarded)[0] == answer(second, unguarded)[0] == "first"
+
+    monkeypatch.delenv(verdict.LIBRARIES, raising=False)
+    assert verdict.library_target(first, tmp_path / "own") == tmp_path / "own"
+    monkeypatch.setenv(verdict.LIBRARIES, str(tmp_path / "shared"))
+    target = verdict.library_target(first, tmp_path / "own")
+    assert answer(first, target)[0] == "first"
+    assert verdict.library_target(first, tmp_path / "own") == target
+    assert answer(first, target)[1] == {"library": True, "part": True, "app": True}
+    assert verdict.library_target(second, tmp_path / "own") == target
+    assert not (target / "debug/app").exists()
+    assert answer(second, target) == ("second", {"library": True, "part": False, "app": False})
 
 
 def test_node(tmp_path):
