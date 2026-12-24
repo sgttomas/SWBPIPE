@@ -177,8 +177,7 @@ def partition(selected: selection.Plan, group, event, base, head, *, part=None):
 
 def reader_job(check):
     """Balance the selected declarations without making the job list a selection rule."""
-    # Why: The history check reads Git alone. With the installed-window trials it exceeds their job's limit.
-    if check.id in ("extensions.window-panels", "window-shell-history"):
+    if check.id == "extensions.window-panels":
         return "panels"
     if check.declaration.startswith("product/reference/"):
         return "reference"

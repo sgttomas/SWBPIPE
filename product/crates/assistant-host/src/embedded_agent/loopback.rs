@@ -1,7 +1,7 @@
 //! Explicitly owned loopback scope for the future provider relay. This is not
 //! an HTTP relay, authentication server, process starter or background worker.
 //! No listener is created until bind is called after GENERAL admission.
-use crate::{memory_pool::Lease, solve_jobs::SolveJobRegistry};
+use swbpipe_assistant_tools::{MemoryGrant, Reservation};
 use socket2::{Domain, Protocol, Socket, Type};
 use std::{
     fmt, io,
@@ -58,12 +58,12 @@ pub struct Loopback {
     port: u16,
     capability: String,
     service_claimed: AtomicBool,
-    _backing: Lease,
+    _backing: Reservation,
 }
 impl Loopback {
-    pub fn bind(registry: &SolveJobRegistry) -> Result<Arc<Self>, Error> {
+    pub fn bind(registry: &MemoryGrant) -> Result<Arc<Self>, Error> {
         let backing = registry
-            .acquire_interactive_ingress(STATE_BYTES)
+            .reserve(STATE_BYTES)
             .map_err(|_| Error::Admission)?;
         let mut random = [0u8; 32];
         getrandom::fill(&mut random).map_err(|_| Error::Entropy)?;
@@ -132,9 +132,9 @@ impl fmt::Debug for Loopback {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
-    fn registry() -> SolveJobRegistry {
-        SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed")
+    use swbpipe_assistant_tools::ScriptedMemory;
+    fn registry() -> MemoryGrant {
+        ScriptedMemory::new(64 << 30).grant()
     }
     #[test]
     fn owns_both_families_on_one_runtime_selected_port_without_workers() {
@@ -187,9 +187,7 @@ mod tests {
     }
     #[test]
     fn resource_refusal_precedes_any_endpoint_or_capability() {
-        let host = ScriptedHost::normal();
-        host.set(|s| s.headroom_bytes = Some(0));
-        let registry = SolveJobRegistry::new(MemoryPool::new(host)).expect("the registry is constructed");
+        let registry = ScriptedMemory::new(0).grant();
         assert_eq!(Loopback::bind(&registry).unwrap_err(), Error::Admission);
     }
 }

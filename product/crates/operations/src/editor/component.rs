@@ -139,15 +139,36 @@ fn branch(row: &Record) -> Result<(), String> {
     Ok(())
 }
 
-fn check_arc(row: &Record, chord: f64) -> Result<(), String> {
+pub(super) fn radius_defined(row: &Record) -> bool {
+    row.kind == "bend"
+        && row.entered("angle").is_none()
+        && ["radius", "local_y_x", "local_y_y", "local_y_z"]
+            .iter()
+            .all(|key| row.entered(key).is_some())
+}
+
+pub(super) fn included_angle(row: &Record, chord: f64) -> Result<f64, String> {
     let radius = super::creation::normalized(row, "radius", Dimension::Length, Range::Positive)?;
-    let angle = super::creation::normalized(row, "angle", Dimension::Angle, Range::Positive)?;
     let ratio = (chord / 2.) / radius;
+    if radius_defined(row) && !(ratio > 0. && ratio < 1.) {
+        return Err(format!(
+            "{}.radius must define a minor arc shorter than a semicircle",
+            row.id
+        ));
+    }
     if ratio > 1. {
         return Err(format!("{} has a chord longer than its diameter", row.id));
     }
-    // Why: The chord and radius determine the included angle before a plane has been specified.
-    let minor = 2. * ratio.asin();
+    Ok(2. * ratio.asin())
+}
+
+fn check_arc(row: &Record, chord: f64) -> Result<(), String> {
+    let minor = included_angle(row, chord)?;
+    // Why: The solver defines the minor arc from the chord, plane and radius without writing an angle.
+    if row.entered("angle").is_none() {
+        return Ok(());
+    }
+    let angle = super::creation::normalized(row, "angle", Dimension::Angle, Range::Positive)?;
     // Why: Both sweeps have the same chord. Compare their smaller included angle.
     let included = angle.min(std::f64::consts::TAU - angle);
     let scale = angle.max(minor).max(1.);
@@ -163,10 +184,10 @@ fn check_arc(row: &Record, chord: f64) -> Result<(), String> {
 }
 
 fn bend(row: &Record) -> Result<(), String> {
-    present(
-        row,
-        &["geometry_source", "radius", "angle", "modifier_source"],
-    )?;
+    present(row, &["geometry_source", "radius", "modifier_source"])?;
+    if !radius_defined(row) {
+        present(row, &["angle"])?;
+    }
     factor(row, "flexibility_in_plane")?;
     factor(row, "flexibility_out_of_plane")
 }
@@ -176,7 +197,10 @@ pub(super) fn check_span(model: &Model, row: &Record) -> Result<(), String> {
         .iter()
         .any(|key| row.entered(key).is_some());
     let chord = span(model, row, oriented)?;
-    if row.kind == "bend" && row.quantity("radius").is_some() && row.quantity("angle").is_some() {
+    if row.kind == "bend"
+        && row.quantity("radius").is_some()
+        && (row.quantity("angle").is_some() || radius_defined(row))
+    {
         check_arc(row, chord)?;
     }
     Ok(())

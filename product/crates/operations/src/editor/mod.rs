@@ -31,7 +31,7 @@ use open_pipe_stress_canonical_json::model::{
     Attribution, Author, Datum, Draft, Entry, Field, Model, Origin, Record,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 fn input(text: &str) -> Result<Canonical, String> {
     Canonical::declared(text, |path| match path {
@@ -108,6 +108,13 @@ pub struct Change {
     pub entries: BTreeMap<String, Entry>,
     pub records: Vec<RecordChange>,
     pub affected_loads: Vec<String>,
+    // Why: Replay derives a correction again, so it needs to know which records were not entered.
+    #[serde(skip)]
+    pub(crate) corrected: Vec<String>,
+    #[serde(skip)]
+    pub(crate) turned: BTreeSet<String>,
+    #[serde(skip)]
+    pub(in crate::editor) relied: Vec<transform::Reliance>,
 }
 
 /// A provider works on a private copy of its own open document. The
@@ -151,6 +158,8 @@ pub struct Editor<'a, D> {
 impl<'a, D: Document> Editor<'a, D> {
     pub fn new(operations: &'a Catalogue, model: Model, other: D) -> Result<Self, String> {
         other.validate()?;
+        // Why: The present state always has its text, whoever made the model.
+        model.stored();
         Ok(Self {
             operations,
             model,
@@ -213,6 +222,8 @@ impl<'a, D: Document> Editor<'a, D> {
             changes.push(change);
             Ok::<_, String>(())
         })?;
+        // Why: The text of the new state must exist before that state replaces the present one.
+        next.model.stored();
         Ok((next, changes))
     }
 
@@ -235,6 +246,9 @@ impl<'a, D: Document> Editor<'a, D> {
             entries: BTreeMap::new(),
             records: Vec::new(),
             affected_loads: Vec::new(),
+            corrected: Vec::new(),
+            turned: BTreeSet::new(),
+            relied: Vec::new(),
         };
         let mut captured = None;
         match (definition.resolve(&call.arguments)?, imported) {
@@ -347,13 +361,31 @@ impl<'a, D: Document> Editor<'a, D> {
             ModelEdit::Enter(..) => load::check(&next, next.get(target).unwrap())?,
             _ => {}
         }
-        for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str)) {
+        let next = match edit {
+            // Why: These two place their weights with the pipes and nodes they write.
+            ModelEdit::Transform(..) | ModelEdit::Split(_) => next,
+            _ => transform::settle(&self.model, next, change.author, &mut changes.corrected)?,
+        };
+        if !matches!(edit, ModelEdit::Transform(..)) {
+            changes.related.extend(changes.corrected.iter().cloned());
+        }
+        change.corrected = changes.corrected;
+        change.turned = transform::turned(&self.model, &next);
+        let ids = std::iter::once(target).chain(changes.related.iter().map(String::as_str));
+        let ids: Vec<_> = ids.collect();
+        let edited = ids
+            .iter()
+            .filter(|id| !change.corrected.iter().any(|c| c == *id));
+        change.relied = transform::relied(&self.model, &next, edited);
+        for id in ids {
             change.records.push(RecordChange {
                 before: snapshot(&self.model, id),
                 after: snapshot(&next, id),
             });
         }
         change.affected_loads = crate::load_state_authoring::affected_by_up(&self.model, &next);
+        let swung = transform::swung(&self.model, &next);
+        change.affected_loads.extend(swung);
         self.model = next;
         change.entries = changes.entries;
         Ok(())

@@ -14,19 +14,28 @@
       "output": "product/window/shell/src/generated"
     },
     {
-      "id": "window-shell-history",
+      "id": "window-entry-actions",
       "argv": [
         "python3",
         "-B",
         "-m",
         "unittest",
-        "product.checks.shell_history",
-        "product.window.shell.test.entry_history"
+        "product.window.shell.test.entry_actions"
       ],
       "inputs": [
-        "product/**",
-        "apps/desktop/src/**",
-        "apps/desktop/scripts/generate-tokens.mjs",
+        "product/window/shell/test/entry_actions.py",
+        "product/checks/real-window/steps/DEL-10-02/**",
+        "product/checks/real-window/steps/DEL-10-03/**",
+        "product/checks/real-window/steps/DEL-10-04/**",
+        "product/checks/real-window/steps/DEL-10-08/**",
+        "product/crates/operations/declarations/**",
+        "product/checks/*.py",
+        "product/runner/verification/*.py",
+        "product/runner/verification/expected/*.py",
+        "product/reference/*.py",
+        "product/reference/capture/*.py",
+        "product/reference/direct/*.py",
+        "product/reference/raw/*.py",
         "execution/_Decomposition/EarlierVersionAccount.csv"
       ]
     },

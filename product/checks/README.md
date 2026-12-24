@@ -236,15 +236,14 @@ jobs. Each has a 75-minute limit. The original regression job keeps its
 name and runs the selected repository, register and gate tests. Four new
 jobs run the declared checks. The reference job takes declarations
 under `product/reference/`. The panels job exercises panel additions,
-commands and surfaces, and traces the history of the moved window files.
-The window job takes the other window declarations, the real-window
-runner and the presentation comparison. The native job
+commands and surfaces. The window job takes the other window declarations,
+the real-window runner and the presentation comparison. The native job
 takes every remaining declaration, including any new one. Each job runs
 its declarations in order. No job repeats another job's commands.
 
 Each job writes its own result only after it succeeds, even when there
-is no work selected for it. The two hosted verdicts require all five
-results, the same fingerprint of the complete assignment and the same
+is no work selected for it. Except on a push to `main` that rests on an earlier
+run, the two hosted verdicts require all five results, the same fingerprint of the complete assignment and the same
 revision pair as the numerical group. An absent result fails the run.
 
 Locally, `--group readers` runs the whole ordinary selection. When
@@ -319,7 +318,8 @@ The repository check does not run on a person's exports.
 
 The required `harness` checks the exact head. Both routes require the
 route decision, the safety job, both reader groups and the native build check.
-The document route skips all three workspace jobs. A cancelled, failed or
+The document route skips all three workspace jobs. A push to `main` can also
+[rest on an earlier run](#a-push-to-main-that-repeats-a-passed-run). A cancelled, failed or
 missing required job cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
 source hygiene, checks inherited exclusions against their sources on
@@ -331,8 +331,39 @@ dependencies, change selector and feature sets. When the selection includes
 case solving and at least 20 other native test commands, a second Mac takes
 all case-solving profiles and all selected Node commands. The primary Mac runs
 the remaining native tests. Otherwise it runs the entire selection alone.
-Each participating Mac builds every unit and checks compiler inputs.
-Nightly and manual full runs use both Macs.
+The primary Mac builds every unit and checks compiler inputs for both.
+The second compiles the window and runs its tests. Nightly and manual full
+runs use both Macs.
+
+A pull request runs the whole case-solving and solver-kernel suites once, in
+the default build. It then repeats, with their test features on, only the
+targets named in `feature_tests.py`, among them the case-solving examples. The
+application ships the default build. The check asks Cargo and fails if the
+application turns a test feature on.
+
+This gives something up. A fault that shows only with a test feature on, in a
+test outside those targets, is found by the nightly run and not in the pull
+request. The check that no detached test reaches the compiler with all features
+on moves to the nightly run with it, for the targets of these two suites that
+are not repeated. Merge groups, pushes to `main` that run their jobs, and full
+runs keep both passes.
+
+No test loses its only run. The check asks Cargo for the targets of each suite.
+If the ordinary run does not test one and the repeat does not name it, such as
+a new benchmark, that suite runs in full.
+
+`feature-mentions.json` records what each test feature turns on. It also records
+every line that mentions one in the two suites and their consumers, with the
+item it bears on and the line after it. If a pull request adds, removes, moves
+or changes any of these, or changes the record, each of the two suites that the
+change selects runs in full. The record itself selects neither. Until it
+matches again, the same holds for every later pull request. To update it,
+review each new mention. Add the target to `feature_tests.py` if it tests what
+the feature adds. Then write the record again.
+
+```sh
+python3 -B -m product.checks.feature_tests > product/checks/feature-mentions.json
+```
 
 The planner and workers must agree on the event, comparison base, target,
 head, run, attempt and complete assignment. Each Mac reports its part only
@@ -340,6 +371,33 @@ after the normal verdict parser confirms every assigned command in order.
 The final job checks both parts against the plan, including the explicit
 decision to use a single Mac. Rerun the whole workflow when fresh evidence
 is needed. Results from different attempts cannot be combined.
+
+### A push to main that repeats a passed run
+
+A pull request run tests the pull request's head, not a merge of it. When
+`main` takes that head by a merge that adds nothing, on the same base, the push
+would repeat the same checks on the same content. The route job then skips the
+Mac jobs. The full pass of the two suites with their test features on is then
+left to the nightly run. The route job requires all of the following from `main_evidence.py`.
+
+- The push adds one two-parent merge to the previous tip. Its tree equals the
+  tree of its second parent, which contains the first.
+- That second parent has exactly one run of `governance-harness.yml`, for a
+  pull request into `main` in this repository. The run completed and passed.
+- One attempt ran every job of the route. Rerunning only failed jobs does not
+  qualify. GitHub gives the carried-over jobs the new attempt number, so the
+  check compares their start times.
+- The run judged that pull request, that head and that first parent. The
+  checkout step of the `harness` job records all three in its name.
+- That pull request comes from this repository and was merged by the pushed
+  commit. Where the run itself names a pull request, it is the same one.
+
+Any doubt runs every job, and the route job's log gives the reason. Every
+Linux job the route requires still runs. `harness` compares the recorded commits and tree with Git
+again and prints a notice naming the run it relied on, and the
+Mac jobs show as skipped. A green `main` with that notice is no evidence that
+they ran on that commit. Rerun the whole workflow to run everything there. The
+nightly never skips.
 
 Safety, all readers and the native build fetch full history and file contents
 during checkout. Policy, hygiene and the native check run with `GIT_NO_LAZY_FETCH=1`

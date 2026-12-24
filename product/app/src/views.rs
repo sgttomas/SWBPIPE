@@ -93,13 +93,24 @@ pub(crate) fn model_view(model: &Model, revision: u64) -> Value {
 }
 
 pub(crate) fn details(model: &Model, revision: u64, args: &Value) -> Result<Value, String> {
+    selection(model, revision, args, Model::get)
+}
+
+pub(crate) fn solved_details(model: &Model, revision: u64, args: &Value) -> Result<Value, String> {
+    selection(model, revision, args, Model::solved_record)
+}
+
+fn selection(
+    model: &Model,
+    revision: u64,
+    args: &Value,
+    lookup: for<'a> fn(&'a Model, &str) -> Option<&'a Record>,
+) -> Result<Value, String> {
     if args["revision"].as_u64() != Some(revision) {
         return Err("Selection belongs to a different revision".into());
     }
     let id = args["record"].as_str().ok_or("Supply a record identity")?;
-    let row = model
-        .get(id)
-        .ok_or_else(|| format!("Unknown record {id}"))?;
+    let row = lookup(model, id).ok_or_else(|| format!("Unknown record {id}"))?;
     Ok(value(Selection {
         revision,
         state: model.state_id(),

@@ -155,7 +155,11 @@ def ownership(root, sources, prior):
     return len(signatures)
 
 
-def vocabulary(rows, read):
+RESTORED = {"rules": "product/crates/rules/tests/validator_vocabulary.rs"}
+
+
+def vocabulary(rows, read, present):
+    """Hold each half to its terms, at its detached path or in the part that took it back."""
     for owner, name, symbols in (
         ("DEL-06-03", "library", {"LibraryKind", "REQUIRED_PROVENANCE_FIELDS", "LIBRARY_KINDS",
                                  "PROVENANCE_RECORD_FIELDS", "from_token", "token"}),
@@ -165,7 +169,14 @@ def vocabulary(rows, read):
     ):
         file = MODEL + "tests/vocabularies/" + name + ".rs"
         row = rows["D-9", owner]
-        require(row.state == "live" and row.whole == {file}, f"wrong {name} D-9 path")
+        if row.state == "closed":
+            require(name in RESTORED and file not in present, f"closed {name} half still detached")
+            file = RESTORED[name]
+            require(file in present, f"missing restored {name} vocabulary check")
+            # Why: The part that took the test back must compare its own vocabulary, not a copy.
+            symbols = symbols | {"swbpipe_" + name}
+        else:
+            require(row.state == "live" and row.whole == {file}, f"wrong {name} D-9 path")
         root = hygiene.parse_source(file, read(file)).root_node
         used = {node.text.decode() for node in hygiene._walk(root) if node.type in {"identifier", "type_identifier"}}
         require(symbols <= used and "assert_eq" in used and "test" in used,
@@ -214,7 +225,7 @@ def audit(root, head):
     require(prior["D-9", "DEL-03-07"] == current["D-9", "DEL-03-07"], "self-weight departure changed")
     readers(prior, current, lambda path: changeset.git(root, "show", f"{head}:{path}"))
     sources = committed_sources(root, carried(root, head))
-    vocabulary(current, sources.__getitem__)
+    vocabulary(current, sources.__getitem__, sources)
     signatures = ownership(root, sources, prior["D-1", "DEL-05-01"])
     return dict(definitions=96, signatures=signatures, shared=85, exact_moves=len(SECOND) + len(DIRECT) + 1)
 

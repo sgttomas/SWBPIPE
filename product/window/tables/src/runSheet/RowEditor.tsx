@@ -5,7 +5,8 @@ import {componentFields,needsSectionChoice,nodeChoices,supportFields,supportKind
 import {carryCell, pendingValues} from "./runSheetView.js";
 import type {Store} from "./runSheetStore.js";
 
-const captions = new Map([["family",supportKinds],["kind",kinds]]);
+const captions = new Map([["family",supportKinds],["kind",kinds],
+  ["place",new Map([["whole_bend","Whole bend including both ends"]])]]);
 type CellProps = {label:string; name:string; content:string; options?:string[]; mark?:string;
   hint?:string; change:(text:string)=>void; locked?:boolean};
 
@@ -132,7 +133,7 @@ export function RowEditor({store}: {store:Store}) {
         {data.kind==="bend" && <>
           {field("inPlane","In-plane SIF",undefined,"Value and unit")}
           {field("outOfPlane","Out-of-plane SIF",undefined,"Value and unit")}
-          {field("place","SIF location",["start","end"])}
+          {field("place","SIF location",["start","end","whole_bend"])}
         </>}
         {columns(rows).map(column=>{
           if (column.key==="section" && choice && data.use_pipe_section!=="Use section") return null;

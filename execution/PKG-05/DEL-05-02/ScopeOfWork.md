@@ -218,7 +218,7 @@ Claims that define the piece of work and its boundary:
 - **REQ-014** — Every model change is checked by the records' validator (DEL-05-01). Open pack edits use the same atomic operation contract with their own document checks supplied at DEL-08-01. Validate every affected document, including for later IF-08 additions, alone and in a batch. A change whose result the validator finds malformed is refused, and the model is left as it was. Source: `Deliverables.csv`, DEL-05-02 ("every change is checked by the records' validator (DEL-05-01)"); IF-02 ("every opening and every change calls it"); §16, DEL-05-02's row ("every change checked by the records' validator"); §21, DL-49 (A).
 - **REQ-015** — When this piece moves the operations, it makes D-7's record in the record of departures (section 13 of `execution/PRODUCT_STRUCTURE.md`), naming the paths of library apply in MOD-09. At `a47e75ffc9`, library apply's code is `src/library_apply.rs`, with its test `tests/library_apply.rs`. The record is live from the change that places those paths there, and stays until DEL-06-03 removes it with them. Source: `Deliverables.csv`, DEL-05-02 ("the paths of library apply, which still sits in the operations, are recorded as departure D-7 when they move (D-7)"); §13 ("The record of a path is made by the piece of work that places the code there, and is live from then: … DEL-05-02 for D-7's library apply when it moves the operations"); §16, DEL-05-02's row; §21, DL-50 (i).
 - **REQ-016** — Both actors can edit a note per value, rename nodes, lines and supports, change up without moving geometry and see the loads affected, and explicitly choose the bare-pipe weight basis. The phase 2 case operation accepts an explicit declaration of no pressure regions apart from the model's pressure treatment (§16). Use IF-02's canonical values and original-token checks for operation inputs. Source: SOW-012, SOW-027, §15 and §16.
-- **REQ-017** — Adapt P-22's split and transform to preserve attachments, joins and physical loads. Retain the original record's identity on an in-place edit and give new records distinct identities. DEL-05-04 builds the block actions on this support. Source: P-22, PRD/REQ-008, PRD/REQ-092, PRD/CON-09.
+- **REQ-017** — Adapt P-22's split and transform to preserve attachments, joins and physical loads. An edit of any kind that turns a pipe or changes its local Y keeps the force of each explicit weight on it fixed in model axes. Retain the original record's identity on an in-place edit and give new records distinct identities. DEL-05-04 builds the block actions on this support. Source: P-22, PRD/REQ-008, PRD/REQ-092, PRD/CON-09.
 
 - **AC-001** — Every operation on the list is declared exactly once, in IF-08, and a test caller is served each operation from that declaration. Verified by VER-001.
 - **AC-002** — The list holds each of the 46 change kinds that remain when the 9 operations on constraint, equipment-interface and assumption records are taken from the 55 the earlier engine accepts at `a47e75ffc9` (REQ-002). It holds none of those 9. Verified by VER-002.
@@ -238,7 +238,7 @@ Claims that define the piece of work and its boundary:
 - **AC-016** — MOD-09 builds with no dependency on the report-standing crate, and holds none of the result-reader exports REQ-011 names, nor their browser wrappers or tests. Verified by VER-016.
 - **AC-017** — Both actors can assign and change distinct notes on equal values, edit numbers, names and tags on nodes, lines and supports, and keep all identities, references, other notes, existing origins and pending marks intact. Verified by VER-017.
 - **AC-018** — Both actors can change signed up with unchanged geometry and the affected loads identified, and choose either conflicting bare-weight source, recording mass or force per length and conversion. Both actors can state that a case has no pressure regions. Operation checks and application agree under P-24, including exact integer refusal before rounding. Verified by VER-018.
-- **AC-019** — A valid split or connected transform keeps the joints, attachments and physical effect of each load as requested, once, for either actor. Verified by VER-019.
+- **AC-019** — A valid split or connected transform keeps the joints, attachments and physical effect of each load as requested, once, for either actor. Any other edit that turns a pipe or changes its local Y keeps each explicit weight on it as REQ-017 requires, or is refused with the model unchanged. Verified by VER-019.
 
 ## Production and Verification Method — Praxeology
 
@@ -250,6 +250,50 @@ Choices that define the product:
 - Whether a change applies depends on what it does to the model, never on
   who makes it (PRD/REQ-070). What confirming does to the assistant's mark is
   the one effect that depends on the author (PRD/REQ-071; REQ-006).
+- Retain an opened bend's plane, chord and radius when its angle has
+  not been entered. Check that they define a minor arc and use its
+  length to check stations. A change of flexibility supplies no angle.
+  Continue to check any entered angle against the geometry.
+- An existing section mass choice backed by the member's dimensions
+  and material density can be selected again. Never restore an invalidated
+  section weight or infer a choice between conflicting sources.
+- Changing up identifies generated and explicitly quantified weights,
+  including separate couples, without changing any action. The explicit
+  designation is what counts. A vertical force alone can be thrust.
+  A connected transform carries the application point and eccentricity
+  with the run. A quantified weight force stays fixed in model axes.
+  Resolve its components in the new local frame when applicable. For a
+  stored couple, account for reflection and reversal of the gravity axis.
+  Take that axis from the action's own force or, if it has none, from the
+  common axis of the explicit weight forces in its load case, never from
+  the current up. An attached weight force without a known direction
+  leaves no usable evidence of the axis.
+  Refuse an ambiguous tilt by action id when the offset along gravity
+  needed to find the new moment is unknown. A translation needs no such
+  offset.
+- Every other edit that changes a pipe's chord or local Y keeps the explicit
+  weights on it by one rule. The force stays fixed in model axes. When the
+  chord turns, an offset and the arm of a stored couple turn with the pipe.
+  Its axes before and after that turn both use the local Y reference it had.
+  A new local Y names the axes again and moves neither end, so the force,
+  offset and couple all stay fixed in model axes. That holds on a bend too,
+  although its arc then bows another way. The receipt names each explicit
+  weight with an offset or couple on that bend among the affected loads.
+  Read those axes with the solver's own function from coordinates in metres.
+  A component that does not change keeps its source, note and pending mark.
+  A split keeps the direction on both parts even where the new join rounds.
+  Without a local Y there are no axes to correct in. A weight along such a
+  pipe may follow the rounding of its nodes by up to one millionth of a
+  radian, which moves at most a millionth of its force sideways and lets
+  ordinary splits work far from the origin. Refuse a larger turn.
+  An entry in local axes and the same entry in model axes give the same
+  result. The rule covers node moves, reconnections, components and their
+  ends, each step of a batch, unselected pipes beside a connected transform
+  and operations added through IF-08. Refuse by action and pipe when a
+  direction it needs is unknown before or after the edit, or when a couple
+  tilts ambiguously. The first valid local Y gives earlier local components
+  their direction and leaves them as entered. Ordinary loads keep their
+  components. DEL-05-03 governs undo and redo of these corrections.
 - This piece of work changes permissions. It removes the earlier engine's
   bar on the assistant writing k, SIFs and other component modifiers, and the
   acceptance marker and acceptance record, as REQ-004 states them. Under `AGENTS.md` ("Verification"), its author adds VER-008 as
@@ -277,7 +321,7 @@ Choices that define the product:
 - **VER-016** — Executable check (observes MOD-09's build graph, its exports and its files): MOD-09 has no dependency on the report-standing crate, and none of REQ-011's result-reader exports, browser wrappers or tests is present.
 - **VER-017** — Executable check of IF-08 edits by both actors. Change two notes independently on equal values and rename each label type. Compare identities, references, notes, sources and existing marks, including a pending value without a note. The new changes carry their own author and request. Repeat through IF-09 at DEL-05-03.
 - **VER-018** — Executable check of original inputs and resulting records. Change up between signed axes with gravity and elevation-dependent loads and an unaffected fixed load. Compare the affected list and all coordinates. Leave imported and density/section-derived weights in conflict, then choose each independently and verify the source, units and gravity conversion. Check large values and factors across 2^53 and 1e80 against IF-02 bytes and hashes. Refuse an out-of-range integer token that would round into range without mutating the model. Exercise check-only, direct and batch application by each actor. With the model's pressure treatment given, create the cantilever case and declare no pressure regions through IF-08 as each actor. Check that leaving the choice unanswered does not make that declaration.
-- **VER-019** — Executable check of a split and a rotation in place by each actor. Split a 10 m straight pipe at 4 m with a 1 kN transverse point load at 7 m. Check exactly one load 3 m into segment two and a 7 kN·m moment about the root by force times distance. Rotate a connected loaded run about a fixed pivot, checking shared nodes, unselected incident pipe, attachments, load point, direction and moment against the requested transformation. A blanket attachment refusal as in `geometry_operations.rs:334–361,430` fails.
+- **VER-019** — Executable check of a split and a rotation in place by each actor. Split a 10 m straight pipe at 4 m with a 1 kN transverse point load at 7 m. Check exactly one load 3 m into segment two and a 7 kN·m moment about the root by force times distance. Rotate a connected loaded run about a fixed pivot, checking shared nodes, unselected incident pipe, attachments, load point, direction and moment against the requested transformation. A blanket attachment refusal as in `geometry_operations.rs:334–361,430` fails. Move either node of a pipe, change its local Y, reconnect it and reverse it by three reconnections, and move and aim a component, with explicit weights, offsets and couples in local and model axes. Compare the results with statics by hand and with a separate brute-force trial, by each actor, alone, in a batch and through undo and redo. Include nearly parallel local Y, mixed units and coordinates far from the origin. Check that each refusal caused by a weight names the action and pipe and changes nothing. A chord or local Y that is invalid for any pipe is refused by its own check first.
 
 ## Governing Values and Decisions — Axiology
 

@@ -116,6 +116,11 @@ impl Drop for Client {
     }
 }
 
+/// The list the host publishes must equal what a client discovers, descriptions and inputs included.
+pub fn assert_published(host: &LiveHost, discovered: &Value) {
+    assert_eq!(numeric_values(&host.catalogue()["tools"]), numeric_values(discovered));
+}
+
 // Why: Stored quantities spell integral binary64 values without a decimal point.
 pub fn numeric_values(value: &Value) -> Value {
     match value {

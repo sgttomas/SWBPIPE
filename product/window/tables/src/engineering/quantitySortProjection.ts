@@ -1,5 +1,5 @@
 import type { Datum, Quantity, TableRow } from "./tableState.js";
-import { label, rowName } from "./tableState.js";
+import { fieldLabel, label, rowName } from "./tableState.js";
 
 export function isQuantity(value?: Datum): value is Quantity {
   return typeof value === "object" && "unit" in value;
@@ -18,13 +18,13 @@ export function entry(row: TableRow) {
   const name = rowName(row);
   const pending = Object.entries(row.fields).flatMap(([field, cell]) => {
     if (!cell.entered?.source.pending) return [];
-    const text = label(field) + " " + shown(cell.entered.value);
+    const text = fieldLabel(row.kind,field) + " " + shown(cell.entered.value);
     const {origin} = cell.entered.source;
     const credit = [label(origin.kind), origin.file, origin.version, origin.proposal].filter(Boolean).join(" · ");
     return [{field,text,origin:credit}];
   });
   const quantities = Object.entries(row.fields).flatMap(([field, {entered}]) =>
-    entered && !entered.source.pending && isQuantity(entered.value) ? [label(field) + " " + shown(entered.value)] : []);
+    entered && !entered.source.pending && isQuantity(entered.value) ? [fieldLabel(row.kind,field) + " " + shown(entered.value)] : []);
   const search = [name, row.id, label(row.kind), ...quantities, ...pending.map(item => item.text)].join(" ").toLowerCase();
   return {row, name, search, pending, quantities};
 }

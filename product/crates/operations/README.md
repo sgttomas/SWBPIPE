@@ -183,6 +183,24 @@ follows its nearest surviving predecessor. Independent additions and
 removals can share a case or line while retaining the relative order of
 the other members.
 
+History also keeps the state of both documents after an applied step.
+When no step at or after the first one that changes is applied, as in a redo
+of the newest, the replay starts from the present state. Otherwise it starts
+from the nearest kept state before that step. While the state just before it
+is kept, undoing the newest step runs nothing again. Redoing it runs that one
+step. Records that a step left alone are shared with the state before it and
+counted once.
+
+The records of the kept states stay within an estimated 256 MiB, one
+thirty-second of the memory that PRD/REQ-033 allows. The estimate errs on the
+high side. The states also hold at most 32 copies of the second document
+besides the opening one. That document does not say how large it is, so its
+copies are not part of the 256 MiB.
+When either limit is passed the oldest states go first. An undo that needs
+one of them starts further back or at the opening, takes longer and gives the
+same result and the same refusals. The opening state is kept as well, outside
+the ceiling, so each open history holds one more copy of its model's records.
+
 For the second document, the editor records which step last wrote each
 value before applying a batch. Undo and redo check those dependencies
 before replaying each retained step. By default one target identifies
@@ -517,13 +535,91 @@ value or proposal retains its source. A load case lists its copies in
 request order. A copy that takes members of a pressure region needs the
 whole region. A batch can place several copies, each with its own map.
 
-Model-axis forces, eccentricities, distributed loads and imposed movements
+Ordinary model-axis forces, eccentricities, distributed loads and imposed movements
 turn with the run. Moments and rotations are axial vectors. A mirror
 reverses their sign relative to ordinary reflected vectors. Local actions
 follow their member frame, with the third direction reversed on reflection
 to keep the frame right-handed. The same convention applies to connector
 frames, local offsets, prestress and coupled work coefficients. A changed
 frame or rod shared with an unmoved joint becomes a separate input.
+
+An explicit weight force keeps its direction in model axes. Its application
+point and eccentricity move with the run. Changing up lists the affected
+weights and leaves their entered components alone. For a local weight,
+the editor uses the pipe's local y reference to express the fixed force
+in the new frame. This includes a pipe outside the selection when moving
+a shared node in place turns it. That pipe keeps its entered local y and
+its other local actions keep their local components.
+
+Without a local y reference, the editor accepts a turn that gives the same
+components for every possible reference. An axial force can stay on the
+same line or reverse with it. A force across the pipe can also turn about
+the pipe or reflect in a plane normal to it. For other turns, supply
+the local y reference or enter the force in model axes.
+
+A separate weight couple gives the part of its original offset across
+gravity. The gravity axis comes from the force entered on the same action.
+Otherwise it comes from the explicit weight forces in the same load case
+that are attached to a node or pipe with stored coordinates. Every one of
+them needs a known direction in model axes, and they must share one axis
+perpendicular to the couple. A local weight needs a valid local y reference
+on its pipe unless it acts along the pipe. The current up can differ from
+the one in use at entry and has no effect. A couple and all these weights
+on one pipe can also share its local axes without local y, for a turn about
+the pipe or a reflection normal to it. A weight attached to nothing, or to
+a pipe missing an end or a coordinate, is left out and blocks nothing.
+
+The transform must keep the gravity axis on its original line, because the
+offset along gravity is unknown. When the weights do not settle the axis,
+the editor accepts only a transform with the same answer for every possible
+axis. For example, a half turn about the couple reverses it. The refusal
+names the couple and a weight that needs completing. Complete that weight,
+or enter the force at a known offset in place of the couple.
+
+The requested motion and the differences between coordinates decide whether
+an edit is accepted. The position of the model does not change the decision
+unless the coordinates cannot hold the requested motion. Without local y,
+the editor refuses an edit when rounding would turn the stored pipe by more
+than 1e-6 rad from the requested direction. Enter local y or keep the pipe
+nearer the origin. With local y, the new components use the stored
+coordinates. An edit that leaves a pipe's stored ends unchanged leaves its
+weights unchanged.
+
+### Weights when any other edit turns a pipe
+
+Moving a node, reconnecting a pipe, changing a component's ends and
+changing local y can all turn the axes of a pipe. Each explicit weight on
+that pipe keeps its force fixed in model axes. The editor rewrites its local
+components in the same change, under the same author, and the receipt lists
+the weight. Ordinary local loads keep their components and turn with the
+pipe.
+
+An eccentricity and the arm behind a weight couple belong to the pipe. When
+the chord turns, they turn with it. The axes before and after that turn both
+use the local y the pipe had. This applies to entries in local and model axes
+alike, and to pipes outside the selection of a connected transform. A couple
+follows the gravity rule above, so an edit that tilts its arm is refused. A new
+local y only names the axes again. It moves neither end, and an entry in model axes stays as it is. That
+holds on a bend too, although its arc then bows another way. The receipt
+names each explicit weight with an offset or couple there under
+`affected_loads`, as it does for a change to up.
+
+An edit is refused when it needs a direction nobody has given. Enter local y
+before turning a pipe that carries a local weight, or an offset or couple in
+model axes. Local y cannot be removed while a weight uses it across the pipe.
+The first valid local y gives earlier local components their direction, so
+it leaves them as entered. When a reconnection needs a new local y because
+the old one would lie along the pipe, a force can take both at once. For an
+offset or a couple, change local y in an earlier edit.
+
+Undo and redo work these corrections out again. A weight that relies on the
+pipe's axes also ties two steps together. One enters, changes or deletes the
+weight. The other sets the pipe's local y or ends, or moves a node it then ends
+on. A note or a confirmation ties nothing. Such steps go back
+and forward only in the order they were made. An undo or redo by itself that
+would change that order is refused, and so is a whole request. The message
+names the weight, the pipe and the steps to undo or redo first. Undo from the
+newest step is never refused for this reason.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains

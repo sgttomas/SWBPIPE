@@ -311,7 +311,7 @@
               "unclassified"
             ]
           },
-          "pressure": {
+          "gauge_pressure": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -336,7 +336,8 @@
             "type": "object",
             "x-dimensions": [
               "pressure"
-            ]
+            ],
+            "x-pressure-basis": "gauge"
           },
           "tags": {
             "items": {
@@ -447,7 +448,7 @@
                     "$ref": "#/$defs/text"
                   },
                   "pressure": {
-                    "$ref": "#/$defs/pressure"
+                    "$ref": "#/$defs/gauge_pressure"
                   },
                   "tags": {
                     "$ref": "#/$defs/tags"
@@ -611,7 +612,7 @@
               "unclassified"
             ]
           },
-          "pressure": {
+          "gauge_pressure": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -636,7 +637,8 @@
             "type": "object",
             "x-dimensions": [
               "pressure"
-            ]
+            ],
+            "x-pressure-basis": "gauge"
           },
           "tags": {
             "items": {
@@ -743,7 +745,7 @@
                     "$ref": "#/$defs/text"
                   },
                   "pressure": {
-                    "$ref": "#/$defs/pressure"
+                    "$ref": "#/$defs/gauge_pressure"
                   },
                   "reuse_contents": {
                     "$ref": "#/$defs/condition_source"
@@ -2618,7 +2620,7 @@
       "name": "create_envelope"
     },
     {
-      "description": "Supply a pair of intensification factors and the location at which they apply.",
+      "description": "Supply a pair of intensification factors and their location. Only whole_bend covers a bend's full arc and both ends. It takes no distance and cannot overlap another pair on that bend.",
       "inputSchema": {
         "$defs": {
           "dimensionless": {
@@ -2691,7 +2693,8 @@
               "end",
               "along",
               "header",
-              "branch"
+              "branch",
+              "whole_bend"
             ]
           },
           "tags": {
@@ -4336,7 +4339,13 @@
             "type": "array",
             "uniqueItems": true
           },
-          "pressure": {
+          "pressure_basis": {
+            "enum": [
+              "gauge",
+              "absolute"
+            ]
+          },
+          "stated_pressure": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4361,13 +4370,8 @@
             "type": "object",
             "x-dimensions": [
               "pressure"
-            ]
-          },
-          "pressure_basis": {
-            "enum": [
-              "gauge",
-              "absolute"
-            ]
+            ],
+            "x-pressure-basis": "stated_in_record"
           },
           "tags": {
             "items": {
@@ -4446,7 +4450,7 @@
                     "$ref": "#/$defs/text"
                   },
                   "pressure": {
-                    "$ref": "#/$defs/pressure"
+                    "$ref": "#/$defs/stated_pressure"
                   },
                   "pressure_basis": {
                     "$ref": "#/$defs/pressure_basis"
@@ -4724,7 +4728,14 @@
             "type": "array",
             "uniqueItems": true
           },
-          "pressure": {
+          "support_ref": {
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string",
+            "x-record-kinds": [
+              "support"
+            ]
+          },
+          "surface_pressure": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4749,14 +4760,8 @@
             "type": "object",
             "x-dimensions": [
               "pressure"
-            ]
-          },
-          "support_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "support"
-            ]
+            ],
+            "x-pressure-basis": "not_applicable"
           },
           "switch": {
             "type": "boolean"
@@ -4976,6 +4981,9 @@
                   "interval": {
                     "$ref": "#/$defs/temperature_interval"
                   },
+                  "is_weight": {
+                    "$ref": "#/$defs/switch"
+                  },
                   "moment_x": {
                     "$ref": "#/$defs/moment"
                   },
@@ -5040,7 +5048,7 @@
                     "$ref": "#/$defs/temperature"
                   },
                   "uniform_pressure": {
-                    "$ref": "#/$defs/pressure"
+                    "$ref": "#/$defs/surface_pressure"
                   },
                   "x": {
                     "$ref": "#/$defs/force_per_length"
@@ -9430,7 +9438,7 @@
       "name": "read_solved_record"
     },
     {
-      "description": "Read the geometry and records of the selected solve without replacing the open model.",
+      "description": "Read the selected solve's geometry, records and quantities by basis without replacing the open model. A null basis identifies a model input.",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [
@@ -9493,7 +9501,7 @@
       "name": "read_solved_view"
     },
     {
-      "description": "Read signed source values, SI values and display labels for one result kind. Copy row.kind and row.basis_ref from read_result_page into kind and basis for the same solve and revision.",
+      "description": "Read signed source values, SI values and display labels for one result kind. Copy row.kind and row.basis_ref from read_result_page into kind and basis for the same solve and revision. For a model reading without a row.basis_ref use {\"model\":true} as basis.",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [
@@ -11250,7 +11258,7 @@
       "name": "update_line"
     },
     {
-      "description": "Change signed components, station limits, thermal inputs or the elements and parameters for a generated action.",
+      "description": "Change signed components, station limits, thermal inputs or generated action settings. Use is_weight to identify a point or line action as already quantified weight.",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [

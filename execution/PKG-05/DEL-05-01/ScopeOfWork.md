@@ -143,7 +143,7 @@ hangers, cold spring and a support attached to another node of the piping.
 ## Completion and Reliance Basis — Epistemology
 
 - **REQ-001** — Every record of a model is defined once, in MOD-02, and nowhere else. The window's types and the tool schemas are generated from that definition and are never written by hand; each generated file is checked against its generator. MOD-02 depends on MOD-01, units, and on no other part. Source: `Deliverables.csv` DEL-05-01; decomposition §13 (MOD-02) and §14 (IF-02, CLM-005); PRD/CON-04.
-- **REQ-002** — The definition holds every field the requirements of `docs/PRD.md` §4 name (IF-02). These include: nodes and the elements of PRD/REQ-001 (straight pipes, bends, tees and branches, reducers, valves, flanges, expansion joints and rigid elements), with whether a valve or flange is given a pipe section (PRD/REQ-044); supports, hangers and snubbers, each acting along a direction the person chooses (PRD/REQ-001, PRD/REQ-020, PRD/REQ-021); loads (PRD/REQ-010); load cases as any set of loads the person puts together, with no fixed kinds (PRD/REQ-011); operating conditions, each with its own temperature, pressure and contents, the applicable condition of a case, and independent hydrostatic test inputs (PRD/REQ-012); and combinations. They include the fields decomposition §15 lists for MOD-02: the signed up axis (±X, ±Y or ±Z) and the source orientation, pressure treatment and an explicit declaration of no pressure regions in a case distinct from a missing choice (§16), the single bare-pipe weight choice and conversion basis, each bend's flexibility factor in each plane, per-case support behaviour; marking a case for snubbers and the loads a snubber resists; a wind profile, and lining and coating; combination factors and kinds, envelopes and categories; findings marked as intended; and source notes and labels. They include the fields PRD/REQ-066 names for an imported layout, which the decomposition gives to DEL-09-04's scope items and which this piece defines (DL-48): an end's nominal size held as a label (SOW-142); a value marked as from the file, a bend radius among them (SOW-227, SOW-232); an imported component the import could not classify, with each of its ends, held as unclassified until the person classifies it (SOW-229); a support with the name and symbol the file gives it and no restraint, an end named as connected to equipment or as a nozzle with no restraint, and a closed end (SOW-231); an imported support held as not yet defined until the person defines or removes it (SOW-236); and a kept attribute, with the line, component or support it belongs to (SOW-234). They include each entered value's origin, author and pending mark (REQ-015). Source: `Deliverables.csv`, DEL-05-01; decomposition §3 ("kept attribute"), §14 (IF-02), §15 (MOD-02's treatment), §16 (DEL-03-14, DEL-05-04, DEL-05-05, DEL-10-04), DL-30, DL-48, DL-49; SOW-004 to SOW-010, SOW-052; `docs/PRD.md` §4.
+- **REQ-002** — The definition holds every field the requirements of `docs/PRD.md` §4 name (IF-02). These include: nodes and the elements of PRD/REQ-001 (straight pipes, bends, tees and branches, reducers, valves, flanges, expansion joints and rigid elements), with whether a valve or flange is given a pipe section (PRD/REQ-044); supports, hangers and snubbers, each acting along a direction the person chooses (PRD/REQ-001, PRD/REQ-020, PRD/REQ-021); loads (PRD/REQ-010); load cases as any set of loads the person puts together, with no fixed kinds (PRD/REQ-011); operating conditions, each with its own temperature, pressure and contents, the applicable condition of a case, and independent hydrostatic test inputs (PRD/REQ-012); and combinations. Every field that holds a pressure says what it is measured from: an operating pressure, a test pressure and a pressure load's own pressure are gauge, a pressure region says gauge or absolute in its own record, and a pressure on a surface, such as wind, is neither. They include the fields decomposition §15 lists for MOD-02: the signed up axis (±X, ±Y or ±Z) and the source orientation, pressure treatment and an explicit declaration of no pressure regions in a case distinct from a missing choice (§16), the single bare-pipe weight choice and conversion basis, each bend's flexibility factor in each plane, per-case support behaviour; marking a case for snubbers and the loads a snubber resists; a wind profile, and lining and coating; combination factors and kinds, envelopes and categories; findings marked as intended; and source notes and labels. They include the fields PRD/REQ-066 names for an imported layout, which the decomposition gives to DEL-09-04's scope items and which this piece defines (DL-48): an end's nominal size held as a label (SOW-142); a value marked as from the file, a bend radius among them (SOW-227, SOW-232); an imported component the import could not classify, with each of its ends, held as unclassified until the person classifies it (SOW-229); a support with the name and symbol the file gives it and no restraint, an end named as connected to equipment or as a nozzle with no restraint, and a closed end (SOW-231); an imported support held as not yet defined until the person defines or removes it (SOW-236); and a kept attribute, with the line, component or support it belongs to (SOW-234). They include each entered value's origin, author and pending mark (REQ-015). Source: `Deliverables.csv`, DEL-05-01; decomposition §3 ("kept attribute"), §14 (IF-02), §15 (MOD-02's treatment), §16 (DEL-03-14, DEL-05-04, DEL-05-05, DEL-10-04), DL-30, DL-48, DL-49; SOW-004 to SOW-010, SOW-052; `docs/PRD.md` §4.
 - **REQ-003** — Everything in the model has an identity that stays the same through edits, saving and exchange, so that a result, a report and a recorded change each say exactly what they refer to. Source: PRD/REQ-008; SOW-023; IF-02.
 - **REQ-004** — Nodes, lines and supports carry the numbers, names and tags the person gives them, and the person can rename them. These are labels, held apart from identity: an identity does not change when a label does. Source: PRD/REQ-091; SOW-027.
 - **REQ-005** — Every quantity in the records carries its unit. A model can hold SI and US customary quantities together. Source: PRD/REQ-005; SOW-017; IF-01 ("every quantity carries its unit").
@@ -163,7 +163,7 @@ hangers, cold spring and a support attached to another node of the piping.
 - **REQ-014** — The comparison with independent expected values stands beside PRD/CON-01's test and is not replaced by it. Every carried reference package and benchmark model that is solvable at this piece's base commit, before the extraction, the ones DEL-02-02 carries, meets its independent expected values after the extraction, held to them by the rule PRD/CON-02 states, applied through DEL-02-01's one comparison, and each run by its own accepted entry point. For a solved result the rule takes the place of any tolerance a reference states and of any criterion resting on machinery PRD/CON-03 excludes; it keeps what PRD/CON-02 keeps: where along a member a stress is greatest "is checked by the criterion its reference states"; "A quantity formed without a solve … and the forming of a combination from given results, keep the criterion their reference states, and take this rule where it states none"; and a reference that "as carried says it asserts no accuracy" is excepted. Entry points: where the earlier version solved a request for a package, the model translated from that request is solved; the packages the earlier version never solved, and the benchmarks that call the solver's parts directly, keep their own inputs and run against the moved parts. The set is fixed before the extraction, so a model that solved before it and does not solve after it fails. This holds the requests outside the bound set that solve then: the G4 requests, on the exact route, and the requests that declare no pressure treatment, which replay through the original readers until DEL-03-02 removes D-4 after measurement. A package not solvable before the extraction is run by the piece that first makes it solvable. The new expected values (DEL-02-03, DEL-02-04) come in phase 3, after this piece, and are not a condition of it. No number of the rule is copied here. Source: PRD/CON-01 ("The comparison with independent expected values (CON-02) stands beside this test and is not replaced by it"); PRD/CON-02; PRD/CON-03 ("CON-02 states it as a rule"); decomposition §3 ("Wherever this decomposition says a piece or a model is held to its expected values, that rule is meant"), §15 ("Numerical changes"), §10 (phases), §11 (the bound set), §13 (D-4), §16 (DEL-02-01, DEL-02-02); DL-50.
 
 - **AC-001** — The window's types and the tool schemas are generated from the record definition, and generating them again reproduces the committed files byte for byte. A projection edited by hand, or left as it was after a change to the definition, fails the check. No second definition of a model record exists in the product. Verified by VER-001.
-- **AC-002** — An inventory of fields, built from the requirements of `docs/PRD.md` §4 and the list in decomposition §15 without reference to the definition, finds every field it names in the record definition, among them each kind REQ-002 lists. The inventory includes all six up directions and test inputs. Verified by VER-002.
+- **AC-002** — An inventory of fields, built from the requirements of `docs/PRD.md` §4 and the list in decomposition §15 without reference to the definition, finds every field it names in the record definition, among them each kind REQ-002 lists. The inventory includes all six up directions and test inputs. Each field that holds a pressure says that it is gauge, that its record says which, or that it has no such basis. A definition with a pressure field that says none of these is refused. Verified by VER-002.
 - **AC-003** — Every record kind of the definition, written to its stored form and read back, comes back with every field, identity, label, unit, source note, origin, authorship, confirmation and pending mark unchanged. Verified by VER-003.
 - **AC-004** — Every record of every kind has an identity, unique within its model. A change to any other field of a record, and writing and reading the model, leave its identity unchanged. Verified by VER-004.
 - **AC-005** — Renaming a node, a line and a support (number, name and tag) leaves each one's identity, and every reference to it from another record, unchanged. Verified by VER-005.
@@ -196,6 +196,10 @@ Choices that define the product:
   them. The five category names and proposal factors of ±1 are offers.
   DEL-04-01 refuses to form a combination that lacks a factor. A category
   changes no calculation.
+- Validate a changed state when it is made, and write its canonical text when
+  that text is first read. An opened state has its text at once. An operation
+  or an undo reads the text before the new state replaces the present one, so
+  only the passing states inside one act can go without it.
 - References use identities. A reference to a missing record or to the
   wrong kind of record is malformed. The records can hold a cycle of
   references between cases or between combinations so that the person
@@ -210,6 +214,8 @@ Choices that define the product:
   select a pressure as a side effect. A test has its own assignment per
   element and case. Each explicit reuse points to the operating assignment
   for that element. Reusing contents covers both the name and density.
+  Operating and test pressures are gauge. The definition says so once,
+  and a reader takes the basis from there without assuming it.
 - A direct load and a condition remain identifiable separately. The records
   give neither precedence over the other. Resolve the actual targets at
   case solving (DEL-03-03). A list of no pressure regions is an answer.
@@ -221,6 +227,40 @@ Choices that define the product:
   the difference between no choice and an explicitly empty list. A uniform
   wind pressure and a profile are alternative inputs. Keep the entered
   shape factor, without assuming a pressure or an elevation.
+- Keep an already quantified weight distinct from an ordinary applied
+  force or moment. On a point or distributed action, `is_weight` true
+  carries that meaning. False and absence retain the ordinary action.
+  No setting generates an action or supplies a missing quantity. The
+  load editor belongs to DEL-05-02. Generated weight remains separate.
+- The ordinary static projection carries entered quantities into the
+  existing case solver. It adds no mechanics. In a pressurised study,
+  preserve the member sequence and the indicated wall transfer at each
+  closed end. Keep thermal interval separate from the temperature used
+  to select the modulus. Preserve a bend's two flexibility factors and
+  pass an entered angle to the solver to check against the chord and
+  radius. A component id in a solved result identifies the original
+  member for reading its name and inputs. Edits use the member's own id.
+- Only an explicit `whole_bend` intensification pair applies along the
+  arc and at both ends. It stops at the ends. It requires a bend, takes
+  no distance and cannot overlap any other pair on it. Retain local
+  pairs at the places entered. Even identical pairs at the two ends
+  supply no factor between them. The current solver can apply only one
+  pair across the arc. Until DEL-03-08 can withhold only the affected
+  stress, stop the projection and identify the local pair. An absent
+  pair gives no intensified stress.
+- The two nodes set the span of a valve or flange. Its body length and
+  end sizes describe the component, independently of the reference pipe
+  section chosen for stiffness and stress. Keep each positive dimension
+  as entered. Centres of gravity use model axes relative to the end
+  node. The recorded weight is a property. A case applies only the
+  actions it names, and an eccentric weight entered as a load already
+  includes its stated couple.
+- Use the named translation on a support. A one-sided rest specifies
+  the sign of its reaction and a gap the sign of its closing displacement.
+  A bilateral rest constrains only that translation, including on X or Y.
+  A friction restraint identifies its bearing support and a distinct
+  orthogonal translation at the same node. Starting iteration states
+  belong to the solver. They supply no user input or final state.
 - Preserve the material selections used by the earlier solver. A named
   basis identifies one point for each material that uses it. Each point
   has its own identity. This lets different materials share the selection
@@ -243,7 +283,11 @@ Choices that define the product:
   alternatives, their units, the chosen basis and the gravity used for
   conversion stay distinct. The conversion basis describes the source
   quantity. It must agree with the selected weight's unit when both
-  are present. A bend holds both flexibility factors, and
+  are present. An existing section mass basis can use the section
+  dimensions and material density without storing a second mass per
+  length. A saved section weight keeps its original mass or force unit.
+  Neither that choice nor its conversion gravity adds to or rescales
+  the explicit case actions. A bend holds both flexibility factors, and
   each intensification record names a place and both planes.
 - Keep a mill tolerance as the person entered it. A length gives the
   absolute wall reduction that the earlier solver accepted. A quantity
@@ -251,8 +295,8 @@ Choices that define the product:
   choice preserves the basis for the reduced section of PRD/REQ-044.
 - Locate a point action at a node or by distance along an element from
   its start. Its eccentricity is a separate offset from that point.
-  Keep a component's centre of gravity as coordinates in the model axes
-  so an eccentric weight needs no extra piping node. A reducer's eccentric
+  Keep a component's centre of gravity as an offset from its end node
+  in model axes so an eccentric weight needs no extra piping node. A reducer's eccentric
   offset in the model axes stays separate from the run's layout offset.
   Both the position and the force matter to the moment in PRD/REQ-094.
 - The two lengths for PRD/REQ-093 can hold an offer distinct from an
@@ -308,7 +352,7 @@ Choices that define the product:
   recorded result is captured again (REQ-011).
 
 - **VER-001** — Executable check (observes the projections against the generator's output; DEL-01-02's generator comparison): generate the window's types and the tool schemas from the definition and compare byte for byte with the committed files; a hand edit or a stale file fails; a search of the product finds no other definition of a model record.
-- **VER-002** — Judgment by an independent reviewer agent that did not write the definition: builds a field inventory from each requirement of `docs/PRD.md` §4 and from decomposition §15's MOD-02 list, then finds each field in the definition and names any missing. Check its form, the number of values and how it relates to the other records. A matching name alone is insufficient. Preserve the required forms in executable tests independent of the generator.
+- **VER-002** — Judgment by an independent reviewer agent that did not write the definition: builds a field inventory from each requirement of `docs/PRD.md` §4 and from decomposition §15's MOD-02 list, then finds each field in the definition and names any missing. Check its form, the number of values and how it relates to the other records. A matching name alone is insufficient. Preserve the required forms in executable tests independent of the generator, with the basis of each pressure field, and show that the definition is refused when one says nothing.
 - **VER-003** — Executable check (observes each record kind after a write and read): for every record kind in the definition, a set of valid records of that kind in which each field the definition gives that kind is filled in at least one valid record (identity, labels, units, source notes, origins, an unconfirmed value carrying the assistant's mark, and a separately confirmed value carrying the confirmation without the mark included) is written to its stored form, read back and compared equal; a kind with no record, or a field filled in no valid record of its kind, fails by name. Also round-trip every entered-value field unanswered and check that none has acquired a value.
 - **VER-004** — Executable check (observes identities): on a test model holding every record kind, every record has an identity and none repeats; changing each other field of a record, and writing and reading the model, leaves every identity unchanged.
 - **VER-005** — Executable check (observes identities and references): renames each number, name and tag on every labelled kind, including nodes, lines and supports. Compare every identity and reference before and after.

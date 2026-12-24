@@ -1,5 +1,6 @@
 //! Resolve display names against the same immutable model as the reading.
 use serde::Serialize;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use swbpipe_model_records::model::{
     Model, Record,
@@ -12,21 +13,32 @@ struct Label<'a> {
     kind: &'a str,
     name: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    member: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     number: Option<&'a str>,
 }
 
 // Why: Record ids are unique across kinds. Different records may share the same name.
 #[derive(Default, Serialize)]
-pub(crate) struct Names<'a>(BTreeMap<&'a str, Label<'a>>);
+pub(crate) struct Names<'a>(BTreeMap<Cow<'a, str>, Label<'a>>);
 
 impl<'a> Names<'a> {
     fn include(&mut self, model: &'a Model, id: &str) {
-        if let Some(record) = model.get(id) {
+        if self.0.contains_key(id) {
+            return;
+        }
+        if let Some(record) = model.solved_record(id) {
+            let key = if id == record.id {
+                Cow::Borrowed(record.id.as_str())
+            } else {
+                Cow::Owned(id.to_owned())
+            };
             self.0.insert(
-                &record.id,
+                key,
                 Label {
                     kind: &record.kind,
                     name: record.text("name"),
+                    member: (id != record.id).then_some(&record.id),
                     number: record.text("number"),
                 },
             );

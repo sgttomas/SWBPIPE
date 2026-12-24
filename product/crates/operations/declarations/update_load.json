@@ -1,11 +1,12 @@
 {
   "name": "update_load",
-  "description": "Change signed components, station limits, thermal inputs or the elements and parameters for a generated action.",
+  "description": "Change signed components, station limits, thermal inputs or generated action settings. Use is_weight to identify a point or line action as already quantified weight.",
   "effect": {
     "action": "modify",
     "default_record": "point_load",
     "records": {
       "point_load": [
+        "is_weight",
         "force_x",
         "force_y",
         "force_z",
@@ -28,6 +29,7 @@
         "eccentricity_z"
       ],
       "distributed_load": [
+        "is_weight",
         "x",
         "y",
         "z",

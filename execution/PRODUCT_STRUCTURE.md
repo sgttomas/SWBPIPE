@@ -100,7 +100,7 @@ its build unit, which marks it built.
 | MOD-19 | Application core | `product/app/` | built |
 | MOD-20 | Chirality Engine | another project; SWBPIPE holds only the pinned revision (IF-24) | external |
 | MOD-21 | Assistant tools | `product/crates/assistant-tools/` | built |
-| MOD-22 | Assistant host | `product/crates/assistant-host/` | planned |
+| MOD-22 | Assistant host | `product/crates/assistant-host/` | built |
 | MOD-23 | 3D view | `product/window/view3d/` | built |
 | MOD-24 | Tables | `product/window/tables/` | built |
 | MOD-25 | Window shell | `product/window/shell/` | built |
@@ -249,9 +249,9 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | Entry | Part | Kind | What it gives | What must hold | Defined by | How it may change | Standing |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | IF-01 | MOD-01 | in-process | Quantities with units and conversions | Every quantity carries its unit | DEL-03-01 | free | accepted |
-| IF-02 | MOD-02 | in-process; stored inside the project file; generated into the window's types and the tool schemas | The model's records, including the signed up axis (±X, ±Y or ±Z), bare-weight source and conversion basis, test conditions and every field the requirements name | One canonical form for the model, storage and hashing (section 15). Identities never change through edits, saving and exchange; a default is held as a default; each entered value can carry its source and carries its origin, and a value the assistant entered carries the assistant's mark until the person changes or confirms it; an attribute kept from an imported file cannot be changed; the one validator of what a valid model is lives here, and every opening and every change calls it; the projections are generated, never written by hand | DEL-05-01 | free; versioned from the first release (DEL-05-01 defines every field the requirements name; a later change follows MOD-02's order, section 15) | accepted |
+| IF-02 | MOD-02 | in-process; stored inside the project file; generated into the window's types and the tool schemas | The model's records, including the signed up axis (±X, ±Y or ±Z), bare-weight source and conversion basis, identification of already quantified weight on a point or distributed action, test conditions and every field the requirements name | One canonical form for the model, storage and hashing (section 15). Identities never change through edits, saving and exchange; a default is held as a default; every pressure field says what it is measured from (gauge, as its record states, or neither for a pressure on a surface); each entered value can carry its source and carries its origin, and a value the assistant entered carries the assistant's mark until the person changes or confirms it; an attribute kept from an imported file cannot be changed; the one validator of what a valid model is lives here, and every opening and every change calls it; the projections are generated, never written by hand | DEL-05-01 | free; versioned from the first release (DEL-05-01 defines every field the requirements name; a later change follows MOD-02's order, section 15) | accepted |
 | IF-03 | MOD-03 | in-process | Forming and solving the assembled system; support laws | Every change holds CON-01's test on every recorded value and support state, except an individual result a requirement changes, named with its case and requirement | DEL-03-01 | free (held to CON-01) | accepted |
-| IF-04 | MOD-04 | in-process | Pages of result rows, arrays for the 3D view, CSV stream; each page names the solve and model state it comes from. The codes of the warnings a solve gave, by the case each is about, and those about no case. The original entity and case or combination ids are available by publication ordinal before spreadsheet quoting | No reader parses a whole result; each number traces to case, place and inputs. Read older results in their own solved state. From DEL-03-09 give the applied forces and moments recorded through IF-06 for that solve and case, with their sources, axes and reference point. Keep the governing source and distinguish unsigned or mixed-source components from one signed vector | DEL-07-01 | free | accepted |
+| IF-04 | MOD-04 | in-process | Pages of result rows, quantities present by case, combination or model, arrays for the 3D view with original row positions and native display values, CSV stream; each page names the solve and model state it comes from. The codes of the warnings a solve gave, by the case each is about, and those about no case. The original entity and case or combination ids are available by publication ordinal before spreadsheet quoting | No reader parses a whole result; each number traces to case, place and inputs. Read older results in their own solved state. From DEL-03-09 give the applied forces and moments recorded through IF-06 for that solve and case, with their sources, axes and reference point. Keep the governing source and distinguish unsigned or mixed-source components from one signed vector | DEL-07-01 | free | accepted |
 | IF-05 | MOD-04 | extension point | Adding a kind of result in files of its own, with its declaration: unit, sign meaning, axes, place, section, how it combines | A new kind needs no change to existing kinds; combinations and envelopes read how to combine from the declaration. IF-04 and IF-05 supply solved data for common-station extrema, including both sides of a discontinuity, without another solve | DEL-07-01 | free | accepted |
 | IF-19 | MOD-04 | stored format | Results tables saved as CSV | Each table as shown, with units | DEL-07-01 | free | accepted |
 | IF-31 | MOD-05 | in-process | Resolved weights and their locations, and the loads generated for a case | The audit and load generation use the same resolved weights and sources. Each contribution identifies its source, force, point of application and applied couple in stated axes and units. Count each once | DEL-03-07 | free (held to CON-01) | accepted |
@@ -360,7 +360,7 @@ code land in none.
 | DEL-10-09 | MOD-19 changes; MOD-09 removes (its browser build); MOD-05 removes (the self-weight plan's browser build) |
 | DEL-10-10 | MOD-25 adds (through IF-28) |
 | DEL-11-01 | MOD-21 adds, defines IF-25; MOD-20 changes (the pinned revision) |
-| DEL-11-02 | MOD-22 adds, defines IF-26, IF-27; MOD-19 adds (through IF-29, configure provider and key) |
+| DEL-11-02 | MOD-22 adds, defines IF-26, IF-27; MOD-19 changes (a memory reservation for the assistant host), adds (through IF-29, configure provider and key); MOD-21 changes (what the assistant host needs from the tools) |
 | DEL-11-03 | MOD-22 changes; MOD-20 rechecks the pinned revision and changes it if needed; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28), changes (the starting of a session in the conversation panel) |
 | DEL-11-04 | MOD-21 changes (calls refused after Stop, and a session's ending with its reason); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-12-01 | MOD-19 changes (packaging, signing and notarization) |
@@ -383,6 +383,10 @@ same code. Treatments:
   - a single bare-pipe weight basis, with source, distinguishing mass
     from force per length and recording the conversion used. Choose
     explicitly between conflicting imported and section-derived weights;
+  - the optional weight designation on explicit point and distributed
+    actions. The model supplies the magnitude. DEL-05-02 carries the
+    designation through direct edits. The solver projection must never
+    add the same weight again as a generated load.
   - the test case's pressure, contents and temperature where relevant.
     Each may explicitly reuse a value. No dummy operating condition,
     assumed water or temperature, or automatic locking;
@@ -390,7 +394,9 @@ same code. Treatments:
   - marking a case for snubbers and the loads a snubber resists;
   - a wind profile, and lining and coating;
   - combination factors and kinds, envelopes and categories;
-  - a bend's flexibility factor in each plane (DL-42);
+  - a bend's flexibility factor in each plane (DL-42). Distinguish a
+    pair of intensification factors for the whole bend, including both
+    ends, from one at a named place. Never extend a local pair;
   - findings marked as intended;
   - source notes and labels;
   - each value's origin (entered by the person or assistant, carried from
@@ -433,6 +439,7 @@ same code. Treatments:
 - **MOD-05 Loads:** MOD-05 order: DEL-03-01 > DEL-10-09 > DEL-03-12 > DEL-03-09 > DEL-03-07
 - **MOD-04 Result records and reader:** MOD-04 order: DEL-03-01 > DEL-07-01 > DEL-03-12 > DEL-07-02
   The reader's files, order: DEL-07-01 > DEL-06-01 > DEL-08-01 > DEL-07-02. DEL-06-01, DEL-08-01 and DEL-03-12 share no file.
+- **MOD-06 Stress recovery:** MOD-06 order: DEL-03-01 > DEL-03-08
 - **MOD-08 Combinations:** MOD-08 order: DEL-03-01 > DEL-03-12 > DEL-04-01 > DEL-04-02 > DEL-04-03
 - **MOD-09 Operations and history:** MOD-09 order: DEL-05-02 > DEL-05-03 > DEL-10-09 > DEL-06-03
 - **MOD-12 Rules:** MOD-12 order: DEL-08-01 > DEL-08-02
@@ -451,6 +458,7 @@ same code. Treatments:
   model and project storage.
   The core, order: DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01.
   Result publication and formation, order: DEL-10-01 > DEL-07-01 > DEL-04-01 > DEL-04-02.
+  Memory for the assistant host, order: DEL-10-01 > DEL-11-02.
   File acts, order: DEL-10-01 > DEL-06-02. These orders share the
   session. Keep their changes in separate files where possible.
   DEL-04-01 uses the solved snapshot and DEL-06-02 protects file
@@ -460,7 +468,8 @@ same code. Treatments:
   edits to the same code one at a time and repeat affected checks on
   the combined tree. Independent additions need no place in those orders.
 - **MOD-20 Chirality Engine pin:** MOD-20 order: DEL-11-01 > DEL-11-03
-- **MOD-21 Assistant tools:** MOD-21 order: DEL-11-01 > DEL-11-04
+- **MOD-21 Assistant tools:** MOD-21 order: DEL-11-01 > DEL-11-02 > DEL-11-04
+- **MOD-22 Assistant host:** MOD-22 order: DEL-11-02 > DEL-11-03
 - **MOD-24 Tables:** one order for each table. The layout table, order: DEL-10-02 > DEL-10-08 > DEL-05-05.
   The engineering table, order: DEL-10-04 > DEL-10-08. DEL-10-04 supplies
   direct edits by kind through IF-22. DEL-10-08 completes the remaining

@@ -1905,6 +1905,56 @@
       ],
       "type": "object"
     },
+    "Field_gauge_pressure": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "additionalProperties": false,
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "GPa",
+                    "MPa",
+                    "Pa",
+                    "bar",
+                    "kPa",
+                    "ksi",
+                    "psi"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "type": "object",
+              "x-dimensions": [
+                "pressure"
+              ],
+              "x-pressure-basis": "gauge"
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_hanger_type": {
       "additionalProperties": false,
       "properties": {
@@ -2719,55 +2769,6 @@
       ],
       "type": "object"
     },
-    "Field_pressure": {
-      "additionalProperties": false,
-      "properties": {
-        "entered": {
-          "additionalProperties": false,
-          "properties": {
-            "source": {
-              "$ref": "#/$defs/Attribution"
-            },
-            "value": {
-              "additionalProperties": false,
-              "properties": {
-                "unit": {
-                  "enum": [
-                    "GPa",
-                    "MPa",
-                    "Pa",
-                    "bar",
-                    "kPa",
-                    "ksi",
-                    "psi"
-                  ]
-                },
-                "value": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "value",
-                "unit"
-              ],
-              "type": "object",
-              "x-dimensions": [
-                "pressure"
-              ]
-            }
-          },
-          "required": [
-            "value",
-            "source"
-          ],
-          "type": "object"
-        }
-      },
-      "required": [
-        "entered"
-      ],
-      "type": "object"
-    },
     "Field_pressure_basis": {
       "additionalProperties": false,
       "properties": {
@@ -3492,6 +3493,56 @@
       ],
       "type": "object"
     },
+    "Field_stated_pressure": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "additionalProperties": false,
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "GPa",
+                    "MPa",
+                    "Pa",
+                    "bar",
+                    "kPa",
+                    "ksi",
+                    "psi"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "type": "object",
+              "x-dimensions": [
+                "pressure"
+              ],
+              "x-pressure-basis": "stated_in_record"
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_station": {
       "additionalProperties": false,
       "properties": {
@@ -3507,7 +3558,8 @@
                 "end",
                 "along",
                 "header",
-                "branch"
+                "branch",
+                "whole_bend"
               ]
             }
           },
@@ -3616,6 +3668,56 @@
                 "negative",
                 "both"
               ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_surface_pressure": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "additionalProperties": false,
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "GPa",
+                    "MPa",
+                    "Pa",
+                    "bar",
+                    "kPa",
+                    "ksi",
+                    "psi"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "type": "object",
+              "x-dimensions": [
+                "pressure"
+              ],
+              "x-pressure-basis": "not_applicable"
             }
           },
           "required": [
@@ -5127,6 +5229,9 @@
             },
             "end": {
               "$ref": "#/$defs/Field_length"
+            },
+            "is_weight": {
+              "$ref": "#/$defs/Field_switch"
             },
             "name": {
               "$ref": "#/$defs/Field_text"
@@ -6852,7 +6957,7 @@
               "$ref": "#/$defs/Field_text"
             },
             "pressure": {
-              "$ref": "#/$defs/Field_pressure"
+              "$ref": "#/$defs/Field_gauge_pressure"
             },
             "tags": {
               "$ref": "#/$defs/Field_tags"
@@ -7060,6 +7165,9 @@
             "force_z": {
               "$ref": "#/$defs/Field_force"
             },
+            "is_weight": {
+              "$ref": "#/$defs/Field_switch"
+            },
             "moment_x": {
               "$ref": "#/$defs/Field_moment"
             },
@@ -7129,7 +7237,7 @@
               "$ref": "#/$defs/Field_switch"
             },
             "pressure": {
-              "$ref": "#/$defs/Field_pressure"
+              "$ref": "#/$defs/Field_gauge_pressure"
             },
             "regions": {
               "$ref": "#/$defs/Field_region_list"
@@ -7176,7 +7284,7 @@
               "$ref": "#/$defs/Field_text"
             },
             "pressure": {
-              "$ref": "#/$defs/Field_pressure"
+              "$ref": "#/$defs/Field_stated_pressure"
             },
             "pressure_basis": {
               "$ref": "#/$defs/Field_pressure_basis"
@@ -8423,7 +8531,7 @@
               "$ref": "#/$defs/Field_text"
             },
             "pressure": {
-              "$ref": "#/$defs/Field_pressure"
+              "$ref": "#/$defs/Field_gauge_pressure"
             },
             "reuse_contents": {
               "$ref": "#/$defs/Field_condition_source"
@@ -8918,7 +9026,7 @@
               "$ref": "#/$defs/Field_text"
             },
             "pressure": {
-              "$ref": "#/$defs/Field_pressure"
+              "$ref": "#/$defs/Field_surface_pressure"
             },
             "profile": {
               "$ref": "#/$defs/Field_wind_profile_ref"
@@ -8995,7 +9103,7 @@
               "$ref": "#/$defs/Field_tags"
             },
             "uniform_pressure": {
-              "$ref": "#/$defs/Field_pressure"
+              "$ref": "#/$defs/Field_surface_pressure"
             }
           },
           "required": [],
