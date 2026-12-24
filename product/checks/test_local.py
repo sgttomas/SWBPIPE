@@ -34,6 +34,8 @@ def test_working_preview_includes_every_source_of_change(tmp_path):
     assert local_work.edits(tmp_path) == {"change", "untracked", "gone"}
     with pytest.raises(ValueError, match="clean"):
         local.examine(tmp_path, local.options(["integration", "--base", base]), tmp_path, [])
+    with pytest.raises(ValueError, match="Safety needs a clean"):
+        local.examine(tmp_path, local.options(["safety", "--base", base]), tmp_path, [])
     (tmp_path / "change").write_text("revision  \n")
     with pytest.raises(ValueError, match=f"git diff --check {base}"):
         local.examine(tmp_path, local.options(["plan", "--base", base]), tmp_path, [])
@@ -228,7 +230,7 @@ def test_no_change_is_explicit_and_cannot_satisfy_integration(tmp_path, capsys):
     git(tmp_path, "commit", "--allow-empty", "-qm", "base")
     local.examine(tmp_path, local.options(["--base", "HEAD"]), tmp_path, [])
     assert "No tests or overlap checks ran" in capsys.readouterr().out
-    for args in (["integration"], ["focus", "--unit", "window/shell"]):
+    for args in (["integration"], ["safety"], ["focus", "--unit", "window/shell"]):
         with pytest.raises(ValueError, match="No changes"):
             local.examine(tmp_path, local.options([*args, "--base", "HEAD"]), tmp_path, [])
 
@@ -283,12 +285,46 @@ def test_integration_binds_the_comparison_and_rejects_a_moving_source(tmp_path, 
             (root / "late").touch()
 
     monkeypatch.setattr(local.subprocess, "run", run)
+    checked = []
+    monkeypatch.setattr(local, "safety", lambda *args: checked.append(args))
     with pytest.raises(ValueError, match="source changed"):
         local.integration(root, scratch, base, head)
-    for module in ("tools/ci/crate_check.py", "product.checks.change", "tools/ci/repository_checks.py"):
+    assert checked == [(scratch / "checkout", base, head, "product")]
+    for module in ("tools/ci/crate_check.py", "product.checks.change"):
         call, = [c for c in calls if module in c]
         assert call[-6:] == ("--event", "pull_request", "--base", base, "--head", head)
     assert any("product.checks.native_build" in c for c in calls)
+
+
+def test_the_safety_run_follows_the_hosted_definition(tmp_path, capfd, monkeypatch):
+    names = [name for name, _ in local.safety_steps(local.ROOT)]
+    text = (local.ROOT / local.SAFETY).read_text()
+    assert len(names) == text.count("- name: ") - text.count("- name: Install ") and "Safety scans" in names
+    file = tmp_path / local.SAFETY
+    file.parent.mkdir(parents=True)
+    setup = "runs:\n  steps:\n    - uses: actions/setup-python@v6\n      with: {python-version: '3.13'}\n"
+
+    def step(name, command, extra=""):
+        return f"    - name: {name}\n      shell: bash\n{extra}      run: {command}\n"
+
+    file.write_text(setup + step("Install", "python3 -m pip install example") + step("First", 'false | true')
+                    + step("Second", 'echo "$EVENT $BASE_SHA $HEAD_SHA $ROUTE"') + step("Third", "exit 3"))
+    assert [name for name, _ in local.safety_steps(tmp_path)] == ["First", "Second", "Third"]
+    with pytest.raises(ValueError, match="Failed safety steps: First, Third"):
+        local.safety(tmp_path, "b" * 40, "c" * 40, "product")
+    assert f"pull_request {'b' * 40} {'c' * 40} product" in capfd.readouterr().out
+    for unknown in (step("Quiet", "echo ok", "      continue-on-error: true\n"), step("When", "echo ok", "      if: false\n"),
+                    "    - uses: other/action@v1\n"):
+        file.write_text(setup + step("First", "echo ok") + unknown)
+        with pytest.raises(ValueError, match="cannot follow"):
+            local.safety(tmp_path, "b" * 40, "c" * 40, "product")
+    file.write_text(setup + step("Install", "python3 -m pip install example && exit 5"))
+    with pytest.raises(ValueError, match="Failed safety steps: Install"):
+        monkeypatch.setattr(local.subprocess, "run", lambda *args, **options: subprocess.CompletedProcess(args, 5))
+        local.safety(tmp_path, "b" * 40, "c" * 40, "product")
+    file.write_text(setup)
+    with pytest.raises(ValueError, match="No checks"):
+        local.safety(tmp_path, "b" * 40, "c" * 40, "product")
 
 
 def test_focus_allows_zero_tests_only_in_planned_units(tmp_path, monkeypatch, capsys):

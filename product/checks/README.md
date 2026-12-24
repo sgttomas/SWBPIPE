@@ -22,6 +22,7 @@ python3 -B -m product.checks.local
 python3 -B -m product.checks.local plan --worktrees --consider DEL-10-03
 python3 -B -m product.checks.local plan --against my-other-branch
 python3 -B -m product.checks.local focus --unit app --unit crates/rules --target /absolute/build/folder
+python3 -B -m product.checks.local safety
 python3 -B -m product.checks.local integration
 ```
 
@@ -56,6 +57,13 @@ for the next run. The folder must be new or made this way by the same
 checkout, and any other folder is refused untouched, because a folder shared between checkouts can run a program built
 from the other one. Each run keeps only its third-party libraries, since a
 restored file can carry an older time than the last build.
+
+**Safety** runs every check of the hosted safety job on a clean commit, even
+after one fails. Run it before each push. It reads the commands from
+[the action](../../.github/actions/check-safety/action.yml) that GitHub runs,
+so there is no second list, and it refuses a kind of step it cannot follow.
+The scan covers every commit and message in the range. A finding there can
+need a rebuilt branch once it is published. Integration includes this run.
 
 **Plan** reports the selected units and readers, full-suite triggers,
 numerical work and cost without running tests. It resolves locked

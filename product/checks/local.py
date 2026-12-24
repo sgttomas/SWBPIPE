@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -19,8 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def options(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", nargs="?", choices=("plan", "focus", "integration", "costs"), default="focus",
-                        help="Preview, run direct tests (default), check a clean commit, or report hosted costs")
+    parser.add_argument("mode", nargs="?", choices=("plan", "focus", "safety", "integration", "costs"), default="focus",
+                        help="Preview, run direct tests (default), run the hosted safety job, check a clean commit, "
+                             "or report hosted costs")
     parser.add_argument("--base", default="origin/main", help="PR target or local revision (default origin/main)")
     parser.add_argument("--against", action="append", default=[], metavar="REF", help="Compare another local ref")
     parser.add_argument("--consider", action="append", default=[], metavar="DEL-ID", help="Check proposed work for overlap")
@@ -35,7 +37,7 @@ def options(argv):
     inputs.add_argument("--refresh", action="store_true", help="Refresh private timing summary from GitHub Actions")
     args = parser.parse_args(argv)
     if args.mode == "costs" and (args.log or args.against or args.consider or args.worktrees):
-        parser.error("Logging and overlap options are available for plan, focus and integration")
+        parser.error("Logging and overlap options are available for plan, focus, safety and integration")
     if (args.unit or args.target) and args.mode != "focus":
         parser.error("--unit and --target are only available with focus")
     return args
@@ -143,6 +145,40 @@ def route_for(root, scratch, target, head):
     return json.loads(output.read_bytes())["mode"]
 
 
+SAFETY = ".github/actions/check-safety/action.yml"
+
+
+def safety_steps(root):
+    """The hosted safety job's own commands, read from its definition."""
+    import yaml
+
+    steps = []
+    for step in yaml.safe_load((root / SAFETY).read_text(encoding="utf-8"))["runs"]["steps"]:
+        if step.get("uses", "").startswith(("actions/setup-python@", "dtolnay/rust-toolchain@")):
+            continue
+        if step.keys() != {"name", "shell", "run"} or step["shell"] != "bash":
+            raise ValueError(f"The local safety run cannot follow a step of {SAFETY}: {step}")
+        # Why: The parsers are a local prerequisite. A check must not change the person's Python.
+        if not re.fullmatch(r"python3 -m pip install [^;&|\n]+", step["run"].strip()):
+            steps.append((step["name"], step["run"]))
+    if not steps:
+        raise ValueError(f"No checks in {SAFETY}")
+    return steps
+
+
+def safety(root, target, head, route):
+    """Run every step even after a failure. The hosted job stops at its first."""
+    env = dict(os.environ, EVENT="pull_request", BASE_SHA=target, HEAD_SHA=head, ROUTE=route,
+               PATH=os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]]))
+    failed = []
+    for name, command in safety_steps(root):
+        print("==", name, flush=True)
+        if subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", command], cwd=root, env=env).returncode:
+            failed.append(name)
+    if failed:
+        raise ValueError("Failed safety steps: " + ", ".join(failed))
+
+
 def integration(root, scratch, target, head):
     repo = scratch / "checkout"
 
@@ -161,11 +197,7 @@ def integration(root, scratch, target, head):
         run(*router, "verify", "--plan", str(plan))
     elif route != "product":
         raise ValueError("Unknown check route")
-    run(*py, "-m", "product.checks.warrants")
-    for name in ("safeguards", "policy", "hygiene"):
-        run(*py, "-m", "product.checks." + name, *event)
-    run(*py, "-m", "product.checks.inherited", "--head", head)
-    run(*py, "tools/ci/repository_checks.py", "--route", route, *event)
+    safety(repo, target, head, route)
     run(*py, "-S", "-m", "product.checks.native_build", "--head", head)
     if route == "product":
         run(*py, "tools/ci/crate_check.py", "--run", *event)
@@ -179,10 +211,10 @@ def examine(root, args, scratch, rows):
     head, (base, committed) = gate_trials.comparison(root, "pull_request", target, "HEAD")
     dirty = local_work.edits(root)
     paths = committed | dirty
-    if args.mode == "integration" and dirty:
-        raise ValueError("Integration needs a clean checkout. Use focus for working edits.")
+    if args.mode in ("safety", "integration") and dirty:
+        raise ValueError(f"{args.mode.capitalize()} needs a clean checkout. Use focus for working edits.")
     if not paths:
-        if args.mode == "integration" or args.unit:
+        if args.mode in ("safety", "integration") or args.unit:
             raise ValueError("No changes against the target. Use --base to name an earlier revision.")
         print("No changes against the target. No tests or overlap checks ran. Use --base to compare an earlier revision.")
         return
@@ -196,6 +228,12 @@ def examine(root, args, scratch, rows):
     else:
         route = route_for(root, scratch, target, head)
         print("Hosted route:", route)
+    if args.mode == "safety":
+        safety(root, target, head, route)
+        if changeset.commit(root, "HEAD") != head or local_work.edits(root):
+            raise ValueError("The source changed during the safety run. Recheck the new revision.")
+        print(f"Every step of the hosted safety job passed at {head}.")
+        return
     if route != "documentation":
         print("The product route builds the whole workspace. Test selection follows.")
     try:
