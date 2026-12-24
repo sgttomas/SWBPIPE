@@ -100,7 +100,8 @@ Not settled by the sources, and stated here as such:
 
 - How "which file" is identified: section 12 says the project shows the
   file's name; whether the record holds its name, its location or both is not
-  said.
+  said. Settled by Agent 0: the name and the exact content, and no location
+  (DEL-06-01/REQ-002).
 - Whether the readable records of a library file are usable when another
   part of it cannot be read, and whether a value without a source in the
   file can be applied.

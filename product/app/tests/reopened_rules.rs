@@ -130,7 +130,7 @@ fn a_reopened_project_gives_the_same_outcomes_and_warnings_as_the_fresh_solve() 
     let (model, context, rows) = (model(), context(), rows(&kinds));
     let project = Project::new().unwrap();
     let state = project.record_state(&model, &Unmetered).unwrap();
-    let mut builder = Builder::with_context(rows.len(), usize::MAX, context.clone()).unwrap();
+    let mut builder = Builder::with_context(rows.len(), usize::MAX, context).unwrap();
     for row in &rows {
         builder.push(row.clone()).unwrap();
     }
@@ -153,7 +153,6 @@ fn a_reopened_project_gives_the_same_outcomes_and_warnings_as_the_fresh_solve() 
         state: &state,
         model: &model,
         table: &fresh,
-        context: &context,
         mode: "sparse_interactive",
         solver: Solver::Person,
         build: "0.0.0",
@@ -168,7 +167,9 @@ fn a_reopened_project_gives_the_same_outcomes_and_warnings_as_the_fresh_solve() 
     let reopened = opened.project.model(&state, &Unmetered).unwrap();
     let table = opened.project.table("run").unwrap();
     let read = |need| table.read(kinds.clone(), 0, need, &Unmetered, |held| said(&reopened, held));
-    let found = read(Need::Messages);
+    let groups = [("load_case", "COLD"), ("load_case", "HOT"), ("combination", "SUM")];
+    let groups = groups.map(|(ty, id)| (Some(Basis::new(ty, id)), KIND.to_owned()));
+    let found = read(Need::Evaluation(groups.into()));
     // Why: Without the messages the solve must not look like one without warnings.
     let unasked = read(Need::Search(1000));
     drop(opened);
