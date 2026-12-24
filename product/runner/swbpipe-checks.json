@@ -47,6 +47,7 @@
         "product.runner.verification.test_refusal_trials",
         "product.runner.verification.test_product_source",
         "product.runner.verification.test_programs",
+        "product.runner.verification.test_restated",
         "product.runner.verification.engineering.test_engineering",
         "product.runner.verification.expected.test_plane_factors",
         "product.runner.verification.expected.test_route_components",

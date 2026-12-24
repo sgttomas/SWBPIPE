@@ -357,17 +357,14 @@ fn the_reviewer_s_wrong_shares_are_refused_and_right_shares_publish() {
     }
 }
 
-/// The stated bound of a free row as the case's integrity diagnostic publishes it:
-/// its `ProductEquilibriumReport` row's `target` times its `denominator`.
-fn published_row_bound(envelope: &Value, global_dof: usize) -> f64 {
-    let message = envelope["diagnostics"].as_array().unwrap().iter().find(|d| d["id"] == "diagnostic:numerical-integrity:case:c").expect("the integrity diagnostic")["message"].as_str().unwrap().to_string();
-    let report = &message[message.find("ProductEquilibriumReport {").expect("the equilibrium report")..];
-    let row = &report[report.find(&format!("ResidualRow {{ global_dof: {global_dof}, ")).expect("the row")..];
-    let field = |name: &str| -> f64 {
-        let at = row.find(&format!(" {name}: ")).unwrap() + name.len() + 3;
-        row[at..].split([',', ' ']).next().unwrap().parse().unwrap()
-    };
-    field("target") * field("denominator")
+// Why: A row's allowance is its `target` times its `denominator`, and the short message prints only one row.
+fn reported_row_bound(global_dof: usize) -> f64 {
+    crate::integrity_message::EQUILIBRIUM.with(|seen| {
+        // Why: Taking it stops a later solve that gives no report from reading this one.
+        let report = seen.borrow_mut().take().expect("the equilibrium report");
+        let row = report.rows.iter().find(|r| r.global_dof == global_dof).expect("the row");
+        row.target * row.denominator
+    })
 }
 
 thread_local! {
@@ -394,8 +391,7 @@ fn a_released_support_on_a_cancelling_free_row_is_judged_on_the_row_s_own_bound(
             assert_eq!(calls.len(), 1);
             assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0]);
             let bound = calls[0].bounds.iter().find(|(id, _)| id == "support:gap").and_then(|(_, b)| *b).expect("the gap's DOF is a free row");
-            // The bound is the row the integrity report publishes: its target times its denominator.
-            assert_eq!(bound, published_row_bound(&envelope, 6), "{label}");
+            assert_eq!(bound, reported_row_bound(6), "{label}");
             let force = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == REACTION && r["entity_ref"] == "support:gap").unwrap()["value"].as_f64().unwrap();
             assert!(force.abs() <= bound, "{label}: {force} within its row's bound {bound}");
             HANDED.with(|h| h.set(100.0 * bound));

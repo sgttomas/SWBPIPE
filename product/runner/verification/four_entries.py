@@ -6,7 +6,7 @@ import json
 
 from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
-from . import replay, restored_controls, route_bindings, route_inventory, route_replay
+from . import replay, restated, restored_controls, route_bindings, route_inventory, route_replay
 from .expected import accounting
 from .expected.combination.difference import form
 from .expected.current import evaluate
@@ -75,9 +75,9 @@ def seismic_weight(request, raw):
     return dict(generated=len(pipes), named_members=pipes[:10], diagnostic=added)
 
 
-def verify_bytes(label, before, after):
+def verify_bytes(label, request, before, after):
     require(after is not None, label + " absent at head")
-    replay.same(before, after, label + " admission or solve bytes")
+    restated.same(request, before, after, label + " admission or solve bytes")
 
 
 def typed_refusals():
@@ -116,7 +116,7 @@ def typed_controls(wire, base, head, transition):
             new = head.call("typed", data, mode)
             previous, current = json.loads(old), json.loads(new)
             if not (transition and key in route_bindings.controls()):
-                verify_bytes(label, old, new)
+                verify_bytes(label, request, old, new)
             else:
                 require(previous["status"]["mechanics"] == "MODEL_INCOMPLETE" and not previous["results"]
                         and blocking(previous["diagnostics"]), label + " missing base refusal")
@@ -171,7 +171,7 @@ def examine(pair, calls, builds, entries, transition):
         after = head.call("value", data, mode)
         if exact:
             route_replay.exact(answer, label)
-            verify_bytes(label, before, after)
+            verify_bytes(label, request, before, after)
             solved[mode] = sha256(before).hexdigest()
         if selected:
             check, env = admission(after)
