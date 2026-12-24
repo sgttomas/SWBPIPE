@@ -2,6 +2,7 @@
 use crate::ProjectError;
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
+use swbpipe_model_records::document_validator::is_file_name;
 
 pub(crate) const APPLICATION: i32 = 0x5357_4250;
 /// Raised only when an earlier SWBPIPE could no longer read or save the file safely.
@@ -208,12 +209,12 @@ pub(crate) fn check_name(name: &str) -> Result<(), ProjectError> {
 
 // Why: A project can be sent to others, and a folder often names a person.
 pub(crate) fn check_file(name: &str) -> Result<(), ProjectError> {
-    if !name.contains(['/', '\\']) && !["", ".", ".."].contains(&name.trim()) {
-        return Ok(());
+    match is_file_name(name) {
+        true => Ok(()),
+        false => Err(ProjectError::Refused(
+            "A record names a file without its folder.".into(),
+        )),
     }
-    Err(ProjectError::Refused(
-        "A record names a file without its folder.".into(),
-    ))
 }
 
 pub(crate) fn shown(name: &str) -> String {

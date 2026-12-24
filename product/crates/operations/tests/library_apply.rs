@@ -325,6 +325,9 @@ mod held_records {
             (SOURCE, vec![255]),
             ("", original()),
             (" ", original()),
+            ("/Users/person/pipes.json", original()),
+            (r"pipes\library.json", original()),
+            ("..", original()),
             (SOURCE, b"{".to_vec()),
             (
                 SOURCE,

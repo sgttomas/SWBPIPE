@@ -10,6 +10,8 @@ pub type Fields = BTreeMap<String, String>;
 pub enum Form {
     Flag,
     Text,
+    /// The name of a file, without its folder.
+    FileName,
     Texts,
     Quantity,
     Unit,
