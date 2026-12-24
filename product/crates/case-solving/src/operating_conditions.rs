@@ -59,7 +59,7 @@ pub(crate) fn judge(model: &PreviewModel) -> Judgement {
     Judgement { diagnostics, document_refused: false, plan, test_contents }
 }
 
-/// The added weights the lowering appended, and the warnings to give once the model has solved.
+// Why: The warnings wait for the solve, since a refused model gives none.
 #[derive(Default)]
 pub(crate) struct Lowered {
     pub(crate) added: Vec<(usize, String)>,
