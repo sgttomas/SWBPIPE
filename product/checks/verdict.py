@@ -85,14 +85,15 @@ def _remove(path: Path) -> None:
 
 
 @contextmanager
-def libraries(folder: Path):
-    """Name one Cargo folder to the checks started here, which take it in turn."""
-    previous = os.environ.get(LIBRARIES)
-    os.environ[LIBRARIES] = str(folder)
+def libraries(folder: Path | None):
+    """Name one Cargo folder to the checks started here, which take it in turn, or none if they overlap."""
+    previous = os.environ.pop(LIBRARIES, None)
+    if folder is not None:
+        os.environ[LIBRARIES] = str(folder)
     try:
         yield
     finally:
-        os.environ.pop(LIBRARIES)
+        os.environ.pop(LIBRARIES, None)
         if previous is not None:
             os.environ[LIBRARIES] = previous
 
@@ -286,7 +287,9 @@ def _result(kind: str, out: Iterator[str], err: Iterator[str], admitted=None, *,
 
 def _failed(stream: BinaryIO) -> str:
     # Why: A failure in an early test program can lie far above the tail of the log.
-    return "".join(f"{line}\n" for line in _lines(stream) if re.fullmatch(r"test .+ \.\.\. FAILED", line))
+    stream.seek(0)
+    lines = (raw.decode("utf-8", errors="replace").strip() for raw in stream)
+    return "".join(f"{line}\n" for line in lines if re.fullmatch(r"test .+ \.\.\. FAILED", line))
 
 
 def _tail(stream: BinaryIO) -> str:

@@ -4,6 +4,7 @@ from collections import Counter
 from concurrent.futures import Future
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -403,6 +404,23 @@ def test_only_prose_that_leaves_every_parsed_table_alone_narrows_the_structure_r
     assert not same(text, None) and not same(text, "0" * 40)
     record.unlink()
     assert not change.same_tables(tmp_path, commit(tmp_path))
+
+
+def test_only_readers_that_run_in_turn_are_given_the_shared_folder(tmp_path, monkeypatch):
+    name, seen = change.verdict.LIBRARIES, []
+    monkeypatch.setattr(change.verdict, "run", lambda *args, **options: seen.append(os.environ.get(name)))
+    done = Future()
+    done.set_result(None)
+    for inherited in (None, str(tmp_path / "inherited")):
+        monkeypatch.delenv(name, raising=False)
+        if inherited:
+            monkeypatch.setenv(name, inherited)
+        change.declared(tmp_path, (check("reader"),))
+        change.declared(tmp_path, (check("reader"),), done)
+        turn, overlapping = seen
+        assert turn not in (None, inherited) and overlapping is None
+        assert os.environ.get(name) == inherited
+        seen.clear()
 
 
 def test_the_definition_checksum_runs_the_regressions_that_read_it():

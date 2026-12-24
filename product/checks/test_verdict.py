@@ -301,6 +301,12 @@ def test_a_shared_folder_keeps_libraries_and_nothing_built_from_any_export(tmp_p
     assert verdict.library_target(one, private) == private
 
 
+def test_a_failure_with_unreadable_output_keeps_its_exit_status(tmp_path):
+    code = "import sys; sys.stdout.buffer.write(b'bad \\xff\\ntest early ... FAILED\\n' + b'.' * 4000); sys.exit(7)"
+    with pytest.raises(ValueError, match="exit status 7\ntest early ... FAILED"):
+        run([sys.executable, "-c", code], tmp_path, "external")
+
+
 def test_node(tmp_path):
     stage = tmp_path / "clean workspace"
     member = stage / "window" / "example"

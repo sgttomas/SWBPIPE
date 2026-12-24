@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import nullcontext
 from dataclasses import asdict, replace
 from hashlib import sha256
 import json
@@ -154,7 +153,7 @@ def declared(root: Path, checks: tuple[selection.Check, ...], regressions: Futur
     """Run the declarations in order, retaining the private interpreter for each requirements file."""
     with tempfile.TemporaryDirectory() as temp:
         # Why: One reader at a time may use the shared folder. The regressions can run alongside the readers.
-        with verdict.libraries(Path(temp) / "libraries") if regressions is None else nullcontext():
+        with verdict.libraries(Path(temp) / "libraries" if regressions is None else None):
             _declared(root, checks, regressions, Path(temp))
 
 
