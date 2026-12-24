@@ -139,14 +139,14 @@ Choices that define the product:
   through IF-08 in files of this piece's own, under
   `product/crates/operations/` (section 15; `execution/PRODUCT_STRUCTURE.md`,
   Locations).
-- Build in this order, each in a pull request of its own: the transform for
-  every kind of component; the expansion of an operation with the named
-  step; renumber and find-and-change; generate and repeat; the panels, tools
-  and real-window steps. The first lets a component be selected and turns
-  all of it. It starts from the refusal of a turn that would leave a
-  component behind (DEL-05-02) and keeps that refusal for a component left
-  out of the selection. It rewrites DEL-05-02's statement that only straight
-  pipes turn.
+- Build in this order, each in a pull request of its own: the transform in
+  place for bends, with the panel that offers them; the transform for every
+  other kind of component, and copies; the expansion of an operation with the
+  named step; renumber and find-and-change; generate and repeat; the remaining
+  panels, tools and real-window steps. The first two let a component be selected
+  and turn all of it. They keep DEL-05-02's refusal for a component left out of
+  the selection, and rewrite its statement of what a transform can turn. VER-011
+  is met only when both are done.
 - An edit is declared once on the list like any other. One whose work
   existing operations can do expands into them, through the path a batch
   takes, so there is one way to apply an edit and every existing check runs
