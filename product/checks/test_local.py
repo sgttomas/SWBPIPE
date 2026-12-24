@@ -316,7 +316,7 @@ def test_focus_allows_zero_tests_only_in_planned_units(tmp_path, monkeypatch, ca
 
 
 def test_focus_runs_the_features_pass_and_reports_every_failure(tmp_path, monkeypatch, capsys):
-    """A test file behind a feature is silent in the plain pass, as rack.rs was before pull request 943 failed."""
+    """A test file behind a feature is silent in the plain pass, as the rack tests are."""
     product = tmp_path / "product"
     for name in ("one", "two"):
         unit = product / name
