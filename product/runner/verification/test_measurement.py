@@ -1,5 +1,6 @@
 """Each kind of effect must be reported, and a build that differs with every step on refused."""
 import json
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -36,9 +37,9 @@ class Measurement(unittest.TestCase):
             with patch.object(measurement.subprocess, "check_output", side_effect=run), patch.object(measurement, "translate", side_effect=lambda r: r):
                 if faulty:
                     with self.assertRaisesRegex(ValueError, "differs with every step on"):
-                        measurement.measure("product", "switched", [row], ["c"])
+                        measurement.measure(Path("product"), Path("switched"), [row], ["c"])
                 else:
-                    report = measurement.measure("product", "switched", [row], ["c"])
+                    report = measurement.measure(Path("product"), Path("switched"), [row], ["c"])
                     self.assertEqual([r["off"]["c"]["changed"] for r in report], [1, 1])
                     json.dumps(report)
 
