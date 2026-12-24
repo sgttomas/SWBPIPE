@@ -45,6 +45,45 @@ fn nonblank(text: &str) -> bool {
     !text.trim().is_empty()
 }
 
+/// Whether a text names a file and says nothing of its folder, which can name a person.
+pub fn is_file_name(text: &str) -> bool {
+    !text.contains(['/', '\\']) && !["", ".", ".."].contains(&text.trim_matches(is_blank))
+}
+
+// Why: Languages differ on two characters. The rule here and the pattern in the schema share this list.
+pub(crate) const BLANK: [(char, char); 11] = [
+    ('\t', '\r'),
+    (' ', ' '),
+    ('\u{85}', '\u{85}'),
+    ('\u{a0}', '\u{a0}'),
+    ('\u{1680}', '\u{1680}'),
+    ('\u{2000}', '\u{200a}'),
+    ('\u{2028}', '\u{2029}'),
+    ('\u{202f}', '\u{202f}'),
+    ('\u{205f}', '\u{205f}'),
+    ('\u{3000}', '\u{3000}'),
+    ('\u{feff}', '\u{feff}'),
+];
+
+fn is_blank(one: char) -> bool {
+    BLANK.iter().any(|(from, to)| (*from..=*to).contains(&one))
+}
+
+// Why: The message must say what to correct, and a source has other parts that can be wrong.
+fn misnamed(file: &str) -> &'static str {
+    match is_file_name(file) {
+        true => "",
+        false => ". Its file must be a name without a folder",
+    }
+}
+
+fn source_misnamed(source: &Attribution) -> &'static str {
+    match &source.origin {
+        Origin::Imported { file, .. } | Origin::Library { file, .. } => misnamed(file),
+        _ => "",
+    }
+}
+
 fn unique(values: &[String]) -> bool {
     let mut used = BTreeSet::<&String>::new();
     values
@@ -58,7 +97,7 @@ fn sourced(source: &Attribution) -> bool {
         Origin::EnteredByAssistant {} => source.author == Author::Assistant,
         Origin::Carried { record, field } => nonblank(record) && nonblank(field),
         Origin::Imported { file, record } => {
-            source.author == Author::Person && nonblank(file) && nonblank(record)
+            source.author == Author::Person && is_file_name(file) && nonblank(record)
         }
         Origin::Proposed { proposal } => nonblank(proposal),
         Origin::Library {
@@ -67,7 +106,7 @@ fn sourced(source: &Attribution) -> bool {
             content_sha256,
             record,
         } => {
-            nonblank(file)
+            is_file_name(file)
                 && nonblank(version)
                 && nonblank(record)
                 && super::is_sha256_hex(content_sha256)
@@ -111,6 +150,7 @@ impl Domain {
     fn accepts_with(&self, data: &Datum, reference: impl Fn(&String) -> bool) -> bool {
         match (self.form, data) {
             (Form::Text, Datum::Text(text)) => nonblank(text),
+            (Form::FileName, Datum::Text(text)) => is_file_name(text),
             (Form::Unit, Datum::Text(symbol)) => self.accepts_unit(symbol),
             (Form::Digest, Datum::Text(text)) => super::is_sha256_hex(text),
             (Form::RuleStatus, Datum::Text(status)) => {
@@ -291,12 +331,12 @@ impl Validator {
                 record,
                 "source",
                 "MODEL-SOURCE",
-                "Invalid record attribution".into(),
+                format!("Invalid record attribution{}", source_misnamed(&record.source)),
             );
         }
         for a in &record.kept {
             if !kind.kept
-                || !nonblank(&a.file)
+                || !is_file_name(&a.file)
                 || !nonblank(&a.source_record)
                 || !nonblank(&a.key)
                 || a.bytes.is_empty()
@@ -305,7 +345,7 @@ impl Validator {
                     record,
                     "kept",
                     "MODEL-KEPT",
-                    format!("Invalid original attribute {}", a.id),
+                    format!("Invalid original attribute {}{}", a.id, misnamed(&a.file)),
                 );
             }
         }
@@ -430,7 +470,10 @@ impl Validator {
                     record,
                     key,
                     "MODEL-SOURCE",
-                    "Invalid entered-value attribution".into(),
+                    format!(
+                        "Invalid entered-value attribution{}",
+                        source_misnamed(&entry.source)
+                    ),
                 );
             }
         } else if field.offered.is_none() {

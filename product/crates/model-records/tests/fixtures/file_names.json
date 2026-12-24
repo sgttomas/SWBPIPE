@@ -1,0 +1,31 @@
+{
+  "accepted": [
+    "line.pcf",
+    "My line: 3 (\u0394)..pcf",
+    "...",
+    ".hidden",
+    "..a",
+    " x ",
+    "C:line.pcf",
+    "a\nb",
+    "\u200b"
+  ],
+  "refused": [
+    "",
+    " ",
+    ".",
+    "..",
+    " . ",
+    "\t..\n",
+    "\u0085",
+    "\ufeff",
+    "\ufeff..\u0085",
+    "\u3000.",
+    "/Users/person/line.pcf",
+    "work/line.pcf",
+    "C:\\work\\line.pcf",
+    "\\\\server\\share\\line.pcf",
+    "line.pcf/",
+    "\\"
+  ]
+}

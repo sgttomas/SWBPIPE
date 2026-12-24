@@ -1,6 +1,7 @@
 //! Generate the tool schema first. The window receives the types of those same records.
 use super::definition::{Domain, Form, Offer, MODEL};
 use super::{map, value, Attribution, KeptAttribute};
+use crate::document_validator::BLANK;
 use open_pipe_stress_units::catalog_definitions;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -17,6 +18,25 @@ fn variants(items: impl IntoIterator<Item = Value>) -> Value {
 }
 fn string() -> Value {
     map([("type", value("string")), ("pattern", value(r"\S"))])
+}
+fn file() -> Value {
+    let escaped = |one: char| format!(r"\u{:04x}", one as u32);
+    let blank: String = BLANK
+        .iter()
+        .map(|(from, to)| match from == to {
+            true => escaped(*from),
+            false => format!("{}-{}", escaped(*from), escaped(*to)),
+        })
+        .collect();
+    map([
+        ("type", value("string")),
+        (
+            "pattern",
+            value(format!(
+                r"^(?![{blank}]*\.{{0,2}}[{blank}]*(?![\s\S]))[^/\\]+(?![\s\S])"
+            )),
+        ),
+    ])
 }
 fn identity() -> Value {
     // Why: The final lookahead excludes even a trailing line break in a JSON identity.
@@ -44,6 +64,9 @@ fn digest() -> Value {
 pub(super) fn source_text(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     string().try_into().unwrap()
 }
+pub(super) fn source_file(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    file().try_into().unwrap()
+}
 pub(super) fn source_digest(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     digest().try_into().unwrap()
 }
@@ -65,6 +88,7 @@ fn choices(options: impl Serialize) -> Value {
 fn value_schema(domain: &Domain) -> Value {
     match domain.form {
         Form::Text => string(),
+        Form::FileName => file(),
         Form::Flag => map([("type", value("boolean"))]),
         Form::Reference => target(domain),
         Form::RuleStatus => choices(crate::document_validator::RULE_PACK_REDISTRIBUTION_STATUSES),
