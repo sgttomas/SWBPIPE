@@ -124,6 +124,110 @@ fn a_shared_load_leaves_every_case_in_one_step_that_undo_and_redo_restore() {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Snubbed {
+    Entered,
+    Offered,
+    Both,
+}
+
+fn two_occasional_loads(list: Snubbed) -> Model {
+    let mut data = cantilever::loaded(1000.);
+    for id in ["P", "Q"] {
+        data.records.push(cantilever::row("occasional_load", id));
+    }
+    let case = cantilever::get(&mut data, "case");
+    cantilever::list(case, "loads", &["P", "tip-action", "Q"]);
+    cantilever::list(case, "resisted_loads", &["Q", "P"]);
+    let field = case.fields.get_mut("resisted_loads").unwrap();
+    if !matches!(list, Snubbed::Entered) {
+        field.offered = Some(Datum::List(vec!["P".into(), "Q".into()]));
+    }
+    if matches!(list, Snubbed::Offered) {
+        field.entered = None;
+    }
+    Model::from_records(data).unwrap()
+}
+
+#[test]
+fn either_of_two_deletions_can_be_undone_alone_and_redone() {
+    let list = catalogue();
+    let [person, tool] = AUTHORS;
+    let gone = |id: &str| remove("occasional_load", id, json!(["case"])).to_string();
+    for kind in [Snubbed::Entered, Snubbed::Offered, Snubbed::Both] {
+        let model = two_occasional_loads(kind);
+        let start = || History::new(Editor::new(&list, model.clone(), ()).unwrap());
+        let alone = |author, request: &str, id: &str| {
+            let mut history = start();
+            history.apply(author, request, &gone(id)).unwrap();
+            history.model().stored().to_owned()
+        };
+        let only_p = alone(tool, "first", "P");
+        let only_q = alone(person, "second", "Q");
+        let mut history = start();
+        history.apply(tool, "first", &gone("P")).unwrap();
+        history.apply(person, "second", &gone("Q")).unwrap();
+        let both = history.model().stored().to_owned();
+        for (undo, redo, left) in [
+            (Travel::UndoStep(1), Travel::RedoStep(1), &only_q),
+            (Travel::UndoRequest(1), Travel::Redo, &only_q),
+            (Travel::UndoStep(2), Travel::RedoStep(2), &only_p),
+        ] {
+            for mover in AUTHORS {
+                history.travel(mover, "undo", undo).unwrap();
+                assert_eq!(history.model().stored(), left, "{kind:?} {undo:?}");
+                history.travel(mover, "redo", redo).unwrap();
+                assert_eq!(history.model().stored(), both, "{kind:?} {redo:?}");
+            }
+        }
+        for order in [[1, 2], [2, 1]] {
+            for step in order {
+                history
+                    .travel(person, "undo", Travel::UndoStep(step))
+                    .unwrap();
+            }
+            assert_eq!(history.model().stored(), model.stored(), "{kind:?}");
+            for step in order {
+                history
+                    .travel(person, "redo", Travel::RedoStep(step))
+                    .unwrap();
+            }
+            assert_eq!(history.model().stored(), both, "{kind:?}");
+        }
+    }
+}
+
+#[test]
+fn an_edit_that_relies_on_a_deletion_still_prevents_its_undo() {
+    let list = catalogue();
+    let gone = remove("occasional_load", "P", json!(["case"])).to_string();
+    let accept = json!({"id":"accept","operation":"use_offered_value",
+        "arguments":{"target":"case","field":"resisted_loads"}});
+    let mut reuse = call("create_primitive_load", "P");
+    reuse["arguments"]["position"] = json!(0);
+    reuse["arguments"]["case"] = json!("case");
+    reuse["arguments"]["values"] =
+        json!({"node":"tip","axes":"model","force_y":{"value":3,"unit":"N"}});
+    for later in [accept, reuse] {
+        for author in AUTHORS {
+            let model = two_occasional_loads(Snubbed::Offered);
+            let mut history = History::new(Editor::new(&list, model.clone(), ()).unwrap());
+            history.apply(AUTHORS[1], "first", &gone).unwrap();
+            history.apply(author, "second", &later.to_string()).unwrap();
+            let after = history.model().stored().to_owned();
+            for action in [Travel::UndoStep(1), Travel::UndoRequest(1)] {
+                let reason = history.travel(author, "undo", action).unwrap_err();
+                assert!(reason.starts_with("Step 2 cannot be preserved"), "{reason}");
+                assert_eq!(history.model().stored(), after);
+            }
+            for _ in 0..2 {
+                history.travel(author, "undo", Travel::Undo).unwrap();
+            }
+            assert_eq!(history.model().stored(), model.stored());
+        }
+    }
+}
+
 #[test]
 fn a_finding_that_concerns_a_load_is_named_and_kept() {
     let list = catalogue();

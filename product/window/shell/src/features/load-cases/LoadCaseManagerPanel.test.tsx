@@ -104,15 +104,18 @@ test("deleting a shared load shows and sends every case that uses it",async()=>{
   for (const kind of ["point_load","pressure_load"]) {
     const {sent}=trial([row(kind,"L"),row("case","A",{loads:cell(["L"])}),row("case","B",{loads:cell([])}),
       row("case","C",{loads:cell(["M","L"]),resisted_loads:cell(["L"])}),
-      row("case","D",{loads:cell(["L"]),resisted_loads:{offered:["L"]}}),row("point_load","M")]);
+      row("case","D",{loads:cell(["L"]),resisted_loads:{offered:["L"]}}),row("point_load","M"),
+      row("case","E",{loads:cell(["L","M"]),resisted_loads:{...cell(["L"]),offered:["L"]}}),
+      row("case","F",{loads:cell(["L","M"]),resisted_loads:{...cell(["M"]),offered:["M"]}})]);
     enter("Load task","Edit load");
     enter("Existing load","L");
     assert.equal(field("Cases that change").textContent,
-      "A, C (and the loads its snubbers resist), D (and the loads its snubbers resist)");
+      ["A","C (and the loads its snubbers resist)","D (and the loads offered for its snubbers, not entered)",
+        "E (and the loads its snubbers resist, and those offered for them)","F"].join(", "));
     assert.ok(screen.getByText(/Deleting L takes it out of every case above\./));
     await submit("Delete load");
     assert.equal(sent.length,1);
-    assert.deepEqual(sent[0].changes.map(change=>change.arguments),[{target:"L",cases:["A","C","D"],record:kind}]);
+    assert.deepEqual(sent[0].changes.map(change=>change.arguments),[{target:"L",cases:["A","C","D","E","F"],record:kind}]);
     cleanup();
   }
 });

@@ -185,7 +185,8 @@ must still supply the same value. Its original proposal identity stays
 with it even when unrelated edits change the current model hash. An insertion
 follows its nearest surviving predecessor. Independent additions and
 removals can share a case or line while retaining the relative order of
-the other members.
+the other members. This covers a case's loads and the loads that its
+snubbers resist or are offered.
 
 History also keeps the state of both documents after an applied step.
 When no step at or after the first one that changes is applied, as in a redo

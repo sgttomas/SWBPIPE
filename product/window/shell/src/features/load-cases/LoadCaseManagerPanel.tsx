@@ -115,8 +115,9 @@ function loadCaseIds(records:Records,load:string) {
 
 function caseChange(records:Records,id:string,load:string) {
   const resisted = records.find(row=>row.id===id)?.fields.resisted_loads;
-  const listed = [resisted?.entered?.value,resisted?.offered].some(ids=>Array.isArray(ids) && ids.includes(load));
-  return listed ? id+" (and the loads its snubbers resist)" : id;
+  const [entered,offered] = [resisted?.entered?.value,resisted?.offered].map(ids=>Array.isArray(ids) && ids.includes(load));
+  if (entered) return id+" (and the loads its snubbers resist"+(offered ? ", and those offered for them)" : ")");
+  return offered ? id+" (and the loads offered for its snubbers, not entered)" : id;
 }
 
 function PrimitiveEditor({row,...props}:EntryProps & {row:TableRow}) {

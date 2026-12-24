@@ -53,7 +53,7 @@ fn release(data: &mut Draft, cases: &[String], load: &str, author: Author) -> Re
         if !holds(row, load) {
             return Err(format!("Case {case} does not contain {load}"));
         }
-        // Why: Snubbers can only resist loads of their own case, and no edit changes that list.
+        // Why: A case can only have its snubbers resist, or be offered, loads that it uses.
         extend_lists(row, &["loads", "resisted_loads"], author, |ids| {
             ids.iter().filter(|id| *id != load).cloned().collect()
         });
