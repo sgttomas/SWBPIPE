@@ -6,6 +6,8 @@ import tempfile
 import tomllib
 import unittest
 
+from product.checks import hygiene
+
 ROOT = Path(__file__).resolve().parents[2]
 HOST = "product/crates/assistant-host/"
 HOST_PACKAGE = "swbpipe-assistant-host"
@@ -20,13 +22,35 @@ KEYCHAIN = re.compile(
 SANDBOX = re.compile(r"(?<![A-Za-z0-9])sandbox_[a-z]\w*|(?i:\bsandbox-exec\b)|\blibsandbox\b|\bsandbox\.h\b")
 # Why: These tests run themselves under the system's sandbox to observe what a part reads, writes or connects to.
 OBSERVERS = ("product/crates/project-store/tests/project.rs",)
-OBSERVES = 'Command::new("/usr/bin/sandbox-exec")'
+OBSERVES = b'Command::new("/usr/bin/sandbox-exec")'
 TEST = re.compile(r"product/(?:app|runner|crates/[^/]+)/tests/.+\.rs")
 # Why: The tree holds over 200 MB of text, so a file is searched only if it holds the fixed part of some pattern.
 MARKS = ("secitem", "seckey", "secaccess", "secacl", "secidentity", "sectrustedapplication", "ksec", "bin/security",
          "security/security.h", "-password", "-keychain", "security-framework", "security_framework", "objc2-security",
          "objc2_security", "keyring", "keytar", "keychain-services", "keychain_services", "keychainaccess", "seatbelt",
          "sandbox_", "sandbox-exec", "libsandbox", "sandbox.h")
+
+
+def starts(text):
+    """Where a Rust file builds the sandbox command and launches it in the same expression, as byte ranges."""
+    found = []
+    for node in hygiene._walk(hygiene.parse_source("test.rs", text.encode()).root_node):
+        if node.type != "call_expression" or node.text != OBSERVES:
+            continue
+        call = node
+        while call.parent.type == "field_expression" and call.parent.parent.type == "call_expression":
+            if call.parent.child_by_field_name("field").text in (b"output", b"status", b"spawn"):
+                found.append((node.start_byte, node.end_byte))
+                break
+            call = call.parent.parent
+    return sorted(found)
+
+
+def without_starts(text):
+    data = text.encode()
+    for start, stop in reversed(starts(text)):
+        data = data[:start] + data[stop:]
+    return data.decode()
 
 
 def uses(files, observers=OBSERVERS):
@@ -37,7 +61,7 @@ def uses(files, observers=OBSERVERS):
         if path.startswith(HOST) or path == OWN or name.suffix == ".md":
             continue
         if path in observers:
-            text = text.replace(OBSERVES, " ")
+            text = without_starts(text)
         lowered = text.lower()
         if not any(mark in lowered for mark in MARKS):
             continue
@@ -55,7 +79,7 @@ def uses(files, observers=OBSERVERS):
 def unfounded(files, observers=OBSERVERS):
     """Each allowance for a file that is not a part's test or does not start the command."""
     texts = dict(files)
-    return [path for path in observers if not TEST.fullmatch(path) or OBSERVES not in texts.get(path, "")]
+    return [path for path in observers if not TEST.fullmatch(path) or not starts(texts.get(path, ""))]
 
 
 def tracked(root):
@@ -131,11 +155,16 @@ class HostBoundary(unittest.TestCase):
 
     def test_a_named_test_may_start_the_sandbox_command_and_nothing_else(self):
         named = "product/crates/part/tests/observer.rs"
-        start = 'Command::new("/usr/bin/sandbox-exec").arg("-p");\n'
-        self.assertEqual(uses([(named, start * 2)], [named]), [])
-        for other in ("SecItemAdd(query)", "use security_framework::passwords;", "sandbox_init(profile, 0, &mut error)",
-                      "#include <sandbox.h>", '"libsandbox.dylib"', '"/usr/bin/security"', "seatbelt::apply()",
-                      'Command::new("/bin/sh").arg("sandbox-exec -f x y")', 'Command::new("/usr/bin/SANDBOX-EXEC")'):
+        build = 'Command::new("/usr/bin/sandbox-exec")'
+        start = "fn a() { " + build + '.args(["-p", &profile]).arg(test()).output().unwrap(); }\n'
+        for launch in ("output", "status", "spawn"):
+            self.assertEqual(uses([(named, start.replace("output", launch) * 2)], [named]), [])
+        for other in ("fn b() { SecItemAdd(query); }", "use security_framework::passwords;",
+                      "fn b() { sandbox_init(profile, 0, &mut error); }", "// #include <sandbox.h>",
+                      'const B: &str = "libsandbox.dylib";', 'const B: &str = "/usr/bin/security";',
+                      "fn b() { seatbelt::apply(); }", 'const B: &str = "sandbox-exec -f x y";',
+                      'fn b() { Command::new("/usr/bin/SANDBOX-EXEC").output(); }', "// " + build + ".output();",
+                      "fn b() { let _ = " + build + "; }", "fn b() { run(" + build + '.arg("-p")); }'):
             for text in (start + other, other + "\n" + start):
                 with self.subTest(text=text):
                     found = uses([(named, text)], [named])
@@ -148,11 +177,15 @@ class HostBoundary(unittest.TestCase):
 
     def test_an_allowance_must_name_a_test_that_still_starts_the_command(self):
         named = "product/crates/part/tests/observer.rs"
-        start = 'Command::new("/usr/bin/sandbox-exec")'
+        build = 'Command::new("/usr/bin/sandbox-exec")'
+        start = "fn a() { " + build + ".output(); }"
         self.assertEqual(unfounded([(named, start)], [named]), [])
-        for files in ([], [(named, "// This once ran under sandbox-exec.")], [("product/app/tests/other.rs", start)]):
-            with self.subTest(files=files):
-                self.assertEqual(unfounded(files, [named]), [named])
+        self.assertEqual(unfounded([("product/app/tests/other.rs", start)], [named]), [named])
+        for text in ("", "// This once ran under sandbox-exec.", "// " + start, "/*\n" + start + "\n*/",
+                     f'const A: &str = r#"{start}"#;', "fn a() { let _ = " + build + '.arg("-p"); }',
+                     "fn a() { run(" + build + "); other().output(); }"):
+            with self.subTest(text=text):
+                self.assertEqual(unfounded([(named, text)], [named]), [named])
         for path in ("product/crates/part/src/observer.rs", "product/crates/part/src/tests/observer.rs",
                      "product/checks/tests/observer.rs", "tools/tests/observer.rs"):
             with self.subTest(path=path):
