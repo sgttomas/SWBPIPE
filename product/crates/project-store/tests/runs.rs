@@ -462,10 +462,12 @@ fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
 }
 
 #[test]
-fn a_run_never_takes_the_name_of_another_record() {
+fn a_run_and_another_record_never_share_a_name() {
     let folder = Folder::new();
     let (elsewhere, _, state) = solved();
     let name = keep(&elsewhere, &run(), &evaluations(), &state).name;
+    let taken = elsewhere.record_entry(&name, &import("line.csv"), None, None, &[], &free());
+    assert!(matches!(taken, Err(ProjectError::Fixed(_))), "{taken:?}");
     let (project, model, _) = solved();
     project
         .record_entry(&name, &import("line.csv"), None, None, &[], &free())

@@ -162,7 +162,10 @@ a floating-point number. SQLite would store −0.0 as 0.0 in a `REAL` column.
 
 A later version may add a kind of entry, or a table, without a new format
 version. An earlier SWBPIPE lists an entry it cannot read by its kind and
-name, and every save keeps it unchanged. Raise the format version only when
+name, and every save keeps it unchanged. The digest of a run's head covers its
+kind, name, state, solve, time and body, in that order. A later version must keep
+that rule. An earlier one would otherwise call the run damaged, where it should
+pass over it. Raise the format version only when
 an earlier SWBPIPE could no longer read or save the file safely. A file with
 a higher version is refused with a message that says so.
 
