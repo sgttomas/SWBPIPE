@@ -47,27 +47,47 @@ def on(count):
     return f"on {count} pipe" + "s" * (count != 1)
 
 
-def unpressed(case, held):
+def replaced(components):
+    """The joint that takes the place of each pipe it replaces."""
+    joints = {c["id"]: c["objective_connector"].get("topology") or {} for c in components if c.get("objective_connector")}
+    return {topology["span_ref"]: joint for joint, topology in joints.items() if "span_ref" in topology}
+
+
+def unpressed(case, held, joints):
     """The pipes that hold the pressure in the condition and do not get it from the case's regions."""
     acting = {}
     for region in case.get("pressure_regions") or []:
-        for pipe in region["member_pipe_ids"]:
-            acting.setdefault(pipe, pascals(region["pressure"]))
-    return [pipe for pipe, pressure in held.items() if not equal(acting.get(pipe, 0), pressure)]
+        for part in (region.get("member_pipe_ids") or []) + (region.get("member_connector_ids") or []):
+            acting.setdefault(part, pascals(region["pressure"]))
+    return [pipe for pipe, pressure in held.items() if not equal(acting.get(pipe, acting.get(joints.get(pipe), 0)), pressure)]
 
 
-def unfilled(case, held):
-    """The pipes whose contents a test case leaves out: contents enter only its own generated self-weight."""
+def generated(load):
+    try:
+        return "generated_payload" in json.loads(load.get("provenance") or "null")
+    except (TypeError, ValueError):
+        return False
+
+
+def unfilled(case, held, joints, components):
+    """The pipes whose contents a test case leaves out: contents enter only its own generated self-weight.
+
+    A pipe replaced by a joint has none, and a valve or flange brings the whole weight of its body.
+    """
     size = lambda text: len(text.encode())
-    weights = {load["id"] for load in case.get("primitive_loads") or []
-               if json.loads(load["provenance"]).get("generated_payload")} if case.get("test_condition") else set()
-    return [p for p in held if f"load:self-weight:{size(case['id'])}:{case['id']}:{size(p)}:{p}" not in weights]
+    weights = {load["id"] for load in case.get("primitive_loads") or [] if generated(load)} if case.get("test_condition") else set()
+    own = f"load:self-weight:{size(case['id'])}:{case['id']}:"
+    bodies = {c["geometry"]["rigid_pipe_ref"] for c in components if (c.get("geometry") or {}).get("rigid_pipe_ref")
+              and any(load["id"].startswith(f"{own}component:{size(c['id'])}:{c['id']}:") for load in case.get("primitive_loads") or [])}
+    return [p for p in held if p not in joints and p not in bodies and f"{own}{size(p)}:{p}" not in weights]
 
 
 def expected(request):
     model = request["model"]
     sets = {s["id"]: {c["key"]: c for c in s.get("conditions") or []} for s in model.get("condition_sets") or []}
     cases = {c["id"]: c for c in model["load_cases"]}
+    components = model.get("components") or []
+    joints = replaced(components)
     use = lambda name, key: [i for i, c in cases.items() if (c.get("condition_use") or {}).get(name) == key]
     found = []
     for key in dict.fromkeys(key for conditions in sets.values() for key in conditions):
@@ -78,12 +98,12 @@ def expected(request):
         heated, filled = use("temperature", key), use("contents_density", key)
         users = [i for i in cases if i in heated or i in filled]
         pressure = {p: pascals(q) for p, q in pressure.items()}
-        gaps = {i: unpressed(c, pressure) for i, c in cases.items()}
+        gaps = {i: unpressed(c, pressure, joints) for i, c in cases.items()}
         parts, entries = [], []
         if temperature and not heated:
             parts.append(f"Its temperature ({on(len(temperature))}) acts in no load case.")
             entries.append("a temperature load with the change from the installation temperature")
-        dry = {i: gap for i in filled if (gap := unfilled(cases[i], contents))}
+        dry = {i: gap for i in filled if (gap := unfilled(cases[i], contents, joints, components))}
         if contents and not filled:
             parts.append(f"Its contents density ({on(len(contents))}) acts in no load case.")
             entries.append("a distributed load with the weight of the contents")
@@ -102,7 +122,7 @@ def expected(request):
         if not parts:
             continue
         text = f"Operating condition `{clip(key)}` holds values that are not in these results."
-        for who, value in ((heated, "temperature"), (filled, "contents density")):
+        for who, value in ((heated, "temperature"), ([i for i in filled if i not in dry], "contents density")):
             if who:
                 text += f" Its {value} is used in {named([f'`{clip(i)}`' for i in who])}."
         text += (f" {' '.join(parts)} A load case takes such a value from an entry of its own: {', '.join(entries)}. "

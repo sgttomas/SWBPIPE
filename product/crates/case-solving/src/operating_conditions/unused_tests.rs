@@ -71,6 +71,19 @@ fn values_that_acted_are_not_named() {
 }
 
 #[test]
+fn a_joint_in_the_place_of_a_pipe_takes_the_pressure_of_its_region() {
+    let mut one = model(hot(1.5), json!([case("C1", json!({"temperature": "HOT"}), &[("P1", 1.5, "MPa")])]));
+    assert_eq!(stated(&one).len(), 1);
+    let joint = json!({"id": "J", "kind": "expansion_joint", "node": "N", "objective_connector": {"topology": {"type": "replaces_span", "span_ref": "P2"}}});
+    one.components = vec![serde_json::from_value(joint).unwrap()];
+    assert_eq!(stated(&one).len(), 1, "the region does not list the joint");
+    one.load_cases[0].pressure_regions.as_mut().unwrap()[0].member_connector_ids = Some(vec!["J".to_string()]);
+    assert_eq!(stated(&one), []);
+    one.load_cases[0].pressure_regions.as_mut().unwrap()[0].pressure.as_mut().unwrap().value = 1.6;
+    assert_eq!(stated(&one).len(), 1);
+}
+
+#[test]
 fn a_condition_that_no_case_takes_names_each_value() {
     let held = json!([{"key": "COLD", "temperature": {"value": 5.0, "unit": "degC"}, "pressure": {"value": 2.0, "unit": "MPa"},
         "contents_density": {"value": 1000.0, "unit": "kg/m^3"}}]);

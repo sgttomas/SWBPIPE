@@ -65,6 +65,23 @@ class UnusedConditions(unittest.TestCase):
         case["primitive_loads"].pop()
         self.assertIn("Its contents density does not act in load case `C0` (pipe `P2`).", unused.expected(asked)[0]["message"])
 
+    def test_a_joint_or_a_component_body_stands_for_its_pipe(self):
+        both = [("P1", 1.5, "MPa")]
+        asked = request(regions=both)
+        asked["model"]["components"] = [dict(id="J", objective_connector=dict(topology=dict(type="replaces_span", span_ref="P2")))]
+        self.assertEqual(len(unused.expected(asked)), 1)
+        asked["model"]["load_cases"][0]["pressure_regions"][0]["member_connector_ids"] = ["J"]
+        self.assertEqual(unused.expected(asked), [])
+        asked = request(pressure=0.0, use="contents_density", contents_density=dict(value=1000.0, unit="kg/m^3"))
+        case = asked["model"]["load_cases"][0]
+        case.update(test_condition=dict(kind="hydrostatic"), primitive_loads=[
+            dict(id="load:self-weight:2:C0:2:P1", provenance=json.dumps(dict(generated_payload={}))), dict(id="F", provenance="entered")])
+        self.assertIn("does not act in load case `C0` (pipe `P2`)", unused.expected(asked)[0]["message"])
+        asked["model"]["components"] = [dict(id="V", geometry=dict(rigid_pipe_ref="P2"))]
+        self.assertIn("does not act in load case `C0` (pipe `P2`)", unused.expected(asked)[0]["message"])
+        case["primitive_loads"].append(dict(id="load:self-weight:2:C0:component:1:V:force:z", provenance="{}"))
+        self.assertNotIn("contents density does not act", unused.expected(asked)[0]["message"])
+
     def test_only_the_derived_warning_may_be_added_and_only_at_its_place(self):
         asked = request()
         for receipt in (False, True):

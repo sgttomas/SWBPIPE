@@ -1,7 +1,7 @@
 //! Name the values entered for an operating condition that did not act in every case they were meant for.
 //! The solve adds these findings to a finished result, so they cannot change how anything is solved.
 use super::ConditionSetInput;
-use crate::{Diagnostic, PreviewLoadCase, PreviewModel, Quantity};
+use crate::{Diagnostic, PreviewComponent, PreviewLoadCase, PreviewModel, Quantity};
 use open_pipe_stress_result_export::support_law::clip;
 use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
 use std::collections::HashMap;
@@ -17,9 +17,27 @@ fn pascals(pressure: &Quantity) -> Option<f64> {
     convert_for_dimension(pressure.value, Dimension::Pressure, unit, canonical_unit(Dimension::Pressure)?).ok()
 }
 
+// Why: A joint that takes the place of a pipe has the pressure of the region that lists the joint.
+fn joint_in_place_of<'a>(model: &'a PreviewModel, pipe: &str) -> Option<&'a PreviewComponent> {
+    let span = |c: &PreviewComponent| c.objective_connector.as_ref().is_some_and(|joint| joint.pointer("/topology/span_ref").is_some_and(|id| id == pipe));
+    model.components.iter().find(|component| span(component))
+}
+
+// Why: The weight of a valve or flange is entered whole and replaces that of the pipe inside its body.
+fn component_weighs_for(model: &PreviewModel, case: &PreviewLoadCase, pipe: &str) -> bool {
+    model.components.iter().filter(|c| c.geometry.as_ref().is_some_and(|geometry| geometry.rigid_pipe_ref.as_deref() == Some(pipe))).any(|component| {
+        let own = format!("load:self-weight:{}:{}:component:{}:{}:", case.id.len(), case.id, component.id.len(), component.id);
+        case.primitive_loads.iter().any(|load| load.id.starts_with(&own))
+    })
+}
+
 // Why: A case's pressure comes from its regions, so the entered number acts only where a region repeats it.
-fn pressure_acts(case: &PreviewLoadCase, pipe: &str, pressure: &Quantity) -> bool {
-    let region = case.pressure_regions.iter().flatten().find(|region| region.member_pipe_ids.iter().flatten().any(|id| id == pipe));
+fn pressure_acts(model: &PreviewModel, case: &PreviewLoadCase, pipe: &str, pressure: &Quantity) -> bool {
+    let joint = joint_in_place_of(model, pipe).map(|component| component.id.as_str());
+    let region = case.pressure_regions.iter().flatten().find(|region| {
+        region.member_pipe_ids.iter().flatten().any(|id| id == pipe)
+            || region.member_connector_ids.iter().flatten().any(|id| Some(id.as_str()) == joint)
+    });
     let acting = region.map_or(Some(0.0), |region| region.pressure.as_ref().and_then(pascals));
     acting.zip(pascals(pressure)).is_some_and(|(a, b)| (a - b).abs() <= SAME_PRESSURE * a.abs().max(b.abs()))
 }
@@ -67,7 +85,7 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
     }
     let takes = |selected: &Option<String>| selected.as_deref() == Some(key);
     let mut heated = Vec::new();
-    let mut filled = Vec::new();
+    let (mut filled, mut users) = (Vec::new(), Vec::new());
     let (mut without_contents, mut without_pressure, mut fully_pressed) = (Vec::new(), Vec::new(), false);
     for (index, case) in model.load_cases.iter().enumerate() {
         let id = case.id.as_str();
@@ -76,18 +94,23 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
             heated.push(id);
         }
         if full {
-            filled.push(id);
             let missing: Vec<&str> = contents.iter().copied()
                 .filter(|pipe| !model.test_contents.iter().any(|entry| entry.case_index == index && entry.pipe_id == *pipe))
+                .filter(|pipe| joint_in_place_of(model, pipe).is_none() && !component_weighs_for(model, case, pipe))
                 .collect();
-            if !missing.is_empty() {
+            if missing.is_empty() {
+                filled.push(id);
+            } else {
                 without_contents.push((id, missing));
             }
         }
-        let missing: Vec<&str> = pressures.iter().filter(|(pipe, pressure)| !pressure_acts(case, pipe, pressure)).map(|(pipe, _)| *pipe).collect();
+        let missing: Vec<&str> = pressures.iter().filter(|(pipe, pressure)| !pressure_acts(model, case, pipe, pressure)).map(|(pipe, _)| *pipe).collect();
         fully_pressed |= missing.is_empty();
-        if (warm || full) && !missing.is_empty() {
-            without_pressure.push((id, missing));
+        if warm || full {
+            users.push(id.to_string());
+            if !missing.is_empty() {
+                without_pressure.push((id, missing));
+            }
         }
     }
 
@@ -96,7 +119,7 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
         left_out.push(format!("Its temperature ({}) acts in no load case.", on_pipes(temperatures)));
         entries.push("a temperature load with the change from the installation temperature");
     }
-    if !contents.is_empty() && filled.is_empty() {
+    if !contents.is_empty() && filled.is_empty() && without_contents.is_empty() {
         left_out.push(format!("Its contents density ({}) acts in no load case.", on_pipes(contents.len())));
         entries.push("a distributed load with the weight of the contents");
     } else if !without_contents.is_empty() {
@@ -127,7 +150,7 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
         left_out.join(" "), entries.join(", ")
     );
     let mut refs = vec![key.to_string()];
-    refs.extend(model.load_cases.iter().map(|case| case.id.as_str()).filter(|id| heated.contains(id) || filled.contains(id)).take(NAMED).map(String::from));
+    refs.extend(users.into_iter().take(NAMED));
     // Why: Two names that differ only in punctuation must not share an identity, so the key stays as entered.
     Some(crate::diag(&format!("diagnostic:operating-condition:not-used:{}:{key}", key.len()), OPERATING_CONDITION_VALUES_NOT_USED, "warning", text, refs))
 }
