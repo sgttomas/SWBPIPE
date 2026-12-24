@@ -5,17 +5,12 @@ use serde_json::{json, Value};
 #[path = "common/condition_twin.rs"]
 mod twin;
 
-const CODE: &str = "OPERATING_CONDITION_VALUES_NOT_USED";
+#[path = "common/unused_conditions.rs"]
+mod unused_conditions;
+use unused_conditions::set_aside;
 
 fn solve(model: &Value, mode: PreviewSolverMode) -> Value {
     serde_json::to_value(run_linear_static_preview_value_with_mode(json!({"model": model, "materials": []}), mode).unwrap()).unwrap()
-}
-
-fn split(mut envelope: Value) -> (Vec<Value>, Value) {
-    let (named, other): (Vec<Value>, Vec<Value>) =
-        envelope["diagnostics"].as_array().unwrap().iter().cloned().partition(|d| d["code"] == CODE);
-    envelope["diagnostics"] = json!(other);
-    (named, envelope)
 }
 
 #[test]
@@ -28,8 +23,8 @@ fn an_entered_pressure_changes_only_the_warning() {
         }
     }
     for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
-        let (_, before) = split(solve(&plain, mode));
-        let (named, after) = split(solve(&entered, mode));
+        let (_, before) = set_aside(solve(&plain, mode));
+        let (named, after) = set_aside(solve(&entered, mode));
         assert_eq!(before["status"]["mechanics"], "MECHANICS_SOLVED");
         assert_eq!(before, after, "{mode:?}");
         if cfg!(swbpipe_replay) {
@@ -46,7 +41,7 @@ fn an_entered_pressure_changes_only_the_warning() {
 fn a_refused_solve_keeps_its_own_reasons() {
     let mut document = twin::document(MODEL_SCHEMA_VERSION);
     document["load_cases"][0]["condition_use"]["temperature"] = json!("MISSING");
-    let (named, envelope) = split(solve(&document, PreviewSolverMode::SparseInteractive));
+    let (named, envelope) = set_aside(solve(&document, PreviewSolverMode::SparseInteractive));
     assert!(named.is_empty());
     assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE");
 }

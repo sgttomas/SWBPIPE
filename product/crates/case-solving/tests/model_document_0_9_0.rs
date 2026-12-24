@@ -9,6 +9,9 @@
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION};
 use serde_json::{json, Value};
 
+#[path = "common/unused_conditions.rs"]
+mod unused_conditions;
+
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const PROV: &str = "invented_s1_core_test_input";
 const EXACT: &str = include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
@@ -139,8 +142,8 @@ fn with_unused_members(mut document: Value) -> Value {
 }
 
 /// E5: a document with condition sets, assignments and spectra but no
-/// `condition_use` solves byte-identically to the same document without them, on both
-/// solver modes; on the exact route every solved member is identical and only the
+/// `condition_use` solves byte-identically to the same document without them, apart
+/// from a warning for each condition, on both solver modes; on the exact route every solved member is identical and only the
 /// hashes bound to the authored request differ.
 #[test]
 fn e5_unused_sets_assignments_and_spectra_change_no_published_byte() {
@@ -148,7 +151,8 @@ fn e5_unused_sets_assignments_and_spectra_change_no_published_byte() {
         let annotated = with_unused_members(base.clone());
         for mode in MODES {
             let reference = solve(&base, mode);
-            let solved = solve(&annotated, mode);
+            let (named, solved) = unused_conditions::set_aside(solve(&annotated, mode));
+            assert_eq!(named.len(), if cfg!(swbpipe_replay) { 0 } else { 2 }, "{mode:?}: {named:?}");
             assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:?}", diagnostics(&solved));
             if exact {
                 // The exact route's source-block custody hashes bind the authored request
