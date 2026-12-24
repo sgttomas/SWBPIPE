@@ -167,7 +167,8 @@ def observe_storage(product, target):
     after(frame, "use Field::*;", '#[path = "../../tests/support/observed.rs"] pub mod observed;')
     after(reader / "mod.rs", "mod frame;", "pub use frame::observed;")
     after(reader / "mod.rs", "pub fn identity(&self) -> &Identity {",
-          "let Self { identity: _, frame, kinds: _, member_fields } = self; assert!(member_fields.is_empty()); observed::sample(frame);")
+          "let Self { identity: _, table, kinds: _, member_fields } = self; assert!(member_fields.is_empty()); "
+          "let Table::Frame(frame) = table else { panic!(\"Expected the worker's frame\") }; observed::sample(frame);")
     after(frame, "fn symbol(&self, ordinal: usize, field: Field) -> u32 {",
           "observed::field(self, ordinal, field);")
     after(frame, "fn amount(&self, ordinal: usize) -> Result<Option<f64>, String> {",
