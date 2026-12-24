@@ -288,7 +288,7 @@ def test_a_shared_folder_keeps_libraries_and_nothing_built_from_any_export(tmp_p
     with verdict.libraries(tmp_path / "shared"):
         target = verdict.library_target(export(one, "first", now, notice=True), private)
         assert answer(one, target)[0] == {"first"} and (target / "debug/NOTICE").exists()
-        # A second path, the same path with other and older source, and then the first again.
+        # Why: Try a second path, the same path with other and older source, and then the first path again.
         for product, text in ((two, "second"), (two, "third"), (one, "first")):
             export(product, text, now - 86400)
             assert verdict.library_target(product, private) == target
