@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 import os
 from pathlib import Path
 import re
@@ -60,6 +61,93 @@ def revisions(root: Path, event: str, base: str, head: str) -> tuple[str, str]:
     if not base and event in ("local", "push"):
         raise ValueError(f"{event} comparison requires a base")
     return commit(root, base or current + "^1"), current
+
+
+_OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+
+
+@dataclass(frozen=True)
+class _Graph:
+    parents: dict[str, list[str]]
+    added: dict[tuple[str, str], set[str]]
+    changed: dict[tuple[str, str], set[str]]
+    present: set[str]
+
+
+@lru_cache(maxsize=None)
+def _graph(root: Path, base: str, head: str) -> _Graph:
+    log = git(root, "log", "--boundary", "--format=%m %H %T %P", f"{base}..{head}").decode("ascii").splitlines()
+    trees = {oid: tree for _, oid, tree, *_ in map(str.split, log)}
+    rows = [line.split()[1:] for line in log if line[0] != "-"]
+    pairs = {f"{trees[p]} {tree}": {"A": set(), "M": set(), "T": set()} for _, tree, *parents in rows for p in parents}
+    raw = git(root, "diff-tree", "--stdin", "-r", "-z", "--no-renames", "--diff-filter=AMT", "--name-status",
+              data="".join(pair + "\n" for pair in pairs).encode("ascii")).decode("utf-8")
+    fields = raw.split("\0")
+    for lead, name in zip(fields[::2], fields[1::2]):
+        # Why: A pair without such changes leaves only its header, so several can stand before one status.
+        *headers, status = lead.split("\n")
+        if headers:
+            names = pairs[headers[-1]]
+        names[status].add(name)
+    steps = {(p, oid): pairs[f"{trees[p]} {tree}"] for oid, tree, *parents in rows for p in parents}
+    present = git(root, "ls-tree", "-rz", "--name-only", "--full-tree", head).decode("utf-8").split("\0")[:-1]
+    return _Graph({oid: parents for oid, _, *parents in rows}, {step: names["A"] for step, names in steps.items()},
+                  {step: names["M"] | names["T"] for step, names in steps.items()}, set(present))
+
+
+@lru_cache(maxsize=None)
+def _sources(root: Path, before: str, after: str) -> dict[str, str]:
+    # Why: A copy also carries a name on, and the default limit would skip the search in a large commit.
+    fields = git(root, "diff-tree", "-r", "-z", "--find-copies-harder", "-l0", "--diff-filter=RC", "--name-status",
+                 "--no-ext-diff", "--no-textconv", before, after).decode("utf-8").split("\0")[:-1]
+    return dict(zip(fields[2::3], fields[1::3], strict=True))
+
+
+@lru_cache(maxsize=None)
+def _removed(root: Path, base: str, head: str) -> set[str]:
+    raw = git(root, "log", "--no-renames", "--diff-merges=separate", "--diff-filter=D", "--name-only", "-z", "--format=",
+              f"{base}..{head}")
+    return set(raw.decode("utf-8").split("\0"))
+
+
+def _returned(root: Path, base: str, oid: str, path: str) -> list[str]:
+    def blob(revision):
+        return git(root, "ls-tree", "-z", "--full-tree", "--format=%(objectname)", revision, "--", f":(literal){path}")
+
+    log = git(root, "log", "--full-history", "--no-renames", "--diff-merges=separate", "--diff-filter=D", "--name-only",
+              "--format=%x00%P%x00", f"{base}..{oid}", "--", f":(literal){path}")
+    before = {p for parents in log.split(b"\0")[1::2] for p in parents.decode("ascii").split()}
+    return [p for p in before if blob(p) == blob(oid)]
+
+
+def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
+    """Give every earlier name, from base on, of the file at path, through moves and copies on every line of history.
+
+    Base and head are commit ids. A path deleted and added again is another file, unless the same bytes return.
+    A path absent at head has no names.
+    """
+    if not (_OID.fullmatch(base) and _OID.fullmatch(head)):
+        raise ValueError("expected a commit object ID")
+    graph = _graph(root, base, head)
+    names, seen, ahead = set(), set(), [(head, path)] if path in graph.present else []
+    while ahead:
+        step = ahead.pop()
+        if step in seen or step[0] not in graph.parents:
+            continue
+        seen.add(step)
+        oid, name = step
+        parents = graph.parents[oid]
+        held = [p for p in parents if name not in graph.added[p, oid]]
+        ahead.extend((p, name) for p in held)
+        # Why: A merge can put a file moved from one parent over the file another parent had under this name.
+        if all(name in graph.changed[p, oid] for p in held):
+            for p in parents:
+                if p not in held and (source := _sources(root, p, oid).get(name)):
+                    names.add(source)
+                    ahead.append((p, source))
+            if name in _removed(root, base, head):
+                ahead.extend((p, name) for p in _returned(root, base, oid, name))
+    return names
 
 
 def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:

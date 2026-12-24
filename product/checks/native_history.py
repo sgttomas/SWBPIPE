@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from product.checks import changeset, structure
 from product.checks.lineage import BASELINE
-from product.runner.verification.history import history, tree
+from product.runner.verification.history import history as moved, tree
 
 
 EARLIER = "apps/desktop/src-tauri/"
@@ -91,16 +91,6 @@ def allocation(files, locations):
     return carried, keep
 
 
-def moved(root, base, head, source, target, oid):
-    move = history(root, base, head, source, target, oid)
-    gaps = changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames",
-                         "--diff-merges=combined", "--name-only", "--format=", "--diff-filter=AD",
-                         f"{move}..{head}", "--", target)
-    if gaps.strip():
-        raise ValueError(f"Broken history for {target}")
-    return move
-
-
 def check_protocol(path, body):
     if hit := FRAME.search(body):
         raise ValueError(f"{path} still has {hit[0].decode()}")
@@ -168,8 +158,7 @@ class NativeHistory(unittest.TestCase):
             self.assertIn(target, self.present)
             source = EARLIER + name
             moves[source] = (target, moved(self.root, BASELINE, self.head, source, target, self.prior[source][2]))
-            followed = changeset.git(self.root, "log", "--follow", "--format=", "--name-only", self.head, "--", target)
-            self.assertIn(source, followed.decode().splitlines(), source)
+            self.assertIn(source, changeset.earlier_names(self.root, BASELINE, self.head, target))
         self.assertEqual(len({commit for _, commit in moves.values()}), 1)
         before_edits = tree(self.root, next(iter(moves.values()))[1])
         for source, (target, _) in moves.items():
@@ -197,8 +186,7 @@ class NativeHistory(unittest.TestCase):
                 self.assertNotIn(EARLIER + name, self.present)
                 commit = moved(self.root, BASELINE, self.head, EARLIER + name, HOST + name, self.prior[EARLIER + name][2])
                 self.assertEqual(tree(self.root, commit)[HOST + name], self.prior[EARLIER + name])
-                followed = changeset.git(self.root, "log", "--follow", "--format=", "--name-only", self.head, "--", HOST + name)
-                self.assertIn(EARLIER + name, followed.decode().splitlines())
+                self.assertIn(EARLIER + name, changeset.earlier_names(self.root, BASELINE, self.head, HOST + name))
 
     def test_model_files_move_with_the_writer_and_exclude_the_old_screening_path(self):
         earlier = {EARLIER + name: STORE + name for name in self.keep if re.fullmatch(RESERVED["P-27"], name)}
@@ -234,8 +222,7 @@ class NativeHistory(unittest.TestCase):
         for name in named:
             source, target = EARLIER + name, STORE + HISTORY[Path(name).stem] + ".rs"
             moves[source] = (target, moved(self.root, BASELINE, self.head, source, target, self.prior[source][2]))
-            followed = changeset.git(self.root, "log", "--follow", "--format=", "--name-only", self.head, "--", target)
-            self.assertIn(source, followed.decode().splitlines(), source)
+            self.assertIn(source, changeset.earlier_names(self.root, BASELINE, self.head, target))
             self.assertNotIn(source, self.present)
         commit, = {commit for _, commit in moves.values()}
         at_move = tree(self.root, commit)
@@ -246,8 +233,7 @@ class NativeHistory(unittest.TestCase):
         forbidden = {EARLIER + name for name in self.keep if re.fullmatch(RESERVED["X-07"], name)}
         for path, (_, _, oid) in self.present.items():
             if path.startswith((WORKER, APP)):
-                prior = changeset.git(self.root, "log", "--follow", "--name-status", "-z", "--format=",
-                                      f"{BASELINE}..{self.head}", "--", path).decode().split("\0")
+                prior = changeset.earlier_names(self.root, BASELINE, self.head, path)
                 self.assertFalse(forbidden.intersection(prior), path)
                 check_protocol(path, changeset.git(self.root, "cat-file", "blob", oid))
         for token in (b'ATST', b'attestation', b'd_M', b'd_S', b'openpipestress.user_release.solved_model.v1',
