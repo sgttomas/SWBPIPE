@@ -1,0 +1,126 @@
+//! Refuse to turn straight pipes in place where they meet a component. A transform cannot turn a
+//! component yet, so its directions and loads would stay as they were without a word.
+use super::{Motion, Run};
+use crate::editor::{component::is_component, routing::same_position};
+use open_pipe_stress_canonical_json::model::definition::{Form, MODEL};
+use open_pipe_stress_canonical_json::model::{Model, Record};
+use std::collections::BTreeSet;
+
+pub(super) fn check(run: &Run, motion: &Motion, model: &Model) -> Result<(), String> {
+    if motion.translated() || motion.still() {
+        return Ok(());
+    }
+    let rows = &model.records().records;
+    let pipes: Vec<_> = run.pipes.iter().filter_map(|id| model.get(id)).collect();
+    let turned = reached(model, &pipes);
+    let mut left = Vec::new();
+    let mut tied = Vec::new();
+    for row in rows.iter().filter(|row| is_component(&row.kind)) {
+        let span = row.text("replaces_span").and_then(|id| model.get(id));
+        let own: Vec<_> = [Some(row), span].into_iter().flatten().collect();
+        let part = reached(model, &own);
+        if !span.is_some_and(|span| pipes.iter().any(|pipe| pipe.id == span.id)) {
+            let meets = !part.nodes.is_disjoint(&turned.nodes)
+                || !part.ends.is_disjoint(&turned.ends)
+                || stands(model, &part.ends, &turned.nodes)?;
+            if meets {
+                left.push(called(row));
+            }
+            continue;
+        }
+        let regions = rows
+            .iter()
+            .filter(|region| region.kind == "pressure_region");
+        let mut regions = regions.filter(|region| belongs(region, "members", &own));
+        // Why: Nothing moves a third node, an end or a terminal along with a joint.
+        if part.nodes.len() != 2 || !part.ends.is_empty() || regions.next().is_some() {
+            tied.push(called(row));
+        }
+    }
+    let act = if motion.reflected() {
+        "Mirroring"
+    } else {
+        "Rotating"
+    };
+    if !left.is_empty() {
+        return Err(format!(
+            "{act} these pipes in place would leave {} facing the old way. Only straight pipes \
+             can turn yet, and an expansion joint only with the pipe that it replaces. A shift \
+             or a copy still works",
+            left.join(", ")
+        ));
+    }
+    if !tied.is_empty() {
+        return Err(format!(
+            "{act} these pipes in place could leave something of {} behind. An expansion joint \
+             can turn with its pipe only if they name two nodes, no end and no pressure region",
+            tied.join(", ")
+        ));
+    }
+    Ok(())
+}
+
+struct Reached<'a> {
+    nodes: BTreeSet<&'a str>,
+    ends: BTreeSet<&'a str>,
+}
+
+fn reached<'a>(model: &'a Model, own: &[&'a Record]) -> Reached<'a> {
+    let rows = model.records().records.iter();
+    let ends = rows.filter(|end| end.kind == "end" && belongs(end, "element", own));
+    let mut ends: BTreeSet<_> = ends.map(|end| end.id.as_str()).collect();
+    ends.extend(own.iter().flat_map(|row| named(model, row, "end")));
+    let mut nodes: BTreeSet<_> = ends
+        .iter()
+        .filter_map(|id| model.get(id)?.text("node"))
+        .collect();
+    nodes.extend(own.iter().flat_map(|row| named(model, row, "node")));
+    Reached { nodes, ends }
+}
+
+// Why: An imported part can state where it joins the line by a position alone.
+fn stands(model: &Model, ends: &BTreeSet<&str>, nodes: &BTreeSet<&str>) -> Result<bool, String> {
+    let placed = |id: &&str| {
+        let row = model.get(id)?;
+        let whole = ["x", "y", "z"]
+            .iter()
+            .all(|key| row.quantity(key).is_some());
+        whole.then_some(row)
+    };
+    for end in ends.iter().filter_map(placed) {
+        for node in nodes.iter().filter_map(placed) {
+            if same_position(end, node)? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn called(row: &Record) -> String {
+    format!("{} {}", row.kind.replace('_', " "), row.id)
+}
+
+fn belongs(row: &Record, key: &str, own: &[&Record]) -> bool {
+    let listed = row.list(key).unwrap_or_default().iter().map(String::as_str);
+    row.text(key)
+        .into_iter()
+        .chain(listed)
+        .any(|id| own.iter().any(|row| row.id == id))
+}
+
+fn named<'a>(model: &Model, row: &'a Record, kind: &str) -> Vec<&'a str> {
+    let spec = &MODEL.records[&row.kind];
+    let mut ids = Vec::new();
+    for key in row.fields.keys() {
+        match MODEL.types[&spec.fields[key]].form {
+            Form::Reference => ids.extend(row.text(key)),
+            Form::References => {
+                ids.extend(row.list(key).unwrap_or_default().iter().map(String::as_str))
+            }
+            _ => {}
+        }
+    }
+    ids.retain(|id| model.get(id).is_some_and(|other| other.kind == kind));
+    ids
+}

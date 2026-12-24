@@ -1,5 +1,6 @@
 //! Transform a selected run once per shared node. Derive attachment
 //! membership from the original document before changing any references.
+mod beside;
 mod motion;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
@@ -191,7 +192,9 @@ impl Run {
         data.records.extend(added);
         let mut corrected = Vec::new();
         if !copying {
-            corrected = weight::neighbours(&movement, model, data, &selected, author)?;
+            // Why: Advice about a weight on a component would only lead to the refusal of the turn itself.
+            corrected = weight::neighbours(&movement, model, data, &selected, author)
+                .map_err(|reason| self.beside(model, &movement).err().unwrap_or(reason))?;
             // Why: The motion also turned these into their new axes. Nobody edited them.
             let rows = data.records.iter().filter(|r| selected.contains(&r.id));
             let weights = rows.filter(|r| explicit_weight(r) && !copies.contains_key(&r.id));
@@ -284,6 +287,13 @@ impl Run {
             write_fields(&mut data.records[index], &edits, author);
         }
         Ok(())
+    }
+
+    pub(super) fn beside(&self, before: &Model, movement: &Motion<'_>) -> Result<(), String> {
+        if self.mode == RunMode::Copy {
+            return Ok(());
+        }
+        beside::check(self, movement, before)
     }
 
     pub(super) fn verify(&self, model: &Model, related: &[String]) -> Result<(), String> {

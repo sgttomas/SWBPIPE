@@ -1,0 +1,688 @@
+//! An in-place rotation or mirror is refused where a turned pipe meets a component left out.
+//! Each named case once went through and left a direction, a load or an end wrong without a word.
+#[path = "support/beside.rs"]
+mod beside;
+use beside::*;
+use open_pipe_stress_canonical_json::model::definition::{Form, MODEL};
+use open_pipe_stress_canonical_json::model::{Datum, Draft, Model, Record};
+use open_pipe_stress_product_physics::{solve_straight_model, PreviewSolverMode};
+use serde_json::{json, Value};
+
+type Case = (&'static str, Draft, Vec<&'static str>, Value);
+
+fn bare(kind: &str) -> Draft {
+    let mut d = inline(kind);
+    for key in ["local_y_x", "local_y_y", "local_y_z"] {
+        get(&mut d, "part").fields.remove(key);
+    }
+    d.records.push(node("H", [2.6, 1., 0.]));
+    d
+}
+
+fn aimed(kind: &str, y: Point) -> Draft {
+    let mut d = bare(kind);
+    vector(get(&mut d, "part"), "local_y", y, "1");
+    d
+}
+
+fn with(mut d: Draft, rows: impl IntoIterator<Item = Record>) -> Draft {
+    d.records.extend(rows);
+    d
+}
+
+fn open(mut d: Draft) -> Draft {
+    d.records.retain(|r| r.id != "next" && r.id != "B");
+    text(get(&mut d, "pull"), "node", "A");
+    d
+}
+
+fn moved(mut d: Draft, places: &[(&str, Point)]) -> Draft {
+    for (id, at) in places {
+        vector(get(&mut d, id), "", *at, "m");
+    }
+    d
+}
+
+fn through(mut motion: Value, at: Point) -> Value {
+    motion["origin"] = json!({"x":at[0],"y":at[1],"z":at[2],"unit":"m"});
+    motion
+}
+
+fn joint(ends: &[(&str, &str)]) -> Draft {
+    let mut d = bare("expansion_joint");
+    let part = get(&mut d, "part");
+    part.fields.remove("from_node");
+    part.fields.remove("to_node");
+    text(part, "replaces_span", "span");
+    for (key, id) in ends {
+        text(part, key, id);
+    }
+    d.records.push(pipe("span", "F", "G"));
+    d
+}
+
+fn push(on: &str, id: &str, axes: &str) -> Record {
+    let mut load = row("point_load", "push");
+    text(&mut load, on, id);
+    text(&mut load, "axes", axes);
+    if on == "element" {
+        q(&mut load, "distance", 0.1, "m");
+    }
+    vector(&mut load, "force", [100., 0., 0.], "N");
+    load
+}
+
+fn weight(axes: &str, arm: Point) -> Record {
+    let mut load = push("element", "part", axes);
+    set(&mut load, "is_weight", Datum::Flag(true));
+    vector(&mut load, "eccentricity", arm, "m");
+    load
+}
+
+fn end(id: &str, on: Option<&str>, at: Option<&str>) -> Record {
+    let mut end = row("end", id);
+    if let Some(on) = on {
+        text(&mut end, "element", on);
+    }
+    match at {
+        Some(at) => text(&mut end, "node", at),
+        None => vector(&mut end, "", [2.3, 0.4, 0.], "m"),
+    }
+    end
+}
+
+fn region(members: &[&str]) -> Record {
+    let mut region = row("pressure_region", "region");
+    list(&mut region, "members", members);
+    list(&mut region, "terminals", &["outlet"]);
+    region
+}
+
+fn listing(mut d: Draft, id: &str, end: &str) -> Draft {
+    list(get(&mut d, id), "ends", &[end]);
+    d
+}
+
+fn guide(at: &str) -> Record {
+    let mut guide = row("support", "guide");
+    text(&mut guide, "node", at);
+    text(&mut guide, "family", "guide");
+    list(&mut guide, "restraints", &["UY"]);
+    guide
+}
+
+fn row_of(kinds: [&str; 3]) -> Draft {
+    let mut d = loaded("B");
+    let at = [
+        ("A", 0.),
+        ("N0", 2.),
+        ("N1", 2.2),
+        ("N2", 2.8),
+        ("N3", 3.),
+        ("B", 5.),
+    ];
+    d.records.extend(at.map(|(id, x)| node(id, [x, 0., 0.])));
+    d.records
+        .extend([pipe("first", "A", "N0"), pipe("next", "N3", "B")]);
+    for (i, kind) in kinds.into_iter().enumerate() {
+        let mut part = pipe(
+            &format!("part{i}"),
+            &format!("N{i}"),
+            &format!("N{}", i + 1),
+        );
+        part.kind = kind.into();
+        vector(&mut part, "local_y", Z, "1");
+        d.records.push(part);
+    }
+    d
+}
+
+fn frame() -> Record {
+    let mut frame = row("joint_axes", "frame");
+    for i in ["x", "y", "z"] {
+        for j in ["x", "y", "z"] {
+            q(&mut frame, &format!("{i}{j}"), f64::from(i == j), "1");
+        }
+    }
+    frame
+}
+
+fn directions_and_loads() -> Vec<Case> {
+    let both = || vec!["first", "next"];
+    let bend = || elbow().records().clone();
+    let across = || rotate([0.; 3], X, 90.);
+    let mut wind = row("wind_load", "shared");
+    text(&mut wind, "axes", "model");
+    vector(&mut wind, "direction", Y, "1");
+    let mut zone = row("wind_span", "zone");
+    text(&mut zone, "element", "elbow");
+    let mut exposed = wind.clone();
+    list(&mut wind, "elements", &["first", "elbow", "next"]);
+    list(&mut exposed, "spans", &["zone"]);
+    let mut shaken = row("seismic_load", "shared");
+    text(&mut shaken, "axes", "model");
+    list(&mut shaken, "elements", &["first", "elbow", "next"]);
+    vector(&mut shaken, "acceleration", Y, "m/s^2");
+    let mut rod = row("tie_rod", "rod");
+    vector(&mut rod, "offset_i", [0., 0., 0.12], "m");
+    let mut rods = joint(&[]);
+    list(get(&mut rods, "part"), "rods", &["rod"]);
+    let mut centred = bend();
+    text(get(&mut centred, "elbow"), "centre", "O");
+    let marks = [
+        node("O", [4.5, 0.5, 0.]),
+        node("U", [4.5, 0.5, 2.]),
+        pipe("spoke", "O", "U"),
+    ];
+    let centred = with(centred, marks);
+    let mut couple = weight("model", [0.; 3]);
+    q(&mut couple, "moment_y", 100., "N*m");
+    let mut balanced = bare("valve");
+    vector(
+        get(&mut balanced, "part"),
+        "centre_of_gravity",
+        [0.2, 0., 0.],
+        "m",
+    );
+    let plane = |z: f64| through(mirror(Y), [0., 0.5, z]);
+    let far = [("A", 0.), ("F", 2.), ("G", 2.6), ("B", 5.)].map(|(id, x)| (id, [x, 1e5, 1e5]));
+    let near_axis = [1000., 5e-9, 0.];
+    vec![
+        (
+            "the bend of the issue about Y",
+            bend(),
+            both(),
+            rotate([0.; 3], Y, 90.),
+        ),
+        (
+            "the bend of the issue in plan",
+            bend(),
+            both(),
+            rotate([0.; 3], Z, 90.),
+        ),
+        (
+            "the bend of the issue in a mirror",
+            bend(),
+            both(),
+            mirror(X),
+        ),
+        (
+            "a wind load shared with a bend",
+            with(bend(), [wind]),
+            both(),
+            across(),
+        ),
+        (
+            "a wind load on part of a bend",
+            with(bend(), [zone, exposed]),
+            both(),
+            across(),
+        ),
+        (
+            "an earthquake load shared with a bend",
+            with(bend(), [shaken]),
+            both(),
+            across(),
+        ),
+        ("the rods of a joint", with(rods, [rod]), both(), mirror(Z)),
+        (
+            "a joint without its own ends",
+            with(joint(&[]), []),
+            both(),
+            rotate([0.; 3], Y, 90.),
+        ),
+        (
+            "the centre node of a bend",
+            centred.clone(),
+            both(),
+            across(),
+        ),
+        (
+            "a centre node that another pipe carries off",
+            centred,
+            vec!["spoke"],
+            rotate([0.; 3], Z, 90.),
+        ),
+        (
+            "a row of components on the axis",
+            row_of(["flange", "valve", "flange"]),
+            both(),
+            across(),
+        ),
+        (
+            "a row off the axis",
+            row_of(["flange", "valve", "flange"]),
+            both(),
+            rotate([2.8, 0.4, 0.], Z, 60.),
+        ),
+        (
+            "a bend after a flange",
+            row_of(["flange", "bend", "flange"]),
+            both(),
+            rotate([0., 0., 1.], X, -90.),
+        ),
+        (
+            "one side of a valve",
+            balanced.clone(),
+            vec!["next"],
+            through(mirror(Y), Y),
+        ),
+        (
+            "a plane stated near by",
+            balanced.clone(),
+            vec!["next"],
+            plane(0.),
+        ),
+        (
+            "a plane stated far away",
+            balanced,
+            vec!["next"],
+            plane(1e14),
+        ),
+        (
+            "a couple with parts left out",
+            with(aimed("valve", Z), [couple]),
+            both(),
+            mirror(X),
+        ),
+        (
+            "a force in local axes",
+            with(open(bare("valve")), [push("element", "part", "local")]),
+            vec!["first"],
+            rotate([2., 0.6, 0.], Z, 90.),
+        ),
+        (
+            "a weight in local axes",
+            with(open(bare("valve")), [weight("local", [0.; 3])]),
+            vec!["first"],
+            rotate([2., 0.6, 0.], Z, 90.),
+        ),
+        (
+            "the arm of a weight",
+            with(open(bare("valve")), [weight("model", [0.2, 0., 0.])]),
+            vec!["first"],
+            rotate([2., 0.6, 0.], Z, 90.),
+        ),
+        (
+            "the branch of a tee alone",
+            aimed("tee", Y),
+            vec!["side"],
+            through(mirror(Z), Z),
+        ),
+        (
+            "the branch of an olet alone",
+            aimed("olet", Z),
+            vec!["side"],
+            through(mirror(X), [3., 0., 0.]),
+        ),
+        (
+            "a local y almost along the axis",
+            aimed("bend", near_axis),
+            both(),
+            rotate([0.; 3], X, 0.1),
+        ),
+        (
+            "rounding far from the origin",
+            moved(aimed("bend", near_axis), &far),
+            both(),
+            rotate([2., 1e5, 1e5], [1., 5e-12, 0.], 90.),
+        ),
+    ]
+}
+
+fn what_belongs() -> Vec<Case> {
+    let both = || vec!["first", "next"];
+    let all = || vec!["first", "next", "span"];
+    let plan = || rotate([0.; 3], Z, 90.);
+    let at_h = || [guide("H"), push("node", "H", "model")];
+    let hung = |end: Record| with(with(joint(&[]), [end]), at_h());
+    let mut tee = bare("tee");
+    tee.records.retain(|r| r.id != "side" && r.id != "E");
+    let mut cap = bare("cap");
+    let part = get(&mut cap, "part");
+    part.fields.remove("to_node");
+    text(part, "closed_end", "shut");
+    let mut finding = row("intended_finding", "known");
+    list(&mut finding, "concerning", &["outlet"]);
+    let outlet = || end("outlet", None, None);
+    let closed = with(
+        bare("valve"),
+        [region(&["first", "part", "next"]), outlet()],
+    );
+    let mut shared = joint(&[("joint_axes", "frame")]);
+    let mut twin = row("expansion_joint", "twin");
+    text(&mut twin, "replaces_span", "far");
+    text(&mut twin, "joint_axes", "frame");
+    shared.records.extend([
+        node("K", [9., 0., 0.]),
+        pipe("far", "B", "K"),
+        twin,
+        frame(),
+    ]);
+    let mut backwards = joint(&[("from_node", "G")]);
+    vector(get(&mut backwards, "part"), "local_y", [1e6, 5e-9, 0.], "1");
+    let mask = [node("M", [2.3, 0.4, 0.]), pipe("unrelated", "M", "H")];
+    vec![
+        (
+            "a load at the open branch of a tee",
+            with(tee, [push("node", "S", "model")]),
+            vec!["next"],
+            plan(),
+        ),
+        (
+            "an end at the node of a closed end",
+            with(
+                cap,
+                [
+                    end("shut", None, Some("G")),
+                    end("outlet", Some("part"), Some("G")),
+                ],
+            ),
+            both(),
+            plan(),
+        ),
+        (
+            "an end that only the replaced pipe lists",
+            listing(with(joint(&[]), [outlet()]), "span", "outlet"),
+            both(),
+            plan(),
+        ),
+        (
+            "a terminal of a pressure region",
+            closed.clone(),
+            both(),
+            plan(),
+        ),
+        (
+            "a terminal with an intended finding",
+            with(closed.clone(), [finding]),
+            both(),
+            plan(),
+        ),
+        (
+            "a terminal at an unrelated node",
+            with(closed, mask),
+            both(),
+            plan(),
+        ),
+        (
+            "a frame shared with a joint that turns",
+            shared,
+            all(),
+            rotate([0.; 3], X, 90.),
+        ),
+        (
+            "a joint that names one end backwards",
+            backwards.clone(),
+            vec!["first"],
+            rotate([0., 0.5, 0.], X, 90.),
+        ),
+        (
+            "the same joint with both pipes",
+            backwards,
+            both(),
+            rotate([0.; 3], X, 90.),
+        ),
+        (
+            "a node that an end of the replaced pipe names",
+            listing(hung(end("e", None, Some("H"))), "span", "e"),
+            both(),
+            plan(),
+        ),
+        (
+            "a third node that an end of a turned joint names",
+            listing(hung(end("e", None, Some("H"))), "part", "e"),
+            all(),
+            plan(),
+        ),
+        (
+            "a third node through the turned pipe",
+            listing(hung(end("e", None, Some("H"))), "span", "e"),
+            all(),
+            plan(),
+        ),
+        (
+            "a third node through an end that names the joint",
+            hung(end("e", Some("part"), Some("H"))),
+            all(),
+            plan(),
+        ),
+        (
+            "a third node that a turned joint names itself",
+            with(joint(&[("from_node", "H")]), at_h()),
+            all(),
+            rotate([0.; 3], X, 90.),
+        ),
+        (
+            "a terminal beside a turned joint",
+            with(joint(&[]), [region(&["first", "part", "next"]), outlet()]),
+            all(),
+            plan(),
+        ),
+        (
+            "a terminal beside a turned pipe of a joint",
+            with(joint(&[]), [region(&["first", "span", "next"]), outlet()]),
+            all(),
+            plan(),
+        ),
+    ]
+}
+
+#[test]
+fn every_turn_that_once_left_something_behind_is_refused_and_a_shift_goes_through() {
+    let cases = directions_and_loads().into_iter().chain(what_belongs());
+    let mut wrong = Vec::new();
+    for (name, d, pipes, motion) in cases {
+        let before = Model::from_records(d).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let reason = refused(&before, &turn(&pipes, motion));
+        let says =
+            |reason: &String| reason.contains("these pipes in place") && !reason.contains("First ");
+        if !reason.as_ref().is_some_and(says) {
+            wrong.push(format!("{name}: {reason:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_component_meets_a_pipe_through_every_field_that_can_name_a_node() {
+    let mut fields = 0;
+    let kinds = MODEL.types["element_ref"].of.iter();
+    for kind in kinds.filter(|kind| *kind != "pipe") {
+        for (field, domain) in &MODEL.records[kind].fields {
+            let domain = &MODEL.types[domain];
+            let reaches = |of: &str| domain.of.iter().any(|kind| kind == of);
+            if ![Form::Reference, Form::References].contains(&domain.form) {
+                continue;
+            }
+            let mut d = loaded("B");
+            let ends = [("A", 0.), ("B", 5.), ("C", 6.), ("K", 9.)];
+            d.records.extend(ends.map(|(id, x)| node(id, [x, 0., 0.])));
+            d.records.push(pipe("line", "A", "B"));
+            let mut part = row(kind, "part");
+            if reaches("node") {
+                text(&mut part, field, "B");
+            } else if reaches("end") {
+                let named = end("e", None, Some("B"));
+                d.records.push(named);
+                match domain.form {
+                    Form::References => list(&mut part, field, &["e"]),
+                    _ => text(&mut part, field, "e"),
+                }
+            } else if reaches("pipe") {
+                text(&mut part, field, "beyond");
+                d.records.push(pipe("beyond", "B", "C"));
+            } else {
+                continue;
+            }
+            fields += 1;
+            d.records.push(part);
+            let mut apart = d.clone();
+            apart.records.push(pipe("elsewhere", "C", "K"));
+            let before = Model::from_records(d).unwrap();
+            let name = format!("{} part", kind.replace('_', " "));
+            for (motion, act) in [
+                (rotate([0.; 3], X, 90.), "Rotating"),
+                (rotate([0.; 3], X, 360.), "Rotating"),
+                (rotate([1., 2., 3.], [1., 1., 0.], 1e-9), "Rotating"),
+                (mirror(Z), "Mirroring"),
+            ] {
+                let reason = refused(&before, &turn(&["line"], motion));
+                let whole =
+                    format!("{act} these pipes in place would leave {name} facing the old way");
+                let reason = reason.unwrap_or_else(|| panic!("{kind}.{field} went through"));
+                assert!(reason.starts_with(&whole), "{kind}.{field}: {reason}");
+                assert!(
+                    reason.ends_with("A shift or a copy still works"),
+                    "{reason}"
+                );
+            }
+            assert_eq!(
+                refused(&before, &turn(&["line"], shift([1., 2., 3.]))),
+                None,
+                "{kind}.{field}"
+            );
+            let mut copy = turn(&["line"], rotate([0.; 3], X, 90.));
+            copy["arguments"]["run"]["mode"] = json!("copy");
+            copy["arguments"]["run"]["identities"] = json!({"line":"line2","A":"A2","B":"B2"});
+            assert_eq!(refused(&before, &copy), None, "{kind}.{field}");
+        }
+    }
+    assert!(fields > 40, "{fields}");
+}
+
+#[test]
+fn an_end_or_a_replaced_pipe_that_names_the_component_joins_it_too() {
+    let base = |rows: Vec<Record>| {
+        let mut d = loaded("B");
+        d.records.extend([
+            node("A", [0.; 3]),
+            node("B", [5., 0., 0.]),
+            node("C", [6., 0., 0.]),
+            pipe("line", "A", "B"),
+        ]);
+        with(d, rows)
+    };
+    let mut spanning = row("expansion_joint", "part");
+    text(&mut spanning, "replaces_span", "span");
+    let mut port = end("e", Some("part"), None);
+    vector(&mut port, "", [5000., 0., 0.], "mm");
+    let mut imported = row("cap", "part");
+    list(&mut imported, "ends", &["port"]);
+    let mut shared = row("cap", "part");
+    text(&mut shared, "closed_end", "both");
+    let mut listed = port.clone();
+    listed.id = "port".into();
+    listed.fields.remove("element");
+    for (name, rows) in [
+        (
+            "an end that the pipe names too",
+            vec![shared, end("both", Some("line"), None)],
+        ),
+        ("a position at the node", vec![row("cap", "part"), port]),
+        ("a listed position at the node", vec![imported, listed]),
+        (
+            "an end of a cap",
+            vec![row("cap", "part"), end("e", Some("part"), Some("B"))],
+        ),
+        (
+            "an end of the replaced pipe",
+            vec![
+                spanning,
+                pipe("span", "C", "D"),
+                node("D", [7., 0., 0.]),
+                end("e", Some("span"), Some("B")),
+            ],
+        ),
+    ] {
+        let before = Model::from_records(base(rows)).unwrap();
+        for motion in [rotate([0.; 3], Z, 90.), mirror(X)] {
+            assert!(
+                refused(&before, &turn(&["line"], motion)).is_some(),
+                "{name}"
+            );
+        }
+    }
+}
+
+fn tip(model: &Model) -> Point {
+    let solved = solve_straight_model(model, PreviewSolverMode::SparseInteractive).unwrap();
+    let solved = serde_json::to_value(solved).unwrap();
+    let results = solved["results"].as_array().unwrap();
+    ["x", "y", "z"].map(|axis| {
+        let id = format!("result:disp:B:u{axis}");
+        let found = results.iter().find(|r| r["id"] == id.as_str());
+        found.unwrap()["value"].as_f64().unwrap()
+    })
+}
+
+#[test]
+fn straight_pipes_away_from_components_still_turn_and_solve_to_the_turned_answer() {
+    let mut d = loaded("B");
+    d.records.extend([
+        node("A", [0.; 3]),
+        node("C", [3., 0., 0.]),
+        node("B", [3., 2., 0.]),
+        pipe("first", "A", "C"),
+        pipe("next", "C", "B"),
+    ]);
+    for id in ["first", "next"] {
+        vector(get(&mut d, id), "local_y", Z, "1");
+    }
+    let before = Model::from_records(d).unwrap();
+    let old = tip(&before);
+    let after = turned(&before, &turn(&["first", "next"], rotate([0.; 3], X, 90.)));
+    let new = tip(&after);
+    for (new, hand) in new.into_iter().zip([old[0], -old[2], old[1]]) {
+        assert!((new - hand).abs() < 1e-9, "{old:?} {new}");
+    }
+    // Why: The valve stands between two pipes that stay, so the turned one does not meet it.
+    let mut d = bare("valve");
+    d.records
+        .extend([node("K", [9., 0., 0.]), pipe("last", "B", "K")]);
+    let before = Model::from_records(d).unwrap();
+    assert_eq!(
+        refused(&before, &turn(&["last"], rotate([5., 0., 0.], Z, 90.))),
+        None
+    );
+}
+
+#[test]
+fn a_joint_turns_with_its_pipe_only_when_nothing_else_is_named() {
+    let all = ["first", "span", "next"];
+    let plan = rotate([0.; 3], Z, 90.);
+    let at = |model: &Model| {
+        let part = model.get("part").unwrap();
+        ["x", "y", "z"].map(|axis| part.quantity(&format!("local_y_{axis}")).unwrap().value)
+    };
+    for ends in [
+        vec![],
+        vec![("from_node", "F")],
+        vec![("from_node", "F"), ("to_node", "G")],
+    ] {
+        // Why: A joint that names both ends is checked whole, and this one has no frames or stiffness.
+        let whole = ends.len() == 2;
+        let mut d = joint(&ends);
+        vector(get(&mut d, "part"), "local_y", Y, "1");
+        let before = Model::from_records(d).unwrap();
+        let step = turn(&all, plan.clone());
+        if whole {
+            assert!(!refused(&before, &step).unwrap().contains("in place"));
+            continue;
+        }
+        let after = turned(&before, &step);
+        for (new, hand) in at(&after).into_iter().zip([-1., 0., 0.]) {
+            assert!((new - hand).abs() < 1e-12);
+        }
+        let reason = refused(&before, &turn(&["first", "next"], plan.clone())).unwrap();
+        assert!(
+            reason.contains("only with the pipe that it replaces"),
+            "{reason}"
+        );
+    }
+    let tied = with(joint(&[("from_node", "H")]), []);
+    let reason = refused(&Model::from_records(tied).unwrap(), &turn(&all, plan)).unwrap();
+    let whole = "Rotating these pipes in place could leave something of expansion joint part behind. \
+        An expansion joint can turn with its pipe only if they name two nodes, no end and no pressure region";
+    assert_eq!(reason, whole);
+}

@@ -523,6 +523,19 @@ the far end stays there even if the stored length changes by a rounding
 step. Supports and nodal actions follow their nodes. An attached terminal
 can identify its node directly or give its position.
 
+Only straight pipes can be selected, and a transform cannot turn a component
+yet. An in-place rotation or mirror is therefore refused where a selected pipe
+meets a bend, a tee, a valve or any other component, whatever the component
+holds. Its direction and the loads on it would otherwise stay as they were
+without a word. A component meets a pipe if it names one of the nodes of that
+pipe, directly, through one of its ends or through a pipe that it replaces.
+The message names each component. A shift and a copy still work, and so does
+turning straight pipes elsewhere in the model.
+
+An expansion joint turns with the pipe that it replaces, but only if the two
+name two nodes and no end, and neither is in a pressure region. Nothing would
+move a third node, an end or a terminal with them.
+
 For `copy` mode, add `identities` to `run`. This object maps every
 selected pipe and every distinct endpoint to a new identity. The operation
 gives copied attachments their own unused identities and reconnects their

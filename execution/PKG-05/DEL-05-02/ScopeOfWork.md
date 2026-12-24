@@ -271,6 +271,13 @@ Choices that define the product:
   Refuse an ambiguous tilt by action id when the offset along gravity
   needed to find the new moment is unknown. A translation needs no such
   offset.
+- A transform turns straight pipes only until DEL-05-04 lets an engineer select
+  a component with them. Refuse an in-place rotation or mirror where a selected
+  pipe meets a component that is left out, whatever the component holds, and
+  name it. An expansion joint may turn with the pipe that it replaces only if
+  the two name two nodes and no end, and neither is in a pressure region. Until
+  then no line can be turned or mirrored in place beside a bend, a tee, a valve
+  or another component, not even in plan. A shift and a copy still work.
 - Every other edit that changes a pipe's chord or local Y keeps the explicit
   weights on it by one rule. The force stays fixed in model axes. When the
   chord turns, an offset and the arm of a stored couple turn with the pipe.
