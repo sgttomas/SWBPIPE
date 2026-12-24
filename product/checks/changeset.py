@@ -150,6 +150,12 @@ def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
     return names
 
 
+def came_back(root: Path, base: str, head: str, path: str, since: str) -> bool:
+    """Tell whether, after a commit that had path, any line of history lost it and a later commit or merge had it again."""
+    later = set(git(root, "rev-list", "--ancestry-path", f"{since}..{head}").decode("ascii").split())
+    return any(path in names and before in later for (before, _), names in _graph(root, base, head).added.items())
+
+
 def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:
     if not ids:
         return {}

@@ -194,6 +194,21 @@ class HistoryTests(unittest.TestCase):
         git("reset", "-q", "--hard", moved)
         merge(first, save(new=None, keep="more"), new="other")
 
+    def case_lost_and_found_by_taking_other_lines(self, git, save, merge, start):
+        moved = save(old=None, new="text")
+        git("reset", "-q", "--hard", start)
+        merge(moved, save(keep="more"))
+        lost = git("rev-parse", "HEAD")
+        git("reset", "-q", "--hard", start)
+        merge(lost, save(old=None, new="other"))
+
+    def case_replaced_and_moved_on(self, git, save, merge, start):
+        save(old=None, new="text")
+        deleted = save(new=None)
+        git("reset", "-q", "--hard", start)
+        merge(deleted, save(new="other"))
+        save(new=None, later="other")
+
     def case_lost_and_written_again_inside_merges(self, git, save, merge, start):
         fork = save(old=None, new="text")
         for text in (None, "text"):
