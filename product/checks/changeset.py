@@ -144,31 +144,44 @@ def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
     return names
 
 
-def _sources(root: Path, past: History, before: str, after: str, path: str) -> set[str]:
-    rows = past.steps[before, after]
-    new = rows[path]
-    # Why: Git names one source. Another file with the same bytes may be the one that moved.
-    same = {name for name, step in rows.items()
-            if step.status == "D" and step.old == new.new and step.old_mode[:3] == new.mode[:3]}
-    return same | ({_source(root, before, after, path)} - {None})
+def _before(root: Path, past: History, oid: str, path: str) -> list[tuple[str, str]]:
+    rows = {p: past.steps[p, oid] for p in past.parents[oid]}
+    found = {p: status(rows[p], path) for p in rows}
+    # Why: A merge that has one parent's file unchanged has that file, whatever the others held.
+    if held := [(p, path) for p, how in found.items() if not how]:
+        return held
+    # Why: The bytes tell a file that moved in from another that was edited or replaced on the way.
+    if moved := [(p, name) for p, how in found.items() if how == "A" for name, step in rows[p].items()
+                 if step.status == "D" and step.old == rows[p][path].new and step.old_mode[:3] == rows[p][path].mode[:3]]:
+        return moved
+    if edited := [(p, path) for p, how in found.items() if how == "M"]:
+        return edited
+    sources = [(p, _source(root, p, oid, path)) for p, how in found.items() if how == "A" and set(found.values()) == {"A"}]
+    # Why: Where the source stays, the file at path is a copy, and the one that moved is elsewhere.
+    return [(p, name) for p, name in sources if name and status(rows[p], name) == "D"]
 
 
-def _met(root: Path, past: History, tip: str, path: str, moves: dict[str, str]) -> set[str]:
-    met, seen, ahead = set(), set(), [(tip, path)]
+def _met(root: Path, past: History, tip: str, path: str, moves: dict[str, str], source: str) -> set[str]:
+    later, seen, ahead, first = {}, set(), [(tip, path)], []
     while ahead:
-        oid, name = ahead.pop()
-        if (oid, name) in seen or oid not in past.parents:
+        here = ahead.pop()
+        if here in seen:
             continue
-        seen.add((oid, name))
-        if name == path and oid in moves:
-            met.add(oid)
-        found = {p: status(past.steps[p, oid], name) for p in past.parents[oid]}
-        # Why: A merge that has one parent's file unchanged has that file, whatever the others held.
-        held = [p for p, how in found.items() if not how] or [p for p, how in found.items() if how == "M"]
-        ahead.extend((p, name) for p in held)
-        if set(found.values()) == {"A"}:
-            ahead.extend((p, source) for p in found for source in _sources(root, past, p, oid, name))
-    return met
+        seen.add(here)
+        if here[0] not in past.parents:
+            first.extend([here] if here[1] == source else [])
+            continue
+        for one in _before(root, past, *here):
+            later.setdefault(one, []).append(here)
+            ahead.append(one)
+    # Why: A move counts only if the file it moved is the one the base has, and not one made again since.
+    whole = set()
+    while first:
+        here = first.pop()
+        if here not in whole:
+            whole.add(here)
+            first.extend(later.get(here, ()))
+    return {oid for oid, name in whole if name == path and oid in moves}
 
 
 def _after(past: History, commits: set[str]) -> set[str]:
@@ -184,19 +197,18 @@ def _after(past: History, commits: set[str]) -> set[str]:
     return seen
 
 
-def moves_made(root: Path, base: str, head: str, path: str, moves: dict[str, str], original: str) -> set[str]:
-    """Give those of these commits by which the file at path came there, followed back from head by itself.
+def moves_made(root: Path, base: str, head: str, path: str, moves: dict[str, str], source: str, original: str) -> set[str]:
+    """Give those of these commits by which the file at path came there from source, followed back from head to base.
 
     Moves names the blob each commit moved. If path is absent at head, the file is followed from wherever a line of
-    history after a move of the original last had it. A file there that none of them brought makes the answer empty.
+    history after a move of the original last had it. A different file that used the path since then does not matter.
     """
     past = history(root, base, head)
     tips = {head}
     if path not in past.present:
         later = _after(past, {oid for oid, blob in moves.items() if blob == original})
         tips = {before for (before, _), rows in past.steps.items() if before in later and status(rows, path) == "D"}
-    met = [_met(root, past, tip, path, moves) for tip in tips]
-    return set().union(*met) if all(met) else set()
+    return set().union(*(_met(root, past, tip, path, moves, source) for tip in tips))
 
 
 def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:

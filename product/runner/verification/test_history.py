@@ -138,7 +138,8 @@ class HistoryTests(unittest.TestCase):
                 seed = git("rev-parse", "seed") if git("tag", "-l", "seed") else None
                 if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line", "placeholder_kept_by_a_merge", "moved_away_and_back",
                             "deleted_on_another_line", "link_elsewhere", "same_bytes_moved_beside_it",
-                            "another_file_moved_the_same_way", "gone_beside_another_file"):
+                            "another_file_moved_the_same_way", "gone_beside_another_file",
+                            "moved_away_inside_a_merge", "path_used_again_and_left", "replaced_and_moved_on"):
                     self.assertEqual(answer[0](*answer[1], seed=seed), git("rev-parse", "good"))
                 else:
                     with self.assertRaisesRegex(ValueError, "new.rs"):
@@ -259,7 +260,7 @@ class HistoryTests(unittest.TestCase):
         merge(lost, save(old=None, new="other"))
 
     def case_replaced_and_moved_on(self, git, save, merge, start):
-        save(old=None, new="text")
+        self.case_plain(git, save, merge, start)
         deleted = save(new=None)
         git("reset", "-q", "--hard", start)
         merge(deleted, save(new="other"))
@@ -338,3 +339,39 @@ class HistoryTests(unittest.TestCase):
         save(new=None, old="text")
         save(old="text and more")
         save(old=None, new="text and more")
+
+    def case_source_made_again(self, git, save, merge, start):
+        save(old=None)
+        save(old="text")
+        self.case_plain(git, save, merge, start)
+
+    def case_source_was_a_link(self, git, save, merge, start):
+        self.link(git, "old.rs")
+        save()
+        save(old="text")
+        self.case_plain(git, save, merge, start)
+
+    def case_copied_back(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        save(new=None, aside="text")
+        save(new="text")
+
+    def case_replaced_inside_a_merge(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        first = save(new="edited")
+        git("reset", "-q", "--hard", "good")
+        merge(first, save(new=None), decoy=None, new="decoy")
+
+    def case_moved_away_inside_a_merge(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        first = save(new=None, aside="text")
+        git("reset", "-q", "--hard", start)
+        merge(first, save(new="other"), old=None, new="text")
+
+    def case_path_used_again_and_left(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        save(new=None, aside="text")
+        save(new="other")
+        self.link(git, "new.rs")
+        save()
+        save(new=None)

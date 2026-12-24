@@ -92,7 +92,7 @@ def history(root, start, head, source, target, initial, *, seed=None):
             if new.mode[:3] == "100" and any(changeset.status(rows, source) == "D" and rows[source].old == new.new
                                              and rows[source].old_mode[:3] == "100" for rows in edges):
                 moves[commit] = new.new
-    made = changeset.moves_made(root, start, head, target, moves, initial)
+    made = changeset.moves_made(root, start, head, target, moves, source, initial)
     if len(made) != 1:
         raise ValueError(f"{target}: no unique exact rename from {source}")
     moved, = made
