@@ -135,8 +135,8 @@ class HistoryTests(unittest.TestCase):
                 start = save(old="text", decoy="decoy", keep="")
                 case(git, save, merge, start)
                 answer = history, (root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", start + ":old.rs"))
-                seed = start if name.startswith("stand_in") else None
-                if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line"):
+                seed = git("rev-parse", "seed") if git("tag", "-l", "seed") else None
+                if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line", "placeholder_kept_by_a_merge"):
                     self.assertEqual(answer[0](*answer[1], seed=seed), git("rev-parse", "good"))
                 else:
                     with self.assertRaisesRegex(ValueError, "new.rs"):
@@ -171,7 +171,16 @@ class HistoryTests(unittest.TestCase):
         git("reset", "-q", "--hard", start)
         merge("good", save(old=None, new="text"))
 
+    def case_placeholder_kept_by_a_merge(self, git, save, merge, start):
+        older = save(keep="older")
+        git("reset", "-q", "--hard", start)
+        git("tag", "seed", save(new="placeholder"))
+        merge(older, "seed", keep="older")
+        save(new=None)
+        git("tag", "good", save(old=None, new="text"))
+
     def case_stand_in_from_a_merge(self, git, save, merge, start):
+        git("tag", "seed", start)
         first = save(keep="first")
         git("reset", "-q", "--hard", start)
         merge(first, save(keep="second"), new="stand-in")

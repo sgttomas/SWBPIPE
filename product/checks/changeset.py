@@ -1,13 +1,13 @@
 """Read the exact committed inputs to the change checks, including removed paths."""
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 import os
 from pathlib import Path
 import re
 import subprocess
+from tempfile import TemporaryDirectory
 
 
 @dataclass(frozen=True)
@@ -127,12 +127,18 @@ def _sources(root: Path, before: str, after: str) -> dict[str, str]:
 
 @lru_cache(maxsize=None)
 def _alike(root: Path, one: str, two: str) -> bool:
-    # Why: This is Git's own measure for a move. The lines both have make up at least half of the larger file.
     if one == two:
         return True
-    texts = [Counter(text.splitlines(keepends=True)) for text in _blobs(root, {one, two}).values()]
-    shared, *sizes = (sum(len(line) * n for line, n in lines.items()) for lines in (texts[0] & texts[1], *texts))
-    return 2 * shared >= max(sizes)
+    # Why: Git itself judges the pair, as it would judge a move.
+    with TemporaryDirectory() as folder:
+        for side, oid in (("a", one), ("b", two)):
+            (Path(folder) / side).mkdir()
+            (Path(folder) / side / oid).write_bytes(git(root, "cat-file", "blob", oid))
+        result = subprocess.run(["git", "-c", "core.autocrlf=false", "diff", "--no-index", "-M", "--diff-filter=R", "--name-only",
+                                 "a", "b"], cwd=folder, stdout=subprocess.PIPE)
+    if result.returncode > 1:
+        raise ValueError("Git could not compare two files")
+    return bool(result.stdout)
 
 
 def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
@@ -154,15 +160,12 @@ def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
         ahead.extend((p, name) for p in held)
         if not edges or not all(name in edges[p] for p in held):
             continue
-        # Why: Every parent differs here, so the file can have come from another name, over the one that was there.
-        found = [(p, _sources(root, p, oid).get(name)) for p in edges if p not in held]
+        # Why: Every parent differs here, so the file can have come from another name or have returned.
+        for p in edges:
+            if p not in held and (source := _sources(root, p, oid).get(name)):
+                names.add(source)
+                ahead.append((p, source))
         new = next(iter(edges.values()))[name].new
-        for p in held:
-            gone = {other: step.old for other, step in edges[p].items() if step.status == "D"}
-            if gone and not _alike(root, edges[p][name].old, new):
-                found.extend((p, other) for other, old in gone.items() if _alike(root, old, new))
-        names.update(source for _, source in found if source)
-        ahead.extend((p, source) for p, source in found if source)
         ahead.extend((p, name) for p, after in past.deleted.get(name, ()) if _alike(root, past.steps[p, after][name].old, new))
     return names
 
