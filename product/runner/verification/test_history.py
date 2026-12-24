@@ -136,7 +136,8 @@ class HistoryTests(unittest.TestCase):
                 case(git, save, merge, start)
                 answer = history, (root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", start + ":old.rs"))
                 seed = git("rev-parse", "seed") if git("tag", "-l", "seed") else None
-                if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line", "placeholder_kept_by_a_merge"):
+                if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line", "placeholder_kept_by_a_merge", "moved_away_and_back",
+                            "deleted_on_another_line"):
                     self.assertEqual(answer[0](*answer[1], seed=seed), git("rev-parse", "good"))
                 else:
                     with self.assertRaisesRegex(ValueError, "new.rs"):
@@ -210,6 +211,27 @@ class HistoryTests(unittest.TestCase):
         save(old=None, new="text")
         back = save(old="text", new=None)
         merge(save(keep="more"), back, old=None, new="text")
+
+    def case_deleted_on_another_line(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        deleted = save(new=None)
+        git("reset", "-q", "--hard", "good")
+        merge(deleted, save(keep="more"))
+
+    def case_moved_away_and_back(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        save(new=None, aside="text")
+        away = save(aside=None, further="text")
+        git("reset", "-q", "--hard", "good")
+        merge(away, save(keep="more"))
+        save(new=None, further="text")
+        save(further=None, new="text")
+
+    def case_replaced_by_way_of_another_name(self, git, save, merge, start):
+        save(old=None, new="text")
+        save(new=None)
+        save(decoy=None, aside="decoy")
+        save(aside=None, new="decoy")
 
     def case_another_file(self, git, save, merge, start):
         save(old=None, new="text")
