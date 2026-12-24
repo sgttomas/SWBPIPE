@@ -11,6 +11,7 @@
   "place": "case",
   "section": "not_applicable",
   "sign": "Nonnegative diagnostic magnitude of the indicated change or residual in the iteration.",
+  "negative": "possible",
   "combine": "separate",
   "example": {
     "id": "reading-1",

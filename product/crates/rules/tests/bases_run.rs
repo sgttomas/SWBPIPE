@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use open_pipe_stress_canonical_json::model::Datum;
 use serde_json::{json, Value};
-use swbpipe_rules::rule_check_runner::{Evaluation, LibraryValue, Standing};
+use swbpipe_rules::rule_check_runner::{Evaluation, LibraryValue, Ratio, Standing};
 use Standing::{Exceeding, Within};
 
 #[test]
@@ -135,7 +135,7 @@ fn a_value_that_is_missing_withholds_its_own_evaluation_and_no_other() {
     for evaluation in &whole_run.evaluations {
         // Why: 80 MPa x 3 mm / 2 mm x 0.5 is 60 MPa.
         assert_eq!(outcome(evaluation).value.as_ref().unwrap().value, 60.0);
-        assert_eq!(outcome(evaluation).ratio, Some(0.6));
+        assert_eq!(outcome(evaluation).ratio, Ratio::Formed(0.6));
     }
 
     let none = |found: Found| Found { value: None, ..found };

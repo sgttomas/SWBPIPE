@@ -67,7 +67,7 @@ fn holds_of(name: &str, planted: &[&Planted], run: &PackEvaluation) -> Summary {
     for (evaluation, one) in run.evaluations.iter().zip(planted) {
         let outcome = evaluation.result.as_ref().ok();
         assert_eq!(outcome.map(|outcome| outcome.standing), one.standing, "{name}: {:?}", evaluation.result);
-        assert_eq!(outcome.and_then(|outcome| outcome.ratio), one.ratio, "{name}");
+        assert_eq!(outcome.and_then(|outcome| outcome.ratio.number()), one.ratio, "{name}");
     }
     let without = named(&|one| one.standing.is_none());
     let exceeding = named(&|one| standing(one) == Some(Exceeding) && one.ratio.is_none());

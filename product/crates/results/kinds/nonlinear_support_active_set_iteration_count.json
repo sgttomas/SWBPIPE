@@ -11,6 +11,7 @@
   "place": "case",
   "section": "not_applicable",
   "sign": "A count of completed iterations or remaining state changes, as labelled.",
+  "negative": "possible",
   "combine": "separate",
   "example": {
     "id": "reading-1",

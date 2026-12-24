@@ -11,6 +11,7 @@
   "place": "support",
   "section": "not_applicable",
   "sign": "Unsigned magnitude of the support action on the pipe at its attachment. Forces and couples have separate magnitudes.",
+  "negative": "never",
   "combine": "magnitude",
   "example": {
     "id": "reading-1",

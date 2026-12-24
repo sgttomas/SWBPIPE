@@ -146,7 +146,16 @@ that evaluation has no outcome and says which value it is.
 
 A ratio shows how near a value is to its limit, above 1 past it. It is formed
 only for a limit above zero, and a value that is not negative, or above zero
-under a lower limit. It never decides the outcome.
+under a lower limit. It never decides the outcome. Where none is formed the
+outcome gives a `NoRatio`, whose words are the ones to show.
+
+An outcome gives its value and limit in their own units and, where those
+differ, the value in the unit of the limit. `readings` and `entered` give each
+number read, as it was solved or entered, and `inputs_converted` says whether
+quantities of different units met on the way.
+
+A result that is negative and cannot be gives no outcome, with the reason
+`RULE_VALUE_IMPOSSIBLE`. The summary says it first.
 
 `PackEvaluation::summary` counts and names every evaluation. What exceeds
 without a ratio comes first. The greatest ratio is called governing only when
@@ -168,6 +177,8 @@ Run `cargo test -p swbpipe-rules` from `product/`.
 
 - `bases_run`, `acceptability_relation_run` and `pack_summary` hold a pack to
   outcomes, counts and ratios worked out by the test.
+- `ratio_and_units` holds every reason for no ratio to its words, conversions
+  to numbers worked out apart, and values that cannot occur to no outcome.
 - `expression_cases` holds each function to arithmetic done by hand, in SI
   and US customary units, and each refusal to its reason and place.
 - `unit_order` orders every pair of catalogue units against whole-number

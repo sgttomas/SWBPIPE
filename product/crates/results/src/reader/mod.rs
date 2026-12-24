@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub use frame::{Builder, Frame};
-pub use kinds::{Combination, Declaration, Kinds, Place, Section, StationSign, Unit};
+pub use kinds::{Combination, Declaration, Kinds, Negative, Place, Section, StationSign, Unit};
 pub use member::{MemberBasis, MemberSpan, StationSide};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
 pub use stored::{Counts, Rows, TextSize, Wanted};

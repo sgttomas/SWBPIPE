@@ -34,7 +34,7 @@ fn the_example_pack_gives_the_outcome_of_its_invented_ratio() {
     let run = run(&filled(example()), &model, &results);
     let read = |index: usize| {
         let outcome = outcome(&run.evaluations[index]);
-        (outcome.standing, outcome.value.as_ref().unwrap().value, outcome.ratio)
+        (outcome.standing, outcome.value.as_ref().unwrap().value, outcome.ratio.number())
     };
     // Why: 50 and 150 over 100 are 0.5 and 1.5, against a limit of 1.
     assert_eq!([read(0), read(1)], [(Within, 0.5, Some(0.5)), (Exceeding, 1.5, Some(1.5))]);
