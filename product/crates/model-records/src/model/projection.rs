@@ -86,6 +86,9 @@ fn value_schema(domain: &Domain) -> Value {
                 &["value", "unit"],
             );
             data["x-dimensions"] = value(&domain.of);
+            if let Some(basis) = domain.basis {
+                data["x-pressure-basis"] = value(basis);
+            }
             data
         }
         Form::Choice => choices(&domain.of),

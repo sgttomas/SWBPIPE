@@ -11,8 +11,8 @@ package_objective_refs: [OBJ-001, OBJ-017]
 
 ## Purpose and Objective Traceability
 
-SWBPIPE is a desktop application in which a piping engineer models a piping
-system and solves it (`docs/PRD.md` §1). This piece gives that application
+SWBPIPE is a desktop application for modelling a piping system and solving
+it (`docs/PRD.md` §1). This piece gives that application
 its window: the shell that arranges what the person works in, built around
 the parts of the earlier version that work, with every later panel added to
 it in files of its own. In the register's words: "The shell is written again

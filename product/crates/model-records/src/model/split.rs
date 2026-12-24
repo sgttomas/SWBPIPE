@@ -108,7 +108,7 @@ impl Model {
             ids.insert(item.id.clone());
             tail.kept.push(item);
         }
-        Self::from_records(data)
+        Self::unwritten(data)
     }
 
     fn split_source(&self, next: &Model, first: &str, second: &str) -> Option<&Record> {

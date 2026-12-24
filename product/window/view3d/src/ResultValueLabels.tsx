@@ -54,7 +54,7 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
     // Why: A member's peak colour can come from the opposite end with the opposite sign.
     if (picked && "from" in item.record) {
       notes.push(picked.value);
-      if (picked.station) attachment=" · "+stationName(picked.station);
+      if (picked.station && picked.station!==id) attachment=" · "+stationName(picked.station);
       const fraction=stationFraction(picked.station);
       if (fraction!==null) {
         const from=index.entities.get(entityKey({type:"node",id:item.record.from}))!.anchor;
@@ -90,7 +90,9 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
         }
       }
     }
-    const scalar = overlays.colours?.readings.get(id);
+    const scalar = overlays.colours?.keys.has(key) ? overlays.colours.readings.get(id) : undefined;
+    const state = overlays.colours?.states?.get(id);
+    if (state && !picked) notes.unshift(state);
     if (scalar?.shown && !notes.length) notes.push(scalar.shown);
     const anchor = authoredToLocal(position,resource.origin);
     return {key,item,notes,attachment,point:new THREE.Vector3(anchor.x,anchor.y,anchor.z)};

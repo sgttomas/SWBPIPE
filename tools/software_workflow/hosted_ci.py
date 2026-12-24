@@ -11,7 +11,7 @@ RAW_DIFF_HEADER = re.compile(r":([0-7]{6}) ([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}
 
 
 def git(root: Path, *args: str) -> str:
-    return subprocess.check_output(["git", "-C", str(root), *args], stderr=subprocess.PIPE).decode("utf-8")
+    return subprocess.check_output(["git", "--no-replace-objects", "-C", str(root), *args], stderr=subprocess.PIPE).decode("utf-8")
 
 
 def changes(root: Path, merge_base: str, head: str) -> dict[str, tuple[str, str, str]]:

@@ -86,7 +86,7 @@ const common = {Material:"material",Section:"section","Installation temperature"
   "Wind exposure":"exposed_to_wind","Insulation thickness":"insulation_thickness","Insulation density":"insulation_density",
   "Lining thickness":"lining_thickness","Lining density":"lining_density","Coating thickness":"coating_thickness",
   "Coating density":"coating_density"};
-const operating = {Temperature:"temperature",Pressure:"pressure",Contents:"contents_name","Contents density":"contents_density"};
+const operating = {Temperature:"temperature","Gauge pressure":"pressure",Contents:"contents_name","Contents density":"contents_density"};
 const choice = text => text==="" || text==="Choose…" ? undefined : text;
 
 function applyCell(label,key,typed,form,source,target) {

@@ -14,12 +14,13 @@ package_objective_refs: [OBJ-011, OBJ-014]
 The first release is for the owner's own use, "as a signed and notarized
 macOS application with a user guide and notes on the theory it implements"
 (`docs/PRD.md` §9). This piece of work writes the user guide, and the example
-models it works through: "A user guide takes an engineer through activities A
-to E and the report on invented example models that say they are invented"
+models it works through: "A user guide takes a piping engineer or designer
+through activities A to E and the report on invented example models that say
+they are invented"
 (`Deliverables.csv`, DEL-12-02). The activities are the product: "These five
 activities are the product. Each must work from start to finish" (`docs/PRD.md`
-§3). The guide is how an engineer other than the product's authors learns to
-do them.
+§3). The guide is how an engineer or designer other than the product's
+authors learns to do them.
 
 The piece of work is DEL-12-02 in PKG-12, "Release and fitness for use", of
 the [accepted decomposition](../../_Decomposition/DECOMPOSITION.md)
@@ -50,9 +51,9 @@ own:
   checked independently; D, bring an existing model in; E, work with the
   assistant; and the report that follows from all of them. VER-001 writes out
   the items of each as section 3 gives them.
-- **The guide** is the user guide this piece writes. It "takes an engineer
-  through" the activities (`Deliverables.csv`): an engineer who follows it can
-  do each of them in the application.
+- **The guide** is the user guide this piece writes. It "takes a
+  piping engineer or designer through" the activities (`Deliverables.csv`):
+  whoever follows it can do each of them in the application.
 - **An example model** is a model the guide works through: each project file
   the guide gives the engineer to open, each file it gives for import in
   activity D (a CAEPIPE model batch file, MBF, and a PCF file), and any model
@@ -97,7 +98,7 @@ Not settled by the sources, and stated here as such:
 
 ## Completion and Reliance Basis — Epistemology
 
-- **REQ-001** — The guide, at `product/docs/user-guide/`, takes an engineer through every activity, each item of it as `docs/PRD.md` §3 states it, in the application as built, so that an agent that did not write the guide can follow it through activities A to E and the report on the example models. The guide takes the reader through activity C's step in CAEPIPE itself: solving there the model exported, with the choice of cases made there, and bringing back the results file CAEPIPE prints. The agent that follows it is a fresh agent that wrote none of the guide or the example models and is given none of the author's conclusions, commissioned by the author or the reviewer and started by whoever may start agents, and it works from the guide, the example files and the built application alone, with no checkout of the repository and none of the product's source, so that what it does is what the guide says. Carrying out the step in CAEPIPE needs CAEPIPE 15.10, which the owner holds; that part is not passed until the owner has confirmed it privately, and nothing of the owner's use of CAEPIPE enters a pull request. Source: SOW-224; `docs/PRD.md` §3 (C: "solves it there, brings CAEPIPE's results back") and §9; PRD/REQ-060 ("that choice is made in CAEPIPE"); PRD/REQ-063; PRD/REQ-062; `docs/PRD.md` §7 ("Any comparison with CAEPIPE's results stays private"); `Deliverables.csv`, DEL-12-02; section 16, DEL-12-02's row ("An agent that did not write it follows the guide") and OBJ-014's row; `AGENTS.md`, How agents are organised (a Type 2 "starts no agent"; a blind trial is "commissioned by the author or reviewer: a fresh agent tries it on a representative case without the author's conclusions"); `execution/PRODUCT_STRUCTURE.md`, Locations.
+- **REQ-001** — The guide, at `product/docs/user-guide/`, takes a piping engineer or designer through every activity, each item of it as `docs/PRD.md` §3 states it, in the application as built, so that an agent that did not write the guide can follow it through activities A to E and the report on the example models. The guide takes the reader through activity C's step in CAEPIPE itself: solving there the model exported, with the choice of cases made there, and bringing back the results file CAEPIPE prints. The agent that follows it is a fresh agent that wrote none of the guide or the example models and is given none of the author's conclusions, commissioned by the author or the reviewer and started by whoever may start agents, and it works from the guide, the example files and the built application alone, with no checkout of the repository and none of the product's source, so that what it does is what the guide says. Carrying out the step in CAEPIPE needs CAEPIPE 15.10, which the owner holds; that part is not passed until the owner has confirmed it privately, and nothing of the owner's use of CAEPIPE enters a pull request. Source: SOW-224; `docs/PRD.md` §3 (C: "solves it there, brings CAEPIPE's results back") and §9; PRD/REQ-060 ("that choice is made in CAEPIPE"); PRD/REQ-063; PRD/REQ-062; `docs/PRD.md` §7 ("Any comparison with CAEPIPE's results stays private"); `Deliverables.csv`, DEL-12-02; section 16, DEL-12-02's row ("An agent that did not write it follows the guide") and OBJ-014's row; `AGENTS.md`, How agents are organised (a Type 2 "starts no agent"; a blind trial is "commissioned by the author or reviewer: a fresh agent tries it on a representative case without the author's conclusions"); `execution/PRODUCT_STRUCTURE.md`, Locations.
 - **REQ-002** — The guide works on example models: each activity it takes the engineer through uses an example model, a file for import, a rule pack or a results file the guide gives. Source: `Deliverables.csv`, DEL-12-02 ("on invented example models"; anticipated artifacts "user guide; example models"); section 16 ("on the example models").
 - **REQ-003** — Every value of every example model is invented, its engineering data included; none comes from a published code or standard, a vendor catalogue, a real project or one of the owner's private files (the PCF files from AutoCAD Plant 3D and the CAEPIPE results files the owner supplies, and the real system of the owner's trial). Every rule pack the guide uses has invented rules. Source: SOW-013; PRD/REQ-002 ("Example models use invented values"; "SWBPIPE takes no such value from a published standard"); PRD/REQ-053 ("Example packs use invented rules"); P-68 (serving PRD/REQ-002 and PRD/REQ-053); PRD/CON-05; `docs/PRD.md` §7; section 7, NI-05 and NI-11; `docs/IP_AND_DATA_BOUNDARY.md` §3.
 - **REQ-004** — Every example model says that its values are invented: a model file holds the statement in the model, so that the model as the application opens it says so; a file for import holds it in the file; where the guide gives values in its text, it says there that they are invented. Source: SOW-013; PRD/REQ-002 ("and say so"); `Deliverables.csv`, DEL-12-02 ("invented example models that say they are invented"); `docs/IP_AND_DATA_BOUNDARY.md` §2.

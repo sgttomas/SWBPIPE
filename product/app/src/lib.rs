@@ -22,6 +22,9 @@ mod solve_command;
 
 pub use capabilities::{Argument, Capabilities, Handler, Layer, Service};
 pub use close_guard::{CloseDecision, CloseKind, Work};
+pub use memory_pool::{MemoryGrant, Reservation};
+#[cfg(feature = "scripted-memory")]
+pub use memory_pool::ScriptedMemory;
 pub use solve_jobs::{SolveBytes, SolveJobRegistry, SolveJobStartReceipt, SolveJobStatusReport};
 mod services;
 mod session;
@@ -152,13 +155,14 @@ fn context() -> tauri::Context<tauri::Wry> {
 }
 
 pub fn run() -> tauri::Result<()> {
-    run_with_host(Bindings::new(), drop)
+    run_with_host(Bindings::new(), |_, _| ())
 }
 
-/// Bind host capabilities and give the assistant host the same open session used by the window.
+/// Bind host capabilities and give the assistant host the same open session used by the window,
+/// with its one grant on the shared memory pool.
 pub fn run_with_host(
     bindings: Bindings,
-    host: impl FnOnce(Desktop) + Send + 'static,
+    host: impl FnOnce(Desktop, MemoryGrant) + Send + 'static,
 ) -> tauri::Result<()> {
     let context = context();
     let installed = Capabilities::from_context(&context);
@@ -177,8 +181,10 @@ pub fn run_with_host(
                     });
                 }
             });
-            desktop(&CATALOGUE, installed, SolveJobRegistry::native(), bindings)
-                .map(|session| attach(app.handle(), session, host))
+            let jobs = SolveJobRegistry::native()?;
+            let memory = MemoryGrant::new(jobs.pool());
+            desktop(&CATALOGUE, installed, Ok(jobs), bindings)
+                .map(|session| attach(app.handle(), session, |session| host(session, memory)))
                 .map_err(Into::into)
         });
     let builder = install_commands(builder);

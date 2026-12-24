@@ -183,6 +183,24 @@ follows its nearest surviving predecessor. Independent additions and
 removals can share a case or line while retaining the relative order of
 the other members.
 
+History also keeps the state of both documents after an applied step.
+When no step at or after the first one that changes is applied, as in a redo
+of the newest, the replay starts from the present state. Otherwise it starts
+from the nearest kept state before that step. While the state just before it
+is kept, undoing the newest step runs nothing again. Redoing it runs that one
+step. Records that a step left alone are shared with the state before it and
+counted once.
+
+The records of the kept states stay within an estimated 256 MiB, one
+thirty-second of the memory that PRD/REQ-033 allows. The estimate errs on the
+high side. The states also hold at most 32 copies of the second document
+besides the opening one. That document does not say how large it is, so its
+copies are not part of the 256 MiB.
+When either limit is passed the oldest states go first. An undo that needs
+one of them starts further back or at the opening, takes longer and gives the
+same result and the same refusals. The opening state is kept as well, outside
+the ceiling, so each open history holds one more copy of its model's records.
+
 For the second document, the editor records which step last wrote each
 value before applying a batch. Undo and redo check those dependencies
 before replaying each retained step. By default one target identifies
@@ -566,6 +584,42 @@ than 1e-6 rad from the requested direction. Enter local y or keep the pipe
 nearer the origin. With local y, the new components use the stored
 coordinates. An edit that leaves a pipe's stored ends unchanged leaves its
 weights unchanged.
+
+### Weights when any other edit turns a pipe
+
+Moving a node, reconnecting a pipe, changing a component's ends and
+changing local y can all turn the axes of a pipe. Each explicit weight on
+that pipe keeps its force fixed in model axes. The editor rewrites its local
+components in the same change, under the same author, and the receipt lists
+the weight. Ordinary local loads keep their components and turn with the
+pipe.
+
+An eccentricity and the arm behind a weight couple belong to the pipe. When
+the chord turns, they turn with it. The axes before and after that turn both
+use the local y the pipe had. This applies to entries in local and model axes
+alike, and to pipes outside the selection of a connected transform. A couple
+follows the gravity rule above, so an edit that tilts its arm is refused. A new
+local y only names the axes again. It moves neither end, and an entry in model axes stays as it is. That
+holds on a bend too, although its arc then bows another way. The receipt
+names each explicit weight with an offset or couple there under
+`affected_loads`, as it does for a change to up.
+
+An edit is refused when it needs a direction nobody has given. Enter local y
+before turning a pipe that carries a local weight, or an offset or couple in
+model axes. Local y cannot be removed while a weight uses it across the pipe.
+The first valid local y gives earlier local components their direction, so
+it leaves them as entered. When a reconnection needs a new local y because
+the old one would lie along the pipe, a force can take both at once. For an
+offset or a couple, change local y in an earlier edit.
+
+Undo and redo work these corrections out again. A weight that relies on the
+pipe's axes also ties two steps together. One enters, changes or deletes the
+weight. The other sets the pipe's local y or ends, or moves a node it then ends
+on. A note or a confirmation ties nothing. Such steps go back
+and forward only in the order they were made. An undo or redo by itself that
+would change that order is refused, and so is a whole request. The message
+names the weight, the pipe and the steps to undo or redo first. Undo from the
+newest step is never refused for this reason.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains

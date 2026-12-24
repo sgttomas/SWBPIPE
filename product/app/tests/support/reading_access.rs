@@ -80,6 +80,18 @@ fn check_reads(data: &Held, places: &BTreeMap<(String, String, String), Vec<usiz
     let count = data.len();
     assert!(count > PAGE * 3);
     assert!(allowed(&observed::events(), &[], &[]));
+    let inventory = data.quantities().unwrap();
+    let mut groups = places.clone();
+    for entry in inventory {
+        let basis = entry.basis.unwrap();
+        let key = (basis.ref_type, basis.ref_id, entry.kind.to_owned());
+        assert_eq!(groups.remove(&key).unwrap().len(), entry.count);
+    }
+    assert!(groups.is_empty());
+    let mut accesses = observed::events();
+    assert!(allowed(&accesses, &[], &["basis", "kind"]));
+    accesses.push(Read::Number(0));
+    assert!(!allowed(&accesses, &[], &["basis", "kind"]));
     for offset in [0, count / 2, count - PAGE] {
         check_page(data, &page(offset), &[]);
     }

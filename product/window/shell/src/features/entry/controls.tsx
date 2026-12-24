@@ -1,5 +1,5 @@
 import {createContext, useContext, useId, useRef, useState, type ReactNode} from "react";
-import {label as describe, shown, sourceText, type TableRow} from "@swbpipe/tables";
+import {fieldLabel, label as describe, shown, sourceText, type TableRow} from "@swbpipe/tables";
 import type {Session} from "../../session.js";
 import {checkPreview, commit, needsPreview} from "../geometry-tools/previewGuard.js";
 import type {Preview} from "../geometry-tools/previewPredicate.js";
@@ -48,11 +48,11 @@ export function Current({row, fields, prefix=""}: {row?: TableRow; fields?: read
       const cell = row.fields[field];
       const entered = cell?.entered;
       return <div key={field}>
-        <dt id={id+field}>{prefix}{row.id} · {describe(field)}</dt>
+        <dt id={id+field}>{prefix}{row.id} · {fieldLabel(row.kind,field)}</dt>
         <dd>
           <output aria-labelledby={id+field}>{entered ? shown(entered.value) : "Not entered"}</output>
           {entered && <small>
-            <span className="entry-caption" id={id+field+"-source"}>{prefix}{row.id} · {describe(field)} source</span>
+            <span className="entry-caption" id={id+field+"-source"}>{prefix}{row.id} · {fieldLabel(row.kind,field)} source</span>
             <output aria-labelledby={id+field+"-source"}>{entered.source.pending && <strong>Pending · </strong>}{sourceText(entered.source)}</output>
           </small>}
           {cell?.offered !== undefined && <small>Offered · {shown(cell.offered)}</small>}
@@ -71,13 +71,14 @@ export function PreviewDetails({preview}: {preview: Preview}) {
       <strong>{describe(change.operation)} · {change.target}</strong>
       {change.records.map(({before,after},position) => {
         const old = before?.record, next = after?.record;
+        const kind = (next ?? old)?.kind ?? "";
         const fields = [...new Set([...Object.keys(old?.fields ?? {}),...Object.keys(next?.fields ?? {})])]
           .filter(key => JSON.stringify(old?.fields[key]) !== JSON.stringify(next?.fields[key]));
         return <div key={position}>
           <b>{!next ? "Remove" : !old ? "Create" : "Change"} · {next?.id ?? old?.id}</b>
           {fields.map(key => {
             const prior = old?.fields[key]?.entered, value = next?.fields[key]?.entered;
-            return <div key={key}>{describe(key)} · {prior ? shown(prior.value) : "—"} → {value ? shown(value.value) : "—"}</div>;
+            return <div key={key}>{fieldLabel(kind,key)} · {prior ? shown(prior.value) : "—"} → {value ? shown(value.value) : "—"}</div>;
           })}
         </div>;
       })}

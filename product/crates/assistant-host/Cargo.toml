@@ -4,5 +4,31 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[package.metadata.swbpipe]
+test-optimised = false
+
 [dependencies]
 swbpipe-assistant-tools = { path = "../assistant-tools" }
+getrandom = "0.3"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "=0.10.1"
+http = "1"
+httparse = "=1.10.1"
+libc = "0.2"
+security-framework = "=3.7.0"
+security-framework-sys = "=2.17.0"
+socket2 = "=0.6.3"
+url = "2.5"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("native-smoke"))'] }
+
+[dev-dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+serde_json = "1"
+sha2 = "0.10"
+swbpipe-assistant-tools = { path = "../assistant-tools", features = ["scripted-memory"] }
+syn = { version = "2", default-features = false, features = ["full", "parsing"] }

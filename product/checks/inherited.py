@@ -48,11 +48,14 @@ def entries(product: Path) -> list[dict[str, str]]:
 def admitted(argv: list[str], product: Path) -> dict[tuple[str, str], str]:
     """The exclusions a Cargo command over this product tree owes, keyed by harness source and libtest name.
 
-    Only a moved declaration present in the tree counts; one still awaiting its move admits nothing.
+    Only a moved declaration present in the tree counts; one still awaiting its move admits nothing. A command
+    that names its test targets owes only theirs.
     """
     name = package(argv)
+    targets = {f"tests/{value}.rs" for flag, value in zip(argv, argv[1:]) if flag == "--test"}
     return {(entry["target"], entry["test"]): entry["reason"] for entry in entries(product)
-            if entry["package"] == name and (product.parent / entry["file"]).is_file()}
+            if entry["package"] == name and (product.parent / entry["file"]).is_file()
+            and (not targets or entry["target"] in targets)}
 
 
 def package(argv: list[str]) -> str | None:
@@ -113,14 +116,34 @@ def _relative(file: str, directory: str) -> str:
 def _harness(relative: str, target: str, test: str) -> None:
     modules = test.split("::")[:-1]
     if target == "src/lib.rs":
-        stem = "/".join(["src", *modules])
-        expected = {"src/lib.rs"} if not modules else {stem + ".rs", stem + "/mod.rs"}
+        # Why: A test can sit in a module written inside its file, so any leading part of the path may name the file.
+        stems = ["/".join(["src", *modules[:count]]) for count in range(1, len(modules) + 1)]
+        expected = {"src/lib.rs"} if not modules else {stem + end for stem in stems for end in (".rs", "/mod.rs")}
     elif re.fullmatch(r"tests/[A-Za-z0-9_\-]+\.rs", target):
         expected = {target} if not modules else set()
     else:
         expected = set()
     if relative not in expected:
         raise ValueError(f"{relative}: does not hold {test} in harness {target}")
+
+
+def _full_name(tree: _Tree, file: str, relative: str, line: int, test: str) -> None:
+    from . import hygiene
+
+    # Why: Two tests can share a short name, so the file's module path and the modules around the attribute both count.
+    path = list(PurePosixPath(relative).with_suffix("").parts)
+    modules = [] if path[0] == "tests" or path == ["src", "lib"] else path[1:-1] if path[-1] == "mod" else path[1:]
+    nodes = hygiene._walk(hygiene.parse_source(file, tree.read(file)[0]).root_node)
+    node = next((n for n in nodes if n.type == "attribute_item" and n.start_point.row + 1 == line), None)
+    if node is None:
+        raise ValueError(f"{file}:{line}: registered attribute is not a Rust ignore attribute")
+    inside = []
+    while node := node.parent:
+        if node.type == "mod_item":
+            inside.insert(0, hygiene._text(node.child_by_field_name("name")).removeprefix("r#"))
+    name = "::".join([*modules, *inside, test.rsplit("::", 1)[-1]])
+    if name != test:
+        raise ValueError(f"{file}: declares {name}, not the registered {test}")
 
 
 def _built(parts, file: str) -> bool:
@@ -162,15 +185,18 @@ def check(root: Path, head: str = "HEAD", baseline: str = BASELINE,
         if source not in original.ids:
             raise ValueError(f"{source}: absent at {baseline[:10]}")
         _, before = _manifest(original, source)
-        _, declared = _site(original.text(source), source, entry["test"], entry["reason"])
+        first, declared = _site(original.text(source), source, entry["test"], entry["reason"])
         if file not in current.ids:
             if not file.startswith("product/") or _built(parts, file):
                 raise ValueError(f"{file}: missing from its built unit")
             # Why: Until the move lands, the exclusion stays exactly where the baseline declared it.
             if source not in current.ids:
                 raise ValueError(f"{source}: removed before its unit is built")
-            if _site(current.text(source), source, entry["test"], entry["reason"])[1] != declared:
+            line, kept = _site(current.text(source), source, entry["test"], entry["reason"])
+            if kept != declared:
                 raise ValueError(f"{source}: {entry['test']} differs from its baseline declaration")
+            _full_name(original, source, _relative(source, before), first, entry["test"])
+            _full_name(current, source, _relative(source, before), line, entry["test"])
             continue
         name, directory = _manifest(current, file)
         if name != entry["package"] or not file.startswith("product/"):
@@ -182,6 +208,8 @@ def check(root: Path, head: str = "HEAD", baseline: str = BASELINE,
         line, moved = _site(current.text(file), file, entry["test"], entry["reason"])
         if moved != declared:
             raise ValueError(f"{file}: {entry['test']} differs from its baseline declaration")
+        _full_name(original, source, relative, first, entry["test"])
+        _full_name(current, file, relative, line, entry["test"])
         sites[file, line] = entry["reason"]
     seen = set()
     sources = sorted(name for name in current.ids if name.startswith("product/") and name.endswith(".rs"))

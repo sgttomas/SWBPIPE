@@ -14,6 +14,10 @@ code_paths:
   - product/checks/view_window.py
   - product/checks/shell_extensions.py
   - product/checks/real-window/steps/DEL-10-03/**
+checks:
+  - product/checks/real-window/coverage.json
+  - product/window/view3d/test/drawing-coverage.mjs
+  - product/window/view3d/test/drawing.mjs
 needs:
   - from: DEL-10-01
     condition: >-
@@ -38,8 +42,9 @@ needs:
       solved-state views for AC-016. The shell supplies the keys to MOD-23.
   - from: DEL-07-01
     condition: >-
-      IF-04, arrays for the 3D view: for each declared kind and each case and
-      combination, an array covering each place of that kind once and naming
+      IF-04 lists the quantities actually held, including model-level inputs,
+      and serves arrays for the 3D view. Each declared kind in a case or
+      combination has an array covering each place of that kind once and naming
       its solve and model state (DEL-07-01: AC-005, AC-006, AC-007); each
       value held as a binary number, with nothing written out or parsed as
       text between the solve and the array that serves it (DEL-07-01: AC-002);

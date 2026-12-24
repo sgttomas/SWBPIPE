@@ -93,6 +93,7 @@ async fn one_new_binding_is_offered_and_invoked_and_person_only_bindings_never_r
     let before = LiveHost::start(prior, "test", "trial").await.unwrap();
     let mut client = Client::connect(&before);
     let listed = client.send(json!({"list":true}));
+    support::assert_published(&before, &listed["ok"]);
     let names = listed["ok"].as_array().unwrap();
     let extra = "read_invented_temperature";
     assert!(names.iter().all(|t| t["name"] != extra));
@@ -128,6 +129,7 @@ async fn one_new_binding_is_offered_and_invoked_and_person_only_bindings_never_r
         .unwrap();
     let mut new = Client::connect(&active);
     let after = new.send(json!({"list":true}));
+    support::assert_published(&active, &after["ok"]);
     let more = after["ok"].as_array().unwrap();
     assert_eq!(more.len(), names.len() + 1);
     let entry = more.iter().find(|t| t["name"] == extra).unwrap();
