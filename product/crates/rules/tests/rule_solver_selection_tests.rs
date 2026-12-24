@@ -47,7 +47,6 @@ fn text(value: &Value, pointer: &str) -> String {
 
 fn row(value: &Value, kinds: &Kinds) -> Option<Row> {
     let basis = Basis::new(text(value, "/basis_ref/ref_type"), text(value, "/basis_ref/ref_id"));
-    let metadata = value.get("metadata")?;
     let known = kinds.get(&text(value, "/kind")).is_ok() && ["load_case", "combination"].contains(&basis.ref_type.as_str());
     known.then(|| Row {
         id: text(value, "/id"),
@@ -58,7 +57,7 @@ fn row(value: &Value, kinds: &Kinds) -> Option<Row> {
         entity_ref: text(value, "/entity_ref"),
         basis_ref: Some(basis),
         source_result_refs: Vec::new(),
-        metadata: Some(Metadata {
+        metadata: value.get("metadata").map(|metadata| Metadata {
             component: text(metadata, "/component"),
             coordinate_system: text(metadata, "/coordinate_system"),
             location: text(metadata, "/location"),
@@ -92,10 +91,10 @@ fn rods(envelope: &Value) -> BTreeMap<String, BTreeSet<String>> {
 
 // Why: Worked out from the row alone, never by the code under test.
 fn selector(row: &Row, rods: &BTreeMap<String, BTreeSet<String>>) -> Value {
-    let metadata = row.metadata.as_ref().unwrap();
-    let mut selector = json!({
-        "result_kind": row.kind, "entity_ref": row.entity_ref, "location": metadata.location, "component": metadata.component
-    });
+    let mut selector = json!({"result_kind": row.kind, "entity_ref": row.entity_ref});
+    let Some(metadata) = row.metadata.as_ref() else { return selector };
+    selector["location"] = json!(metadata.location);
+    selector["component"] = json!(metadata.component);
     if let Some((_, basis)) = metadata.basis.split_once("; section_basis=") {
         selector["section_basis"] = json!(basis);
     }
@@ -160,7 +159,7 @@ fn every_published_row_is_read_by_exactly_its_own_selector() {
     for folder in ["fixtures/results", "validation/witness"] {
         json_files(&root.join(folder), &mut files);
     }
-    let (mut solves, mut own, mut on_rods, mut held_operands) = (0, 0, 0, 0);
+    let (mut solves, mut own, mut on_rods, mut held_operands, mut unmarked) = (0, 0, 0, 0, 0);
     for path in &files {
         let Ok(document) = serde_json::from_str::<Value>(&std::fs::read_to_string(path).unwrap()) else { continue };
         let mut envelopes = Vec::new();
@@ -171,7 +170,7 @@ fn every_published_row_is_read_by_exactly_its_own_selector() {
             let rods = rods(envelope);
             solves += 1;
             for (index, (row, read)) in rows.iter().zip(readings(&rows, &rods, &kinds)).enumerate() {
-                if row.metadata.as_ref().unwrap().basis == HELD_OPERAND {
+                if row.metadata.as_ref().is_some_and(|metadata| metadata.basis == HELD_OPERAND) {
                     // Why: Such a row is a step towards a combination. Its names lead to the combination's own row.
                     assert!(!read.contains(&index), "{}: {}", path.display(), row.id);
                     held_operands += 1;
@@ -179,11 +178,12 @@ fn every_published_row_is_read_by_exactly_its_own_selector() {
                     assert_eq!(read, [index], "{}: {}", path.display(), row.id);
                     own += 1;
                     on_rods += usize::from(row.kind == TIE_ROD_KIND);
+                    unmarked += usize::from(row.metadata.is_none());
                 }
             }
         }
     }
-    println!("{solves} solves, {own} rows, {on_rods} of tie rods, {held_operands} held operands");
+    println!("{solves} solves, {own} rows, {on_rods} of tie rods, {held_operands} held operands, {unmarked} without metadata");
     // Why: The earlier version's test covered this much. A loss of the data must not pass unseen.
-    assert!(solves >= 55 && own >= 20_856 && on_rods >= 6 && held_operands > 0);
+    assert!(solves >= 55 && own >= 20_856 && on_rods >= 6 && held_operands > 0 && unmarked > 0);
 }
