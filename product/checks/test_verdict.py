@@ -305,9 +305,41 @@ def test_a_shared_folder_keeps_libraries_and_nothing_built_from_any_export(tmp_p
         assert not [path for path in target.rglob("*") if path.is_file() and not path.suffix and os.access(path, os.X_OK)
                     and "build" not in path.parts]
         (one / "Cargo.lock").unlink()
-        with pytest.raises(subprocess.CalledProcessError):
+        with pytest.raises(ValueError, match="Cannot tell libraries from the product"):
             verdict.library_target(one, private)
     assert verdict.library_target(one, private) == private
+
+
+def test_a_wait_for_cargo_while_cleaning_keeps_the_unittest_result(tmp_path, monkeypatch):
+    product, tools = tmp_path / "product", tmp_path / "tools"
+    (product / "src").mkdir(parents=True)
+    (product / "src/lib.rs").touch()
+    (product / "Cargo.toml").write_text('[package]\nname="probe"\nversion="0.1.0"\nedition="2024"\n[workspace]\n')
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+    (tmp_path / "target/debug/.fingerprint").mkdir(parents=True)
+    stale = tmp_path / "target/debug/probe"
+    stale.touch()
+    tools.mkdir()
+    (tools / "cargo").write_text('#!/bin/sh\necho "    Blocking waiting for file lock on package cache" >&2\n'
+                                 f'exec "{shutil.which("cargo")}" "$@"\n')
+    (tools / "cargo").chmod(0o755)
+    script = tmp_path / "trial.py"
+    script.write_text(f"""
+from pathlib import Path
+import sys
+import unittest
+sys.path.insert(0, {str(Path(__file__).resolve().parents[2])!r})
+from product.checks import verdict
+class Trial(unittest.TestCase):
+    def test_1(self): pass
+    def test_2(self): verdict.forget_product(Path({str(product)!r}), Path({str(tmp_path / "target")!r}))
+    def test_3(self): pass
+unittest.main()
+""")
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("RUSTC_WRAPPER", "/usr/bin/false")
+    assert run([sys.executable, "-B", str(script)], tmp_path, "external").passed == 3
+    assert not stale.exists()
 
 
 def test_a_failure_with_unreadable_output_keeps_its_exit_status(tmp_path):

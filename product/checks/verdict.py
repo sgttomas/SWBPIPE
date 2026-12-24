@@ -53,8 +53,12 @@ LIBRARIES = "SWBPIPE_LIBRARIES"
 def forget_product(product: Path, target: Path) -> None:
     """Keep only what Cargo built from locked third-party packages. Anything else in the folder goes."""
     # Why: `cargo clean --workspace` leaves local packages outside the workspace and some outputs of build scripts.
-    data = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--all-features", "--format-version=1"],
-                                              cwd=product))
+    command = ["cargo", "metadata", "--locked", "--all-features", "--format-version=1"]
+    # Why: Cargo's notice of a wait must not join the progress dots of the unittest that called this.
+    found = subprocess.run(command, cwd=product, env=isolate_cargo(dict(os.environ)), capture_output=True)
+    if found.returncode:
+        raise ValueError(f"Cannot tell libraries from the product in {target}: {found.stderr.decode(errors='replace')[-1200:]}")
+    data = json.loads(found.stdout)
     own = {package["name"] for package in data["packages"] if package["source"] is None}
     others = [package for package in data["packages"] if package["source"] and package["name"] not in own]
     names = {package["name"] for package in others}
