@@ -135,13 +135,13 @@ class HistoryTests(unittest.TestCase):
                 start = save(old="text", decoy="decoy", keep="")
                 case(git, save, merge, start)
                 start = git("rev-parse", "begin") if git("tag", "-l", "begin") else start
-                answer = history, (root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", start + ":old.rs"))
+                answer = history, (root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", "HEAD:new.rs" if name == "source_named_since" else start + ":old.rs"))
                 seed = git("rev-parse", "seed") if git("tag", "-l", "seed") else None
                 if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line", "placeholder_kept_by_a_merge", "moved_away_and_back",
                             "deleted_on_another_line", "link_elsewhere", "same_bytes_moved_beside_it",
                             "another_file_moved_the_same_way", "gone_beside_another_file",
                             "moved_away_inside_a_merge", "path_used_again_and_left", "replaced_and_moved_on",
-                            "moved_out_of_the_second_line"):
+                            "moved_out_of_the_second_line", "source_named_since"):
                     self.assertEqual(answer[0](*answer[1], seed=seed), git("rev-parse", "good"))
                 else:
                     with self.assertRaisesRegex(ValueError, "new.rs"):
@@ -422,3 +422,9 @@ class HistoryTests(unittest.TestCase):
         git("reset", "-q", "--hard", start)
         merge(first, save(keep="more"), old=None, new="text")
         git("tag", "good")
+
+    def case_source_named_since(self, git, save, merge, start):
+        save(old=None, first="text")
+        self.begin(git)
+        save(first=None, old="text")
+        self.case_plain(git, save, merge, start)

@@ -78,10 +78,11 @@ class Step:
 
 @dataclass(frozen=True)
 class History:
-    """Every commit after a base, and what each differs in from each of its parents."""
+    """Every commit after a base, and what each differs in from each of its parents. First gives the blobs of the base."""
     parents: dict[str, list[str]]
     steps: dict[tuple[str, str], dict[str, Step]]
     present: frozenset[str]
+    first: dict[str, str]
     added: dict[str, list[tuple[str, str]]]
 
 
@@ -110,7 +111,9 @@ def history(root: Path, base: str, head: str) -> History:
             if step.status == "A" and all(name in steps[other, oid] for other in parents[oid]):
                 added.setdefault(name, []).append((p, oid))
     present = git(root, "ls-tree", "-rz", "--name-only", "--full-tree", head).decode("utf-8").split("\0")[:-1]
-    return History(parents, steps, frozenset(present), added)
+    rows = git(root, "ls-tree", "-rz", "--full-tree", base).decode("utf-8").split("\0")[:-1]
+    first = {name: row.split()[2] for row, name in (line.split("\t", 1) for line in rows)}
+    return History(parents, steps, frozenset(present), first, added)
 
 
 def status(rows: dict[str, Step], path: str) -> str:
@@ -157,7 +160,7 @@ def _before(past: History, oid: str, path: str) -> list[tuple[str, str]]:
     return [(p, path) for p, how in found.items() if how == "M"]
 
 
-def _met(past: History, tip: str, path: str, moves: dict[str, str], source: str) -> set[str]:
+def _met(past: History, tip: str, path: str, moves: dict[str, str], origins: set[str]) -> set[str]:
     later, seen, ahead, first = {}, set(), [(tip, path)], []
     while ahead:
         here = ahead.pop()
@@ -165,7 +168,7 @@ def _met(past: History, tip: str, path: str, moves: dict[str, str], source: str)
             continue
         seen.add(here)
         if here[0] not in past.parents:
-            first.extend([here] if here[1] == source else [])
+            first.extend([here] if here[1] in origins else [])
             continue
         for one in _before(past, *here):
             later.setdefault(one, []).append(here)
@@ -200,11 +203,13 @@ def moves_made(root: Path, base: str, head: str, path: str, moves: dict[str, str
     history after a move of the original last had it. A different file that used the path since then does not matter.
     """
     past = history(root, base, head)
+    # Why: The source can be a name the file got after the base. Its bytes then say which file it was there.
+    origins = {source} if source in past.first else {name for name, blob in past.first.items() if blob == original}
     tips = {head}
     if path not in past.present:
         later = _after(past, {oid for oid, blob in moves.items() if blob == original})
         tips = {before for (before, _), rows in past.steps.items() if before in later and status(rows, path) == "D"}
-    return set().union(*(_met(past, tip, path, moves, source) for tip in tips))
+    return set().union(*(_met(past, tip, path, moves, origins) for tip in tips))
 
 
 def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:
