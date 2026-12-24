@@ -57,6 +57,7 @@
         "product.runner.verification.test_observers",
         "product.runner.verification.test_extraction",
         "product.runner.verification.test_numbers",
+        "product.runner.verification.test_support_states",
         "product.runner.verification.test_straight",
         "product.runner.verification.test_worker",
         "product.runner.verification.test_bindings",
