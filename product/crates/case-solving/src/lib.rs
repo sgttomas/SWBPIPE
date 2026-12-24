@@ -184,6 +184,7 @@ mod combination_plan;
 #[cfg(any(test, swbpipe_replay))]
 mod difference_basis;
 mod bend_pressure;
+mod integrity_message;
 mod u4b_rows;
 mod joint;
 use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
@@ -4520,10 +4521,7 @@ fn solve_prepared_load_case(
                 &integrity_diagnostic_id(&load_case.id),
                 "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED",
                 "warning",
-                format!(
-                    "Load case {} selected represented-exact-ratio global displacement and support reactions, while member fields are recovered from projected binary64 displacement. The ordinary structural report is a preprojection precondition, and selected-public-displacement equilibrium does not prove exact-ratio equilibrium or complete field recovery. Mixed recovery remains numerically unresolved and unavailable for Current reliance; computed loop and quantity rows remain inspection evidence only. Ordinary structural precondition: {:?}; selected-public-displacement equilibrium: {:?}",
-                    load_case.id, iteration.structural_report, iteration.product_equilibrium
-                ),
+                integrity_message::exact_gap(model, &load_case.id, &iteration.structural_report, &iteration.product_equilibrium),
                 vec![load_case.id.clone()],
             ));
         } else if let StrictGapEvidence::Unsupported { reason, .. } = &iteration.strict_gap {
@@ -4531,10 +4529,7 @@ fn solve_prepared_load_case(
                 &integrity_diagnostic_id(&load_case.id),
                 "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED",
                 "warning",
-                format!(
-                    "Load case {} retains source-bound ordinary binary64 mechanics for inspection only: strict-gap proof is unavailable ({reason}). Ordinary original-system equilibrium, returned-state classifier, separate zero count/cap/contact/sliding checks passed. Delta rows retain their scoped observation/policy metadata; no universal delta acceptance is asserted. Exact-gap and recovery qualification remain unresolved; these rows do not grant Current or downstream qualified use. Ordinary structural report: {:?}; ordinary selected-state equilibrium: {:?}",
-                    load_case.id, iteration.structural_report, iteration.product_equilibrium
-                ),
+                integrity_message::unproven_gap(model, &load_case.id, reason, &iteration.structural_report, &iteration.product_equilibrium),
                 vec![load_case.id.clone()],
             ));
         } else {
@@ -18463,14 +18458,22 @@ mod tests {
                 evidence.id,
                 integrity_diagnostic_id("load:L-MIXED-NONLINEAR")
             );
-            assert!(evidence
-                .message
-                .contains(open_pipe_stress_nonlinear_integration::product_equilibrium::POLICY));
-            assert!(evidence.message.contains("normalized_evaluation_allowance"));
-            assert!(evidence.message.contains("observed_governing_work_dof"));
-            assert!(evidence
-                .message
-                .contains("separate zero count/cap/contact/sliding checks passed"));
+            let stated: &[&str] = if cfg!(swbpipe_replay) {
+                &[
+                    open_pipe_stress_nonlinear_integration::product_equilibrium::POLICY,
+                    "normalized_evaluation_allowance",
+                    "observed_governing_work_dof",
+                    "separate zero count/cap/contact/sliding checks passed",
+                ]
+            } else {
+                &[
+                    "The ordinary checks of equilibrium, support states, contact and sliding passed.",
+                    "Equilibrium in the final support states, equation nearest its allowance: residual ratio ",
+                ]
+            };
+            for part in stated {
+                assert!(evidence.message.contains(part), "{part}: {}", evidence.message);
+            }
             for metric in ["force", "moment", "work"] {
                 let id = format!("result:nonlinear-support:free-dof-{metric}-residual");
                 let row = output.results.iter().find(|row| row.id == id).unwrap();

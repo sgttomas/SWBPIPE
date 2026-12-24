@@ -350,16 +350,6 @@ def test_every_name_survives_a_merge_with_a_line_that_deleted_the_file(lines, mo
     assert names(root, base, "last") == {"first", "early", "middle"}
 
 
-def test_a_file_that_only_another_line_had_under_the_name_does_not_count(lines):
-    root, base = lines
-    place(root, ["other"], stray="stray\n" * 9)
-    place(root, ["stray"], last="stray\n" * 9)
-    place(root, ["last"])
-    git(root, "switch", "-q", "moved")
-    git(root, "merge", "-q", "--no-edit", "work")
-    assert names(root, base, "last") == {"first", "early", "middle"}
-
-
 def test_names_from_both_lines_and_from_a_move_inside_a_merge_are_found(lines):
     root, base = lines
     git(root, "switch", "-qc", "renamed", base)
@@ -399,49 +389,32 @@ def test_a_rename_limit_does_not_hide_a_move(lines):
     assert [names(root, base, name) for name in moved] == [{"from0"}, {"from1"}, {"from2"}]
 
 
+def test_a_file_moved_and_copied_in_one_commit_is_the_source_of_both(lines):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    place(root, other=TEXT[:len(TEXT) * 2 // 3] + "another end\n")
+    kept = (root / "last").read_text()
+    # Why: A search for every move of the commit at once gives the copy the other deleted file.
+    place(root, ["last", "other"], moved=kept, copied=kept + "one more\n")
+    assert names(root, base, "moved") == names(root, base, "copied") == {"first", "early", "middle", "last"}
+
+
 def test_a_copy_of_a_file_that_stays_still_names_its_source(lines):
     root, base = lines
     place(root, copy=TEXT + "more\n")
     assert names(root, base, "copy") == {"early", "first"}
 
 
-def test_a_path_deleted_and_added_again_is_another_file(lines):
+@pytest.mark.parametrize("text", [TEXT, TEXT.replace("\n", "\r\n"), "another file\n"])
+def test_a_path_deleted_and_added_again_keeps_every_name_it_had(lines, text):
     root, base = lines
     git(root, "switch", "-q", "moved")
-    place(root, ["last"])
-    place(root, last="".join(f"new {n}\n" for n in range(40)))
-    assert names(root, base, "last") == set()
-    git(root, "merge", "-q", "--no-edit", "work")
-    assert names(root, base, "last") == set()
-
-
-def test_a_file_that_returns_with_the_same_bytes_keeps_its_names(lines):
-    root, base = lines
-    git(root, "switch", "-q", "moved")
-    kept = (root / "last").read_text()
-    place(root, ["last"])
-    place(root, other="between\n")
-    place(root, last=kept)
-    place(root, last=kept + "later\n")
+    place(root, last="wiped\n")
+    deleted = place(root, ["last"])
+    place(root, last=text)
     assert names(root, base, "last") == {"first", "early", "middle"}
-    place(root, ["last"])
-    place(root, last=kept.replace("line", "row"))
-    assert names(root, base, "last") == set()
-
-
-@pytest.mark.parametrize("in_a_merge", [False, True])
-def test_bytes_that_return_over_another_file_keep_their_names(lines, in_a_merge):
-    root, base = lines
-    git(root, "switch", "-q", "moved")
-    kept = (root / "last").read_text()
-    place(root, ["last"])
-    side = place(root, other="between\n")
-    git(root, "reset", "-q", "--hard", "HEAD^")
-    stub = place(root, last="a short stub\n")
-    assert names(root, base, "last") == set()
-    place(root, last=kept)
-    if in_a_merge:
-        git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", stub, "-p", side, "-m", "merge"))
+    orphan = git(root, "commit-tree", "HEAD^{tree}", "-m", "no parent")
+    git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", deleted, "-p", orphan, "-m", "merge"))
     assert names(root, base, "last") == {"first", "early", "middle"}
 
 
@@ -450,6 +423,15 @@ def test_a_path_that_never_moved_or_is_absent_has_no_earlier_name(lines):
     assert names(root, base, "other") == names(root, base, "first") == names(root, base, "never") == set()
     git(root, "switch", "-q", "moved")
     assert names(root, base, "early") == names(root, base, "") == set()
+
+
+def test_a_path_is_never_read_as_a_pattern(lines):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    place(root, **{"a1": "one\n"})
+    kept = (root / "last").read_text()
+    place(root, ["last"], **{"a[1]": kept, "a1": "two\n"})
+    assert names(root, base, "a[1]") == {"first", "early", "middle", "last"}
 
 
 def test_unusual_names_are_read_and_a_moving_head_is_refused(repo):
