@@ -100,9 +100,11 @@ Claims that define the piece of work and its boundary:
 - **CLM-001** — Where the work lands (section 15, Allocation; kept current in
   `execution/PRODUCT_STRUCTURE.md`). MOD-12 defines IF-12. Add pack edits
   through IF-08 in MOD-09, capabilities through IF-29 in MOD-19 and panels
-  through IF-28 in MOD-25. IF-12 is pure in-process evaluation on an
-  identified draft or saved version. It reads results and named data only,
-  changes nothing and gives within or exceeding. It is free to change.
+  through IF-28 in MOD-25. Add to MOD-04's reader a read of the warnings each
+  held solve stores, by case (decomposition §21, DL-77). IF-12 is pure
+  in-process evaluation on an identified draft or saved version. It reads
+  results and named data only, changes nothing and gives within or exceeding.
+  It is free to change.
   MOD-12 depends on MOD-01, units, MOD-02, model records,
   and MOD-04, result records and reader; it is marked high consequence
   (section 13). IF-29, the one capability list, is defined by DEL-10-01, and
@@ -199,7 +201,8 @@ Claims that define the piece of work and its boundary:
     Case and category selection belong to this piece. DEL-08-02 adapts
     the file representation and removes privacy and quarantine classes.
   - P-31d, rule runner and result selection, at `core/rules/rule_check_runner/`
-    and `apps/desktop/src-tauri/src/rule_solver_selection.rs`, adapted:
+    and `apps/desktop/src-tauri/src/rule_solver_selection.rs`, with its tests
+    in `rule_solver_selection_tests.rs` beside it, adapted:
     "Model values are read from the model, not typed in; the bounds path and
     the whole-run mechanics gate go." The bounds path to be taken out is
     `run_rule_checks_with_bounds` (`core/rules/rule_check_runner/src/lib.rs:388`);
@@ -211,6 +214,9 @@ Claims that define the piece of work and its boundary:
     (`core/rules/rule_check_runner/src/lib.rs:35-36`). Its default relation
     when a rule names none (line 37) is not carried, since it supplies a value
     silently (PRD/CON-10; PRD/REQ-003).
+    Two more test files stand there, `rule_check_handle_tests.rs` and
+    `rule_check_object_form_tests.rs`. They test the earlier native command,
+    so they are carried with the evaluating capability, or named as not carried.
   - P-37c, stress and ratio table, at
     `apps/desktop/src/features/results/StressRatioTablePanel` and
     `stressRatioTable.ts`, adapted so that its ratios come only from
@@ -228,10 +234,47 @@ Settled here, since the sources leave them open:
   It says which value is missing, and the rule's other evaluations keep
   their outcomes.
 - An evaluation without an outcome, whatever the reason, never counts as
-  within. A total, a list or a governing ratio over several evaluations
-  states how many gave no outcome and names them, so that none drops out
-  unnoticed. The evaluation of a pack shows this first, then the capability,
-  the table and the report wherever they summarise.
+  within. A total or a list over several evaluations states how many gave no
+  outcome and names each by its rule, its case or combination and its place,
+  so that none drops out unnoticed. A long list may be grouped by rule, case
+  and reason, as in 996 of 1,000 pipes, with every name still available. The
+  evaluation of a pack shows this first, then the capability, the table and
+  the report wherever they summarise.
+- The relation gives the outcome. A ratio only shows how near the value is to
+  its limit, and never decides. Under an upper limit it is the value over the
+  limit, and under a lower limit the limit over the value. One is formed only
+  where the limit is above zero, the value is zero or more under an upper
+  limit or above zero under a lower one, the quantity is not a reading on a
+  temperature scale, and binary64 holds one number for it. Then a ratio above 1 is past the
+  limit, and a ratio of 1 is past it only under a strict relation. A pack that
+  limits the magnitude of a signed quantity may take its absolute value or
+  state two rules. A one-sided limit uses the signed value as written.
+- Over several evaluations, any that exceeds and forms no ratio is stated
+  first, by name. Then comes the greatest ratio found, and beside it, by
+  name, every evaluation without an outcome and every one within that forms
+  no ratio. Every evaluation whose ratio rounds to that same greatest
+  displayed number is named, or only those that exceed where some do. A rule
+  that chose no case or combination is named too. The greatest ratio is called
+  governing only when every rule chose a case or combination, every evaluation
+  has an outcome and none exceeds without a ratio.
+- A name that two rules or two cases share is given with the id, so that none
+  hides another.
+- What a pack declares twice, or refers to and does not declare, gives no
+  outcome wherever a rule needs it, whatever the order of the pack. A pack
+  without a name or without rules is refused.
+- A rule reads a result at one place it names, or at every record of a kind it
+  names, at the stations it names, with an evaluation for each. The records
+  are those of the solved model, never those that happen to have results. One
+  that has no such result gives no outcome and is named. Inputs that read
+  every record are read together only at the same records and stations.
+  Otherwise the rule has no outcome. A place it reads besides is named too.
+- A rule reads a value of the model from a record it names, or from the record
+  at the place or of the case, and can follow one record to another through a
+  field that refers to it. Other text that spells an id is not followed.
+- A case solved with a named warning has its outcomes. Each refers to the
+  warning by its code and its case, and one on a combination to those of the
+  cases it is made of. The summary lists each such case once, with its codes,
+  and the solve's warnings that name no case. The text stays with the solve.
 - A power or root keeps the unit its arithmetic gives, whole or fractional.
   The square root of 9 m is 3 m^(1/2). Adding, comparing or choosing between
   quantities needs the same powers in both. Multiplying and dividing add and
@@ -272,7 +315,9 @@ Settled here, since the sources leave them open:
   to be present. A reason that depends on a value, such as a zero divisor,
   withholds the result only in the branch taken.
 - A pressure read from the model is read as gauge or absolute, whichever the
-  rule names. Where the model holds the other, there is no value.
+  rule names. The model's records say which it is. Where the model holds the
+  other, or either does not say, there is no value. A net pressure on a
+  surface is neither, and gives its value only to a rule that names neither.
 
 ## Completion and Reliance Basis — Epistemology
 
@@ -359,6 +404,10 @@ Settled here, since the sources leave them open:
   are moved and then changed as their rows say. After its move P-31c changes
   only where the language it encodes does: the codec reads and writes
   powers and roots, and the unit check follows the units REQ-002 combines.
+  It also encodes how a rule here chooses its cases by category and reads a
+  result at every record of a kind. The runner reads a reference to a value of
+  the model and the number of a limit from the pack as it stands, until
+  DEL-08-02 settles the file and its schema.
   Its schema stays as moved until DEL-08-02 adapts the file representation.
   Source: PRD/CON-07;
   PRD/CON-10; decomposition section 11 ("Moved", "Adapted"); account rows
@@ -416,6 +465,7 @@ Settled here, since the sources leave them open:
 - **AC-017** — In the window and through scripted tools each actor reads, writes and changes the same working pack. A pack edit changes only the pack revision, a model edit only the model revision. Reject stale edits without changing either document or history. Show each assistant change immediately, with origin and pending mark. Only personal change or confirmation clears it. Verified by VER-016.
 - **AC-018** — Undo and redo each edit and a whole interleaved request across the real model and pack. Preserve unrelated edits and independent revisions without partial application or silent loss of a dependent edit. Repeat after Stop, kill on acknowledgement and recovery. Verified by VER-017.
 - **AC-019** — A result of 90 is within an inclusive upper limit of 100 and exceeds 80. With only that limit changed, the two outcomes identify their exact versions despite identical labels. The native guard covers the unsaved pack alone. Its edits, attribution and undo history survive a crash without writing a file the person keeps. Verified by VER-018.
+- **AC-020** — Over several evaluations of which some give no outcome, for a value that is missing and for each reason the rule language withholds a value, enumerated from its own definition, no evaluation without an outcome is counted as within or as exceeding; the summary states how many there are and names each by its rule, its case or combination and its place; and it shows the greatest ratio found without calling it governing. When every rule chose a case or combination, every evaluation has an outcome, none exceeds without a ratio and at least one ratio is formed, the summary names no evaluation without an outcome and calls the greatest ratio governing. A ratio is formed only where the ontology allows one, and no outcome is taken from a ratio. An evaluation that exceeds and forms no ratio is stated before any ratio, and then no ratio is called governing; one that is within and forms no ratio is named beside the ratio. A rule that chose no case or combination is named, and then no ratio is called governing. An outcome on a case solved with a warning, or on a combination made of one, refers to that warning by its code and its case, the summary lists the case once, and neither grows with the length of the warning. This holds wherever the evaluation, the capability or the stress and ratio table summarises. Verified by VER-019 and VER-008.
 
 ## Production and Verification Method — Praxeology
 
@@ -439,7 +489,7 @@ Choices that define the product:
 - **VER-005** — Executable check (observes whether each evaluation reports an outcome, for a complete evaluation, the same with each kind of needed value removed in turn, and a model with one case solved, one solved with a named warning and one unsolved): the completeness tests fail when an incomplete evaluation reports an outcome or a complete one reports none. Use IF-04 values for a signed combination, unsigned component and mixed-source envelope. Compare component, operation, factors and governing sources with the reader. Never treat unsigned or mixed components as one simultaneous signed load. Omit a required result and check that its evaluation alone loses the outcome.
 - **VER-006** — Executable check (observes the solve outcome and the results read through the application core for a model in a project with no rule pack): the test fails if the solve does not complete or its results cannot be read.
 - **VER-007** — Executable check (observes the outcome values and the label each outcome carries, and the text of every outcome, label and message of the evaluation and the capability, for two packs of different names on one model, each with one rule whose result is within its limit and one whose result exceeds it, the limits on either side of the result values and the expected outcome computed by the check from the result value and the limit, never taken from the evaluator): the outcome-wording test fails on an outcome other than the expected one, a value other than within or exceeding, an outcome naming another pack or none, or the words pass, fail or compliance.
-- **VER-008** — Executable check (observes, in the real window through the capability's step file and through the scripted client on the tool path, the outcomes, ratios and labels shown in the stress and ratio table and returned by the tool, for an invented pack with one rule within its limit and one exceeding it on a solved model, against expected outcomes computed by the check from the result values and the limits, never taken from the evaluator, and the table with no pack evaluated): the step fails on any outcome, ratio or label that differs from the expected one, on pass, fail or compliance wording, or on a ratio shown with no pack evaluated. Write the draft through IF-29. Compare displayed inputs against the reader for solve, state, case, sign, axis, location, unit, conversion and stated rounding. Falsify each outcome and require step failure.
+- **VER-008** — Executable check (observes, in the real window through the capability's step file and through the scripted client on the tool path, the outcomes, ratios and labels shown in the stress and ratio table and returned by the tool, for an invented pack with one rule within its limit and one exceeding it on a solved model, against expected outcomes computed by the check from the result values and the limits, never taken from the evaluator, and the table with no pack evaluated, and with one evaluation that has no outcome): the step fails on any outcome, ratio or label that differs from the expected one, on pass, fail or compliance wording, on a ratio shown with no pack evaluated, or where the evaluation without an outcome is left out, counted as within or stands beside a ratio called governing. Write the draft through IF-29. Compare displayed inputs against the reader for solve, state, case, sign, axis, location, unit, conversion and stated rounding. Falsify each outcome and require step failure.
 - **VER-009** — Executable check (observes `git log --follow` of the files in the new structure against every file `git ls-tree -r a47e75ffc9` lists at each location CLM-005 gives, and each of those files against its content at `a47e75ffc9`) and Judgment by the independent reviewer (reads each file the pull request names as not carried against the account's row): fails, naming the file, for one no file's history reaches and not so named, or one edited where it stands. Check unchanged P-31c contents at the move including both crates and the schema. Repeat the carried corpus test on P-33 at DEL-08-02.
 - **VER-010** — Executable check (observes the restored test passing among MOD-12's tests and failing when the MOD-12 side or the MOD-02 validator's side is changed alone, the moved path of the rules half and D-9's record for it both absent at the pull request's head, and DEL-01-03's order check passing) and Judgment by the independent reviewer (reads that the MOD-02 side is the vocabulary the records' validator uses for the rules, not a copy held in MOD-12 or in the test). Compare checksum payload exclusions and reference members from the detached test via IF-02 against P-31c with independently supplied invented data, including stored and recomputed references. Compare the other D-9 records to the live set at base.
 - **VER-011** — Executable check, run by the independent reviewer at the reviewed head (observes VER-001's and VER-002's tests, the reviewer working the power, root and unit-conversion cases by hand rather than from the evaluator): the reviewer runs this decisive comparison and reports any difference. Repeat VER-016 to VER-018 for the available paths.
@@ -450,6 +500,7 @@ Choices that define the product:
 - **VER-016** — Executable check (observes IF-29 calls and both native revisions through IF-22). Write a new draft, change a limit and read it from the other layer. Reverse the actors. Advance each document independently and send an old edit for that document while the other revision is current. Inspect author, request, origin and displayed mark. Try assistant confirmation, personal change and personal confirmation separately. Only the last two clear the mark. Confirmation preserves origin and records the act. Undo restores the mark. Reject any bypass, approval queue, file write or stale mutation.
 - **VER-017** — Executable check (compares both documents and IF-09 against independently derived states). In one scripted request edit a load, interleave an unrelated personal edit, then change a rule in that same request. Check single undo and redo and whole-request undo and redo from matched starting states, including attribution, origins, confirmations and marks. Leave the personal edit intact. Test a dependent edit and fail any silent loss or partial undo. Run first with actual pack operations here. When available repeat with Stop and a kill on acknowledgement before further recovery writes under DEL-06-02/AC-019 and DEL-11-04/AC-014. Falsify a group or mark and require step failure.
 - **VER-018** — Executable check (observes draft identity and guard with a clean model). Evaluate the two invented limits in AC-019 against the same result through both layers. Verify unchanged inputs and history on evaluation. Attempt close and cancel after a pack-only edit. Repeat with a saved source and unsaved edit when DEL-08-02 lands. Check kept bytes unchanged until personal save. Under DEL-06-02/AC-018 kill immediately after each actor's acknowledgement and recover draft content, identity and undo history. A substituted version or missed change fails.
+- **VER-019** — Executable check (observes the summary of several evaluations against counts, names, outcomes and ratios the check works out from the values, limits and relations, never taken from the evaluator). Each case below is placed first, in the middle and last among evaluations that form ratios: one evaluation withheld for a missing value and one for each reason the language can give for one evaluation through IF-12, each paired with complete cases where its ratio would have been the greatest and where it would not. A reason that affects the whole pack is exercised separately, and every affected evaluation is named, with no governing ratio. For a reason IF-12 cannot produce, the language is exercised directly, and why it cannot arise from a pack is established. Placed the same way are a lower limit of -100 with a value of -50, an upper limit of -10 with -50 and an upper limit of 100 with -500, each within and without a ratio; a lower limit of 10 with a value of 0, exceeding and without a ratio; each strict relation at a ratio of exactly 1, exceeding, beside an inclusive one at 1, within, where the strict one is shown; and a condition that exceeds beside a ratio of 0.9. A record of the kind a rule names has its result removed, then its value left empty, as the first record, one between and the last. A case is solved with warnings that name it, that name one of its results and that name nothing, one of them several megabytes long, beside a case without a warning. The test fails, naming the case, when an evaluation without an outcome is counted as within or exceeding, is not counted or named, or stands beside a ratio called governing; when a ratio is formed where none may be, or an outcome differs from its relation's; when an evaluation that exceeds without a ratio is not stated first, or a ratio is called governing beside it; when one within and without a ratio, or a rule that chose no case, is not named; when a record without a result or a value is not named; when a warned case is not said to be, its neighbour is, or an outcome or the summary changes with the length of a warning; when a reason in the definition has no case; and when a complete set that forms every ratio names one or withholds the word governing.
 
 ## Governing Values and Decisions — Axiology
 
@@ -476,6 +527,7 @@ Choices that define the product:
 | OUT-001 | OBJ-002 | REQ-006, CLM-005 | AC-007 | VER-013 | An evaluation that reads a typed-in value does not follow the change to the model, and fails. |
 | OUT-001 | OBJ-001 | REQ-007 | AC-008 | VER-006 | A solve or application core that requires a rule pack fails to complete, and fails. |
 | OUT-001 | OBJ-002, OBJ-011 | REQ-008 | AC-009 | VER-007, VER-008, VER-014 | The criterion also covers the capability (OUT-002) and the stress and ratio table (OUT-003); VER-008 observes those two. An evaluator that swaps within and exceeding fails against outcomes the check computes; one that labels every outcome with one pack's name fails on the second pack; a status of checked or failed, an outcome with no pack name, or compliance wording fails the text and value comparison. A word search cannot find meaning, so other words or signs for pass, fail or compliance, and text built at run time, are VER-014's reading. The window is checked by what is shown with its label against the expected outcome, not by an outcome appearing. |
+| OUT-001 | OBJ-002, OBJ-011 | REQ-005, REQ-008, REQ-010 | AC-020 | VER-019, VER-008 | The population is the language's own list of reasons, not those the test happens to hold. A summary that skips an evaluation without an outcome, counts it as within, or shows a count and no names fails for that reason by name. One that takes the greatest ratio of the complete evaluations as governing fails where the withheld one would have been the greatest, and where it would not, since a reader cannot know which. A ratio formed from a negative value or limit reads past the limit where the rule is within, or the reverse, and fails. An outcome read from the ratio fails at a strict relation and a ratio of 1. A condition that exceeds, hidden beside a ratio of 0.9, fails. One that never says governing fails on the complete set. |
 | OUT-001 | OBJ-002 | REQ-017, CLM-005 | AC-016 | VER-015 | Expected outcomes are computed by the check from relation, quantity and limit, so an evaluator that treats every rule as result less than or equal to limit fails the greater-than relations, one that swaps strict and inclusive fails at the exactly representable equal value, one that drops a relation fails by name, one that ignores a condition rule's truth fails it, and one that supplies a default relation gives an outcome to the rule naming none and fails. |
 | OUT-002 | OBJ-002 | REQ-009, REQ-014, CLM-001 | AC-010 | VER-008 | Each route's outcomes are compared with outcomes the check computes from the result values and the limits, with one rule each way, so a capability that swaps them, gives the same wrong outcome on both routes, or reaches the window and not the tool, fails; a step file that names no requirement fails. A capability not on the list cannot be called (IF-29), so the tool route reaching it shows it is on the list; that it is declared once is IF-29's, shown by DEL-10-01. The step creates its working pack through IF-29 and must fail on falsified outcomes. |
 | OUT-003 | OBJ-002, OBJ-011 | REQ-010, CLM-005 | AC-011 | VER-008 | A table that forms a ratio of its own shows one with no pack evaluated and fails; a ratio worded checked or failed fails. |

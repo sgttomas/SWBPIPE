@@ -268,7 +268,11 @@ needs:
   - from: DEL-08-02
     gating: false
     condition: >-
-      Same-labelled pack versions for the reopened outcome check (VER-011).
+      Same-labelled pack versions for the reopened outcome check, and runs
+      of a pack recorded on a solve only when asked for, each with the pack's
+      version and the library values it used (DEL-08-02: REQ-004, AC-004).
+      The rule outcomes part takes outcomes only from a recorded run and
+      names it (REQ-009, VER-011).
     when: When versioned pack files and the project file land.
   - from: DEL-06-03
     gating: false
