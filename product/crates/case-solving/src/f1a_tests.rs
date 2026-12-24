@@ -600,8 +600,7 @@ fn f1a_reason_tokens_are_the_enum_variants() {
     }
 }
 
-/// Main's `append_integrity_report` (`5ae22926e`, `PP:1063-1090`) as the
-/// byte-identity oracle for ROOT's condition (c), with the present message.
+// Why: This earlier report writer at `5ae22926e`, with the present message, is what the current one must equal.
 fn main_append_integrity_report(
     diagnostics: &mut Vec<Diagnostic>,
     case_id: &str,

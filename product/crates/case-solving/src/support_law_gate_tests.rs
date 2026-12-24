@@ -357,7 +357,7 @@ fn the_reviewer_s_wrong_shares_are_refused_and_right_shares_publish() {
     }
 }
 
-/// The stated bound of a free row in the final equilibrium report: its `target` times its `denominator`.
+// Why: A row's allowance is its `target` times its `denominator`, and the short message prints only one row.
 fn reported_row_bound(global_dof: usize) -> f64 {
     crate::integrity_message::EQUILIBRIUM.with(|seen| {
         let seen = seen.borrow();
@@ -390,7 +390,6 @@ fn a_released_support_on_a_cancelling_free_row_is_judged_on_the_row_s_own_bound(
             assert_eq!(calls.len(), 1);
             assert!(calls[0].laws.is_empty(), "{label}: {:?}", calls[0]);
             let bound = calls[0].bounds.iter().find(|(id, _)| id == "support:gap").and_then(|(_, b)| *b).expect("the gap's DOF is a free row");
-            // The bound is the final equilibrium report's row: its target times its denominator.
             assert_eq!(bound, reported_row_bound(6), "{label}");
             let force = envelope["results"].as_array().unwrap().iter().find(|r| r["kind"] == REACTION && r["entity_ref"] == "support:gap").unwrap()["value"].as_f64().unwrap();
             assert!(force.abs() <= bound, "{label}: {force} within its row's bound {bound}");

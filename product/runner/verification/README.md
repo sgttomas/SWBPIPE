@@ -92,6 +92,8 @@ check covers them.
 A solved case's numerical message states a few figures. It used to print
 every equation. `restated.py` derives the short text from the base's
 whole report without the solver and requires every other byte to stay.
+A source receipt charges for the text and seals the reply, so its charge
+and hashes are derived too.
 Remove it once the base prints the short text. Historical replay keeps
 the earlier text, so its replies stay identical.
 

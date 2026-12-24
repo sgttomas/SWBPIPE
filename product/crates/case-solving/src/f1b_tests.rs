@@ -1041,8 +1041,7 @@ fn plain_publication(b: i32) -> ForceScaledPublication {
     }
 }
 
-/// Main's `append_integrity_report` at `e7d930d49` (after F1a), with the
-/// present message (kept unformatted, as main has it).
+// Why: This earlier report writer at `e7d930d49`, with the present message, is what the current one must equal.
 #[allow(clippy::too_many_arguments)]
 #[rustfmt::skip]
 fn main_append_integrity_report_e7d930d49(

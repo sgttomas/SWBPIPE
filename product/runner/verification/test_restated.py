@@ -84,7 +84,7 @@ class Restated(unittest.TestCase):
             restated.same(REQUEST, before.replace(b"1.5", b"2.5"), after, "receipt")
 
     def test_numbers_and_members_take_their_canonical_form(self):
-        # RFC 8785, section 3.2.2 and appendix B.
+        # Why: RFC 8785, section 3.2.2 and appendix B, states these forms, so they do not come from this code.
         for value, text in ((333333333.33333329, "333333333.3333333"), (1e30, "1e+30"), (4.50, "4.5"), (2e-3, "0.002"),
                             (1e-27, "1e-27"), (1e21, "1e+21"), (999999999999999900000.0, "999999999999999900000"),
                             (1e-6, "0.000001"), (1e-7, "1e-7"), (-0.0, "0"), (-1.0, "-1"), (5e-324, "5e-324"), (12, "12")):

@@ -7,11 +7,11 @@ const LIMIT: &str = "These checks do not show how accurate the results are, or t
 
 #[cfg(test)]
 thread_local! {
-    /// The final equilibrium rows, for tests that check a value formed from one of them.
+    // Why: The message prints one row, and tests check values formed from others.
     pub(crate) static EQUILIBRIUM: std::cell::RefCell<Option<ProductEquilibriumReport>> = const { std::cell::RefCell::new(None) };
 }
 
-/// The equation that uses the most of its own allowance.
+// Why: The equation closest to its own allowance decides the check, whatever the size of its ratio.
 fn largest<'a>(model: &PreviewModel, rows: impl Iterator<Item = &'a ResidualRow>) -> String {
     let mut found: Option<(&ResidualRow, f64)> = None;
     for row in rows {
@@ -56,7 +56,7 @@ pub(crate) fn checked(
     text
 }
 
-/// The exact comparison chose the state of a gap, but the member forces do not follow from its exact movement.
+// Why: Member forces come from rounded displacements, so the exact comparison does not establish them.
 pub(crate) fn exact_gap(
     model: &PreviewModel, case: &str, report: &StructuralReport, equilibrium: &ProductEquilibriumReport,
 ) -> String {
@@ -81,7 +81,7 @@ pub(crate) fn unproven_gap(
     text
 }
 
-/// The earlier version's text, which prints both reports whole. Replay reproduces its bytes.
+// Why: Replay must reproduce the earlier version's bytes, and that version printed both reports whole.
 #[cfg(swbpipe_replay)]
 mod historical {
     use super::*;
