@@ -5,6 +5,7 @@ from concurrent.futures import Future
 from dataclasses import replace
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 from threading import Barrier, Event
@@ -385,6 +386,8 @@ def test_only_prose_that_leaves_every_parsed_table_alone_narrows_the_structure_r
     base = commit(tmp_path)
     built = next(line for line in text.split("### Locations", 1)[1].splitlines()
                  if line.startswith("| MOD-") and "| built |" in line)
+    engine, place = (next(line for line in text.splitlines() if re.match(rule, line))
+                     for rule in (r"\| MOD-20 \|.*\| none \|", r"\| MOD-\d+[^|]*\| MOD-20 \||\| MOD-20.*external"))
     live = next(line for line in text.splitlines() if line.startswith("| D-") and '{"paths"' in line)
 
     def same(changed, revision=base):
@@ -394,6 +397,7 @@ def test_only_prose_that_leaves_every_parsed_table_alone_narrows_the_structure_r
     assert same(text + "\nMore explanation.\n")
     for wrong in (text.replace(built, built.replace("| built |", "| planned |")), text.replace(built + "\n", ""),
                   text.replace(live, live.replace('"product/', '"product/other/', 1)), text.replace(live + "\n", ""),
+                  text.replace(engine, engine.replace("| none |", "| MOD-01 |")), text.replace(place + "\n", ""),
                   text.replace("### Locations", "### Places"), ""):
         assert wrong != text and not same(wrong)
     assert not same(text, None) and not same(text, "0" * 40)

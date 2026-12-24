@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import asdict, replace
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -70,13 +70,20 @@ def layout(root):
     return parts, locations, live
 
 
+def _rows(record):
+    section = record.split("## 13. ", 1)[1].split("## 14. ", 1)[0]
+    return [line for line in section.splitlines() if line.startswith("|")]
+
+
 def same_tables(root: Path, base) -> bool:
-    """Whether this change leaves every location, dependency and departure in the structure record as it was."""
+    """Whether this change leaves every table row of the structure record's section 13 as it was."""
     if not base:
         return False
     try:
         old, new = structure.source(root, base), structure.source(root)
-        return structure.parse(old) == structure.parse(new) and departures.parse(old) == departures.parse(new)
+        # Why: The parsers leave out the external engine's row and the columns that only the policy check reads.
+        return (_rows(old) == _rows(new) and structure.parse(old) == structure.parse(new)
+                and departures.parse(old) == departures.parse(new))
     except (ValueError, IndexError, KeyError, OSError, subprocess.CalledProcessError):
         return False
 
@@ -146,27 +153,30 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
 def declared(root: Path, checks: tuple[selection.Check, ...], regressions: Future | None = None) -> None:
     """Run the declarations in order, retaining the private interpreter for each requirements file."""
     with tempfile.TemporaryDirectory() as temp:
-        environments = {}
-        if regressions is None:
-            # Why: One reader at a time may use the shared folder. The regressions run alongside the readers.
-            os.environ[verdict.LIBRARIES] = str(Path(temp) / "libraries")
-        for check in checks:
-            if regressions is not None and regressions.done():
-                regressions.result()
-            print(f"Checking {check.id} from {check.declaration}", flush=True)
-            argv = list(check.argv)
-            if requirements := check.requirements:
-                if requirements not in environments:
-                    directory = Path(temp) / str(len(environments))
-                    environments[requirements] = interpreter(root, requirements, directory)
-                    if regressions is not None and regressions.done():
-                        regressions.result()
-                argv[0] = environments[requirements]
-            if check.output:
-                generation.compare(root, tuple(argv), check.output, inputs=check.inputs)
-                print(f"Matched {check.output}", flush=True)
-            else:
-                verdict.run(argv, root, "external")
+        # Why: One reader at a time may use the shared folder. The regressions can run alongside the readers.
+        with verdict.libraries(Path(temp) / "libraries") if regressions is None else nullcontext():
+            _declared(root, checks, regressions, Path(temp))
+
+
+def _declared(root, checks, regressions, temp):
+    environments = {}
+    for check in checks:
+        if regressions is not None and regressions.done():
+            regressions.result()
+        print(f"Checking {check.id} from {check.declaration}", flush=True)
+        argv = list(check.argv)
+        if requirements := check.requirements:
+            if requirements not in environments:
+                directory = temp / str(len(environments))
+                environments[requirements] = interpreter(root, requirements, directory)
+                if regressions is not None and regressions.done():
+                    regressions.result()
+            argv[0] = environments[requirements]
+        if check.output:
+            generation.compare(root, tuple(argv), check.output, inputs=check.inputs)
+            print(f"Matched {check.output}", flush=True)
+        else:
+            verdict.run(argv, root, "external")
 
 
 def partition(selected: selection.Plan, group, event, base, head, *, part=None):

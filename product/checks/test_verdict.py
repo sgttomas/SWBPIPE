@@ -3,6 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -11,8 +13,6 @@ import pytest
 
 from product.checks import verdict, workspace
 from product.checks.verdict import run
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 def emit(stdout="", stderr="", exit_code=0):
@@ -240,62 +240,65 @@ def test_cargo_reports_each_harness_on_stdout(tmp_path):
             run(command, tmp_path, "cargo")
 
 
-def test_a_shared_folder_keeps_libraries_and_never_a_program_from_another_export(tmp_path, monkeypatch):
-    """An earlier export has newer files, so Cargo alone would run its program for the later one."""
+def test_a_shared_folder_keeps_libraries_and_nothing_built_from_any_export(tmp_path, monkeypatch):
+    """Cargo alone judges by path and file time, so it would run one export's program for another."""
+    monkeypatch.setenv("CARGO_HOME", str(tmp_path / "home"))
     library = tmp_path / "library"
     (library / "src").mkdir(parents=True)
     (library / "Cargo.toml").write_text('[package]\nname="library"\nversion="0.1.0"\nedition="2024"\n')
     (library / "src/lib.rs").touch()
+    git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+    for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "library"]):
+        subprocess.run([*git, *command], cwd=library, check=True)
+    outside = f'library={{git="{library.as_uri()}"}}'
 
-    def export(answer, age):
-        product = tmp_path / answer / "product"
-        for name in ("part", "app"):
+    def export(product, answer, age, *, notice=False):
+        shutil.rmtree(product, ignore_errors=True)
+        # Why: `beside` is local but no member, as one runner binding is.
+        for name, needs in (("beside", ""), ("part", outside + '\nbeside={path="../beside"}'), ("app", 'part={path="../part"}')):
             (product / name / "src").mkdir(parents=True)
-            (product / name / "Cargo.toml").write_text(f'[package]\nname="{name}"\nversion="0.1.0"\nedition="2024"\n[dependencies]\n'
-                                                       + ('part={path="../part"}\n' if name == "app" else f'library={{path="{library}"}}\n'))
-        (product / "Cargo.toml").write_text('[workspace]\nmembers=["part","app"]\nresolver="3"\n')
-        (product / "part/src/lib.rs").write_text(f'pub const ANSWER: &str = "{answer}";')
-        (product / "app/src/main.rs").write_text('fn main() { println!("{}", part::ANSWER) }')
-        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+            (product / name / "Cargo.toml").write_text(
+                f'[package]\nname="{name}"\nversion="0.1.0"\nedition="2024"\n[dependencies]\n{needs}\n')
+        (product / "Cargo.toml").write_text('[workspace]\nmembers=["part","app"]\nexclude=["beside"]\nresolver="3"\n')
+        (product / "beside/src/lib.rs").write_text(f'pub const BESIDE: &str = "{answer}";')
+        (product / "part/src/lib.rs").write_text(f'pub const PART: &str = "{answer}"; pub use beside::BESIDE;')
+        copy = 'std::fs::write(std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("../../../NOTICE"), "").unwrap();'
+        (product / "app/build.rs").write_text(
+            f'fn main() {{ println!("cargo:rustc-env=SCRIPT={answer}"); {copy if notice else ""} }}')
+        (product / "app/src/main.rs").write_text('fn main() { println!("{} {} {}", part::PART, part::BESIDE, env!("SCRIPT")) }')
+        subprocess.run(["cargo", "generate-lockfile"], cwd=product, check=True, capture_output=True)
         for path in product.rglob("*"):
             os.utime(path, (age, age))
         return product
 
     def answer(product, target):
-        built = subprocess.run(["cargo", "build", "--locked", "--offline", "--message-format=json", "--target-dir", str(target)],
-                               cwd=product, check=True, capture_output=True)
-        fresh = {r["target"]["name"]: r["fresh"] for r in map(json.loads, built.stdout.splitlines()) if "fresh" in r}
-        return subprocess.check_output([target / "debug/app"], text=True).strip(), fresh
+        env = dict(os.environ, CARGO_INCREMENTAL="1")
+        built = subprocess.run(["cargo", "build", "--locked", "--message-format=json", "--target-dir", str(target)],
+                               cwd=product, check=True, capture_output=True, env=env)
+        fresh = {r["target"]["name"] for r in map(json.loads, built.stdout.splitlines()) if r.get("fresh")}
+        return set(subprocess.check_output([target / "debug/app"], text=True).split()), "library" in fresh, fresh
 
-    now = time.time()
-    first, second = export("first", now), export("second", now - 86400)
+    now, private = time.time(), tmp_path / "own"
+    one, two = tmp_path / "one/product", tmp_path / "two/product"
     unguarded = tmp_path / "unguarded"
-    assert answer(first, unguarded)[0] == answer(second, unguarded)[0] == "first"
+    assert answer(export(one, "first", now), unguarded)[0] == answer(export(two, "second", now - 86400), unguarded)[0] == {"first"}
 
     monkeypatch.delenv(verdict.LIBRARIES, raising=False)
-    assert verdict.library_target(first, tmp_path / "own") == tmp_path / "own"
-    monkeypatch.setenv(verdict.LIBRARIES, str(tmp_path / "shared"))
-    target = verdict.library_target(first, tmp_path / "own")
-    assert answer(first, target)[0] == "first"
-    assert verdict.library_target(first, tmp_path / "own") == target
-    assert answer(first, target)[1] == {"library": True, "part": True, "app": True}
-    assert verdict.library_target(second, tmp_path / "own") == target
-    assert not (target / "debug/app").exists()
-    assert answer(second, target) == ("second", {"library": True, "part": False, "app": False})
-
-
-def test_every_product_package_in_a_shared_build_is_one_that_cargo_removes():
-    """`cargo clean --workspace` passes over a local package that is not a member of the workspace."""
-    data = workspace.query(ROOT / "product", "cargo", "metadata", "--locked", "--all-features", "--format-version=1")
-    needs = {node["id"]: node["dependencies"] for node in data["resolve"]["nodes"]}
-    names = {package["id"]: package["name"] for package in data["packages"]}
-    reached = {i for i in data["workspace_members"]
-               if names[i] in {"swbpipe-app", "swbpipe-assistant-tools", "swbpipe-operations"}}
-    assert len(reached) == 3
-    while more := {need for i in reached for need in needs[i]} - reached:
-        reached |= more
-    local = {package["id"] for package in data["packages"] if package["source"] is None}
-    assert reached & local <= set(data["workspace_members"])
+    assert verdict.library_target(one, private) == private
+    with verdict.libraries(tmp_path / "shared"):
+        target = verdict.library_target(export(one, "first", now, notice=True), private)
+        assert answer(one, target)[0] == {"first"} and (target / "debug/NOTICE").exists()
+        # A second path, the same path with other and older source, and then the first again.
+        for product, text in ((two, "second"), (two, "third"), (one, "first")):
+            export(product, text, now - 86400)
+            assert verdict.library_target(product, private) == target
+            left = [path for path in target.rglob("*") if re.search("app|part|beside|NOTICE|incremental", path.name)]
+            assert not left
+            assert answer(product, target) == ({text}, True, {"library"})
+        (one / "Cargo.lock").unlink()
+        with pytest.raises(subprocess.CalledProcessError):
+            verdict.library_target(one, private)
+    assert verdict.library_target(one, private) == private
 
 
 def test_node(tmp_path):

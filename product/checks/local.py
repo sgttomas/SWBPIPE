@@ -48,13 +48,15 @@ def own_target(root, folder):
     folder = folder.resolve()
     if folder.is_relative_to(root):
         raise ValueError("Keep the build folder outside the checkout.")
-    owner = folder / "checkout"
+    owner = folder.with_name(folder.name + ".checkout")
     if not folder.exists():
         folder.mkdir(parents=True)
         owner.write_text(f"{root}\n")
     # Why: Cargo can run a program that another checkout left in a shared folder.
     if not owner.is_file() or owner.read_text() != f"{root}\n":
         raise ValueError(f"{folder} was not made for this checkout. Name a new folder.")
+    # Why: Cargo trusts file times, which a restored or replaced source can carry from before the last build.
+    verdict.forget_product(root / "product", folder)
     return folder
 
 
@@ -94,9 +96,11 @@ def focus(root, scratch, stage, paths, native, window, plan, units, head, planne
         # Why: The hosted job stops at its first failure. One local run should show them all.
         try:
             work(*args, **options)
+            return True
         except (ValueError, subprocess.CalledProcessError) as error:
             print(error, flush=True)
             failures.append(str(error).splitlines()[0])
+            return False
 
     tests = [] if units else direct_tests(root, paths)
     if not units:
@@ -111,11 +115,15 @@ def focus(root, scratch, stage, paths, native, window, plan, units, head, planne
         attempt(workspace.build_step, stage, ["node", "node_modules/typescript/bin/tsc", "--build", *projects])
     corpus = hash_corpus.prepare(root, head, selected, scratch)
     product = root / "product"
+    target = Path(os.environ.get("CARGO_TARGET_DIR", scratch / "target"))
+    detached = order.detached(root) if selected & native.keys() else frozenset()
     once = bool(selected & feature_tests.SUITES.keys()) and crate_check.suites_once(root, product, "pull_request", paths)
     for path, kind, command in crate_check.tests(product, native, window, selected, once=once):
         cargo = kind == "cargo"
         if cargo:
-            command = [*command[:2], "--no-fail-fast", *command[2:]]
+            if not attempt(crate_check.check_features, product, target, command, detached):
+                continue
+            command = [*command, "--no-fail-fast", "--target-dir", str(target)]
         attempt(verdict.run, command, product if cargo else stage, kind, empty_ok=path in planned, corpus=corpus)
     if failures:
         raise ValueError(f"{len(failures)} failed:\n" + "\n".join(failures))

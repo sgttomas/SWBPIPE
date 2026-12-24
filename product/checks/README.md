@@ -54,7 +54,8 @@ first. Name the consumers of a changed unit too when you want their tests.
 Focus builds in a folder that it discards. Use `--target` to keep the build
 for the next run. The folder must be new or made this way by the same
 checkout, because a folder shared between checkouts can run a program built
-from the other one.
+from the other one. Each run keeps only its third-party libraries, since a
+restored file can carry an older time than the last build.
 
 **Plan** reports the selected units and readers, full-suite triggers,
 numerical work and cost without running tests. It resolves locked
@@ -239,10 +240,11 @@ when the checks change. A unit change runs the live workspace audit. Unit
 manifest and TypeScript configuration changes also run the workspace
 discovery and lock trials. Changes to the tables of the structure record,
 workspace manifests, locks, shared fixtures and unclassified locations select
-all suites. The checks take that record only through its two parsers. If the
-base and the change parse to the same locations, dependencies and departures,
-only its prose differs, and it selects the repository regressions alone. A
-record that cannot be read or parsed on either side selects all suites. The
+all suites. The declared readers and the units take only the tables of its
+section 13. If every row there is the same in the base and the change, only
+other text differs, and it selects the repository regressions alone, which
+read that text. A record that cannot be read or parsed on either side selects
+all suites or fails the job. The
 checksum in `docs/PRD.sha256` is read by the safety job of every run and by
 the regressions, so it selects those.
 A registered comparison never narrows that selection. The numerical
@@ -262,10 +264,9 @@ takes every remaining declaration, including any new one. Each job runs
 its declarations in order. No job repeats another job's commands.
 
 The checks of one job take one Cargo folder in turn, named to them by
-`SWBPIPE_LIBRARIES`. Before a check builds a different export of the product,
-Cargo removes everything built from the workspace's own packages. Only the
-locked third-party libraries stay, so that they compile once and not once per
-check. A check therefore compiles all product code from its own export and can
+`SWBPIPE_LIBRARIES`. When a check takes the folder, everything goes except the
+files that Cargo built from a locked third-party package. Those libraries then
+compile once and not once per check. A check therefore compiles all product code from its own export and can
 never run a program that another check built or altered. A check run by itself
 uses a private folder.
 

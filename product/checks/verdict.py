@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 from typing import BinaryIO
@@ -49,27 +51,62 @@ LIBRARIES = "SWBPIPE_LIBRARIES"
 
 
 def forget_product(product: Path, target: Path) -> None:
-    """Remove everything built from the workspace's own packages. Only locked third-party libraries stay."""
-    command = ["cargo", "clean", "--workspace", "--locked", "--target-dir", str(target)]
-    subprocess.run(command, cwd=product, env=isolate_cargo(dict(os.environ), command), check=True, capture_output=True)
+    """Keep only what Cargo built from locked third-party packages. Anything else in the folder goes."""
+    # Why: `cargo clean --workspace` leaves local packages outside the workspace and some outputs of build scripts.
+    data = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--all-features", "--format-version=1"],
+                                              cwd=product))
+    own = {package["name"] for package in data["packages"] if package["source"] is None}
+    others = [package for package in data["packages"] if package["source"] and package["name"] not in own]
+    names = {package["name"] for package in others}
+    crates = {item["name"].replace("-", "_") for package in others for item in package["targets"]}
+    crates -= {item["name"].replace("-", "_") for package in data["packages"] if package["source"] is None
+               for item in package["targets"]}
+    crates |= {"lib" + name for name in crates}
+    kept = {".fingerprint": names, "build": names, "deps": crates}
+    for profile in list(target.iterdir()):
+        if not (profile / ".fingerprint").is_dir() or profile.is_symlink():
+            _remove(profile)
+            continue
+        for folder in list(profile.iterdir()):
+            if folder.name not in kept or folder.is_symlink():
+                _remove(folder)
+                continue
+            for path in list(folder.iterdir()):
+                name = re.fullmatch(r"(.+)-[0-9a-f]{16}(?:\..+)?", path.name)
+                if not name or name[1] not in kept[folder.name]:
+                    _remove(path)
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+@contextmanager
+def libraries(folder: Path):
+    """Name one Cargo folder to the checks started here, which take it in turn."""
+    previous = os.environ.get(LIBRARIES)
+    os.environ[LIBRARIES] = str(folder)
+    try:
+        yield
+    finally:
+        os.environ.pop(LIBRARIES)
+        if previous is not None:
+            os.environ[LIBRARIES] = previous
 
 
 def library_target(product: Path, private: Path) -> Path:
     """The Cargo folder this job's checks take in turn, or a private one outside such a job.
 
     Every check exports and often alters the product, so none may run a program or library that another built.
-    A check that builds the same export again keeps its own work.
     """
-    shared = os.environ.get(LIBRARIES)
-    if not shared:
+    if not (shared := os.environ.get(LIBRARIES)):
         return private
     target = Path(shared)
-    taken = target.with_name(target.name + ".product")
-    owner = str(product.resolve())
-    if target.exists() and not (taken.is_file() and taken.read_text() == owner):
-        taken.unlink(missing_ok=True)
+    if target.exists():
         forget_product(product, target)
-    taken.write_text(owner)
     return target
 
 

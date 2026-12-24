@@ -331,6 +331,7 @@ def test_focus_runs_the_features_pass_and_reports_every_failure(tmp_path, monkey
     subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
     monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path / "target"))
     monkeypatch.setattr(local.hash_corpus, "prepare", lambda *args: None)
+    monkeypatch.setattr(local.order, "detached", lambda root: frozenset())
     native = {"one": set(), "two": set()}
     plan = selection.Plan(set(native), (), False, ())
     with pytest.raises(ValueError, match="2 failed") as stopped:
@@ -338,15 +339,28 @@ def test_focus_runs_the_features_pass_and_reports_every_failure(tmp_path, monkey
     assert str(stopped.value).count("--all-features") == 2
     report = capsys.readouterr().out
     for name in native:
-        assert f"cargo test --no-fail-fast --locked -p {name}" in report
+        # Why: The historical hash inputs are bound to a command by these first words.
+        assert f"cargo test --locked -p {name}" in report
         for part in ("first", "second"):
             assert f"test {name}_{part} ... FAILED" in report
 
 
-def test_a_kept_build_folder_belongs_to_one_checkout(tmp_path):
+    def refuse(product, target, command, detached):
+        if "--all-features" in command:
+            raise ValueError("detached test reached the compiler")
+
+    monkeypatch.setattr(local.crate_check, "check_features", refuse)
+    with pytest.raises(ValueError, match="2 failed:\ndetached test reached the compiler"):
+        local.focus(tmp_path, tmp_path, tmp_path, {"product/one/src/lib.rs"}, native, {}, plan, ["one", "two"], "HEAD", set())
+
+
+def test_a_kept_build_folder_belongs_to_one_checkout(tmp_path, monkeypatch):
+    cleaned = []
+    monkeypatch.setattr(local.verdict, "forget_product", lambda product, target: cleaned.append((product, target)))
     root, other, folder = (tmp_path / name for name in ("root", "other", "target"))
     assert local.own_target(root, None) is None
     assert local.own_target(root, folder) == local.own_target(root, folder) == folder
+    assert cleaned == [(root / "product", folder)] * 2
     with pytest.raises(ValueError, match="not made for this checkout"):
         local.own_target(other, folder)
     (tmp_path / "found").mkdir()
