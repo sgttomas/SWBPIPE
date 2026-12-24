@@ -30,6 +30,8 @@ use crate::rule_pack_document::{
 };
 use crate::rule_solver_selection::{held_operand, row_matches, tie_rod_of};
 
+/// One number with its unit, as the model's records hold one.
+pub use open_pipe_stress_canonical_json::model::Quantity as Amount;
 pub use summary::{Greatest, Group, Summary};
 
 /// The model holds no value where the rule reads one.
@@ -74,17 +76,8 @@ pub struct Place {
     pub location: Option<String>,
 }
 
-/// One number with its unit, as given out.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Amount {
-    pub value: f64,
-    pub unit: String,
-}
-
-impl Amount {
-    fn of(measure: &Measure) -> Self {
-        Self { value: measure.value(), unit: measure.unit().to_string() }
-    }
+fn given_out(measure: &Measure) -> Amount {
+    Amount { value: measure.value(), unit: measure.unit().to_string() }
 }
 
 /// Whether a value keeps to the person's limit.
@@ -578,8 +571,8 @@ impl Rule {
                 ComparisonOperator::GreaterThan => order.is_gt(),
                 _ => order.is_ge(),
             }),
-            value: Some(Amount::of(&value)),
-            limit: Some(Amount::of(limit)),
+            value: Some(given_out(&value)),
+            limit: Some(given_out(limit)),
             ratio: share_of_limit(&value, limit, upper),
         })
     }
