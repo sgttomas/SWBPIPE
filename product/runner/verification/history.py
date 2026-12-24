@@ -82,25 +82,21 @@ def mapping(crate, rel):
 
 def history(root, start, head, source, target, initial, *, seed=None):
     past = changeset.history(root, start, head)
-    kinds = {changeset.git(root, "ls-tree", "--full-tree", start, "--", source).decode()[:3]} - {""}
     moves = []
     for commit, parents in past.parents.items():
         edges = [past.steps[p, commit] for p in parents]
         # Why: A move made inside a merge counts too. A merge with a line that has the target is no move.
         if edges and all(changeset.status(rows, target) == "A" for rows in edges):
             new = edges[0][target]
-            gone = [rows[source] for rows in edges if changeset.status(rows, source) == "D" and rows[source].old == new.new]
-            if gone:
+            # Why: A file and a link can hold the same bytes.
+            if any(changeset.status(rows, source) == "D" and rows[source].old == new.new
+                   and rows[source].old_mode[:3] == new.mode[:3] for rows in edges):
                 moves.append((commit, new))
-                kinds.update({new.mode[:3], *(step.old_mode[:3] for step in gone)})
     if len(moves) != 1:
         raise ValueError(f"{target}: no unique exact rename from {source}")
     (moved, new), = moves
     if new.new != initial:
         raise ValueError(f"{target}: original blob did not move")
-    # Why: A file and a link can hold the same bytes.
-    if len(kinds) != 1 or any(changeset.status(rows, path) == "T" for rows in past.steps.values() for path in (source, target)):
-        raise ValueError(f"{target}: a file became a link, or a link a file")
     if changeset.came_back(root, start, head, target, moved):
         raise ValueError(f"{target}: deleted and added again after the move from {source}")
     if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-merges=combined", "--diff-filter=AM",
