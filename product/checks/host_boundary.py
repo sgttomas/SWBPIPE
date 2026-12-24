@@ -18,6 +18,10 @@ KEYCHAIN = re.compile(
     r"|(?i:/usr/bin/security\b|\b(?:find|add|delete|set)-(?:generic|internet)-password"
     r"|\b(?:create|default|delete|dump|list|lock|login|set|show|unlock)-keychain)")
 SANDBOX = re.compile(r"(?<![A-Za-z0-9])sandbox_[a-z]\w*|(?i:\bsandbox-exec\b)|\blibsandbox\b|\bsandbox\.h\b")
+# Why: These tests run themselves under the system's sandbox to observe what a part reads, writes or connects to.
+OBSERVERS = ("product/crates/project-store/tests/project.rs",)
+OBSERVES = 'Command::new("/usr/bin/sandbox-exec")'
+TEST = re.compile(r"product/(?:app|runner|crates/[^/]+)/tests/.+\.rs")
 # Why: The tree holds over 200 MB of text, so a file is searched only if it holds the fixed part of some pattern.
 MARKS = ("secitem", "seckey", "secaccess", "secacl", "secidentity", "sectrustedapplication", "ksec", "bin/security",
          "security/security.h", "-password", "-keychain", "security-framework", "security_framework", "objc2-security",
@@ -25,13 +29,15 @@ MARKS = ("secitem", "seckey", "secaccess", "secacl", "secidentity", "sectrusteda
          "sandbox_", "sandbox-exec", "libsandbox", "sandbox.h")
 
 
-def uses(files):
+def uses(files, observers=OBSERVERS):
     """Each use outside the host, from pairs of a path and its text, whatever language the file is in."""
     found = []
     for path, text in files:
         name = PurePosixPath(path)
         if path.startswith(HOST) or path == OWN or name.suffix == ".md":
             continue
+        if path in observers:
+            text = text.replace(OBSERVES, " ")
         lowered = text.lower()
         if not any(mark in lowered for mark in MARKS):
             continue
@@ -44,6 +50,12 @@ def uses(files):
         elif hit := KEYCHAIN.search(text) or LIBRARY.search(text) or SANDBOX.search(text):
             found.append(f"{path}: {hit[0]}")
     return found
+
+
+def unfounded(files, observers=OBSERVERS):
+    """Each allowance for a file that is not a part's test or does not start the command."""
+    texts = dict(files)
+    return [path for path in observers if not TEST.fullmatch(path) or OBSERVES not in texts.get(path, "")]
 
 
 def tracked(root):
@@ -62,6 +74,7 @@ class HostBoundary(unittest.TestCase):
         self.assertGreater(len({PurePosixPath(path).parts[:3] for path, _ in files}), 20)
         self.assertIn("product/Cargo.lock", dict(files))
         self.assertEqual(uses(files), [])
+        self.assertEqual(unfounded(files), [])
 
     def test_a_use_in_another_part_is_named(self):
         lock = '[[package]]\nname = "{}"\nversion = "1.0.0"\ndependencies = ["libc", "security-framework"]\n'
@@ -115,3 +128,32 @@ class HostBoundary(unittest.TestCase):
             self.assertEqual(uses(tracked(root)),
                              ["product/app/src/key.mm: SecItemDelete", "product/tools/limit: sandbox-exec"])
         self.assertEqual(uses([("product/app/src/key.rs", "a sandbox for the harness, and a keychain item")]), [])
+
+    def test_a_named_test_may_start_the_sandbox_command_and_nothing_else(self):
+        named = "product/crates/part/tests/observer.rs"
+        start = 'Command::new("/usr/bin/sandbox-exec").arg("-p");\n'
+        self.assertEqual(uses([(named, start * 2)], [named]), [])
+        for other in ("SecItemAdd(query)", "use security_framework::passwords;", "sandbox_init(profile, 0, &mut error)",
+                      "#include <sandbox.h>", '"libsandbox.dylib"', '"/usr/bin/security"', "seatbelt::apply()",
+                      'Command::new("/bin/sh").arg("sandbox-exec -f x y")', 'Command::new("/usr/bin/SANDBOX-EXEC")'):
+            for text in (start + other, other + "\n" + start):
+                with self.subTest(text=text):
+                    found = uses([(named, text)], [named])
+                    self.assertEqual(len(found), 1)
+                    self.assertIn(found[0].removeprefix(named + ": "), other)
+        for path in ("product/crates/part/src/observer.rs", "product/crates/part/tests/another.rs",
+                     "product/crates/other/tests/observer.rs", "product/app/src/observer.rs"):
+            with self.subTest(path=path):
+                self.assertEqual(uses([(path, start)], [named]), [path + ": sandbox-exec"])
+
+    def test_an_allowance_must_name_a_test_that_still_starts_the_command(self):
+        named = "product/crates/part/tests/observer.rs"
+        start = 'Command::new("/usr/bin/sandbox-exec")'
+        self.assertEqual(unfounded([(named, start)], [named]), [])
+        for files in ([], [(named, "// This once ran under sandbox-exec.")], [("product/app/tests/other.rs", start)]):
+            with self.subTest(files=files):
+                self.assertEqual(unfounded(files, [named]), [named])
+        for path in ("product/crates/part/src/observer.rs", "product/crates/part/src/tests/observer.rs",
+                     "product/checks/tests/observer.rs", "tools/tests/observer.rs"):
+            with self.subTest(path=path):
+                self.assertEqual(unfounded([(path, start)], [path]), [path])
