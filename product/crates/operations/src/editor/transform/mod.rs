@@ -1,5 +1,6 @@
 //! Transform a selected run once per shared node. Derive attachment
 //! membership from the original document before changing any references.
+mod beside;
 mod motion;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
@@ -191,7 +192,9 @@ impl Run {
         data.records.extend(added);
         let mut corrected = Vec::new();
         if !copying {
-            corrected = weight::neighbours(&movement, model, data, &selected, author)?;
+            // Why: Advice about a weight on a component would only lead to the refusal of the turn itself.
+            corrected = weight::neighbours(&movement, model, data, &selected, author)
+                .map_err(|reason| self.beside(model, None, &movement).err().unwrap_or(reason))?;
             // Why: The motion also turned these into their new axes. Nobody edited them.
             let rows = data.records.iter().filter(|r| selected.contains(&r.id));
             let weights = rows.filter(|r| explicit_weight(r) && !copies.contains_key(&r.id));
@@ -213,12 +216,20 @@ impl Run {
             let name = self.identities.as_ref().map_or(id, |map| &map[id]);
             members.insert(name.as_str(), before.get(id).unwrap());
         }
+        // Why: A joint spans the pipe that it replaces, so a load at its far end follows the same length.
+        let joints = data.records.iter().filter_map(|row| {
+            let (name, previous) = members.get_key_value(row.text("replaces_span")?)?;
+            Some((row.id.as_str(), (*name, *previous)))
+        });
+        let joints: BTreeMap<_, _> = joints.collect();
         let mut corrections = Vec::new();
         for (index, row) in data.records.iter().enumerate() {
             let Some(member) = row.text("element") else {
                 continue;
             };
-            let Some(previous) = members.get(member) else {
+            let joint = joints.get(member);
+            let own = members.get(member).map(|previous| (member, *previous));
+            let Some((member, previous)) = own.or(joint.copied()) else {
                 continue;
             };
             let current = updated[member];
@@ -226,6 +237,17 @@ impl Run {
             let b = before.get(previous.text("to_node").unwrap()).unwrap();
             let c = updated[current.text("from_node").unwrap()];
             let d = updated[current.text("to_node").unwrap()];
+            // Why: Nothing limits a load on a joint, so one that does not fit its span stays as entered.
+            if joint.is_some() {
+                let fits = ["distance", "end", "start"].iter().all(|key| {
+                    row.quantity(key).is_none_or(|q| {
+                        creation::distance(a, b, &q.unit).is_ok_and(|length| q.value <= length)
+                    })
+                });
+                if !fits || super::load::interval(before, previous, row).is_err() {
+                    continue;
+                }
+            }
             let mut edits = Values::new();
             let mut shifted_end = None;
             let metres =
@@ -284,6 +306,18 @@ impl Run {
             write_fields(&mut data.records[index], &edits, author);
         }
         Ok(())
+    }
+
+    pub(super) fn beside(
+        &self,
+        before: &Model,
+        after: Option<&Model>,
+        movement: &Motion<'_>,
+    ) -> Result<(), String> {
+        if self.mode == RunMode::Copy {
+            return Ok(());
+        }
+        beside::check(self, movement, before, after)
     }
 
     pub(super) fn verify(&self, model: &Model, related: &[String]) -> Result<(), String> {

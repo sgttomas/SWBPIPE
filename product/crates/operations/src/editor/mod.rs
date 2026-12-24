@@ -348,7 +348,10 @@ impl<'a, D: Document> Editor<'a, D> {
             ModelEdit::Reconnect(_) => routing::check_pipe(&next, target)?,
             ModelEdit::Corner(corner, _) => corner.verify(&next, target)?,
             ModelEdit::Split(plan) => plan.verify(&next, target)?,
-            ModelEdit::Transform(run, _) => run.verify(&next, &changes.related)?,
+            ModelEdit::Transform(run, motion) => {
+                run.verify(&next, &changes.related)?;
+                run.beside(&self.model, Some(&next), &motion)?;
+            }
             ModelEdit::Section(..) => fields::check_section(&next, next.get(target).unwrap())?,
             ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
             ModelEdit::Enter(kind, ..)
