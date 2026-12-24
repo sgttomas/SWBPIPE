@@ -354,19 +354,26 @@ def test_focus_runs_the_features_pass_and_reports_every_failure(tmp_path, monkey
         local.focus(tmp_path, tmp_path, tmp_path, {"product/one/src/lib.rs"}, native, {}, plan, ["one", "two"], "HEAD", set())
 
 
-def test_a_kept_build_folder_belongs_to_one_checkout(tmp_path, monkeypatch):
+def test_a_kept_build_folder_belongs_to_one_checkout_and_nothing_else_is_touched(tmp_path, monkeypatch):
     cleaned = []
     monkeypatch.setattr(local.verdict, "forget_product", lambda product, target: cleaned.append((product, target)))
     root, other, folder = (tmp_path / name for name in ("root", "other", "target"))
+    beside = tmp_path / "target.checkout"
+    beside.write_text("unrelated")
     assert local.own_target(root, None) is None
-    assert local.own_target(root, folder) == local.own_target(root, folder) == folder
-    assert cleaned == [(root / "product", folder)] * 2
+    build = local.own_target(root, folder)
+    assert build.parent == folder and not cleaned
+    build.mkdir()
+    assert local.own_target(root, folder) == build and cleaned == [(root / "product", build)]
     with pytest.raises(ValueError, match="not made for this checkout"):
         local.own_target(other, folder)
-    (tmp_path / "found").mkdir()
-    for wrong in (tmp_path / "found", root / "target"):
+    folder.rename(tmp_path / "moved")
+    (folder / "build").mkdir(parents=True)
+    (folder / "build/unrelated.txt").write_text("keep")
+    for wrong in (folder, root / "target"):
         with pytest.raises(ValueError):
             local.own_target(root, wrong)
+    assert beside.read_text() == "unrelated" and (folder / "build/unrelated.txt").read_text() == "keep" and len(cleaned) == 1
     with pytest.raises(SystemExit):
         local.options(["plan", "--target", str(folder)])
 

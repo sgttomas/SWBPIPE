@@ -295,6 +295,15 @@ def test_a_shared_folder_keeps_libraries_and_nothing_built_from_any_export(tmp_p
             left = [path for path in target.rglob("*") if re.search("app|part|beside|NOTICE|incremental", path.name)]
             assert not left
             assert answer(product, target) == ({text}, True, {"library"})
+        # Why: Cargo prefixes a library's file, so this test program has the stem of the outside library.
+        (one / "app/tests").mkdir()
+        (one / "app/tests/liblibrary.rs").write_text("#[test] fn product() {}")
+        subprocess.run(["cargo", "test", "--no-run", "--locked", "--target-dir", str(target)], cwd=one, check=True,
+                       capture_output=True)
+        assert list(target.glob("debug/deps/liblibrary-*[0-9a-f]"))
+        verdict.library_target(one, private)
+        assert not [path for path in target.rglob("*") if path.is_file() and not path.suffix and os.access(path, os.X_OK)
+                    and "build" not in path.parts]
         (one / "Cargo.lock").unlink()
         with pytest.raises(subprocess.CalledProcessError):
             verdict.library_target(one, private)

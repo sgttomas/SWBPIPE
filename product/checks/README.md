@@ -53,7 +53,7 @@ first. Name the consumers of a changed unit too when you want their tests.
 
 Focus builds in a folder that it discards. Use `--target` to keep the build
 for the next run. The folder must be new or made this way by the same
-checkout, because a folder shared between checkouts can run a program built
+checkout, and any other folder is refused untouched, because a folder shared between checkouts can run a program built
 from the other one. Each run keeps only its third-party libraries, since a
 restored file can carry an older time than the last build.
 

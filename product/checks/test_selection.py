@@ -6,7 +6,6 @@ from dataclasses import replace
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 from threading import Barrier, Event
@@ -387,8 +386,9 @@ def test_only_prose_that_leaves_every_parsed_table_alone_narrows_the_structure_r
     base = commit(tmp_path)
     built = next(line for line in text.split("### Locations", 1)[1].splitlines()
                  if line.startswith("| MOD-") and "| built |" in line)
-    engine, place = (next(line for line in text.splitlines() if re.match(rule, line))
-                     for rule in (r"\| MOD-20 \|.*\| none \|", r"\| MOD-\d+[^|]*\| MOD-20 \||\| MOD-20.*external"))
+    engine, place = (next(line for line in half.splitlines() if line.startswith("| MOD-20 |"))
+                     for half in text.split("### Locations", 1))
+    assert engine != place
     live = next(line for line in text.splitlines() if line.startswith("| D-") and '{"paths"' in line)
 
     def same(changed, revision=base):
@@ -421,6 +421,15 @@ def test_only_readers_that_run_in_turn_are_given_the_shared_folder(tmp_path, mon
         assert turn not in (None, inherited) and overlapping is None
         assert os.environ.get(name) == inherited
         seen.clear()
+
+
+def test_regressions_beside_readers_never_inherit_a_shared_folder(tmp_path, monkeypatch):
+    name, seen = change.verdict.LIBRARIES, []
+    monkeypatch.setenv(name, str(tmp_path / "inherited"))
+    monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind, **options: seen.append((kind, os.environ.get(name))))
+    change.external(tmp_path, selection.Plan(set(), (check("reader"),), True, ()))
+    assert sorted(seen) == [("external", None), ("pytest", None)]
+    assert os.environ[name] == str(tmp_path / "inherited")
 
 
 def test_the_definition_checksum_runs_the_regressions_that_read_it():

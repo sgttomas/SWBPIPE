@@ -42,22 +42,23 @@ def options(argv):
 
 
 def own_target(root, folder):
-    """A Cargo target folder that only this checkout has built in."""
+    """A Cargo target folder that only this checkout has built in, beside the note that says so."""
     if folder is None:
         return None
     folder = folder.resolve()
     if folder.is_relative_to(root):
         raise ValueError("Keep the build folder outside the checkout.")
-    owner = folder.with_name(folder.name + ".checkout")
+    owner, target = folder / "checkout", folder / "build"
     if not folder.exists():
         folder.mkdir(parents=True)
         owner.write_text(f"{root}\n")
-    # Why: Cargo can run a program that another checkout left in a shared folder.
-    if not owner.is_file() or owner.read_text() != f"{root}\n":
+    # Why: Cargo can run a program that another checkout left. Only a folder made here may be cleaned.
+    if owner.is_symlink() or target.is_symlink() or not owner.is_file() or owner.read_bytes() != f"{root}\n".encode():
         raise ValueError(f"{folder} was not made for this checkout. Name a new folder.")
-    # Why: Cargo trusts file times, which a restored or replaced source can carry from before the last build.
-    verdict.forget_product(root / "product", folder)
-    return folder
+    if target.exists():
+        # Why: Cargo trusts file times, which a restored source can carry from before the last build.
+        verdict.forget_product(root / "product", target)
+    return target
 
 
 def direct_tests(root, paths):

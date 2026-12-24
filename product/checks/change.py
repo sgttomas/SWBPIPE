@@ -125,7 +125,7 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
         print("Checking repository regressions", flush=True)
         if checks and not any(check.id == NUMERICAL for check in checks):
             # Why: The full regression suite and the ordered readers otherwise consume the hosted budget in series.
-            with ThreadPoolExecutor(max_workers=1) as worker:
+            with verdict.libraries(None), ThreadPoolExecutor(max_workers=1) as worker:
                 regressions = worker.submit(verdict.run, command, root, "pytest")
                 try:
                     declared(root, checks, regressions)

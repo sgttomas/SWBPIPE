@@ -58,10 +58,12 @@ def forget_product(product: Path, target: Path) -> None:
     own = {package["name"] for package in data["packages"] if package["source"] is None}
     others = [package for package in data["packages"] if package["source"] and package["name"] not in own]
     names = {package["name"] for package in others}
-    crates = {item["name"].replace("-", "_") for package in others for item in package["targets"]}
-    crates -= {item["name"].replace("-", "_") for package in data["packages"] if package["source"] is None
-               for item in package["targets"]}
-    crates |= {"lib" + name for name in crates}
+
+    def stems(packages):
+        targets = {item["name"].replace("-", "_") for package in packages for item in package["targets"]}
+        return targets | {"lib" + name for name in targets}
+
+    crates = stems(others) - stems(package for package in data["packages"] if package["source"] is None)
     kept = {".fingerprint": names, "build": names, "deps": crates}
     for profile in list(target.iterdir()):
         if not (profile / ".fingerprint").is_dir() or profile.is_symlink():
