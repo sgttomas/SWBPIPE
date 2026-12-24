@@ -164,7 +164,7 @@ Choices that define the product:
   move by single nodes bends the pipes between them for a moment, and a
   check on one of those moments can refuse a move that is right as a whole.
   Repeat a pattern as copies of that transform. The transform today gives
-  every end a new identity, so the first piece must let a copy share the end
+  every end a new identity, so the second piece must let a copy share the end
   node it joins. Reconnecting an end afterwards works for straight pipes
   only.
 - At the shared node of a joined repeat, compare what each support does in

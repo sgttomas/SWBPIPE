@@ -267,7 +267,10 @@ impl Run {
                         continue;
                     }
                     if q.value > original {
-                        return Err(format!("{}.{} lies beyond the original pipe", row.id, key));
+                        return Err(format!(
+                            "{}.{key} lies beyond the original {}",
+                            row.id, previous.kind
+                        ));
                     }
                     // Why: The stored endpoints of a rigid turn may measure a rounding step shorter or longer.
                     // Why: Moving the far bound alone could collapse or invert a narrow interval.

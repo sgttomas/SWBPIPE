@@ -1,10 +1,13 @@
 //! Keep a bend whole when it moves with the selection. Refuse a move that would put a kink between
 //! the bend and a pipe left out, or that would leave an end or a terminal of the bend behind.
-use super::{beside::unclaimed, Motion, Run};
+use super::beside::{stands, unclaimed};
+use super::{Motion, Run};
 use crate::bend_authoring::sub;
+use crate::editor::component::{included_angle, radius_defined};
 use crate::editor::creation;
+use crate::pipe_reconnect::kernel_axes;
 use open_pipe_stress_canonical_json::model::{Model, Record};
-use open_pipe_stress_product_physics::{arc_geometry, kink, TANGENCY_TOLERANCE_RAD};
+use open_pipe_stress_product_physics::{kink, TANGENCY_TOLERANCE_RAD};
 use open_pipe_stress_units::Dimension;
 use std::collections::BTreeSet;
 
@@ -26,33 +29,40 @@ pub(super) fn check(
     let moved: BTreeSet<_> = parts()
         .flat_map(|row| keys.iter().filter_map(|key| row.text(key)))
         .collect();
-    for bend in parts().filter(|row| row.kind == "bend") {
+    if !parts().any(|row| row.kind == "bend") {
+        return Ok(());
+    }
+    // Why: If nothing else claims a terminal, name the bend and not a pipe beside it.
+    let bend = |row: &&Record| row.kind == "bend";
+    for part in parts().filter(bend).chain(parts().filter(|row| !bend(row))) {
         for pipe in rows.iter().filter(|r| r.kind == "pipe" && !chosen(&r.id)) {
-            straight(motion, before, after, bend, pipe)?;
+            if part.kind == "bend" {
+                straight(motion, before, after, part, pipe)?;
+            }
         }
-        let alone = unclaimed(before, &[bend])?;
+        let alone = unclaimed(before, &[part])?;
         for end in rows.iter().filter(|row| row.kind == "end") {
-            let linked = alone.contains(&end.id.as_str());
-            let own =
-                linked || end.text("element") == Some(&bend.id) || lists(bend, "ends", &end.id);
-            match end.text("node") {
-                Some(node) if own && !moved.contains(node) => {
-                    return Err(left(bend, end, "it names a node that stays"));
+            let id = end.id.as_str();
+            let linked = alone.contains(&id);
+            let own = linked || end.text("element") == Some(&part.id) || lists(part, "ends", id);
+            if !own {
+                continue;
+            }
+            if let Some(node) = end.text("node") {
+                if !moved.contains(node) {
+                    return Err(left(part, end, "it names a node that stays"));
                 }
-                None if linked && after.get(&end.id) == Some(end) => {
-                    let mut regions = rows.iter().filter(|r| {
-                        lists(r, "terminals", &end.id) && lists(r, "members", &bend.id)
-                    });
-                    let whole = |region: &Record| {
-                        let members = region.list("members").unwrap_or_default();
-                        members.iter().all(|id| chosen(id))
-                    };
-                    if let Some(region) = regions.find(|region| !whole(region)) {
-                        let why = format!("only part of pressure region {} is selected", region.id);
-                        return Err(left(bend, end, &why));
-                    }
+            } else if linked && !stands(before, &BTreeSet::from([id]), &moved)? {
+                let partial = rows.iter().find(|region| {
+                    let members = region.list("members").unwrap_or_default();
+                    lists(region, "terminals", id)
+                        && members.contains(&part.id)
+                        && !members.iter().all(|id| chosen(id))
+                });
+                if let Some(region) = partial {
+                    let why = format!("only part of pressure region {} is selected", region.id);
+                    return Err(left(part, end, &why));
                 }
-                _ => {}
             }
         }
     }
@@ -63,10 +73,10 @@ fn lists(row: &Record, key: &str, id: &str) -> bool {
     row.list(key).unwrap_or_default().iter().any(|v| v == id)
 }
 
-fn left(bend: &Record, end: &Record, why: &str) -> String {
+fn left(part: &Record, end: &Record, why: &str) -> String {
     format!(
-        "This move could leave end {} of bend {} behind, because {why}",
-        end.id, bend.id
+        "This move could leave end {} of {} {} behind, because {why}",
+        end.id, part.kind, part.id
     )
 }
 
@@ -98,7 +108,17 @@ fn straight(
         if angle(old, tangent)? > TANGENCY_TOLERANCE_RAD {
             continue;
         }
-        let turned = motion.direction(tangent, false, false);
+        // Why: The solver reads the arc from the stored nodes, which can round.
+        let turned = match tangents(after, after.get(&bend.id).unwrap())? {
+            Some([i, j]) => {
+                if start {
+                    i
+                } else {
+                    j
+                }
+            }
+            None => motion.direction(tangent, false, false),
+        };
         if angle(leg(after)?, turned)? > TANGENCY_TOLERANCE_RAD {
             return Err(format!(
                 "This move would put a kink at {node} between bend {} and pipe {}, which are in \
@@ -114,17 +134,26 @@ fn at(model: &Model, node: &str) -> Result<Point, String> {
     creation::position(model.get(node).unwrap())
 }
 
+// Why: An imported bend can turn through a half circle or more, where the kernel defines no arc.
 fn tangents(model: &Model, bend: &Record) -> Result<Option<[Point; 2]>, String> {
     let y = ["local_y_x", "local_y_y", "local_y_z"].map(|key| bend.quantity(key));
     let [Some(x), Some(y), Some(z)] = y else {
         return Ok(None);
     };
-    if bend.quantity("radius").is_none() {
-        return Ok(None);
-    }
-    let radius =
-        creation::normalized(bend, "radius", Dimension::Length, creation::Range::Positive)?;
     let [from, to] = ["from_node", "to_node"].map(|key| at(model, bend.text(key).unwrap()));
-    let arc = arc_geometry(sub(to?, from?), radius, [x.value, y.value, z.value]);
-    Ok(arc.ok().map(|arc| [arc.tangent_i, arc.tangent_j]))
+    let chord = sub(to?, from?);
+    let angle = if bend.quantity("angle").is_some() {
+        creation::normalized(bend, "angle", Dimension::Angle, creation::Range::Positive)?
+    } else if radius_defined(bend) {
+        included_angle(bend, creation::span(model, bend, true)?)?
+    } else {
+        return Ok(None);
+    };
+    let Some([along, bow, _]) = kernel_axes(chord, [x.value, y.value, z.value]) else {
+        return Ok(None);
+    };
+    let (s, c) = (angle / 2.).sin_cos();
+    Ok(Some(
+        [s, -s].map(|s| [0, 1, 2].map(|i| c * along[i] + s * bow[i])),
+    ))
 }

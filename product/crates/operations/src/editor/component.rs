@@ -147,6 +147,9 @@ pub(super) fn radius_defined(row: &Record) -> bool {
             .all(|key| row.entered(key).is_some())
 }
 
+// Why: The arc is this insensitive to a chord near its diameter, so a wrong length still conflicts.
+const CHORD_ROUNDOFF: f64 = 1e-12;
+
 pub(super) fn included_angle(row: &Record, chord: f64) -> Result<f64, String> {
     let radius = super::creation::normalized(row, "radius", Dimension::Length, Range::Positive)?;
     let ratio = (chord / 2.) / radius;
@@ -155,6 +158,10 @@ pub(super) fn included_angle(row: &Record, chord: f64) -> Result<f64, String> {
             "{}.radius must define a minor arc shorter than a semicircle",
             row.id
         ));
+    }
+    // Why: Turning a half circle can round its chord a step beyond the diameter.
+    if ratio > 1. && ratio <= 1. + CHORD_ROUNDOFF {
+        return Ok(std::f64::consts::PI);
     }
     if ratio > 1. {
         return Err(format!("{} has a chord longer than its diameter", row.id));
