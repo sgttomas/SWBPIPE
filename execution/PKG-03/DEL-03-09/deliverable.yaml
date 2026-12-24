@@ -96,6 +96,16 @@ needs:
       running them to DEL-03-01 (CLM-004); it fixes the runnable ones before
       its change by running each by its own entry point, and holds them at
       its head (REQ-010, AC-003, AC-013, VER-002, VER-012).
+  - from: DEL-03-13
+    gating: false
+    when: When the solve's findings become named warnings on their cases.
+    condition: >-
+      A solved result holds one warning for each operating condition with
+      values that did not act, `OPERATING_CONDITION_VALUES_NOT_USED`. It is
+      about a condition, not one case: its `affected_refs` hold the
+      condition's key and then the cases that use its values, or none. It is
+      added when the solve is finished and must not decide how a case is
+      solved (REQ-001, REQ-003, AC-002).
   - from: DEL-07-01
     condition: >-
       IF-05, adding a kind of result in files of its own with its declaration
