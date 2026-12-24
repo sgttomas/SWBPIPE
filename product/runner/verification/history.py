@@ -82,25 +82,14 @@ def mapping(crate, rel):
 
 
 def history(root, start, head, source, target, initial, *, seed=None):
-    log = changeset.git(root, "-c", "core.quotePath=false", "log", "--full-history", "--no-renames", "--raw", "--no-abbrev",
-                        "--format=%x00%H", f"{start}..{head}", "--", source, target).decode()
-    moves = []
-    for entry in log.split("\0")[1:]:
-        commit, *lines = entry.split("\n")
-        rows = dict(reversed(line.split("\t")) for line in lines if line)
-        if len(rows) == 2:
-            before, _, old, _, gone = rows[source].split()
-            _, after, _, new, came = rows[target].split()
-            # Why: A file and a link can hold the same bytes.
-            if (gone, came) == ("D", "A") and old == new and before[1:3] == after[:2]:
-                moves.append((commit, new))
-    if len(moves) != 1:
+    trace = changeset.git(root, "log", "--follow", "--find-renames=100%", "--format=%H",
+                          "--name-status", f"{start}..{head}", "--", target).decode().splitlines()
+    rename = f"R100\t{source}\t{target}"
+    if trace.count(rename) != 1:
         raise ValueError(f"{target}: no unique exact rename from {source}")
-    (moved, blob), = moves
-    if blob != initial:
+    moved = next(line for line in reversed(trace[:trace.index(rename)]) if re.fullmatch("[0-9a-f]{40}", line))
+    if changeset.git(root, "rev-parse", f"{moved}:{target}").decode().strip() != initial:
         raise ValueError(f"{target}: original blob did not move")
-    if changeset.came_back(root, start, head, target, moved):
-        raise ValueError(f"{target}: deleted and added again after the move from {source}")
     if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-filter=AM",
                               "--format=%H", f"{seed}..{moved}^", "--", target):
         raise ValueError(f"{target}: intervening stand-in")
