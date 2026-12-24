@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from product.reference.archive import identity
 
 from . import live
-from .current import CurrentReport
+from .current import CurrentReport, PackageControls
 from .population import FIRST, freeze, require
 from .report import Report
 from .runtime import Build, builds
@@ -96,7 +96,7 @@ def dispatch(name, report, tools, inputs, work, prepared):
 
         result = check(probe(work), pairs=live.pairs)
         require(not result.failures, "combination comparison failures")
-        return dict(counts=result.stats, uses=result.exercised)
+        return dict(counts=result.stats, uses=result.exercised, shared_actions=result.additional)
     if name == "operands":
         from .combination.operands import check
 
@@ -118,6 +118,11 @@ def run(inputs, tools, selected, *, prepared=None, reader_pool=None, observer=No
     tools = tuple(Routes(tool) if isinstance(tool, Build) and not tool.earlier and isolated(tool.root) else tool
                   for tool in tools)
     report = CurrentReport() if len(tools) == 1 else Report()
+    if len(tools) == 1 and isinstance(tools[0], Routes):
+        from ..route_bindings import deferred
+
+        restored_packages = {p for row in inputs["requests"] if row["id"] in deferred() for p in row["packages"]}
+        report = PackageControls(restored_packages)
     if observer is not None:
         require(len(tools) == 1, "observers are per build")
         report = observer

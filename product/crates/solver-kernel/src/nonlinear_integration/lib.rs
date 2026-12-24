@@ -727,6 +727,17 @@ pub fn solve_active_set_frame_with_mode_and_springs_assembled(
     solve_active_set_frame_with_mode_and_springs(input, linear_solve_mode, springs)
 }
 
+/// Solve a dense case with prescribed primitive motion. If a unilateral
+/// contact boundary recurs, use a residual correction before reclassifying it.
+pub fn solve_dense_moving_contact_assembled(
+    input: &NonlinearFrameSolveInput,
+    force: &AssembledForce,
+    springs: &[(usize, f64)],
+) -> Result<NonlinearFrameSolveResult, NonlinearIntegrationError> {
+    require_assembled_force(input, force)?;
+    solve_active_set_loop(input, LinearSolveMode::DenseScrutiny, springs, true)
+}
+
 fn require_assembled_force(
     input: &NonlinearFrameSolveInput,
     force: &AssembledForce,
@@ -753,7 +764,7 @@ pub fn solve_active_set_frame_with_mode_and_springs(
     linear_solve_mode: LinearSolveMode,
     springs: &[(usize, f64)],
 ) -> Result<NonlinearFrameSolveResult, NonlinearIntegrationError> {
-    let result = solve_active_set_loop(input, linear_solve_mode, springs);
+    let result = solve_active_set_loop(input, linear_solve_mode, springs, false);
     #[cfg(test)]
     shadow_pattern_loop_check(input, linear_solve_mode, springs, &result);
     result
@@ -777,7 +788,7 @@ fn shadow_pattern_loop_check(
         return;
     }
     LOOP_REPRESENTATION_OVERRIDE.with(|cell| cell.set(Some(LoopRepresentation::Dense)));
-    let reference = solve_active_set_loop(input, linear_solve_mode, springs);
+    let reference = solve_active_set_loop(input, linear_solve_mode, springs, false);
     LOOP_REPRESENTATION_OVERRIDE.with(|cell| cell.set(None));
     SHADOW_CHECKS.with(|cell| cell.set(cell.get() + 1));
     let strip = |result: &Result<NonlinearFrameSolveResult, NonlinearIntegrationError>| {
@@ -809,6 +820,7 @@ fn solve_active_set_loop(
     input: &NonlinearFrameSolveInput,
     linear_solve_mode: LinearSolveMode,
     springs: &[(usize, f64)],
+    refine_repeated_motion: bool,
 ) -> Result<NonlinearFrameSolveResult, NonlinearIntegrationError> {
     // §8.30 correction 2: in both modes, before the first n^2 allocation and
     // ahead of `validate_input`, whose DOF count is unchecked arithmetic: an
@@ -821,7 +833,7 @@ fn solve_active_set_loop(
     .map_err(NonlinearIntegrationError::DenseMemoryLimitExceeded)?;
     validate_input(input)?;
 
-    let system = LoopSystem::assemble(input, springs, loop_representation(linear_solve_mode))?;
+    let mut system = LoopSystem::assemble(input, springs, loop_representation(linear_solve_mode))?;
     let gap_views = system.gap_views(input);
     let exact_gap_remaining_work = structural_adapter::GAP_RUN_WORK_LIMIT;
     let current_states = normalized_initial_states(input)?;
@@ -851,6 +863,14 @@ fn solve_active_set_loop(
         clause_acted: false,
     };
 
+    // Why: With friction, gaps or shared DOFs, the boundary alone does not identify an iteration.
+    let mut correction_available = refine_repeated_motion
+        && loop_state.groups.is_empty()
+        && (input.base_prescribed.iter().any(|(_, v)| *v != 0.0)
+            || input.ground_motion.iter().any(|(_, v)| *v != 0.0))
+        && input.nonlinear_supports.iter().all(|s| matches!(s.behavior,
+            NonlinearSupportBehavior::OneWay { .. } | NonlinearSupportBehavior::LiftOff { .. }));
+
     // The fallback (DEL-04-04 REQ-015) begins within the cap and ends within its bound.
     let last_pass = loop_pass_limit(input);
     for iteration_index in 1..=last_pass {
@@ -872,6 +892,18 @@ fn solve_active_set_loop(
         // piece (DEL-04-04), so only a support alone on its DOF defers here.
         let sliding_force_deferred = loop_state.iterations.is_empty()
             && sliding_friction_support_present(&lone_supports(input, &loop_state.groups), &loop_state.current_states);
+        // Why: Repeating the same dense solve would repeat the same contact decision until the cap.
+        if let LoopSystem::Dense { assembly, .. } = &mut system {
+            assembly.refine_on_repeat = correction_available
+                && loop_state.current_states.iter().any(|s| s.state == ActiveSetState::Inactive)
+                && loop_state.iterations.iter().any(|prior| {
+                    prior.active_restrained_dofs == boundary.dofs
+                        && prior.active_prescribed_displacements == boundary.displacements
+                });
+            if assembly.refine_on_repeat {
+                correction_available = false;
+            }
+        }
         let attempted_solve = solve_iteration_with_sliding_friction_grouped(
             &system,
             input,

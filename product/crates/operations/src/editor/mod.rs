@@ -350,7 +350,7 @@ impl<'a, D: Document> Editor<'a, D> {
             ModelEdit::Split(plan) => plan.verify(&next, target)?,
             ModelEdit::Transform(run, motion) => {
                 run.verify(&next, &changes.related)?;
-                run.beside(&self.model, &motion)?;
+                run.beside(&self.model, Some(&next), &motion)?;
                 run.joined(&self.model, &next, &motion)?;
             }
             ModelEdit::Section(..) => fields::check_section(&next, next.get(target).unwrap())?,

@@ -41,6 +41,9 @@
     "/// no dev-dependency enables it, and `support_law_probe_is_off_in_the_ordinary_test_build` @  -> /// asserts it is off there). [`with_alteration`] runs a document solve with",
     "#[cfg(feature = \"support-law-probe\")] @ pub mod probe { #1 -> pub mod probe {"
   ],
+  "product/crates/case-solving/tests/common/original_support_inputs.rs": [
+    "faults, run_linear_static_preview_value_with_mode, support_law_probe as probe, @  -> PreviewSolverMode, ResultItem,"
+  ],
   "product/crates/case-solving/tests/member_row_hints.rs": [
     "exact_operation_count::{take_row_paths, RowPath}, @  -> functionals::{"
   ],
@@ -54,12 +57,12 @@
   ],
   "product/crates/case-solving/tests/support_law_probe.rs": [
     "//! `--features support-law-probe` (no dev-dependency enables it): @  -> //!",
-    "//! cargo test --manifest-path core/product_physics/Cargo.toml --features support-law-probe --test support_law_probe @  -> //! ```",
+    "//! cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --features support-law-probe --test support_law_probe @  -> //! ```",
     "//! `support_law_probe::with_alteration(alter, || solve)` runs a document solve with @  -> //! `alter(case_id, held_solve, rows, reactions)` applied, in every case, to the",
     "//! `support_law_probe::recorded(solve)` does the same unaltered. The published rows @  -> //! are the product's own; a case the gate refuses publishes nothing.",
-    "#![cfg(feature = \"support-law-probe\")] @ #![cfg(feature = \"support-law-probe\")] #1 -> use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, support_law_probe, PreviewSolverMode};",
-    "use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, support_law_probe, PreviewSolverMode}; @  -> use serde_json::{json, Value};",
-    "use support_law_probe::ResultItem; @  -> /// Publishes `value` as the support's force in every row that states it: its final",
+    "#![cfg(feature = \"support-law-probe\")] @ #![cfg(feature = \"support-law-probe\")] #1 -> use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, support_law_probe, PreviewSolverMode, ResultMetadata};",
+    "use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, support_law_probe, PreviewSolverMode, ResultMetadata}; @  -> use serde_json::{json, Value};",
+    "use support_law_probe::{ResultItem, Source}; @  -> #[path = \"common/support_law_faults.rs\"]",
     "let p = \"support_law_probe_example_invented\"; @ fn document_with(tip: (f64, f64, f64), nonlinear: Value, load: (&str, f64)) -> Value { #1 -> json!({\"model\": {\"schema_version\": \"0.9.0\", \"document_kind\": \"openpipestress.product_preview.model\",",
     "let (altered, calls) = support_law_probe::with_alteration( @ fn a_released_rest_carrying_one_newton_is_refused() { #1 -> |_case, _held, rows, reactions| {",
     "assert_eq!(calls[0].laws[0], support_law_probe::Law::ReleasedCarriesForce, \"{calls:?}\"); @ fn a_released_rest_carrying_one_newton_is_refused() { #1 -> assert!(!calls[0].laws.contains(&support_law_probe::Law::ForceRowsDisagree), \"{calls:?}\");",

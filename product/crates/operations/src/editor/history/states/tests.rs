@@ -199,6 +199,47 @@ fn every_kept_state_equals_a_replay_from_the_opening_and_a_stale_one_is_caught()
 }
 
 #[test]
+fn kept_states_match_a_full_replay_when_deleted_loads_leave_the_snubber_lists() {
+    let list = catalogue();
+    let ids = ["P", "Q", "R"];
+    let names = || Datum::List(ids.map(String::from).to_vec());
+    for (entered, offered) in [(true, false), (false, true), (true, true)] {
+        let mut data = beam::loaded(1000.);
+        for id in ids {
+            data.records.push(beam::row("occasional_load", id));
+        }
+        let case = beam::get(&mut data, "case");
+        beam::list(case, "loads", &ids);
+        beam::list(case, "resisted_loads", &ids);
+        let field = case.fields.get_mut("resisted_loads").unwrap();
+        field.entered = field.entered.take().filter(|_| entered);
+        field.offered = offered.then(names);
+        let model = Model::from_records(data).unwrap();
+        for ceiling in [CEILING, LOW] {
+            let editor = Editor::new(&list, model.clone(), Limits(BTreeMap::new())).unwrap();
+            let mut history = History::new(editor);
+            history.states.ceiling = ceiling;
+            for id in ids {
+                let gone = json!({"id":id,"operation":"delete_primitive_load",
+                    "arguments":{"target":id,"record":"occasional_load","cases":["case"]}});
+                act(&mut history, &gone);
+            }
+            for step in 1..=3 {
+                for action in [Travel::UndoStep(step), Travel::RedoStep(step)] {
+                    go(&mut history, action);
+                    assert!(stale(&history).is_empty(), "{step} {action:?}");
+                }
+            }
+            for step in [1, 3, 2] {
+                go(&mut history, Travel::UndoStep(step));
+                assert!(stale(&history).is_empty());
+            }
+            assert_eq!(history.model().stored(), model.stored());
+        }
+    }
+}
+
+#[test]
 fn a_low_ceiling_drops_the_oldest_states_and_changes_no_result() {
     let list = catalogue();
     let mut dropped = 0;

@@ -1,4 +1,4 @@
-use super::{Basis, ComponentBody, Metadata, Row};
+use super::{stored::Cells, Basis, ComponentBody, Metadata, Row};
 use std::collections::{BTreeMap, HashMap};
 
 const MAGIC: &[u8; 8] = b"SWBROW01";
@@ -378,17 +378,34 @@ impl Frame {
         finite(f64::from_bits(bits)).map(Some)
     }
 
-    pub(super) fn sources(&self, ordinal: usize) -> Result<Vec<&str>, String> {
+    fn each_source<'a>(
+        &'a self,
+        ordinal: usize,
+        see: &mut dyn FnMut(&'a str),
+    ) -> Result<(), String> {
         let offset = self.symbol(ordinal, Sources);
         if offset == 0 {
-            return Ok(Vec::new());
+            return Ok(());
         }
         let at = self.pointer(offset)?;
-        let words = sequence(&mut &self.data[at..self.index])?;
-        words
-            .chunks_exact(WORD)
-            .map(|word| self.string(read_word(word, 0)))
-            .collect()
+        for word in sequence(&mut &self.data[at..self.index])?.chunks_exact(WORD) {
+            see(self.string(read_word(word, 0))?);
+        }
+        Ok(())
+    }
+
+    pub(super) fn body(&self, ordinal: usize) -> Result<Option<(&str, &str, f64)>, String> {
+        let body = self.symbol(ordinal, Body);
+        if body == 0 {
+            return Ok(None);
+        }
+        let at = self.pointer(body)?;
+        let part = self.data[at..self.index].get(..16).ok_or(INVALID)?;
+        Ok(Some((
+            self.string(read_word(part, 0))?,
+            self.string(read_word(part, 4))?,
+            finite(f64::from_le_bytes(field(part, 8)))?,
+        )))
     }
 
     pub(super) fn row(&self, ordinal: usize) -> Result<Row, String> {
@@ -415,18 +432,13 @@ impl Frame {
         } else {
             None
         };
-        let body = self.symbol(ordinal, Body);
-        let component_body = if body == 0 {
-            None
-        } else {
-            let at = self.pointer(body)?;
-            let part = self.data[at..self.index].get(..16).ok_or(INVALID)?;
-            Some(ComponentBody {
-                component_ref: self.string(read_word(part, 0))?.into(),
-                section_role: self.string(read_word(part, 4))?.into(),
-                stiffness_scale: finite(f64::from_le_bytes(field(part, 8)))?,
-            })
-        };
+        let mut source_result_refs = Vec::new();
+        self.each_source(ordinal, &mut |source| source_result_refs.push(source.to_owned()))?;
+        let component_body = self.body(ordinal)?.map(|(component, role, scale)| ComponentBody {
+            component_ref: component.into(),
+            section_role: role.into(),
+            stiffness_scale: scale,
+        });
         Ok(Row {
             id: string(Id)?,
             kind: string(Kind)?,
@@ -436,11 +448,7 @@ impl Frame {
             basis_ref,
             metadata,
             component_body,
-            source_result_refs: self
-                .sources(ordinal)?
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            source_result_refs,
         })
     }
 
@@ -517,6 +525,20 @@ impl Frame {
     }
 }
 
+impl<'a> Cells<'a> for (&'a Frame, usize) {
+    fn optional_text(self, field: Field) -> Result<Option<&'a str>, String> {
+        self.0.optional_text(self.1, field)
+    }
+
+    fn amount(self) -> Result<Option<f64>, String> {
+        self.0.amount(self.1)
+    }
+
+    fn each_source(self, see: &mut dyn FnMut(&'a str)) -> Result<(), String> {
+        self.0.each_source(self.1, see)
+    }
+}
+
 fn sequence<'a>(data: &mut &'a [u8]) -> Result<&'a [u8], String> {
     let length = read_word(data.split_off(..WORD).ok_or(INVALID)?, 0) as usize;
     let bytes = length.saturating_mul(WORD);
@@ -567,6 +589,13 @@ mod tests {
         .unwrap()
     }
 
+    fn held_frame(held: &Held) -> &Frame {
+        match &held.table {
+            crate::reader::Table::Frame(frame) => frame,
+            crate::reader::Table::Stored(_) => panic!("Expected a held frame"),
+        }
+    }
+
     fn request(offset: usize) -> Query {
         Query {
             offset,
@@ -592,10 +621,10 @@ mod tests {
         doubled.extend_from_slice(&bytes);
         let data = held(bytes, registry);
         let single = || {
-            assert_eq!(data.frame.data.as_ptr(), before);
+            assert_eq!(held_frame(&data).data.as_ptr(), before);
             for n in 0..3 {
                 let key = 0x3fef_763a_451b_74ea + n;
-                assert_eq!(copies(data.frame.bytes(), key), 1);
+                assert_eq!(copies(held_frame(&data).bytes(), key), 1);
                 assert_eq!(copies(&doubled, key), 2);
             }
         };

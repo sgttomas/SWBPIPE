@@ -5,6 +5,9 @@
       "argv": ["python3", "-B", "-m", "unittest", "product.reference.browser.test_answers"],
       "inputs": [
         "product/reference/browser/**",
+        "product/reference/criteria/**",
+        "product/reference/comparison/**",
+        "product/reference/records/**",
         "product/reference/__init__.py",
         "product/reference/baseline/**",
         "product/reference/archive.py",

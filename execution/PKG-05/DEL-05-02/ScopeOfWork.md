@@ -280,9 +280,10 @@ Choices that define the product:
   of the bend behind. Where the two already met at an angle, a larger angle is
   not reported, because a receipt has no place for a warning yet.
 - Refuse an in-place rotation or mirror where a selected pipe or bend meets a
-  component that is left out, whatever the component holds, and name it. An
-  expansion joint may turn with the pipe that it replaces only if the two name
-  two nodes and no end, and neither is in a pressure region. Until a component
+  component that is left out, or where the turn would move a node or an end of
+  one, whatever the component holds, and name it. An expansion joint may turn
+  with the pipe that it replaces only if the two name two nodes and no end, and
+  neither is in a pressure region. Until a component
   can be selected, no line can be turned or mirrored in place beside a tee, a
   valve or another such component. A shift still works, and so does a copy of
   the pipes alone.

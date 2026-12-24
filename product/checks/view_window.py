@@ -32,8 +32,7 @@ def history(head):
         raise ValueError(f"Viewport files changed during the move: {files}")
     for name in paths:
         path = f"{LOCATION}/{name}"
-        trail = git("log", "--follow", "--name-only", "--format=", head, "--", path)
-        if f"{EARLIER}/{name}" not in trail.splitlines():
+        if f"{EARLIER}/{name}" not in changeset.earlier_names(ROOT, BASELINE, head, path):
             raise ValueError(f"The move of {name} lost its history")
     print(f"Followed {len(paths)} earlier viewport files through {move}")
 
