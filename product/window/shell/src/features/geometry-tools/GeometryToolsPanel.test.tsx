@@ -96,9 +96,11 @@ it("turns a line together with its bend in one change",async () => {
   enter("Rotation angle","90");
   enter("Rotation angle unit","deg");
   await click("Transform run");
-  assert.deepEqual(calls[0].changes.map(change => [change.operation,change.arguments]),[["transform_pipe_run",{target:"elbow",
+  assert.equal(calls[0].changes.length,1);
+  assert.equal(calls[0].changes[0].operation,"transform_pipe_run");
+  assert.deepEqual(calls[0].changes[0].arguments,{target:"elbow",
     run:{mode:"in_place",pipes:["elbow","pipe:P"],transform:{kind:"rotate",origin:{x:0,y:0,z:0,unit:"m"},
-      axis:{x:0,y:0,z:1},angle:{value:90,unit:"deg"}}}}]]);
+      axis:{x:0,y:0,z:1},angle:{value:90,unit:"deg"}}}});
 });
 it("says that a copy cannot include a bend and offers no bend to split or reconnect",async () => {
   const {calls} = trial(undefined,{...props(bent()),selected:{kind:"bend",id:"elbow"}});
