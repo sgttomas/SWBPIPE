@@ -3,7 +3,6 @@ from copy import deepcopy
 import json
 import unittest
 
-from product.reference.archive import encode
 from . import restated, unused_conditions as unused
 
 
@@ -16,8 +15,13 @@ def request(pressure=1.5, regions=(), use="temperature", cases=1, unit="MPa", **
                            load_cases=[dict(case, id=f"C{i}") for i in range(cases)]))
 
 
-def finding(code="OTHER"):
-    return dict(id="other", code=code, severity="info", message="kept", source="core/product_physics", affected_refs=[])
+def written(value):
+    """The product writes a finding's fields in the order of their declaration."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def finding(**fields):
+    return dict(id="other", code="OTHER", severity="info", message="kept", source="core/product_physics", **fields)
 
 
 def reply(findings=(), value=1.0, status="MECHANICS_SOLVED", receipt=False):
@@ -46,6 +50,12 @@ class UnusedConditions(unittest.TestCase):
         self.assertIn("Its temperature (on 2 pipes) acts in no load case. No load case applies its pressure on all 2 pipes", alone["message"])
         many, = unused.expected(request(cases=12))
         self.assertIn("`C9` (2 of 2 pipes) and 2 more.", many["message"])
+        mixed = request(cases=11, regions=both)
+        mixed["model"]["load_cases"][10]["pressure_regions"] = []
+        one, = unused.expected(mixed)
+        self.assertIn("used in load cases `C0`, `C1`, `C2`, `C3`, `C4`, `C5`, `C6`, `C7`, `C8`, `C10` and 1 more. "
+                      "Its pressure does not act in load case `C10` (2 of 2 pipes).", one["message"])
+        self.assertEqual(one["affected_refs"], ["HOT", *(f"C{i}" for i in range(9)), "C10"])
         full, = unused.expected(request(regions=both, contents_density=dict(value=1000.0, unit="kg/m^3")))
         self.assertEqual(full["affected_refs"], ["HOT", "C0"])
         self.assertNotIn("pressure", full["message"])
@@ -56,6 +66,11 @@ class UnusedConditions(unittest.TestCase):
                 region = [(p, megapascals * changed, "MPa") for p in ("P1", "P2")]
                 with self.subTest(unit=unit, changed=changed):
                     self.assertEqual(len(unused.expected(request(value, region, unit=unit))), count)
+
+    def test_pressures_are_rounded_as_the_product_rounds_them(self):
+        for value, unit, region, of, count in ((75.0, "psi", 517.1067969881442, "kPa", 1), (1.5, "MPa", 0.2175566065955314, "ksi", 0)):
+            with self.subTest(unit):
+                self.assertEqual(len(unused.expected(request(value, [(p, region, of) for p in ("P1", "P2")], unit=unit))), count)
 
     def test_contents_act_only_through_a_test_cases_own_self_weight(self):
         density = dict(contents_density=dict(value=1000.0, unit="kg/m^3"))
@@ -84,14 +99,29 @@ class UnusedConditions(unittest.TestCase):
         self.assertIn("does not act in load case `C0` (pipe `P2`)", unused.expected(asked)[0]["message"])
         case["primitive_loads"].append(dict(id="load:self-weight:2:C0:component:1:V:force:z", provenance="{}"))
         self.assertNotIn("contents density does not act", unused.expected(asked)[0]["message"])
+        sources = [dict(source_ref=load["id"]) for load in case["primitive_loads"]]
+        case["analysis_state"] = dict(load_sources=sources)
+        self.assertNotIn("contents density does not act", unused.expected(asked)[0]["message"])
+        sources.pop()
+        self.assertIn("does not act in load case `C0` (pipe `P2`)", unused.expected(asked)[0]["message"])
+
+    def test_the_code_counts_only_as_a_finding(self):
+        asked = request()
+        base = reply()
+        base[1]["Ok"]["results"][0]["id"] = unused.CODE
+        right = deepcopy(base)
+        right[1]["Ok"]["diagnostics"] += unused.expected(asked)
+        restated.same(asked, written(base), written(right), "label")
+        with self.assertRaisesRegex(ValueError, "label"):
+            restated.same(asked, written(base), written(base), "label")
 
     def test_only_the_derived_warning_may_be_added_and_only_at_its_place(self):
         asked = request()
         for receipt in (False, True):
-            before, wanted = encode(reply(receipt=receipt)), unused.expected(asked)
+            before, wanted = written(reply(receipt=receipt)), unused.expected(asked)
             right = reply(wanted, receipt=receipt)
-            restated.same(asked, before, encode(right), "label")
-            restated.same(asked, encode(right), encode(right), "label")
+            restated.same(asked, before, written(right), "label")
+            restated.same(asked, written(right), written(right), "label")
 
             def admission(r, part): r[0]["Ok"][part].append(wanted[0])
             def other(r, **change): r[1]["Ok"]["diagnostics"][-1].update(change)
@@ -107,7 +137,7 @@ class UnusedConditions(unittest.TestCase):
                 changed = deepcopy(right)
                 change(changed)
                 with self.subTest(name, receipt=receipt), self.assertRaisesRegex(ValueError, "label"):
-                    restated.same(asked, before, encode(changed), "label")
+                    restated.same(asked, before, written(changed), "label")
 
     def test_a_receipt_seals_the_reply_with_its_warning(self):
         asked, wanted = request(), unused.expected(request())
@@ -119,15 +149,16 @@ class UnusedConditions(unittest.TestCase):
                 at = at[key]
             at[place[-1]] = "0" * 64
             with self.subTest(place), self.assertRaisesRegex(ValueError, "label"):
-                restated.same(asked, encode(reply(receipt=True)), encode(changed), "label")
+                restated.same(asked, written(reply(receipt=True)), written(changed), "label")
 
     def test_a_refused_solve_says_nothing_new(self):
         asked, refused = request(), reply(status="MODEL_INCOMPLETE")
-        restated.same(asked, encode(refused), encode(refused), "label")
+        restated.same(asked, written(refused), written(refused), "label")
+        restated.same(request(unit="barg"), written(refused), written(refused), "label")
         with self.assertRaisesRegex(ValueError, "label"):
-            restated.same(asked, encode(refused), encode(reply(unused.expected(asked), status="MODEL_INCOMPLETE")), "label")
+            restated.same(asked, written(refused), written(reply(unused.expected(asked), status="MODEL_INCOMPLETE")), "label")
         with self.assertRaisesRegex(ValueError, "label"):
-            restated.same(request(pressure=0.0), encode(reply()), encode(reply(unused.expected(asked))), "label")
+            restated.same(request(pressure=0.0), written(reply()), written(reply(unused.expected(asked))), "label")
 
 
 if __name__ == "__main__":

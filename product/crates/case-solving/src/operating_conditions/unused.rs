@@ -27,7 +27,8 @@ fn joint_in_place_of<'a>(model: &'a PreviewModel, pipe: &str) -> Option<&'a Prev
 fn component_weighs_for(model: &PreviewModel, case: &PreviewLoadCase, pipe: &str) -> bool {
     model.components.iter().filter(|c| c.geometry.as_ref().is_some_and(|geometry| geometry.rigid_pipe_ref.as_deref() == Some(pipe))).any(|component| {
         let own = format!("load:self-weight:{}:{}:component:{}:{}:", case.id.len(), case.id, component.id.len(), component.id);
-        case.primitive_loads.iter().any(|load| load.id.starts_with(&own))
+        let applied = |id: &str| case.analysis_state.value().is_none_or(|state| state.load_sources.iter().any(|source| source.source_ref == id));
+        case.primitive_loads.iter().any(|load| load.id.starts_with(&own) && applied(&load.id))
     })
 }
 
@@ -42,21 +43,23 @@ fn pressure_acts(model: &PreviewModel, case: &PreviewLoadCase, pipe: &str, press
     acting.zip(pascals(pressure)).is_some_and(|(a, b)| (a - b).abs() <= SAME_PRESSURE * a.abs().max(b.abs()))
 }
 
-fn cases_named(names: Vec<String>) -> String {
-    let (count, more) = (names.len(), names.len().saturating_sub(NAMED));
-    let mut text = names.into_iter().take(NAMED).collect::<Vec<_>>().join(", ");
-    if more > 0 {
-        text += &format!(" and {more} more");
+fn cases_named(cases: &[(&str, String)], named: &[&str]) -> String {
+    let shown: Vec<&str> = cases.iter().filter(|(id, _)| named.contains(id)).map(|(_, text)| text.as_str()).collect();
+    let plural = if cases.len() == 1 { "" } else { "s" };
+    match cases.len() - shown.len() {
+        0 => format!("load case{plural} {}", shown.join(", ")),
+        more if shown.is_empty() => format!("{more} load case{plural}"),
+        more => format!("load case{plural} {} and {more} more", shown.join(", ")),
     }
-    format!("load case{} {text}", if count == 1 { "" } else { "s" })
 }
 
 // Why: A case may give a value to some of the pipes, so say where it is missing.
-fn places(cases: &[(&str, Vec<&str>)], held: usize) -> String {
-    cases_named(cases.iter().map(|(case, missing)| match missing.as_slice() {
+fn places(cases: &[(&str, Vec<&str>)], held: usize, named: &[&str]) -> String {
+    let texts: Vec<(&str, String)> = cases.iter().map(|(case, missing)| (*case, match missing.as_slice() {
         [pipe] => format!("`{}` (pipe `{}`)", clip(case), clip(pipe)),
         _ => format!("`{}` ({} of {held} pipes)", clip(case), missing.len()),
-    }).collect())
+    })).collect();
+    cases_named(&texts, named)
 }
 
 fn on_pipes(count: usize) -> String {
@@ -103,12 +106,18 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
         let missing: Vec<&str> = pressures.iter().filter(|(pipe, pressure)| !pressure_acts(model, case, pipe, pressure)).map(|(pipe, _)| *pipe).collect();
         fully_pressed |= missing.is_empty();
         if warm || full {
-            users.push(id.to_string());
+            users.push(id);
             if !missing.is_empty() {
                 without_pressure.push((id, missing));
             }
         }
     }
+
+    // Why: One limit holds for the whole text, and the cases that miss a value come first.
+    let misses = |id: &&str| without_contents.iter().chain(&without_pressure).any(|(case, _)| case == id);
+    let (missing, complete): (Vec<&str>, Vec<&str>) = users.iter().copied().partition(misses);
+    let mut named: Vec<&str> = missing.into_iter().chain(complete).take(NAMED).collect();
+    named.sort_by_key(|id| users.iter().position(|user| user == id));
 
     let (mut left_out, mut entries) = (Vec::new(), Vec::new());
     if temperatures > 0 && heated.is_empty() {
@@ -119,12 +128,12 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
         left_out.push(format!("Its contents density ({}) acts in no load case.", on_pipes(contents.len())));
         entries.push("a distributed load with the weight of the contents");
     } else if !without_contents.is_empty() {
-        left_out.push(format!("Its contents density does not act in {}.", places(&without_contents, contents.len())));
+        left_out.push(format!("Its contents density does not act in {}.", places(&without_contents, contents.len(), &named)));
         entries.push("generated self-weight on the pipe");
     }
     if !without_pressure.is_empty() || (!pressures.is_empty() && !fully_pressed) {
         left_out.push(match pressures.as_slice() {
-            _ if !without_pressure.is_empty() => format!("Its pressure does not act in {}.", places(&without_pressure, pressures.len())),
+            _ if !without_pressure.is_empty() => format!("Its pressure does not act in {}.", places(&without_pressure, pressures.len(), &named)),
             [(pipe, _)] => format!("Its pressure (pipe `{}`) acts in no load case.", clip(pipe)),
             _ => format!("No load case applies its pressure on all {} pipes that hold it.", pressures.len()),
         });
@@ -137,8 +146,8 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
     let mut text = format!("Some values of operating condition `{}` did not act.", clip(key));
     for (users, value) in [(&heated, "temperature"), (&filled, "contents density")] {
         if !users.is_empty() {
-            let named = cases_named(users.iter().map(|case| format!("`{}`", clip(case))).collect());
-            text += &format!(" Its {value} is used in {named}.");
+            let texts: Vec<(&str, String)> = users.iter().map(|case| (*case, format!("`{}`", clip(case)))).collect();
+            text += &format!(" Its {value} is used in {}.", cases_named(&texts, &named));
         }
     }
     text += &format!(
@@ -146,7 +155,7 @@ fn warning(model: &PreviewModel, sets: &HashMap<&str, &ConditionSetInput>, key: 
         left_out.join(" "), entries.join(", ")
     );
     let mut refs = vec![key.to_string()];
-    refs.extend(users.into_iter().take(NAMED));
+    refs.extend(named.into_iter().map(String::from));
     // Why: Two names that differ only in punctuation must not share an identity, so the key stays as entered.
     Some(crate::diag(&format!("diagnostic:operating-condition:not-used:{}:{key}", key.len()), OPERATING_CONDITION_VALUES_NOT_USED, "warning", text, refs))
 }

@@ -81,8 +81,7 @@ def same(request, before, after, what):
     """Require the product's reply to be the base's, with each whole gap report made short and each
     warning its request calls for."""
     require(after is not None, what + " gave no reply")
-    if unused_conditions.CODE.encode() not in before:
-        before = unused_conditions.warned(request, before, what)
+    before = unused_conditions.warned(request, before, what)
     if any(mark in before for mark in MARKS):
         nodes = [n["id"] for n in request["model"]["nodes"]]
         text = before.decode()
