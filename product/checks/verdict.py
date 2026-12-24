@@ -219,6 +219,11 @@ def _result(kind: str, out: Iterator[str], err: Iterator[str], admitted=None, *,
     return int(marker[1])
 
 
+def _failed(stream: BinaryIO) -> str:
+    # Why: A failure in an early test program can lie far above the tail of the log.
+    return "".join(f"{line}\n" for line in _lines(stream) if re.fullmatch(r"test .+ \.\.\. FAILED", line))
+
+
 def _tail(stream: BinaryIO) -> str:
     stream.seek(max(0, stream.seek(0, os.SEEK_END) - 3000))
     return stream.read().decode("utf-8", errors="replace").strip()
@@ -267,7 +272,7 @@ def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False, corpus
             if not passed and not (empty_ok and kind in {"node", "cargo"}):
                 raise ValueError("no tests passed")
         except (OSError, ValueError, RecursionError) as error:
-            raise ValueError(f"{' '.join(argv)}: {error}\n{_tail(out)}\n{_tail(err)}") from error
+            raise ValueError(f"{' '.join(argv)}: {error}\n{_failed(out)}{_tail(out)}\n{_tail(err)}") from error
     print(f"{' '.join(argv)}: {passed} passed", flush=True)
     for harness, test in excluded:
         print(f"  inherited exclusion, not run and not counted: {harness} {test}", flush=True)

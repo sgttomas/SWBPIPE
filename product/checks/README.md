@@ -21,7 +21,7 @@ An explicit unit or integration run still requires a change.
 python3 -B -m product.checks.local
 python3 -B -m product.checks.local plan --worktrees --consider DEL-10-03
 python3 -B -m product.checks.local plan --against my-other-branch
-python3 -B -m product.checks.local focus --unit window/shell
+python3 -B -m product.checks.local focus --unit app --unit crates/rules --target /absolute/build/folder
 python3 -B -m product.checks.local integration
 ```
 
@@ -35,12 +35,26 @@ touched units, matching local Python tests and selected register tests.
 It keeps the register tests even when hosted verification includes them
 in a larger regression suite. Python matching uses companion test files
 and a few shared entry points. Integration covers the wider suite.
-Use `--unit` to try just one affected unit. A change with no direct test
+A change with no direct test
 is reported as such. For a shared file with no direct tests, choose an
 affected unit or run integration. As in the hosted workspace, only
 planned units may report zero tests. A zero count supplies no evidence.
 Always read what ran. In particular the numerical
 comparison and external readers in the plan are integration work.
+
+**To run what GitHub runs for named units**, repeat `--unit`. Each native
+unit runs in its default build and again with its features on, with the
+commands of the hosted pull request. Some test files hold tests only with a
+feature on, such as `product/app/tests/rack.rs`. A plain `cargo test -p`
+passes over them without a word, so it is not enough before a push. Focus
+runs every command, every test program and every named unit even after a
+failure, and lists all the failures at the end. The hosted job stops at the
+first. Name the consumers of a changed unit too when you want their tests.
+
+Focus builds in a folder that it discards. Use `--target` to keep the build
+for the next run. The folder must be new or made this way by the same
+checkout, because a folder shared between checkouts can run a program built
+from the other one.
 
 **Plan** reports the selected units and readers, full-suite triggers,
 numerical work and cost without running tests. It resolves locked

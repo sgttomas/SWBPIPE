@@ -45,8 +45,8 @@ def test_direct_work_is_distinct_from_affected_consumers(tmp_path):
     assert local_work.units(graph, paths) == {"crates/model"}
     affected = selection.select(graph, [], paths, paths, locations=set())
     assert affected.units == set(graph)
-    with pytest.raises(ValueError, match="affected"):
-        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, affected, "unknown", "HEAD", set())
+    with pytest.raises(ValueError, match="not unknown"):
+        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, affected, ["crates/model", "unknown"], "HEAD", set())
     assert local.direct_tests(local.ROOT, {"tools/ci/crate_check.py", "product/checks/timing.py"}) == [
         "product/checks/test_timing.py", "tools/software_workflow/test_crate_check.py"]
 
@@ -135,12 +135,12 @@ def test_disposable_trial_keeps_external_log_and_other_runs(tmp_path, monkeypatc
     log = tmp_path / "result"
     original = local_trial.run
 
-    def exercise(command, root, scratch, output):
+    def exercise(command, root, scratch, output, target):
         assert scratch.parent == cache and scratch != prior
         return original([sys.executable, "-c", (
             "import os,tempfile,pathlib,sys; t=pathlib.Path(tempfile.gettempdir()); "
             "assert t==pathlib.Path(sys.argv[1]); assert 'GH_TOKEN' not in os.environ; "
-            "(t/'result').touch(); print('failed case'); sys.exit(7)"), str(scratch)], root, scratch, output)
+            "(t/'result').touch(); print('failed case'); sys.exit(7)"), str(scratch)], root, scratch, output, target)
 
     monkeypatch.setenv("GH_TOKEN", "example")
     monkeypatch.setattr(local_trial, "run", exercise)
@@ -165,9 +165,9 @@ from product.checks import local_trial
 signal.signal(signal.SIGHUP, signal.SIG_DFL)
 cache=Path(sys.argv[1])
 original=local_trial.run
-def run(command, root, scratch, output):
+def run(command, root, scratch, output, target):
     child='import os,time,pathlib,sys; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(15)'
-    return original([sys.executable, '-c', child, str(cache / 'ready')], root, scratch, output)
+    return original([sys.executable, '-c', child, str(cache / 'ready')], root, scratch, output, target)
 local_trial.run=run
 sys.exit(local_trial.trial(Path.cwd(),cache,None,[],[]))
 """
@@ -297,7 +297,7 @@ def test_focus_allows_zero_tests_only_in_planned_units(tmp_path, monkeypatch, ca
     monkeypatch.setattr(local.workspace, "build_step", lambda *a: None)
     monkeypatch.setattr(local.hash_corpus, "prepare", lambda *a: None)
     monkeypatch.setattr(local.crate_check, "tests",
-                        lambda product, native, window, units: [(p, "node", [p]) for p in units])
+                        lambda product, native, window, units, once: [(p, "node", [p]) for p in sorted(units)])
 
     def empty(command, cwd, kind, *, empty_ok=False, corpus=None):
         if not empty_ok:
@@ -305,14 +305,56 @@ def test_focus_allows_zero_tests_only_in_planned_units(tmp_path, monkeypatch, ca
 
     monkeypatch.setattr(local.verdict, "run", empty)
     args = (tmp_path, tmp_path, tmp_path, {"product/tsconfig.json"}, {}, window, plan)
-    local.focus(*args, "window/drawing", "HEAD", {"window/drawing"})
+    local.focus(*args, ["window/drawing"], "HEAD", {"window/drawing"})
     assert "zero count" in capsys.readouterr().out
     with pytest.raises(ValueError, match="no tests passed"):
-        local.focus(*args, "window/shell", "HEAD", {"window/drawing"})
+        local.focus(*args, ["window/shell"], "HEAD", {"window/drawing"})
     selection.report(plan, [])
-    local.focus(*args, None, "HEAD", {"window/drawing"})
+    local.focus(*args, [], "HEAD", {"window/drawing"})
     report = capsys.readouterr().out
     assert "all tests selected" in report and "No tests ran" in report and "focus --unit" in report
+
+
+def test_focus_runs_the_features_pass_and_reports_every_failure(tmp_path, monkeypatch, capsys):
+    """A test file behind a feature is silent in the plain pass, as rack.rs was before pull request 943 failed."""
+    product = tmp_path / "product"
+    for name in ("one", "two"):
+        unit = product / name
+        (unit / "tests").mkdir(parents=True)
+        (unit / "src").mkdir()
+        (unit / "src/lib.rs").write_text("#[test]\nfn plain() {}\n")
+        (unit / "Cargo.toml").write_text(f'[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2024"\n'
+                                         '[package.metadata.swbpipe]\ntest-optimised = false\n[features]\nextra = []\n')
+        for part in ("first", "second"):
+            (unit / f"tests/{part}.rs").write_text(f'#![cfg(feature = "extra")]\n#[test]\nfn {name}_{part}() {{ panic!() }}\n')
+    (product / "Cargo.toml").write_text('[workspace]\nmembers = ["one", "two"]\nresolver = "3"\n')
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path / "target"))
+    monkeypatch.setattr(local.hash_corpus, "prepare", lambda *args: None)
+    native = {"one": set(), "two": set()}
+    plan = selection.Plan(set(native), (), False, ())
+    with pytest.raises(ValueError, match="2 failed") as stopped:
+        local.focus(tmp_path, tmp_path, tmp_path, {"product/one/src/lib.rs"}, native, {}, plan, ["one", "two"], "HEAD", set())
+    assert str(stopped.value).count("--all-features") == 2
+    report = capsys.readouterr().out
+    for name in native:
+        assert f"cargo test --no-fail-fast --locked -p {name}" in report
+        for part in ("first", "second"):
+            assert f"test {name}_{part} ... FAILED" in report
+
+
+def test_a_kept_build_folder_belongs_to_one_checkout(tmp_path):
+    root, other, folder = (tmp_path / name for name in ("root", "other", "target"))
+    assert local.own_target(root, None) is None
+    assert local.own_target(root, folder) == local.own_target(root, folder) == folder
+    with pytest.raises(ValueError, match="not made for this checkout"):
+        local.own_target(other, folder)
+    (tmp_path / "found").mkdir()
+    for wrong in (tmp_path / "found", root / "target"):
+        with pytest.raises(ValueError):
+            local.own_target(root, wrong)
+    with pytest.raises(SystemExit):
+        local.options(["plan", "--target", str(folder)])
 
 
 def test_late_group_signal_must_confirm_disappearance(monkeypatch):
@@ -356,7 +398,7 @@ def test_mixed_and_broad_changes_keep_focused_register_checks(tmp_path, monkeypa
     for paths in ({"docs/scope.md"}, {"docs/scope.md", "software-workflow.json"}, {"product/tsconfig.json"}):
         plan = selection.select({}, [reader], set(), paths, locations=set())
         assert bool(plan.register_targets) == (not plan.regressions)
-        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, plan, None, "HEAD", set())
+        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, plan, [], "HEAD", set())
         argv, = calls
         assert argv.count(register) == 1
         assert ("product/checks/test_model_projections.py" in argv) == bool(plan.fallback)

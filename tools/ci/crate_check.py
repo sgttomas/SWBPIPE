@@ -42,6 +42,15 @@ def tests(product: Path, native, window, selected: set[str], *, once=False):
             yield path, "node", [workspace.npm(), "test", "--workspace", path]
 
 
+def suites_once(root, product, event, changed):
+    """Whether two suites run once with named repeats, as in a hosted pull request (feature_tests.py)."""
+    # Why: A merge group, a push to main and the full runs repeat both feature sets.
+    if event != "pull_request":
+        return False
+    feature_tests.require_unshipped(product)
+    return feature_tests.reviewed(root, changed)
+
+
 def check_features(product, target, command, detached):
     """A macro can emit a module that does not exist in the default build."""
     if detached and ("--features" in command or "--all-features" in command):
@@ -154,12 +163,8 @@ def main() -> int:
         parts, _ = structure.read(ROOT)
         planned = {part.path for part in parts.values() if part.planned}
 
-        # Why: A merge group, a push to main and the full runs repeat both feature sets.
-        once = args.event == "pull_request"
-        if once:
-            feature_tests.require_unshipped(product)
-            _, changed = selection.candidate(ROOT, args.event, args.base, args.head)
-            once = feature_tests.reviewed(ROOT, changed)
+        _, changed = selection.candidate(ROOT, args.event, args.base, args.head)
+        once = suites_once(ROOT, product, args.event, changed)
         commands = [Command(path, kind, tuple(cmd), path in planned)
                     for path, kind, cmd in tests(product, native, window, selected.units, once=once)]
         if args.hosted:

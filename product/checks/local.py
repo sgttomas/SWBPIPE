@@ -10,7 +10,7 @@ import sys
 
 from tools.ci import crate_check
 from tools.validation.validate_run_record_leaks import credential_container, sensitive_path
-from . import (change, changeset, gate_trials, hash_corpus, local_cost, local_work, order,
+from . import (change, changeset, feature_tests, gate_trials, hash_corpus, local_cost, local_work, order,
                selection, verdict, workspace)
 from .local_trial import trial
 
@@ -25,7 +25,10 @@ def options(argv):
     parser.add_argument("--against", action="append", default=[], metavar="REF", help="Compare another local ref")
     parser.add_argument("--consider", action="append", default=[], metavar="DEL-ID", help="Check proposed work for overlap")
     parser.add_argument("--worktrees", action="store_true", help="Include other local branch worktrees and their edits")
-    parser.add_argument("--unit", help="Focus on a single affected build unit relative to product/")
+    parser.add_argument("--unit", action="append", default=[], metavar="PATH",
+                        help="Test this affected build unit relative to product/, as GitHub does (repeatable)")
+    parser.add_argument("--target", type=Path, metavar="DIR",
+                        help="Keep Cargo's build in this folder outside the checkout, for this checkout alone")
     parser.add_argument("--log", type=Path, help="Save console output in a new file outside the checkout")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--history", type=Path, help="Read saved Actions attempt directories under this path")
@@ -33,9 +36,26 @@ def options(argv):
     args = parser.parse_args(argv)
     if args.mode == "costs" and (args.log or args.against or args.consider or args.worktrees):
         parser.error("Logging and overlap options are available for plan, focus and integration")
-    if args.unit and args.mode != "focus":
-        parser.error("--unit is only available with focus")
+    if (args.unit or args.target) and args.mode != "focus":
+        parser.error("--unit and --target are only available with focus")
     return args
+
+
+def own_target(root, folder):
+    """A Cargo target folder that only this checkout has built in."""
+    if folder is None:
+        return None
+    folder = folder.resolve()
+    if folder.is_relative_to(root):
+        raise ValueError("Keep the build folder outside the checkout.")
+    owner = folder / "checkout"
+    if not folder.exists():
+        folder.mkdir(parents=True)
+        owner.write_text(f"{root}\n")
+    # Why: Cargo can run a program that another checkout left in a shared folder.
+    if not owner.is_file() or owner.read_text() != f"{root}\n":
+        raise ValueError(f"{folder} was not made for this checkout. Name a new folder.")
+    return folder
 
 
 def direct_tests(root, paths):
@@ -62,27 +82,43 @@ def direct_tests(root, paths):
     return sorted(targets)
 
 
-def focus(root, scratch, stage, paths, native, window, plan, unit, head, planned):
+def focus(root, scratch, stage, paths, native, window, plan, units, head, planned):
     touched = local_work.units(workspace.combined(native, window), paths)
-    if unit and unit not in plan.units:
-        raise ValueError("Choose a unit from the reported affected set.")
-    selected = {unit} if unit else touched
+    if unknown := set(units) - plan.units:
+        raise ValueError(f"Choose a unit from the reported affected set, not {' '.join(sorted(unknown))}.")
+    selected = set(units) or touched
     print("Focused units:", *sorted(selected) or ["none"])
-    tests = [] if unit else direct_tests(root, paths)
-    if not unit:
+    failures = []
+
+    def attempt(work, *args, **options):
+        # Why: The hosted job stops at its first failure. One local run should show them all.
+        try:
+            work(*args, **options)
+        except (ValueError, subprocess.CalledProcessError) as error:
+            print(error, flush=True)
+            failures.append(str(error).splitlines()[0])
+
+    tests = [] if units else direct_tests(root, paths)
+    if not units:
         # Why: Integration folds register tests into a full regression run. Focus must still run them directly.
         tests += [t for t in selection.register_tests(paths, plan.checks) if t.split("::")[0] not in tests]
     if tests:
-        verdict.run([sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "-q", *tests], root, "pytest")
+        attempt(verdict.run, [sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "-q", *tests], root, "pytest")
     if planned & selected:
         print("Planned units may have no tests. A zero count gives no test evidence:", *sorted(planned & selected))
     projects = sorted(selected & window.keys())
     if projects:
-        workspace.build_step(stage, ["node", "node_modules/typescript/bin/tsc", "--build", *projects])
+        attempt(workspace.build_step, stage, ["node", "node_modules/typescript/bin/tsc", "--build", *projects])
     corpus = hash_corpus.prepare(root, head, selected, scratch)
-    for path, kind, command in crate_check.tests(root / "product", native, window, selected):
-        cwd = root / "product" if kind == "cargo" else stage
-        verdict.run(command, cwd, kind, empty_ok=path in planned, corpus=corpus)
+    product = root / "product"
+    once = bool(selected & feature_tests.SUITES.keys()) and crate_check.suites_once(root, product, "pull_request", paths)
+    for path, kind, command in crate_check.tests(product, native, window, selected, once=once):
+        cargo = kind == "cargo"
+        if cargo:
+            command = [*command[:2], "--no-fail-fast", *command[2:]]
+        attempt(verdict.run, command, product if cargo else stage, kind, empty_ok=path in planned, corpus=corpus)
+    if failures:
+        raise ValueError(f"{len(failures)} failed:\n" + "\n".join(failures))
     if not tests and not selected:
         print("No direct unit or Python test identified. No tests ran.")
     if not selected and plan.units:
@@ -207,7 +243,7 @@ def main(argv=None):
         for numerical in (False, True):
             local_cost.describe(rows, numerical)
         return 0
-    return trial(ROOT, cache, args.log, rows, sys.argv[1:] if argv is None else argv)
+    return trial(ROOT, cache, args.log, rows, sys.argv[1:] if argv is None else argv, target=own_target(ROOT, args.target))
 
 
 if __name__ == "__main__":
