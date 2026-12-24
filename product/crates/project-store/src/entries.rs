@@ -157,12 +157,7 @@ pub enum Verdict {
     Exceeding,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Reading {
-    pub value: f64,
-    pub unit: String,
-}
+pub use swbpipe_model_records::model::Quantity as Reading;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

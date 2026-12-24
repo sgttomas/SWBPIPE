@@ -57,7 +57,7 @@ fn row(value: &Value, kinds: &Kinds) -> Option<Row> {
         entity_ref: text(value, "/entity_ref"),
         basis_ref: Some(basis),
         source_result_refs: Vec::new(),
-        metadata: value.get("metadata").map(|metadata| Metadata {
+        metadata: value.get("metadata").filter(|metadata| metadata.is_object()).map(|metadata| Metadata {
             component: text(metadata, "/component"),
             coordinate_system: text(metadata, "/coordinate_system"),
             location: text(metadata, "/location"),
@@ -159,8 +159,11 @@ fn every_published_row_is_read_by_exactly_its_own_selector() {
     for folder in ["fixtures/results", "validation/witness"] {
         json_files(&root.join(folder), &mut files);
     }
+    let of_connectors = files.iter().position(|path| path.ends_with("pressure_v3_connector_reader_corpus.json")).unwrap();
+    assert!(files.len() >= 37);
+    let mut connector_rows = 0;
     let (mut solves, mut own, mut on_rods, mut held_operands, mut unmarked) = (0, 0, 0, 0, 0);
-    for path in &files {
+    for (number, path) in files.iter().enumerate() {
         let Ok(document) = serde_json::from_str::<Value>(&std::fs::read_to_string(path).unwrap()) else { continue };
         let mut envelopes = Vec::new();
         published(&document, &mut envelopes);
@@ -169,10 +172,12 @@ fn every_published_row_is_read_by_exactly_its_own_selector() {
             tell_apart(&mut rows);
             let rods = rods(envelope);
             solves += 1;
+            connector_rows += if number == of_connectors { rows.len() } else { 0 };
+            let is_held = |row: &Row| row.metadata.as_ref().is_some_and(|metadata| metadata.basis == HELD_OPERAND);
             for (index, (row, read)) in rows.iter().zip(readings(&rows, &rods, &kinds)).enumerate() {
-                if row.metadata.as_ref().is_some_and(|metadata| metadata.basis == HELD_OPERAND) {
+                if is_held(row) {
                     // Why: Such a row is a step towards a combination. Its names lead to the combination's own row.
-                    assert!(!read.contains(&index), "{}: {}", path.display(), row.id);
+                    assert!(!read.iter().any(|&at| is_held(&rows[at])), "{}: {}", path.display(), row.id);
                     held_operands += 1;
                 } else {
                     assert_eq!(read, [index], "{}: {}", path.display(), row.id);
@@ -185,5 +190,5 @@ fn every_published_row_is_read_by_exactly_its_own_selector() {
     }
     println!("{solves} solves, {own} rows, {on_rods} of tie rods, {held_operands} held operands, {unmarked} without metadata");
     // Why: The earlier version's test covered this much. A loss of the data must not pass unseen.
-    assert!(solves >= 55 && own >= 20_856 && on_rods >= 6 && held_operands > 0 && unmarked > 0);
+    assert!(solves >= 55 && own >= 20_856 && on_rods >= 6 && held_operands > 0 && unmarked > 0 && connector_rows > 0);
 }

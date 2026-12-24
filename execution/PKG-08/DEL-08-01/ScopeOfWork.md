@@ -317,7 +317,7 @@ Settled here, since the sources leave them open:
 - A pressure read from the model is read as gauge or absolute, whichever the
   rule names. The model's records say which it is. Where the model holds the
   other, or either does not say, there is no value. A net pressure on a
-  surface is neither, and gives its value to a rule that names neither.
+  surface is neither, and gives its value only to a rule that names neither.
 
 ## Completion and Reliance Basis — Epistemology
 

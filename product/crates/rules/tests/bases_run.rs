@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use open_pipe_stress_canonical_json::model::Datum;
 use serde_json::{json, Value};
-use swbpipe_rules::rule_check_runner::{LibraryValue, Standing};
+use swbpipe_rules::rule_check_runner::{Evaluation, LibraryValue, Standing};
 use Standing::{Exceeding, Within};
 
 #[test]
@@ -266,6 +266,12 @@ fn a_value_of_the_model_is_read_from_the_model_as_it_stands() {
     assert_eq!(refused, "These results come from another state of the model");
 }
 
+const A_GAUGE_PRESSURE: &str = "the model holds a gauge pressure and the rule must say it reads one";
+
+fn message(evaluation: &Evaluation) -> &str {
+    &evaluation.result.as_ref().unwrap_err()[0].message
+}
+
 #[test]
 fn a_pressure_is_read_only_as_the_model_holds_it() {
     let region = |basis: Option<&str>| {
@@ -287,7 +293,13 @@ fn a_pressure_is_read_only_as_the_model_holds_it() {
             if named == held_as && named.is_some() {
                 assert_eq!(outcome(&run.evaluations[0]).standing, Within);
             } else {
+                let holds = match held_as {
+                    None => "the model does not say whether this pressure is gauge or absolute",
+                    Some("gauge") => A_GAUGE_PRESSURE,
+                    _ => "the model holds an absolute pressure and the rule must say it reads one",
+                };
                 assert_eq!(reasons(&run.evaluations[0]), [("RULE_PRESSURE_BASIS_MISMATCH", "p")]);
+                assert_eq!(message(&run.evaluations[0]), holds, "{named:?}");
             }
         }
     }
@@ -347,9 +359,30 @@ fn a_pressure_is_read_on_the_basis_the_definition_gives_it() {
                 let outcome = outcome(&run.evaluations[0]);
                 assert_eq!((outcome.standing, outcome.value.as_ref().unwrap().value), (Within, 20.0), "{kind}");
             } else {
+                let holds = basis.map_or("this is a net pressure on a surface, neither gauge nor absolute", |_| A_GAUGE_PRESSURE);
                 assert_eq!(reasons(&run.evaluations[0]), [("RULE_PRESSURE_BASIS_MISMATCH", "p")], "{kind}, {named:?}");
+                assert_eq!(message(&run.evaluations[0]), holds, "{kind}, {named:?}");
             }
         }
+    }
+}
+
+#[test]
+fn a_value_that_is_no_pressure_is_not_read_as_one() {
+    let model = model(vec![case("case", "A", "x"), record("section", "S", &[("wall_thickness", size(4.0, "mm"))])]);
+    let rule = Rule { formula: read("wall"), reads: vec!["wall"], limit: Some(number(5.0, "mm", "length")), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
+    let evaluated = |basis: Option<&str>| {
+        let mut reference = json!({"record_ref": "S", "field": "wall_thickness"});
+        if let Some(basis) = basis {
+            reference["pressure_basis"] = json!(basis);
+        }
+        run(&pack("Invented", vec![model_input("wall", "length", reference)], &[rule.clone()]), &model, &held(&model, &[]))
+    };
+    assert_eq!(outcome(&evaluated(None).evaluations[0]).standing, Within);
+    for basis in ["gauge", "absolute"] {
+        let refused = evaluated(Some(basis));
+        assert_eq!(reasons(&refused.evaluations[0]), [("RULE_PRESSURE_BASIS_MISMATCH", "wall")]);
+        assert_eq!(message(&refused.evaluations[0]), "the rule reads a pressure and this field holds none");
     }
 }
 
@@ -392,24 +425,42 @@ fn a_result_of_one_rod_is_read_only_where_its_row_names_that_rod_alone() {
         row("result:connector:joint-1:tie-rod-force:tie_rod:rod-b:t_r", "load:A"),
         row("result:loadcase:load-B:connector:joint-1:tie-rod-force:tie_rod:rod-a:t_r", "load:B"),
     ];
-    let rod = |name: &str| {
-        let mut input = result_input("force", json!({
-            "result_kind": "connector_tie_rod_force_v1", "entity_ref": "joint:1",
-            "location": "tie_rod", "component": "t_r", "tie_rod": name
-        }));
+    let rod = |name: Option<&str>| {
+        let mut reference = json!({
+            "result_kind": "connector_tie_rod_force_v1", "entity_ref": "joint:1", "location": "tie_rod", "component": "t_r"
+        });
+        if let Some(name) = name {
+            reference["tie_rod"] = json!(name);
+        }
+        let mut input = result_input("force", reference);
         input["quantity_intent"] = json!({"dimension": "force", "unit_ref": "N"});
         let rule = Rule { formula: read("force"), reads: vec!["force"], limit: Some(number(6.0, "N", "force")), ..stress_rule("rule", 0.0, &[On::Category("x")]) };
         pack("Invented", vec![input], &[rule])
     };
-    let read = |rods: &[&str], name: &str| {
+    let read = |rods: &[&str], name: Option<&str>| {
         let model = joint(rods);
         let run = run(&rod(name), &model, &held(&model, &found));
-        run.evaluations.iter().map(|one| one.readings.first().map(|row| row.ordinal)).collect::<Vec<_>>()
+        let read = |one: &Evaluation| {
+            let read = one.readings.first().map(|row| row.ordinal);
+            if read.is_none() {
+                assert_eq!(reasons(one), [("RULE_SOLVER_RESULT_ROW_MISSING", "force")], "{rods:?}, {name:?}");
+            }
+            read
+        };
+        run.evaluations.iter().map(read).collect::<Vec<_>>()
     };
-    assert_eq!(read(&["rod:a", "rod:b"], "rod:a"), [Some(0), Some(2)]);
-    assert_eq!(read(&["rod:a", "rod:b"], "rod:b"), [Some(1), None]);
-    assert_eq!(read(&["rod:a", "rod:b"], "rod-a"), [None, None]);
-    assert_eq!(read(&["rod:a", "rod-a"], "rod:a"), [None, None]);
+    assert_eq!(read(&["rod:a", "rod:b"], Some("rod:a")), [Some(0), Some(2)]);
+    assert_eq!(read(&["rod:a", "rod:b"], Some("rod:b")), [Some(1), None]);
+    assert_eq!(read(&["rod:a", "rod:b"], Some("rod-a")), [None, None]);
+    // Why: Each list leaves a row that belongs to no rod, or to either of two.
+    for unclear in ["rod-a", "rod:zz"] {
+        for name in [Some("rod:a"), Some(unclear), None] {
+            let rods: &[&str] = if unclear == "rod-a" { &["rod:a", "rod-a"] } else { &["rod:zz"] };
+            assert_eq!(read(rods, name), [None, None], "{rods:?}, {name:?}");
+        }
+    }
+    assert_eq!(read(&["rod:zz", "rod:b"], Some("rod:b")), [Some(1), None]);
+    assert_eq!(read(&["rod:a", "rod:b"], None), [None, None]);
 }
 
 #[test]
@@ -420,6 +471,7 @@ fn a_result_of_one_section_basis_is_never_read_as_the_other() {
         on("invented; section_basis=nominal_section", 10.0),
         on("invented; section_basis=reduced_section", 20.0),
         on("invented; section_basis=unheard_of", 30.0),
+        on("section_basis=nominal_section", 35.0),
         on("held_status_operand", 40.0),
     ]);
     for (basis, value) in [(None, None), (Some("nominal_section"), Some(10.0)), (Some("reduced_section"), Some(20.0))] {
@@ -436,6 +488,39 @@ fn a_result_of_one_section_basis_is_never_read_as_the_other() {
             assert_eq!((run.evaluations.len(), read), (1, value), "{basis:?}");
         }
     }
+}
+
+#[test]
+fn a_row_is_read_by_its_names_whatever_the_order_of_the_rows() {
+    let model = model(vec![case("case", "A", "x"), case("case", "B", "x"), case("combination", "AB", "x")]);
+    let row = |id, basis, location, value| Found { id: Some(id), basis, location, ..stress("A", "pipe", value) };
+    let mut found = [
+        row("a-i", ("load_case", "A"), "end_i", 10.0), row("a-j", ("load_case", "A"), "end_j", 20.0),
+        row("b-i", ("load_case", "B"), "end_i", 30.0), row("b-j", ("load_case", "B"), "end_j", 40.0),
+        row("ab-i", ("combination", "AB"), "end_i", 50.0), row("ab-j", ("combination", "AB"), "end_j", 60.0),
+    ];
+    let evaluated = |found: &[Found], location: Option<&str>| {
+        let mut reference = json!({"result_kind": "invented_stress", "entity_ref": "pipe", "component": "total"});
+        if let Some(location) = location {
+            reference["location"] = json!(location);
+        }
+        let pack = pack("Invented", vec![result_input("stress", reference)], &[stress_rule("rule", 100.0, &[On::Category("x")])]);
+        run(&pack, &model, &held(&model, found))
+    };
+    let read = |found: &[Found]| {
+        let run = evaluated(found, Some("end_j"));
+        run.evaluations.iter().map(|one| (one.readings[0].row_id.clone(), outcome(one).value.as_ref().unwrap().value)).collect::<Vec<_>>()
+    };
+    let forward = read(&found);
+    assert_eq!(forward, [("a-j", 20.0), ("b-j", 40.0), ("ab-j", 60.0)].map(|(id, value)| (id.to_string(), value)));
+    // Why: Every row is at a station, so a rule that names none reads none of them, never the first.
+    let nowhere = evaluated(&found, None);
+    assert_eq!(nowhere.evaluations.len(), 3);
+    for one in &nowhere.evaluations {
+        assert_eq!(reasons(one), [("RULE_SOLVER_RESULT_ROW_MISSING", "stress")]);
+    }
+    found.reverse();
+    assert_eq!(read(&found), forward);
 }
 
 #[test]
