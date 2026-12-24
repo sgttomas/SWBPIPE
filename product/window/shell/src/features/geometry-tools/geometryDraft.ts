@@ -45,6 +45,9 @@ function identity(value: NewIdentity, label: string): NewIdentity {
 /** Translate, rotate and mirror also move the bends of a line. Split and reconnect take straight pipes only. */
 export const sourceKinds = (action: GeometryDraft["action"]) =>
   ["translate", "rotate", "mirror"].includes(action) ? ["pipe", "bend"] : ["pipe"];
+/** A copy cannot include a bend yet, so only an in-place transform offers one. */
+export const offeredKinds = ({action,mode}: Pick<GeometryDraft,"action" | "mode">) =>
+  mode === "copy" ? ["pipe"] : sourceKinds(action);
 export function selectedGeometry(model: Records, refs: string[], kinds = ["pipe"]) {
   if (!refs.length || new Set(refs).size !== refs.length) throw new Error("Select one or more distinct pipe runs.");
   const pipes = refs.map(ref => {

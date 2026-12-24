@@ -108,8 +108,13 @@ it("says that a copy cannot include a bend and offers no bend to split or reconn
   await click("Use selected pipe or bend");
   enter("Transform mode","copy");
   assert.match(document.querySelector("#geometry-draft-reason")!.textContent!,/A copy cannot include a bend yet. Remove elbow from the run./);
+  assert.deepEqual(offered("Add source pipe"),["pipe:P","pipe:Q"]);
+  assert.equal(screen.queryByLabelText("Copied pipe elbow ID"),null);
   await click("Transform run");
   assert.equal(calls.length,0);
+  await click("Remove elbow from run");
+  enter("Add source pipe","pipe:P");
+  assert.ok(screen.getByLabelText("Copied pipe pipe:P ID"));
   for (const action of ["split","reconnect"]) {
     enter("Geometry tool",action);
     assert.deepEqual(offered("Source pipe run"),["pipe:P","pipe:Q"]);
