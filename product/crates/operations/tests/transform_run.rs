@@ -116,7 +116,7 @@ fn changed(before: &Model, actor: Author, step: &Value) -> Model {
     let changes = apply(&mut edit, actor, step);
     let mut state = edit.model().clone();
     for change in changes.iter().rev() {
-        assert_eq!(change.operation, "transform_pipe_run");
+        assert_eq!(request(Value::Null)["operation"], change.operation.as_str());
         assert_eq!(
             change.records[0].before.as_ref().unwrap().record.id,
             change.target
