@@ -840,3 +840,226 @@ fn a_terminal_that_moves_is_accepted_and_one_that_stays_is_refused_however_it_is
         }
     }
 }
+
+fn return_line() -> Draft {
+    let mut d = elbow().records().clone();
+    let mut second = get(&mut d, "elbow").clone();
+    second.id = "second".into();
+    text(&mut second, "from_node", "T2");
+    text(&mut second, "to_node", "T3");
+    vector(&mut second, "local_y", Y, "1");
+    text(&mut second, "centre", "O");
+    text(get(&mut d, "elbow"), "centre", "O");
+    vector(get(&mut d, "B"), "", [0., 1., 0.], "m");
+    text(get(&mut d, "next"), "from_node", "T3");
+    d.records.extend([
+        second,
+        node("O", [4.5, 0.5, 0.]),
+        node("T3", [4.5, 1., 0.]),
+        node("K", [5., 0.5, 0.]),
+    ]);
+    d
+}
+
+#[test]
+fn two_selected_bends_do_not_leave_a_terminal_to_each_other() {
+    let line = ["first", "elbow", "second", "next"];
+    let bent = |node: Option<&str>, at: Point| {
+        let mut d = return_line();
+        let mut e = row("end", "e");
+        vector(&mut e, "", at, "m");
+        if let Some(node) = node {
+            text(&mut e, "node", node);
+        }
+        let mut region = row("pressure_region", "region");
+        list(&mut region, "members", &line);
+        list(&mut region, "terminals", &["e"]);
+        d.records.extend([e, region]);
+        Model::from_records(d).unwrap()
+    };
+    let along = |pipes: &[&str]| turn(pipes, shift([1., 0., 0.]));
+    // Why: K has the place of T2, but no part of the line names it.
+    let named = refused(&bent(Some("K"), [5., 0.5, 0.]), &along(&line)).unwrap();
+    assert!(named.contains("it names a node that stays"), "{named}");
+    let shared = refused(&bent(None, [4.5, 0.5, 0.]), &along(&["elbow", "second"])).unwrap();
+    assert!(shared.contains("end e of bend elbow behind"), "{shared}");
+    let before = bent(None, [5., 0.5, 0.]);
+    for pipes in [&line[..], &line[1..3]] {
+        let step = along(pipes);
+        assert_eq!(refused(&before, &step), None);
+        near(
+            "a terminal at T2",
+            stored(&turned(&before, &step), "e", ""),
+            [6., 0.5, 0.],
+        );
+    }
+}
+
+fn has(part: &str) -> &'static [&'static str] {
+    match part {
+        "first" => &["A", "T1"],
+        "elbow" => &["T1", "T2", "O"],
+        "second" => &["T2", "T3", "O"],
+        "next" => &["T3", "B"],
+        _ => &["V", "W"],
+    }
+}
+
+struct Terminal {
+    node: Option<&'static str>,
+    place: Option<&'static str>,
+    owner: Option<&'static str>,
+    region: Vec<&'static str>,
+}
+
+impl Terminal {
+    fn owners(&self) -> Vec<&'static str> {
+        self.owner
+            .map_or_else(|| self.region.clone(), |owner| vec![owner])
+    }
+
+    // Why: This says where a terminal belongs from the line alone. It is none where nobody can tell.
+    fn moves(&self, selected: &[&str]) -> Option<bool> {
+        let owners = self.owners();
+        let spot = self.node.or(self.place).unwrap();
+        if owners.iter().any(|part| has(part).contains(&spot)) {
+            return Some(selected.iter().any(|part| has(part).contains(&spot)));
+        }
+        let along = owners.iter().filter(|part| selected.contains(part)).count();
+        match along {
+            0 => Some(false),
+            n if n == owners.len() => Some(true),
+            _ => None,
+        }
+    }
+
+    fn linked(&self) -> bool {
+        let spot = self.node.or(self.place).unwrap();
+        self.owners().iter().any(|part| has(part).contains(&spot))
+    }
+
+    // Why: A terminal of one part at the end of another contradicts itself, and nobody can say what is right.
+    fn contradictory(&self) -> bool {
+        let spot = self.node.or(self.place).unwrap();
+        !["K", "H"].contains(&spot) && !self.linked()
+    }
+
+    fn ordinary(&self) -> bool {
+        self.linked() && self.node.or(self.place) != Some("O")
+    }
+}
+
+#[test]
+fn every_terminal_of_a_small_set_ends_where_it_belongs_or_stops_the_move() {
+    let mut line = return_line();
+    let mut valve = pipe("valve", "V", "W");
+    valve.kind = "valve".into();
+    vector(&mut valve, "local_y", Z, "1");
+    line.records.extend([
+        node("H", [4.6, 0.7, 0.]),
+        node("V", [0., 20., 0.]),
+        node("W", [1., 20., 0.]),
+        valve,
+    ]);
+    let at = |d: &Draft, id: &str| stored(&Model::from_records(d.clone()).unwrap(), id, "");
+    type Move = (Value, fn(Point) -> Point, Vec<&'static str>);
+    let right: fn(Point) -> Point = |p| [p[0] + 1., p[1], p[2]];
+    let moves: [Move; 5] = [
+        (shift(X), right, vec!["first", "elbow", "second", "next"]),
+        (shift(X), right, vec!["elbow", "second"]),
+        (shift(X), right, vec!["first", "elbow", "second"]),
+        (
+            rotate([0.; 3], X, 90.),
+            |p| [p[0], -p[2], p[1]],
+            vec!["elbow", "second", "next"],
+        ),
+        (
+            mirror(Z),
+            |p| [p[0], p[1], -p[2]],
+            vec!["elbow", "second", "next"],
+        ),
+    ];
+    let spots = [
+        (None, Some("T1")),
+        (None, Some("T2")),
+        (None, Some("O")),
+        (None, Some("H")),
+        (Some("K"), Some("K")),
+        (Some("H"), None),
+        (Some("B"), Some("B")),
+    ];
+    let regions = [
+        vec!["first", "elbow", "second", "next"],
+        vec!["elbow", "second"],
+        vec!["first", "elbow"],
+        vec!["elbow", "next", "valve"],
+    ];
+    let mut outcomes = [0, 0];
+    for (motion, map, selected) in &moves {
+        for (node, place) in spots {
+            for region in &regions {
+                for owner in [None, Some("elbow"), Some("listed"), Some("next")] {
+                    let part = if owner == Some("listed") {
+                        Some("elbow")
+                    } else {
+                        owner
+                    };
+                    if part.is_some_and(|part| !region.contains(&part)) {
+                        continue;
+                    }
+                    let (region, owner_part) = (region.clone(), part);
+                    let case = Terminal {
+                        node,
+                        place,
+                        owner: owner_part,
+                        region,
+                    };
+                    if case.contradictory() {
+                        continue;
+                    }
+                    let mut d = line.clone();
+                    let mut e = row("end", "e");
+                    if let Some(node) = node {
+                        text(&mut e, "node", node);
+                    }
+                    if let Some(place) = place {
+                        vector(&mut e, "", at(&line, place), "m");
+                    }
+                    match owner {
+                        Some("listed") => list(get(&mut d, "elbow"), "ends", &["e"]),
+                        Some(owner) => text(&mut e, "element", owner),
+                        None => {}
+                    }
+                    let mut zone = row("pressure_region", "region");
+                    list(&mut zone, "members", &case.region);
+                    list(&mut zone, "terminals", &["e"]);
+                    d.records.extend([e, zone]);
+                    let name = format!(
+                        "{motion} of {selected:?}: node {node:?}, place {place:?}, owner {owner:?}, region {:?}",
+                        case.region
+                    );
+                    let before = Model::from_records(d).unwrap();
+                    let mut editor = Editor::new(&OPERATIONS, before, ()).unwrap();
+                    let step = turn(selected, motion.clone()).to_string();
+                    let done = editor.apply(Author::Person, "one", &step);
+                    outcomes[usize::from(done.is_ok())] += 1;
+                    let start = at(&line, node.or(place).unwrap());
+                    if let Err(reason) = done {
+                        assert!(!case.ordinary() && map(start) != start, "{name}: {reason}");
+                        continue;
+                    }
+                    let hand = match case.moves(selected) {
+                        Some(true) => map(start),
+                        Some(false) => start,
+                        None if map(start) == start => start,
+                        None => panic!("{name}: nobody can tell where it belongs"),
+                    };
+                    for id in node.into_iter().chain(place.map(|_| "e")) {
+                        near(&name, stored(editor.model(), id, ""), hand);
+                    }
+                }
+            }
+        }
+    }
+    assert!(outcomes.iter().all(|count| *count > 50), "{outcomes:?}");
+}
