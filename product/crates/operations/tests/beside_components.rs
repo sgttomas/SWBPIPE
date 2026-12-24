@@ -681,8 +681,25 @@ fn a_joint_turns_with_its_pipe_only_when_nothing_else_is_named() {
         );
     }
     let tied = with(joint(&[("from_node", "H")]), []);
-    let reason = refused(&Model::from_records(tied).unwrap(), &turn(&all, plan)).unwrap();
+    let ended = with(joint(&[]), [end("e", Some("part"), None)]);
+    let ended = refused(
+        &Model::from_records(ended).unwrap(),
+        &turn(&all, plan.clone()),
+    );
+    let reason = refused(
+        &Model::from_records(tied).unwrap(),
+        &turn(&all, plan.clone()),
+    )
+    .unwrap();
+    assert_eq!(ended.as_ref(), Some(&reason));
     let whole = "Rotating these pipes in place could leave something of expansion joint part behind. \
         An expansion joint can turn with its pipe only if they name two nodes, no end and no pressure region";
     assert_eq!(reason, whole);
+    let before = Model::from_records(row_of(["flange", "valve", "tee"])).unwrap();
+    let reason = refused(&before, &turn(&["first", "next"], plan)).unwrap();
+    // Why: The valve in the middle meets no pipe, but the two beside it do.
+    assert!(
+        reason.contains("leave flange part0, tee part2 facing the old way"),
+        "{reason}"
+    );
 }
