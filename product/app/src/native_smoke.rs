@@ -595,7 +595,7 @@ pub fn keep_hidden_page_running<R: Runtime>(context: &mut tauri::Context<R>) {
     }
 }
 
-// Why: Tauri counts the macOS title bar in every configured height, so the page gets 32 points less: issue #944.
+// Why: Tauri counts the macOS title bar in every configured height, so the page gets 32 points less.
 const TITLE_BAR: f64 = 32.0;
 
 fn prepare_windows<R: Runtime>(context: &mut tauri::Context<R>, plan: &Value) {
