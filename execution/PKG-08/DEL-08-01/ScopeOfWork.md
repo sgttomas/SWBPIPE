@@ -315,8 +315,9 @@ Settled here, since the sources leave them open:
   to be present. A reason that depends on a value, such as a zero divisor,
   withholds the result only in the branch taken.
 - A pressure read from the model is read as gauge or absolute, whichever the
-  rule names. Where the model holds the other, or either does not say, there
-  is no value.
+  rule names. The model's records say which it is. Where the model holds the
+  other, or either does not say, there is no value. A net pressure on a
+  surface is neither, and gives its value to a rule that names neither.
 
 ## Completion and Reliance Basis — Epistemology
 

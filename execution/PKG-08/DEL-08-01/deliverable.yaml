@@ -53,7 +53,9 @@ needs:
       evaluated on exactly the cases and combinations carrying it, a name the
       person typed included, and a value of the model a rule needs is read
       from the model, not typed in (REQ-004, REQ-006, AC-004, AC-007, VER-004,
-      VER-013).
+      VER-013). Each pressure field says that it is gauge, that its record
+      says which, or that it has no such basis (DEL-05-01: REQ-002, AC-002).
+      A rule reads that basis from the records.
   - from: DEL-07-01
     condition: >-
       IF-04, the result reader: pages of result rows, each naming the solve

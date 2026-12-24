@@ -135,7 +135,8 @@ yet, and it has no outcome.
 | `private_library_value` | the library value handed in with the pack |
 
 A pressure of the model is read as `gauge` or `absolute`, whichever the rule
-names. Where the model holds the other, there is no value.
+names. Where the model holds the other, there is no value. A net pressure on
+a surface, such as wind, is neither, and is read without naming one.
 
 **What comes out.** A rule reads `within` or `exceeding`, by the relation it
 names: `less_than`, `less_than_or_equal`, `greater_than` or

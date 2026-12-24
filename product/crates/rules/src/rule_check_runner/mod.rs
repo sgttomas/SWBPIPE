@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use open_pipe_stress_canonical_json::model::definition::{Domain, Form, MODEL};
-use open_pipe_stress_canonical_json::model::{Datum, Model, Record};
+use open_pipe_stress_canonical_json::model::{Datum, Model, PressureBasis, Record};
 use swbpipe_results::reader::{Basis, Held, Row, Warnings};
 use serde::{Serialize, Serializer};
 use serde_json::Value;
@@ -911,11 +911,16 @@ impl Reader<'_> {
         let Some(Datum::Quantity(quantity)) = record.entered(last) else {
             return Err(missing(format!("'{}' holds no value in its field {last}", record.id)));
         };
-        let pressure = domain(record, last).is_some_and(|domain| domain.of.iter().any(|of| of == "pressure"));
-        let held = record.text("pressure_basis").filter(|_| pressure);
-        if held != value.pressure_basis.as_deref() || (pressure && held.is_none()) {
-            let says = |basis: Option<&str>| basis.map_or("neither gauge nor absolute".to_string(), |basis| format!("{basis} pressure"));
-            let message = format!("the rule reads {} and the model holds {}", says(value.pressure_basis.as_deref()), says(held));
+        let refused = match (record.pressure_basis(last), value.pressure_basis.as_deref()) {
+            (None | Some(PressureBasis::NotApplicable), None) => None,
+            (Some(PressureBasis::Gauge), Some("gauge")) | (Some(PressureBasis::Absolute), Some("absolute")) => None,
+            (None, Some(_)) => Some("the rule reads a pressure and this field holds none"),
+            (Some(PressureBasis::NotApplicable), Some(_)) => Some("this is a net pressure on a surface, neither gauge nor absolute"),
+            (Some(PressureBasis::NotStated), _) => Some("the model does not say whether this pressure is gauge or absolute"),
+            (Some(PressureBasis::Gauge), _) => Some("the model holds a gauge pressure and the rule must say it reads one"),
+            (Some(PressureBasis::Absolute), _) => Some("the model holds an absolute pressure and the rule must say it reads one"),
+        };
+        if let Some(message) = refused {
             return Err(Reason::new(RULE_PRESSURE_BASIS_MISMATCH, subject, message));
         }
         let dimension = input.dimension.ok_or_else(|| missing("the pack does not say what kind of quantity this is".into()))?;

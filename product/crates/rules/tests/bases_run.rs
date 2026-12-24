@@ -320,23 +320,35 @@ fn a_reference_to_the_model_that_is_not_well_formed_is_not_read() {
     }
 }
 
-// Why: The model does not say yet whether these are gauge or absolute, and a rule never assumes it.
 #[test]
-fn a_pressure_whose_basis_the_model_does_not_state_is_not_read() {
-    let kinds = ["operating_values", "test_values", "pressure_load", "wind_level"];
-    let mut records: Vec<_> = kinds.iter().map(|kind| record(kind, kind, &[("pressure", size(2.0, "MPa"))])).collect();
+fn a_pressure_is_read_on_the_basis_the_definition_gives_it() {
+    let fields = [
+        ("operating_values", "pressure", Some("gauge")),
+        ("test_values", "pressure", Some("gauge")),
+        ("pressure_load", "pressure", Some("gauge")),
+        ("wind_level", "pressure", None),
+        ("wind_load", "uniform_pressure", None),
+    ];
+    let mut records: Vec<_> = fields.iter().map(|(kind, field, _)| record(kind, kind, &[(*field, size(2.0, "MPa"))])).collect();
     records.push(case("case", "A", "x"));
     let model = model(records);
-    let rule = Rule { formula: read("p"), reads: vec!["p"], limit: Some(number(3.0, "MPa", "pressure")), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
-    for kind in kinds {
+    // Why: An invented hoop stress, the pressure times 100 mm over twice 5 mm.
+    let hoop = binary("divide", binary("multiply", read("p"), literal(100.0, "mm", "length")), literal(10.0, "mm", "length"));
+    let rule = Rule { formula: hoop, reads: vec!["p"], ..stress_rule("hoop", 30.0, &[On::Case("A")]) };
+    for (kind, field, basis) in fields {
         for named in [None, Some("gauge"), Some("absolute")] {
-            let mut reference = json!({"record_ref": kind, "field": "pressure"});
-            if let Some(basis) = named {
-                reference["pressure_basis"] = json!(basis);
+            let mut reference = json!({"record_ref": kind, "field": field});
+            if let Some(named) = named {
+                reference["pressure_basis"] = json!(named);
             }
             let pack = pack("Invented", vec![model_input("p", "pressure", reference)], &[rule.clone()]);
             let run = run(&pack, &model, &held(&model, &[]));
-            assert_eq!(reasons(&run.evaluations[0]), [("RULE_PRESSURE_BASIS_MISMATCH", "p")], "{kind}, {named:?}");
+            if named == basis {
+                let outcome = outcome(&run.evaluations[0]);
+                assert_eq!((outcome.standing, outcome.value.as_ref().unwrap().value), (Within, 20.0), "{kind}");
+            } else {
+                assert_eq!(reasons(&run.evaluations[0]), [("RULE_PRESSURE_BASIS_MISMATCH", "p")], "{kind}, {named:?}");
+            }
         }
     }
 }
