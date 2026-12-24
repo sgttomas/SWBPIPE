@@ -31,6 +31,8 @@ export function GeometryToolsPanel(props: EntryProps) {
   const pipes = useMemo(() => records.filter(row => row.kind === "pipe"), [records]);
   const sources = useMemo(() => records.filter(row => sourceKinds(draft.action).includes(row.kind)), [records, draft.action]);
   const offered = offeredKinds(draft);
+  // Why: Nothing can be copied until the bend is removed, so ask for no new names before that.
+  const bent = records.some(row => row.kind === "bend" && draft.pipeRefs.includes(row.id));
   const nodes = useMemo(() => records.filter(row => row.kind === "node"), [records]);
   const reconnectSource = draft.action === "reconnect" && draft.pipeRefs.length === 1
     ? pipes.find(pipe => pipe.id === draft.pipeRefs[0]) : undefined;
@@ -171,7 +173,7 @@ export function GeometryToolsPanel(props: EntryProps) {
           <TextField label="Rotation angle" value={draft.angle.value} onChange={value => set("angle", { ...draft.angle, value })} />
           <TextField label="Rotation angle unit" value={draft.angle.unit} onChange={unit => set("angle", { ...draft.angle, unit })} />
         </>}
-        {draft.mode === "copy" && copyRows.length > 0 ? <section aria-label="Copied entity identities">
+        {draft.mode === "copy" && !bent && copyRows.length > 0 ? <section aria-label="Copied entity identities">
           {copyRows.map(row => <IdentityFields key={row.value.source_ref}
             label={`${row.kind === "copyNodes" ? "Copied node" : "Copied pipe"} ${row.value.source_ref}`}
             value={row.value}
