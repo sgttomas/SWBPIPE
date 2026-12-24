@@ -364,6 +364,12 @@ fn mirroring_after_an_up_change_keeps_each_flange_couple_with_its_weight() {
                 }
                 let after = Model::open(session.current().1.stored()).unwrap();
                 assert_eq!(after.records().project.text("up"), Some("+Y"));
+                if !copy {
+                    // Why: The mirrored loads equal the entered ones, so only local y shows the mirror.
+                    let local = [model, &after]
+                        .map(|m| m.get(pipe).unwrap().quantity("local_y_z").unwrap().value);
+                    assert_eq!(local, [1., -1.]);
+                }
                 for case in cases {
                     let id = couple(case);
                     let id = if copy { format!("C:{id}") } else { id };
