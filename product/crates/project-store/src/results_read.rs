@@ -36,7 +36,26 @@ pub enum Need {
     Evaluation(Vec<(Option<Basis>, String)>),
 }
 
+fn searched(basis: Option<&Basis>, kind: &str) -> usize {
+    let case = basis.map_or(0, |basis| basis.ref_id.len().max(basis.ref_type.len()));
+    case.max(kind.len())
+}
+
 impl Need {
+    // Why: SQLite copies the names it looks for. It looks for none longer than the solve has.
+    fn names_price(&self, longest: usize) -> u64 {
+        let one = |basis: &Option<Basis>, kind: &str| searched(basis.as_ref(), kind);
+        let most = match self {
+            Self::Group { basis, kind } => Some(one(basis, kind)).filter(|len| *len <= longest),
+            Self::Evaluation(groups) => {
+                let lengths = groups.iter().map(|(basis, kind)| one(basis, kind));
+                lengths.filter(|len| *len <= longest).max()
+            }
+            _ => None,
+        };
+        memory::text(most.unwrap_or(0) as u64)
+    }
+
     fn messages(&self) -> bool {
         matches!(self, Self::Messages | Self::Evaluation(_))
     }
@@ -427,7 +446,9 @@ impl SolveTable {
             true => self.with(|store| store.context_bytes(self.solve))?,
             false => 0,
         };
-        Ok(price(self.size, rows.min(self.count), compared).saturating_add(messages))
+        Ok(price(self.size, rows.min(self.count), compared)
+            .saturating_add(messages)
+            .saturating_add(need.names_price(self.size.longest)))
     }
 
     /// Check the solve if this is its first reading. Then take the memory and lend its rows.
@@ -440,7 +461,9 @@ impl SolveTable {
         read: impl FnOnce(&mut Held) -> Result<T, String>,
     ) -> Result<T, ProjectError> {
         self.with(|store| store.sound(self.solve, memory))?;
-        let _held = memory::measured(memory, "reading results", || self.price(&need))?;
+        let names = need.names_price(self.size.longest);
+        let _held =
+            memory::measured_beside(memory, "reading results", names, || self.price(&need))?;
         let identity = Identity {
             solve: self.name.clone(),
             state: self.state.clone(),
@@ -558,9 +581,8 @@ impl SolveTable {
         kind: &str,
         mut see: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<()>,
     ) -> Result<(), ProjectError> {
-        // Why: SQLite copies what it looks for, and no row of the solve has a longer text.
-        let named = basis.map_or(0, |basis| basis.ref_id.len().max(basis.ref_type.len()));
-        if named.max(kind.len()) > self.size.longest {
+        // Why: No row of the solve has a longer text.
+        if searched(basis, kind) > self.size.longest {
             return Ok(());
         }
         self.with(|store| {

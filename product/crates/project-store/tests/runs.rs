@@ -3,7 +3,7 @@ pub mod support;
 use rusqlite::{Connection, params};
 use std::cell::Cell;
 use support::{
-    exchange::{draft, saved},
+    exchange::{draft, import, saved},
     history::{Folder, changed, damage, every_row, free, record, rows},
     runs::{amount, evaluations, reason, run},
 };
@@ -435,6 +435,25 @@ fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
         )
         .unwrap();
     assert!(kept);
+}
+
+#[test]
+fn a_run_never_takes_the_name_of_another_record() {
+    let folder = Folder::new();
+    let (elsewhere, _, state) = solved();
+    let name = keep(&elsewhere, &run(), &evaluations(), &state).name;
+    let (project, model, _) = solved();
+    project
+        .record_entry(&name, &import("line.csv"), None, None, &[], &free())
+        .unwrap();
+    let path = folder.file("line.swbpipe");
+    for _ in 0..2 {
+        let answer =
+            project.record_run(&run(), || evaluations().into_iter(), &state, "one", &free());
+        assert!(matches!(answer, Err(ProjectError::Fixed(_))), "{answer:?}");
+        project.save(&path, &model, &free()).unwrap();
+    }
+    assert_eq!(project.entries(&free()).unwrap().len(), 1);
 }
 
 #[test]

@@ -141,9 +141,9 @@ const HISTORY: [(&str, &[&str]); 18] = [
     ("result", &["solve, ordinal"]),
     ("span", &["solve, ordinal, place"]),
     ("entry", &["id", "name"]),
-    ("imported", &["entry, ordinal"]),
-    ("reason", &["entry, number"]),
-    ("entered", &["entry, number"]),
+    ("imported", &["entry, ordinal", "rowid"]),
+    ("reason", &["entry, number", "rowid"]),
+    ("entered", &["entry, number", "rowid"]),
     ("evaluation", &["entry, ordinal"]),
     ("detail", &["entry, ordinal, part, number"]),
 ];

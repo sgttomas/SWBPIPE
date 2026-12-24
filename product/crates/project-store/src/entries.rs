@@ -625,7 +625,19 @@ impl Store {
             Some(&recorded),
             Some(&body),
         ];
-        if entry_digest(parts, &self.imported(database, id)?) != kept {
+        let imported = self
+            .link
+            .prepare_cached(&format!(
+                "SELECT EXISTS (SELECT 1 FROM {database}.imported WHERE entry = ?1)"
+            ))?
+            .query_row([id], |row| row.get(0))?;
+        // Why: A run has no imported numbers. Any that damage gave it are not priced, so not read.
+        let values = match (kind.as_str(), imported) {
+            (KIND, true) => None,
+            (KIND, false) => Some(Vec::new()),
+            _ => Some(self.imported(database, id)?),
+        };
+        if values.is_none_or(|values| entry_digest(parts, &values) != kept) {
             return Err(ProjectError::Damaged(format!(
                 "The record {name} is not the one recorded."
             )));

@@ -218,18 +218,21 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     });
     // Why: The member field recorded beside these rows belongs to a case as well.
     let in_a_case = 1 + all.iter().filter(|row| row.basis_ref.is_some()).count();
-    let of_a_case = Some(Basis::new("load_case", "SUS:1"));
-    let groups_of_a_case = kinds
-        .declarations()
-        .map(|one| (of_a_case.clone(), one.kind.clone()));
     let price = |need| stored.price(&need).unwrap();
+    let every_kind = |case: &str| {
+        let basis = Some(Basis::new("load_case", case));
+        let groups = kinds
+            .declarations()
+            .map(|one| (basis.clone(), one.kind.clone()));
+        price(Need::Evaluation(groups.collect()))
+    };
     let each = price(Need::Rows(2)) - price(Need::Rows(1));
-    let in_it = 1 + all.iter().filter(|row| row.basis_ref == of_a_case).count() as u64;
+    let in_it = all
+        .iter()
+        .filter(|row| row.basis_ref == Some(Basis::new("load_case", "SUS:1")));
+    let in_it = 1 + in_it.count() as u64;
     // Why: The fixed part of a price would hide a group that was left out of it.
-    assert_eq!(
-        price(Need::Evaluation(groups_of_a_case.collect())),
-        price(Need::Evaluation(vec![])) + in_it * each
-    );
+    assert_eq!(every_kind("SUS:1"), every_kind("none:") + in_it * each);
     metered("every array of a solve at once", |pool| {
         let cases = [
             ("load_case", "SUS:1"),
@@ -550,7 +553,32 @@ fn nothing_of_a_run_is_read_or_copied_before_its_memory_is_taken() {
     within("a short label beside a long one", &|pool| {
         project.label_state(&state, &note("other"), pool).unwrap();
     });
+    let mut named = rows(2.0);
+    named[3].entity_ref = "h".repeat(15_000_000);
+    record(&project, &model, "one long name", &named);
+    let stored = project.table("one long name").unwrap();
+    project.verify("one long name", &free()).unwrap();
+    let ask = |need: Need| stored.read(kinds(), 0, need, &free(), |_| Ok(()));
+    ask(Need::Rows(1)).unwrap();
+    let absent = Basis::new("load_case", "z".repeat(12_000_000));
+    let need = Need::Evaluation(vec![(Some(absent), named[1].kind.clone())]);
+    let need = RefCell::new(Some(need));
+    // Why: The rest of the act asks for much more. Only a refusal shows what measuring held.
+    let pool = Pool::of(4_718_592);
+    let need = need.borrow_mut().take().unwrap();
+    let (refused, held) = peak(|| stored.read(kinds(), 0, need, &pool, |_| Ok(())).map(drop));
+    assert!(refused.is_err());
+    assert!(held <= 4_718_592, "measuring a long name held {held}");
     let broken = folder.file("broken.swbpipe");
+    std::fs::copy(&path, &broken).unwrap();
+    damage(
+        &broken,
+        "UPDATE imported SET entry = 1 WHERE octet_length(unit) > 9",
+    );
+    let opened = Project::open(&broken, &free()).unwrap().project;
+    within("a list with a long number that is not a run's", &|pool| {
+        assert!(opened.runs(pool).is_err());
+    });
     for act in [
         "UPDATE reason SET message = printf('%.*c', 15000000, 'a') WHERE number = 0",
         "UPDATE reason SET code = printf('%.*c', 15000000, 'a') WHERE number = 0",

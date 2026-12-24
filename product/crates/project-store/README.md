@@ -86,7 +86,9 @@ and entered values.
 evaluations by place, with each result row they read, once, from the solve.
 `standings` gives what an order or a count of the evaluations needs. The list
 checks each head against its digest. The first reading of a run after opening or
-saving compares the whole run with its name.
+saving compares the whole run with its name. As for a solve, that check is an act
+of its own and asks for its own memory. If the page after it is then refused, the
+check has read values and the page has read none.
 
 ## Memory
 

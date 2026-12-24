@@ -5,7 +5,10 @@ use std::path::Path;
 use support::history::{
     CONTEXT, Folder, cases, changed, every_row, free, groups, kinds, record, rows, table, telling,
 };
-use support::runs::{evaluations, run};
+use support::{
+    exchange::filled,
+    runs::{evaluations, run},
+};
 use swbpipe_model_records::model::{Datum, Draft, Model, definition::MODEL};
 use swbpipe_project_store::{
     Annotation, Need, NewSolve, Project, ProjectError, SolveHead, Solver, StateHead,
@@ -466,4 +469,34 @@ fn an_evaluation_reads_the_groups_it_named_and_no_other() {
     assert_eq!(price(&[&named, &absent]), price(&[&named]));
     let empty = Need::Evaluation(vec![absent.clone()]);
     assert_eq!(shown(&empty, &absent.0.unwrap(), &first).unwrap(), [0; 0]);
+}
+
+// Why: A table with long texts has row ids, and REPLACE can take a row's place by its id alone.
+#[test]
+fn no_row_is_replaced_by_its_row_id() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let (project, model, _) = filled();
+    let all = evaluations();
+    let state = model.state_id();
+    let kept = project.record_run(&run(), || all.iter().cloned(), &state, "one", &free());
+    assert!(kept.unwrap().new);
+    project.save(&path, &model, &free()).unwrap();
+    let file = Connection::open(&path).unwrap();
+    for (table, key, rest) in [
+        ("reason", "number", "entry, code, subject, message"),
+        ("entered", "number", "entry, input, value, unit"),
+        (
+            "imported",
+            "ordinal",
+            "entry, value, unit, quantity, component, axes, load_case, item, place",
+        ),
+    ] {
+        let act = format!(
+            "INSERT OR REPLACE INTO {table}(rowid, {key}, {rest})
+             SELECT rowid, 99, {rest} FROM {table} WHERE rowid = 1"
+        );
+        let refusal = file.execute(&act, []).expect_err(table).to_string();
+        assert!(refusal.contains("PROJECT-HISTORY-FIXED"), "{refusal}");
+    }
 }
