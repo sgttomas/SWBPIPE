@@ -221,11 +221,7 @@ impl Run {
         let mut members = BTreeMap::new();
         for id in &self.pipes {
             let name = self.identities.as_ref().map_or(id, |map| &map[id]);
-            let member = before.get(id).unwrap();
-            // Why: A distance along a bend is not measured on its chord.
-            if member.kind == "pipe" {
-                members.insert(name.as_str(), member);
-            }
+            members.insert(name.as_str(), before.get(id).unwrap());
         }
         let mut corrections = Vec::new();
         for (index, row) in data.records.iter().enumerate() {
@@ -246,12 +242,23 @@ impl Run {
                 |q: &Quantity| crate::quantity_value_in_unit(q, "m", Dimension::Length).unwrap();
             for key in ["distance", "end", "start"] {
                 if let Some(q) = row.quantity(key) {
-                    let original = creation::distance(a, b, &q.unit)?;
+                    // Why: A distance along a bend follows its arc, measured as the later check does.
+                    let reach = |member: &Record, from: &Record, to: &Record| {
+                        if member.kind == "bend" {
+                            creation::arc(member, || creation::chord(from, to), &q.unit)
+                        } else {
+                            creation::distance(from, to, &q.unit).map(Some)
+                        }
+                    };
+                    let (Some(original), Some(length)) =
+                        (reach(previous, a, b)?, reach(current, c, d)?)
+                    else {
+                        continue;
+                    };
                     if q.value > original {
                         return Err(format!("{}.{} lies beyond the original pipe", row.id, key));
                     }
                     // Why: The stored endpoints of a rigid turn may measure a rounding step shorter or longer.
-                    let length = creation::distance(c, d, &q.unit)?;
                     // Why: Moving the far bound alone could collapse or invert a narrow interval.
                     if q.value == original
                         || q.value > length
