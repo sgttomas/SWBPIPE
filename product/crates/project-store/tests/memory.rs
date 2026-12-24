@@ -15,7 +15,8 @@ use std::{
 use support::{
     below::{cells, forget_connections, pages_fetched, sqlite_bytes, watch},
     history::{
-        CONTEXT, Folder, Pool, cases, changed, damage, every_row, free, kinds, record, rows, table,
+        CONTEXT, Folder, Pool, cases, changed, damage, every_row, free, groups, kinds, record,
+        rows, table, telling,
     },
     runs::{evaluations, reason, run},
 };
@@ -130,30 +131,28 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     let kinds = kinds();
     let model = Model::from_records(support::complete()).unwrap();
     let all = many();
-    let solved = table("run", &model.state_id(), &all, true);
+    // Why: A message can be larger than all the rows of the solve that gave it.
+    let long: String = (0..400_000_u64)
+        .map(|n| format!("{} ", n * 7919 % 100_003))
+        .collect();
+    let solved = telling(&long, "run", &model.state_id(), &all, true);
     let next = table("next", &model.state_id(), &all, true);
     let solve = |table| NewSolve {
         state: "",
         model: &model,
         table,
-        context: CONTEXT,
         mode: "sparse_interactive",
         solver: Solver::Person,
         build: "0.0.0",
         cases: cases(),
     };
     let state = model.state_id();
-    // Why: A message can be larger than all the rows of the solve that gave it.
-    let long: String = (0..400_000_u64)
-        .map(|n| format!("{} ", n * 7919 % 100_003))
-        .collect();
     let path = folder.file("line.swbpipe");
     {
         let project = Project::new().unwrap();
         project.record_state(&model, &free()).unwrap();
         let first = NewSolve {
             state: &state,
-            context: &long,
             ..solve(&solved)
         };
         project.record_solve(first, &free()).unwrap();
@@ -217,6 +216,25 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
             held.quantities().map(|quantities| quantities.len())
         })
     });
+    // Why: The member field recorded beside these rows belongs to a case as well.
+    let in_a_case = 1 + all.iter().filter(|row| row.basis_ref.is_some()).count();
+    metered("every array of a solve at once", |pool| {
+        let cases = [
+            ("load_case", "SUS:1"),
+            ("load_case", "Δ hot"),
+            ("combination", "SUS:1"),
+        ];
+        stored.read(kinds.clone(), 0, groups(&cases), pool, |held| {
+            let mut arrays = Vec::new();
+            for (ty, id) in cases {
+                for kind in kinds.declarations() {
+                    arrays.push(held.array(&Basis::new(ty, id), &kind.kind)?.entries);
+                }
+            }
+            assert_eq!(arrays.iter().map(Vec::len).sum::<usize>(), in_a_case);
+            Ok(arrays.len())
+        })
+    });
     metered("the messages and the rows they name", |pool| {
         stored.read(kinds.clone(), 0, Need::Messages, pool, |held| {
             let messages = held.context()?.into_owned();
@@ -271,7 +289,6 @@ fn unsaved_work_keeps_its_memory_until_it_is_saved() {
         state: &state,
         model: &model,
         table: &table,
-        context: CONTEXT,
         mode: "sparse_interactive",
         solver: Solver::Person,
         build: "0.0.0",
@@ -534,6 +551,26 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
     stored
         .read(kinds(), 0, Need::Rows(1), &free(), |_| Ok(()))
         .unwrap();
+    let told = telling(&long, "told", &state, &rows(1.0), true);
+    let solve = NewSolve {
+        state: &state,
+        model: &model,
+        table: &told,
+        mode: "",
+        solver: Solver::Person,
+        build: "0.0.0",
+        cases: vec![],
+    };
+    project.record_solve(solve, &free()).unwrap();
+    let told = project.table("told").unwrap();
+    // Why: Few and short rows. Only the messages can account for what is held.
+    for need in [Need::Messages, Need::Evaluation(vec![])] {
+        metered(&format!("long messages alone, {need:?}"), |pool| {
+            told.read(kinds(), 0, need.clone(), pool, |held| {
+                held.context().map(|messages| messages.len())
+            })
+        });
+    }
     metered("ordering long names", |pool| {
         stored.read(kinds(), 0, Need::Search(1), pool, |held| {
             held.page(&query(Some(Column::Id), 1))
@@ -584,7 +621,6 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
                 state: &state,
                 model: &model,
                 table: &solved,
-                context: CONTEXT,
                 mode: "sparse_interactive",
                 solver: Solver::Person,
                 build: "0.0.0",
@@ -610,7 +646,6 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
             state: &state,
             model: &model,
             table: &solved,
-            context: CONTEXT,
             mode: "sparse_interactive",
             solver: Solver::Person,
             build: "0.0.0",
@@ -662,7 +697,7 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
     let project = Project::open(&many, &free()).unwrap().project;
     metered("listing the records", |pool| project.entries(pool));
     metered("reading a record", |pool| project.entry("import 7", pool));
-    let solved = table("next", &state, &wide, true);
+    let solved = telling(&long, "next", &state, &wide, true);
     let ends = || {
         let mut ends = cases();
         ends[0].id = long.clone();
@@ -678,7 +713,6 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
                 state: &state,
                 model: &model,
                 table: &solved,
-                context: &long,
                 mode: "sparse_interactive",
                 solver: Solver::Person,
                 build: "0.0.0",
@@ -692,7 +726,6 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
         state: &state,
         model: &model,
         table: &table("ends", &state, &rows(3.0), true),
-        context: CONTEXT,
         mode: "sparse_interactive",
         solver: Solver::Person,
         build: "0.0.0",
@@ -779,7 +812,6 @@ fn unsaved_records_and_labels_keep_only_the_memory_they_added() {
             state: &state,
             model: &model,
             table: &table(name, &state, rows, true),
-            context: CONTEXT,
             mode: "sparse_interactive",
             solver: Solver::Person,
             build: "0.0.0",
@@ -944,7 +976,6 @@ fn a_name_longer_than_any_the_project_can_hold_is_refused_without_being_copied()
             state: &state,
             model: &model,
             table: &solved,
-            context: CONTEXT,
             mode: "sparse_interactive",
             solver: Solver::Person,
             build: "0.0.0",
@@ -1067,12 +1098,12 @@ fn no_sound_solve_is_refused_and_none_holds_more_than_it_took() {
                 0 => format!("{start}{}", "n".repeat(1024 - start.len())),
                 _ => start,
             };
-            let solved = table(&name, &state, &rows, false);
+            let context = if n % 3 == 0 { "" } else { CONTEXT };
+            let solved = telling(context, &name, &state, &rows, false);
             let solve = NewSolve {
                 state: &state,
                 model: &model,
                 table: &solved,
-                context: if n % 3 == 0 { "" } else { CONTEXT },
                 mode: "",
                 solver: Solver::Assistant,
                 build: "0.0.0",

@@ -270,7 +270,6 @@ fn offer(
                 state,
                 model,
                 table,
-                context: solved.context(),
                 mode: "sparse_interactive",
                 solver: Solver::Person,
                 build: "trial",

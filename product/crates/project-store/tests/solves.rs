@@ -2,11 +2,14 @@
 pub mod support;
 use rusqlite::{Connection, types::Value};
 use std::path::Path;
-use support::history::{CONTEXT, Folder, cases, changed, free, kinds, record, rows, table};
+use support::history::{
+    CONTEXT, Folder, cases, changed, every_row, free, groups, kinds, record, rows, table, telling,
+};
 use swbpipe_model_records::model::{Datum, Draft, Model, definition::MODEL};
 use swbpipe_project_store::{
     Annotation, Need, NewSolve, Project, ProjectError, SolveHead, Solver, StateHead,
 };
+use swbpipe_results::reader::{Basis, Builder, Frame, Held, Identity};
 
 fn history(project: &Project) -> Vec<StateHead> {
     project.history(&free()).unwrap()
@@ -25,7 +28,6 @@ fn offer(project: &Project, state: &str, model: &Model, name: &str) -> Result<()
         state,
         model,
         table: &table,
-        context: CONTEXT,
         mode: "sparse_interactive",
         solver: Solver::Assistant,
         build: "0.0.0",
@@ -199,7 +201,6 @@ fn a_solve_needs_a_known_state_and_a_table_of_the_model_it_names() {
         state: &state,
         model: &model,
         table: &table,
-        context: CONTEXT,
         mode: "sparse_interactive",
         solver: Solver::Person,
         build: "0.0.0",
@@ -346,4 +347,116 @@ fn a_model_is_stored_once_however_many_solves_name_it() {
         kinds().declarations().len() * 3,
         raw(&path, "slot").len() - 1
     );
+}
+
+#[test]
+fn a_solve_is_recorded_with_the_messages_of_its_own_table() {
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let state = project.record_state(&model, &free()).unwrap();
+    let offer = |table: &Held| {
+        let solve = NewSolve {
+            state: &state,
+            model: &model,
+            table,
+            mode: "",
+            solver: Solver::Person,
+            build: "0.0.0",
+            cases: vec![],
+        };
+        project.record_solve(solve, &free())
+    };
+    let warned = r#"{"status":{},"diagnostics":[{"code":"HOT_REVIEW"}]}"#;
+    offer(&telling(warned, "warned", &state, &rows(1.0), true)).unwrap();
+    let identity = Identity {
+        solve: "silent".into(),
+        state: state.clone(),
+        revision: 3,
+    };
+    let empty = Frame::open(Builder::new(0).unwrap().finish().unwrap()).unwrap();
+    let silent = Held::new(identity, empty, kinds()).unwrap();
+    let refusal = offer(&silent).unwrap_err();
+    assert!(matches!(refusal, ProjectError::Refused(_)), "{refusal}");
+    assert_eq!(solves(&project).len(), 1);
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    assert_eq!(opened.context("warned", &free()).unwrap(), warned);
+}
+
+#[test]
+fn an_evaluation_reads_the_groups_it_named_and_no_other() {
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &rows(1.0));
+    let stored = project.table("one").unwrap();
+    let all = every_row(&stored);
+    let cases = [("load_case", "Δ hot"), ("combination", "SUS:1")];
+    let need = groups(&cases);
+    let shown = |need: &Need, basis: &Basis, kind: &str| {
+        stored.read(kinds(), 0, need.clone(), &free(), |held| {
+            let array = held.array(basis, kind)?;
+            Ok(array
+                .entries
+                .iter()
+                .map(|one| one.ordinal)
+                .collect::<Vec<_>>())
+        })
+    };
+    let first = kinds().declarations().next().unwrap().kind.clone();
+    let mut found = 0;
+    for (ty, id) in cases {
+        let basis = Basis::new(ty, id);
+        for kind in kinds().declarations() {
+            let expected = all
+                .iter()
+                .enumerate()
+                .filter(|(_, row)| row.kind == kind.kind && row.basis_ref.as_ref() == Some(&basis));
+            let expected: Vec<_> = expected.map(|(at, _)| at).collect();
+            found += expected.len();
+            assert_eq!(shown(&need, &basis, &kind.kind).unwrap(), expected);
+        }
+    }
+    assert!(found > 50);
+    let messages = stored.read(kinds(), 0, need.clone(), &free(), |held| {
+        held.context().map(|text| text.into_owned())
+    });
+    assert_eq!(messages.unwrap(), CONTEXT);
+    let hot = Basis::new("load_case", "Δ hot");
+    let one = |basis: Option<Basis>| Need::Group {
+        basis,
+        kind: first.clone(),
+    };
+    for (need, basis, kind) in [
+        (need.clone(), Basis::new("load_case", "SUS:1"), &*first),
+        (Need::Evaluation(vec![]), hot.clone(), &*first),
+        (Need::Messages, hot.clone(), &*first),
+        (Need::Search(1000), hot.clone(), &*first),
+        (Need::Rows(1000), hot.clone(), &*first),
+        (one(None), hot.clone(), &*first),
+        (
+            one(Some(hot.clone())),
+            Basis::new("combination", "Δ hot"),
+            &*first,
+        ),
+        (
+            one(Some(hot.clone())),
+            hot.clone(),
+            "global_nodal_displacement_y",
+        ),
+    ] {
+        let refusal = shown(&need, &basis, kind).unwrap_err().to_string();
+        assert!(refusal.contains("did not ask"), "{need:?}: {refusal}");
+    }
+    // Why: A rule can name a quantity the solve does not have. That is no reason to refuse it.
+    let absent = (Some(Basis::new("load_case", "absent")), first.clone());
+    let named = (Some(hot.clone()), first.clone());
+    let price = |groups: &[&(Option<Basis>, String)]| {
+        let groups = groups.iter().map(|one| (*one).clone()).collect();
+        stored.price(&Need::Evaluation(groups)).unwrap()
+    };
+    assert_eq!(price(&[&named, &absent]), price(&[&named]));
+    let empty = Need::Evaluation(vec![absent.clone()]);
+    assert_eq!(shown(&empty, &absent.0.unwrap(), &first).unwrap(), [0; 0]);
 }

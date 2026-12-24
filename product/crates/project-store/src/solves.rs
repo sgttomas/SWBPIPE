@@ -43,9 +43,8 @@ pub struct NewSolve<'a> {
     pub state: &'a str,
     /// The model the solve was given.
     pub model: &'a Model,
+    /// The solved rows, with the status and messages the solve gave. All of it is recorded.
     pub table: &'a Held,
-    /// The solve's status and diagnostics, as the solve gave them.
-    pub context: &'a str,
     pub mode: &'a str,
     pub solver: Solver,
     /// The SWBPIPE version that solved it.
@@ -316,6 +315,8 @@ impl Project {
         if store.solve_known(&identity.solve)? {
             return Err(ProjectError::Fixed(format!("Solve {}", identity.solve)));
         }
+        // Why: Taken apart from the rows, the messages could be those of another solve.
+        let context = solve.table.context().map_err(ProjectError::Refused)?;
         let head = Head {
             recorded: states::now()?,
             revision: identity.revision,
@@ -324,7 +325,7 @@ impl Project {
             build: solve.build.into(),
             cases: solve.cases,
         };
-        let text = memory::written(&head)? + solve.context.len() as u64;
+        let text = memory::written(&head)? + context.len() as u64;
         let text = text + identity.solve.len() as u64;
         let written = || {
             Ok(Written {
@@ -332,7 +333,7 @@ impl Project {
                 state,
                 hash: solve.state,
                 head: serde_json::to_string(&head).expect("it was just measured"),
-                context: solve.context,
+                context: &context,
             })
         };
         store.write_solve(solve.table, written, text, memory)

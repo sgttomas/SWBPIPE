@@ -3,7 +3,9 @@ pub mod support;
 use rusqlite::{Connection, params};
 use serde_json::json;
 use std::{collections::BTreeSet, fs, path::Path};
-use support::history::{Folder, changed, damage, every_row, free, kinds, record, rows, table};
+use support::history::{
+    Folder, changed, damage, every_row, free, groups, kinds, record, rows, table,
+};
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{Entry, Import, Need, NewSolve, Project, ProjectError, Solver};
 use swbpipe_results::reader::{Basis, Held};
@@ -170,9 +172,11 @@ fn once_each(path: &Path) {
 const SOLVES: [&str; 3] = ["one", "two", "three"];
 const ENTRIES: [&str; 3] = ["first", "second", "third"];
 
+const CASES: [(&str, &str); 2] = [("load_case", "SUS:1"), ("load_case", "Δ hot")];
+
 fn arrays(held: &Held) -> Result<String, String> {
     let mut all = String::new();
-    for (ty, set) in [("load_case", "SUS:1"), ("load_case", "Δ hot")] {
+    for (ty, set) in CASES {
         for kind in kinds().declarations() {
             let array = held.view_array(&Basis::new(ty, set), &kind.kind)?;
             all += &json!(array).to_string();
@@ -205,7 +209,7 @@ fn readings(path: &Path, states: &[String]) -> Vec<(String, Result<String, Proje
     }
     for name in SOLVES {
         let read = project.table(name).and_then(|stored| {
-            stored.read(kinds(), 3, Need::Search(1000), &free(), |held| arrays(held))
+            stored.read(kinds(), 3, groups(&CASES), &free(), |held| arrays(held))
         });
         all.push((format!("the arrays of {name}"), read));
         let quantities = project.table(name).and_then(|stored| {
@@ -342,7 +346,6 @@ fn no_reading_leaves_out_or_exchanges_what_a_damaged_index_lost() {
                     state: &state,
                     model: &model,
                     table: &solved,
-                    context: "{}",
                     mode: "sparse_interactive",
                     solver: Solver::Person,
                     build: "0.0.0",
@@ -356,7 +359,7 @@ fn no_reading_leaves_out_or_exchanges_what_a_damaged_index_lost() {
                 if answer.is_ok() {
                     let stored = again.table(new).unwrap();
                     let read =
-                        stored.read(kinds(), 3, Need::Search(1000), &free(), |held| arrays(held));
+                        stored.read(kinds(), 3, groups(&CASES), &free(), |held| arrays(held));
                     assert_eq!(
                         read.unwrap(),
                         arrays(&solved).unwrap(),

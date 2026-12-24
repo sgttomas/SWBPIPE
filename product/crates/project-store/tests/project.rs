@@ -9,14 +9,15 @@ use support::{
     exchange::{self, records, values},
     history::{CONTEXT, Folder, cases, damage, every_row, free, record, rows, table},
     inventory,
+    runs::runs_of_like_named_packs,
 };
 use swbpipe_model_records::{
     binary64::canonical_json_binary64_v1_text,
     model::{Author, Model, Origin},
 };
 use swbpipe_project_store::{
-    Annotation, Durability, Entry, FORMAT_VERSION, ImportedValue, Project, ProjectError, Solver,
-    save as save_model,
+    Annotation, Durability, Entry, Evaluation, FORMAT_VERSION, ImportedValue, Project,
+    ProjectError, Run, Solver, save as save_model,
 };
 use swbpipe_results::reader::{Filter, Query, Row};
 
@@ -47,6 +48,11 @@ fn row_facts(solve: &str, rows: &[Row]) -> Vec<Fact> {
 fn entry_facts(name: &str, held: &(Entry, Vec<ImportedValue>), of: String) -> Fact {
     let bits: Vec<_> = held.1.iter().map(|v| v.value.to_bits()).collect();
     (format!("record {name}"), format!("{of} {held:?} {bits:?}"))
+}
+
+fn run_fact(state: &str, solve: &str, run: &Run, all: &[Evaluation], read: &[Row]) -> Fact {
+    let what = format!("{state} {solve} {run:?} {all:?} {read:?}");
+    ("run".into(), what)
 }
 
 fn solves() -> [(&'static str, f64, usize); 3] {
@@ -90,6 +96,12 @@ fn given(states: [&Model; 2], open: &Model) -> Vec<Fact> {
         let of = format!("{:?} {solve:?}", Some(state));
         facts.push(entry_facts(&name, &(entry, values(&name)), of));
     }
+    let solved = table("one", &ids[0], &rows(1.0), true);
+    let page = solved.page(&page_from(0)).unwrap();
+    let read = [0, 1, 3, 8].map(|at: usize| page.rows[at].row.clone());
+    for (run, all) in runs_of_like_named_packs() {
+        facts.push(run_fact(&ids[0], "one", &run, &all, &read));
+    }
     facts
 }
 
@@ -131,10 +143,17 @@ fn contents(path: &Path) -> Vec<Fact> {
             facts.push((format!("field of {name}"), format!("{field:?}")));
         }
     }
-    for head in project.entries(&free()).unwrap() {
+    let entries = project.entries(&free()).unwrap();
+    for head in entries.iter().filter(|head| head.kind != "run") {
         let of = format!("{:?} {:?}", head.state, head.solve.as_deref());
         let held = project.entry(&head.name, &free()).unwrap();
         facts.push(entry_facts(&head.name, &held, of));
+    }
+    for head in project.runs(&free()).unwrap() {
+        let page = project.run_page(&head.name, 0, 1000, &free()).unwrap();
+        let read: Vec<_> = page.rows.into_values().collect();
+        let all = &page.evaluations;
+        facts.push(run_fact(&head.state, &head.solve, &head.run, all, &read));
     }
     facts
 }
@@ -153,6 +172,11 @@ fn filled() -> (Project, Model, Model) {
         .label_state(&first.state_id(), &label("Rev 0"), &free())
         .unwrap();
     project.label_solve("two", &label("Hot"), &free()).unwrap();
+    for (run, all) in runs_of_like_named_packs() {
+        let all = all.into_iter();
+        let kept = project.record_run(&run, all, &first.state_id(), "one", &free());
+        assert!(kept.unwrap().new);
+    }
     let draft = first.records();
     println!("{} fields of every kind", inventory(draft).unwrap());
     let mut sources = BTreeSet::new();

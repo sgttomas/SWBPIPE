@@ -155,3 +155,28 @@ pub fn evaluations() -> Vec<Evaluation> {
         },
     ]
 }
+
+/// Runs on one result of 90 whose packs carry the same name and version. Only what is in the pack
+/// and where it came from differ, and with them the outcome.
+pub fn runs_of_like_named_packs() -> Vec<(Run, Vec<Evaluation>)> {
+    [
+        (saved("1"), 100.0),
+        (draft("2", Some("plant.rules")), 80.0),
+        (saved("2"), 80.0),
+        (draft("2", Some("other.rules")), 80.0),
+        (draft("3", None), 80.0),
+    ]
+    .into_iter()
+    .map(|(source, limit)| {
+        let mut all = evaluations();
+        all[0].result = Ok(Outcome {
+            exceeds: 90.0 > limit,
+            value: Some(amount(90.0, "MPa")),
+            limit: Some(amount(limit, "MPa")),
+            value_in_limit_unit: None,
+            ratio: Ok(90.0 / limit),
+        });
+        (Run { source, ..run() }, all)
+    })
+    .collect()
+}

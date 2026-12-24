@@ -31,6 +31,24 @@ pub enum Need {
     Quantities,
     /// The solve's messages, with a search for the rows they name.
     Messages,
+    /// The messages, and every row of each of these groups, all at once. A group can be empty.
+    Evaluation(Vec<(Option<Basis>, String)>),
+}
+
+impl Need {
+    fn messages(&self) -> bool {
+        matches!(self, Self::Messages | Self::Evaluation(_))
+    }
+
+    fn names(&self, wanted: Option<&Basis>, of: &str) -> bool {
+        match self {
+            Self::Group { basis, kind } => basis.as_ref() == wanted && kind == of,
+            Self::Evaluation(groups) => groups
+                .iter()
+                .any(|(basis, kind)| basis.as_ref() == wanted && kind == of),
+            _ => false,
+        }
+    }
 }
 
 fn price(size: TextSize, rows: u64, compared: u64) -> u64 {
@@ -68,7 +86,7 @@ type LentRows = (BTreeMap<u64, Row>, Box<dyn Lease>);
 #[derive(Debug)]
 struct Lent {
     table: SolveTable,
-    messages: bool,
+    need: Need,
     counts: Option<Counts>,
 }
 
@@ -391,16 +409,24 @@ impl SolveTable {
 
     /// The memory one reading takes, known before any of its rows is read.
     pub fn price(&self, need: &Need) -> Result<u64, ProjectError> {
-        let mut messages = 0;
         let (rows, compared) = match need {
             Need::Rows(rows) => (*rows as u64, 0),
             Need::Search(rows) => (*rows as u64, self.count),
             Need::Group { basis, kind } => (self.group_size(basis.as_ref(), kind)?, 0),
             Need::Quantities => (0, 0),
-            Need::Messages => {
-                messages = self.with(|store| store.context_bytes(self.solve))?;
-                (MAX_PAGE_ROWS as u64, self.count)
+            Need::Messages => (MAX_PAGE_ROWS as u64, self.count),
+            Need::Evaluation(groups) => {
+                // Why: The search for the rows the messages name holds a page beside the groups.
+                let mut rows = MAX_PAGE_ROWS as u64;
+                for (basis, kind) in groups {
+                    rows = rows.saturating_add(self.group_size(basis.as_ref(), kind)?);
+                }
+                (rows, self.count)
             }
+        };
+        let messages = match need.messages() {
+            true => self.with(|store| store.context_bytes(self.solve))?,
+            false => 0,
         };
         Ok(price(self.size, rows.min(self.count), compared).saturating_add(messages))
     }
@@ -430,7 +456,7 @@ impl SolveTable {
         let (counts, _counting) = counted.unzip();
         let lent = Lent {
             table: self.clone(),
-            messages: need == Need::Messages,
+            need,
             counts,
         };
         let mut table =
@@ -575,7 +601,7 @@ impl Rows for Lent {
 
     fn context(&self) -> Result<String, String> {
         // Why: They can be larger than every row a page asks memory for.
-        if !self.messages {
+        if !self.need.messages() {
             return Err("This reading did not ask for the solve's messages.".into());
         }
         let table = &self.table;
@@ -603,6 +629,10 @@ impl Rows for Lent {
     }
 
     fn group(&self, basis: Option<&Basis>, kind: &str) -> Result<Vec<usize>, String> {
+        // Why: Memory was asked for only the groups the reading named.
+        if !self.need.names(basis, kind) {
+            return Err(format!("This reading did not ask for {kind} of this case."));
+        }
         self.table
             .ordinals(basis, kind)
             .map_err(|error| error.to_string())

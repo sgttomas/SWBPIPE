@@ -1,9 +1,9 @@
 //! A recorded solve answers every query exactly as the solved table did.
 pub mod support;
 use serde_json::{Value, json};
-use support::history::{Folder, changed, free, kinds, member_length, record, rows, table};
+use support::history::{Folder, changed, free, groups, kinds, member_length, record, rows, table};
 use swbpipe_model_records::model::Model;
-use swbpipe_project_store::{Need, Project, SolveTable};
+use swbpipe_project_store::{Project, SolveTable};
 use swbpipe_results::reader::{Basis, DisplayUnits, Held, Query, Row, StationSide};
 
 fn queries() -> Vec<Value> {
@@ -70,9 +70,16 @@ fn page(held: &Held, query: &Value) -> Result<(String, Vec<Option<u64>>), String
     Ok((text, bits(&rows)))
 }
 
+const CASES: [(&str, &str); 4] = [
+    ("load_case", "SUS:1"),
+    ("load_case", "Δ hot"),
+    ("combination", "SUS:1"),
+    ("combination", "absent"),
+];
+
 fn read<T>(stored: &SolveTable, see: impl FnOnce(&mut Held) -> Result<T, String>) -> T {
     stored
-        .read(kinds(), 3, Need::Search(1000), &free(), see)
+        .read(kinds(), 3, groups(&CASES), &free(), see)
         .unwrap()
 }
 
@@ -91,12 +98,7 @@ fn agree(solved: &Held, stored: &SolveTable) {
             assert_eq!(page(held, &query), page(solved, &query), "{query}");
         }
         let kinds = kinds();
-        for (ty, set) in [
-            ("load_case", "SUS:1"),
-            ("load_case", "Δ hot"),
-            ("combination", "SUS:1"),
-            ("combination", "absent"),
-        ] {
+        for (ty, set) in CASES {
             for kind in kinds.declarations() {
                 let basis = Basis::new(ty, set);
                 let view = |held: &Held| held.view_array(&basis, &kind.kind).map(|a| json!(a));
