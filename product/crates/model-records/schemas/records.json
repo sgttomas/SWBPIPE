@@ -19,7 +19,9 @@
     "audit_length": {"form": "quantity", "of": ["length"], "offer": "audit_length"},
     "mill_tolerance": {"form": "quantity", "of": ["length", "dimensionless"]},
     "angle": {"form": "quantity", "of": ["angle"]},
-    "pressure": {"form": "quantity", "of": ["pressure"]},
+    "gauge_pressure": {"form": "quantity", "of": ["pressure"], "basis": "gauge"},
+    "stated_pressure": {"form": "quantity", "of": ["pressure"], "basis": "stated_in_record"},
+    "surface_pressure": {"form": "quantity", "of": ["pressure"], "basis": "not_applicable"},
     "stress": {"form": "quantity", "of": ["stress"]},
     "area": {"form": "quantity", "of": ["area"]},
     "density": {"form": "quantity", "of": ["density"]},
@@ -217,11 +219,11 @@
     },
     "operating": {
       "temperature": "temperature",
-      "pressure": "pressure",
+      "pressure": "gauge_pressure",
       "contents_density": "density",
       "contents_name": "text"
     },
-    "pressure": {"pressure_basis": "pressure_basis", "pressure": "pressure"},
+    "pressure": {"pressure_basis": "pressure_basis", "pressure": "stated_pressure"},
     "loading": {"occasional": "switch", "axes": "coordinate_system"},
     "element_target": {"elements": "element_list"},
     "category": {"category": "category"}
@@ -559,7 +561,7 @@
     },
     "wind_level": {
       "groups": ["identity_labels"],
-      "fields": {"profile": "wind_profile_ref", "elevation": "length", "pressure": "pressure", "speed": "velocity"}
+      "fields": {"profile": "wind_profile_ref", "elevation": "length", "pressure": "surface_pressure", "speed": "velocity"}
     },
     "weight_load": {
       "groups": ["identity_labels", "loading", "element_target", "direction"],
@@ -567,7 +569,7 @@
     },
     "pressure_load": {
       "groups": ["identity_labels", "loading", "element_target"],
-      "fields": {"regions": "region_list", "pressure": "pressure"}
+      "fields": {"regions": "region_list", "pressure": "gauge_pressure"}
     },
     "temperature_load": {
       "groups": ["identity_labels", "loading", "element_target"],
@@ -593,7 +595,7 @@
       "groups": ["identity_labels", "loading", "element_target", "direction"],
       "fields": {
         "profile": "wind_profile_ref",
-        "uniform_pressure": "pressure",
+        "uniform_pressure": "surface_pressure",
         "shape_factor": "dimensionless",
         "spans": "wind_span_list"
       }

@@ -56,6 +56,7 @@ async fn discovery_and_an_edit_cross_the_contained_bridge_on_the_open_session() 
         support::numeric_values(&offer["ok"]),
         support::numeric_values(&published["tools"])
     );
+    support::assert_published(&host, &offer["ok"]);
     assert_eq!(host.last_refusal(), None);
     println!(
         "Native MCP catalogue contains {} tools in {encoded} bytes",

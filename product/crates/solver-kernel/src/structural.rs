@@ -380,6 +380,7 @@ pub struct StructuralSolution {
 }
 #[derive(Debug)]
 pub struct PreparedSystem<'s> {
+    pub(crate) refine_once: bool,
     source: &'s StructuralSystem<'s>,
     force_binding: ForceBinding<'s>,
     /// K-D5: present only for a `FormationCheckedSystem`.
@@ -520,6 +521,7 @@ impl Represented for StructuralSystem<'_> {
 }
 /// K1: what the completion reads from a prepared system, dense or sparse.
 trait PreparedGate {
+    fn refine_once(&self) -> bool { false }
     /// The right-hand side and the scale exponents both have `n` entries (and,
     /// for dense, the matrix is n by n).
     fn gate_shape_matches(&self, n: usize) -> bool;
@@ -539,6 +541,7 @@ trait PreparedGate {
     fn gate_symmetry(&self) -> (bool, f64, Option<String>);
 }
 impl PreparedGate for PreparedSystem<'_> {
+    fn refine_once(&self) -> bool { self.refine_once }
     fn gate_shape_matches(&self, n: usize) -> bool {
         self.matrix.len() == n && self.rhs.len() == n && self.scale_exponents.len() == n
     }
@@ -1525,6 +1528,7 @@ fn prepare_bound<'s>(
     let (perturbation, load_perturbation, rounding) =
         audit_contributions(system, &exponents, &rhs)?;
     Ok(PreparedSystem {
+        refine_once: false,
         source: system,
         force_binding,
         formation: None,
@@ -1873,7 +1877,7 @@ where
             .iter()
             .map(|r| r.guarded_ratio / r.target)
             .fold(0.0, f64::max);
-        if residual.iter().all(|r| r.passed) {
+        if (attempts > 0 || !prepared.refine_once()) && residual.iter().all(|r| r.passed) {
             let intended = audit_intended_action(equations, &u)?;
             if intended.iter().any(|r| !r.passed) {
                 return Err(unresolved(

@@ -193,15 +193,15 @@ fn supports_and_each_case_have_distinct_parameters_and_overrides() {
 #[test]
 fn each_run_has_its_own_condition_and_separate_test_inputs() {
     fields("condition", "name:text");
-    fields("operating_values","element:element_ref condition:condition_ref temperature:temperature pressure:pressure contents_density:density");
-    fields("test_values","element:element_ref case:case_ref temperature:temperature pressure:pressure contents_density:density reuse_temperature:condition_source reuse_pressure:condition_source reuse_contents:condition_source");
+    fields("operating_values","element:element_ref condition:condition_ref temperature:temperature pressure:gauge_pressure contents_density:density");
+    fields("test_values","element:element_ref case:case_ref temperature:temperature pressure:gauge_pressure contents_density:density reuse_temperature:condition_source reuse_pressure:condition_source reuse_contents:condition_source");
     domain("element_ref", Form::Reference, ELEMENTS);
     domain("condition_source", Form::Reference, "operating_values");
     domain("condition_ref", Form::Reference, "condition");
     domain("region_list", Form::References, "pressure_region");
     fields(
         "pressure_region",
-        "members:element_list terminals:ends pressure:pressure",
+        "members:element_list terminals:ends pressure:stated_pressure",
     );
     fields("weight_load", "parts:parts gravity:acceleration");
     domain(
@@ -209,7 +209,10 @@ fn each_run_has_its_own_condition_and_separate_test_inputs() {
         Form::Set,
         "pipe contents insulation lining coating components",
     );
-    fields("pressure_load", "pressure:pressure regions:region_list");
+    fields(
+        "pressure_load",
+        "pressure:gauge_pressure regions:region_list",
+    );
     fields(
         "temperature_load",
         "temperature:temperature interval:temperature_interval",
@@ -222,12 +225,12 @@ fn each_run_has_its_own_condition_and_separate_test_inputs() {
     fields("wind_profile", "datum_elevation:length");
     fields(
         "wind_level",
-        "profile:wind_profile_ref elevation:length pressure:pressure speed:velocity",
+        "profile:wind_profile_ref elevation:length pressure:surface_pressure speed:velocity",
     );
     fields("wind_load","profile:wind_profile_ref direction_x:dimensionless direction_y:dimensionless direction_z:dimensionless elements:element_list spans:wind_span_list");
     fields(
         "wind_load",
-        "uniform_pressure:pressure shape_factor:dimensionless",
+        "uniform_pressure:surface_pressure shape_factor:dimensionless",
     );
     domain("wind_span_list", Form::References, "wind_span");
     fields(
@@ -372,4 +375,26 @@ fn the_carried_operations_have_a_place_for_stations_preferences_and_pack_referen
         assert_eq!(MODEL.records["project"].fields[&key], key);
         domain(&key, Form::Unit, dimension);
     }
+}
+
+// Why: A field given the wrong basis would still satisfy the definition's own check.
+#[test]
+fn every_pressure_says_what_it_is_measured_from() {
+    let mut found = BTreeSet::new();
+    for (kind, layout) in &MODEL.records {
+        for (name, domain) in &layout.fields {
+            if let Some(basis) = MODEL.types[domain].basis {
+                found.insert((kind.as_str(), name.as_str(), format!("{basis:?}")));
+            }
+        }
+    }
+    let expected = [
+        ("operating_values", "pressure", "Gauge"),
+        ("pressure_load", "pressure", "Gauge"),
+        ("pressure_region", "pressure", "StatedInRecord"),
+        ("test_values", "pressure", "Gauge"),
+        ("wind_level", "pressure", "NotApplicable"),
+        ("wind_load", "uniform_pressure", "NotApplicable"),
+    ];
+    assert_eq!(found, expected.map(|(k, f, b)| (k, f, b.to_owned())).into());
 }

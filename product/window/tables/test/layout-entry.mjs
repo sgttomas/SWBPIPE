@@ -16,7 +16,7 @@ const root=resolve(import.meta.dirname,"../../../..");
 const json=path=>JSON.parse(readFileSync(path,"utf8"));
 const traceLabels={
   material:["Material"], section:["Section"], temperature:["Installation temperature","Temperature · Hot","Temperature · Cold"],
-  pressure:["Pressure · Hot","Pressure · Cold"],
+  pressure:["Gauge pressure · Hot","Gauge pressure · Cold"],
   contents:["Contents · Hot","Contents density · Hot","Contents · Cold","Contents density · Cold"],
   insulation:["Insulation thickness","Insulation density"], lining:["Lining thickness","Lining density"],
   coating:["Coating thickness","Coating density"], wind:["Wind exposure"],

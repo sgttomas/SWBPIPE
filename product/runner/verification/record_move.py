@@ -155,7 +155,11 @@ def ownership(root, sources, prior):
     return len(signatures)
 
 
-def vocabulary(rows, read):
+RESTORED = {"rules": "product/crates/rules/tests/validator_vocabulary.rs"}
+
+
+def vocabulary(rows, read, present):
+    """Hold each half to its terms, at its detached path or in the part that took it back."""
     for owner, name, symbols in (
         ("DEL-06-03", "library", {"LibraryKind", "REQUIRED_PROVENANCE_FIELDS", "LIBRARY_KINDS",
                                  "PROVENANCE_RECORD_FIELDS", "from_token", "token"}),
@@ -165,7 +169,14 @@ def vocabulary(rows, read):
     ):
         file = MODEL + "tests/vocabularies/" + name + ".rs"
         row = rows["D-9", owner]
-        require(row.state == "live" and row.whole == {file}, f"wrong {name} D-9 path")
+        if row.state == "closed":
+            require(name in RESTORED and file not in present, f"closed {name} half still detached")
+            file = RESTORED[name]
+            require(file in present, f"missing restored {name} vocabulary check")
+            # Why: The part that took the test back must compare its own vocabulary, not a copy.
+            symbols = symbols | {"swbpipe_" + name}
+        else:
+            require(row.state == "live" and row.whole == {file}, f"wrong {name} D-9 path")
         root = hygiene.parse_source(file, read(file)).root_node
         used = {node.text.decode() for node in hygiene._walk(root) if node.type in {"identifier", "type_identifier"}}
         require(symbols <= used and "assert_eq" in used and "test" in used,
@@ -190,6 +201,20 @@ def readers(prior, current, read):
     paths = {conditions + file for file in ("resolution.rs", "resolution_tests.rs")}
     items = {(settings, "item:" + name) for name in SETTING_ITEMS}
     required = prior[key].shared | items
+    # Why: The formerly pressure-free validator now checks primitive motion on both routes.
+    motion = SOLVER + "src/imposed_motion.rs"
+    original = motion, "item:validate_pressure_free"
+    shared = motion, "item:validate_primitives"
+    source = read(motion)
+    definitions = set(departures.rust_items(motion, source))
+    tree = hygiene.parse_source(motion, source)
+    calls = [node.child_by_field_name("function").text for f in tree.root_node.named_children
+             if f.type == "function_item" and f.child_by_field_name("name").text == b"validate"
+             for node in hygiene._walk(f) if node.type == "call_expression"]
+    require(original in required and original not in replay.shared and original[1] not in definitions
+            and shared in replay.shared and shared[1] in definitions and calls.count(b"validate_primitives") == 1,
+            "missing shared motion validation")
+    required = (required - {original}) | {shared}
     joint = SOLVER + "src/joint.rs"
     historical = (joint, "item:disclose_annotation_joints")
     if (SOLVER + "src/lib.rs", "item:replaying") in replay.shared:
@@ -214,7 +239,7 @@ def audit(root, head):
     require(prior["D-9", "DEL-03-07"] == current["D-9", "DEL-03-07"], "self-weight departure changed")
     readers(prior, current, lambda path: changeset.git(root, "show", f"{head}:{path}"))
     sources = committed_sources(root, carried(root, head))
-    vocabulary(current, sources.__getitem__)
+    vocabulary(current, sources.__getitem__, sources)
     signatures = ownership(root, sources, prior["D-1", "DEL-05-01"])
     return dict(definitions=96, signatures=signatures, shared=85, exact_moves=len(SECOND) + len(DIRECT) + 1)
 

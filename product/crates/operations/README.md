@@ -114,7 +114,11 @@ decimal fraction that would round to one still fails.
 An empty case can state `"pressure_regions": []` explicitly. Omitting that
 field leaves the question unanswered. A point action names its case as
 well as its own target. Adding or removing the action updates both
-records together. Removing an action still used by another case fails.
+records together. To remove an action, name every case that uses it.
+One step then takes it out of all of them, including any list of loads
+that snubbers resist, and deletes it. A missed case is named in the
+refusal and nothing changes. An intended finding that concerns the
+load also prevents the deletion and is named.
 Removing a case leaves the actions available as separate records.
 Deleting a pipe removes it from its line, preserving the other members in
 order, even when that leaves an empty line. A load still attached to the
@@ -181,7 +185,26 @@ must still supply the same value. Its original proposal identity stays
 with it even when unrelated edits change the current model hash. An insertion
 follows its nearest surviving predecessor. Independent additions and
 removals can share a case or line while retaining the relative order of
-the other members.
+the other members. This covers a case's loads and the loads that its
+snubbers resist or are offered.
+
+History also keeps the state of both documents after an applied step.
+When no step at or after the first one that changes is applied, as in a redo
+of the newest, the replay starts from the present state. Otherwise it starts
+from the nearest kept state before that step. While the state just before it
+is kept, undoing the newest step runs nothing again. Redoing it runs that one
+step. Records that a step left alone are shared with the state before it and
+counted once.
+
+The records of the kept states stay within an estimated 256 MiB, one
+thirty-second of the memory that PRD/REQ-033 allows. The estimate errs on the
+high side. The states also hold at most 32 copies of the second document
+besides the opening one. That document does not say how large it is, so its
+copies are not part of the 256 MiB.
+When either limit is passed the oldest states go first. An undo that needs
+one of them starts further back or at the opening, takes longer and gives the
+same result and the same refusals. The opening state is kept as well, outside
+the ceiling, so each open history holds one more copy of its model's records.
 
 For the second document, the editor records which step last wrote each
 value before applying a batch. Undo and redo check those dependencies
@@ -205,7 +228,14 @@ example through both writers and both history callers.
 `record` selects the action kind. `update_load` and `delete_primitive_load`
 use the same names. For compatibility, omitting `record` on these three
 calls selects `point_load`, including when `update_load` contains a
-`remove` list. An explicit null is invalid. No kind selection supplies
+`remove` list. An explicit null is invalid. A file can also hold a
+`pressure_load`, which stops a solve. Only `delete_primitive_load`
+accepts it. Enter pressure with `create_pressure_region` and list the
+region in every case that should carry it.
+
+`delete_primitive_load` takes `cases`, the complete list of cases that
+use the load. An empty list or no list states that none does. A single
+`case` remains valid for a load used by one case. Give one form only. No kind selection supplies
 missing engineering values.
 
 - A point or occasional action names one node or one station on a member.

@@ -1,6 +1,6 @@
 import {axes,display,entered,idsForNumber,elements,numberText,supportIdFor,value,
   type Key,type Row,type RunSheetNumbering,type Sheet,type Source} from "./runSheetModel.js";
-import {label,sourceText} from "../engineering/tableState.js";
+import {fieldLabel,sourceText} from "../engineering/tableState.js";
 import {supportKinds} from "./runSheetComponents.js";
 import {cell,columns,owner,visibleRows,type Column,type Offers,type Typed} from "./runSheetLedger.js";
 
@@ -20,7 +20,7 @@ export function pendingValues(rows:readonly Row[]) {
     const pending = new Map<string,string>();
     for (const [field,{entered}] of Object.entries(row.fields ?? {})) {
       if (entered?.source?.pending) {
-        pending.set(field,row.id+" · "+label(field)+" "+display(entered.value)+" · "+sourceText(entered.source));
+        pending.set(field,row.id+" · "+fieldLabel(row.kind,field)+" "+display(entered.value)+" · "+sourceText(entered.source));
       }
     }
     if (pending.size) entries.set(row.id,pending);

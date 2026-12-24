@@ -14,6 +14,8 @@ import unittest
 from product.checks import assurance_run, changeset, native_examples, selection
 from product.reference.archive import lines
 from product.reference.capture.suites import ROOT
+from product.reference.translator import translate
+from product.runner.verification import condition_trials
 from . import conditions, inventory, readback
 from .compare import DATA, bits, compare_document, compare_numbers, compare_shear, replay, text_index, window
 
@@ -132,7 +134,7 @@ class NativeAnswers(unittest.TestCase):
 
     def test_independent_resolution_and_comparison(self):
         counts = conditions.compare_all(self.observed, self.historical, self.binary)
-        self.assertEqual(counts["changed"], 10)
+        self.assertEqual(counts["changed"], 6)
         self.assertEqual(counts["exercised"], 1179)
         self.assertEqual(counts["resolved"], 39)
         self.assertEqual(counts["cases"], 4)
@@ -171,6 +173,43 @@ class NativeAnswers(unittest.TestCase):
                     conditions.inspect(actual, answer, name)
                     with self.assertRaisesRegex(ValueError, "resolution"):
                         conditions.inspect(actual, empty, name)
+
+    def test_the_native_plan_applies_each_use_on_an_exact_contract(self):
+        pairs, _, _, _ = condition_trials.inputs()
+        with conditions.stages(self.observed) as apply, window(self.binary) as call:
+            for name in condition_trials.USES:
+                with self.subTest(example=name):
+                    model = pairs[name, "condition"]["model"]
+                    explicit, = pairs[name, "twin"]["model"]["load_cases"]
+                    preview = call("preview_condition_source", text=json.dumps(model))["Ok"]
+                    self.assertTrue(preview["resolved"])
+                    self.assertEqual(preview["diagnostics"], [])
+                    refs = explicit.get("equivalent_static", {}).get("wind", {}).get("exposed_pipe_refs")
+                    self.assertEqual(preview["cases"], [dict(case_id=explicit["id"],
+                                     generated_primitive_loads=explicit["primitive_loads"],
+                                     wind_exposed_pipe_refs=refs)])
+                    self.check_solve(apply, model, preview, name)
+            hydro, = (r for r in condition_trials.requests()
+                      if r["id"] == "0c5de0b3b64eee71e8c92332500964e4a1a50d970f49f0bcbb5ec0a15a9f6a8b")
+            model = translate(hydro["request"])["model"]
+            case, = model["load_cases"]
+            self.assertEqual(case["condition_use"], {"contents_density": "HYDRO"})
+            self.assertEqual(case["test_condition"]["kind"], "hydrostatic")
+            preview = call("preview_condition_source", text=json.dumps(model))["Ok"]
+            self.assertTrue(preview["resolved"])
+            self.assertEqual((preview["diagnostics"], preview["cases"]), ([], []))
+            self.check_solve(apply, model, preview, case["id"])
+            bad = deepcopy(pairs["restrained_thermal", "condition"]["model"])
+            bad["load_cases"][0]["condition_use"] = {"pressure": "OPE"}
+            answer = call("preview_condition_source", text=json.dumps(bad))["Ok"]
+            conditions.variant_check(apply(bad), answer, "pressure selection",
+                                     "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED")
+
+    def check_solve(self, apply, model, preview, name):
+        report = apply(model)
+        conditions.inspect(report, preview, name)
+        self.assertEqual([status["Ok"]["status"] for status, _ in report[3]], ["MECHANICS_SOLVED"] * 2)
+        self.assertFalse(any(d["severity"] == "blocking" for d in report[1]["Ok"]))
 
     def test_current_values_and_both_historical_forms(self):
         result = replay(self.binary)
@@ -319,13 +358,15 @@ class NativeAnswers(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "hash or form changed"):
                     compare_document(call, texts, wrong)
             # Why: Checking only unchanged controls would let an earlier reply mask a stale preview.
+            exact, = [row for row in documents if row["pointer"] == "/rows/4/model"]
+
             def stale(name, **args):
                 if name == "preview_condition_source":
-                    return {"Ok": model["preview"]}
+                    return {"Ok": exact["preview"]}
                 return call(name, **args)
 
             with self.assertRaisesRegex(ValueError, "condition preview"):
-                compare_document(stale, texts, model)
+                compare_document(stale, texts, exact)
             unchanged, = [row for row in documents if row["pointer"] == "/rows/6/model"]
             for part, label in [("preview", "condition preview"), ("check", "document report")]:
                 wrong = deepcopy(unchanged)
@@ -341,7 +382,7 @@ class NativeAnswers(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "shear modulus mismatch"):
                     compare_shear(call, [modulus])
 
-        with conditions.stages(self.historical, replay=True) as apply:
+        with conditions.stages(self.observed) as apply:
             actual = apply(json.loads(texts[model["text"]]))
             conditions.inspect(actual, model["preview"], "control")
             for field in ("generated_primitive_loads", "wind_exposed_pipe_refs", "case_id"):

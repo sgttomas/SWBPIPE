@@ -33,6 +33,7 @@ TRIALS = (
     "tools/software_workflow/test_documentation_ci.py::test_document_input_runs_exactly_its_reader_and_holds_the_verdict",
     "tools/software_workflow/test_documentation_ci.py::test_the_real_guard_rejects_a_runnable_specification",
     "tools/software_workflow/test_documentation_ci.py::test_a_rename_is_routed_by_both_of_its_paths",
+    "tools/software_workflow/test_main_evidence.py",
     "tools/software_workflow/test_main_first.py",
     "tools/software_workflow/test_run_record_leaks.py",
     "tools/software_workflow/test_repository_checks.py::test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files",

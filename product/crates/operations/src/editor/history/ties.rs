@@ -139,7 +139,7 @@ impl<D: Document> History<'_, D> {
                 return None;
             }
             *replayed += count(&trial);
-            match self.replay(&trial) {
+            match self.replay(&trial, None) {
                 Ok(_) => {
                     live = trial;
                     taken.extend(next);

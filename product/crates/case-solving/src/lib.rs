@@ -2676,8 +2676,6 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     // RT-A3 increment 1 (D-1): the junction closures' named warnings, once.
     pressure_runtime::junction_closure_warnings(&model, &mut diagnostics);
     case_state::resolve::validate_document(&model, request_materials_supplied, &mut diagnostics);
-    // W-16 slice a: the named imposed-displacement checks (and the exact
-    // route's refusal) run ahead of generic validation.
     if imposed_motion::validate(&model, &mut diagnostics) { return PreFormation::Blocked(model, diagnostics); }
     validate_model_inputs(&model, &materials, &mut diagnostics);
     validate_support_family_tokens(&model, &mut diagnostics);
@@ -3975,17 +3973,11 @@ fn solve_prepared_load_case(
             nonlinear_state: None,
         });
     }
-    // W-16 R-c: a pressure-free case's moved spring bases, one per prepared
-    // spring (0.0 when unmoved), and their formed loads k·g; refusals join
-    // the motion maps' check below.
     let before = diagnostics.len();
     // R-4 §3.7 S6: a resolved case's active spring bases (`base_motion`) take
     // the same per-spring map and the same formed loads.
     let spring_ground = match load_state {
         Some(state) => load_state_spring_ground(state, spring_entries, &load_case.id, diagnostics),
-        #[cfg(not(any(test, swbpipe_replay)))]
-        None => vec![0.0; spring_entries.len()],
-        #[cfg(any(test, swbpipe_replay))]
         None => imposed_motion::case_spring_ground(model, load_case, spring_entries, diagnostics),
     };
     certified_loads::spring_base_motion(&mut ledger, spring_entries, &spring_ground);
@@ -4020,28 +4012,18 @@ fn solve_prepared_load_case(
             .copied()
             .chain(force.values().iter().copied()),
     )?;
-    // W-16 slice a: a pressure-free case's support-targeted primitives, as
-    // its own prescribed map; `None` (the existing path) when it has none.
-    let pf_motion: Option<std::collections::BTreeMap<usize, f64>> = match load_state {
+    let primitive_motion: Option<std::collections::BTreeMap<usize, f64>> = match load_state {
         Some(_) => None,
-        #[cfg(not(any(test, swbpipe_replay)))]
-        None => None,
-        #[cfg(any(test, swbpipe_replay))]
         None => imposed_motion::case_prescribed(model, load_case, restrained_dofs, diagnostics),
     };
     // W-16 stage 2 (R-b): the case's moved nonlinear grounds, by support id;
     // R-4 §3.7 S6: a resolved case's from its own `boundary_motion`.
     let ground_motion = match load_state {
         Some(state) => state.ground_motion.clone(),
-        #[cfg(not(any(test, swbpipe_replay)))]
-        None => Vec::new(),
-        #[cfg(any(test, swbpipe_replay))]
         None => imposed_motion::case_ground_motion(model, load_case),
     };
-    // R-4 §3.7 S6 (W-16 R-a/R-d): the loop's base prescribed values are the
-    // same map the linear partition prescribes, the resolved case's or the
-    // pressure-free case's.
-    let base_motion = load_state.map(|state| &state.prescribed).or(pf_motion.as_ref());
+    // Why: The nonlinear loop must prescribe the same boundary motion as the linear partition.
+    let base_motion = load_state.map(|state| &state.prescribed).or(primitive_motion.as_ref());
     if has_blocking(&diagnostics[before..]) {
         return Ok(LoadCaseSolve {
             load_state_evidence: None,
@@ -4065,17 +4047,12 @@ fn solve_prepared_load_case(
             nonlinear_state: None,
         });
     }
-    // Every restrained DOF is prescribed: explicit zero unless the resolved case
-    // supplies an actual support-state motion for that rigid DOF, or the
-    // pressure-free case a support-targeted primitive.
     let prescribed: Vec<(usize, f64)> = restrained_dofs
         .iter()
         .map(|&dof| {
             (
                 dof,
-                load_state
-                    .map(|state| &state.prescribed)
-                    .or(pf_motion.as_ref())
+                base_motion
                     .and_then(|prescribed| prescribed.get(&dof).copied())
                     .unwrap_or(0.0),
             )
@@ -4126,7 +4103,7 @@ fn solve_prepared_load_case(
                 formed,
                 &force,
                 restrained_dofs,
-                (load_state.is_some() || pf_motion.is_some())
+                (load_state.is_some() || primitive_motion.is_some())
                     .then_some(prescribed_values.as_slice()),
             )
         })
@@ -4178,7 +4155,7 @@ fn solve_prepared_load_case(
     // (its closure would decline it; this keeps an absorbed product from
     // reaching the device projection).
     let source_eligible = source_eligible(
-        capture.is_some() && built.skew.is_none() && spring_ground.iter().all(|ground| *ground == 0.0),
+        capture.is_some() && !skew::has_skewed_record(model) && spring_ground.iter().all(|ground| *ground == 0.0),
         pressure_runtime::is_exact(model),
         !built.nonlinear_supports.is_empty(),
         !model.combinations.is_empty(),
@@ -4933,18 +4910,23 @@ fn solve_prepared_load_case(
                 _ => None,
             };
             require_finite_mechanics(vector)?;
+            let along = if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) {
+                Some(certified_along.unwrap_or_else(|| {
+                    spring_preload::with_skew_cold_load(model, support, attributed.global, attributed.along).1
+                }))
+            } else if document_members::is_skewed_record(support) {
+                // Why: An inclined constant-effort hanger acts outside the stiffness basis and still needs its directional force.
+                classify_constant_effort_consumption(model, support).ok()
+                    .filter(|application| application.direction.is_some())
+                    .map(|application| application.force_newtons)
+            } else {
+                None
+            };
             #[cfg(any(test, swbpipe_replay))]
             if let Some(record) = preview_record.as_mut() {
                 record.support_vectors.push((support.id.clone(), vector));
-                if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) { record.along_directions.push((support.id.clone(), certified_along.unwrap_or_else(|| spring_preload::with_skew_cold_load(model, support, attributed.global, attributed.along).1))); }
-                else if document_members::is_skewed_record(support) {
-                    // DEL-04-03 REQ-014 and §7.1: a skewed constant-effort hanger never enters the
-                    // basis (it has no stiffness), but it is a skewed record and its force on the
-                    // pipe is its constant force along its line of action, so it publishes that force
-                    // as its along-direction row, as every skewed record does (the reader requires it).
-                    if let Ok(application) = classify_constant_effort_consumption(model, support) {
-                        if application.direction.is_some() { record.along_directions.push((support.id.clone(), application.force_newtons)); }
-                    }
+                if let Some(along) = along {
+                    record.along_directions.push((support.id.clone(), along));
                 }
                 if let Some(rows) = &certified_support {
                     let force_norm = open_pipe_stress_frame_kernel::structural::certified_magnitude(&rows[..3]).map_err(|_| FrameKernelError::NonFiniteInput { name:"certified force norm",value:f64::NAN })?.published;
@@ -4985,6 +4967,11 @@ fn solve_prepared_load_case(
                         results[end-2].value = open_pipe_stress_frame_kernel::structural::certified_magnitude(&rows[..3]).map_err(|_| FrameKernelError::NonFiniteInput { name:"certified support force norm",value:f64::NAN })?.published;
                         results[end-1].value = open_pipe_stress_frame_kernel::structural::certified_magnitude(&rows[3..]).map_err(|_| FrameKernelError::NonFiniteInput { name:"certified support moment norm",value:f64::NAN })?.published;
                     }
+                }
+                if let Some(along) = along {
+                    results.push(skew::along_direction_row(
+                        &load_case.id, &support.id, along, "recovered_from_assembled_support_law",
+                    ));
                 }
             }
             #[cfg(any(test, swbpipe_replay))]
@@ -6292,8 +6279,6 @@ fn append_nonlinear_support_loop_results(
     model: &PreviewModel,
     built: &BuiltModel,
     restrained_dofs: &[usize],
-    // W-16 stage 2 (R-a): the pressure-free case's prescribed map (global
-    // DOF to m or rad), `None` when the case authors no motion.
     base_motion: Option<&BTreeMap<usize, f64>>,
     // W-16 stage 2 (R-b): the case's ground offsets g_s, by support id.
     ground_motion: &[(String, f64)],
@@ -6327,12 +6312,15 @@ fn append_nonlinear_support_loop_results(
     #[cfg(test)]
     op1a_seed_tests::observe_seed(&load_case.id, &input.initial_states);
     let springs = loop_springs(spring_entries);
-    match solve_active_set_frame_with_mode_and_springs_assembled(
-        &input,
-        force,
-        solver_mode.nonlinear_mode(),
-        &springs,
-    ) {
+    let result = if solver_mode == PreviewSolverMode::DenseScrutiny
+        && pressure_runtime::is_exact(model)
+        && load_case.primitive_loads.iter().any(imposed_motion::is_support_target)
+    {
+        open_pipe_stress_nonlinear_integration::solve_dense_moving_contact_assembled(&input, force, &springs)
+    } else {
+        solve_active_set_frame_with_mode_and_springs_assembled(&input, force, solver_mode.nonlinear_mode(), &springs)
+    };
+    match result {
         Ok(solve) => {
             let mut confirmation = None;
             let mut qualification = None;
@@ -25346,10 +25334,7 @@ impl CaseMotionEvidence {
         }
     }
 
-    /// The motion `solve_prepared_load_case` resolves for a case, by the same
-    /// resolvers (the resolved case's maps, or the pressure-free primitives),
-    /// for a consumer that did not run the loop. Findings go to a scratch list:
-    /// a refused motion never reaches a completed case's evidence.
+    // Why: A consumer outside the loop must reconstruct the motion from the same normalized loads.
     fn resolve(
         model: &PreviewModel,
         load_case: &PreviewLoadCase,
@@ -25364,9 +25349,6 @@ impl CaseMotionEvidence {
                 &state.ground_motion,
                 &load_state_spring_ground(state, spring_entries, &load_case.id, &mut scratch),
             ),
-            #[cfg(not(any(test, swbpipe_replay)))]
-            None => Self::new(None, &[], &vec![0.0; spring_entries.len()]),
-            #[cfg(any(test, swbpipe_replay))]
             None => Self::new(
                 imposed_motion::case_prescribed(model, load_case, restrained_dofs, &mut scratch).as_ref(),
                 &imposed_motion::case_ground_motion(model, load_case),

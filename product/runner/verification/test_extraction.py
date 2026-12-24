@@ -3,6 +3,7 @@ from collections import Counter
 from copy import deepcopy
 from math import nextafter
 from pathlib import Path
+import re
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
@@ -199,16 +200,39 @@ class OwnershipTests(unittest.TestCase):
         rows = record_move.departures.parse(record_move.structure.source(root))
         def read(file):
             return (root / file).read_bytes()
-        record_move.vocabulary(rows, read)
+        halves = record_move.MODEL + "tests/vocabularies/"
+        library, rules, restored = halves + "library.rs", halves + "rules.rs", record_move.RESTORED["rules"]
+        present = {library, restored}
+        record_move.vocabulary(rows, read, present)
         key = "D-9", "DEL-06-03"
         other = "D-9", "DEL-08-01"
         with self.assertRaisesRegex(ValueError, "wrong library"):
-            record_move.vocabulary({**rows, key: replace(rows[key], paths=rows[other].paths)}, read)
-        for term in (b"LibraryKind", b"compute_rule_pack_checksum", b"RULE_PACK_CHECKSUM_MEMBERS"):
-            with self.assertRaisesRegex(ValueError, "incomplete"):
-                record_move.vocabulary(rows, lambda file: read(file).replace(term, b"removed") + b"\n// " + term)
+            record_move.vocabulary({**rows, key: replace(rows[key], paths=frozenset({rules}))}, read, present)
+        with self.assertRaisesRegex(ValueError, "library half still detached"):
+            record_move.vocabulary({**rows, key: replace(rows[key], state="closed")}, read, present - {library})
+        with self.assertRaisesRegex(ValueError, "rules half still detached"):
+            record_move.vocabulary(rows, read, present | {rules})
+        with self.assertRaisesRegex(ValueError, "missing restored rules"):
+            record_move.vocabulary(rows, read, present - {restored})
+        terms = (b"LibraryKind", b"compute_rule_pack_checksum", b"CHECKSUM_PAYLOAD_EXCLUDES",
+                 b"RULE_PACK_CHECKSUM_MEMBERS", b"RULE_PACK_CHECKSUM_PAYLOAD_EXCLUDES", b"validate_historical_slots",
+                 b"has_blocking", b"validate_model_document", b"swbpipe_rules", b"assert_eq")
+        for term in terms:
+            with self.subTest(term=term), self.assertRaisesRegex(ValueError, "incomplete"):
+                record_move.vocabulary(
+                    rows, lambda file: re.sub(rb"\b" + term + rb"\b", b"removed", read(file)) + b"\n// " + term, present)
         with self.assertRaisesRegex(ValueError, "constraint vocabulary"):
-            record_move.vocabulary(rows, lambda file: read(file) + b'\nconst DATA: &str = "constraint.schema.json";')
+            record_move.vocabulary(rows, lambda file: read(file) + b'\nconst DATA: &str = "constraint.schema.json";', present)
+
+        # Why: A half that is still detached is held to its terms at its own path, as before.
+        detached = {**rows, other: replace(rows[other], state="live", paths=frozenset({rules}))}
+        def earlier(file):
+            return read(restored if file == rules else file)
+        record_move.vocabulary(detached, earlier, {library, rules})
+        with self.assertRaisesRegex(ValueError, "wrong rules"):
+            record_move.vocabulary({**rows, other: replace(rows[other], state="planned")}, read, present)
+        with self.assertRaisesRegex(ValueError, "incomplete rules"):
+            record_move.vocabulary(detached, lambda file: earlier(file).replace(b"has_blocking", b"removed"), {library, rules})
 
     def test_each_pressure_free_reader_and_its_tests_remain_tracked(self):
         from dataclasses import replace
@@ -229,6 +253,16 @@ class OwnershipTests(unittest.TestCase):
                 return source.replace(b"disclose_pipe_annotations", b"missing") if path.endswith("/" + leaf) else source
             with self.subTest(removed=leaf), self.assertRaisesRegex(ValueError, "annotation disclosure"):
                 record_move.readers(prior, actual, removed)
+        motion = record_move.SOLVER + "src/imposed_motion.rs"
+        marker = motion, "item:validate_primitives"
+        missing = replace(row, shared=row.shared - {marker})
+        with self.assertRaisesRegex(ValueError, "motion validation"):
+            record_move.readers(prior, {**actual, key: missing}, read)
+        for site in (b"fn validate_primitives(", b"validate_primitives(model, &mut found)"):
+            def broken(path):
+                return read(path).replace(site, site.replace(b"validate_primitives", b"removed")) if path == motion else read(path)
+            with self.subTest(site=site), self.assertRaisesRegex(ValueError, "motion validation"):
+                record_move.readers(prior, actual, broken)
         settings = {item for item in row.shared if item[0].endswith("/records/model_settings.rs")}
         self.assertEqual(len(settings), 11)
         for item in settings:
