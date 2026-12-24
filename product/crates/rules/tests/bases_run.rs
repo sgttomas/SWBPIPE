@@ -469,9 +469,11 @@ fn a_result_of_one_section_basis_is_never_read_as_the_other() {
     let model = model(vec![case("case", "A", "x")]);
     let on = |basis_text, value| Found { basis_text, ..stress("A", "pipe", value) };
     let (nominal, reduced) = (Some("nominal_section"), Some("reduced_section"));
+    // Why: A row that names no basis is read by a rule that names none, and by no other.
     let rows = [
-        (on("invented; section_basis=nominal_section", 10.0), nominal),
-        (on("invented; section_basis=reduced_section", 20.0), reduced),
+        (on("invented; section_basis=nominal_section", 10.0), Some(nominal)),
+        (on("invented; section_basis=reduced_section", 20.0), Some(reduced)),
+        (on("invented", 25.0), Some(None)),
         (on("invented; section_basis=unheard_of", 30.0), None),
         (on("section_basis=nominal_section", 35.0), None),
         (on("held_status_operand", 40.0), None),
@@ -495,12 +497,11 @@ fn a_result_of_one_section_basis_is_never_read_as_the_other() {
             }
         }
     };
-    for (basis, value) in [(None, None), (nominal, Some(10.0)), (reduced, Some(20.0))] {
-        read(&all, basis, value);
+    for (basis, value) in [(None, 25.0), (nominal, 10.0), (reduced, 20.0)] {
+        read(&all, basis, Some(value));
         // Why: Two rows read by mistake refuse each other as ambiguous. Alone, one would give an outcome.
         for (row, own) in &rows {
-            let expected = value.filter(|_| basis == *own);
-            read(&held(&model, std::slice::from_ref(row)), basis, expected);
+            read(&held(&model, std::slice::from_ref(row)), basis, (*own == Some(basis)).then_some(value));
         }
     }
 }
