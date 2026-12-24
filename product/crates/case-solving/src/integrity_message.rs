@@ -3,6 +3,12 @@ use super::{integrity_dof_label, PreviewModel};
 use open_pipe_stress_frame_kernel::structural::{ResidualRow, StructuralReport};
 use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration::product_equilibrium::ProductEquilibriumReport;
 
+#[cfg(test)]
+thread_local! {
+    // Why: The message prints one row, and tests check values formed from others.
+    pub(crate) static EQUILIBRIUM: std::cell::RefCell<Option<ProductEquilibriumReport>> = const { std::cell::RefCell::new(None) };
+}
+
 // Why: The equation closest to its own allowance decides the check, whatever the size of its ratio.
 fn largest<'a>(model: &PreviewModel, rows: impl Iterator<Item = &'a ResidualRow>) -> String {
     let mut found: Option<(&ResidualRow, f64)> = None;
@@ -22,6 +28,8 @@ fn largest<'a>(model: &PreviewModel, rows: impl Iterator<Item = &'a ResidualRow>
 }
 
 fn figures(model: &PreviewModel, report: &StructuralReport, equilibrium: &ProductEquilibriumReport) -> String {
+    #[cfg(test)]
+    EQUILIBRIUM.with(|seen| *seen.borrow_mut() = Some(equilibrium.clone()));
     // Why: CON-01 reads the condition estimate from this text, so it keeps every digit.
     format!(
         "Structural solve quality: {:?}. Reciprocal condition estimate: {:?}, sensitive below {:.2e}. Equations: {}. Refinement steps: {}. Equilibrium in the final support states: {}.",

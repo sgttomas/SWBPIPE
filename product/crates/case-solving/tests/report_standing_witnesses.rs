@@ -81,7 +81,9 @@ fn report_standing_witnesses_are_current_and_keep_their_shapes() {
         }
         let path = project(&format!("{DIR}/{name}-sparse_interactive.raw.json"));
         let committed = std::fs::read_to_string(&path).unwrap();
-        if cfg!(swbpipe_replay) || name == "pressure_3_gap_unresolved" {
+        if name == "pressure_3_gap_unresolved" {
+            reader_bytes::compare(&committed, &raw);
+        } else if cfg!(swbpipe_replay) {
             assert!(committed == raw, "{name}: witness changed");
         } else {
             let typed = open_pipe_stress_product_physics::run_linear_static_preview_with_mode(

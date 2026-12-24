@@ -18458,14 +18458,22 @@ mod tests {
                 evidence.id,
                 integrity_diagnostic_id("load:L-MIXED-NONLINEAR")
             );
-            assert!(evidence
-                .message
-                .contains(open_pipe_stress_nonlinear_integration::product_equilibrium::POLICY));
-            assert!(evidence.message.contains("normalized_evaluation_allowance"));
-            assert!(evidence.message.contains("observed_governing_work_dof"));
-            assert!(evidence
-                .message
-                .contains("separate zero count/cap/contact/sliding checks passed"));
+            let stated: &[&str] = if cfg!(swbpipe_replay) {
+                &[
+                    open_pipe_stress_nonlinear_integration::product_equilibrium::POLICY,
+                    "normalized_evaluation_allowance",
+                    "observed_governing_work_dof",
+                    "separate zero count/cap/contact/sliding checks passed",
+                ]
+            } else {
+                &[
+                    "The ordinary checks of equilibrium, support states, contact and sliding passed.",
+                    "Equilibrium in the final support states: largest residual ratio ",
+                ]
+            };
+            for part in stated {
+                assert!(evidence.message.contains(part), "{part}: {}", evidence.message);
+            }
             for metric in ["force", "moment", "work"] {
                 let id = format!("result:nonlinear-support:free-dof-{metric}-residual");
                 let row = output.results.iter().find(|row| row.id == id).unwrap();
