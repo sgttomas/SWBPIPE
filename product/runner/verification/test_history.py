@@ -104,3 +104,58 @@ class HistoryTests(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         history(*args, seed=start)
+
+    def test_a_second_move_or_another_file_at_the_target_is_refused(self):
+        for case in ("back and again", "another file", "written again", "changed before", "changed in the move"):
+            with self.subTest(case=case), TemporaryDirectory() as folder:
+                root = Path(folder)
+
+                def git(*args):
+                    return subprocess.check_output(["git", "-c", "user.name=Test", "-c",
+                                                    "user.email=test@example.invalid", "-c",
+                                                    "commit.gpgsign=false", *args],
+                                                   cwd=root, text=True).strip()
+
+                def move(old, new):
+                    (root / old).rename(root / new)
+                    git("add", "-A")
+                    git("commit", "-qm", "move")
+                    return git("rev-parse", "HEAD")
+
+                git("init", "-q")
+                (root / "old.rs").write_text("pub struct Model;\n")
+                (root / "decoy.rs").write_text("pub struct Other;\n")
+                git("add", "-A")
+                git("commit", "-qm", "start")
+                start, blob = git("rev-parse", "HEAD"), git("rev-parse", "HEAD:old.rs")
+                if case.startswith("changed"):
+                    (root / "old.rs").write_text("pub struct Changed;\n")
+                    git("commit", "-qam", "change")
+                    if case == "changed in the move":
+                        (root / "old.rs").write_text("pub struct Model;\n")
+                    move("old.rs", "new.rs")
+                    with self.assertRaisesRegex(ValueError, "new.rs"):
+                        history(root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", blob)
+                    continue
+                first = move("old.rs", "new.rs")
+                self.assertEqual(history(root, start, first, "old.rs", "new.rs", blob), first)
+                if case == "back and again":
+                    back = move("new.rs", "old.rs")
+                    side = move("decoy.rs", "new.rs")
+                    git("reset", "-q", "--hard", back)
+                    again = move("old.rs", "new.rs")
+                    # Why: git log --follow of Git 2.56 can leave the shared first move, and see only one.
+                    git("reset", "-q", "--hard", git("commit-tree", again + "^{tree}", "-p", side, "-p", again, "-m", "merge"))
+                elif case == "another file":
+                    (root / "new.rs").unlink()
+                    git("commit", "-qam", "delete")
+                    move("decoy.rs", "new.rs")
+                else:
+                    text = (root / "new.rs").read_text()
+                    (root / "new.rs").unlink()
+                    git("commit", "-qam", "delete")
+                    (root / "new.rs").write_text(text)
+                    git("add", "-A")
+                    git("commit", "-qm", "write")
+                with self.assertRaisesRegex(ValueError, "new.rs"):
+                    history(root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", blob)

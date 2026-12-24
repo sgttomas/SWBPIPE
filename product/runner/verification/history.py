@@ -82,13 +82,23 @@ def mapping(crate, rel):
 
 
 def history(root, start, head, source, target, initial, *, seed=None):
-    trace = changeset.git(root, "log", "--follow", "--find-renames=100%", "--format=%H",
-                          "--name-status", f"{start}..{head}", "--", target).decode().splitlines()
-    rename = f"R100\t{source}\t{target}"
-    if trace.count(rename) != 1:
+    log = changeset.git(root, "log", "--full-history", "--no-renames", "--raw", "--no-abbrev", "--format=%x00%H",
+                        f"{start}..{head}", "--", source, target).decode()
+    moves = []
+    for entry in log.split("\0")[1:]:
+        moved, *lines = entry.split()
+        rows = {path: (old, new, status) for _, _, old, new, status, path in zip(*[iter(lines)] * 6, strict=True)}
+        old, _, gone = rows.get(source, ("", "", ""))
+        _, new, came = rows.get(target, ("", "", ""))
+        if (gone, came) == ("D", "A") and old == new:
+            moves.append((moved, new))
+    if len(moves) != 1:
         raise ValueError(f"{target}: no unique exact rename from {source}")
-    moved = next(line for line in reversed(trace[:trace.index(rename)]) if re.fullmatch("[0-9a-f]{40}", line))
-    if changeset.git(root, "rev-parse", f"{moved}:{target}").decode().strip() != initial:
+    (moved, blob), = moves
+    if changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames", "--diff-filter=A", "--format=%H",
+                     f"{moved}..{head}", "--", target):
+        raise ValueError(f"{target}: added again after the move from {source}")
+    if blob != initial:
         raise ValueError(f"{target}: original blob did not move")
     if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-filter=AM",
                               "--format=%H", f"{seed}..{moved}^", "--", target):

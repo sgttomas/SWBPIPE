@@ -371,6 +371,32 @@ def test_names_from_both_lines_and_from_a_move_inside_a_merge_are_found(lines):
     git(root, "mv", "last", "inside")
     git(root, "commit", "-qm", "merge")
     assert names(root, base, "inside") == {"first", "early", "middle", "aside", "last"}
+    first, second = git(root, "rev-parse", "HEAD^1", "HEAD^2").split()
+    git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", second, "-p", first, "-m", "merge"))
+    assert {"middle", "aside", "last"} <= names(root, base, "inside")
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_a_file_moved_over_another_inside_a_merge_keeps_its_names(lines, swap):
+    root, base = lines
+    place(root, ["early"], target="a short stub\n")
+    parents = [git(root, "rev-parse", "HEAD"), git(root, "rev-parse", "moved")][::-1 if swap else 1]
+    git(root, "switch", "-q", "moved")
+    (root / "last").rename(root / "target")
+    git(root, "add", "-A")
+    merge = git(root, "commit-tree", git(root, "write-tree"), "-p", parents[0], "-p", parents[1], "-m", "merge")
+    git(root, "reset", "-q", "--hard", merge)
+    assert names(root, base, "target") == {"first", "early", "middle", "last"}
+
+
+def test_a_rename_limit_does_not_hide_a_move(lines):
+    root, base = lines
+    git(root, "config", "diff.renameLimit", "1")
+    git(root, "switch", "-q", "moved")
+    moved = {f"to{n}": "".join(f"{n} row {k}\n" for k in range(40)) for n in range(3)}
+    place(root, **{name.replace("to", "from"): text for name, text in moved.items()})
+    place(root, [name.replace("to", "from") for name in moved], **{name: text + "later\n" for name, text in moved.items()})
+    assert [names(root, base, name) for name in moved] == [{"from0"}, {"from1"}, {"from2"}]
 
 
 def test_a_copy_of_a_file_that_stays_still_names_its_source(lines):
@@ -389,9 +415,25 @@ def test_a_path_deleted_and_added_again_is_another_file(lines):
     assert names(root, base, "last") == set()
 
 
+def test_a_file_that_returns_with_the_same_bytes_keeps_its_names(lines):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    kept = (root / "last").read_text()
+    place(root, ["last"])
+    place(root, other="between\n")
+    place(root, last=kept)
+    place(root, last=kept + "later\n")
+    assert names(root, base, "last") == {"first", "early", "middle"}
+    place(root, ["last"])
+    place(root, last=kept.replace("line", "row"))
+    assert names(root, base, "last") == set()
+
+
 def test_a_path_that_never_moved_or_is_absent_has_no_earlier_name(lines):
     root, base = lines
     assert names(root, base, "other") == names(root, base, "first") == names(root, base, "never") == set()
+    git(root, "switch", "-q", "moved")
+    assert names(root, base, "early") == names(root, base, "") == set()
 
 
 def test_unusual_names_are_read_and_a_moving_head_is_refused(repo):
@@ -400,5 +442,11 @@ def test_unusual_names_are_read_and_a_moving_head_is_refused(repo):
     (root / "source").rename(root / odd)
     save(root)
     assert names(root, base, odd) == {"source"}
+    header = f"{'a' * 40} {'b' * 40}\nname"
+    (root / odd).rename(root / header)
+    save(root)
+    assert names(root, base, header) == {"source", odd}
     with pytest.raises(ValueError, match="commit object ID"):
-        changeset.earlier_names(root, base, "HEAD", odd)
+        changeset.earlier_names(root, base, "HEAD", header)
+    with pytest.raises(ValueError, match="commit object ID"):
+        changeset.earlier_names(root, "HEAD~1", changeset.commit(root, "HEAD"), header)
