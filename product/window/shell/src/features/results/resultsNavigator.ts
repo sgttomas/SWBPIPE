@@ -1,5 +1,3 @@
-import type { ResultTable, View } from "../result-export/csvTable.js";
-
 /** Step without wrapping. When no row has focus, start at the nearest end. */
 export function stepIndex(length: number, index: number, forward: boolean): number | null {
   if (length <= 0) return null;
@@ -8,12 +6,12 @@ export function stepIndex(length: number, index: number, forward: boolean): numb
   return next < 0 || next >= length ? null : next;
 }
 
-export function rangeText(page: ResultTable) {
+export function rangeText(page: Readonly<{ total: number; offset: number; rows: readonly unknown[] }>) {
   if (!page.total) return "No matching rows";
   return [page.offset + 1, page.offset + page.rows.length].join("–") + " of " + page.total;
 }
 
-export function turn(view: View, forward: boolean) {
+export function turn<T extends Readonly<{ offset: number; limit: number }>>(view: T, forward: boolean): T {
   const offset = forward ? view.offset + view.limit : Math.max(0, view.offset - view.limit);
   return { ...view, offset };
 }
