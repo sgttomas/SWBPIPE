@@ -36,6 +36,15 @@ def reply(message, value=1.5):
     return encode(dict(diagnostics=[finding], results=[dict(value=value)]))
 
 
+def sealed(message, work, value=1.5):
+    found = json.loads(reply(message, value))
+    body = dict(invocation_work=dict(charged=work + 7, limit=10**9, publication_charged=work), publication_sha256="")
+    found["source_block_recovery"] = dict(body=body, receipt_sha256="")
+    body["publication_sha256"], _ = restated.sealed(found)
+    found["source_block_recovery"]["receipt_sha256"] = restated.sealed(found)[1]
+    return encode(found)
+
+
 class Restated(unittest.TestCase):
     def test_the_figures_come_from_the_whole_report(self):
         for name, whole in WHOLE.items():
@@ -59,6 +68,30 @@ class Restated(unittest.TestCase):
                           reply(short.replace("B:UZ", "B:UY")), reply(short + " "), None):
                 with self.subTest(name, wrong=wrong), self.assertRaisesRegex(ValueError, name):
                     restated.same(REQUEST, before, wrong, name)
+
+    def test_a_source_receipt_follows_the_short_text(self):
+        whole = WHOLE["linear"]
+        short = restated.message(whole, ["A", "B"])
+        saved = 12 * (len(whole.encode()) - len(short.encode()))
+        before, after = sealed(whole, 10**6), sealed(short, 10**6 - saved)
+        restated.same(REQUEST, before, after, "receipt")
+        broken = json.loads(after)
+        broken["source_block_recovery"]["receipt_sha256"] = "0" * 64
+        for wrong in (sealed(short, 10**6), sealed(short, 10**6 - saved, 1.5000000000000002), encode(broken)):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "receipt changed"):
+                restated.same(REQUEST, before, wrong, "receipt")
+        with self.assertRaisesRegex(ValueError, "does not follow from its reply"):
+            restated.same(REQUEST, before.replace(b"1.5", b"2.5"), after, "receipt")
+
+    def test_numbers_and_members_take_their_canonical_form(self):
+        # RFC 8785, section 3.2.2 and appendix B.
+        for value, text in ((333333333.33333329, "333333333.3333333"), (1e30, "1e+30"), (4.50, "4.5"), (2e-3, "0.002"),
+                            (1e-27, "1e-27"), (1e21, "1e+21"), (999999999999999900000.0, "999999999999999900000"),
+                            (1e-6, "0.000001"), (1e-7, "1e-7"), (-0.0, "0"), (-1.0, "-1"), (5e-324, "5e-324"), (12, "12")):
+            with self.subTest(text):
+                self.assertEqual(restated.canonical(value), text)
+        self.assertEqual(restated.canonical({"\ufb33": 1, "\U0001f600": None, "a": ["\u20ac$\u000f\n\"", True]}),
+                         '{"a":["\u20ac$\\u000f\\n\\"",true],"\U0001f600":null,"\ufb33":1}')
 
     def test_a_reply_without_a_whole_report_must_be_identical(self):
         with self.assertRaisesRegex(ValueError, "label"):
