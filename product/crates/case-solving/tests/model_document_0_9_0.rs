@@ -141,10 +141,7 @@ fn with_unused_members(mut document: Value) -> Value {
     document
 }
 
-/// E5: a document with condition sets, assignments and spectra but no
-/// `condition_use` solves byte-identically to the same document without them, apart
-/// from a warning for each condition, on both solver modes; on the exact route every solved member is identical and only the
-/// hashes bound to the authored request differ.
+// Why: Values that no case takes must change nothing solved, and each condition holding some must be named.
 #[test]
 fn e5_unused_sets_assignments_and_spectra_change_no_published_byte() {
     for (base, exact) in [(model(), false), (exact_model(), true)] {

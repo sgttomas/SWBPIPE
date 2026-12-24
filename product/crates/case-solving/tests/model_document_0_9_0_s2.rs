@@ -52,7 +52,7 @@ fn assert_same_bytes(left: &Value, right: &Value, what: &str) {
     }
 }
 
-/// Every byte but the warning, and the conditions it names.
+// Why: The warning is the only byte that conditions may add over their twin.
 fn assert_same_but_warned(solved: Value, reference: &Value, what: &str) -> Vec<String> {
     let (named, rest) = unused_conditions::set_aside(solved);
     assert_same_bytes(&rest, reference, what);
