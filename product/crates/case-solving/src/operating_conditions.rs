@@ -59,8 +59,7 @@ pub(crate) fn judge(model: &PreviewModel) -> Judgement {
     Judgement { diagnostics, document_refused: false, plan, test_contents }
 }
 
-/// What the lowering leaves for later: the added weights it appended, and what to say of a condition's
-/// values that did not act, once the model has solved.
+/// The added weights the lowering appended, and the warnings to give once the model has solved.
 #[derive(Default)]
 pub(crate) struct Lowered {
     pub(crate) added: Vec<(usize, String)>,

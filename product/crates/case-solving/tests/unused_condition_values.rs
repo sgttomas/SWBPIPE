@@ -39,8 +39,7 @@ fn an_entered_pressure_changes_only_the_warning() {
 
 const SOURCE: &str = include_str!("../../../../fixtures/product_preview/pressure_source/physics_source/n05.request.json");
 
-/// The recorded case that source recovery solves, with conditions no case takes.
-fn recovered(keys: &[&str], cases: usize) -> (Value, Value) {
+fn solved_from_sources(keys: &[&str], cases: usize) -> (Value, Value) {
     let request: Value = serde_json::from_str(SOURCE).unwrap();
     let mut plain = request["model"].clone();
     let template = plain["load_cases"][0].clone();
@@ -60,9 +59,9 @@ fn recovered(keys: &[&str], cases: usize) -> (Value, Value) {
 
 #[test]
 fn the_warning_never_decides_how_a_case_is_recovered() {
-    // Why: Two names alike but for punctuation once met in one identity, and 28 cases leave the recovery almost no work to spare.
-    let one = recovered(&["a:b", "a-b"], 1);
-    let many = recovered(&["OPE0", "OPE1", "OPE2"], 28);
+    // Why: Recovery needs unique identities, and 28 cases leave it almost no work to spare.
+    let one = solved_from_sources(&["a:b", "a-b"], 1);
+    let many = solved_from_sources(&["OPE0", "OPE1", "OPE2"], 28);
     for (label, (plain, entered), count) in [("punctuation", one, 2), ("budget", many, 3)] {
         let (_, before) = set_aside(solve(&plain, PreviewSolverMode::SparseInteractive));
         let (named, after) = set_aside(solve(&entered, PreviewSolverMode::SparseInteractive));
@@ -101,7 +100,7 @@ fn a_refused_solve_keeps_its_own_reasons() {
     let mut early = twin::document(MODEL_SCHEMA_VERSION);
     early["load_cases"][0]["condition_use"]["temperature"] = json!("MISSING");
     // Why: This one is refused only while the stiffness is being prepared.
-    let mut late = recovered(&["HOT"], 1).1;
+    let mut late = solved_from_sources(&["HOT"], 1).1;
     late["supports"] = json!([]);
     for document in [early, late] {
         let (named, envelope) = set_aside(solve(&document, PreviewSolverMode::SparseInteractive));
