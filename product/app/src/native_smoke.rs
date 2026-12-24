@@ -606,6 +606,13 @@ fn prepare_windows<R: Runtime>(context: &mut tauri::Context<R>, plan: &Value) {
         if background || plan["window"] == "product" {
             window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
         }
+        // Why: The smallest supported window hides the most, and every machine that runs these checks can open it.
+        if plan["window"] == "product" {
+            if let (Some(width), Some(height)) = (window.min_width, window.min_height) {
+                window.width = width;
+                window.height = height;
+            }
+        }
     }
 }
 
@@ -654,6 +661,23 @@ mod hidden_page_tests {
         assert_eq!(window.focus, focus);
         assert!(matches!(window.background_throttling,
             Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)));
+    }
+
+    #[test]
+    fn only_the_product_driver_opens_the_window_at_its_least_size() {
+        let mut context = crate::context();
+        let size = |context: &tauri::Context<_>| {
+            let window = &context.config().app.windows[0];
+            ((window.width, window.height), (window.min_width.unwrap(), window.min_height.unwrap()))
+        };
+        let (opening, least) = size(&context);
+        assert!(least.0 < opening.0 && least.1 < opening.1);
+        for plan in [serde_json::json!({}), serde_json::json!({"window":"other"}), serde_json::json!({"background_session":true})] {
+            super::prepare_windows(&mut context, &plan);
+            assert_eq!(size(&context), (opening, least));
+        }
+        super::prepare_windows(&mut context, &serde_json::json!({"window":"product"}));
+        assert_eq!(size(&context), (least, least));
     }
 
     #[test]
