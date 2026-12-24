@@ -103,10 +103,9 @@ def history(root, start, head, source, target, initial, *, seed=None):
         raise ValueError(f"{target}: a file became a link, or a link a file")
     if changeset.came_back(root, start, head, target, moved):
         raise ValueError(f"{target}: deleted and added again after the move from {source}")
-    if seed:
-        before = set(changeset.git(root, "rev-list", f"{seed}..{moved}").decode().split()) - {moved}
-        if any(after in before and changeset.status(rows, target) in ("A", "M", "T") for (_, after), rows in past.steps.items()):
-            raise ValueError(f"{target}: intervening stand-in")
+    if seed and changeset.git(root, "log", "--full-history", "--no-renames", "--diff-merges=combined", "--diff-filter=AM",
+                              "--name-only", "--format=", f"{moved}^@", f"^{seed}", "--", target).strip():
+        raise ValueError(f"{target}: intervening stand-in")
     return moved
 
 

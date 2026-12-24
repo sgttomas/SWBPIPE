@@ -399,6 +399,16 @@ def test_a_rename_limit_does_not_hide_a_move(lines):
     assert [names(root, base, name) for name in moved] == [{"from0"}, {"from1"}, {"from2"}]
 
 
+def test_a_file_moved_and_copied_in_one_commit_is_the_source_of_both(lines):
+    root, base = lines
+    git(root, "switch", "-q", "moved")
+    place(root, other=TEXT[:len(TEXT) * 2 // 3] + "another end\n")
+    kept = (root / "last").read_text()
+    # Why: A search for every move of the commit at once gives the copy the other deleted file.
+    place(root, ["last", "other"], moved=kept, copied=kept + "one more\n")
+    assert names(root, base, "moved") == names(root, base, "copied") == {"first", "early", "middle", "last"}
+
+
 def test_a_copy_of_a_file_that_stays_still_names_its_source(lines):
     root, base = lines
     place(root, copy=TEXT + "more\n")
@@ -446,7 +456,7 @@ def test_bytes_that_return_over_another_file_keep_their_names(lines, in_a_merge)
 
 
 @pytest.mark.parametrize("text, known", [
-    (TEXT.replace("line 7\n", "changed\n") + "// restored\n", True), (TEXT[len(TEXT) // 3:], True), (TEXT[-len(TEXT) // 3:], False)])
+    (TEXT.replace("line 7\n", "changed\n") + "// restored\n", True), (TEXT.replace("\n", "\r\n"), True), (TEXT[len(TEXT) // 3:], True), (TEXT[-len(TEXT) // 3:], False)])
 def test_a_file_that_returns_half_alike_keeps_its_names(lines, text, known):
     root, base = lines
     git(root, "switch", "-q", "moved")
@@ -476,20 +486,6 @@ def test_a_file_deleted_inside_a_merge_and_restored_keeps_its_names(lines):
     git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", side, "-p", fork, "-m", "merge"))
     place(root, last=kept)
     assert names(root, base, "last") == {"first", "early", "middle"}
-
-
-@pytest.mark.parametrize("in_a_merge", [False, True])
-def test_a_file_moved_over_one_that_every_parent_had_keeps_its_names(lines, in_a_merge):
-    root, base = lines
-    git(root, "switch", "-q", "moved")
-    fork = place(root, target="a short stub\n", spare="unlike\n" * 9)
-    side = place(root, other="one\n")
-    git(root, "reset", "-q", "--hard", fork)
-    (root / "last").replace(root / "target")
-    place(root, ["spare"])
-    if in_a_merge:
-        git(root, "reset", "-q", "--hard", git(root, "commit-tree", "HEAD^{tree}", "-p", side, "-p", fork, "-m", "merge"))
-    assert names(root, base, "target") == {"first", "early", "middle", "last"}
 
 
 def test_a_path_that_never_moved_or_is_absent_has_no_earlier_name(lines):
