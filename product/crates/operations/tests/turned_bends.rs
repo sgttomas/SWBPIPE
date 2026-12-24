@@ -431,3 +431,46 @@ fn a_weight_on_a_turned_bend_keeps_pointing_down() {
         }
     }
 }
+
+#[test]
+fn a_load_at_the_very_end_of_a_bend_stays_there_when_the_turned_chord_rounds() {
+    let mut d = elbow().records().clone();
+    get(&mut d, "elbow").fields.remove("angle");
+    let arc = std::f64::consts::FRAC_PI_4;
+    let mut shifted = 0;
+    for end in [
+        arc.next_down().next_down(),
+        arc.next_down(),
+        arc,
+        arc.next_up(),
+    ] {
+        let mut load = action("tip", "model");
+        q(&mut load, "distance", end, "m");
+        let mut d = d.clone();
+        d.records.push(load);
+        let before = Model::from_records(d).unwrap();
+        let probe = Editor::new(&OPERATIONS, before.clone(), ()).unwrap();
+        // Why: A shift by zero applies the ordinary check to the entry itself.
+        let still = turn(&LINE, rotate([0.; 3], Z, 0.));
+        if probe
+            .check(Author::Person, "try", &still.to_string())
+            .is_err()
+        {
+            continue;
+        }
+        for step in 1..60 {
+            let motion = rotate([0.3, 0.7, 0.], [0., 0.2, 1.], f64::from(step) * 6.);
+            let step = turn(&LINE, motion);
+            let after = turned(&before, &step);
+            let at = after
+                .get("tip")
+                .unwrap()
+                .quantity("distance")
+                .unwrap()
+                .value;
+            assert!((at - end).abs() < 1e-12, "{at} {end}");
+            shifted += usize::from(at != end);
+        }
+    }
+    assert!(shifted > 0);
+}
