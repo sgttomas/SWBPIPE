@@ -182,10 +182,12 @@ def envelope(reply):
 
 def warned(request, reply, what):
     """The base's reply with the warnings its request calls for, as the last findings of a solved result."""
-    wanted = expected(request) if request.get("model", {}).get("condition_sets") else []
-    solve = envelope(json.loads(reply)) if wanted else None
+    solve = envelope(json.loads(reply)) if request.get("model", {}).get("condition_sets") else None
     # Why: A base with the warnings is compared as it is.
     if not solve or any(finding["code"] == CODE for finding in solve["diagnostics"]):
+        return reply
+    wanted = expected(request)
+    if not wanted:
         return reply
     text, last = reply.decode(), solve["diagnostics"][-1]
     write = lambda finding: json.dumps(finding, ensure_ascii=False, separators=(",", ":"))

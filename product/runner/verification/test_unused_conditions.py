@@ -154,6 +154,7 @@ class UnusedConditions(unittest.TestCase):
     def test_a_refused_solve_says_nothing_new(self):
         asked, refused = request(), reply(status="MODEL_INCOMPLETE")
         restated.same(asked, written(refused), written(refused), "label")
+        restated.same(request(unit="barg"), written(refused), written(refused), "label")
         with self.assertRaisesRegex(ValueError, "label"):
             restated.same(asked, written(refused), written(reply(unused.expected(asked), status="MODEL_INCOMPLETE")), "label")
         with self.assertRaisesRegex(ValueError, "label"):
