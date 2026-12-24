@@ -2,6 +2,7 @@
 
 import json
 import math
+from itertools import product
 import unittest
 
 from product.reference.records import extract
@@ -64,17 +65,25 @@ class Records(unittest.TestCase):
 
     def test_a_short_gap_warning_gives_the_same_figures_as_the_whole_report(self):
         whole = self.records()
-        for report, estimate in zip(self.reports, ("4.25e-11", "0.4"), strict=True):
-            report["message"] = ("Load case x has a gap support. Structural solve quality: Passed. "
-                                 f"Reciprocal condition estimate: {estimate}, sensitive below 1.49e-8.")
-        for one, other in zip(whole, self.records(), strict=True):
-            self.assertEqual((one["rcond"], one["path"]["quality"]), (other["rcond"], other["path"]["quality"]))
-        self.assertEqual(other["path"]["statement"], "Load case x has a gap support.")
+        # Why: A person may choose any name, the reader's own labels and the short text included.
+        names = ("N1", "reciprocal_condition_estimate: 1e-10,", "StructuralReport { quality: Sensitive,",
+                 "Structural solve quality: Sensitive.", "Reciprocal condition estimate: 1e-10,")
+        for case, node in product(names, repeat=2):
+            for report, estimate in zip(self.reports, ("4.25e-11", "0.4"), strict=True):
+                report["code"] = "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED"
+                report["message"] = (
+                    f"Load case {case} has a gap support. Use the results of this case for inspection only. "
+                    f"Structural solve quality: Passed. Reciprocal condition estimate: {estimate}, sensitive below 1.49e-8. "
+                    f"Equation nearest its allowance: residual ratio 4.00e-15 of 1.00e-13 allowed, at {node}:UY. Refinement steps: 0.")
+            with self.subTest(case=case, node=node):
+                for one, other in zip(whole, self.records(), strict=True):
+                    self.assertEqual((one["rcond"], one["path"]["quality"]), (other["rcond"], other["path"]["quality"]))
+                self.assertEqual(other["path"]["statement"],
+                                 f"Load case {case} has a gap support. Use the results of this case for inspection only.")
         stated = self.reports[0]["message"]
-        for wrong, reason in ((stated.replace("quality: Passed", "quality: ?"), "structural quality"),
-                              ("Load case Structural solve quality: Passed. " + stated, "No structural report")):
-            self.reports[0]["message"] = wrong
-            with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
+        for part in ("Structural solve quality: Passed. ", "Use the results of this case for inspection only. "):
+            self.reports[0]["message"] = stated.replace(part, "")
+            with self.subTest(missing=part), self.assertRaises(ValueError):
                 self.records()
 
     def test_units_distinguish_support_loads_and_movements(self):

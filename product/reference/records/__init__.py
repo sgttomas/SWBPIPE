@@ -37,15 +37,21 @@ def _finite(number):
     return number
 
 
+GAP_CODE = "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED"
+SHORT_GAP = re.compile(
+    r"Use the results of this case for inspection only\. (?:Ordinary solve before that comparison: )?"
+    r"(?P<solve>Structural solve quality: )(?P<quality>\w+)\. Reciprocal condition estimate: (?P<estimate>[^, ]+), "
+    r"sensitive below 1\.49e-8\. Equation nearest its allowance: ")
+
+
 def _publication(producer, case, diagnostic):
     # Save the runner's actual words about publication, including demotions
     # after recovery. The code alone loses the difference between the two
     # gap routes. Omit the structural matrices and iteration logs.
     message = diagnostic["message"]
-    # Why: The earlier version prints its whole report. The product states the same figures in words.
-    whole = "StructuralReport {" in message
-    label = "reciprocal_condition_estimate" if whole else "Reciprocal condition estimate"
-    estimates = re.findall(label + r": ([^, ]+),", message)
+    # Why: A name can repeat any label, but a cut name cannot hold the sentences around the short figures.
+    short = None if message.endswith("}") or diagnostic["code"] != GAP_CODE else SHORT_GAP.search(message)
+    estimates = [short["estimate"]] if short else re.findall(r"reciprocal_condition_estimate: ([^, ]+),", message)
     if len(estimates) != 1:
         raise ValueError(f"Missing or ambiguous condition estimate for {case['load_case_id']}")
     estimate = _finite(float(estimates[0]))
@@ -54,12 +60,14 @@ def _publication(producer, case, diagnostic):
     path = {"producer": producer, "integrity": diagnostic["code"]}
     if "recovery_method" in case:
         path["recovery_method"] = case["recovery_method"]
-    lead, mark, report = message.partition("StructuralReport {" if whole else "Structural solve quality: ")
-    # Why: A name that repeats the short text must not decide the quality.
-    if not mark or (not whole and message.count(mark) != 1):
+    if short:
+        path["statement"], path["quality"] = message[:short.start("solve")].strip(), short["quality"]
+        return estimate, path
+    if "StructuralReport {" not in message:
         raise ValueError(f"No structural report for {case['load_case_id']}")
+    lead, report = message.split("StructuralReport {", 1)
     path["statement"] = lead.strip()
-    quality = re.search(r"quality: (\w+)," if whole else r"^(\w+)\.", report)
+    quality = re.search(r"quality: (\w+),", report)
     if not quality:
         raise ValueError(f"Missing structural quality for {case['load_case_id']}")
     path["quality"] = quality.group(1)

@@ -65,6 +65,10 @@ class Restated(unittest.TestCase):
             both = [encode(dict(json.loads(reply(text)), note=dict(other, message=text))) for text in (whole, short)]
             with self.subTest(name + " elsewhere"), self.assertRaisesRegex(ValueError, "outside its finding"):
                 restated.same(REQUEST, *both, name)
+            finding = json.loads(reply(whole))["diagnostics"][0]
+            both = [encode([dict(Ok=[[], [dict(finding, message=text)]]), json.loads(reply(text))]) for text in (whole, short)]
+            with self.subTest(name + " in admission"), self.assertRaisesRegex(ValueError, "outside its finding"):
+                restated.same(REQUEST, *both, name)
 
     def test_long_names_do_not_make_a_long_warning(self):
         long = "n" * 5_000
