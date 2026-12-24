@@ -181,6 +181,9 @@ impl Seen<'_> {
             ENTERED => with = Some(listed(&self.entered, piece.at()?)?),
             _ => return Err(altered()),
         }
+        if matches!(piece.part, REASON | ENTERED) && piece.name.is_some() {
+            return Err(altered());
+        }
         Ok(Detail {
             part: piece.part,
             name,
@@ -551,7 +554,6 @@ impl Store {
     }
 
     fn head(&self, database: &str, id: i64) -> Result<Option<RunHead>, ProjectError> {
-        let (state, solve) = self.run_of(id)?;
         let (name, recorded, text): (String, String, String) = self
             .link
             .prepare_cached(&format!(
@@ -564,6 +566,7 @@ impl Store {
         };
         drop(text);
         self.check_entry(database, id)?;
+        let (state, solve) = self.run_of(id)?;
         Ok(Some(RunHead {
             name,
             state: self.state_hash(state)?,

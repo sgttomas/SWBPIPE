@@ -5,6 +5,7 @@ use std::path::Path;
 use support::history::{
     CONTEXT, Folder, cases, changed, every_row, free, groups, kinds, record, rows, table, telling,
 };
+use support::runs::{evaluations, run};
 use swbpipe_model_records::model::{Datum, Draft, Model, definition::MODEL};
 use swbpipe_project_store::{
     Annotation, Need, NewSolve, Project, ProjectError, SolveHead, Solver, StateHead,
@@ -220,6 +221,10 @@ fn labels_change_and_records_do_not_through_the_store_or_sqlite() {
     let model = Model::from_records(support::complete()).unwrap();
     let project = Project::new().unwrap();
     record(&project, &model, "a", &rows(1.0));
+    let all = evaluations();
+    let state = model.state_id();
+    let kept = project.record_run(&run(), || all.iter().cloned(), &state, "a", &free());
+    assert!(kept.unwrap().new);
     project.save(&path, &model, &free()).unwrap();
     let tables = [
         "state", "save", "label", "shape", "layout", "block", "piece", "slot", "part", "solve",
@@ -267,7 +272,9 @@ fn labels_change_and_records_do_not_through_the_store_or_sqlite() {
     assert_eq!(history(&opened)[0].label, label("Rev 0"));
 
     let file = Connection::open(&path).unwrap();
-    for table in tables.iter().chain(&["entry", "imported"]) {
+    let runs = ["entry", "evaluation", "detail", "reason", "entered"];
+    assert!(runs.iter().all(|table| !raw(&path, table).is_empty()));
+    for table in tables.iter().chain(&runs).chain(&["imported"]) {
         for act in [
             format!("UPDATE {table} SET rowid = rowid"),
             format!("DELETE FROM {table}"),

@@ -218,6 +218,18 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     });
     // Why: The member field recorded beside these rows belongs to a case as well.
     let in_a_case = 1 + all.iter().filter(|row| row.basis_ref.is_some()).count();
+    let of_a_case = Some(Basis::new("load_case", "SUS:1"));
+    let groups_of_a_case = kinds
+        .declarations()
+        .map(|one| (of_a_case.clone(), one.kind.clone()));
+    let price = |need| stored.price(&need).unwrap();
+    let each = price(Need::Rows(2)) - price(Need::Rows(1));
+    let in_it = 1 + all.iter().filter(|row| row.basis_ref == of_a_case).count() as u64;
+    // Why: The fixed part of a price would hide a group that was left out of it.
+    assert_eq!(
+        price(Need::Evaluation(groups_of_a_case.collect())),
+        price(Need::Evaluation(vec![])) + in_it * each
+    );
     metered("every array of a solve at once", |pool| {
         let cases = [
             ("load_case", "SUS:1"),

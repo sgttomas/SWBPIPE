@@ -582,7 +582,9 @@ impl Project {
             }
         }
         let name = stream.finish();
-        if let Some((_, id, _)) = store.entry_row(&name)? {
+        if let Some((_, id, kind)) = store.entry_row(&name)?
+            && kind == KIND
+        {
             // Why: A run damaged in the file must not pass for the one just made.
             store.sound_run(id, memory)?;
             return Ok(Recorded { name, new: false });

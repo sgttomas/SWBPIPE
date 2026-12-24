@@ -245,6 +245,7 @@ fn a_record_names_a_file_without_its_folder_and_the_project_keeps_no_folder() {
         "C:\\Work\\plant.rules",
         "plant.rules/",
         "..",
+        " .. ",
         " ",
     ]
     .into_iter()

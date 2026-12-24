@@ -645,6 +645,12 @@ fn a_lost_last_save_is_refused_and_any_other_lost_last_record_is_said() {
         let listed = again.project.history(&free()).map(drop);
         assert_eq!(listed.is_err(), table == "solve");
     }
+    // Why: The open model is that of the first state again, so the second can go without it.
+    project.save(&path, &first, &free()).unwrap();
+    let found = opened("DELETE FROM state WHERE id = 2").unwrap();
+    assert_eq!(found.model.stored(), first.stored());
+    assert_eq!(found.missing.len(), 1, "{:?}", found.missing);
+    assert!(found.missing[0].contains("state"), "{:?}", found.missing);
     for act in [
         "DELETE FROM total",
         "UPDATE total SET save = save - 1",

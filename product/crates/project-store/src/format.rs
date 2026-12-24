@@ -208,7 +208,7 @@ pub(crate) fn check_name(name: &str) -> Result<(), ProjectError> {
 
 // Why: A project can be sent to others, and a folder often names a person.
 pub(crate) fn check_file(name: &str) -> Result<(), ProjectError> {
-    if !name.trim().is_empty() && !name.contains(['/', '\\']) && ![".", ".."].contains(&name) {
+    if !name.contains(['/', '\\']) && !["", ".", ".."].contains(&name.trim()) {
         return Ok(());
     }
     Err(ProjectError::Refused(

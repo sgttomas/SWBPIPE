@@ -126,7 +126,7 @@ fn the_same_run_is_kept_once_and_any_other_outcome_is_another_run() {
         names.push(kept.name);
     };
     type Act = fn(&mut Vec<Evaluation>);
-    let outcomes: [(&str, Act); 14] = [
+    let outcomes: [(&str, Act); 15] = [
         ("exceeds", |all| {
             all[0].result.as_mut().unwrap().exceeds = false
         }),
@@ -151,6 +151,9 @@ fn the_same_run_is_kept_once_and_any_other_outcome_is_another_run() {
         ("reading", |all| all[0].readings[0].ordinal = 4),
         ("reading order", |all| all[0].readings.swap(0, 1)),
         ("entered", |all| all[4].entered[0].read.value = 7.6),
+        ("entered unit", |all| {
+            all[4].entered[0].read.unit = "in".into();
+        }),
         ("place", |all| all[0].places[0].location = None),
         ("inputs converted", |all| all[1].inputs_converted = true),
         ("order", |all| all.swap(0, 1)),
@@ -162,7 +165,7 @@ fn the_same_run_is_kept_once_and_any_other_outcome_is_another_run() {
         another(&run(), &all, true, what);
     }
     type Change = fn(&mut Run);
-    let changes: [(&str, bool, Change); 14] = [
+    let changes: [(&str, bool, Change); 15] = [
         ("relation", true, |run| {
             run.rules[1].relation = Some("below".into())
         }),
@@ -201,6 +204,7 @@ fn the_same_run_is_kept_once_and_any_other_outcome_is_another_run() {
         }),
         ("no library value", false, |run| run.library.clear()),
         ("pack", false, |run| run.pack = "Other".into()),
+        ("pack id", false, |run| run.pack_id = "other".into()),
         ("language", false, |run| run.language_version = "3".into()),
     ];
     for (what, same, change) in changes {
@@ -211,7 +215,7 @@ fn the_same_run_is_kept_once_and_any_other_outcome_is_another_run() {
     let other = project.record_run(&run(), || evaluations().into_iter(), &state, "two", &free());
     let other = other.unwrap();
     assert!(other.new && !names.contains(&other.name));
-    assert_eq!(project.runs(&free()).unwrap().len(), 30);
+    assert_eq!(project.runs(&free()).unwrap().len(), 32);
 }
 
 #[test]
@@ -347,6 +351,9 @@ fn a_run_altered_or_lost_in_the_file_is_refused_by_name_and_the_rest_still_opens
         "DELETE FROM detail WHERE entry = 1 AND part = 3",
         "INSERT INTO detail VALUES (1, 9, 2, 0, 1, 1)",
         "UPDATE detail SET part = 5 WHERE entry = 1 AND part = 4",
+        "UPDATE detail SET name = 99999 WHERE entry = 1 AND part = 3",
+        "UPDATE detail SET name = 1 WHERE entry = 1 AND part = 4",
+        "UPDATE detail SET name = NULL WHERE entry = 1 AND part = 2",
         "UPDATE reason SET message = 'It is positive.' WHERE entry = 1 AND number = 1",
         "UPDATE reason SET code = subject, subject = code WHERE entry = 1",
         "DELETE FROM reason WHERE entry = 1 AND number = 1",
