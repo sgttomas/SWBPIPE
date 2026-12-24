@@ -26,7 +26,7 @@ fn joint_in_place_of<'a>(model: &'a PreviewModel, pipe: &str) -> Option<&'a Prev
 // Why: The weight of a valve or flange is entered whole and replaces that of the pipe inside its body.
 fn component_weighs_for(model: &PreviewModel, case: &PreviewLoadCase, pipe: &str) -> bool {
     model.components.iter().filter(|c| c.geometry.as_ref().is_some_and(|geometry| geometry.rigid_pipe_ref.as_deref() == Some(pipe))).any(|component| {
-        let own = format!("load:self-weight:{}:{}:component:{}:{}:", case.id.len(), case.id, component.id.len(), component.id);
+        let own = format!("load:self-weight:{}:{}:component:{}:{}:force:", case.id.len(), case.id, component.id.len(), component.id);
         let applied = |id: &str| case.analysis_state.value().is_none_or(|state| state.load_sources.iter().any(|source| source.source_ref == id));
         case.primitive_loads.iter().any(|load| load.id.starts_with(&own) && applied(&load.id))
     })

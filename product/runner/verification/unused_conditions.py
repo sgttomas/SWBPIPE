@@ -82,7 +82,7 @@ def unfilled(case, held, joints, components):
     if case.get("analysis_state"):
         applied = [source["source_ref"] for source in case["analysis_state"]["load_sources"] if source["source_ref"] in applied]
     bodies = {c["geometry"]["rigid_pipe_ref"] for c in components if (c.get("geometry") or {}).get("rigid_pipe_ref")
-              and any(i.startswith(f"{own}component:{size(c['id'])}:{c['id']}:") for i in applied)}
+              and any(i.startswith(f"{own}component:{size(c['id'])}:{c['id']}:force:") for i in applied)}
     return [p for p in held if p not in joints and p not in bodies and f"{own}{size(p)}:{p}" not in weights]
 
 

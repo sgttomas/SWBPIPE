@@ -102,6 +102,9 @@ class UnusedConditions(unittest.TestCase):
         sources = [dict(source_ref=load["id"]) for load in case["primitive_loads"]]
         case["analysis_state"] = dict(load_sources=sources)
         self.assertNotIn("contents density does not act", unused.expected(asked)[0]["message"])
+        sources[-1] = dict(source_ref="load:self-weight:2:C0:component:1:V:moment:y")
+        case["primitive_loads"].append(dict(id=sources[-1]["source_ref"], provenance="{}"))
+        self.assertIn("does not act in load case `C0` (pipe `P2`)", unused.expected(asked)[0]["message"])
         sources.pop()
         self.assertIn("does not act in load case `C0` (pipe `P2`)", unused.expected(asked)[0]["message"])
 

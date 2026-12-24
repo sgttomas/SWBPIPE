@@ -102,11 +102,15 @@ fn a_component_stands_for_its_pipe_only_where_the_case_applies_its_weight() {
         one.components = vec![serde_json::from_value(json!({"id": "V", "kind": "valve", "node": "N", "geometry": {"rigid_pipe_ref": "P1"}})).unwrap()];
         stated(&one).remove(0).0.contains("`C1` (2 of 2 pipes)")
     };
+    let moment = weight.replace("force:z", "moment:y");
     let load = json!([{"id": weight, "category": "concentrated_force", "dimension": "force", "direction": "global_z", "provenance": "test",
-        "magnitude": {"value": -10.0, "unit": "N"}, "target": {"type": "node", "node": "N"}}]);
+        "magnitude": {"value": -10.0, "unit": "N"}, "target": {"type": "node", "node": "N"}},
+        {"id": moment, "category": "concentrated_moment", "dimension": "moment", "direction": "global_y", "provenance": "test",
+        "magnitude": {"value": -3.0, "unit": "N*m"}, "target": {"type": "node", "node": "N"}}]);
     assert!(missing(json!([]), None));
     assert!(!missing(load.clone(), None));
     assert!(!missing(load.clone(), Some(json!([{"source_ref": weight, "factor": 1.0}]))));
+    assert!(missing(load.clone(), Some(json!([{"source_ref": moment, "factor": 1.0}]))), "the moment of its offset is not its weight");
     assert!(missing(load, Some(json!([]))), "a stored weight that the case leaves out does not act");
 }
 
