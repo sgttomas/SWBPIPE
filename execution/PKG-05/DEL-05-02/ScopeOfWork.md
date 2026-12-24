@@ -117,7 +117,7 @@ Outputs:
 
 Claims that define the piece of work and its boundary:
 
-- **CLM-001** — Where the work lands (`DECOMPOSITION.md` §13 to §15). This piece adds MOD-09, operations and history, and defines IF-08. MOD-09 depends on MOD-01, units; MOD-02, model records; MOD-03, the solver kernel; and MOD-07, case solving. It is marked high consequence. DEL-03-01 first adds the parts MOD-09 depends on. This piece also needs the model's records (DEL-05-01): the operations are moved onto the records' definition after it lands. In MOD-09's order this piece comes first: DEL-05-02 > DEL-05-03 > DEL-10-09 > DEL-06-03. The operation tests compare changed records and loads directly. Any numerical change affecting solved values, states or their interpretation also carries both comparisons under §15.
+- **CLM-001** — Where the work lands (`DECOMPOSITION.md` §13 to §15). This piece adds MOD-09, operations and history, and defines IF-08. MOD-09 depends on MOD-01, units; MOD-02, model records; MOD-03, the solver kernel; and MOD-07, case solving. It is marked high consequence. DEL-03-01 first adds the parts MOD-09 depends on. This piece also needs the model's records (DEL-05-01): the operations are moved onto the records' definition after it lands. In MOD-09's order this piece comes first: DEL-05-02 > DEL-05-03 > DEL-10-09 > DEL-05-04 > DEL-06-03. DEL-05-04 extends the transform to every kind of component and lets an operation expand into others on the list (DL-76). The operation tests compare changed records and loads directly. Any numerical change affecting solved values, states or their interpretation also carries both comparisons under §15.
 - **CLM-002** — What waits on this piece of work (`DECOMPOSITION.md` §11, §13, §15, §20; `EarlierVersionAccount.csv`):
   - DEL-05-03, undo and redo, comes next in MOD-09's order and defines IF-09, the change history.
   - DEL-10-09 follows in phase 2. Once the operation engine moves, the window's browser copy of the core stops building, and the window cannot apply an edit until DEL-10-09 answers it natively.
@@ -271,14 +271,22 @@ Choices that define the product:
   Refuse an ambiguous tilt by action id when the offset along gravity
   needed to find the new moment is unknown. A translation needs no such
   offset.
-- A transform turns straight pipes only until DEL-05-04 lets an engineer select
-  a component with them. Refuse an in-place rotation or mirror where a selected
-  pipe meets a component that is left out, or where the turn would move a node or
-  an end of one, whatever the component holds, and name it. An expansion joint
-  may turn with the pipe that it replaces only if the two name two nodes and no
-  end, and neither is in a pressure region. Until then no line can be turned or
-  mirrored in place beside a bend, a tee, a valve or another component, not even
-  in plan. A shift or a copy is not refused for this reason.
+- A transform turns straight pipes and the bends selected with them. The other
+  kinds of component and the copy of a bend follow in DEL-05-04. A bend moves
+  with its end, centre and tangent nodes, its ends, its directions and what is
+  attached to it. Refuse a move that would put a kink between a selected bend
+  and a pipe left out where the two were in line, by the limit that inserting a
+  bend uses, and name both. Refuse a move that would leave an end or a terminal
+  of the bend behind. Where the two already met at an angle, a larger angle is
+  not reported, because a receipt has no place for a warning yet.
+- Refuse an in-place rotation or mirror where a selected pipe or bend meets a
+  component that is left out, or where the turn would move a node or an end of
+  one, whatever the component holds, and name it. An expansion joint may turn
+  with the pipe that it replaces only if the two name two nodes and no end, and
+  neither is in a pressure region. Until a component can be selected, no line
+  can be turned or mirrored in place beside a tee, a valve or another such
+  component. A shift is not refused for this reason, nor is a copy of the pipes
+  alone.
 - Every other edit that changes a pipe's chord or local Y keeps the explicit
   weights on it by one rule. The force stays fixed in model axes. When the
   chord turns, an offset and the arm of a stored couple turn with the pipe.

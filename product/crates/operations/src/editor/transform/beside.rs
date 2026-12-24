@@ -1,5 +1,5 @@
-//! Refuse to turn straight pipes in place where they meet a component. A transform cannot turn a
-//! component yet, so its directions and loads would stay as they were without a word.
+//! Refuse to turn a selection in place where it meets a component left out. A transform cannot turn
+//! that component, so its directions and loads would stay as they were without a word.
 use super::{Motion, Run};
 use crate::editor::{component::is_component, routing::same_position};
 use open_pipe_stress_canonical_json::model::definition::{Form, MODEL};
@@ -33,7 +33,8 @@ pub(super) fn check(
     }
     let mut left = Vec::new();
     let mut tied = Vec::new();
-    for row in rows.iter().filter(|row| is_component(&row.kind)) {
+    let chosen = |row: &Record| pipes.iter().any(|pipe| pipe.id == row.id);
+    for row in rows.iter().filter(|r| is_component(&r.kind) && !chosen(r)) {
         let span = row.text("replaces_span").and_then(|id| model.get(id));
         let own: Vec<_> = [Some(row), span].into_iter().flatten().collect();
         let mut part = reached(model, &own);
@@ -42,7 +43,7 @@ pub(super) fn check(
             part.nodes
                 .extend(model.get(id).and_then(|end| end.text("node")));
         }
-        if !span.is_some_and(|span| pipes.iter().any(|pipe| pipe.id == span.id)) {
+        if !span.is_some_and(chosen) {
             let meets = !part.nodes.is_disjoint(&turned.nodes)
                 || !part.ends.is_disjoint(&turned.ends)
                 || stands(model, &part.ends, &turned.nodes)
@@ -74,8 +75,8 @@ pub(super) fn check(
             "as they were"
         };
         reasons.push(format!(
-            "{act} these pipes in place would leave {} {stayed}. Only straight pipes can turn \
-             yet, and an expansion joint only with the pipe that it replaces.",
+            "{act} these pipes in place would leave {} {stayed}. Only pipes and bends that \
+             you select can turn yet, and an expansion joint only with the pipe that it replaces.",
             left.join(", ")
         ));
     }
@@ -132,7 +133,7 @@ fn stands(model: &Model, ends: &BTreeSet<&str>, nodes: &BTreeSet<&str>) -> bool 
 }
 
 // Why: Only the region links such a terminal to the part, for example at an end that is not entered yet.
-fn unclaimed<'a>(model: &'a Model, own: &[&Record]) -> Vec<&'a str> {
+pub(super) fn unclaimed<'a>(model: &'a Model, own: &[&Record]) -> Vec<&'a str> {
     let mut found = Vec::new();
     let rows = model.records().records.iter();
     for region in rows.filter(|row| belongs(row, "members", own)) {
@@ -140,6 +141,13 @@ fn unclaimed<'a>(model: &'a Model, own: &[&Record]) -> Vec<&'a str> {
         let others: Vec<_> = members
             .filter(|id| own.iter().all(|row| row.id != **id))
             .filter_map(|id| model.get(id))
+            .flat_map(|row| {
+                [
+                    Some(row),
+                    row.text("replaces_span").and_then(|id| model.get(id)),
+                ]
+            })
+            .flatten()
             .collect();
         let others = reached(model, &others);
         for id in region.list("terminals").unwrap_or_default() {

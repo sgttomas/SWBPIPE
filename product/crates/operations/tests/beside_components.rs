@@ -43,11 +43,6 @@ fn moved(mut d: Draft, places: &[(&str, Point)]) -> Draft {
     d
 }
 
-fn through(mut motion: Value, at: Point) -> Value {
-    motion["origin"] = json!({"x":at[0],"y":at[1],"z":at[2],"unit":"m"});
-    motion
-}
-
 fn joint(ends: &[(&str, &str)]) -> Draft {
     let mut d = bare("expansion_joint");
     let part = get(&mut d, "part");
@@ -475,7 +470,7 @@ fn what_belongs() -> Vec<Case> {
             "a listed end that such a region carries off",
             distant("valve", "ends"),
             vec!["line"],
-            through(mirror(X), [1., 0., 0.]),
+            mirror(X),
         ),
         (
             "an end naming its component that such a region carries off",
@@ -813,6 +808,228 @@ fn a_joint_turns_with_its_pipe_only_when_nothing_else_is_named() {
     );
 }
 
+struct Hand {
+    axis: Point,
+    at: Point,
+    angle: Option<f64>,
+}
+
+impl Hand {
+    fn new(motion: &Value) -> Self {
+        let read = |v: &Value| ["x", "y", "z"].map(|key| v[key].as_f64().unwrap());
+        let angle = motion["angle"]["value"].as_f64().map(f64::to_radians);
+        let axis = read(&motion[if angle.is_some() { "axis" } else { "normal" }]);
+        let size = axis.iter().map(|v| v * v).sum::<f64>().sqrt();
+        Self {
+            axis: axis.map(|v| v / size),
+            at: read(&motion["origin"]),
+            angle,
+        }
+    }
+
+    fn polar(&self, v: Point) -> Point {
+        let k = self.axis;
+        let along: f64 = (0..3).map(|i| k[i] * v[i]).sum();
+        let Some(angle) = self.angle else {
+            return [0, 1, 2].map(|i| v[i] - 2. * along * k[i]);
+        };
+        let (s, c) = angle.sin_cos();
+        [0, 1, 2].map(|i| {
+            let (j, l) = ((i + 1) % 3, (i + 2) % 3);
+            v[i] * c + (k[j] * v[l] - k[l] * v[j]) * s + k[i] * along * (1. - c)
+        })
+    }
+
+    fn axial(&self, v: Point) -> Point {
+        self.polar(v)
+            .map(|v| if self.angle.is_none() { -v } else { v })
+    }
+
+    fn point(&self, p: Point) -> Point {
+        let moved = self.polar([0, 1, 2].map(|i| p[i] - self.at[i]));
+        [0, 1, 2].map(|i| moved[i] + self.at[i])
+    }
+}
+
+fn read(row: &Record, group: &str) -> Option<Point> {
+    let keys = ["x", "y", "z"].map(|axis| format!("{group}_{axis}"));
+    let found = keys.map(|key| row.quantity(key.trim_start_matches('_')).map(|q| q.value));
+    found
+        .iter()
+        .any(Option::is_some)
+        .then(|| found.map(|v| v.unwrap_or(0.)))
+}
+
+fn by_hand(name: &str, before: &Model, after: &Model, chosen: &[&str], hand: &Hand) {
+    let on = |id: Option<&str>| id.is_some_and(|id| chosen.contains(&id));
+    let mut nodes = Vec::new();
+    for id in chosen {
+        for key in ["from_node", "to_node", "centre", "tangent"] {
+            nodes.extend(before.get(id).unwrap().text(key));
+        }
+    }
+    let any = |ids: Option<&[String]>| ids.unwrap_or_default().iter().any(|id| on(Some(id)));
+    for row in &before.records().records {
+        let new = after.get(&row.id).unwrap();
+        let carried = |id: &str| nodes.contains(&id);
+        let node = row.text("node").is_some_and(carried);
+        let zones = row.list("spans").unwrap_or_default().iter();
+        let mut zones = zones.map(|id| before.get(id).unwrap().text("element"));
+        let owner = |r: &Record| {
+            let whole = r
+                .list("members")
+                .is_some_and(|ids| ids.iter().all(|id| on(Some(id))));
+            let key = if whole { "terminals" } else { "ends" };
+            (whole || on(Some(&r.id))) && r.list(key).is_some_and(|ends| ends.contains(&row.id))
+        };
+        let moves = match row.kind.as_str() {
+            "node" => carried(&row.id),
+            "end" => on(row.text("element")) || before.records().records.iter().any(owner),
+            "pipe" | "bend" => on(Some(&row.id)),
+            _ => on(row.text("element")) || node || any(row.list("elements")) || zones.any(on),
+        };
+        let weight = row.entered("is_weight") == Some(&Datum::Flag(true));
+        for (group, axial) in [
+            ("", false),
+            ("local_y", false),
+            ("offset", false),
+            ("centre_of_gravity", false),
+            ("force", false),
+            ("moment", true),
+            ("eccentricity", false),
+            ("direction", false),
+            ("acceleration", false),
+        ] {
+            let Some(old) = read(row, group) else {
+                continue;
+            };
+            let local = row.text("axes") == Some("local");
+            let right = match (moves, group) {
+                (false, _) => old,
+                (_, "") => hand.point(old),
+                (_, "force" | "moment") if weight && !local => old,
+                (..) if local && hand.angle.is_some() && !weight => old,
+                (..) if local => panic!("{name}: work out {} by hand", row.id),
+                _ if axial => hand.axial(old),
+                _ => hand.polar(old),
+            };
+            let found = read(new, group).unwrap();
+            let size = old.iter().map(|v| v.abs()).fold(1., f64::max);
+            for (a, b) in found.into_iter().zip(right) {
+                assert!(
+                    (a - b).abs() < 1e-9 * size,
+                    "{name}: {} {group} is {found:?}, by hand {right:?}",
+                    row.id
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn each_collected_case_turns_rightly_with_its_bend_selected_or_has_a_named_reason() {
+    let mut refusals = Vec::new();
+    let mut right = 0;
+    for (name, mut d, pipes, motion) in directions_and_loads().into_iter().chain(what_belongs()) {
+        let mut chosen = pipes;
+        // Why: The same loads, ends and regions matter on a bend, which can be selected.
+        for row in &mut d.records {
+            let keys = ["from_node", "to_node"];
+            let whole =
+                keys.iter().all(|key| row.text(key).is_some()) && row.text("closed_end").is_none();
+            if ["valve", "flange", "cap", "unclassified"].contains(&row.kind.as_str()) && whole {
+                row.kind = "bend".into();
+            }
+        }
+        let bends: Vec<_> = d
+            .records
+            .iter()
+            .filter(|r| r.kind == "bend")
+            .map(|r| r.id.clone())
+            .collect();
+        chosen.extend(bends.iter().map(String::as_str));
+        let before = Model::from_records(d).unwrap();
+        let step = turn(&chosen, motion.clone());
+        if let Some(reason) = refused(&before, &step) {
+            refusals.push((name, reason));
+            continue;
+        }
+        by_hand(
+            name,
+            &before,
+            &turned(&before, &step),
+            &chosen,
+            &Hand::new(&motion),
+        );
+        right += 1;
+    }
+    let left = "in place would leave";
+    let tied = "An expansion joint can turn with its pipe only if";
+    let kink = "This move would put a kink at";
+    let named = [
+        ("the rods of a joint", left),
+        ("a joint without its own ends", left),
+        ("a centre node that another pipe carries off", kink),
+        ("one side of a valve", kink),
+        ("a plane stated near by", kink),
+        ("a plane stated far away", kink),
+        (
+            "a weight in local axes",
+            "needs a valid local y reference on part",
+        ),
+        ("the branch of a tee alone", left),
+        ("the branch of an olet alone", left),
+        ("a load at the open branch of a tee", left),
+        ("an end at the node of a closed end", left),
+        ("an end that only the replaced pipe lists", left),
+        ("a frame shared with a joint that turns", left),
+        ("a joint that names one end backwards", left),
+        ("the same joint with both pipes", left),
+        ("a node that an end of the replaced pipe names", left),
+        ("a third node that an end of a turned joint names", tied),
+        ("a third node through the turned pipe", tied),
+        ("a third node through an end that names the joint", tied),
+        ("a third node that a turned joint names itself", tied),
+        ("a terminal beside a turned joint", tied),
+        ("a terminal beside a turned pipe of a joint", tied),
+        (
+            "a closed end that the region of a distant pipe carries off",
+            left,
+        ),
+        ("a listed end that such a region carries off", kink),
+        (
+            "an end naming its component that such a region carries off",
+            kink,
+        ),
+        (
+            "an end at the node of a component that such a region carries off",
+            kink,
+        ),
+        (
+            "an end at the place of a component that such a region carries off",
+            kink,
+        ),
+        (
+            "a terminal that only its region links to an unfinished valve",
+            left,
+        ),
+        (
+            "a terminal that only its region links and that names only its node",
+            left,
+        ),
+        (
+            "a terminal that two regions list, with no node on the valve",
+            left,
+        ),
+    ];
+    let names: Vec<_> = refusals.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, named.map(|(name, _)| name));
+    for ((name, reason), (_, why)) in refusals.iter().zip(named) {
+        assert!(reason.contains(why), "{name}: {reason}");
+    }
+    assert_eq!(right, 18);
+}
+
 #[test]
 fn a_valve_and_a_joint_that_both_stop_a_turn_are_both_named() {
     let mut d = inline("valve");
@@ -821,8 +1038,8 @@ fn a_valve_and_a_joint_that_both_stop_a_turn_are_both_named() {
     d.records
         .extend([collar, end("port", Some("collar"), Some("A"))]);
     let before = Model::from_records(d).unwrap();
-    let whole = "Mirroring these pipes in place would leave valve part as it was. Only straight pipes \
-        can turn yet, and an expansion joint only with the pipe that it replaces. Mirroring these pipes \
+    let whole = "Mirroring these pipes in place would leave valve part as it was. Only pipes and bends \
+        that you select can turn yet, and an expansion joint only with the pipe that it replaces. Mirroring these pipes \
         in place could leave something of expansion joint collar behind. An expansion joint can turn \
         with its pipe only if they name two nodes and no end, and neither is in a pressure region. \
         A shift or a copy is not refused for this reason";
@@ -890,4 +1107,21 @@ fn an_unfinished_part_far_from_the_pipes_does_not_stop_a_turn() {
     ]);
     let before = Model::from_records(d).unwrap();
     assert_eq!(refused(&before, &turn(&["line"], mirror(X))), None);
+}
+
+#[test]
+fn an_empty_load_interval_on_a_joint_does_not_stop_a_shift() {
+    // Why: The editor makes no such load, but an imported model can hold one.
+    let mut d = moved(joint(&[]), &[("G", [3., 0., 0.])]);
+    let mut load = row("distributed_load", "empty");
+    text(&mut load, "element", "part");
+    text(&mut load, "axes", "model");
+    q(&mut load, "start", 1., "m");
+    q(&mut load, "end", 1., "m");
+    q(&mut load, "y", 100., "N/m");
+    d.records.push(load);
+    let before = Model::from_records(d).unwrap();
+    let step = turn(&["first", "span", "next"], shift(Y));
+    assert_eq!(refused(&before, &step), None);
+    assert_eq!(turned(&before, &step).get("empty"), before.get("empty"));
 }
