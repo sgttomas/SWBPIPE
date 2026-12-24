@@ -386,7 +386,7 @@ mod mechanics {
         let mut warnings = BTreeMap::new();
         for d in &answer.diagnostics {
             // Why: Every saved solve keeps its messages, and a person reads them. Their length must not follow the model's.
-            assert!(d.message.len() < 4_000, "{} has {} characters", d.code, d.message.len());
+            assert!(d.message.len() < 4_000, "{} has {} bytes", d.code, d.message.len());
             match d.severity.as_str() {
                 "info" => (),
                 "warning" => {

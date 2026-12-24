@@ -18468,7 +18468,7 @@ mod tests {
             } else {
                 &[
                     "The ordinary checks of equilibrium, support states, contact and sliding passed.",
-                    "Equilibrium in the final support states: largest residual ratio ",
+                    "Equilibrium in the final support states, equation nearest its allowance: residual ratio ",
                 ]
             };
             for part in stated {

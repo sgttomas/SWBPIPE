@@ -1,8 +1,6 @@
 //! The frozen readers include the Debug rendering of the structural residuals.
-//! D-4 reproduces every byte. The ordinary build prints a short gap
-//! warning. Compare its case, quality and finding with the frozen report, and
-//! every other byte. Where a residual is still printed, check it
-//! against its reported equation.
+//! D-4 reproduces every byte. In the ordinary build, check changes in residuals
+//! against their reported equations and preserve the surrounding bytes.
 
 const ROW: &str = "ResidualRow { ";
 
@@ -11,7 +9,6 @@ pub fn compare(frozen: &str, current: &str) {
         assert!(frozen == current, "historical reader bytes changed");
         return;
     }
-    let (frozen, current) = (&stated(frozen), &stated(current));
     let mut old = frozen.split(ROW);
     let mut new = current.split(ROW);
     assert!(old.next() == new.next(), "change before the first residual");
@@ -84,36 +81,4 @@ fn check(row: &str) -> Checked<'_> {
     }
     assert!(ratio <= target);
     Checked { identity: (dof, exponent, basis), denominator: d, operations, target, ratio }
-}
-
-const GAP: [(&str, &str); 4] = [
-    (" selected represented-exact-ratio global displacement", "exact gap"),
-    (" has a gap support whose open or closed state was decided by an exact comparison", "exact gap"),
-    (" retains source-bound ordinary binary64 mechanics for inspection only: strict-gap proof is unavailable (", "unproven gap "),
-    (" has a gap support whose open or closed state could not be confirmed by an exact comparison (", "unproven gap "),
-];
-
-/// Reduce both forms of a gap warning to what they must agree on.
-pub fn stated(raw: &str) -> String {
-    let mut text = raw.to_string();
-    let quality = |part: &str| {
-        let rest = part.split_once("quality: ").expect("a stated quality").1;
-        rest.split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string()
-    };
-    for (form, (start, name)) in GAP.into_iter().enumerate() {
-        while let Some(at) = text.find(start) {
-            let body = at + start.len();
-            let mut stop = body;
-            // Why: The report ends its JSON string, and its own quotes are escaped.
-            while text.as_bytes()[stop] != b'"' {
-                stop += if text.as_bytes()[stop] == b'\\' { 2 } else { 1 };
-            }
-            let part = &text[body..stop];
-            assert!(form % 2 == 0 || part.len() < 2_000, "long message: {part}");
-            let reason = if form < 2 { "" } else { part.split_once("). ").unwrap().0 };
-            let token = format!(" <{name}{reason}, {}>", quality(part));
-            text.replace_range(at..stop, &token);
-        }
-    }
-    text
 }
