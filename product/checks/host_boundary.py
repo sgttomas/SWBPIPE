@@ -23,7 +23,7 @@ SANDBOX = re.compile(r"(?<![A-Za-z0-9])sandbox_[a-z]\w*|(?i:\bsandbox-exec\b)|\b
 # Why: These tests run themselves under the system's sandbox to observe what a part reads, writes or connects to.
 OBSERVERS = ("product/crates/project-store/tests/project.rs",)
 OBSERVES = b'Command::new("/usr/bin/sandbox-exec")'
-TEST = re.compile(r"product/(?:app|runner|crates/[^/]+)/tests/.+\.rs")
+TEST = re.compile(r"product/(?:app|crates/[\w-]+)/tests/(?:[\w-]+/)*[\w-]+\.rs")
 # Why: The tree holds over 200 MB of text, so a file is searched only if it holds the fixed part of some pattern.
 MARKS = ("secitem", "seckey", "secaccess", "secacl", "secidentity", "sectrustedapplication", "ksec", "bin/security",
          "security/security.h", "-password", "-keychain", "security-framework", "security_framework", "objc2-security",
@@ -60,7 +60,7 @@ def uses(files, observers=OBSERVERS):
         name = PurePosixPath(path)
         if path.startswith(HOST) or path == OWN or name.suffix == ".md":
             continue
-        if path in observers:
+        if path in observers and TEST.fullmatch(path):
             text = without_starts(text)
         lowered = text.lower()
         if not any(mark in lowered for mark in MARKS):
@@ -187,6 +187,12 @@ class HostBoundary(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(unfounded([(named, text)], [named]), [named])
         for path in ("product/crates/part/src/observer.rs", "product/crates/part/src/tests/observer.rs",
-                     "product/checks/tests/observer.rs", "tools/tests/observer.rs"):
+                     "product/checks/tests/observer.rs", "product/runner/tests/observer.rs", "tools/tests/observer.rs",
+                     "tools/" + named, named + ".txt", "product/crates/part/tests/observer.py",
+                     "product/crates/part/tests/../src/observer.rs"):
             with self.subTest(path=path):
                 self.assertEqual(unfounded([(path, start)], [path]), [path])
+                self.assertEqual(uses([(path, start)], [path]), [path + ": sandbox-exec"])
+        for path in ("product/app/tests/observer.rs", "product/crates/a-part/tests/support/observer.rs"):
+            with self.subTest(path=path):
+                self.assertEqual(unfounded([(path, start)], [path]), [])
