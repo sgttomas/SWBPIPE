@@ -48,7 +48,7 @@ def compile_runner(root, target, path="product/runner", *, original=REFERENCE, j
     return target / "release"
 
 
-def compile_replay(root, target, jobs=None):
+def compile_replay(root, target, jobs=None, *, setting="swbpipe_replay"):
     """Build the original callers without enabling a switch on a product binary."""
     target.mkdir()
     cmd = ["cargo", "build", "--locked", "--release", "--manifest-path", root / "product/runner/Cargo.toml",
@@ -57,12 +57,19 @@ def compile_replay(root, target, jobs=None):
         cmd.extend(["--jobs", str(jobs)])
     env = os.environ.copy()
     if "CARGO_ENCODED_RUSTFLAGS" in env:
-        env["CARGO_ENCODED_RUSTFLAGS"] += "\x1f--cfg\x1fswbpipe_replay"
+        env["CARGO_ENCODED_RUSTFLAGS"] += f"\x1f--cfg\x1f{setting}"
     else:
-        env["RUSTFLAGS"] = env.get("RUSTFLAGS", "") + " --cfg swbpipe_replay"
+        env["RUSTFLAGS"] = env.get("RUSTFLAGS", "") + f" --cfg {setting}"
     subprocess.run(cmd, cwd=root, check=True, env=env)
     check_bindings(REFERENCE, root / "product", target / "release")
     probes(target / "release")
+    return target / "release"
+
+
+def compile_measure(root, target, jobs=None):
+    """Build the callers with a switch for each certifying step, read from `SWBPIPE_OFF`."""
+    compile_replay(root, target, jobs, setting="swbpipe_measure")
+    programs.record(root, target)
     return target / "release"
 
 
