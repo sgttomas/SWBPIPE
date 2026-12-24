@@ -554,18 +554,17 @@ impl Store {
     }
 
     fn head(&self, database: &str, id: i64) -> Result<Option<RunHead>, ProjectError> {
-        let (name, recorded, text): (String, String, String) = self
-            .link
-            .prepare_cached(&format!(
-                "SELECT name, recorded, body FROM {database}.entry WHERE id = ?1"
-            ))?
-            .query_row([id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
-        // Why: Only the version that made a head knows what its digest covers.
+        // Why: A head that damage made unreadable must not pass for one of a later version.
+        let text = self.check_entry(database, id)?;
         let Some(body) = read_body(KIND, &text) else {
             return Ok(None);
         };
-        drop(text);
-        self.check_entry(database, id)?;
+        let (name, recorded) = self
+            .link
+            .prepare_cached(&format!(
+                "SELECT name, recorded FROM {database}.entry WHERE id = ?1"
+            ))?
+            .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))?;
         let (state, solve) = self.run_of(id)?;
         Ok(Some(RunHead {
             name,

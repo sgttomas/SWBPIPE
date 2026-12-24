@@ -1,6 +1,7 @@
 //! A run of a rule pack comes back whole, and another outcome is another run.
 pub mod support;
 use rusqlite::{Connection, params};
+use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use support::{
     exchange::{draft, import, saved},
@@ -416,14 +417,37 @@ fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
     let name = keep(&project, &run(), &evaluations(), &state).name;
     let path = folder.file("line.swbpipe");
     project.save(&path, &model, &free()).unwrap();
-    damage(
-        &path,
-        "UPDATE entry SET body = replace(body, '{\"run\":', '{\"added\":1,\"run\":')",
-    );
+    let act = "UPDATE entry SET body = replace(body, '{\"run\":', '{\"added\":1,\"run\":')";
+    damage(&path, act);
+    // Why: With the digest of the earlier text it would be damage, and not another version's work.
+    let refusal = Project::open(&path, &free()).unwrap().project.runs(&free());
+    assert!(matches!(refusal, Err(ProjectError::Damaged(_))));
+    let digest = {
+        let file = Connection::open(&path).unwrap();
+        let sql = "SELECT e.kind, e.name, s.hash, 'one', e.recorded, e.body
+                   FROM entry e JOIN state s ON s.id = e.state";
+        file.query_row(sql, [], |row| {
+            let mut digest = Sha256::new();
+            for column in 0..6 {
+                let text: String = row.get(column)?;
+                digest.update([1]);
+                digest.update((text.len() as u64).to_le_bytes());
+                digest.update(text);
+            }
+            Ok(format!("{:x}", digest.finalize()))
+        })
+        .unwrap()
+    };
+    damage(&path, &format!("UPDATE entry SET digest = '{digest}'"));
     let opened = Project::open(&path, &free()).unwrap().project;
     let heads = opened.entries(&free()).unwrap();
     assert_eq!((heads[0].name.as_str(), heads[0].readable), (&*name, false));
     assert!(opened.runs(&free()).unwrap().is_empty());
+    let refusal = opened.run(&name, &free()).unwrap_err();
+    assert!(
+        refusal.to_string().contains("stays in the project"),
+        "{refusal}"
+    );
     opened.save(&path, &model, &free()).unwrap();
     let kept: bool = Connection::open(&path)
         .unwrap()
@@ -478,6 +502,11 @@ fn the_list_of_runs_shows_no_altered_head_and_hides_no_lost_one() {
         ),
         ("UPDATE entry SET name = 'renamed' WHERE id = 2", "renamed"),
         ("UPDATE entry SET solve = 2 WHERE id = 2", &names[1]),
+        ("UPDATE entry SET body = '{broken' WHERE id = 2", &names[1]),
+        (
+            "UPDATE entry SET body = replace(body, '\"within\":2', '\"within\":\"x\"') WHERE id = 2",
+            &names[1],
+        ),
         ("DELETE FROM entry WHERE id = 2", "2 of its 3 entry records"),
     ] {
         std::fs::copy(&path, &broken).unwrap();
