@@ -5,6 +5,7 @@ use crate::{
     changed_file::{self, Seen},
     format,
     memory::{self, Memory},
+    project_open::{COUNTED, total_digest},
     states,
 };
 use rusqlite::{Connection, OpenFlags, backup::Backup};
@@ -113,17 +114,28 @@ impl Store {
             &format!("INSERT INTO {TARGET}.save VALUES (?1, ?2, ?3, ?4)"),
             rusqlite::params![id, state, recorded, digest],
         )?;
+        let mut total = [id, 0, 0, 0];
+        for (at, table) in COUNTED.iter().enumerate().skip(1) {
+            total[at] = self.next(table)? - 1;
+        }
+        self.link.execute(
+            &format!("INSERT OR REPLACE INTO {TARGET}.total VALUES (1, ?1, ?2, ?3, ?4, ?5)"),
+            rusqlite::params![total[0], total[1], total[2], total[3], total_digest(&total)],
+        )?;
         if fresh {
             format::seal(&self.link, TARGET)?;
         }
         act.commit()?;
+        // Why: A loss from before this save is said on opening. It must not keep new work from the file.
         for table in ["save", "solve", "piece", "entry"] {
             let mut check = self
                 .link
                 .prepare(&format!("PRAGMA {TARGET}.foreign_key_check({table})"))?;
-            if check.exists([])? {
+            let known = self.last(table);
+            let mut broken = check.query_map([], |row| row.get::<_, Option<i64>>(1))?;
+            if broken.any(|row| !matches!(row, Ok(Some(id)) if id <= known)) {
                 return Err(ProjectError::Damaged(format!(
-                    "A {table} names a record the project does not have."
+                    "A new {table} record names one the project does not have."
                 )));
             }
         }

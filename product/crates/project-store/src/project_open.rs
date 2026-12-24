@@ -2,6 +2,7 @@
 use crate::{
     FileError,
     changed_file::{self, Origin},
+    digests::Stream,
     format,
     memory::{self, Lease, Memory, Weight},
     model_document_file,
@@ -171,6 +172,16 @@ impl ProjectFile {
 pub(crate) struct Base {
     pub(crate) database: &'static str,
     pub(crate) last: BTreeMap<&'static str, i64>,
+    pub(crate) missing: Vec<String>,
+}
+
+// Why: The order is that of the columns of the total.
+pub(crate) const COUNTED: [&str; 4] = ["save", "state", "solve", "entry"];
+
+pub(crate) fn total_digest(total: &[i64; 4]) -> String {
+    let mut stream = Stream::default();
+    total.iter().for_each(|count| stream.whole(*count));
+    stream.finish()
 }
 
 pub(crate) const NUMBERED: [&str; 8] = [
@@ -379,7 +390,8 @@ impl Store {
                 )));
             }
         }
-        let mut last = BTreeMap::new();
+        let total = self.total(database)?;
+        let (mut last, mut missing) = (BTreeMap::new(), Vec::new());
         for table in NUMBERED {
             // Why: A count would read more of the file as the history grows.
             let top = self.link.query_row(
@@ -387,9 +399,49 @@ impl Store {
                 [],
                 |row| row.get(0),
             )?;
-            last.insert(table, top);
+            // Why: The numbers alone cannot show that the last record of a kind is gone.
+            let made = COUNTED.iter().position(|counted| *counted == table);
+            let made = made.map_or(top, |at| total[at]);
+            if made < top {
+                return Err(ProjectError::Damaged(format!(
+                    "It holds {table} {top}, which is not among the records it counts."
+                )));
+            }
+            if made > top && table == "save" {
+                return Err(ProjectError::Damaged(
+                    "Its last save is missing, so it cannot tell which model was open.".into(),
+                ));
+            }
+            if made > top {
+                missing.push(format!(
+                    "The last {table} records of this project are missing."
+                ));
+            }
+            last.insert(table, made);
         }
-        Ok(Base { database, last })
+        Ok(Base {
+            database,
+            last,
+            missing,
+        })
+    }
+
+    fn total(&self, database: &str) -> Result<[i64; 4], ProjectError> {
+        self.link
+            .query_row(
+                &format!("SELECT save, state, solve, entry, digest FROM {database}.total"),
+                [],
+                |row| {
+                    let total = [row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?];
+                    Ok((total, row.get::<_, String>(4)?))
+                },
+            )
+            .optional()?
+            .filter(|(total, digest)| total_digest(total) == *digest)
+            .map(|(total, _)| total)
+            .ok_or_else(|| {
+                ProjectError::Damaged("Its count of records is not the one made.".into())
+            })
     }
 
     pub(crate) fn trusted(&self) -> Result<(), ProjectError> {
@@ -417,6 +469,8 @@ pub struct OpenedProject {
     pub project: Project,
     pub model: Model,
     pub file: ProjectFile,
+    /// What the project once held and no longer does, in words for the person.
+    pub missing: Vec<String>,
 }
 
 const DATABASE: &[u8; 16] = b"SQLite format 3\0";
@@ -499,6 +553,10 @@ impl Project {
         }
         let (store, model, bytes) = Store::attached(path, memory)?;
         Ok(OpenedProject {
+            missing: store
+                .base
+                .as_ref()
+                .map_or_else(Vec::new, |base| base.missing.clone()),
             file: ProjectFile::describe(path, bytes, None, &model),
             project: Self::over(store),
             model,
@@ -521,6 +579,7 @@ impl Project {
             project: Self::over(store),
             model: opened.model,
             file,
+            missing: Vec::new(),
         })
     }
 

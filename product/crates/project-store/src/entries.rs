@@ -2,7 +2,7 @@
 //! A later part adds a kind here. An earlier SWBPIPE keeps a kind it does not know.
 use crate::{
     Project, ProjectError, Store,
-    format::{NAME_BYTES, check_name, nameable, shown},
+    format::{NAME_BYTES, check_file, check_name, nameable, shown},
     memory::{self, Memory},
     states,
 };
@@ -40,6 +40,7 @@ pub struct Loss {
 #[serde(deny_unknown_fields)]
 pub struct Export {
     pub format: String,
+    /// The name of the exported file, without its folder.
     pub file: String,
     pub sha256: String,
     pub options: BTreeMap<String, String>,
@@ -54,6 +55,7 @@ pub struct Export {
 #[serde(deny_unknown_fields)]
 pub struct Import {
     pub format: String,
+    /// The name of the imported file, without its folder.
     pub file: String,
     pub sha256: String,
     /// What the reader could not read, by name.
@@ -131,7 +133,7 @@ pub struct Comparison {
     pub axes: Option<Axes>,
 }
 
-/// The exact library or rule pack content behind a value or an outcome.
+/// The exact library or rule pack content behind a value or an outcome. A file is named without its folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Source {
@@ -141,13 +143,22 @@ pub enum Source {
         version: String,
         content_sha256: String,
     },
-    /// An unsaved edit. It names the file it was opened from, if it had one.
+    /// An unsaved edit. It names the file it was opened from, if any, with that content's digest.
     Draft {
         name: String,
         version: String,
         content_sha256: String,
         opened_from: Option<(String, String)>,
     },
+}
+
+impl Source {
+    fn file(&self) -> Option<&str> {
+        match self {
+            Self::Saved { file, .. } => Some(file),
+            Self::Draft { opened_from, .. } => opened_from.as_ref().map(|(file, _)| file.as_str()),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,6 +206,17 @@ impl Entry {
             Self::Comparison(_) => "comparison",
             Self::Outcome(_) => "outcome",
         }
+    }
+
+    fn files(&self) -> impl Iterator<Item = &str> {
+        let (own, source) = match self {
+            Self::Export(Export { file, .. }) | Self::Import(Import { file, .. }) => {
+                (Some(file.as_str()), None)
+            }
+            Self::Outcome(outcome) => (None, outcome.source.file()),
+            Self::Comparison(_) => (None, None),
+        };
+        own.into_iter().chain(source)
     }
 
     fn read(kind: &str, body: &str) -> Option<Self> {
@@ -419,6 +441,7 @@ impl Project {
             ));
         }
         check_name(name)?;
+        entry.files().try_for_each(check_file)?;
         let written = memory::written(entry)?;
         let text: usize = values
             .iter()

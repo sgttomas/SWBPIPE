@@ -513,6 +513,124 @@ fn an_altered_save_is_refused_by_name_and_never_opens_another_model() {
 }
 
 #[test]
+fn an_altered_time_or_label_is_refused_by_name_and_the_project_still_opens() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let (project, first, second) = filled();
+    let label = Annotation {
+        name: "Before the support moved".into(),
+        tags: vec!["review".into()],
+        notes: "Checked by hand.".into(),
+    };
+    let state = first.state_id();
+    project.label_state(&state, &label, &free()).unwrap();
+    project.label_solve("one", &label, &free()).unwrap();
+    project.save(&path, &second, &free()).unwrap();
+    let broken = folder.file("broken.swbpipe");
+    let on_state = format!("WHERE target = 'state:{state}'");
+    let time = format!("WHERE hash = '{state}'");
+    for (act, named) in [
+        (
+            format!("UPDATE state SET recorded = '2001-01-01T00:00:00.000Z' {time}"),
+            &state[..],
+        ),
+        (format!("UPDATE state SET digest = '' {time}"), &state),
+        (
+            format!("UPDATE annotation SET name = 'After' {on_state}"),
+            &state,
+        ),
+        (
+            format!("UPDATE annotation SET tags = '[]' {on_state}"),
+            &state,
+        ),
+        (
+            format!("UPDATE annotation SET notes = '' {on_state}"),
+            &state,
+        ),
+        (
+            "UPDATE annotation SET name = 'x' WHERE target = 'solve:one'".into(),
+            "solve:one",
+        ),
+        // Why: Each label is sound by itself. Only its place is wrong.
+        (
+            "DELETE FROM annotation WHERE target = 'solve:one';
+             UPDATE annotation SET target = 'solve:one' WHERE target LIKE 'state:%'
+                   AND name = 'Before the support moved'"
+                .into(),
+            "solve:one",
+        ),
+    ] {
+        fs::copy(&path, &broken).unwrap();
+        damage(&broken, &act);
+        let opened = Project::open(&broken, &free()).unwrap();
+        assert_eq!(opened.model.stored(), second.stored());
+        let refusal = opened.project.history(&free()).unwrap_err();
+        assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+        assert!(refusal.to_string().contains(named), "{act} gave {refusal}");
+    }
+}
+
+#[test]
+fn a_lost_last_save_is_refused_and_any_other_lost_last_record_is_said() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let (project, first, second) = filled();
+    project.save(&path, &first, &free()).unwrap();
+    project.save(&path, &second, &free()).unwrap();
+    let broken = folder.file("broken.swbpipe");
+    let opened = |act: &str| {
+        fs::copy(&path, &broken).unwrap();
+        damage(&broken, act);
+        Project::open(&broken, &free())
+    };
+    assert!(
+        opened("UPDATE total SET save = save")
+            .unwrap()
+            .missing
+            .is_empty()
+    );
+    let last =
+        |table: &str| format!("DELETE FROM {table} WHERE id = (SELECT max(id) FROM {table})");
+    let refusal = opened(&last("save")).map(drop).unwrap_err();
+    assert!(refusal.to_string().contains("last save"), "{refusal}");
+    for table in ["solve", "entry"] {
+        let found = opened(&last(table)).unwrap();
+        assert_eq!(found.model.stored(), second.stored());
+        assert_eq!(found.missing.len(), 1, "{:?}", found.missing);
+        assert!(found.missing[0].contains(table), "{:?}", found.missing);
+        let listed = match table {
+            "entry" => found.project.entries(&free()).map(drop),
+            _ => found.project.history(&free()).map(drop),
+        };
+        assert!(listed.unwrap_err().to_string().contains(table));
+        // Why: A save must neither forget the loss nor give the lost number to a new record.
+        let kept = folder.file("kept.swbpipe");
+        record(
+            &found.project,
+            &second,
+            &format!("after {table}"),
+            &rows(9.0),
+        );
+        found.project.save(&kept, &second, &free()).unwrap();
+        let again = Project::open(&kept, &free()).unwrap();
+        let listed = again.project.history(&free()).map(drop);
+        assert_eq!(listed.is_err(), table == "solve");
+    }
+    for act in [
+        "DELETE FROM total",
+        "UPDATE total SET save = save - 1",
+        "UPDATE total SET solve = solve - 1",
+        "UPDATE total SET digest = ''",
+    ] {
+        let refusal = opened(act).map(drop).unwrap_err();
+        assert!(
+            refusal.to_string().contains("count of records"),
+            "{refusal}"
+        );
+    }
+}
+
+#[test]
 fn a_record_gone_from_the_middle_is_noticed_by_every_list_it_belongs_to() {
     let folder = Folder::new();
     let path = folder.file("line.swbpipe");

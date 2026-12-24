@@ -22,7 +22,7 @@ pub(crate) const TABLES: [&str; 13] = [
 const SCHEMA: &str = "
 CREATE TABLE $.state(
   id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, recorded TEXT NOT NULL,
-  bytes INTEGER NOT NULL, weight INTEGER NOT NULL, model BLOB NOT NULL);
+  bytes INTEGER NOT NULL, weight INTEGER NOT NULL, model BLOB NOT NULL, digest TEXT NOT NULL);
 CREATE TABLE $.save(
   id INTEGER PRIMARY KEY, state INTEGER NOT NULL REFERENCES state(id), recorded TEXT NOT NULL,
   digest TEXT NOT NULL);
@@ -78,8 +78,11 @@ CREATE TABLE $.imported(
   unit TEXT NOT NULL, quantity TEXT NOT NULL, component TEXT NOT NULL, axes TEXT NOT NULL,
   load_case TEXT NOT NULL, item TEXT NOT NULL, place TEXT, PRIMARY KEY(entry, ordinal)) WITHOUT ROWID;
 CREATE TABLE $.annotation(
-  target TEXT PRIMARY KEY, name TEXT NOT NULL, tags TEXT NOT NULL, notes TEXT NOT NULL)
-  WITHOUT ROWID;
+  target TEXT PRIMARY KEY, name TEXT NOT NULL, tags TEXT NOT NULL, notes TEXT NOT NULL,
+  digest TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE $.total(
+  one INTEGER PRIMARY KEY CHECK(one = 1), save INTEGER NOT NULL, state INTEGER NOT NULL,
+  solve INTEGER NOT NULL, entry INTEGER NOT NULL, digest TEXT NOT NULL);
 ";
 
 pub(crate) const FIXED: &str = "PROJECT-HISTORY-FIXED";
@@ -157,6 +160,16 @@ pub(crate) fn check_name(name: &str) -> Result<(), ProjectError> {
         shown(name),
         name.len()
     )))
+}
+
+// Why: A project can be sent to others, and a folder often names a person.
+pub(crate) fn check_file(name: &str) -> Result<(), ProjectError> {
+    if !name.trim().is_empty() && !name.contains(['/', '\\']) && ![".", ".."].contains(&name) {
+        return Ok(());
+    }
+    Err(ProjectError::Refused(
+        "A record names a file without its folder.".into(),
+    ))
 }
 
 pub(crate) fn shown(name: &str) -> String {

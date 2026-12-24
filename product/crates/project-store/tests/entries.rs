@@ -1,14 +1,16 @@
 //! Exchange records, imported numbers and rule outcomes come back exactly as they were made.
 pub mod support;
 use rusqlite::{Connection, params};
+use sha2::{Digest, Sha256};
 use support::{
     exchange::{
-        chosen, comparison, export, filled, found, import, outcome, records, saved, value, values,
+        chosen, comparison, draft, export, filled, found, import, outcome, records, saved, value,
+        values,
     },
     history::{Folder, changed, damage, free, record, rows},
 };
 use swbpipe_model_records::model::Model;
-use swbpipe_project_store::{Entry, ImportedValue, Match, Project, ProjectError, Verdict};
+use swbpipe_project_store::{Entry, ImportedValue, Match, Project, ProjectError, Source, Verdict};
 
 fn check(project: &Project, first: &Model, second: &Model, saved: bool) {
     let heads = project.entries(&free()).unwrap();
@@ -156,6 +158,18 @@ fn a_kind_from_a_later_version_is_listed_and_kept_through_every_save() {
                 [],
             )
             .unwrap();
+        let [save, state, solve, entry]: [i64; 4] = later
+            .query_row("SELECT save, state, solve, entry + 3 FROM total", [], |r| {
+                Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?])
+            })
+            .unwrap();
+        let counted = [save, state, solve, entry].map(i64::to_le_bytes).concat();
+        later
+            .execute(
+                "UPDATE total SET entry = ?1, digest = ?2",
+                params![entry, format!("{:x}", Sha256::digest(counted))],
+            )
+            .unwrap();
         later
             .execute_batch("CREATE TABLE site_photo(id INTEGER, name TEXT); INSERT INTO site_photo VALUES (7, 'north');")
             .unwrap();
@@ -231,6 +245,71 @@ fn a_kind_from_a_later_version_is_listed_and_kept_through_every_save() {
         assert_eq!(after.0[..3], before.0[..]);
         assert_eq!(after.0.len(), 4);
     }
+}
+
+// Why: A project can be sent to others, and a folder often names a person.
+#[test]
+fn a_record_names_a_file_without_its_folder_and_the_project_keeps_no_folder() {
+    let folder = Folder::new();
+    let place = folder.file("Invented Person");
+    std::fs::create_dir(&place).unwrap();
+    let (project, first, second) = filled();
+    let known = first.state_id();
+    let state = Some(known.as_str());
+    for (n, file) in [
+        "/Users/person/plant.rules",
+        "work/plant.rules",
+        "C:\\Work\\plant.rules",
+        "plant.rules/",
+        "..",
+        " ",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let Entry::Export(mut sent) = export("x", "Z") else {
+            unreachable!()
+        };
+        let Entry::Import(mut read) = import("x") else {
+            unreachable!()
+        };
+        (sent.file, read.file) = (file.into(), file.into());
+        let mut kept = saved("1");
+        if let Source::Saved { file: name, .. } = &mut kept {
+            *name = file.into();
+        }
+        for (kind, entry) in [
+            ("export", Entry::Export(sent)),
+            ("import", Entry::Import(read)),
+            ("saved", outcome(kept, Verdict::Within)),
+            ("draft", outcome(draft("1", Some(file)), Verdict::Within)),
+        ] {
+            let answer =
+                project.record_entry(&format!("{kind} {n}"), &entry, state, None, &[], &free());
+            let refusal = answer.expect_err(file).to_string();
+            assert!(
+                refusal.contains("without its folder"),
+                "{kind} {file} gave {refusal}"
+            );
+        }
+    }
+    let odd = outcome(draft("1", Some("My rules: 3 (Δ).rules")), Verdict::Within);
+    project
+        .record_entry("odd", &odd, state, None, &[], &free())
+        .unwrap();
+    let path = place.join("line.swbpipe");
+    project.save(&path, &second, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap();
+    opened.project.save(&path, &opened.model, &free()).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let held = |text: &str| {
+        bytes
+            .windows(text.len())
+            .any(|part| part == text.as_bytes())
+    };
+    assert!(held("My rules: 3 (Δ).rules"));
+    assert!(!held("Invented Person"));
+    assert!(!held(folder.file("").to_str().unwrap()));
 }
 
 #[test]

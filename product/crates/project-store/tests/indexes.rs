@@ -24,7 +24,7 @@ const INDEXES: [Index; 7] = [
         table: "state",
         rows: ["id = 1", "id = 2"],
         column: "hash",
-        extra: "SELECT 99, 'ghost', recorded, bytes, weight, model",
+        extra: "SELECT 99, 'ghost', recorded, bytes, weight, model, digest",
     },
     Index {
         name: "sqlite_autoindex_solve_1",
