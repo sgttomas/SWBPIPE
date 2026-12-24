@@ -287,6 +287,15 @@ fn mirroring_after_an_up_change_keeps_each_flange_couple_with_its_weight() {
     let unpressurised = Model::from_records(unpressurised).unwrap();
     let list = catalogue();
     let pipe = "pipe:RK-B000-05";
+    let flange = "pipe:RK-B000-04";
+    // Why: A pipe cannot turn beside a flange left out, so a plain pipe with the same loads takes its place.
+    let mut plain = rack.records().clone();
+    let fields = &rack.get(pipe).unwrap().fields;
+    let row = plain.records.iter_mut().find(|r| r.id == flange).unwrap();
+    assert_eq!(row.kind, "flange");
+    row.kind = "pipe".into();
+    row.fields.retain(|key, _| fields.contains_key(key));
+    let plain = Model::from_records(plain).unwrap();
     let run = |copy: bool| {
         let mut run = json!({"mode":"in_place","pipes":[pipe],"transform":{"kind":"mirror",
             "origin":{"x":0,"y":0,"z":6,"unit":"m"},"normal":{"x":0,"y":0,"z":1}}});
@@ -300,7 +309,11 @@ fn mirroring_after_an_up_change_keeps_each_flange_couple_with_its_weight() {
     let couple = |case: &str| format!("load:RK-{case}-W-FB000-MX");
     let up = json!({"id":"up","operation":"set_model_setting","arguments":{
         "target":rack.records().project.id,"values":{"up":"+Y"}}});
-    for (copy, model) in [(false, &rack), (true, &unpressurised)] {
+    for (copy, refused, model) in [
+        (false, true, &rack),
+        (false, false, &plain),
+        (true, false, &unpressurised),
+    ] {
         for assistant in [false, true] {
             for batch in [false, true] {
                 // Why: Each client sends both the separate and the combined couple in each mode.
@@ -326,6 +339,22 @@ fn mirroring_after_an_up_change_keeps_each_flange_couple_with_its_weight() {
                 steps.push(run(copy));
                 let last = request(json!({"changes":steps}), revision);
                 let start = session.current().1;
+                if refused {
+                    let mut answers = ["check_changes", "apply_changes"]
+                        .map(|name| command(&session, who, name, &last))
+                        .to_vec();
+                    if !batch {
+                        answers.push(apply(&session, who, run(copy), revision));
+                    }
+                    for answer in answers {
+                        let reason = answer.unwrap_err();
+                        let left = format!("in place would leave flange {flange} as it was");
+                        assert!(reason.contains(&left), "{reason}");
+                    }
+                    let (now, model) = session.current();
+                    assert_eq!((now, model.stored()), (revision, start.stored()));
+                    continue;
+                }
                 command(&session, who, "check_changes", &last).unwrap();
                 assert_eq!(session.current().1.stored(), start.stored());
                 if batch {
