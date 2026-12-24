@@ -91,8 +91,7 @@ fn e2_the_authored_conditions_solve_as_their_twin_byte_for_byte() {
         // Why: Of the two conditions, only `OPE1` holds a pressure and only `HYDRO` a temperature no case takes.
         assert_eq!(named, if cfg!(swbpipe_replay) { vec![] } else { vec!["HYDRO", "OPE1"] });
     }
-    let checks = json!({"diagnostics": pre_formation(&d)});
-    assert_same_but_warned(checks, &json!({"diagnostics": pre_formation(&t)}), "pre-formation checks");
+    assert_eq!(text(&json!(pre_formation(&d))), text(&json!(pre_formation(&t))), "pre-formation checks");
 }
 
 /// E2 on variants: no set exposed (the existing finding names the empty
@@ -111,7 +110,7 @@ fn e2_variants_solve_or_refuse_as_their_twins() {
         for mode in MODES {
             assert_same_but_warned(solve(&d, mode), &solve(&twin::twin(&d), mode), &format!("{name} {mode:?}"));
         }
-        assert_same_but_warned(json!({"diagnostics": pre_formation(&d)}), &json!({"diagnostics": pre_formation(&twin::twin(&d))}), name);
+        assert_eq!(text(&json!(pre_formation(&d))), text(&json!(pre_formation(&twin::twin(&d)))), "{name}");
     }
     let mut none_exposed = document();
     for set in none_exposed["condition_sets"].as_array_mut().unwrap() {

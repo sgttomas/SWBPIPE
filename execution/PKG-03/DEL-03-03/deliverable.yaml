@@ -65,9 +65,10 @@ needs:
   - from: DEL-03-13
     condition: >-
       A solve gives one warning, `OPERATING_CONDITION_VALUES_NOT_USED`, for each
-      operating condition with a temperature, pressure or contents that no load
-      case applied, naming the condition, the cases that use its other values
-      and the input that would act (`operating_conditions/unused.rs`). When this
+      operating condition with a temperature, pressure or contents that did not
+      act in every case meant for it, naming the condition, the cases that use
+      its other values and the input that would act
+      (`operating_conditions/unused.rs`). When this
       piece connects a value to the solve, that value leaves the warning
       wherever it acts, and the advice names the new input. Keep the code
       (REQ-001, AC-001).

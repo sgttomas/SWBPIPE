@@ -1,59 +1,113 @@
-"""A reply may add only the warnings its own request calls for."""
+"""A solved reply must be the base's with exactly the warnings its own request calls for."""
+from copy import deepcopy
 import json
 import unittest
 
 from product.reference.archive import encode
-from . import restated, unused_conditions
+from . import restated, unused_conditions as unused
 
 
-def request(pressure=1.5, regions=(), use="temperature", cases=1):
-    held = dict(key="HOT", temperature=dict(value=80.0, unit="degC"), pressure=dict(value=pressure, unit="MPa"))
+def request(pressure=1.5, regions=(), use="temperature", cases=1, unit="MPa", **held):
+    held = dict(key="HOT", temperature=dict(value=80.0, unit="degC"), pressure=dict(value=pressure, unit=unit), **held)
     case = dict(condition_use={use: "HOT"} if use else {}, pressure_regions=[
-        dict(member_pipe_ids=[pipe], pressure=dict(value=value, unit=unit)) for pipe, value, unit in regions])
+        dict(member_pipe_ids=[pipe], pressure=dict(value=value, unit=of)) for pipe, value, of in regions])
     return dict(model=dict(nodes=[], condition_sets=[dict(id="s", conditions=[held])],
                            pipe_segments=[dict(id=p, condition_set_ref="s") for p in ("P1", "P2")],
                            load_cases=[dict(case, id=f"C{i}") for i in range(cases)]))
 
 
-def reply(findings, value=1.0, status="MECHANICS_SOLVED"):
-    other = dict(id="other", code="OTHER", severity="info", message="kept", affected_refs=[])
-    return encode([dict(Ok=[[], []]), dict(Ok=dict(diagnostics=[other, *findings], results=[value], status=dict(mechanics=status)))])
+def finding(code="OTHER"):
+    return dict(id="other", code=code, severity="info", message="kept", source="core/product_physics", affected_refs=[])
+
+
+def reply(findings=(), value=1.0, status="MECHANICS_SOLVED", receipt=False):
+    solve = dict(diagnostics=[finding(), *findings], results=[dict(id="r", value=value)], status=dict(mechanics=status))
+    if receipt:
+        solve["source_block_recovery"] = dict(body=dict(publication_sha256=""), receipt_sha256="")
+        solve["source_block_recovery"]["body"]["publication_sha256"] = unused.sealed(solve)[0]
+        solve["source_block_recovery"]["receipt_sha256"] = unused.sealed(solve)[1]
+    return [dict(Ok=[[], []]), dict(Ok=solve)]
 
 
 class UnusedConditions(unittest.TestCase):
     def test_the_request_decides_what_did_not_act(self):
-        named, = unused_conditions.expected(request())
-        self.assertIn("was not applied in load case `C0` (2 of 2 pipes), which used", named["message"])
+        named, = unused.expected(request())
+        self.assertIn("Its temperature is used in load case `C0`. Its pressure does not act in load case `C0` (2 of 2 pipes).", named["message"])
         self.assertEqual(named["affected_refs"], ["HOT", "C0"])
         both = [("P1", 1500.0, "kPa"), ("P2", 1.5, "MPa")]
-        self.assertEqual(unused_conditions.expected(request(regions=both)), [])
-        self.assertEqual(unused_conditions.expected(request(pressure=0.0)), [])
-        part, = unused_conditions.expected(request(regions=both[:1]))
-        self.assertIn("load case `C0` (pipe `P2`), which", part["message"])
-        alone, = unused_conditions.expected(request(use=None))
-        self.assertIn("No load case took its temperature (on 2 pipes).", alone["message"])
-        self.assertIn("No load case applied its pressure on all 2 pipes that hold it.", alone["message"])
-        many, = unused_conditions.expected(request(cases=12))
-        self.assertIn("load cases `C0` (2 of 2 pipes), ", many["message"])
-        self.assertIn("`C9` (2 of 2 pipes) and 2 more, which", many["message"])
+        self.assertEqual(unused.expected(request(regions=both)), [])
+        self.assertEqual(unused.expected(request(pressure=0.0)), [])
+        part, = unused.expected(request(regions=both[:1]))
+        self.assertIn("in load case `C0` (pipe `P2`).", part["message"])
+        alone, = unused.expected(request(use=None))
+        self.assertIn("Its temperature (on 2 pipes) acts in no load case. No load case applies its pressure on all 2 pipes", alone["message"])
+        many, = unused.expected(request(cases=12))
+        self.assertIn("`C9` (2 of 2 pipes) and 2 more.", many["message"])
+        full, = unused.expected(request(regions=both, contents_density=dict(value=1000.0, unit="kg/m^3")))
+        self.assertEqual(full["affected_refs"], ["HOT", "C0"])
+        self.assertNotIn("pressure", full["message"])
 
-    def test_only_the_derived_warning_may_be_added(self):
-        asked, before = request(), reply([])
-        wanted = unused_conditions.expected(asked)
-        restated.same(asked, before, reply(wanted), "label")
-        restated.same(asked, reply(wanted), reply(wanted), "label")
-        wrong = dict(wanted[0], message=wanted[0]["message"].replace("C0", "C1"))
-        for after in (before, reply([wrong]), reply(wanted * 2), reply(wanted, 1.0000000000000002), reply([dict(wanted[0], severity="info")])):
-            with self.subTest(after=after), self.assertRaisesRegex(ValueError, "label"):
-                restated.same(asked, before, after, "label")
+    def test_every_pressure_unit_of_the_catalogue_is_compared(self):
+        for unit, value, megapascals in (("bar", 15.0, 1.5), ("GPa", 0.0015, 1.5), ("psi", 1000.0, 6.894757293168361), ("ksi", 1.0, 6.894757293168361)):
+            for changed, count in ((1.0, 0), (1 + 1e-13, 0), (1 + 1e-9, 1)):
+                region = [(p, megapascals * changed, "MPa") for p in ("P1", "P2")]
+                with self.subTest(unit=unit, changed=changed):
+                    self.assertEqual(len(unused.expected(request(value, region, unit=unit))), count)
+
+    def test_contents_act_only_through_a_test_cases_own_self_weight(self):
+        density = dict(contents_density=dict(value=1000.0, unit="kg/m^3"))
+        asked = request(pressure=0.0, use="contents_density", **density)
+        case = asked["model"]["load_cases"][0]
+        case["test_condition"] = dict(kind="hydrostatic")
+        generated = json.dumps(dict(generated_payload=dict(id="x")))
+        case["primitive_loads"] = [dict(id=f"load:self-weight:2:C0:2:{p}", provenance=generated) for p in ("P1", "P2")]
+        self.assertNotIn("contents density does not act", unused.expected(asked)[0]["message"])
+        case["primitive_loads"].pop()
+        self.assertIn("Its contents density does not act in load case `C0` (pipe `P2`).", unused.expected(asked)[0]["message"])
+
+    def test_only_the_derived_warning_may_be_added_and_only_at_its_place(self):
+        asked = request()
+        for receipt in (False, True):
+            before, wanted = encode(reply(receipt=receipt)), unused.expected(asked)
+            right = reply(wanted, receipt=receipt)
+            restated.same(asked, before, encode(right), "label")
+            restated.same(asked, encode(right), encode(right), "label")
+
+            def admission(r, part): r[0]["Ok"][part].append(wanted[0])
+            def other(r, **change): r[1]["Ok"]["diagnostics"][-1].update(change)
+            for name, change in dict(
+                    missing=lambda r: r[1]["Ok"]["diagnostics"].pop(),
+                    repeated=lambda r: r[1]["Ok"]["diagnostics"].append(wanted[0]),
+                    first=lambda r: r[1]["Ok"]["diagnostics"].reverse(),
+                    formation=lambda r: admission(r, 0), generation=lambda r: admission(r, 1),
+                    results=lambda r: r[1]["Ok"]["results"].append(wanted[0]),
+                    source=lambda r: other(r, source="fabricated"), field=lambda r: other(r, extra=1),
+                    severity=lambda r: other(r, severity="info"), message=lambda r: other(r, message="x"),
+                    value=lambda r: r[1]["Ok"]["results"][0].update(value=1.0000000000000002)).items():
+                changed = deepcopy(right)
+                change(changed)
+                with self.subTest(name, receipt=receipt), self.assertRaisesRegex(ValueError, "label"):
+                    restated.same(asked, before, encode(changed), "label")
+
+    def test_a_receipt_seals_the_reply_with_its_warning(self):
+        asked, wanted = request(), unused.expected(request())
+        right = reply(wanted, receipt=True)
+        for place in (("source_block_recovery", "receipt_sha256"), ("source_block_recovery", "body", "publication_sha256")):
+            changed = deepcopy(right)
+            at = changed[1]["Ok"]
+            for key in place[:-1]:
+                at = at[key]
+            at[place[-1]] = "0" * 64
+            with self.subTest(place), self.assertRaisesRegex(ValueError, "label"):
+                restated.same(asked, encode(reply(receipt=True)), encode(changed), "label")
 
     def test_a_refused_solve_says_nothing_new(self):
-        asked, refused = request(), reply([], status="MODEL_INCOMPLETE")
-        restated.same(asked, refused, refused, "label")
-        quiet = request(pressure=0.0)
-        with self.assertRaisesRegex(ValueError, "without cause"):
-            restated.same(quiet, reply([]), reply(unused_conditions.expected(asked)), "label")
-        self.assertEqual(json.loads(reply([]))[1]["Ok"]["results"], [1.0])
+        asked, refused = request(), reply(status="MODEL_INCOMPLETE")
+        restated.same(asked, encode(refused), encode(refused), "label")
+        with self.assertRaisesRegex(ValueError, "label"):
+            restated.same(asked, encode(refused), encode(reply(unused.expected(asked), status="MODEL_INCOMPLETE")), "label")
+        with self.assertRaisesRegex(ValueError, "label"):
+            restated.same(request(pressure=0.0), encode(reply()), encode(reply(unused.expected(asked))), "label")
 
 
 if __name__ == "__main__":

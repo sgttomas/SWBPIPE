@@ -1,20 +1,30 @@
-"""Hold the warning about condition values that no case applied to the request itself.
+"""Hold the warning about condition values that did not act to the request itself.
 
-Derive each warning here, without the solver, and take it out of a reply. What is left must equal the
-base's reply. Remove this once the base gives the warning.
+Derive each warning here, without the solver, and add it to the base's reply. The head's reply must
+then be the same, byte for byte. Remove this once the base gives the warning.
 """
+from decimal import Decimal
 from fractions import Fraction
+from hashlib import sha256
 import json
 
 from .expected.population import require
 
 CODE = "OPERATING_CONDITION_VALUES_NOT_USED"
-PASCALS = {"Pa": 1, "kPa": 1000, "MPa": 1000000}
+# Why: The exact definitions, a pound-force being 4.4482216152605 N and an inch 0.0254 m.
+PSI = Fraction("4.4482216152605") / Fraction("0.00064516")
+PASCALS = {"Pa": 1, "kPa": 10**3, "MPa": 10**6, "GPa": 10**9, "bar": 10**5, "psi": PSI, "ksi": 1000 * PSI}
+SAME = Fraction(1, 10**12)
 NAMED = 10
 
 
 def pascals(quantity):
-    return Fraction(repr(float(quantity["value"]))) * PASCALS[quantity["unit"]]
+    return Fraction(float(quantity["value"])) * PASCALS[quantity["unit"]]
+
+
+def equal(a, b):
+    """Two pressures are the same when they agree to a part in 1e12 of the larger."""
+    return abs(a - b) <= SAME * max(abs(a), abs(b))
 
 
 def clip(name):
@@ -23,85 +33,145 @@ def clip(name):
     return name if len(raw) <= 64 else raw[:61].decode(errors="ignore") + "..."
 
 
-def pipes(count):
+def named(names):
+    more = f" and {len(names) - NAMED} more" if len(names) > NAMED else ""
+    return f"load case{'s' * (len(names) != 1)} " + ", ".join(names[:NAMED]) + more
+
+
+def places(cases, held):
+    return named([f"`{clip(case)}` (" + (f"pipe `{clip(pipes[0])}`" if len(pipes) == 1 else f"{len(pipes)} of {held} pipes") + ")"
+                  for case, pipes in cases.items()])
+
+
+def on(count):
     return f"on {count} pipe" + "s" * (count != 1)
 
 
-def missing(case, held):
+def unpressed(case, held):
     """The pipes that hold the pressure in the condition and do not get it from the case's regions."""
     acting = {}
     for region in case.get("pressure_regions") or []:
         for pipe in region["member_pipe_ids"]:
             acting.setdefault(pipe, pascals(region["pressure"]))
-    return [pipe for pipe, pressure in held.items() if acting.get(pipe, 0) != pressure]
+    return [pipe for pipe, pressure in held.items() if not equal(acting.get(pipe, 0), pressure)]
+
+
+def unfilled(case, held):
+    """The pipes whose contents a test case leaves out: contents enter only its own generated self-weight."""
+    size = lambda text: len(text.encode())
+    weights = {load["id"] for load in case.get("primitive_loads") or []
+               if json.loads(load["provenance"]).get("generated_payload")} if case.get("test_condition") else set()
+    return [p for p in held if f"load:self-weight:{size(case['id'])}:{case['id']}:{size(p)}:{p}" not in weights]
 
 
 def expected(request):
     model = request["model"]
     sets = {s["id"]: {c["key"]: c for c in s.get("conditions") or []} for s in model.get("condition_sets") or []}
-    cases = [(c["id"], c.get("condition_use") or {}, c) for c in model["load_cases"]]
+    cases = {c["id"]: c for c in model["load_cases"]}
+    use = lambda name, key: [i for i, c in cases.items() if (c.get("condition_use") or {}).get(name) == key]
     found = []
     for key in dict.fromkeys(key for conditions in sets.values() for key in conditions):
-        held = {p["id"]: sets[p["condition_set_ref"]][key] for p in model["pipe_segments"]
-                if key in sets.get(p.get("condition_set_ref"), ())}
-        having = {name: [p for p, c in held.items() if c.get(name)] for name in ("temperature", "contents_density", "pressure")}
-        taking = {name: [i for i, use, _ in cases if use.get(name) == key] for name in ("temperature", "contents_density")}
-        parts = []
-        for name, words, advice in (
-                ("temperature", "temperature", "To apply one, enter the change from the installation temperature as a temperature load in the load case."),
-                ("contents_density", "contents density", "To include the weight of the contents, enter it as a distributed load in the load case.")):
-            if having[name] and not taking[name]:
-                parts.append(f"No load case took its {words} ({pipes(len(having[name]))}). {advice}")
-        pressure = {p: pascals(held[p]["pressure"]) for p in having["pressure"]}
-        users = {i for ids in taking.values() for i in ids}
-        gaps = {i: missing(case, pressure) for i, _, case in cases}
-        without = [i for i in gaps if i in users and gaps[i]]
-        named = without[:NAMED]
-        if without or (pressure and all(gaps.values())):
-            only = len(pressure) == 1
-            start = "No load case applied its pressure " + (f"(pipe `{clip(next(iter(pressure)))}`)." if only else
-                                                            f"on all {len(pressure)} pipes that hold it.")
-            if without:
-                rest = f" and {len(without) - NAMED} more" if len(without) > NAMED else ""
-                where = {i: f"pipe `{clip(gaps[i][0])}`" if len(gaps[i]) == 1 else f"{len(gaps[i])} of {len(pressure)} pipes" for i in named}
-                start = (f"Its pressure was not applied in load case{'s' * (len(without) > 1)} "
-                         + ", ".join(f"`{clip(i)}` ({where[i]})" for i in named) + rest + ", which used the condition's other values.")
-            parts.append(start + " To apply it, enter the same pressure in a pressure region that the load case lists.")
-        if parts:
-            found.append(dict(id=f"diagnostic:operating-condition:{key.replace(':', '-')}:not-used", code=CODE, severity="warning",
-                              message=f"Operating condition `{clip(key)}` holds values that are not in these results. " + " ".join(parts),
-                              affected_refs=[key, *named]))
+        holding = {p["id"]: sets[p["condition_set_ref"]][key] for p in model["pipe_segments"]
+                   if key in sets.get(p.get("condition_set_ref"), ())}
+        temperature, contents, pressure = ({p: c[name] for p, c in holding.items() if c.get(name)}
+                                           for name in ("temperature", "contents_density", "pressure"))
+        heated, filled = use("temperature", key), use("contents_density", key)
+        users = [i for i in cases if i in heated or i in filled]
+        pressure = {p: pascals(q) for p, q in pressure.items()}
+        gaps = {i: unpressed(c, pressure) for i, c in cases.items()}
+        parts, entries = [], []
+        if temperature and not heated:
+            parts.append(f"Its temperature ({on(len(temperature))}) acts in no load case.")
+            entries.append("a temperature load with the change from the installation temperature")
+        dry = {i: gap for i in filled if (gap := unfilled(cases[i], contents))}
+        if contents and not filled:
+            parts.append(f"Its contents density ({on(len(contents))}) acts in no load case.")
+            entries.append("a distributed load with the weight of the contents")
+        elif dry:
+            parts.append(f"Its contents density does not act in {places(dry, len(contents))}.")
+            entries.append("generated self-weight on the pipe")
+        slack = {i: gaps[i] for i in users if gaps[i]}
+        if slack or (pressure and all(gaps.values())):
+            if slack:
+                parts.append(f"Its pressure does not act in {places(slack, len(pressure))}.")
+            elif len(pressure) == 1:
+                parts.append(f"Its pressure (pipe `{clip(next(iter(pressure)))}`) acts in no load case.")
+            else:
+                parts.append(f"No load case applies its pressure on all {len(pressure)} pipes that hold it.")
+            entries.append("a pressure region with the same pressure")
+        if not parts:
+            continue
+        text = f"Operating condition `{clip(key)}` holds values that are not in these results."
+        for who, value in ((heated, "temperature"), (filled, "contents density")):
+            if who:
+                text += f" Its {value} is used in {named([f'`{clip(i)}`' for i in who])}."
+        text += (f" {' '.join(parts)} A load case takes such a value from an entry of its own: {', '.join(entries)}. "
+                 "If the case already has an equal entry, do not add another.")
+        found.append(dict(id=f"diagnostic:operating-condition:not-used:{len(key.encode())}:{key}", code=CODE, severity="warning",
+                          message=text, source="core/product_physics", affected_refs=[key, *users[:NAMED]]))
     return found
 
 
-def lists(value):
-    """Every list of findings in a reply, with the envelope that holds it, if any."""
+def canonical(value):
+    """RFC 8785, as the receipt hashes it. Python and the product choose the same shortest digits."""
     if isinstance(value, dict):
-        if isinstance(value.get("diagnostics"), list):
-            yield value["diagnostics"], value
-        value = [v for k, v in value.items() if k != "diagnostics"]
+        items = sorted(value.items(), key=lambda item: item[0].encode("utf-16-be"))
+        return "{" + ",".join(f"{canonical(k)}:{canonical(v)}" for k, v in items) + "}"
     if isinstance(value, list):
-        if value and all(isinstance(v, dict) and "severity" in v for v in value):
-            yield value, None
-        for item in value:
-            yield from lists(item)
+        return "[" + ",".join(map(canonical, value)) + "]"
+    if not isinstance(value, float):
+        return json.dumps(value, ensure_ascii=False)
+    if value == 0:
+        return "0"
+    sign, digits, power = Decimal(repr(value)).normalize().as_tuple()
+    digits, point = "".join(map(str, digits)), len(digits) + power
+    if len(digits) <= point <= 21:
+        text = digits.ljust(point, "0")
+    elif 0 < point <= 21:
+        text = f"{digits[:point]}.{digits[point:]}"
+    elif -6 < point <= 0:
+        text = f"0.{'0' * -point}{digits}"
+    else:
+        text = digits[0] + ("." + digits[1:] if digits[1:] else "") + f"e{point - 1:+d}"
+    return "-" * sign + text
 
 
-def without(request, reply, what):
-    """The reply less its derived warnings. A solved reply must hold each of them once."""
-    wanted = expected(request) if request.get("model", {}).get("condition_sets") else []
-    text = reply.decode()
+def digest(domain, payload):
+    return sha256(canonical(dict(domain=domain, payload=payload)).encode()).hexdigest()
+
+
+def sealed(reply):
+    """The publication and receipt hashes of one reply that carries a source receipt."""
+    publication = {k: v for k, v in reply.items() if k != "source_block_recovery"}
+    body = dict(reply["source_block_recovery"]["body"], publication_sha256=digest("source_blocks_publication_v1", publication))
+    return body["publication_sha256"], digest("source_blocks_receipt_v1", body)
+
+
+def envelope(reply):
+    """The solve in a reply, from the typed entry or beside the admission of the value entry."""
+    if isinstance(reply, list):
+        reply = reply[1].get("Ok")
+    return reply if isinstance(reply, dict) and reply.get("status", {}).get("mechanics") == "MECHANICS_SOLVED" else None
+
+
+def warned(request, reply, what):
+    """The base's reply with the warnings its request calls for, as the last findings of a solved result."""
+    solve = envelope(json.loads(reply))
+    wanted = expected(request) if solve and request.get("model", {}).get("condition_sets") else []
     if not wanted:
-        require(CODE not in text, what + " warns of a condition value without cause")
         return reply
-    spelled = set()
-    for findings, envelope in lists(json.loads(reply)):
-        stated = [d for d in findings if d["code"] == CODE]
-        fields = [{k: d[k] for k in wanted[0]} for d in stated]
-        if stated or (envelope and envelope["status"]["mechanics"] == "MECHANICS_SOLVED"):
-            require(fields == wanted, what + " does not name the condition values it left out")
-        spelled.update(json.dumps(d, ensure_ascii=False, separators=(",", ":")) for d in stated)
-    for one in spelled:
-        text = text.replace("," + one, "").replace(one + ",", "").replace(one, "")
-    require(CODE not in text, what + " spells a warning in another way")
+    text, last = reply.decode(), solve["diagnostics"][-1]
+    write = lambda finding: json.dumps(finding, ensure_ascii=False, separators=(",", ":"))
+    require(last.keys() == wanted[0].keys(), what + " ends with a finding of another form")
+    closed = [write(last) + "]" + after for after in (",\"", "}")]
+    end, = [c for c in closed if text.count(c) == 1] or [None]
+    require(end and sum(map(text.count, closed)) == 1, what + " has no single end of its findings")
+    added = "".join("," + write({k: finding[k] for k in last}) for finding in wanted)
+    text = text.replace(end, write(last) + added + end[len(write(last)):])
+    if receipt := solve.get("source_block_recovery"):
+        recorded = receipt["body"]["publication_sha256"], receipt["receipt_sha256"]
+        require(sealed(solve) == recorded, what + " has a receipt that does not follow from its reply")
+        for old, new in zip(recorded, sealed(envelope(json.loads(text))), strict=True):
+            require(text.count(old) == 1, what + " repeats a receipt's hash")
+            text = text.replace(old, new)
     return text.encode()

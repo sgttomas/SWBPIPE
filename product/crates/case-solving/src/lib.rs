@@ -2058,7 +2058,7 @@ fn run_linear_static_preview_observed_inner(
 
     #[cfg(any(test, swbpipe_replay))]
     let consumed_bases = formable.consumed_bases;
-    let Formable { model, materials, resolved_cases, built, boundary, test_contents, .. } = formable;
+    let Formable { model, materials, resolved_cases, built, boundary, test_contents, unused_conditions, .. } = formable;
     // F1b (T3 D1 §4.8, W3): the kernel's sparse assembly per basis; no dense
     // matrix is held across cases or bases. F1b (§4.7, ROOT Q2): on a linear
     // invocation K2a's range refusal is deferred to the basis's cases.
@@ -2621,6 +2621,11 @@ fn run_linear_static_preview_observed_inner(
     }
     #[cfg(any(test, swbpipe_replay))]
     preview_physics::state_operand_standing(&mut envelope, preview_operands);
+    // Why: Here every value is final. The receipt seals what the reply says, but does not charge for this.
+    let mut unused_conditions = unused_conditions;
+    if source_selected {
+        envelope.diagnostics.append(&mut unused_conditions);
+    }
     // B4/D1 (b): only an exact-route composite is ever selected (`source_eligible`).
     if let (true, Some(context)) = (source_selected, composite_context) {
         if let Some(basis) = source_formulation { envelope.formulation_basis = basis; }
@@ -2646,6 +2651,7 @@ fn run_linear_static_preview_observed_inner(
     // derived groups with their stated bounds; only on a document with a combination.
     let case_ids: Vec<&str> = model.record.load_cases.iter().map(|case| case.id.as_str()).collect();
     combination_certificate::publish(&model.record.combinations, &case_ids, &mut envelope, &certificate_operands);
+    envelope.diagnostics.append(&mut unused_conditions);
     envelope
 }
 
@@ -2660,7 +2666,7 @@ pub(crate) struct Formable { pub(crate) model: PreviewModel, pub(crate) material
     #[cfg(any(test, swbpipe_replay))]
     pub(crate) consumed_bases: pf_timoshenko::ConsumedBases,
     pub(crate) built: BuiltModel, pub(crate) boundary: open_pipe_stress_linear_supports::BoundaryPreparation,
-    pub(crate) test_contents: Vec<hydrostatic::ContentsResolution> }
+    pub(crate) test_contents: Vec<hydrostatic::ContentsResolution>, pub(crate) unused_conditions: Vec<Diagnostic> }
 
 /// Each stop is one line, and the function stands right after the solve, so that no line after it in
 /// this file moved when the steps left the solve.
@@ -2672,9 +2678,7 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     // refusals, then removes the members no later stage reads. Everything after it
     // is the existing pipeline applied to the lowered model.
     model.declared_test_contents = hydrostatic::declared_contents(&model); // DEL-05-01 REQ-014: before the lowering clears the conditions.
-    // Why: The earlier version said nothing, and replay reproduces its replies.
-    let unused_conditions = if replaying() { Vec::new() } else { operating_conditions::unused::warnings(&model) };
-    let condition_added = operating_conditions::lower(&mut model, &mut diagnostics);
+    let operating_conditions::Lowered { added: condition_added, unused: unused_conditions } = operating_conditions::lower(&mut model, &mut diagnostics);
     pressure_runtime::validate_profile(&model, &mut diagnostics);
     // RT-A3 increment 1 (D-1): the junction closures' named warnings, once.
     pressure_runtime::junction_closure_warnings(&model, &mut diagnostics);
@@ -2708,7 +2712,6 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
 
     self_weight::validate_applied_self_weight(&model, &mut diagnostics);
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
-    diagnostics.extend(unused_conditions);
     // DEL-05-01 REQ-008: what the seismic warning prints as entered, and the plan's fresh primitives.
     let seismic_entered = seismic_warning::capture(&model, &condition_added);
     let test_contents = std::mem::take(&mut model.test_contents);
@@ -2787,7 +2790,7 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
         &mut diagnostics,
     );
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
-    PreFormation::Formable(Formable { model, materials, resolved_cases, #[cfg(any(test, swbpipe_replay))] consumed_bases, built, boundary, test_contents }, diagnostics)
+    PreFormation::Formable(Formable { model, materials, resolved_cases, #[cfg(any(test, swbpipe_replay))] consumed_bases, built, boundary, test_contents, unused_conditions }, diagnostics)
 }
 
 /// Resolved thermal+fit eigenstrain with each member's own E and the exact
