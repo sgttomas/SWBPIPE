@@ -225,7 +225,7 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
     changed = paths
     if same_tables and structure.RECORD in paths:
         # Why: Every declared reader takes the record through its parsers. The regressions also read its text.
-        paths = paths - {structure.RECORD}
+        paths = {path for path in paths if path != structure.RECORD}
         regressions = True
     unknown = set()
     # A dedicated runner or criteria folder is not covered by ordinary
