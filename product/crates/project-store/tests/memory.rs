@@ -493,7 +493,23 @@ fn nothing_of_a_run_is_read_or_copied_before_its_memory_is_taken() {
     }
     let refused = Pool::of(0);
     drop(cells());
-    let grown = |limit: u64| project.run_page(&name, 0, 5, &Pool::of(limit)).is_ok();
+    // Why: A person must learn that memory was short, and not that the run is damaged.
+    let grown = |limit: u64| match project.run_page(&name, 0, 5, &Pool::of(limit)) {
+        Ok(_) => true,
+        Err(refusal @ ProjectError::Memory { .. }) => {
+            let said = refusal.to_string();
+            assert!(said.contains("not enough memory for") && !said.contains("damaged"));
+            false
+        }
+        Err(other) => panic!("{other}"),
+    };
+    let unread = || Project::open(&path, &free()).unwrap().project;
+    for limit in (0..40).map(|step| step * 500_000) {
+        match unread().run_page(&name, 0, 5, &Pool::of(limit)) {
+            Ok(_) | Err(ProjectError::Memory { .. }) => {}
+            Err(other) => panic!("a first page at {limit}: {other}"),
+        }
+    }
     let (mut least, mut enough) = (0, 1 << 30);
     while enough - least > 1 {
         let middle = (least + enough) / 2;
