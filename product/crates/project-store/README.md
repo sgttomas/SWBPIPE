@@ -23,7 +23,8 @@ rules, and the model that was open when it was saved. It reads no result.
 - `record_entry` adds an export, an import with its numbers or a comparison.
 - A record of an export, an import or a run names a file without its folder. A
   name with a folder in it is refused, because a project can be sent to others
-  and a folder often names a person. The model itself is kept as it was given.
+  and a folder often names a person. The model's own fields follow the same rule,
+  which the model's validator holds.
 - `label_state` and `label_solve` set a name, tags and notes. These are
   the only parts of the history that can change.
 - The name of a solve or a record has at most 1,024 bytes. A longer one is
