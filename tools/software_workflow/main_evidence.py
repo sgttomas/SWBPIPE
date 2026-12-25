@@ -31,8 +31,13 @@ EVIDENCE = re.compile(f"({NUMBER}):({NUMBER}):({NUMBER}):({SHA}):({SHA}):({SHA})
 
 ROUTE = "Route and document checks"
 PLAN = "Workspace selection"
+READER_PLAN = "Reader and numerical selection"
 CASES = "Case solving and window tests"
 VERDICT = "harness"
+DECL_SKIPPED = "Declared readers (${{ matrix.part }})"
+NUM_SKIPPED = "Numerical change and independent references (${{ matrix.part }})"
+EMPTY_DECLARATION = {part: f"Confirm empty declaration part {part}" for part in READER_PARTS if part != "checks"}
+NO_NUMERICAL = "Confirm no numerical comparison selected"
 # Why: The verdict sees workflow keys, but GitHub's job list shows only these names.
 MAC_JOBS = {
     "workspace": ("Product workspace",),
@@ -42,7 +47,13 @@ MAC_JOBS = {
     "native-build": ("Native build and window assets",),
     "numerical": tuple(f"Numerical change and independent references ({part})" for part in NUMERICAL_PARTS),
 }
-LINUX_JOBS = {"changes": ROUTE, "safety": "Safety scans and Python syntax", "workspace-plan": PLAN, "harness": VERDICT}
+LINUX_JOBS = {
+    "changes": ROUTE,
+    "safety": "Safety scans and Python syntax",
+    "workspace-plan": PLAN,
+    "reader-plan": READER_PLAN,
+    "harness": VERDICT,
+}
 
 
 class Unproved(Exception):
@@ -90,7 +101,7 @@ def complete(run, listing, mode):
         # Why: Rerunning only the failed jobs relists the others under the new attempt, with their earlier start.
         require(moment(job["started_at"]) >= began, "the jobs come from more than one attempt")
         found[job["name"]] = job
-    require({ROUTE, PLAN} <= found.keys(), "a required job is missing")
+    require({ROUTE, PLAN, READER_PLAN} <= found.keys(), "a required job is missing")
     documents = step_passed(found[ROUTE], "Verify the route and parse changed specifications")
     require(mode in ("product", "documentation") and documents == (mode == "documentation"), "the routes differ")
     skipped = set()
@@ -98,7 +109,21 @@ def complete(run, listing, mode):
         skipped = {PLAN, CASES, *MAC_JOBS["workspace"]}
     elif step_passed(found[PLAN], "Confirm single Mac selection"):
         skipped = {CASES}
-    names = {*LINUX_JOBS.values(), *(name for group in MAC_JOBS.values() for name in group)}
+    active_declarations = [part for part, step in EMPTY_DECLARATION.items()
+                           if not step_passed(found[READER_PLAN], step)]
+    no_numerical = step_passed(found[READER_PLAN], NO_NUMERICAL)
+    names = {*LINUX_JOBS.values(), *MAC_JOBS["workspace"], *MAC_JOBS["workspace-cases"],
+             *MAC_JOBS["readers"], *MAC_JOBS["native-build"]}
+    if active_declarations:
+        names |= {f"Declared readers ({part})" for part in active_declarations}
+    else:
+        names.add(DECL_SKIPPED)
+        skipped.add(DECL_SKIPPED)
+    if no_numerical:
+        names.add(NUM_SKIPPED)
+        skipped.add(NUM_SKIPPED)
+    else:
+        names |= set(MAC_JOBS["numerical"])
     require(found.keys() == names, "the attempt did not have exactly the required jobs")
     require(all(job["conclusion"] == ("skipped" if name in skipped else "success") for name, job in found.items()),
             "a required job did not pass")

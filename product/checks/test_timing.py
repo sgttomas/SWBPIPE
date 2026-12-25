@@ -76,3 +76,46 @@ def test_only_the_second_mac_waits_for_selection():
             timing.measure(RUN, [*sample, lone], YES)
     with pytest.raises((TypeError, ValueError)):
         timing.measure(RUN, [*sample, planner, dict(cases, completed_at=None)], YES)
+
+
+def test_planned_skips_of_numerical_and_declarations_measure_without_logs():
+    base = [j for j in jobs(300) if not j["name"].startswith("Numerical")]
+    reader_plan = {
+        "run_id": 91, "run_attempt": 2, "id": 15, "head_sha": RUN["head_sha"],
+        "name": timing.READER_PLAN, "status": "completed", "conclusion": "success",
+        "started_at": (START + timedelta(seconds=15)).isoformat(),
+        "completed_at": (START + timedelta(seconds=60)).isoformat(),
+        "steps": [{"name": step, "conclusion": "success"}
+                  for step in (*timing.EMPTY_DECLARATIONS, timing.NO_NUMERICAL)],
+    }
+    decl_skipped = {
+        "run_id": 91, "run_attempt": 2, "id": 16, "head_sha": RUN["head_sha"],
+        "name": timing.DECL_SKIPPED, "status": "completed", "conclusion": "skipped",
+        "started_at": None, "completed_at": None,
+    }
+    num_skipped = {
+        "run_id": 91, "run_attempt": 2, "id": 17, "head_sha": RUN["head_sha"],
+        "name": timing.NUM_SKIPPED, "status": "completed", "conclusion": "skipped",
+        "started_at": None, "completed_at": None,
+    }
+    measured = timing.measure(RUN, [*base, reader_plan, decl_skipped, num_skipped], "")
+    assert measured["numerical"] is False and measured["active"] == 300 and measured["job_seconds"] == 345
+    decl_equal = {**decl_skipped, "started_at": START.isoformat(), "completed_at": START.isoformat()}
+    assert timing.measure(RUN, [*base, reader_plan, decl_equal, num_skipped], "")["active"] == 300
+    with pytest.raises(ValueError, match="selection"):
+        timing.measure(RUN, [*base, {**reader_plan, "steps": []}, decl_equal, num_skipped], "")
+    with pytest.raises(ValueError, match="selection"):
+        timing.measure(RUN, [*base, {**reader_plan, "steps": []}, decl_skipped, num_skipped], "")
+    with pytest.raises(ValueError, match="selection"):
+        timing.measure(RUN, [*base, reader_plan, decl_skipped, num_skipped], YES)
+    with pytest.raises(ValueError, match="selection"):
+        timing.measure(RUN, [*jobs(300), {**reader_plan, "steps": []}], NO)
+    window_job = {
+        "run_id": 91, "run_attempt": 2, "id": 18, "head_sha": RUN["head_sha"],
+        "name": "Declared readers (window)", "status": "completed", "conclusion": "success",
+        "started_at": (START + timedelta(seconds=70)).isoformat(),
+        "completed_at": (START + timedelta(seconds=330)).isoformat(),
+    }
+    reader_plan_window = {**reader_plan, "steps": [{"name": timing.NO_NUMERICAL, "conclusion": "success"}]}
+    chained = timing.measure(RUN, [*base, reader_plan_window, window_job, num_skipped], "")
+    assert chained["numerical"] is False and chained["active"] == 10 + (45 + 260) + 5

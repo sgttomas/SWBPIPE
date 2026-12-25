@@ -68,7 +68,9 @@ MAC_JOB_NAMES = frozenset({
     "Product workspace", "Case solving and window tests", "External readers, generators and check regressions",
     "Declared readers (${{ matrix.part }})", "Native build and window assets",
     "Numerical change and independent references (${{ matrix.part }})"})
-LINUX_JOB_NAMES = frozenset({"Route and document checks", "Safety scans and Python syntax", "Workspace selection", "harness"})
+LINUX_JOB_NAMES = frozenset({
+    "Route and document checks", "Safety scans and Python syntax", "Workspace selection",
+    "Reader and numerical selection", "harness"})
 
 
 
@@ -392,7 +394,7 @@ def interruption(attempt, jobs, investigate):
     aggregate = ("Require every job of the full run to have passed" if full else
                  "Require every job of the route to have run and passed")
     skipped = []
-    route_stopped = documents = single = plan_stopped = aggregate_failed = False
+    route_stopped = documents = single = plan_stopped = reader_plan_stopped = no_decl = any_empty_decl = no_num = aggregate_failed = False
     for job in jobs:
         steps = job.get("steps", [])
         if (job.get("status") != "completed" or not isinstance(steps, list)
@@ -406,6 +408,14 @@ def interruption(attempt, jobs, investigate):
             single = result == "success" and any(
                 step.get("name") == "Confirm single Mac selection" and step.get("conclusion") == "success"
                 for step in steps)
+        if not full and job.get("name") == "Reader and numerical selection":
+            reader_plan_stopped = result in STOPPED
+            if result == "success":
+                passed = {step.get("name") for step in steps if step.get("conclusion") == "success"}
+                empty = [f"Confirm empty declaration part {p}" in passed
+                         for p in ("native", "reference", "window", "panels")]
+                no_decl, any_empty_decl = all(empty), any(empty)
+                no_num = "Confirm no numerical comparison selected" in passed
         if not full and job.get("name") == "Route and document checks":
             route_stopped = result in STOPPED
             documents = result == "success" and any(
@@ -423,7 +433,7 @@ def interruption(attempt, jobs, investigate):
             return None
         incomplete |= result in STOPPED
     # Why: A dispatch must run the full product even if an unrelated job was interrupted.
-    if (documents or single) and attempt["event"] != "push":
+    if (documents or single or any_empty_decl or no_num) and attempt["event"] != "push":
         return None
     if not route_stopped:
         expected = set()
@@ -432,8 +442,12 @@ def interruption(attempt, jobs, investigate):
             expected.add("Product workspace")
             if any(job.get("name") in ("Workspace selection", "Case solving and window tests") for job in jobs):
                 expected.update(("Workspace selection", "Case solving and window tests"))
-        elif single or (plan_stopped and skipped):
+        elif single or (plan_stopped and "Case solving and window tests" in skipped):
             expected.add("Case solving and window tests")
+        if no_decl or (reader_plan_stopped and "Declared readers (${{ matrix.part }})" in skipped):
+            expected.add("Declared readers (${{ matrix.part }})")
+        if no_num or (reader_plan_stopped and "Numerical change and independent references (${{ matrix.part }})" in skipped):
+            expected.add("Numerical change and independent references (${{ matrix.part }})")
         if relied_on(attempt, jobs):
             expected |= MAC_JOB_NAMES
         if set(skipped) != expected or len(skipped) != len(expected):

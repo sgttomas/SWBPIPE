@@ -93,6 +93,33 @@ def test_timing_includes_retries_and_keeps_incomplete_attempts_separate(capsys):
     local_cost.describe(rows, False)
     assert "No measured estimate" in capsys.readouterr().out
 
+    def read_skipped(path):
+        if path.startswith("workflows/"):
+            return {"workflow_runs": [dict(RUN, run_attempt=1)]}
+        if path.endswith("per_page=100"):
+            from product.checks import timing
+            from product.checks.test_timing import START
+            from datetime import timedelta
+            base = [dict(j, run_attempt=1) for j in jobs(300) if not j["name"].startswith("Numerical")]
+            planner = {
+                "run_id": 91, "run_attempt": 1, "id": 15, "head_sha": RUN["head_sha"],
+                "name": timing.READER_PLAN, "status": "completed", "conclusion": "success",
+                "started_at": (START + timedelta(seconds=15)).isoformat(),
+                "completed_at": (START + timedelta(seconds=60)).isoformat(),
+                "steps": [{"name": timing.NO_NUMERICAL, "conclusion": "success"}],
+            }
+            skipped = {
+                "run_id": 91, "run_attempt": 1, "id": 17, "head_sha": RUN["head_sha"],
+                "name": timing.NUM_SKIPPED, "status": "completed", "conclusion": "skipped",
+                "started_at": None, "completed_at": None,
+            }
+            items = [*base, planner, skipped]
+            return {"jobs": items, "total_count": len(items)}
+        raise AssertionError(f"unexpected log read {path}")
+
+    skipped_row, = local_cost.collect(read_skipped)
+    assert skipped_row["numerical"] is False and skipped_row["active"] == 300
+
 
 def test_saved_costs_separate_previous_gate(tmp_path):
     import json

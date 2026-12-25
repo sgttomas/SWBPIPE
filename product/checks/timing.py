@@ -6,6 +6,18 @@ from statistics import median
 import sys
 
 
+READER_PLAN = "Reader and numerical selection"
+DECL_SKIPPED = "Declared readers (${{ matrix.part }})"
+NUM_SKIPPED = "Numerical change and independent references (${{ matrix.part }})"
+NO_NUMERICAL = "Confirm no numerical comparison selected"
+EMPTY_DECLARATIONS = tuple(f"Confirm empty declaration part {p}" for p in ("native", "reference", "window", "panels"))
+
+
+def _step_ok(job, name):
+    return any(isinstance(s, dict) and s.get("name") == name and s.get("conclusion") == "success"
+               for s in job.get("steps") or ())
+
+
 def seconds(start, end):
     first, last = (datetime.fromisoformat(value) for value in (start, end))
     if first.tzinfo is None or last.tzinfo is None or last < first:
@@ -25,21 +37,44 @@ def measure(run, jobs, comparison_log):
         raise ValueError("repeated job")
     if by_name["Product workspace"]["conclusion"] == "skipped":
         return {"excluded": "document route or incomplete workspace"}
-    # Why: The same numerical job runs even when the selector has no work for it.
-    chosen = "Checking numerical-comparison from product/runner/swbpipe-checks.json" in comparison_log
-    if chosen == ("No numerical comparison selected for this change" in comparison_log):
-        raise ValueError("missing or conflicting numerical selection")
+    reader_plan = by_name.get(READER_PLAN)
+    planned_no_num = bool(reader_plan and reader_plan["conclusion"] == "success"
+                          and _step_ok(reader_plan, NO_NUMERICAL))
+    planned_no_decl = bool(reader_plan and reader_plan["conclusion"] == "success"
+                           and all(_step_ok(reader_plan, step) for step in EMPTY_DECLARATIONS))
+    if DECL_SKIPPED in by_name and (by_name[DECL_SKIPPED]["conclusion"] != "skipped" or not planned_no_decl):
+        raise ValueError("missing or conflicting declaration selection")
+    if NUM_SKIPPED in by_name:
+        if by_name[NUM_SKIPPED]["conclusion"] != "skipped" or not planned_no_num or comparison_log:
+            raise ValueError("missing or conflicting numerical selection")
+        chosen = False
+    else:
+        # Why: Historical runs always executed the numerical job even when nothing was selected.
+        chosen = "Checking numerical-comparison from product/runner/swbpipe-checks.json" in comparison_log
+        if chosen == ("No numerical comparison selected for this change" in comparison_log):
+            raise ValueError("missing or conflicting numerical selection")
+        if reader_plan and reader_plan["conclusion"] == "success" and chosen == planned_no_num:
+            raise ValueError("missing or conflicting numerical selection")
     route = by_name.pop("Route and document checks")
     verdict = by_name.pop("harness")
     if not by_name or any(j["status"] != "completed" for j in jobs):
         raise ValueError("incomplete job times")
     planner, cases = "Workspace selection", "Case solving and window tests"
-    duration = {j["name"]: 0 if j["name"] == cases and j["conclusion"] == "skipped" else
+    allowed_skips = {cases}
+    if not chosen and NUM_SKIPPED in by_name:
+        allowed_skips.add(NUM_SKIPPED)
+    if planned_no_decl and DECL_SKIPPED in by_name:
+        allowed_skips.add(DECL_SKIPPED)
+    duration = {j["name"]: 0 if j["name"] in allowed_skips and j["conclusion"] == "skipped" else
                 seconds(j["started_at"], j["completed_at"]) for j in jobs}
     longest = max(duration[name] for name in by_name)
     if planner in by_name or cases in by_name:
         # Why: Only the second Mac waits for the plan. The primary builds alongside it.
         longest = max(longest, duration[planner] + duration[cases])
+    if READER_PLAN in by_name:
+        downstream = [duration[name] for name in by_name
+                      if name.startswith(("Declared readers (", "Numerical change and independent references ("))]
+        longest = max(longest, duration[READER_PLAN] + max(downstream, default=0))
     active = duration[route["name"]] + longest + duration["harness"]
     elapsed = seconds(run["run_started_at"], verdict["completed_at"])
     if elapsed < active:

@@ -57,6 +57,10 @@ class Main:
         self.named("harness")["steps"].append(
             {"name": f"Judge pull_request {PULL} at {self.tested} against {self.base}", "conclusion": "success"})
         self.named("Workspace selection")["steps"].append({"name": CONFIRM, "conclusion": "skipped"})
+        self.named("Reader and numerical selection")["steps"].extend(
+            {"name": step, "conclusion": "skipped"}
+            for step in (*main_evidence.EMPTY_DECLARATION.values(), main_evidence.NO_NUMERICAL)
+        )
         self.named("Route and document checks")["steps"].append({"name": PARSE, "conclusion": "skipped"})
         self.pull = {"number": PULL, "merged": True, "merge_commit_sha": self.head,
                      "head": {"sha": self.tested, "repo": {"full_name": REPO}},
@@ -153,7 +157,29 @@ def rerun(main):
         job.update(run_attempt=2, started_at="2026-12-23T12:03:00Z")
 
 
-@pytest.mark.parametrize("route", [lambda main: None, single, documents, rerun])
+def partial_readers(main):
+    for part in ("native", "reference", "panels"):
+        main.step("Reader and numerical selection", main_evidence.EMPTY_DECLARATION[part])["conclusion"] = "success"
+        main.jobs.remove(main.named(f"Declared readers ({part})"))
+    main.step("Reader and numerical selection", main_evidence.NO_NUMERICAL)["conclusion"] = "success"
+    for name in main_evidence.MAC_JOBS["numerical"]:
+        main.jobs.remove(main.named(name))
+    main.jobs.append({**main.job(main_evidence.NUM_SKIPPED), "conclusion": "skipped", "steps": []})
+
+
+def no_readers(main):
+    for step in main_evidence.EMPTY_DECLARATION.values():
+        main.step("Reader and numerical selection", step)["conclusion"] = "success"
+    for name in main_evidence.MAC_JOBS["declarations"]:
+        main.jobs.remove(main.named(name))
+    main.jobs.append({**main.job(main_evidence.DECL_SKIPPED), "conclusion": "skipped", "steps": []})
+    main.step("Reader and numerical selection", main_evidence.NO_NUMERICAL)["conclusion"] = "success"
+    for name in main_evidence.MAC_JOBS["numerical"]:
+        main.jobs.remove(main.named(name))
+    main.jobs.append({**main.job(main_evidence.NUM_SKIPPED), "conclusion": "skipped", "steps": []})
+
+
+@pytest.mark.parametrize("route", [lambda main: None, single, documents, rerun, partial_readers, no_readers])
 def test_one_complete_passed_run_of_the_same_content_stands_in_for_the_mac_jobs(main, route, monkeypatch, tmp_path, capsys):
     route(main)
     attempt = main.runs[0]["run_attempt"]
@@ -257,6 +283,17 @@ REFUSED = {
     "unexplained single Mac": (lambda m: m.named("Case solving and window tests").update(conclusion="skipped"), "did not pass"),
     "single Mac with a second Mac": (lambda m: (single(m), m.named("Case solving and window tests").update(conclusion="success")),
                                      "did not pass"),
+    "unconfirmed skipped declaration": (lambda m: m.jobs.remove(m.named("Declared readers (window)")),
+                                        "exactly the required jobs"),
+    "confirmed empty declaration still present": (
+        lambda m: m.step("Reader and numerical selection", main_evidence.EMPTY_DECLARATION["window"]).update(conclusion="success"),
+        "exactly the required jobs"),
+    "unconfirmed skipped numerical": (
+        lambda m: (
+            [m.jobs.remove(m.named(n)) for n in main_evidence.MAC_JOBS["numerical"]],
+            m.jobs.append({**m.job(main_evidence.NUM_SKIPPED), "conclusion": "skipped", "steps": []}),
+        ),
+        "exactly the required jobs"),
     "no judged base": (lambda m: m.named("harness")["steps"].pop(), "does not name"),
     "two judged bases": (lambda m: m.named("harness")["steps"].append(dict(m.step("harness", "Judge"))), "does not name"),
     "unfinished judgment": (lambda m: m.step("harness", "Judge").update(conclusion="failure"), "does not name"),
@@ -468,6 +505,8 @@ def test_the_workflow_skips_exactly_the_mac_jobs_and_the_nightly_never_skips():
     listed = {key: name.replace("${{ matrix.part }}", "") for key, name in CHECK_NAMES[HARNESS].items()}
     for key, names in {**{k: (v,) for k, v in main_evidence.LINUX_JOBS.items()}, **main_evidence.MAC_JOBS}.items():
         parts = config["jobs"][key].get("strategy", {}).get("matrix", {}).get("part")
+        if isinstance(parts, str):
+            parts = list(main_evidence.EMPTY_DECLARATION)
         assert list(names) == ([listed[key].replace("()", f"({part})") for part in parts] if parts else [listed[key]])
     assert main_evidence.LINUX_JOBS.keys() | main_evidence.MAC_JOBS.keys() == config["jobs"].keys()
     assert nightly_report.MAC_JOB_NAMES == {CHECK_NAMES[HARNESS][key] for key in main_evidence.MAC_JOBS}
@@ -529,3 +568,66 @@ def test_the_watch_reads_a_skip_neither_as_a_failure_nor_as_proof(monkeypatch):
     assert nightly_report.REQUIRED not in body
     body, = report(monkeypatch, skipping_run(), event="workflow_dispatch")
     assert nightly_report.EXTRA not in body and "No Mac job ran" not in body
+
+    def planned_skip_run(safety="cancelled", reader_plan="success", **changes):
+        def entry(name, conclusion, steps=()):
+            return {"id": 1, "name": name, "status": "completed", "conclusion": conclusion, "html_url": "",
+                    "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z",
+                    "steps": [{"name": step, "conclusion": result} for step, result in steps]}
+
+        confirm = [(step, "success") for step in (*main_evidence.EMPTY_DECLARATION.values(), main_evidence.NO_NUMERICAL)]
+        jobs = {
+            "Route and document checks": entry("Route and document checks", "success"),
+            "Workspace selection": entry("Workspace selection", "success", [(CONFIRM, "skipped")]),
+            "Reader and numerical selection": entry("Reader and numerical selection", reader_plan, confirm if reader_plan == "success" else ()),
+            "Product workspace": entry("Product workspace", "success"),
+            "Case solving and window tests": entry("Case solving and window tests", "success"),
+            "External readers, generators and check regressions": entry("External readers, generators and check regressions", "success"),
+            "Native build and window assets": entry("Native build and window assets", "success"),
+            main_evidence.DECL_SKIPPED: entry(main_evidence.DECL_SKIPPED, "skipped"),
+            main_evidence.NUM_SKIPPED: entry(main_evidence.NUM_SKIPPED, "skipped"),
+            "Safety scans and Python syntax": entry("Safety scans and Python syntax", safety),
+            "harness": entry("harness", "failure", [("Require every job of the route to have run and passed", "failure")]),
+        }
+        return list({**jobs, **{name: entry(name, result) for name, result in changes.items()}}.values())
+
+    planned_body, = report(monkeypatch, planned_skip_run())
+    assert nightly_report.REQUIRED in planned_body and "No Mac job ran" not in planned_body
+    cancelled_planner, = report(monkeypatch, planned_skip_run(safety="success", reader_plan="cancelled"))
+    assert nightly_report.REQUIRED in cancelled_planner
+    dispatch_skip, = report(monkeypatch, planned_skip_run(), event="workflow_dispatch")
+    assert nightly_report.EXTRA not in dispatch_skip
+
+    partial_dispatch = [
+        {"id": 1, "name": "Route and document checks", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z", "steps": []},
+        {"id": 2, "name": "Workspace selection", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z",
+         "steps": [{"name": CONFIRM, "conclusion": "skipped"}]},
+        {"id": 3, "name": "Reader and numerical selection", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z",
+         "steps": [{"name": main_evidence.EMPTY_DECLARATION["native"], "conclusion": "success"}]},
+        {"id": 4, "name": "Product workspace", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z", "steps": []},
+        {"id": 5, "name": "Case solving and window tests", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z", "steps": []},
+        {"id": 6, "name": "External readers, generators and check regressions", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z", "steps": []},
+        {"id": 7, "name": "Native build and window assets", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z", "steps": []},
+        {"id": 8, "name": "Declared readers (reference)", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z", "steps": []},
+        {"id": 9, "name": "Declared readers (window)", "status": "completed", "conclusion": "cancelled", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z", "steps": []},
+        {"id": 10, "name": "Declared readers (panels)", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z", "steps": []},
+        {"id": 11, "name": "Numerical change and independent references (comparison)", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z", "steps": []},
+        {"id": 12, "name": "Safety scans and Python syntax", "status": "completed", "conclusion": "success", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z", "steps": []},
+        {"id": 13, "name": "harness", "status": "completed", "conclusion": "failure", "html_url": "",
+         "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z",
+         "steps": [{"name": "Require every job of the route to have run and passed", "conclusion": "failure"}]},
+    ]
+    partial_body, = report(monkeypatch, partial_dispatch, event="workflow_dispatch")
+    assert nightly_report.EXTRA not in partial_body
