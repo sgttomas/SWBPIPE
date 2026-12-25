@@ -198,6 +198,63 @@ def test_large_histories_report_failures_on_both_sides_of_the_search_split(monke
         assert nightly_report.run_marker(key, 1) in payload["body"]
 
 
+def test_completed_runs_retries_shifted_or_short_pages_and_fails_closed(monkeypatch):
+    def run_case(pages):
+        requested, sleeps = [], []
+        iterator = iter(pages)
+
+        def fake_read(path):
+            requested.append(int(parse_qs(urlsplit(path).query)["page"][0]))
+            return next(iterator)
+
+        monkeypatch.setattr(nightly_report, "read", fake_read)
+        monkeypatch.setattr(nightly_report.time, "sleep", sleeps.append)
+        found = nightly_report.completed_runs(REPO, "main-watch.yml", NOW - timedelta(days=1), NOW)
+        assert list(iterator) == []
+        return found, requested, sleeps
+
+    found, requested, sleeps = run_case([
+        {"total_count": 101, "workflow_runs": [run(i, "success") for i in range(1, 101)]},
+        {"total_count": 102, "workflow_runs": [run(100, "success"), run(101, "success")]},
+        {"total_count": 102, "workflow_runs": [run(i, "success") for i in range(0, 100)]},
+        {"total_count": 102, "workflow_runs": [run(100, "success"), run(101, "success")]},
+    ])
+    assert requested == [1, 2, 1, 2]
+    assert sleeps == [nightly_report.RETRY_DELAYS[0]]
+    assert [item["id"] for item in found] == list(range(102))
+
+    found, requested, sleeps = run_case([
+        {"total_count": 67, "workflow_runs": [run(i, "success") for i in range(1, 67)]},
+        {"total_count": 67, "workflow_runs": [run(i, "success") for i in range(1, 68)]},
+    ])
+    assert requested == [1, 1]
+    assert sleeps == [nightly_report.RETRY_DELAYS[0]]
+    assert [item["id"] for item in found] == list(range(1, 68))
+
+    found, requested, sleeps = run_case([
+        {"total_count": 101, "workflow_runs": [run(i, "success") for i in range(1, 101)]},
+        {"total_count": 101, "workflow_runs": [run(100, "success")]},
+        {"total_count": 101, "workflow_runs": [run(i, "success") for i in range(0, 100)]},
+        {"total_count": 101, "workflow_runs": [run(100, "success")]},
+    ])
+    assert requested == [1, 2, 1, 2]
+    assert sleeps == [nightly_report.RETRY_DELAYS[0]]
+    assert [item["id"] for item in found] == list(range(101))
+
+    requested, sleeps = [], []
+
+    def short_read(path):
+        requested.append(int(parse_qs(urlsplit(path).query)["page"][0]))
+        return {"total_count": 50, "workflow_runs": [run(1, "success")]}
+
+    monkeypatch.setattr(nightly_report, "read", short_read)
+    monkeypatch.setattr(nightly_report.time, "sleep", sleeps.append)
+    with pytest.raises(ValueError, match="incomplete"):
+        nightly_report.completed_runs(REPO, "main-watch.yml", NOW - timedelta(days=1), NOW)
+    assert requested == [1, 1, 1]
+    assert sleeps == list(nightly_report.RETRY_DELAYS)
+
+
 def test_same_commit_groups_failures_separately_from_incomplete_full_runs(monkeypatch):
     history = History(runs=[run(1, finished=9), run(2, "cancelled", workflow="nightly-full-ci", event="schedule", finished=8),
                             run(3, "timed_out", event="workflow_dispatch", finished=7)])

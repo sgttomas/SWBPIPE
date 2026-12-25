@@ -261,25 +261,38 @@ def window_start(repository: str, now: datetime) -> datetime:
 def completed_runs(repository: str, workflow: str, since: datetime, until: datetime) -> list[dict]:
     """Read a complete listing, splitting at whole seconds around GitHub's 1,000-result search limit."""
     created = "..".join(t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") for t in (since, until))
-    runs = []
-    for page in count(1):
-        query = urllib.parse.urlencode({"branch": "main", "status": "completed", "exclude_pull_requests": "true",
-                                        "created": created, "per_page": "100", "page": str(page)})
-        listing = read(f"/repos/{repository}/actions/workflows/{workflow}/runs?{query}")
-        batch, total = listing["workflow_runs"], listing["total_count"]
-        if not isinstance(batch, list) or not isinstance(total, int):
-            raise ValueError("Malformed workflow run listing")
-        if total > 1000:
-            if since >= until:
-                raise ValueError("Too many workflow runs in one second")
-            middle = (since + (until - since) / 2).replace(microsecond=0)
-            return (completed_runs(repository, workflow, since, middle)
-                    + completed_runs(repository, workflow, middle + timedelta(seconds=1), until))
-        runs += batch
-        if len(runs) == total:
-            return runs
-        if len(batch) < 100 or len(runs) > total:
-            raise ValueError("Workflow run listing is incomplete")
+    for delay in (*RETRY_DELAYS, None):
+        runs, seen, expected = [], set(), None
+        for page in count(1):
+            query = urllib.parse.urlencode({"branch": "main", "status": "completed", "exclude_pull_requests": "true",
+                                            "created": created, "per_page": "100", "page": str(page)})
+            listing = read(f"/repos/{repository}/actions/workflows/{workflow}/runs?{query}")
+            batch, total = listing["workflow_runs"], listing["total_count"]
+            if (not isinstance(batch, list) or type(total) is not int or total < 0
+                    or not all(isinstance(entry, dict) and type(entry.get("id")) is int for entry in batch)):
+                raise ValueError("Malformed workflow run listing")
+            if total > 1000:
+                if since >= until:
+                    raise ValueError("Too many workflow runs in one second")
+                middle = (since + (until - since) / 2).replace(microsecond=0)
+                return (completed_runs(repository, workflow, since, middle)
+                        + completed_runs(repository, workflow, middle + timedelta(seconds=1), until))
+            if expected is None:
+                expected = total
+            elif total != expected:
+                break
+            ids = {entry["id"] for entry in batch}
+            if len(ids) != len(batch) or seen & ids:
+                break
+            seen |= ids
+            runs += batch
+            if len(runs) == expected:
+                return runs
+            if len(batch) < 100 or len(runs) > expected:
+                break
+        if delay is not None:
+            time.sleep(delay)
+    raise ValueError("Workflow run listing is incomplete")
 
 
 def watched_attempts(repository: str, since: datetime, now: datetime) -> list[dict]:
