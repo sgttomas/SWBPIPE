@@ -6,6 +6,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, replace
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -232,17 +233,25 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     arguments(parser)
-    parser.add_argument("--external", action="store_true", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--external", action="store_true")
+    mode.add_argument("--plan", action="store_true")
     parser.add_argument("--group", choices=("all", "readers", "numerical"), default="all")
     parts = parser.add_mutually_exclusive_group()
     parts.add_argument("--numerical-part", choices=numerical_outputs.PARTS)
     parts.add_argument("--reader-part", choices=reader_outputs.PARTS)
     args = parser.parse_args()
+    if args.plan and (args.group != "all" or args.reader_part or args.numerical_part):
+        parser.error("--plan cannot be combined with --group, --reader-part or --numerical-part")
     if args.reader_part and args.group != "readers":
         parser.error("--reader-part requires --group readers")
+    destination = os.environ.pop("GITHUB_OUTPUT", None) if args.plan else None
+    if args.plan and not destination:
+        raise ValueError("Hosted reader plan requires GITHUB_OUTPUT")
     root = Path(__file__).resolve().parents[2]
     event = None if args.event == "local" and not args.base else args.event
-    if args.reader_part and event in ("pull_request", "merge_group"):
+    raw_base = args.base
+    if (args.reader_part or args.plan) and event in ("pull_request", "merge_group"):
         args.base = changeset.commit(root, args.base)
     head, candidate = gate_trials.comparison(root, event, args.base, args.head)
     product = root / "product"
@@ -255,13 +264,30 @@ def main():
         window = workspace.window_graph(stage)
         selected = plan(root, args, native, window, candidate=candidate)
     base, paths = candidate
-    if event is None and (args.reader_part or
+    if event is None and (args.reader_part or args.plan or
                           (args.group != "readers" and any(c.id == NUMERICAL for c in selected.checks))):
         base = changeset.commit(root, head + "^1")
+    if args.plan:
+        if args.event != os.environ.get("GITHUB_EVENT_NAME") or raw_base != os.environ.get("BASE_SHA", ""):
+            raise ValueError("Hosted reader plan event or comparison differs from the job")
+        required = gate_trials.selected(paths) or bool(selected.fallback)
+        ordinary = partition(selected, "readers", args.event, base, head)
+        jobs, digest = split_readers(ordinary, required)
+        active = tuple(part for part in reader_outputs.DECLARATION_PARTS if jobs[part][0].checks)
+        numerical = any(check.id == NUMERICAL for check in selected.checks)
+        target = args.base if event in ("pull_request", "merge_group") else base
+        outputs = reader_outputs.plan_outputs(os.environ, base, head, digest, numerical=numerical,
+                                              active=active, target=target)
+        print(f"Reader plan: declarations={outputs['declarations']}, numerical={outputs['numerical']}, digest={digest}",
+              flush=True)
+        reader_outputs.publish_plan(destination, outputs)
+        return
     required = args.group != "numerical" and (gate_trials.selected(paths) or bool(selected.fallback))
     assigned = partition(selected, args.group, args.event, base, head, part=args.numerical_part)
+    active = None
     if args.reader_part:
         jobs, digest = split_readers(assigned, required)
+        active = tuple(part for part in reader_outputs.DECLARATION_PARTS if jobs[part][0].checks)
         assigned, required = jobs[args.reader_part]
         print(f"Reader job {args.reader_part} for {base} to {head}, selection {digest}")
     print(f"Assigned to {args.group}:", *(c.id for c in assigned.checks))
@@ -276,7 +302,8 @@ def main():
     if args.reader_part:
         reader_outputs.publish(args.reader_part, base, head, digest,
                                numerical=any(check.id == NUMERICAL for check in selected.checks),
-                               target=args.base if event in ("pull_request", "merge_group") else base)
+                               target=args.base if event in ("pull_request", "merge_group") else base,
+                               active=active)
 
 
 if __name__ == "__main__":

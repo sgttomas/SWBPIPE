@@ -214,18 +214,25 @@ for the independent frame calculation. Use the same environment locally.
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
-Both reader groups make the same selection on both routes. The numerical
-group executes the registered `numerical-comparison` with the event, base and
-head used for selection. Its three hosted jobs run in parallel, each with
-the same 75-minute limit. The comparison job runs the clean pair and the
-isolated result reader when selected. The base and head jobs each repeat
-their side through the application where it has landed. Both the pull
-request and nightly verdicts require the application reports to match
-their own clean reports. Pull requests, merge groups and pushes to main
-may report an unselected comparison. All three jobs and every ordinary
-reader must agree on that selection and the comparison pair. A push
-uses the explicit before commit, even across several commits. Dispatches
-and scheduled runs require the full selection.
+Both reader groups make the same selection on both routes. On the change
+check (`governance-harness.yml`), a Linux job (`Reader and numerical selection`,
+running `product.checks.change --plan`) resolves the diff, workspace graphs and
+declarations first so Mac runners only start for declaration parts with selected
+checks and for the numerical group when `numerical-comparison` is selected.
+The planner records explicit confirmation steps for every unselected declaration
+part and for an unselected numerical comparison so `main_evidence.py`,
+`main-watch.yml` and the local cost tools distinguish planned skips from failures.
+The numerical group executes the registered `numerical-comparison` with the
+event, base and head used for selection. Its three hosted jobs run in parallel,
+each with the same 75-minute limit. The comparison job runs the clean pair and
+the isolated result reader when selected. The base and head jobs each repeat
+their side through the application where it has landed. Both the pull request
+and nightly verdicts require the application reports to match their own clean
+reports. Pull requests, merge groups and pushes to main skip the numerical jobs
+when the planner and `readers` both confirm no comparison was selected. All
+selected jobs and the planner must agree on that selection and the comparison
+pair. A push uses the explicit before commit, even across several commits.
+Dispatches and scheduled runs require the full selection.
 The ordinary group executes all other selected readers. Both groups
 must pass. Local runs include both groups unless
 `--group numerical` or `--group readers` is specified. The solver move
@@ -278,10 +285,17 @@ compile once and not once per check. A check therefore compiles all product code
 never run a program that another check built or altered. A check run by itself
 uses a private folder.
 
-Each job writes its own result only after it succeeds, even when there
-is no work selected for it. Except on a push to `main` that rests on an earlier
-run, the two hosted verdicts require all five results, the same fingerprint of the complete assignment and the same
-revision pair as the numerical group. An absent result fails the run.
+Each selected reader job writes its own result only after it succeeds. On the
+change check, `readers` (`checks`) always runs on macOS and independently
+cross-checks the Ubuntu planner's revision pair, numerical selection and full
+assignment fingerprint; `declarations` starts only the matrix parts with
+selected checks (or skips when all four are empty), and `numerical` starts only
+when selected. Except on a push to `main` that rests on an earlier run, `harness`
+requires the planner, `readers`, every selected declaration part and (when
+selected) all three numerical jobs to match the same assignment fingerprint and
+revision pair; an unexplained skip or missing result fails the run. The nightly
+full run runs all five ordinary reader jobs and all three numerical jobs
+unconditionally.
 
 Locally, `--group readers` runs the whole ordinary selection. When
 the full regression suite and readers are both selected they run

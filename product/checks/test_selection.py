@@ -826,6 +826,52 @@ def test_reader_job_reports_only_after_its_commands_succeed(tmp_path, monkeypatc
     assert not output.exists()
 
 
+def test_reader_plan_publishes_selected_parts_and_refuses_conflicts(tmp_path, monkeypatch):
+    from tools.software_workflow import reader_outputs
+
+    base, head = "a" * 40, "b" * 40
+    comparison = head, (base, {"product/window/shell/src/styles.css"})
+    monkeypatch.setattr(change.changeset, "commit", lambda root, ref: {base: base}[ref])
+    monkeypatch.setattr(gate_trials, "comparison", lambda *args: comparison)
+    for name in ("stage_window", "install_window", "native_graph", "window_graph"):
+        monkeypatch.setattr(change.workspace, name, lambda *args: {})
+    monkeypatch.setattr(change.rust_inputs, "sources", lambda *args: None)
+    window_check = replace(check("real-window", INPUT), declaration="product/window/shell/swbpipe-checks.json",
+                           argv=("real-window",))
+    selected = selection.Plan(set(), (window_check,), False, ())
+    monkeypatch.setattr(change, "plan", lambda *args, **kwargs: selected)
+    env = {"GITHUB_EVENT_NAME": "pull_request", "BASE_SHA": base, "HEAD_SHA": head,
+           "GITHUB_RUN_ID": "310", "GITHUB_RUN_ATTEMPT": "2"}
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    output = tmp_path / "plan-outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(sys, "argv", ["change", "--plan", "--event", "pull_request", "--base", base, "--head", head])
+    change.main()
+    produced = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert produced["declarations"] == '["window"]'
+    assert produced["numerical"] == "not-selected"
+    assert produced["window"] == "selected" and produced["native"] == "none"
+    parsed = reader_outputs.parse_plan({"result": "success", "outputs": produced}, env)
+    assert parsed is not None and parsed["active"] == ("window",) and parsed["numerical"] is False
+
+    output.unlink()
+    monkeypatch.setattr(change, "plan", lambda *args, **kwargs: selection.Plan(set(), (), False, ()))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    change.main()
+    empty = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert empty["declarations"] == "[]" and empty["numerical"] == "not-selected"
+
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    with pytest.raises(ValueError, match="GITHUB_OUTPUT"):
+        change.main()
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(sys, "argv", ["change", "--plan", "--group", "readers", "--event", "pull_request",
+                                      "--base", base, "--head", head])
+    with pytest.raises(SystemExit):
+        change.main()
+
+
 def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, numerical_project):
     parts, locations, reader, _ = numerical_project
     git(tmp_path, "init", "-q")
