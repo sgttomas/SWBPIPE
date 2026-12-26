@@ -89,8 +89,7 @@ pub fn compare(saved: &SolveBytes, prior: &str, kinds: Arc<Kinds>) -> String {
     )
 }
 
-// Why: Only the result rows are supplied by IF-04. Route and station evidence
-// still come from the separate, byte-checked publication.
+// Why: IF-04 supplies the rows. The separate publication still supplies route and station evidence.
 pub fn with_rows(prior: &str, published: &str) -> String {
     let original: Original = serde_json::from_str(prior).unwrap();
     replace_rows(prior, original.results.get(), published)

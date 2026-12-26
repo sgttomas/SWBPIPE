@@ -65,8 +65,7 @@ pub(super) fn compare(
                 request["model"]["load_cases"].as_array().unwrap().len()
             );
             assert!(loads.all(|case| !matches!(case.result, CaseEnd::NotSolved { .. })));
-            // Why: A withheld combination beside a solved load case has a warning
-            // and no rows. The recorded history must retain both outcomes.
+            // Why: A withheld combination has a warning but no rows even when its load cases solved.
             let messages: Value = serde_json::from_str(saved.context()).unwrap();
             for issue in messages["diagnostics"].as_array().unwrap() {
                 if issue["id"]

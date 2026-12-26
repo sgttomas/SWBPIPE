@@ -331,8 +331,7 @@ def announce(text):
 
 def recorded_sessions(tool, workers):
     """Keep the bound solve population separate from all supplemental calls."""
-    # Why: An earlier application has only the input round trip. A head
-    # missing its project observer must fail, even if the replies agree.
+    # Why: Only an earlier base may lack the project observer and reopen just the input.
     projects = tool.root.name != "base" or (tool.root / "product/app/src/native_replay_tests/project.rs").is_file()
     for host in workers.regular:
         host.project = projects
