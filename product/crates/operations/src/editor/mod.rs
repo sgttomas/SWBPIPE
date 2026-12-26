@@ -387,7 +387,7 @@ impl<'a, D: Document> Editor<'a, D> {
         let next = match edit {
             // Why: These two place their weights with the pipes and nodes they write.
             ModelEdit::Transform(..) | ModelEdit::Split(_) => next,
-            _ => transform::settle(&self.model, next, change.author, &mut changes.corrected)?,
+            _ => transform::settle(&self.model, next, change.author, target, &mut changes)?,
         };
         if !matches!(edit, ModelEdit::Transform(..)) {
             changes.related.extend(changes.corrected.iter().cloned());
