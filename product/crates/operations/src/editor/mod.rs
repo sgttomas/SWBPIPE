@@ -134,6 +134,13 @@ pub trait Document: Clone {
         None
     }
 
+    /// Check a proposed change against the previous document, including in
+    /// a preview or a batch. Replay checks the document itself and the
+    /// dependencies of the recorded change, not whether it is new.
+    fn validate_change(&self, _before: &Self, _change: &Change) -> Result<(), String> {
+        Ok(())
+    }
+
     fn write(
         &mut self,
         operation: &str,
@@ -224,7 +231,12 @@ impl<'a, D: Document> Editor<'a, D> {
         }
         let mut changes = Vec::with_capacity(calls.len());
         let next = crate::atomic_batch::staged(self, calls, |editor, _, call| {
+            let effect = &editor.operations.operation(&call.operation)?.effect;
+            let before = matches!(effect, Action::Other { .. }).then(|| editor.other.clone());
             let (change, selected) = editor.step(author, request, call, None, None)?;
+            if let Some(before) = before {
+                editor.other.validate_change(&before, &change)?;
+            }
             observe(&editor.model, call, selected);
             changes.push(change);
             Ok::<_, String>(())

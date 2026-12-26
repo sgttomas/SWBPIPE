@@ -225,6 +225,12 @@ the replacement itself a separate key with the replacement as its
 parent. This lets the person undo the confirmation while keeping
 later slot edits. A confirmation of a slot still uses that slot’s key.
 
+Use `Document::validate_change` for conditions that apply to a new edit
+or preview, such as refusing resubmission of unchanged text. Each step
+in a batch sees the result of the preceding step. Replaying a recorded
+edit still calls `write` and `validate` and checks its dependencies.
+A valid replacement can have the same text as the state left by undo.
+
 An incompatible dependency refuses the entire move. Resolve the named
 step first, then retry. The movement reports its caller separately from
 the original changes. Undo and redo preserve the attribution on each
