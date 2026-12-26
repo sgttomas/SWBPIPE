@@ -11,8 +11,19 @@ struct Folder(PathBuf);
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        let _ = fs::remove_file(self.0.join("solve.swbpipe"));
-        let _ = fs::remove_dir(&self.0);
+        let file = fs::remove_file(self.0.join("solve.swbpipe"));
+        let folder = fs::remove_dir(&self.0);
+        if file.is_err() || folder.is_err() {
+            let message = format!(
+                "Could not clean up {}. File {file:?}, folder {folder:?}",
+                self.0.display()
+            );
+            if std::thread::panicking() {
+                eprintln!("{message}");
+            } else {
+                panic!("{message}");
+            }
+        }
     }
 }
 
@@ -23,12 +34,12 @@ fn append(
     offset: usize,
     total: usize,
 ) -> Result<(), String> {
-    if page.identity != identity
-        || page.total != total
-        || page.offset != offset
-        || page.rows.len() != LIMIT.min(total - offset)
+    if page.identity != identity {
+        return Err("Wrong recorded project identity".into());
+    }
+    if page.total != total || page.offset != offset || page.rows.len() != LIMIT.min(total - offset)
     {
-        return Err("Wrong recorded project page or solve".into());
+        return Err("Missing or misplaced recorded project page".into());
     }
     for (index, entry) in page.rows.into_iter().enumerate() {
         if entry.ordinal != offset + index {
@@ -48,6 +59,7 @@ pub(super) fn compare(
     memory: &SolveJobRegistry,
     kinds: Arc<Kinds>,
     publication: &str,
+    controls: bool,
 ) -> String {
     let mut nonce = [0; 16];
     getrandom::fill(&mut nonce).unwrap();
@@ -56,7 +68,7 @@ pub(super) fn compare(
     fs::create_dir(&folder).unwrap();
     let folder = Folder(folder);
     let path = folder.0.join("solve.swbpipe");
-    let observed = saved
+    saved
         .with_reader(kinds.clone(), |held| {
             let cases = saved.translated_outcomes(&request["model"], held)?;
             let mut loads = cases.iter().filter(|case| case.basis == "load_case");
@@ -88,66 +100,79 @@ pub(super) fn compare(
             ));
             assert_eq!(context, saved.context());
             assert!(!recorded.is_empty());
-            let mut bytes = vec![b'['];
             let identity = held.identity();
-            for offset in (0..recorded.len()).step_by(LIMIT) {
-                recorded
-                    .read(
-                        kinds.clone(),
-                        identity.revision,
-                        Need::Rows(LIMIT),
-                        memory,
-                        |reader| {
-                            let page = reader.page(&Query {
-                                filter: Filter::default(),
-                                sort: None,
-                                offset,
-                                limit: LIMIT,
-                                locate: None,
-                            })?;
-                            append(&mut bytes, page, identity, offset, held.len())
-                        },
-                    )
-                    .map_err(|e| e.to_string())?;
+            let read =
+                |revision, change: &mut dyn FnMut(&mut Page<'_>)| -> Result<String, String> {
+                    let mut bytes = vec![b'['];
+                    for offset in (0..recorded.len()).step_by(LIMIT) {
+                        recorded
+                            .read(
+                                kinds.clone(),
+                                revision,
+                                Need::Rows(LIMIT),
+                                memory,
+                                |reader| {
+                                    let mut page = reader.page(&Query {
+                                        filter: Filter::default(),
+                                        sort: None,
+                                        offset,
+                                        limit: LIMIT,
+                                        locate: None,
+                                    })?;
+                                    change(&mut page);
+                                    append(&mut bytes, page, identity, offset, held.len())
+                                },
+                            )
+                            .map_err(|e| e.to_string())?;
+                    }
+                    bytes.push(b']');
+                    published::with_rows(publication, std::str::from_utf8(&bytes).unwrap())
+                };
+            let answer = read(identity.revision, &mut |_| {})?;
+            if controls {
+                assert!(held.len() > LIMIT);
+                assert_eq!(
+                    read(identity.revision + 1, &mut |_| {}).unwrap_err(),
+                    "Wrong recorded project identity"
+                );
+                assert_eq!(
+                    read(identity.revision, &mut |page| {
+                        if page.offset == LIMIT {
+                            page.rows.clear();
+                        }
+                    })
+                    .unwrap_err(),
+                    "Missing or misplaced recorded project page"
+                );
+                // Why: Mutate only the disposable page returned by a new query on the same reopened solve.
+                for kind in [
+                    "global_nodal_displacement_x",
+                    "global_nodal_displacement_y",
+                    "nonlinear_support_active_set_state_code",
+                ] {
+                    let mut changed = false;
+                    let result = read(identity.revision, &mut |page| {
+                        if changed {
+                            return;
+                        }
+                        for entry in &mut page.rows {
+                            if entry.row.kind == kind && entry.row.value == Some(0.0) {
+                                let value = entry.row.value.unwrap();
+                                entry.row.value = Some(if kind == "global_nodal_displacement_y" {
+                                    -value
+                                } else {
+                                    1.0
+                                });
+                                changed = true;
+                                break;
+                            }
+                        }
+                    });
+                    assert!(changed, "No control row for {kind}");
+                    assert_eq!(result.unwrap_err(), published::DIFFERENT_ROWS);
+                }
             }
-            bytes.push(b']');
-            Ok(bytes)
+            Ok(answer)
         })
-        .unwrap();
-    published::with_rows(publication, std::str::from_utf8(&observed).unwrap())
-}
-
-#[test]
-fn an_absent_or_misbound_page_cannot_supply_a_recorded_case() {
-    let id = Identity {
-        solve: "job".into(),
-        state: "state".into(),
-        revision: 3,
-    };
-    let other = Identity {
-        revision: 4,
-        ..id.clone()
-    };
-    let page = || Page {
-        identity: &id,
-        offset: 0,
-        total: 1,
-        located: None,
-        rows: vec![],
-    };
-    assert!(append(&mut vec![], page(), &id, 0, 1).is_err());
-    let empty = || Page { total: 0, ..page() };
-    assert!(append(&mut vec![], empty(), &id, 0, 0).is_ok());
-    assert!(append(&mut vec![], empty(), &other, 0, 0).is_err());
-}
-
-#[test]
-fn the_observer_rejects_an_altered_value_or_support_code_before_comparison() {
-    let rows = r#"[{"kind":"global_nodal_displacement_y","value":-0.0},{"kind":"nonlinear_support_active_set_state_code","value":1.0}]"#;
-    let publication =
-        format!(r#"{{"model_ref":"test","diagnostics":[],"status":{{}},"results":{rows}}}"#);
-    assert_eq!(published::with_rows(&publication, rows), publication);
-    for wrong in [rows.replace("-0.0", "0.0"), rows.replace("1.0", "0.0")] {
-        assert!(std::panic::catch_unwind(|| published::with_rows(&publication, &wrong)).is_err());
-    }
+        .unwrap()
 }

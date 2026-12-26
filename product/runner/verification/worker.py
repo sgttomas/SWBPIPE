@@ -24,6 +24,10 @@ from .expected.runtime import Build
 from .programs import check, record
 
 
+# Why: This bound request has several pages, signed zeros and both nonlinear support states.
+PROJECT_CONTROL = "54bc1f91e3c59f9e7f61f151d5c9ddf6dc565180e153f4a49efc96f692a61527"
+
+
 @dataclass(frozen=True)
 class Executables:
     desktop: Path
@@ -112,9 +116,11 @@ class Host:
         self.revision += 1
         token = str(self.revision).encode()
         message = b"[" + token + b"," + encode(mode) + b"," + raw + b"]\n"
+        key = identity(json.loads(raw))
         if self.project:
             require(not self.typed and mode == "sparse_interactive", "unexpected project entry")
-            message = b"project\t" + message
+            expected = b"project-check" if key == PROJECT_CONTROL else b"project"
+            message = expected + b"\t" + message
         self.awaiting_reply = True
         self.proc.stdin.write(message)
         self.proc.stdin.flush()
@@ -127,7 +133,7 @@ class Host:
         reply = answer.partition(b" ")[2]
         route, separator, payload = reply.partition(b"\t")
         if self.project:
-            require(separator and route == b"project" and payload.strip(), "missing project readback")
+            require(separator and route == expected and payload.strip(), "missing project readback")
             self.routes["project"] += 1
             reply = payload
         elif separator:
@@ -138,7 +144,7 @@ class Host:
         else:
             # Why: The base before native session replay had no route tag.
             self.routes["legacy"] += 1
-        self.observed.add((identity(json.loads(raw)), mode))
+        self.observed.add((key, mode))
         return reply
 
     def close(self):
@@ -290,7 +296,9 @@ def check_entries(rows, regular, typed):
 
 def project_population(hosts, count, expected):
     observed = set.union(*(host.observed for host in hosts))
-    require(len(observed) == count and observed == {(key, "sparse_interactive") for key in expected},
+    require(PROJECT_CONTROL in expected, "missing bound project control")
+    require(sum(host.routes["project"] for host in hosts) == count == len(observed)
+            and observed == {(key, "sparse_interactive") for key in expected},
             "missing or unexpected bound project request")
 
 

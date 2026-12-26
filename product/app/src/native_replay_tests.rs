@@ -506,13 +506,13 @@ fn translated_request_comparison() {
     let mut messages = 0;
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
-        let (project, line) = match line.strip_prefix("project\t") {
-            Some(body) => (true, body),
-            None => (false, line.as_str()),
+        let (project, line) = match line.split_once('\t') {
+            Some((route @ ("project" | "project-check"), body)) => (Some(route), body),
+            _ => (None, line.as_str()),
         };
         let (revision, mode, request): (u64, String, Value) =
             serde_json::from_str(line).unwrap();
-        if project {
+        if project.is_some() {
             assert!(!typed);
             assert_eq!(mode, "sparse_interactive");
         }
@@ -580,9 +580,11 @@ fn translated_request_comparison() {
                 (Ok(saved), Ok(prior)) => {
                     assert_eq!(saved.state, reopened.unwrap().state);
                     let text = published::compare(&saved, prior.context(), kinds.clone());
-                    let (route, text) = if project {
-                        let reopened = project::compare(&request, &saved, &native, kinds.clone(), &text);
-                        ("project", reopened)
+                    let (route, text) = if let Some(path) = project {
+                        let reopened = project::compare(
+                            &request, &saved, &native, kinds.clone(), &text, path == "project-check",
+                        );
+                        (path, reopened)
                     } else {
                         (route, text)
                     };
@@ -590,7 +592,7 @@ fn translated_request_comparison() {
                 }
                 (Err(error), Err(original)) => {
                     assert_eq!(error, original);
-                    assert!(!project, "A recorded case failed to solve");
+                    assert!(project.is_none(), "A recorded case failed to solve");
                     (route, serde_json::to_string(&Result::<(), _>::Err(error)).unwrap())
                 }
                 _ => panic!("The application and reference worker disagreed on publication"),

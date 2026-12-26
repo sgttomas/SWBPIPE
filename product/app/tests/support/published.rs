@@ -87,22 +87,24 @@ pub fn compare(saved: &SolveBytes, prior: &str, kinds: Arc<Kinds>) -> String {
         original.results.get(),
         &serde_json::to_string(&rows).unwrap(),
     )
+    .unwrap()
 }
 
 // Why: IF-04 supplies the rows. The separate publication still supplies route and station evidence.
-pub fn with_rows(prior: &str, published: &str) -> String {
+pub fn with_rows(prior: &str, published: &str) -> Result<String, String> {
     let original: Original = serde_json::from_str(prior).unwrap();
     replace_rows(prior, original.results.get(), published)
 }
 
-fn replace_rows(prior: &str, raw: &str, published: &str) -> String {
-    assert!(
-        published == raw,
-        "The worker's result bytes differ from the earlier publication"
-    );
+pub const DIFFERENT_ROWS: &str = "The worker's result bytes differ from the earlier publication";
+
+fn replace_rows(prior: &str, raw: &str, published: &str) -> Result<String, String> {
+    if published != raw {
+        return Err(DIFFERENT_ROWS.into());
+    }
     let start = raw.as_ptr().addr() - prior.as_ptr().addr();
     let mut compared = prior.to_string();
     compared.replace_range(start..start + raw.len(), published);
     assert_eq!(compared, prior);
-    compared
+    Ok(compared)
 }

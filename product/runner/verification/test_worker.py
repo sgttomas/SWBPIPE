@@ -396,13 +396,44 @@ class NativeComparison(unittest.TestCase):
                 self.assertEqual(proc.stdin.getvalue(), b'project\t[1,"sparse_interactive",{}]\n')
                 host.close()
 
-    def test_an_omitted_project_call_cannot_be_covered_by_another(self):
-        request = lambda key: SimpleNamespace(observed={(key, "sparse_interactive")})
-        expected = {"a", "b"}
-        worker.project_population([request("a"), request("b")], 2, expected)
-        for keys in (["a"], ["a", "a"], ["a", "c"]):
+    def test_bound_project_replay_checks_each_input_and_requires_the_control_receipt(self):
+        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        items = [i for i in worker.inventory() if i["id"] == worker.PROJECT_CONTROL
+                 or i["id"].startswith(("a0258ae800fc", "ccedc38c5c52"))]
+        control, second, third = sorted(items, key=lambda i: i["id"])
+        self.assertEqual(control["id"], worker.PROJECT_CONTROL)
+        tool = Build(Path("head"), Path("bin"), False)
+
+        def observe(requests, receipt=b"project-check"):
+            def play(build, metadata, jobs):
+                for item in requests:
+                    build.workers.regular[0].solve(encode(item["request"]), "sparse_interactive")
+                return {"requests": 2}
+
+            with (patch.object(worker.subprocess, "Popen") as start,
+                  patch.object(worker, "inventory", return_value=[control, second]),
+                  patch.object(replay, "recorded", side_effect=play)):
+                proc = start.return_value
+                proc.stdin = BytesIO()
+                proc.stdout = BytesIO(b"".join(
+                    b"SWBPIPE_OBSERVATION %d %s\t{}\n" % (i, receipt if item is control else b"project")
+                    for i, item in enumerate(requests, 1)))
+                proc.wait.return_value = 0
+                host = worker.Host(programs, False)
+                try:
+                    _, routes, projects = worker.recorded_sessions(tool, Mock(regular=[host]))
+                    self.assertTrue(projects)
+                    self.assertEqual(routes, {"project": 2})
+                    self.assertTrue(proc.stdin.getvalue().startswith(b"project-check\t"))
+                finally:
+                    host.close()
+
+        observe([control, second])
+        for inputs in ([control], [control, control], [control, third], [control, second, second]):
             with self.assertRaisesRegex(ValueError, "bound project request"):
-                worker.project_population(list(map(request, keys)), 2, expected)
+                observe(inputs)
+        with self.assertRaisesRegex(ValueError, "missing project readback"):
+            observe([control], receipt=b"project")
         for bound in (Counter(project=1), Counter(reopened=2), Counter(project=1, reopened=1)):
             with self.assertRaisesRegex(ValueError, "project route evidence"):
                 worker.session_report("head", {"requests": 2}, bound, Counter(project=2),
@@ -659,7 +690,8 @@ sys.exit(2)
         hosts.typed.solve.assert_not_called()
 
     def test_application_pairs_overlap_and_still_check_replies_in_order(self):
-        models = [dict(id=str(i), request={"example": i}) for i in (1, 2)]
+        models = [dict(id=key, request={"example": i}, group="G3")
+                  for i, key in enumerate((worker.PROJECT_CONTROL, "second"))]
         programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
         ready = Barrier(2, timeout=5)
         hosts = [Mock(observed={(r["id"], "sparse_interactive")}, routes=Counter(project=1)) for r in models]
@@ -690,13 +722,12 @@ sys.exit(2)
             host.solve.side_effect = solve
         with (redirect_stdout(StringIO()), patch.object(worker.os, "chdir"), patch.object(worker, "Host", side_effect=hosts),
               patch.object(worker, "run", side_effect=inspect), patch.object(worker, "freeze"),
-              patch.object(worker, "inventory", return_value=[]),
+              patch.object(worker, "inventory", side_effect=[models, []]),
               patch.object(worker.structure, "read", return_value=({"MOD-14": SimpleNamespace(planned=False)}, set())),
               patch.object(replay, "recorded", return_value=dict(requests=2, cases=5)),
               patch.dict(os.environ, GITHUB_STEP_SUMMARY=""),
               patch.object(Build, "invoke", side_effect=lambda verb, *, data, timeout: data)):
-            with patch.object(worker.replay, "bound_ids", return_value={"1", "2"}):
-                worker.observe(Build(Path("head"), Path("bin"), False), programs)
+            worker.observe(Build(Path("head"), Path("bin"), False), programs)
             self.assertFalse(any(host.project for host in hosts[:2]))
         self.assertEqual(reported, [(item, encode(item["request"])) for item in models])
         for host in hosts[:2]:
@@ -712,8 +743,11 @@ sys.exit(2)
             with self.subTest(observer=observer.__name__):
                 # Why: A reader diagnostic on the line of unittest dots invalidates the external test count.
                 with (redirect_stderr(StringIO()) as progress, patch.object(observer.os, "chdir"),
-                      patch.object(worker, "Host"), patch.object(replay, "recorded"),
-                      patch.object(worker, "project_population"),
+                      patch.object(worker, "Host", side_effect=[
+                          Mock(observed={(worker.PROJECT_CONTROL, "sparse_interactive")}, routes=Counter(project=1)),
+                          Mock(observed=set(), routes=Counter()), Mock(observed=set(), routes=Counter())]),
+                      patch.object(replay, "recorded", return_value={"requests": 1}),
+                      patch.object(worker, "inventory", return_value=[{"id": worker.PROJECT_CONTROL, "group": "G3"}]),
                       patch.object(observer, "freeze", return_value={"direct": []}),
                       patch.object(observer, "FAMILIES", ("robustness",)), patch.object(live, "start") as start,
                       patch.object(robustness, "build"),
