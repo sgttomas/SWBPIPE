@@ -18,8 +18,20 @@ pub(super) fn check(
     let rows = &model.records().records;
     let pipes: Vec<_> = run.pipes.iter().filter_map(|id| model.get(id)).collect();
     let mut turned = reached(model, &pipes);
-    // Why: A pressure region can carry along an end that belongs to a part far from the pipes.
-    for row in rows.iter() {
+    // Why: A whole region requires its terminals to turn even if another component claims one.
+    for region in rows.iter().filter(|row| row.kind == "pressure_region") {
+        let members = region.list("members").unwrap_or_default();
+        if !members.is_empty() && members.iter().all(|id| run.pipes.contains(id)) {
+            for id in region.list("terminals").unwrap_or_default() {
+                let end = model.get(id).unwrap();
+                if !motion.values(model, end)?.is_empty() {
+                    turned.ends.insert(id);
+                    turned.nodes.extend(end.text("node"));
+                }
+            }
+        }
+    }
+    for row in rows {
         if after.is_some_and(|after| after.get(&row.id) != Some(row)) {
             match row.kind.as_str() {
                 "node" => drop(turned.nodes.insert(&row.id)),

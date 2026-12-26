@@ -27,7 +27,7 @@ SWBPIPE's visual tokens are generated deterministically from a pinned, byte-iden
 
 1. **CSS custom-property boundary:** `product/window/tables/` (`@swbpipe/tables/layout.css`), `product/window/view3d/` (`@swbpipe/view3d/view.css`), and panel extensions under `product/window/shell/src/features/<name>/` (optional `panel.css` scoped to the panel) consume the shared CSS custom properties by name rather than importing the shell or hardcoding palette colours. Surface trials verify rendered colours respond when named CSS properties change.
 2. **Bounded scroll containers:** `.app-shell` sets `height: 100dvh; overflow: hidden`, `.work, .surfaces, aside` set `min-height: 0; min-width: 0`, and `section, aside` set `min-height: 0; overflow: hidden`, delegating scrolling to `.panel-body`, `.panel-picker`, `.command-picker [role=menu]`, and bounded table regions so controls do not clip off-screen.
-3. **Window chrome accounting:** Tauri counts the 32 pt macOS title bar in configured outer window heights (`height` / `minHeight` in `product/app/tauri.conf.json`), so the real-window test hook adds `TITLE_BAR = 32.0` to `minHeight` while user resizing can still reduce page height by 32 pt (tracked in open issue `#944`).
+3. **Window size.** The configured macOS frame includes the title bar. Product steps require a 1280×800 page and allow 32 points for the bar. A [separate launch at the minimum frame](../product/checks/real-window/README.md#product-steps) measures the available page. It scrolls the Model entry panel as needed and checks that Set shear model, Pressure case and Set angle unit are fully visible, reachable and able to take focus.
 
 ## Visual Verification Before Merge
 

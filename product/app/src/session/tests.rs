@@ -286,6 +286,12 @@ fn a_translated_model_owns_the_input_and_revision_of_the_registered_solve() {
     let session = Session::translated(&list, Arc::new(original), 17, registry).unwrap();
     let events = session.subscribe();
     let raw = |args| request(args, 17).to_string();
+    let missing = json!({"id":"solve","request":"R","arguments":{"mode":MODE}});
+    assert_eq!(
+        session.window("solve", &missing.to_string()).unwrap_err(),
+        "Missing expected.model. The current model revision is 17. \
+         For editable models, call read_model first. Retry with the intended revision in expected.model."
+    );
     assert_eq!(
         session
             .window("solve", &packet(json!({"mode":MODE})))

@@ -94,16 +94,23 @@ credit for the original readings. For each unit choice compare the
 drawn row, column keys, headings and rounding rule with the native page
 and the calculation. Only the 18 value readings contribute to REQ-040.
 
-The test hook opens the product window at the least size the product
-supports, here and on GitHub. `minWidth` and `minHeight` in
-`product/app/tauri.conf.json` are the only place that sets it. Tauri
-counts the title bar in those heights, so the hook adds its 32 points to
-give the page the whole size
-([issue 944](https://github.com/sgttomas/SWBPIPE/issues/944)). A person
-can still make the page 32 points shorter than any check sees. Each
-launch reports the size the page got, and `judgedLaunch` fails one that
-got another. The hidden start-up checks in `native_launch.mjs` keep the size
-the product opens at. No check reads a visible window at that size.
+For product steps, `judgedLaunch` requires the **page** to match
+`minWidth` and `minHeight` from `product/app/tauri.conf.json` (1280 by
+800). The hook adds 32 points for the macOS title bar on those launches.
+The hidden start-up checks keep the product's opening size. No check
+reads a visible window at the default 1440 by 920 frame.
+
+After verifying the steps, `product_window.py` runs the same build once
+at the configured minimum **frame** ([issue 944](https://github.com/sgttomas/SWBPIPE/issues/944)).
+This launch keeps the product's minimum unchanged. It checks the native
+frame in logical points and reports the measured page size. It opens
+Panels → Model entry, scrolls the panel when needed and checks that
+Set shear model fits, passes hit testing and takes focus. It then checks
+Pressure case in Pressure and elasticity and Set angle unit in Project
+units the same way. It checks that
+clipping the button defeats the hit test and that changing the frame
+height on a copy of the report fails the size check. It contributes no
+coverage steps. It does not exercise a manual resize.
 
 GitHub's screen is smaller than this window, so its right and lower parts
 lie off the screen there. The driver looks for a target inside the
