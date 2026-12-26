@@ -1,5 +1,6 @@
 """Keep partial measurements visible when an ordinary solve cannot supply a certified peak."""
 import json
+import os
 from dataclasses import asdict
 
 from product.reference.archive import inventory
@@ -71,18 +72,19 @@ def component_readings():
     details, discrepancies = [], []
     for name in components.CHECKS:
         pairs = live.all_pairs({name})
-        if name != "t4_u4b":
+        if components.CHECKS[name] not in (components.u4b, components.frozen, components.i8):
             components.check(name, items, pairs, details=details, discrepancies=discrepancies)
             continue
-        seen, count, values = set(), 0, 0
+        seen, mapped, count, values = set(), set(), 0, 0
         for item, envelope in pairs:
             seen.add(item["id"])
             components.verify_publication(item, envelope)
-            for case in components.u4b(name, item, [envelope], observe=Arc):
+            for case in components.CHECKS[name](name, item, [envelope], observe=Arc):
+                mapped.add(item["id"])
                 case.do()
                 values += len(case.expected["values"])
                 count += 1
-        components.covered(name, seen, (count, count, values), components.scope(name, items))
+        components.covered(name, seen, (len(mapped), count, values), components.scope(name, items))
     return details
 
 
@@ -90,12 +92,14 @@ def fitting_readings():
     tests = fittings.input_rows()
     details = {}
     for name in fittings.FAMILIES:
-        if name != "rt_a3_reducer_2b":
+        if name not in ("rt_a3_reducer_2b", "rt_a3_constant_effort"):
             details[name] = fittings.run(name, tests)[0]
             continue
         fittings.digest(name)
         inputs = list(fittings.check_inputs(name, live.all_pairs({name})))
-        jobs = [*fittings.bind(name, inputs, tests, observe=Reducer), *fittings.additional(name, inputs, tests, observe=Reducer)]
+        base, extra = ((fittings.bind, fittings.additional) if name == "rt_a3_reducer_2b" else
+                       (fittings.bind_ce, fittings.ce_controls))
+        jobs = [*base(name, inputs, tests, observe=Reducer), *extra(name, inputs, tests, observe=Reducer)]
         fittings.population(name, jobs)
         for job in jobs:
             job.verify()
@@ -115,6 +119,8 @@ def operands(record, actual, rows):
 
 
 def disabled(name, report, tools, inputs, work, prepared):
+    if name == "loads":
+        report.without_search = "p" in os.environ["SWBPIPE_OFF"]
     if name == "components":
         return component_readings()
     if name == "fittings":

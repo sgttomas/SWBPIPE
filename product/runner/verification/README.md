@@ -29,7 +29,7 @@ prepare.compile_measure(prepare.ROOT, w / "switched", jobs=3)
 PYTHON
 python3 -B -m product.runner.verification.measurement "$WORK/product/release" "$WORK/switched/release" "$WORK/requests.jsonl" --workers 3
 python3 -B -m product.runner.verification.measurement_references "$WORK/switched/release" "$WORK/on.json" --off ""
-python3 -B -m product.runner.verification.measurement_references "$WORK/switched/release" "$WORK/off.json" --off abcdeg
+python3 -B -m product.runner.verification.measurement_references "$WORK/switched/release" "$WORK/off.json" --off abcdegp
 python3 -B -m product.runner.verification.measurement_report "$WORK/on.json" "$WORK/off.json" "$WORK/requests.jsonl"
 ```
 
@@ -50,7 +50,16 @@ with the 2e-6 N tip force (97e26f7dc8aa). This control has no independent
 packet. A load finding changes the publication bound and can influence source
 selection. Keep that predicate and its inputs through (a) for DEL-03-12.
 Move topology's use of the guard's bodies first, before any later deletion.
-Only `abcdeg` means all machinery off. A prior `abcde` report cannot be used.
+Use `abcdegp` for the fully disabled comparison. The `p` switch withholds
+the straight circular maximum and its station and headline. The P-15
+search ranks and prunes stations using intervals even on ordinary point
+coefficients. The `abcdeg` diagnostic keeps this search active to isolate
+the additional coefficient bounds supplied by X-02. Its peak values,
+locations and headlines remain diagnostic only. DEL-03-08 measures these
+values at first availability without certification. The report requires
+the same switched programs throughout, distinct ordinary programs, and
+all trials in each slice. Earlier and diagnostic-only results cannot stand
+in for the fully disabled comparison.
 Step (b) prevents a source recovery attempt. Step (c) disables formation
 checking and certified publication, including arc peaks that have no ordinary
 replacement. End and station readings remain due. Step (d) disables confirmation,

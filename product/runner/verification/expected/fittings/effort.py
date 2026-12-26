@@ -150,7 +150,7 @@ def pressure_set(case):
     return [pipe for r in case.get("pressure_regions", []) for pipe in r["members"]]
 
 
-def bind_ce(package, observations, tests):
+def bind_ce(package, observations, tests, *, observe=Compare):
     objects = {case["label"]: case for case in reference(package)["cases"] if case["admitted_case"]}
     require(len(objects) == 12, len(objects))
     packets = {}
@@ -187,7 +187,7 @@ def bind_ce(package, observations, tests):
 
         def job(on, ident, combo=False, label=label):
             item, envs = packets[label, on]
-            return Compare(package, label, item, envs, ident, combination=combo)
+            return observe(package, label, item, envs, ident, combination=combo)
 
         r, x = case["results"], case["inputs"]
         if label.startswith("CE1-"):
@@ -261,7 +261,7 @@ def bind_ce(package, observations, tests):
             raise ValueError(label)
 
 
-def ce_controls(pkg, observations, tests):
+def ce_controls(pkg, observations, tests, *, observe=Compare):
     for item, *envs in observations:
         names = {test for _, test in tests[item["id"]]}
         model = item["request"]["model"]
@@ -281,7 +281,7 @@ def ce_controls(pkg, observations, tests):
         if "ce2_withheld_envelope_fixture_is_current" in names:
             spec = next(c for c in reference(pkg)["cases"] if c["label"] == "CE2")
             for key in ("A", "B"):
-                a = Compare(pkg, "CE2/2A", item, envs, "case:" + key)
+                a = observe(pkg, "CE2/2A", item, envs, "case:" + key)
                 add_block(
                     a,
                     spec,

@@ -29,6 +29,7 @@ def quantities(report):
 
 def pair(enabled, disabled):
     require(enabled["off"] == "" and disabled["off"] == measurement.DISABLED, "wrong measurement sides")
+    require(enabled.get("build") and enabled["build"] == disabled.get("build"), "mixed reference builds")
     before, base_misses, _ = preservation.observation(enabled, CENSUS)
     require(not disabled["coverage_gaps"] and disabled["observed_requests"] == 3147,
             "incomplete disabled population")
@@ -82,6 +83,7 @@ def main():
     args = parser.parse_args()
     counts = measurement_controls.census(args.requests)
     enabled, disabled = (json.loads(p.read_bytes()) for p in (args.enabled, args.disabled))
+    require(counts["build"] == disabled.get("build"), "mixed scan and reference builds")
     result = pair(enabled, disabled)
     challenge(enabled, disabled)
     print(json.dumps(dict(counts, **result), allow_nan=False))

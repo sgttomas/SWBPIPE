@@ -280,12 +280,12 @@ def scw_value(read, r, case):
     raise ValueError(bits)
 
 
-def check_values(p, name, rid, cid, expected, *values, combo=False, negative=False, noacc=False):
+def check_values(p, name, rid, cid, expected, *values, combo=False, negative=False, noacc=False, absent=()):
     """Keep the wrong-rule controls separate from unasserted accuracy and product agreement."""
     key = (p, name, rid, cid)
     require(key not in SEEN, "duplicate", key)
     SEEN.add(key)
-    require(expected and all(len(expected) == len(v) for v in values), "count mismatch", key)
+    require(expected and all(len(expected) == len(v) + len(absent) for v in values), "count mismatch", key)
     header = dict(reference=p + "/" + name, request=rid, case=cid, combination=combo, states={})
     target = dict(header, values=expected)
     if noacc:
@@ -320,7 +320,9 @@ def check_values(p, name, rid, cid, expected, *values, combo=False, negative=Fal
         if not all(r.passed for r in live.reports(change)):
             MISS.append((key, *(r.failures for r in live.reports(change))))
         counts["measured"] += len(change.head.measurements)
-        require(len(change.head.measurements) == len(expected), "missing measurement", key)
+        require(len(change.head.measurements) + len(absent) == len(expected), "missing measurement", key)
+        if absent:
+            require(set(change.head.issues) == {k + " missing" for k in absent}, "unreported missing peak", key)
         if not change.head.issues and change.passed:
             sample = dict(moved, values=new[1:])
             require(not live.judge(target, *cases[:-1], sample).passed, "omission accepted", key)
@@ -380,12 +382,19 @@ def body(
             COUNT[p]["prescribed_checks"] += 1
         expected.append(quantity(tag(r), unit(r), e, **annotation))
     results = []
+    absent = []
     for n, env in enumerate(envs):
         read = row_index(env, cid, combo, m)
         if difference:
             minus = row_index(difference[n], cid, combo)
         actual = []
         for r in rs:
+            if p == WIND and r["quantity"] == "elastic_maximum" and getattr(live.report, "without_search", False):
+                require(len(envs) == 1 and not any(x["kind"] == "pipe_elastic_normal_stress_maximum_v2"
+                                                    for x in env["results"]), "unexpected peak publication")
+                absent.append(tag(r))
+                POSITIONS.append((p, name, rid, cid, tag(r), n, r["governing_fraction"], None))
+                continue
             mapped = r
             if p == MOTION and "motion_on_a_different_dof_of_the_same_node_is_allowed" in CALLS[rid]:
                 if r["entity"] == "support:d" and r["component"] == "Fz":
@@ -425,6 +434,7 @@ def body(
         combo=combo,
         negative=negative,
         noacc=p == RIGID and name in NOACC,
+        absent=absent,
     )
     CLAIMS[p].add(rid)
     COVERED[p].update(((name, tag(r)) for r in inputs))
@@ -1193,6 +1203,9 @@ def populations():
         "maximum coverage",
     )
     for row in POSITIONS:
+        if row[-1] is None and getattr(live.report, "without_search", False):
+            require(row[0] == WIND, "wrong deferred position", row)
+            continue
         require(float(Fraction(row[-2])) == row[-1], "governing fraction differs", row)
     return fixed
 

@@ -94,6 +94,7 @@ def main():
     from .measurement_controls import wind
     result["wind_trace"] = wind(build.bin, args.off)
     result["off"] = args.off
+    result["build"] = measurement.build_identity(args.profile)
     for name, reader, args_ in (
         ("engineering", additional, (build,)),
         ("original", original_routes, (Build(build.root, build.bin.parent / "historical/release", False), inputs)),

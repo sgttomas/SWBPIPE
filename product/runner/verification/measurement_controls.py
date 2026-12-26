@@ -162,10 +162,14 @@ def census(paths):
     bound = bound_ids(items.values())
     counts = Counter()
     totals = {}
+    builds = set()
     for path in paths:
         with path.open() as source:
             for line in source:
                 row = json.loads(line)
+                builds.add((row.get("build"), row.get("baseline")))
+                require(len(builds) == 1 and row.get("build") and row.get("baseline")
+                        and row["build"] != row["baseline"], "unidentified or mixed builds")
                 key = row["id"], row["mode"], row["route"]
                 require(key in remaining, f"unexpected or duplicate reply {key}")
                 remaining.remove(key)
@@ -182,4 +186,5 @@ def census(paths):
                                  recorded=len(change.get("recorded", {})))
     require(not remaining and not bound, f"missing {len(remaining)} replies, {len(bound)} recorded requests")
     require((counts["requests"], counts["cases"], counts["values"]) == (1839, 2155, 1194056), "recorded census")
-    return dict(counts=counts, trials=totals)
+    build, baseline = builds.pop()
+    return dict(counts=counts, trials=totals, build=build, baseline=baseline)

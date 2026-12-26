@@ -290,7 +290,7 @@ class Case:
         return live.compare("component", self.expected, *self.obs)
 
 
-def frozen(p, r, envs):
+def frozen(p, r, envs, *, observe=Case):
     """Mirror the historical frozen_rows reader, retaining both D-5 section bases."""
     doc = document(p)
     label, loads = case_map(p)[project(r["request"]["model"])]
@@ -300,7 +300,7 @@ def frozen(p, r, envs):
         raise ValueError(("load cases", label))
     cases = []
     for cid, load in loads.items():
-        c = Case(p, r, envs, cid, label)
+        c = observe(p, r, envs, cid, label)
         for f in load["rows"]:
             if f["basis_ref"]["ref_id"] != cid:
                 raise ValueError(f)
@@ -1206,10 +1206,10 @@ def joints(p, r, envs):
 SCALE.update({"m2": ("area", 1), "m3": ("section_modulus", 1), "m4": ("section_inertia", 1)})
 
 
-def i8(p, r, envs):
+def i8(p, r, envs, *, observe=Case):
     m = r["request"]["model"]
     if project(m) != "project:section-oracle":
-        return frozen(p, r, envs)
+        return frozen(p, r, envs, observe=observe)
     twin = document(p)["cases"]["v3_straight_twin"]["twin_of"]
     src = (
         archive.DATA.parent
@@ -1220,7 +1220,7 @@ def i8(p, r, envs):
     d = json.loads(src.read_bytes())["cases"][twin["case_index"]]
     if d["id"] != twin["case_id"]:
         raise ValueError("wrong case")
-    c = Case(p, r, envs, "case:source-section", "v3_straight_twin/" + d["id"])
+    c = observe(p, r, envs, "case:source-section", "v3_straight_twin/" + d["id"])
     pipe = "pipe:source-section"
     tip = "node:section-b"
 

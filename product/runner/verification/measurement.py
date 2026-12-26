@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from product.reference.archive import encode
+from product.reference.archive import encode, identity
 from product.reference.comparison import compare_recorded
 from product.reference.raw.sources import MODES
 from product.reference.records import extract
@@ -20,6 +20,12 @@ STEPS = "abcde"
 WITH_SEARCH = STEPS + "g"
 DISABLED = WITH_SEARCH + "p"
 TRIALS = (*STEPS, "g", WITH_SEARCH, DISABLED)
+
+
+def build_identity(profile):
+    """Keep both product and replay executables bound to every slice and reference reading."""
+    return identity([programs.digest(profile.parent / release / entry)
+                     for release in programs.RELEASES for entry in programs.ENTRIES])
 
 
 def solve(profile, data, mode, off=None):
@@ -58,6 +64,8 @@ def verify_disabled(reply, trial, label):
         require(not any(r["kind"] in ("pipe_elastic_normal_stress_maximum_v2",
                                       "curved_bend_directional_intensified_bending_maximum_v1")
                         for r in envelope["results"]), label + " retained a certified maximum")
+        require(not any(v for k, v in envelope["summary"].items() if k.startswith("max_open_formula_stress")),
+                label + " retained a maximum headline")
         for case in evidence.get("exact_cases", []) + evidence.get("preview_cases", []):
             require(not case.get("pipe_stress_extrema") and not any("station_fraction" in r
                     for r in case.get("intensified_measures", [])), label + " retained a governing station")
@@ -111,6 +119,10 @@ def recorded(item, request, reply, cases):
 
 
 def measure(product, switched, items, trials, workers=1):
+    build = build_identity(switched)
+    baseline = build_identity(product)
+    require(build != baseline, "measurement and ordinary builds must differ")
+
     def one(job):
         row, cases, mode, route = job
         key = row["id"]
@@ -120,7 +132,7 @@ def measure(product, switched, items, trials, workers=1):
         left, right = ((p.parent / "historical/release" if historical else p) for p in (product, switched))
         raw, on = solve(left, data, mode)
         require(solve(right, data, mode, "")[0] == raw, label + " differs with every step on")
-        result = dict(id=key, mode=mode, route=route, project=request["model"]["project"]["id"],
+        result = dict(id=key, mode=mode, route=route, build=build, baseline=baseline, project=request["model"]["project"]["id"],
                       packages=row["packages"], solved=support_states.solved(on) is not None, off={})
         if historical and any(c.get("subtrahend_support_state") == "minuend_final"
                               for c in request["model"]["combinations"]):
