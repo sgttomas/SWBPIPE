@@ -246,8 +246,9 @@ at the boundary gives no evidence of a strictly positive contact margin.
 
 Three commands check the change that closes D-4. Use committed revisions.
 `MEASURED` is the revision of the measurement on main, `BASE` still has D-4
-and `HEAD` closes it. The first repeats the fourteen held trials on the base,
-before anything is removed. It needs the request files of the measurement.
+and `HEAD` closes it. Check out `BASE` before you build for the first. It repeats
+the fourteen held trials there, before anything is removed, and needs the
+request files of the measurement.
 
 ```sh
 export WORK
@@ -267,9 +268,13 @@ that moved or was copied, and it fails if a new definition anywhere takes a
 name that a removed file used. It does not see a side branch that removed
 only named items before the measurement and kept every whole file.
 `d4_compare` exports and builds each revision itself and compares every
-reply of the value and typed entries byte for byte. Delete `d4_removal.py`,
-`d4_compare.py` and `test_d4_removal.py` after the removal has merged, with
-the D-4 correction in `product/checks/departures.py`.
+reply of the value and typed entries byte for byte.
+
+The removal change itself deletes `test_d4_removal.py`, which imports
+`held.py`, and `test_the_correction_of_d4_releases_only_its_own_entries`,
+which fails once D-4 closes. After the removal has merged, delete
+`d4_removal.py`, `d4_compare.py` and the D-4 correction in
+`product/checks/departures.py`.
 
 ## One solve route at DEL-03-11
 
