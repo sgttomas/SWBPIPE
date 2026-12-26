@@ -43,8 +43,11 @@ checks:
   - product/runner/verification/measurement_references.py
   - product/runner/verification/measurement_readers.py
   - product/runner/verification/measurement_report.py
+  - product/runner/verification/d4_inventory.py
+  - product/runner/verification/d4_compare.py
   - product/runner/verification/support_states.py
   - product/runner/verification/test_measurement.py
+  - product/runner/verification/test_d4_retirement.py
   - product/runner/verification/test_support_states.py
   - product/runner/verification/expected/current.py
   - product/runner/verification/expected/test_current.py
