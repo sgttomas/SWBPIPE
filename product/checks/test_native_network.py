@@ -95,9 +95,12 @@ def test_observed_endpoints_and_connection_controls():
 
 def test_ipv6_control_must_still_match_the_desktop_process_and_the_packet_endpoints():
     result = scenario()
-    table = (socket_table().replace("tcp4", "tcp6").replace("192.0.2.3", "[2001:db8::3]")
-             .replace(REMOTE, "[2001:db8::9]"))
+    table = (socket_table().replace("tcp4", "tcp6").replace("192.0.2.3:51000", "2001:db8::3.51000")
+             .replace(f"{REMOTE}:443", "2001:db8::9.443"))
     flows = net.addresses(table, ROLES)
+    assert flows == {("networking", "2001:db8::3:51000", "2001:db8::9", 443)}
+    bracketed = table.replace("::3.51000", "::3]:51000").replace("::9.443", "::9]:443").replace("2001:", "[2001:")
+    assert net.addresses(bracketed, ROLES) == flows
     result["web"] = ROLES, flows, result["web"][2]
     net.check_observation("web", *result["web"])
     with pytest.raises(ValueError):

@@ -126,6 +126,17 @@ class Processes:
             self.roles[role] = pid
 
 
+def socket_address(endpoint):
+    # Why: nettop writes an unbracketed IPv6 address and port as e.g. 2001:db8::9.443.
+    if endpoint.startswith("["):
+        raw, port = endpoint[1:].rsplit("]:", 1)
+    else:
+        raw, port = endpoint.rsplit("." if endpoint.count(":") > 1 else ":", 1)
+    if not port.isdecimal() or not 0 <= int(port) <= 65535:
+        raise ValueError("Invalid port in nettop")
+    return str(ipaddress.ip_address(raw.split("%", 1)[0])), int(port)
+
+
 def addresses(text, roles):
     participants = {pid: name for name, pid in roles.items()}
     client = None
@@ -137,7 +148,7 @@ def addresses(text, roles):
             continue
         if len(row) < 4:
             raise ValueError("Truncated nettop output")
-        if match := re.fullmatch(r".+\.(\d+)", row[1]):
+        if "<->" not in row[1] and (match := re.fullmatch(r".+\.(\d+)", row[1])):
             client = int(match[1])
             if client not in participants:
                 raise ValueError("Unattributed process in nettop")
@@ -145,11 +156,11 @@ def addresses(text, roles):
         if client is None or not re.fullmatch(r"(?:tcp|udp)[46] .+<->.+", row[1]):
             raise ValueError("Unrecognized network record")
         local, remote = row[1].split(" ", 1)[1].split("<->")
-        if remote == "*:*" and row[3] == "Listen":
+        if remote in ("*:*", "*.*") and row[3] == "Listen":
             continue
-        raw, port = remote.rsplit(":", 1)
-        address = ipaddress.ip_address(raw.strip("[]").split("%")[0])
-        endpoints.add((participants[client], local, str(address), int(port)))
+        host, source = socket_address(local)
+        address, port = socket_address(remote)
+        endpoints.add((participants[client], f"{host}:{source}", address, port))
     return endpoints
 
 
