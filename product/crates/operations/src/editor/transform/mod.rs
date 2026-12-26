@@ -133,8 +133,7 @@ impl Run {
                     Some(at) => at,
                     None => match movement.values(model, row) {
                         Ok(changes) => changes,
-                        // Why: The landed geometry can itself be invalid. Finish placing the run
-                        // so the same geometry check speaks first with or without this weight.
+                        // Why: Finish placing the run to diagnose a bad span before its weight.
                         Err(reason) if explicit_weight(row) => {
                             refusal.get_or_insert(reason);
                             Values::new()
@@ -234,8 +233,7 @@ impl Run {
             refusal = ordinary::check(model, data, &selected, &copies, &movement).err();
         }
         if let Some(reason) = refusal {
-            // Why: Never publish this draft. Give geometry and selection errors priority
-            // over advice about an action on a run that cannot move.
+            // Why: Advice about a load cannot fix a run that cannot move.
             let next = model
                 .changed(data.clone())
                 .map_err(|issues| issues[0].message.clone())?;

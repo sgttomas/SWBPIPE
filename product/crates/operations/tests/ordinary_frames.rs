@@ -98,8 +98,7 @@ fn a_rounded_turn_cannot_reverse_either_transverse_axis_or_swivel_it_sideways() 
     couple.kind = "occasional_load".into();
     let mut distributed = line("P", "AB", [0., 0., -23.]);
     distributed.fields.remove("is_weight");
-    // Why: The requested local y projects onto -X in rotation and +X in reflection.
-    // Both ends round to the same model x. The stored reference gives the opposite y and z.
+    // Why: Both ends round to the same model x, reversing the requested local y and z.
     for load in [
         action([0., 100., 0.], none),
         action([0., f64::from_bits(1), 0.], none),
