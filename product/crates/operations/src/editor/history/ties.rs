@@ -147,11 +147,15 @@ impl<D: Document> History<'_, D> {
             let moves = moves.collect::<Vec<_>>().join(", then ");
             return Ok(format!("First {moves}"));
         }
-        // Why: Going back alone cannot restore a step that a redo may still need.
-        needs.redo |= selected
-            .iter()
-            .filter(|_| redo)
-            .any(|&step| (0..step).any(|i| self.at_entry(step, i) && !self.steps[i].applied));
+        // Why: A redo surely works only once each earlier step is again as it was at entry.
+        for &step in selected.iter().filter(|_| redo) {
+            for earlier in 0..step {
+                let state = self.at_entry(step, earlier);
+                if self.steps[earlier].applied != state {
+                    needs.note(&[(earlier, state)]);
+                }
+            }
+        }
         Err(if !needs.redo {
             "Undo from the newest step back instead"
         } else if needs.undo {

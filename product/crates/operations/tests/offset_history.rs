@@ -8,7 +8,7 @@ mod weights;
 
 use beam::{q, row, text};
 use open_pipe_stress_canonical_json::model::{Author, Model};
-use open_pipe_stress_operation_applier::editor::{Editor, History, Travel};
+use open_pipe_stress_operation_applier::editor::{Editor, History, Movement, Travel};
 use requests::*;
 use serde_json::{json, Value};
 use weights::*;
@@ -112,38 +112,52 @@ fn state(h: &History<()>) -> Value {
 }
 
 // Why: Doing exactly what a refusal says must make the refused act possible.
-fn directed(h: &History<()>, reason: &str, act: Travel, entry: &[bool]) -> Vec<Travel> {
+fn follow(
+    h: &mut History<()>,
+    reason: &str,
+    act: Travel,
+    entry: &[bool],
+) -> Result<Movement, String> {
+    let mut go = |act| h.travel(Author::Person, "follow", act);
     if let Some((_, way)) = reason.split_once("First ") {
-        let acts = way.split(", then ").map(|part| {
+        for part in way.split(", then ") {
             let (act, step) = part.split_once(" step ").unwrap();
             let step = step.parse().unwrap();
-            match act {
+            go(match act {
                 "undo" => Travel::UndoStep(step),
                 "redo" => Travel::RedoStep(step),
                 _ => panic!("{part}"),
-            }
-        });
-        return acts.collect();
-    }
-    let mut live: Vec<_> = h.steps().map(|step| step.applied).collect();
-    let mut acts = Vec::new();
-    let forward = reason.ends_with("Redo the missing earlier steps in order");
-    if !forward {
-        let least = match act {
-            Travel::UndoStep(step) => step as usize,
-            _ => 0,
-        };
-        for i in (least..live.len()).rev().filter(|&i| live[i]) {
-            acts.push(Travel::UndoStep(i as u64 + 1));
+            })?;
         }
-        live[least..].fill(false);
+        return go(act);
     }
-    if forward || reason.ends_with("then redo the missing earlier steps in order") {
-        let missing = (0..entry.len()).filter(|&i| entry[i] && !live[i]);
-        acts.extend(missing.map(|i| Travel::RedoStep(i as u64 + 1)));
+    let (back, forward) = if reason.ends_with("Undo from the newest step back instead") {
+        (true, false)
+    } else if reason.ends_with("Redo the missing earlier steps in order") {
+        (false, true)
+    } else {
+        let both = "Undo from the newest step back, then redo the missing earlier steps in order";
+        assert!(reason.ends_with(both), "{reason}");
+        (true, true)
+    };
+    while back {
+        if !forward {
+            if let Ok(done) = go(act) {
+                return Ok(done);
+            }
+        }
+        if go(Travel::Undo).is_err() {
+            break;
+        }
     }
-    assert!(!acts.is_empty(), "{reason}");
-    acts
+    for i in (0..entry.len()).filter(|&i| forward && entry[i]) {
+        let step = Travel::RedoStep(i as u64 + 1);
+        go(step).map(drop).or_else(|why| {
+            let applied = why.ends_with("is already in that state");
+            applied.then_some(()).ok_or(why)
+        })?;
+    }
+    go(act)
 }
 
 #[test]
@@ -184,8 +198,11 @@ fn random_acts_never_move_an_entered_offset_on_its_valve_and_every_named_order_w
                     _ => set("C", "node", vector("", places[draw.below(6)], measure)),
                 };
                 entries.push(h.steps().map(|step| step.applied).collect());
+                let before = metres(h.model(), "V", CENTRE);
                 h.apply(who(draw), "own", &edit.to_string()).unwrap();
-                let entered = edit["arguments"]["target"] == "V";
+                // Why: Entering the offset the valve already has edits nothing, so it ties nothing.
+                let changed = far(metres(h.model(), "V", CENTRE), before);
+                let entered = edit["arguments"]["target"] == "V" && changed;
                 given.push(entered.then(|| seated(h.model())));
                 continue;
             }
@@ -202,12 +219,8 @@ fn random_acts_never_move_an_entered_offset_on_its_valve_and_every_named_order_w
                 Err(reason) => {
                     assert_eq!(state(&h), held, "{reason}");
                     if reason.contains("centre of gravity") {
-                        let way = directed(&h, &reason, act, &entries[step as usize - 1]);
-                        for part in way {
-                            h.travel(Author::Person, "first", part)
-                                .unwrap_or_else(|e| panic!("{seed}: {reason} but {e}"));
-                        }
-                        h.travel(Author::Person, "again", act)
+                        let entry = &entries[step as usize - 1];
+                        follow(&mut h, &reason, act, entry)
                             .unwrap_or_else(|e| panic!("{seed}: {reason} but {e}"));
                         followed += 1;
                     }
