@@ -1,7 +1,10 @@
-//! A position locates an end on its own member. Only an end without an
-//! owner needs the members of its pressure regions to locate it.
+//! Locate an end on its owner first. Use the pressure region only when no owner names a node.
 use super::{Ids, Motion, Values};
-use crate::editor::{creation, routing::same_position, write_fields};
+use crate::editor::{
+    creation,
+    routing::{same_coordinates, same_position},
+    write_fields,
+};
 use crate::geometry_operations::convert;
 use open_pipe_stress_canonical_json::model::{Author, Datum, Draft, Model, Quantity, Record};
 use open_pipe_stress_units::Dimension;
@@ -21,6 +24,9 @@ pub(in crate::editor) fn links(model: &Model) -> BTreeMap<&str, Links<'_>> {
                 .or_default()
                 .owners
                 .extend(row.text("element"));
+        }
+        if let Some(id) = row.text("closed_end") {
+            ends.entry(id).or_default().owners.insert(&row.id);
         }
         for id in row.list("ends").unwrap_or_default() {
             ends.entry(id).or_default().owners.insert(&row.id);
@@ -51,8 +57,9 @@ impl<'a> Links<'a> {
         if let Some(node) = end.text("node") {
             return BTreeSet::from([node]);
         }
-        if !self.owners.is_empty() {
-            return self.owners.iter().flat_map(|id| nodes(model, id)).collect();
+        let own: BTreeSet<_> = self.owners.iter().flat_map(|id| nodes(model, id)).collect();
+        if !own.is_empty() {
+            return own;
         }
         self.regions
             .iter()
@@ -68,7 +75,9 @@ impl<'a> Links<'a> {
     ) -> Result<Vec<&'a str>, String> {
         let mut found = Vec::new();
         for id in self.candidates(model, end) {
-            if same_position(end, model.get(id).unwrap())? {
+            // Why: A far node may not have been placed yet.
+            let node = model.get(id).unwrap();
+            if located(node) && same_position(end, node)? {
                 found.push(id);
             }
         }
@@ -82,6 +91,10 @@ fn located(row: &Record) -> bool {
     XYZ.iter().all(|key| row.quantity(key).is_some())
 }
 
+fn positioned(end: &Record) -> bool {
+    XYZ.iter().any(|key| end.quantity(key).is_some())
+}
+
 fn uncertain(end: &Record) -> String {
     format!("Name the node of end {} before moving it. Its position does not identify a single destination", end.id)
 }
@@ -89,8 +102,9 @@ fn uncertain(end: &Record) -> String {
 // Why: Rotating two representations separately can give opposite rounding errors near zero.
 fn follow(end: &Record, node: &Record, next: &Record, author: Author) -> Result<Values, String> {
     let mut changes = Values::new();
-    for key in XYZ {
-        if node.quantity(key) == next.quantity(key) {
+    // Why: Restating one axis in a different unit must not replace an end's source or pending mark.
+    for (key, unchanged) in XYZ.into_iter().zip(same_coordinates(node, next)?) {
+        if unchanged {
             continue;
         }
         let q = next
@@ -131,22 +145,39 @@ pub(in crate::editor) fn move_node(
     {
         return Ok(());
     }
+    let stationary = same_position(old, &next)?;
     let links = links(model);
     for row in data
         .records
         .iter_mut()
-        .filter(|r| r.kind == "end" && located(r))
+        .filter(|r| r.kind == "end" && positioned(r))
     {
         let end = model.get(&row.id).unwrap();
         let link = &links[end.id.as_str()];
-        if !link.candidates(model, end).contains(id) || !same_position(end, old)? {
+        if !link.candidates(model, end).contains(id) {
+            continue;
+        }
+        let matched = same_position(end, old)?;
+        if stationary {
+            // Why: Restating the node in the end's unit can make an exact comparison replace a converted one.
+            if matched != same_position(end, &next)? {
+                return Err(format!(
+                    "Changing units would change the attachment of end {}. Name its node first",
+                    end.id
+                ));
+            }
+            continue;
+        }
+        if !matched {
             continue;
         }
         if link.matches(model, end)?.len() != 1 {
             return Err(uncertain(end));
         }
         write_fields(row, &follow(end, old, &next, author)?, author);
-        related.push(row.id.clone());
+        if row != end {
+            related.push(row.id.clone());
+        }
     }
     Ok(())
 }
@@ -158,7 +189,7 @@ pub(super) fn select(
     motion: &Motion,
     author: Author,
 ) -> Result<BTreeMap<String, Values>, String> {
-    let mut positions = BTreeMap::new();
+    let mut bindings = Vec::new();
     let chosen = |region: &Record| {
         members(region)
             .iter()
@@ -194,7 +225,7 @@ pub(super) fn select(
             if !attached && (!link.owners.is_empty() || !link.regions.is_empty()) {
                 continue;
             }
-            if attached && link.owners.iter().any(|id| !selected.contains(*id)) {
+            if attached && end.text("element").is_some_and(|id| !selected.contains(id)) {
                 return Err(format!("{} belongs to a member outside the copy", end.id));
             }
         }
@@ -202,9 +233,7 @@ pub(super) fn select(
         if attached || named {
             selected.insert(id.into());
         }
-        if !located(end)
-            && (end.text("node").is_some() || !XYZ.iter().any(|key| end.quantity(key).is_some()))
-        {
+        if !positioned(end) {
             continue;
         }
         let candidates = link.candidates(model, end);
@@ -212,31 +241,79 @@ pub(super) fn select(
         if !touched && !attached {
             continue;
         }
-        let matches = link.matches(model, end)?;
-        let mut destination = None;
-        for node in &matches {
-            let old = model.get(node).unwrap();
-            let mut next = old.clone();
-            if selected.contains(*node) {
-                selected.insert(id.into());
-                write_fields(&mut next, &motion.values(model, old)?, author);
-            }
-            let changes = follow(end, old, &next, author)?;
-            if destination.as_ref().is_some_and(|prior| prior != &changes) {
-                return Err(uncertain(end));
-            }
-            destination = Some(changes);
+        let mut matches = link.matches(model, end)?;
+        if copying {
+            // Why: A neighbour can list the original end without owning the copy.
+            matches.retain(|id| selected.contains(*id));
         }
-        if let Some(changes) = destination {
-            if selected.contains(id) {
-                positions.insert(id.into(), changes);
-            }
-        } else if owned && link.owners.iter().any(|id| !selected.contains(*id)) {
+        if matches.iter().any(|id| selected.contains(*id)) {
+            selected.insert(id.into());
+        }
+        if !matches.is_empty() && selected.contains(id) {
+            bindings.push((end, matches));
+        } else if !copying && owned && link.owners.iter().any(|id| !selected.contains(*id)) {
             return Err(uncertain(end));
         }
     }
     if copying {
         selected.extend(full);
+    }
+    destinations(model, selected, motion, author, bindings)
+}
+
+// Why: At a loop closure both nodes can move together. Moving them in different units can separate them.
+fn destinations<'a>(
+    model: &'a Model,
+    selected: &Ids,
+    motion: &Motion,
+    author: Author,
+    bindings: Vec<(&'a Record, Vec<&'a str>)>,
+) -> Result<BTreeMap<String, Values>, String> {
+    let mut positions = BTreeMap::new();
+    let mut placed = BTreeMap::new();
+    // Why: A node can serve both a shared terminal and a separate, explicitly owned end.
+    for (_, nodes) in &bindings {
+        for id in nodes {
+            if placed.contains_key(id) {
+                continue;
+            }
+            let old = model.get(id).unwrap();
+            let mut new = old.clone();
+            if selected.contains(*id) {
+                let changes = motion.values(model, old)?;
+                write_fields(&mut new, &changes, author);
+                positions.insert(old.id.clone(), changes);
+            }
+            placed.insert(*id, new);
+        }
+    }
+    for (_, nodes) in &bindings {
+        let first = model.get(nodes[0]).unwrap();
+        if nodes.len() < 2 || !nodes.iter().all(|id| selected.contains(*id)) {
+            continue;
+        }
+        for id in &nodes[1..] {
+            let old = model.get(id).unwrap();
+            if same_position(old, first)? {
+                let changes = follow(old, first, &placed[nodes[0]], author)?;
+                let mut new = old.clone();
+                write_fields(&mut new, &changes, author);
+                placed.insert(*id, new);
+                positions.insert(old.id.clone(), changes);
+            }
+        }
+    }
+    for (end, nodes) in bindings {
+        let old = model.get(nodes[0]).unwrap();
+        let changes = follow(end, old, &placed[nodes[0]], author)?;
+        let mut result = end.clone();
+        write_fields(&mut result, &changes, author);
+        for node in nodes {
+            if !same_position(&result, &placed[node])? {
+                return Err(uncertain(end));
+            }
+        }
+        positions.insert(end.id.clone(), changes);
     }
     Ok(positions)
 }

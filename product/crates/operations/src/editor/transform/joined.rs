@@ -31,11 +31,9 @@ pub(super) fn check(
         .flat_map(|row| keys.iter().filter_map(|key| row.text(key)))
         .collect();
     let selected: Vec<_> = parts().collect();
-    let first = selected
-        .iter()
-        .copied()
-        .find(|row| row.kind == "bend")
-        .unwrap_or(selected[0]);
+    let Some(bend) = selected.iter().copied().find(|row| row.kind == "bend") else {
+        return Ok(());
+    };
     for part in selected.iter().filter(|row| row.kind == "bend") {
         for pipe in rows.iter().filter(|r| r.kind == "pipe" && !chosen(&r.id)) {
             straight(motion, before, after, part, pipe)?;
@@ -50,7 +48,7 @@ pub(super) fn check(
         let owns =
             |part: &&&Record| end.text("element") == Some(&part.id) || lists(part, "ends", id);
         let owner = selected.iter().find(owns).copied();
-        let Some(part) = owner.or(linked.then_some(first)) else {
+        let Some(part) = owner.or(linked.then_some(bend)) else {
             continue;
         };
         if let Some(node) = end.text("node") {

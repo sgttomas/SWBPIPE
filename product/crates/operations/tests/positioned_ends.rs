@@ -290,3 +290,293 @@ fn a_bend_in_the_selection_does_not_change_which_node_owns_the_closing_end() {
         check_mm(ed.model(), "outlet", "K", 0.);
     }
 }
+
+#[test]
+fn a_cap_claims_its_closed_end_for_direct_moves_shifts_and_joins() {
+    for actor in AUTHORS {
+        for (at, node, step) in [
+            (2600., "G", place_x("G", 3.)),
+            (2000., "F", turn(&["first"], shift(X))),
+        ] {
+            let mut d = inline("cap");
+            text(get(&mut d, "part"), "closed_end", "shut");
+            d.records.push(end("shut", [at, 0., 0.]));
+            let mut ed = editor(d);
+            apply(&mut ed, actor, &step);
+            check_mm(ed.model(), "shut", node, 3000.);
+        }
+        let mut d = loop_line();
+        let cap = get(&mut d, "last");
+        cap.kind = "cap".into();
+        text(cap, "closed_end", "outlet");
+        let mut ed = editor(d);
+        assert!(reject(&mut ed, actor, &join("outside", "V", "A")).contains("zone"));
+        apply(&mut ed, actor, &join("outside", "V", "K"));
+        apply(&mut ed, actor, &turn(&["one", "two"], shift(X)));
+        check_mm(ed.model(), "outlet", "K", 0.);
+    }
+}
+
+#[test]
+fn changing_units_preserves_the_end_even_when_another_coordinate_moves() {
+    for actor in AUTHORS {
+        for move_y in [false, true] {
+            let mut d = line([9., 0., 0.]);
+            q(get(&mut d, "T1"), "x", 570., "mm");
+            let mut port = end("port", [570., 0., 0.]);
+            text(&mut port, "element", "first");
+            let source = &mut port
+                .fields
+                .get_mut("x")
+                .unwrap()
+                .entered
+                .as_mut()
+                .unwrap()
+                .source;
+            source.note = Some("Verified survey".into());
+            source.pending = true;
+            source.author = Author::Assistant;
+            source.origin = open_pipe_stress_canonical_json::model::Origin::EnteredByAssistant {};
+            d.records.push(port.clone());
+            let mut ed = editor(d);
+            let mut step = place_x("T1", 0.57);
+            if move_y {
+                step["arguments"]["values"]["y"] = json!({"value":1.,"unit":"m"});
+            }
+            let receipt = apply(&mut ed, actor, &step);
+            let after = ed.model().get("port").unwrap();
+            assert_eq!(after.fields["x"], port.fields["x"]);
+            assert_eq!(receipt[0].records.len(), if move_y { 2 } else { 1 });
+            if move_y {
+                check_mm(ed.model(), "port", "T1", 570.);
+            } else {
+                assert_eq!(after, &port);
+            }
+        }
+    }
+}
+
+#[test]
+fn restating_a_node_in_mm_neither_records_a_stationary_end_nor_requires_a_choice() {
+    for actor in AUTHORS {
+        let mut d = line([9., 0., 0.]);
+        d.records.push(end("port", [4500., 0., 0.]));
+        list(get(&mut d, "first"), "ends", &["port"]);
+        for (d, node, x) in [(d, "T1", 4500.), (loop_line(), "A", 0.)] {
+            let mut ed = editor(d);
+            let mut step = place_x(node, x);
+            step["arguments"]["values"]["x"]["unit"] = json!("mm");
+            assert_eq!(apply(&mut ed, actor, &step)[0].records.len(), 1);
+        }
+    }
+}
+
+#[test]
+fn a_partly_located_end_stops_both_a_direct_move_and_a_connected_shift() {
+    for actor in AUTHORS {
+        let mut d = line([9., 0., 0.]);
+        let mut port = end("port", [4500., 0., 0.]);
+        port.fields.remove("z");
+        text(&mut port, "element", "first");
+        d.records.push(port);
+        let mut ed = editor(d);
+        let mut earlier = place_x("B", 10.);
+        earlier["id"] = json!("earlier");
+        for step in [turn(&["next"], shift(X)), place_x("T1", 5.5)] {
+            assert!(reject(&mut ed, actor, &step).contains("port.z"));
+            assert!(reject(&mut ed, actor, &json!([earlier, step])).contains("port.z"));
+        }
+    }
+}
+
+#[test]
+fn changing_units_must_not_break_a_match_or_create_one() {
+    for actor in AUTHORS {
+        for (x, unit) in [(570., "mm"), (0.57_f64.next_up(), "m")] {
+            let mut d = line([9., 0., 0.]);
+            q(get(&mut d, "T1"), "x", 0.57, "m");
+            let mut port = end("port", [570., 0., 0.]);
+            q(&mut port, "x", x, unit);
+            text(&mut port, "element", "first");
+            d.records.push(port);
+            let mut ed = editor(d);
+            let mut restate = place_x("T1", 0.57 / 0.001);
+            restate["arguments"]["values"]["x"]["unit"] = json!("mm");
+            assert!(reject(&mut ed, actor, &restate).contains("port"));
+            apply(&mut ed, actor, &place_x("T1", 1.));
+            assert_eq!(
+                ed.model().get("port").unwrap().quantity("x").unwrap().value,
+                if unit == "mm" { 1000. } else { x }
+            );
+        }
+    }
+}
+
+#[test]
+fn an_unfinished_far_node_does_not_hide_a_known_terminal() {
+    for actor in AUTHORS {
+        let mut d = line([9., 0., 0.]);
+        let mut port = end("port", [4500., 0., 0.]);
+        text(&mut port, "element", "draft");
+        d.records.extend([
+            row("node", "D"),
+            pipe("draft", "T1", "D"),
+            port,
+            end("inlet", [0.; 3]),
+            region(&["first", "draft"], &["inlet"]),
+            node("U", [3., 5., 0.]),
+            node("V", [4., 5., 0.]),
+            pipe("outside", "U", "V"),
+        ]);
+        let mut ed = editor(d);
+        apply(&mut ed, actor, &join("outside", "V", "A"));
+        apply(&mut ed, actor, &place_x("A", 1.));
+        apply(&mut ed, actor, &place_x("T1", 5.5));
+        apply(&mut ed, actor, &turn(&["first"], shift(X)));
+        check_mm(ed.model(), "inlet", "A", 2000.);
+        check_mm(ed.model(), "port", "T1", 6500.);
+    }
+}
+
+#[test]
+fn a_valve_with_no_nodes_uses_its_regions_connection() {
+    for actor in AUTHORS {
+        for listed in [true, false] {
+            let mut d = line([9., 0., 0.]);
+            let mut port = end("port", [9000., 0., 0.]);
+            let mut valve = row("valve", "valve");
+            if listed {
+                list(&mut valve, "ends", &["port"]);
+            } else {
+                text(&mut port, "element", "valve");
+            }
+            d.records.extend([
+                valve,
+                port,
+                region(&["first", "next", "valve"], &["port"]),
+                node("U", [3., 5., 0.]),
+                node("V", [4., 5., 0.]),
+                pipe("outside", "U", "V"),
+            ]);
+            let mut ed = editor(d);
+            apply(&mut ed, actor, &join("outside", "V", "B"));
+            apply(&mut ed, actor, &turn(&["first", "next"], shift(X)));
+            check_mm(ed.model(), "port", "B", 10000.);
+            apply(&mut ed, actor, &place_x("B", 11.));
+            check_mm(ed.model(), "port", "B", 11000.);
+        }
+    }
+}
+
+#[test]
+fn coincident_nodes_in_different_units_can_turn_together_but_cannot_part_silently() {
+    for actor in AUTHORS {
+        let mut d = loop_line();
+        for (id, x, y) in [("A", 1., 2.), ("P", 5., 2.), ("Q", 5., 6.)] {
+            vector(get(&mut d, id), "", [x, y, 0.], "m");
+        }
+        for id in ["K", "outlet"] {
+            vector(get(&mut d, id), "", [1000., 2000., 0.], "mm");
+        }
+        let mut own = end("second_end", [1000., 2000., 0.]);
+        text(&mut own, "element", "last");
+        d.records.push(own);
+        let mut ed = editor(d);
+        let all = ["one", "two", "last"];
+        for step in [
+            turn(&all, rotate([0.; 3], Z, 37.)),
+            turn(&all, rotate([0.; 3], Z, -37.)),
+            turn(&all, shift([0.1, 0.7, 0.])),
+        ] {
+            apply(&mut ed, actor, &step);
+            let model = ed.model();
+            for key in ["x", "y", "z"] {
+                let at = |id: &str| model.get(id).unwrap().quantity(key).unwrap();
+                assert_eq!(at("outlet"), at("K"));
+                assert_eq!(at("second_end"), at("K"));
+                let m = at("A").value;
+                assert!((at("outlet").value * 0.001 - m).abs() <= 4. * f64::EPSILON * m.abs());
+            }
+            assert!(reject(&mut ed, actor, &turn(&["one"], shift(X))).contains("outlet"));
+        }
+        check_mm(ed.model(), "outlet", "A", 1100.);
+    }
+}
+
+#[test]
+fn a_straight_run_keeps_independent_terminal_positions() {
+    for actor in AUTHORS {
+        let mut d = line([9., 0., 0.]);
+        let mut named = row("end", "named");
+        text(&mut named, "node", "H");
+        let mut owned = named.clone();
+        owned.id = "owned".into();
+        text(&mut owned, "element", "first");
+        d.records.extend([
+            node("H", [4., 2., 0.]),
+            named,
+            owned,
+            end("free", [2000., 500., 0.]),
+            region(&["first", "next"], &["free", "named"]),
+        ]);
+        let mut ed = editor(d);
+        let before = ed.model().clone();
+        for id in ["first", "next"] {
+            apply(&mut ed, actor, &turn(&[id], shift(Y)));
+            assert_eq!(ed.model().get("free"), before.get("free"));
+        }
+        apply(&mut ed, actor, &turn(&["first", "next"], shift(Y)));
+        for id in ["H", "named", "owned"] {
+            assert_eq!(ed.model().get(id), before.get(id));
+        }
+        assert_eq!(
+            ed.model().get("free").unwrap().quantity("y").unwrap().value,
+            1500.
+        );
+    }
+}
+
+#[test]
+fn a_copy_can_take_a_shared_listed_end_without_changing_the_neighbour() {
+    for actor in AUTHORS {
+        for whole in [false, true] {
+            let mut d = line([9., 0., 0.]);
+            d.records.push(end("port", [4500., 0., 0.]));
+            list(get(&mut d, "next"), "ends", &["port"]);
+            if whole {
+                d.records.push(region(&["first"], &["port"]));
+            } else {
+                list(get(&mut d, "first"), "ends", &["port"]);
+            }
+            let mut ed = editor(d);
+            let before = ed.model().clone();
+            let mut step = turn(&["first"], shift(Y));
+            let run = &mut step["arguments"]["run"];
+            run["mode"] = json!("copy");
+            run["identities"] = json!({"first":"f2","A":"A2","T1":"T12"});
+            apply(&mut ed, actor, &step);
+            for id in ["next", "port"] {
+                assert_eq!(ed.model().get(id), before.get(id));
+            }
+            check_mm(ed.model(), "f2:port", "T12", 4500.);
+            assert_eq!(
+                ed.model()
+                    .get("f2:port")
+                    .unwrap()
+                    .quantity("y")
+                    .unwrap()
+                    .value,
+                1000.
+            );
+            let (owner, key) = if whole {
+                ("f2:zone", "terminals")
+            } else {
+                ("f2", "ends")
+            };
+            assert_eq!(
+                ed.model().get(owner).unwrap().list(key).unwrap(),
+                ["f2:port"]
+            );
+        }
+    }
+}

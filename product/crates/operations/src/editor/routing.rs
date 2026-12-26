@@ -108,13 +108,16 @@ fn same_measure(a: &Record, b: &Record, key: &str, x: f64, y: f64) -> bool {
     same_after_conversion(x, y)
 }
 
-pub(super) fn same_position(a: &Record, b: &Record) -> Result<bool, String> {
+pub(super) fn same_coordinates(a: &Record, b: &Record) -> Result<[bool; 3], String> {
     let left = creation::position(a)?;
     let right = creation::position(b)?;
-    Ok(["x", "y", "z"]
-        .into_iter()
-        .enumerate()
-        .all(|(i, key)| same_measure(a, b, key, left[i], right[i])))
+    Ok(std::array::from_fn(|i| {
+        same_measure(a, b, ["x", "y", "z"][i], left[i], right[i])
+    }))
+}
+
+pub(super) fn same_position(a: &Record, b: &Record) -> Result<bool, String> {
+    Ok(same_coordinates(a, b)? == [true; 3])
 }
 
 fn at_node(data: &Draft, end: &Record, node: &str) -> Result<bool, String> {
