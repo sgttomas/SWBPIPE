@@ -162,7 +162,9 @@ without a ratio and any impossible value come first. The greatest ratio is
 governing only when every rule chose a case or combination, every evaluation
 has an outcome and none exceeds without a ratio. Ties use the six significant
 digits shown in the table. Where only some tied rows exceed, the summary names
-those rows. The numeric maximum and the outcomes retain their full precision. A long list is counted, such as 996 of 1,000 places, and
+those rows. Where six digits would show 1 for a ratio on either side,
+the table says “just above 1” or “just below 1”. Only equality reads as 1.
+The numeric maximum and the outcomes retain their full precision. A long list is counted, such as 996 of 1,000 places, and
 `Group::names` gives every name. A name that two rules or two cases share is
 given with the id.
 

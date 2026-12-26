@@ -11,6 +11,7 @@ use swbpipe_results::reader::Identity;
 use swbpipe_rules::rule_check_runner::{COLUMNS, Evaluation, Kind, PackEvaluation, RunInput, evaluate_rule_pack};
 
 const MOST_ROWS: usize = 500;
+pub(super) const ROUNDING: &str = "6 significant digits, except inputs";
 
 inventory::submit! {
     Registration {
@@ -126,6 +127,7 @@ fn evaluate(mut context: Context<'_>, request: &Request) -> Answer {
             },
             "offset": query.offset,
             "total": shown.len(),
+            "rounding": ROUNDING,
             "columns": COLUMNS,
             "rows": rows.collect::<Vec<Value>>(),
             "names": Names::places(source, places),

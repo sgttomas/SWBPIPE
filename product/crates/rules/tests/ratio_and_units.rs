@@ -268,7 +268,35 @@ fn the_summary_names_every_displayed_tie_and_keeps_the_numerical_maximum() {
     let strict = Rule { relation: Some("less_than"), ..check("strict", 100.) };
     let rules = [check("above", 100.0001), check("below", 99.99999), check("on", 100.), strict];
     let report = run(&pack("Invented", Vec::new(), &rules), &model, &held(&model, &[]));
-    assert_eq!([0, 1, 2, 3].map(|i| row(&report, i)["ratio"].clone()), ["1.00000", "1.00000", "1.00000", "1.00000"]);
+    let numbers = [0, 1, 2, 3].map(|i| outcome(&report.evaluations[i]).ratio.number().unwrap());
+    assert_eq!(numbers.map(swbpipe_results::reader::rounded), ["1.00000", "1.00000", "1.00000", "1.00000"]);
+    assert_eq!([0, 1, 2, 3].map(|i| row(&report, i)["ratio"].clone()), ["just above 1", "just below 1", "1", "1"]);
     assert_eq!([0, 1, 2, 3].map(|i| row(&report, i)["outcome"].clone()), ["Exceeding", "Within", "Within", "Exceeding"]);
-    assert_eq!(report.summary().statements()[0], "Governing ratio: 1 (exceeding), above, Case A; strict, Case A");
+    assert_eq!(report.summary().statements()[0], "Governing ratio: just above 1 (exceeding), above, Case A; strict, Case A");
+}
+
+#[test]
+fn a_ratio_near_one_keeps_its_direction_after_conversion_and_inversion() {
+    // Why: One inch is exactly 25.4 mm. The tiny terms are below half a binary64 spacing at one.
+    let inch = || number(1., "in", "length");
+    let mm = |n| literal(n, "mm", "length");
+    for (relation, above, below, equal) in [
+        ("less_than_or_equal", "just above 1", "just below 1", Within),
+        ("greater_than", "just below 1", "just above 1", Exceeding),
+    ] {
+        for (tiny, expected) in [(1e-17, above), (-1e-17, below), (0., "1")] {
+            let run = judged(binary("add", mm(25.4), mm(tiny)), Some(relation), Some(inch()));
+            let result = outcome(&run.evaluations[0]);
+            let standing = match expected { "1" => equal, "just above 1" => Exceeding, _ => Within };
+            assert_eq!(result.standing, standing);
+            let number = match expected { "1" => 1., "just above 1" => 1f64.next_up(), _ => 1f64.next_down() };
+            assert_eq!(result.ratio, Ratio::Formed(number));
+            assert_eq!(row(&run, 0)["ratio"], expected);
+            assert!(run.summary().statements()[0].starts_with(&format!("Governing ratio: {expected} (")));
+            let mut csv = Vec::new();
+            run.write_csv(&[], &[0], &mut csv).unwrap();
+            let text = String::from_utf8(csv).unwrap();
+            assert!(text.lines().last().unwrap().starts_with(&format!("\"{standing:?}\",\"{expected}\",")));
+        }
+    }
 }

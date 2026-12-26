@@ -1,5 +1,5 @@
 //! Save the outcomes a person sees as a CSV file, in the words and the order of the table.
-use super::evaluate_rules::{Evaluated, evaluated};
+use super::evaluate_rules::{Evaluated, ROUNDING, evaluated};
 use super::prepare_result_table::{SaveAdmission, save_new};
 use super::{Answer, Choice, Context, Dialog, Implementation, Registration, Request, Save};
 use serde::Deserialize;
@@ -45,7 +45,7 @@ fn save(held: &Evaluated, order: &[usize], admission: &SaveAdmission, choose: &d
         ("Solve", held.solve.clone()),
         ("State", run.model_state.clone()),
         ("Revision", held.revision.to_string()),
-        ("Rounding", "6 significant digits, except inputs".into()),
+        ("Rounding", ROUNDING.into()),
     ];
     let saved = save_new(admission, choose, order.len(), |mut file| run.write_csv(&about, order, &mut file))?;
     Ok(saved.map_or(Value::Null, |(file_name, byte_count)| json!({

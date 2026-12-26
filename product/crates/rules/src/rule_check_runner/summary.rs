@@ -204,7 +204,7 @@ impl Summary {
                 Standing::Within => "within",
                 Standing::Exceeding => "exceeding",
             };
-            let shown = rounded(greatest.ratio);
+            let shown = super::shown::shown_ratio(greatest.ratio);
             let number = if !shown.contains('.') || shown.contains('e') { shown.as_str() } else { shown.trim_end_matches('0').trim_end_matches('.') };
             said.push(format!("{name}: {number} ({standing}), {}", lines(&greatest.evaluations)));
         }

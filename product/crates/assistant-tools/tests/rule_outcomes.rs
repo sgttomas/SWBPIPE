@@ -56,6 +56,11 @@ fn pack() -> Value {
     ] {
         add(name, stress(value), &[], relation, Some((bound, "MPa","stress")));
     }
+    for (name, value, relation) in [
+        ("at_limit", 100., upper), ("almost", 99.99999, upper), ("inverted", 99.99999, lower),
+    ] {
+        add(name, stress(value), &[], relation, Some((100., "MPa","stress")));
+    }
     add("converted", stress(200.), &[], upper, Some((30., "ksi","stress")));
     add("mixed", json!({"node":"binary","operator":"add","left":variable("base"),"right":variable("extra")}),
         &["base","extra"], upper, Some((200., "MPa","stress")));
@@ -73,8 +78,9 @@ async fn the_engine_window_and_file_agree_on_every_reason_and_conversion() {
     let read = packet("run", 1, json!({"solve":id,"revision":1,"query":{"limit":50}}));
     let shown = session.window("evaluate_rules", &read.to_string()).unwrap();
     assert_eq!(client.call("evaluate_rules", read), shown);
+    assert_eq!(shown["rounding"], "6 significant digits, except inputs");
     let rows = shown["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 13);
+    assert_eq!(rows.len(), 13 + 3);
     let cells = |rule: &str| &rows.iter().find(|row| row["rule_id"] == rule).unwrap()["cells"];
     assert_eq!(rows[0]["kind"], "looks_wrong");
     assert_eq!(rows.last().unwrap()["rule_id"], "missing");
@@ -108,6 +114,12 @@ async fn the_engine_window_and_file_agree_on_every_reason_and_conversion() {
     assert_eq!(cells("mixed")[10], "Inputs in different units were converted");
     assert_eq!(cells("mixed")[13], "base: 100 MPa; extra: 10 ksi");
     assert_eq!(cells("plain")[10], "");
+    for (name, value, standing) in [
+        ("at_limit", "1", "Exceeding"), ("almost", "just below 1", "Within"), ("inverted", "just above 1", "Exceeding"),
+    ] {
+        assert_eq!(cells(name)[1], value);
+        assert_eq!(cells(name)[0], standing);
+    }
     let export = packet("csv", 1, json!({"solve":id,"revision":1,"evaluated_pack":shown["pack"]["sha256"],"query":{}}));
     client.refused("save_rule_outcomes", export.clone());
     let file = std::env::temp_dir().join(format!("outcomes-{}.csv",std::process::id()));
@@ -115,6 +127,7 @@ async fn the_engine_window_and_file_agree_on_every_reason_and_conversion() {
     let text = std::fs::read_to_string(&file).unwrap();
     std::fs::remove_file(file).unwrap();
     assert_eq!(receipt["rows"], rows.len());
+    assert!(text.contains("\"Rounding\",\"6 significant digits, except inputs\""));
     let lines: Vec<_> = text.lines().collect();
     for (line, row) in lines[lines.len()-rows.len()..].iter().zip(rows) {
         let quoted = row["cells"].as_array().unwrap().iter()

@@ -42,10 +42,23 @@ fn number_and_unit(amount: Option<&Amount>) -> [String; 2] {
     amount.map_or_else(Default::default, |amount| [rounded(amount.value), text_label(amount.unit.clone())])
 }
 
+// Why: Measure::value preserves the exact side of one even at a binary64 tie, including for an inverted ratio.
+pub(super) fn shown_ratio(ratio: f64) -> String {
+    let digits = rounded(ratio);
+    if digits != "1.00000" {
+        return digits;
+    }
+    match ratio.total_cmp(&1.0) {
+        std::cmp::Ordering::Less => "just below 1",
+        std::cmp::Ordering::Equal => "1",
+        std::cmp::Ordering::Greater => "just above 1",
+    }.into()
+}
+
 impl Evaluation {
     fn ratio_cell(&self) -> String {
         let Ok(outcome) = &self.result else { return "No ratio: no outcome".into() };
-        self.without_a_ratio().or_else(|| outcome.ratio.number().map(rounded)).unwrap()
+        self.without_a_ratio().or_else(|| outcome.ratio.number().map(shown_ratio)).unwrap()
     }
 
     fn conversion_cell(&self) -> String {
