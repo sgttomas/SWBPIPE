@@ -38,7 +38,8 @@ def pair(enabled, disabled):
     for key, row in before.items():
         require(row["obligation"] == after[key]["obligation"] and row["alternatives"] == after[key]["alternatives"],
                 f"changed obligations for {key}")
-    missed = preservation.index(disabled["misses"], preservation.miss)
+    measurement_inventory.losses(enabled, before, before, CENSUS)
+    missed = measurement_inventory.losses(disabled, before, after, CENSUS)
     measurement_inventory.check(enabled, disabled)
     states = changes(before, after)
     for section, fields in (("original", ("entry", "request", "case")),
@@ -57,6 +58,20 @@ def pair(enabled, disabled):
 
 def challenge(enabled, disabled):
     """Remove a replay answer, a withheld peak and a missing operand from actual reports."""
+    before, after = (preservation.index(data["cases"], preservation.group) for data in (enabled, disabled))
+    for name in measurement_inventory.LISTS:
+        rows = disabled[name]
+        if not rows:
+            continue
+        variants = [rows[:-1]]
+        if len(rows) > 1:
+            variants.append([*rows[:-1], rows[0]])
+        for shortened in variants:
+            try:
+                measurement_inventory.losses(dict(disabled, **{name: shortened}), before, after, CENSUS)
+            except ValueError:
+                continue
+            raise ValueError(f"missing or duplicated {name} accepted")
     for source, name, match in (
         (disabled["details"]["loads"]["positions"], "station", "incomplete wind station inventory"),
         (disabled["original"]["cases"], "contact", "missing original contact"),
@@ -83,9 +98,10 @@ def main():
     parser.add_argument("requests", nargs="+", type=Path)
     args = parser.parse_args()
     counts = measurement_controls.census(args.requests)
-    enabled, disabled = (json.loads(p.read_bytes()) for p in (args.enabled, args.disabled))
+    enabled, disabled = (json.loads(p.read_bytes(), object_pairs_hook=measurement_controls.unique_fields) for p in (args.enabled, args.disabled))
     require(counts["build"] == disabled.get("build"), "mixed scan and reference builds")
     result = pair(enabled, disabled)
+    measurement_inventory.recorded_uses(disabled, counts["recorded_failures"])
     challenge(enabled, disabled)
     print(json.dumps(dict(counts, **result), allow_nan=False))
 

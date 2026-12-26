@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 from product.reference.archive import identity
 from product.reference.comparison import compare_expected
-from . import engineering, measurement, programs
+from . import engineering, measurement, measurement_inventory, programs
 from .expected import annular
 from .expected.__main__ import FAMILIES, dispatch, run
 from .measurement_readers import disabled
@@ -103,8 +103,10 @@ def main():
             result[name] = reader(*args_)
         except (ValueError, LookupError, TypeError, ArithmeticError, OSError, subprocess.SubprocessError) as exc:
             result["coverage_gaps"].append(dict(source=name, reason=str(exc)[:450]))
+    result = json.loads(json.dumps(result, default=str, allow_nan=False))
+    result["evidence"] = measurement_inventory.inventory(result)
     with args.output.open("x") as output:
-        json.dump(result, output, default=str, allow_nan=False)
+        json.dump(result, output, allow_nan=False)
     require(not result["coverage_gaps"], str(result["coverage_gaps"][:3]))
 
 

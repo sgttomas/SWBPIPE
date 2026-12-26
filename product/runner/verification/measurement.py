@@ -69,23 +69,44 @@ def verify_disabled(reply, trial, label):
         for case in evidence.get("exact_cases", []) + evidence.get("preview_cases", []):
             require(not case.get("pipe_stress_extrema") and not any("station_fraction" in r
                     for r in case.get("intensified_measures", [])), label + " retained a governing station")
-    if "d" in trial:
+    if "c" in trial or "d" in trial:
         for held in evidence.get("held_status_derivation", []):
             require(held["standing"]["kind"] != "established" and held["source"]["standing"] != "confirmed",
                     label + " retained held confirmation")
+
+
+def publications(envelope):
+    """A replay ID can recur in several cases or more than once in one basis."""
+    rows, seen = {}, Counter()
+    for row in envelope["results"] if envelope else ():
+        basis = row.get("basis_ref") or {}
+        key = row["id"], basis.get("ref_type", ""), basis.get("ref_id", "")
+        seen[key] += 1
+        rows[(*key, seen[key])] = row
+    return rows
+
+
+def rejection(reply):
+    return reply.get("Err") or [d for d in reply["Ok"]["diagnostics"] if d["severity"] == "blocking"]
 
 
 def difference(on, off, label):
     """Retain each missing publication even when the entire solve was lost."""
     one, other = support_states.solved(on), support_states.solved(off)
     if one is None and other is None:
-        return {}
-    old, new = ({r["id"]: r for r in reply["results"]} if reply else {} for reply in (one, other))
-    found = dict(lost=sorted(old.keys() - new.keys()), gained=sorted(new.keys() - old.keys()))
+        before, after = rejection(on), rejection(off)
+        return {} if before == after else dict(refusal=[before, after])
+    old, new = publications(one), publications(other)
+    counts = Counter(k[0] for k in old.keys() | new.keys())
+
+    def name(key):
+        return key[0] if counts[key[0]] == 1 else list(key)
+
+    found = dict(lost=[name(k) for k in sorted(old.keys() - new.keys())],
+                 gained=[name(k) for k in sorted(new.keys() - old.keys())])
     if one is None or other is None:
-        failed = off if other is None else on
-        return dict(found, outcome=[one is not None, other is not None], reason=failed.get("Err") or [
-            d for d in failed["Ok"]["diagnostics"] if d["severity"] == "blocking"])
+        return dict(found, outcome=[one is not None, other is not None], reason=rejection(off if other is None else on))
+    repeated = []
     largest, changed = {}, Counter()
     for key in sorted(old.keys() & new.keys()):
         a, b = old[key]["value"], new[key]["value"]
@@ -93,10 +114,12 @@ def difference(on, off, label):
         require(unit == new[key]["unit"], f"{label} {key} changed unit")
         if a != b or (a == 0 and float(a).hex() != float(b).hex()):
             changed[unit] += 1
+            if counts[key[0]] > 1:
+                repeated.append([name(key), a, b])
             if unit not in largest or abs(a - b) > largest[unit][0]:
-                largest[unit] = abs(a - b), key, a, b
+                largest[unit] = abs(a - b), name(key), a, b
     codes = [Counter(d["code"] for d in reply["diagnostics"]) for reply in (one, other)]
-    found.update(changed=changed, largest=largest, quality=[reply["numerical_quality"]["status"] for reply in (one, other)],
+    found.update(changed=changed, repeated=repeated, largest=largest, quality=[reply["numerical_quality"]["status"] for reply in (one, other)],
                  codes={c: [codes[0][c], codes[1][c]] for c in codes[0] | codes[1] if codes[0][c] != codes[1][c]},
                  states=support_states.changes(on, off, label))
     if found["quality"][0] == found["quality"][1]:
@@ -207,7 +230,8 @@ def main():
     switches(args.product, args.switched)
     with args.output.open("x") as out:
         for row in measure(args.product, args.switched, population(part, parts), TRIALS, args.workers):
-            print(json.dumps(row, default=str, allow_nan=False), file=out, flush=True)
+            payload = json.loads(json.dumps(row, default=str, allow_nan=False))
+            print(json.dumps(dict(payload, observation=identity(payload))), file=out, flush=True)
 
 
 if __name__ == "__main__":

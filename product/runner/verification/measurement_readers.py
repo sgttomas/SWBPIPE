@@ -123,13 +123,13 @@ def fitting_readings():
     return details
 
 
-def operands(record, actual, rows):
+def operands(record, actual, rows, *, difference):
     result = compare_recorded(record, actual)
     if result.passed:
         return held_case(record, actual, rows)
     held = {json.loads(row["id"])[-1] for row in record["values"] if row["required"]}
     require(record["rcond"] >= 1.5e-8 and {r["id"] for r in rows.values()} <= held, "unbound operand")
-    live.report.issues.append(dict(request=record["request"], case=record["case"], entry="RS/algebra",
+    live.report.issues.append(dict(request=record["request"], case=record["case"], entry="RS/algebra", difference=difference,
                                    reason="operand fails recorded comparison", contributing=sorted(r["id"] for r in rows.values()),
                                    failures=[m if isinstance(m, str) else asdict(m) for m in result.failures]))
 

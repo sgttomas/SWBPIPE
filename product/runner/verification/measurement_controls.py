@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import struct
 
-from product.reference.archive import encode
+from product.reference.archive import encode, identity
 from product.reference.raw.sources import MODES
 from . import measurement, recovery, support_states
 from .expected.combination import witnesses
@@ -104,6 +104,13 @@ def publication_controls(profile):
             envelope = support_states.solved(answer)
             require(envelope, row["id"] + " lost a reference load or member")
             measurement.verify_disabled(answer, trial, row["id"])
+            if pipes and trial == "c":
+                try:
+                    measurement.verify_disabled(answer, measurement.DISABLED, row["id"])
+                except ValueError as error:
+                    require("retained a certified maximum" in str(error), "wrong rejection for surviving peak")
+                else:
+                    raise ValueError("accepted diagnostic peak in the disabled run")
             if trial != measurement.DISABLED:
                 peaks = {r["entity_ref"] for r in envelope["results"] if r["kind"] == "pipe_elastic_normal_stress_maximum_v2"}
                 require(pipes <= peaks, row["id"] + " point-input search lost a straight peak")
@@ -150,6 +157,38 @@ def switches(product, switched):
     return {"/".join(key): value for key, value in controls.items()}
 
 
+def held_replay(row, model):
+    combinations = {c["id"]: c for c in model["combinations"]
+                    if c.get("subtrahend_support_state") == "minuend_final"}
+    required = bool(combinations) and row["route"] == "replay"
+    require(("held" in row) == required, f"{row['id']} missing or unexpected held replay")
+    if not required:
+        return None
+    trials = row["held"]
+    require(set(trials) == {"on", *measurement.TRIALS}, "incomplete held trials")
+    control = row["id"] == "3622c7eaf461afc523a4ec5e2282221e14e880a07159d2d0b97f9f3bb185422a"
+    for trial, records in trials.items():
+        if control:
+            require(records is None, "unexpected derivation on the held control")
+            continue
+        require(records and len(records) == len(combinations) and
+                {r["combination_id"] for r in records} == combinations.keys(), f"{trial} missing held derivation")
+        for record in records:
+            combo = combinations[record["combination_id"]]
+            require(record["source"]["load_case_id"] == combo["minuend_id"] and
+                    record["target"]["load_case_id"] == combo["subtrahend_id"] and
+                    record["source"]["solver_mode"] == row["mode"] and record["outcome"] and
+                    record["standing"]["kind"], f"{trial} wrong held operands or outcome")
+    return dict(request=row["id"], mode=row["mode"], trials=trials,
+                lost={t: x["lost"] for t, x in row["off"].items() if x.get("lost")})
+
+
+def unique_fields(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "duplicate evidence field")
+    return result
+
+
 def census(paths):
     """Reconcile slices to the capture, including both original and restored undeclared models."""
     from collections import Counter
@@ -163,10 +202,12 @@ def census(paths):
     counts = Counter()
     totals = {}
     builds = set()
+    held = []
+    recorded_failures = {}
     for path in paths:
         with path.open() as source:
             for line in source:
-                row = json.loads(line)
+                row = json.loads(line, object_pairs_hook=unique_fields)
                 builds.add((row.get("build"), row.get("baseline")))
                 require(len(builds) == 1 and row.get("build") and row.get("baseline")
                         and row["build"] != row["baseline"], "unidentified or mixed builds")
@@ -175,16 +216,36 @@ def census(paths):
                 remaining.remove(key)
                 require(set(row["off"]) == set(measurement.TRIALS), f"missing switch {key}")
                 counts[row["route"]] += 1
-                if row["id"] in bound and row["mode"] == "sparse_interactive":
-                    bound.remove(row["id"])
+                record = row["id"] in bound and row["mode"] == "sparse_interactive" and row["route"] == "product"
+                require(("cases" in row) == record and ("values" in row) == record, "wrong recorded entry or mode")
+                if record:
                     counts.update(requests=1, cases=row["cases"], values=row["values"])
+                replay = held_replay(row, items[row["id"]]["request"]["model"])
+                if replay:
+                    if not held:
+                        for damaged in ({}, {"held": dict(list(row["held"].items())[1:])}):
+                            trial = {k: v for k, v in row.items() if k != "held"}
+                            try:
+                                held_replay(dict(trial, **damaged), items[row["id"]]["request"]["model"])
+                            except ValueError:
+                                continue
+                            raise ValueError("missing held evidence accepted")
+                    held.append(replay)
+                digest = row.pop("observation", None)
+                require(digest == identity(row), f"changed scan evidence {key}")
                 for trial, change in row["off"].items():
+                    if "recorded" in change:
+                        require(record and change["recorded"], "unexpected recorded failure")
+                        if trial == measurement.DISABLED:
+                            recorded_failures[row["id"]] = change["recorded"]
                     tally = totals.setdefault(row["route"] + "/" + trial, Counter())
                     tally.update(replies=1, solved=row["solved"], changed=bool(change.get("changed")),
                                  lost=bool(change.get("lost")), outcomes=bool(change.get("outcome")),
                                  supports=len(change.get("states", [])), quality="quality" in change,
                                  recorded=len(change.get("recorded", {})))
-    require(not remaining and not bound, f"missing {len(remaining)} replies, {len(bound)} recorded requests")
+    require(not remaining, f"missing {len(remaining)} replies")
+    require(len(held) == 14 and len({r["request"] for r in held}) == 7, "incomplete held replay population")
     require((counts["requests"], counts["cases"], counts["values"]) == (1839, 2155, 1194056), "recorded census")
     build, baseline = builds.pop()
-    return dict(counts=counts, trials=totals, build=build, baseline=baseline)
+    return dict(counts=counts, trials=totals, build=build, baseline=baseline,
+                held=held, recorded_failures=recorded_failures)

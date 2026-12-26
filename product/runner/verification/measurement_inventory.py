@@ -3,6 +3,7 @@ from collections import Counter
 from fractions import Fraction
 import struct
 
+from product.reference.archive import identity
 from .expected import annular, supplemental
 from .expected.population import require
 from .preservation import index
@@ -100,3 +101,80 @@ def account(side):
                 original=side["original"], annular=details["annular"], engineering=side["engineering"],
                 supplemental=supplemental_rows, operand_referrals=referrals, wind_trace=side["wind_trace"],
                 operands=details["operands"], combinations=details["combination"], alternate=details["alternate"])
+
+
+LISTS = ("misses", "omitted_fields", "issues", "unpublished", "above_tenth")
+
+
+def inventory(report):
+    """Bind the producer's detail to the report, including failures with the same case but different uses."""
+    return {key: identity(report[key]) for key in LISTS}
+
+
+def losses(report, before, after, census):
+    """Reconcile the retained failures to the actual comparison groups and the frozen obligations."""
+    from .expected import accounting, deferred
+    from .preservation import group, miss
+
+    require(report["mode"] == "current" and report["input_census"] == census and
+            accounting.population(report["cases"], report["unpublished"]) == census,
+            "incomplete input or unpublished inventory")
+    for row in report["unpublished"]:
+        deferred.validate(row, row["current"])
+    misses = index(report["misses"], miss)
+    referrals = index(report["above_tenth"], miss)
+    require(all(m["rule"] == "CON-02" and Fraction(m["error"]) * 10 > Fraction(m["limit"])
+                for m in referrals.values()), "invalid above-tenth use")
+    require(all(k in referrals and referrals[k]["error"] == m["error"] and referrals[k]["limit"] == m["limit"]
+                for k, m in misses.items() if m["criterion"].startswith("CON-02 ")), "missing miss referral")
+    omitted = index(report["omitted_fields"], lambda row: (*group(row), row["reason"]))
+    failed = {group(r) for r in (*misses.values(), *omitted.values())}
+    missing = Counter()
+    for row in omitted.values():
+        key = group(row)
+        require(key in after and row["reason"].endswith(" missing"), "unidentified omission")
+        if row["reason"].removesuffix(" missing") not in after[key].get("missing_predicates", []):
+            missing[key] += 1
+    for row in report["issues"]:
+        if row["entry"] != "RS/algebra":
+            failed.add(group(row))
+    require(failed == {k for k, row in after.items() if not row["current_passed"]},
+            "failed comparison groups and reported losses differ")
+    counts = Counter()
+    for key, row in after.items():
+        require(before[key]["current_count"] - row["current_count"] == missing[key],
+                f"{key} omitted measurements not reconciled")
+        counts[row["entry"]] += row["current_count"]
+    require(counts == report["measurements"], "inconsistent measurement counts")
+    require(report["passed"] == (not failed and not report["issues"] and not report["unpublished"]),
+            "inconsistent measurement verdict")
+    expected = report.get("evidence", {})
+    for name, digest in inventory(report).items():
+        require(expected.get(name) == digest, f"changed {name} evidence")
+    return misses
+
+
+def recorded_uses(report, failures):
+    """Trace each failed RS subtraction input to the sparse product scan, including reused operands."""
+    from .expected.population import requests
+
+    required = set()
+    cases = {r["request"] for r in report["cases"] if r["entry"] == "RS/algebra"}
+    for item in requests():
+        key = item["id"]
+        if key not in cases:
+            continue
+        ids = {"combination:RS-EXP"}
+        if "reference_system_full" in item["packages"]:
+            ids.update("combination:RS-dEQ" + axis for axis in "XYZ")
+        for combo in item["request"]["model"]["combinations"]:
+            if combo["id"] in ids:
+                for name in ("minuend_id", "subtrahend_id"):
+                    case = combo[name]
+                    if case in failures.get(key, {}):
+                        required.add((key, case, combo["id"]))
+    observed = by([r for r in report["issues"] if r["entry"] == "RS/algebra"], "request", "case", "difference")
+    require(observed.keys() == required, "missing or unrelated recorded operand use")
+    for (key, case, _), row in observed.items():
+        require(row["failures"] == failures[key][case] and row["contributing"],
+                f"{key} {case} changed recorded operand evidence")

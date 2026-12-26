@@ -40,7 +40,14 @@ The sparse cases in the record are compared to that record with no releases.
 Dense results, undeclared cases and combinations have separate observations.
 For a split run, supply `--part 0/3`, `--part 1/3` and `--part 2/3` separately
 and give the last command all three files. The report rejects a missing
-or duplicate request, route or mode.
+or duplicate request, route or mode. It requires sparse product results
+for every recorded request. Replay cannot satisfy that obligation. The
+seven held inputs in both modes retain their derivations or the explicit
+absence on the no-derivation control. Repeated row identifiers are
+distinguished by basis and occurrence. The paired command checks each
+loss inventory against the producer and compares omitted numeric fields
+separately from location predicates. It also checks each failed reference
+system operand against the corresponding recorded case and subtraction.
 
 Step (a) suppresses the combination certificate. The membrane range module
 already runs only in tests. The separate diagnostic `g` suppresses the load

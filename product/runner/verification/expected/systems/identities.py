@@ -223,7 +223,7 @@ def operand_records():
     return records
 
 
-def held_case(record, actual, rows):
+def held_case(record, actual, rows, *, difference=None):
     """Require numerical CON-01 coverage of every contributing solved row."""
     require(record["rcond"] >= 1.5e-8 and compare_recorded(record, actual).passed,
             f"{record['case']}: combination operand outside its recorded comparison")
@@ -245,7 +245,7 @@ def differences(item, obs, pairs, *, check_case=held_case):
         for name in inputs:
             readings(key, name, False, obs.cases[name])
             rows = signed(obs, name, False, difference=cid)
-            check_case(operand_records()[key, name], observed[name], rows)
+            check_case(operand_records()[key, name], observed[name], rows, difference=cid)
             operands.append(rows)
         if cid == "combination:RS-EXP":
             continue

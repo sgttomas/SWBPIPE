@@ -78,3 +78,17 @@ class Measurement(unittest.TestCase):
                 pair(dict(off="", build="same"), dict(off=flag, build="same"))
         with self.assertRaisesRegex(ValueError, "mixed reference builds"):
             pair(dict(off="", build="first"), dict(off=measurement.DISABLED, build="second"))
+
+    def test_repeated_replay_ids_keep_basis_and_occurrence(self):
+        old = reply()
+        row = old["Ok"]["results"][0]
+        row["basis_ref"] = dict(ref_type="load_case", ref_id="A")
+        old["Ok"]["results"].extend([deepcopy(row), dict(row, basis_ref=dict(ref_type="load_case", ref_id="B"))])
+        new = deepcopy(old)
+        for i in (0, 2, 3):
+            new["Ok"]["results"][i]["value"] += i + 1
+        found = measurement.difference(old, new, "replay")
+        self.assertEqual(found["changed"], {"N": 3})
+        self.assertEqual([x[0][2:] for x in found["repeated"]], [["A", 1], ["A", 2], ["B", 1]])
+        new["Ok"]["results"].pop(2)
+        self.assertEqual(measurement.difference(old, new, "replay")["lost"], [["r", "load_case", "A", 2]])

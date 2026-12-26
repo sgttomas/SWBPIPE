@@ -78,7 +78,7 @@ class CurrentReport(Report):
         reading = assessment.head
         for problem in reading.issues:
             destination = self.omissions if problem.endswith(" missing") else self.issues
-            destination.append(dict(**address, entry=entry, reason=problem))
+            destination.append(dict(**address, entry=entry, combination=combination, reason=problem))
         count = len(reading.measurements)
         require(
             len({(m.result, m.criterion) for m in reading.measurements}) == count,
@@ -118,6 +118,9 @@ class CurrentReport(Report):
             if option["states"] == actual["states"]:
                 rows.update((r["id"], r) for r in option["values"])
                 break
+        if reading.issues:
+            facts["missing_predicates"] = [key for key, row in rows.items()
+                                           if callable(row.get("criterion")) and key + " missing" in reading.issues]
         for m in reading.measurements:
             if m.rule == "CON-02" and m.error * 10 > m.allowance:
                 self.referrals.append(dict(**address, entry=entry, combination=combination,
