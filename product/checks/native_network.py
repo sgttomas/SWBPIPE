@@ -28,10 +28,12 @@ CONNECT = '''
 fn trial_connection() {
     use std::net::{IpAddr, TcpStream, ToSocketAddrs};
     use std::time::Duration;
+    // Why: The host may reach the control site over IPv6 alone. Keep the resolver's order.
     let addr = ("example.com", 443).to_socket_addrs().unwrap().find(|a| match a.ip(){
         IpAddr::V4(ip) => !(ip.is_private() || ip.is_loopback() || ip.is_multicast()
             || ip.is_unspecified() || ip.is_link_local()),
-        _ => false,
+        IpAddr::V6(ip) => !ip.is_loopback() && !ip.is_multicast() && !ip.is_unspecified()
+            && !ip.is_unique_local() && !ip.is_unicast_link_local() && ip.to_ipv4_mapped().is_none(),
     }).unwrap();
     let socket = TcpStream::connect_timeout(&addr, Duration::from_secs(6)).unwrap();
     std::thread::sleep(Duration::from_secs(3));

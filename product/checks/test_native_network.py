@@ -93,6 +93,24 @@ def test_observed_endpoints_and_connection_controls():
     net.check_observation("clean", ROLES, local, set())
 
 
+def test_ipv6_control_must_still_match_the_desktop_process_and_the_packet_endpoints():
+    result = scenario()
+    table = (socket_table().replace("tcp4", "tcp6").replace("192.0.2.3", "[2001:db8::3]")
+             .replace(REMOTE, "[2001:db8::9]"))
+    flows = net.addresses(table, ROLES)
+    result["web"] = ROLES, flows, result["web"][2]
+    net.check_observation("web", *result["web"])
+    with pytest.raises(ValueError):
+        net.check_observation("clean", *result["web"])
+    data = headers()
+    data[-1] = (data[-1].replace(" IP ", " IP6 ").replace("192.0.2.3", "2001:db8::3")
+                .replace(REMOTE, "2001:db8::9"))
+    packets.validate(packets.packets(data, LABELS), CLEAN, SHORT, result)
+    for different in [data[-1].replace("::9", "::8"), data[-1].replace("WebKit:15", "WebKit:16")]:
+        with pytest.raises(ValueError):
+            packets.validate(packets.packets([*data[:-1], different], LABELS), CLEAN, SHORT, result)
+
+
 def test_short_connections_and_both_directions_need_exact_process_and_port_evidence():
     result = scenario()
     data = headers()
