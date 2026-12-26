@@ -136,11 +136,11 @@ async fn refused_case_edits_explain_how_to_retry_without_changing_the_open_model
     let node = commands.operation("create_node");
     client.call(node, packet("node", 1, commands[node]["example"].clone()));
     let read = json!({"request":"trial","id":"inspect","arguments":{}});
-    let before = client.call("read_model", read.clone());
-    let history = client.call("read_history", read.clone());
     let case = commands.operation("create_load_case");
     let mut edit = json!({"id":"case","request":"trial","arguments":commands[case]["example"]});
     let refused = |client: &mut Client, edit: &Value, reason: &str| {
+        let before = client.call("read_model", read.clone());
+        let history = client.call("read_history", read.clone());
         let raw = edit.to_string();
         let reply = client.raw(case, &raw);
         assert_eq!(reply["refused"], true, "{reply}");
@@ -159,12 +159,11 @@ async fn refused_case_edits_explain_how_to_retry_without_changing_the_open_model
     );
     edit["expected"] = json!({"model":revision});
     edit["arguments"]["values"]["loads"] = json!(["point_load"]);
-    refused(
-        &mut client,
-        &edit,
-        "case[operating].loads contains an unknown load ID. Use IDs of existing loads. \
-         For a new case, set loads to [] and attach new loads afterwards.",
-    );
+    let unknown = "contains an unknown load ID. When creating a case, set loads to [] \
+                   and attach new loads afterwards. When checking a model document, \
+                   use IDs of loads in that document.";
+    let reason = format!("case[operating].loads {unknown}");
+    refused(&mut client, &edit, &reason);
 
     edit["arguments"]["values"]["loads"] = json!([]);
     assert_eq!(client.call(case, edit)["model"], 3);
@@ -174,10 +173,7 @@ async fn refused_case_edits_explain_how_to_retry_without_changing_the_open_model
     args["values"]["node"] = json!("outlet");
     assert_eq!(client.call(load, packet("load", 3, args))["model"], 4);
     let model = client.call("read_model", read.clone());
-    let records = model["document"]["records"].as_array().unwrap();
-    let case = records.iter().find(|r| r["id"] == "operating").unwrap();
-    assert_eq!(case["fields"]["loads"]["entered"]["value"], json!(["pull"]));
-    let history = client.call("read_history", read);
+    let history = client.call("read_history", read.clone());
     let steps = history["steps"].as_array().unwrap();
     assert_eq!(steps.len(), 3);
     assert!(
@@ -185,6 +181,40 @@ async fn refused_case_edits_explain_how_to_retry_without_changing_the_open_model
             .iter()
             .all(|s| s["author"] == "assistant" && s["request"] == "trial")
     );
+
+    // Why: The same load ID is valid in the document but cannot be supplied when creating another case.
+    let mut document = model["document"].clone();
+    let records = document["records"].as_array_mut().unwrap();
+    let operating = records.iter_mut().find(|r| r["id"] == "operating").unwrap();
+    let loads = &mut operating["fields"]["loads"]["entered"]["value"];
+    assert_eq!(*loads, json!(["pull"]));
+    *loads = json!(["ghost"]);
+    let check = |client: &mut Client, doc: &Value| {
+        let args = json!({"scope":"model","text":doc.to_string()});
+        client.call("check_document", packet("check", 4, args))["report"].clone()
+    };
+    let report = check(&mut client, &document);
+    assert_eq!(report["blocking"], true);
+    assert_eq!(report["diagnostics"][0]["code"], "MODEL-VALUE");
+    assert_eq!(report["diagnostics"][0]["message"], reason);
+    assert_eq!(check(&mut client, &model["document"])["blocking"], false);
+
+    let mut second = packet("second", 4, commands[case]["example"].clone());
+    second["arguments"]["target"] = json!("second");
+    second["arguments"]["values"]["loads"] = json!(["ghost"]);
+    refused(
+        &mut client,
+        &second,
+        &format!("case[second].loads {unknown}"),
+    );
+    second["arguments"]["values"]["loads"] = json!(["pull"]);
+    refused(
+        &mut client,
+        &second,
+        "Create an empty case before assigning its loads",
+    );
+    second["arguments"]["values"]["loads"] = json!([]);
+    assert_eq!(client.call(case, second)["model"], 5);
     host.close("complete").await.unwrap();
 }
 

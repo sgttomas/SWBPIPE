@@ -460,8 +460,9 @@ impl Validator {
             if !domain.accepts(&entry.value, known) {
                 let reason = match (record.kind.as_str(), key, &entry.value) {
                     ("case", "loads", Datum::List(ids)) if unique(ids) => {
-                        "contains an unknown load ID. Use IDs of existing loads. \
-                         For a new case, set loads to [] and attach new loads afterwards."
+                        "contains an unknown load ID. When creating a case, set loads to [] \
+                         and attach new loads afterwards. When checking a model document, \
+                         use IDs of loads in that document."
                             .into()
                     }
                     _ => format!("Expected {:?} {:?}", domain.form, domain.of),
