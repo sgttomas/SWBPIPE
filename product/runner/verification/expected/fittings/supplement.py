@@ -88,7 +88,7 @@ def confirm_origins(items):
         )
 
 
-def replay(pkg, item, manifest, answers):
+def replay(pkg, item, manifest, answers, *, observe=Compare):
     mode = manifest["supplement_mode"]
     require(mode == ("dense_scrutiny" if pkg == S6 else "sparse_interactive"), pkg, mode)
     outputs = answers[item["id"]]
@@ -150,7 +150,7 @@ def replay(pkg, item, manifest, answers):
                 "gate parity",
             )
         for key in ("A", "B"):
-            c = Compare(pkg, "CE2", item, outputs, "case:" + key)
+            c = observe(pkg, "CE2", item, outputs, "case:" + key)
             add_block(
                 c,
                 ref,
@@ -162,14 +162,14 @@ def replay(pkg, item, manifest, answers):
         print("CE2 typed publication absent for combination:ce2-p53")
 
 
-def check(manifest, answers):
+def check(manifest, answers, *, observe=Compare):
     rows = [r for r in manifest if r["packages"] in IDS]
     require(len(rows) == 2 and {r["request"] for r in rows} == set(IDS.values()), "supplement population")
     items = {i["packages"][0]: i for i in inventory() if i["id"] in IDS.values()}
     confirm_origins(items)
     for row in rows:
         pkg = row["packages"]
-        jobs = list(replay(pkg, items[pkg], row, answers))
+        jobs = list(replay(pkg, items[pkg], row, answers, observe=observe))
         require(
             [len(c.expected["values"]) for c in jobs] == ([53, 71] if pkg == CE else [31] * 4),
             pkg,

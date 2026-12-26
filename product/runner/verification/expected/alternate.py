@@ -30,7 +30,7 @@ def invoke(item, mode):
     return _invocations[key]
 
 
-def check():
+def check(*, fitting_reader=None):
     from .combination import supplement as combination
     from .fittings import supplement as fittings
     from .systems import supplement as systems
@@ -63,5 +63,5 @@ def check():
         manifest.append(row)
     require(len(manifest) == 36 and len(answers) == 31, "different alternate-entry population")
     systems.check(answers)
-    fittings.check(manifest, answers)
+    (fitting_reader or fittings.check)(manifest, answers)
     return dict(entries=manifest, arithmetic=combination.run(manifest))

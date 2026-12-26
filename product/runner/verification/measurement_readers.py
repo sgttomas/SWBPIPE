@@ -125,6 +125,11 @@ def disabled(name, report, tools, inputs, work, prepared):
         return component_readings()
     if name == "fittings":
         return fitting_readings()
+    if name == "alternate":
+        from functools import partial
+        from .expected import alternate
+        from .expected.fittings import supplement
+        return alternate.check(fitting_reader=partial(supplement.check, observe=Reducer))
     if name == "systems":
         return systems.check(check_case=operands)
     if name == "combination":
