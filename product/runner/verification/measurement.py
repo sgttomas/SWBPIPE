@@ -32,9 +32,13 @@ def exact_publication(reply):
     if "Err" in reply:
         return reply
     envelope = reply["Ok"]
-    return (envelope["status"]["mechanics"],
-            [(r["id"], r["kind"], r.get("basis_ref"), r["unit"], float(r["value"]).hex())
-             for r in envelope["results"]])
+    quality = envelope["numerical_quality"]
+    cases = [(c["basis_ref"], c["structural_status"], c["solve_quality"]) for c in quality["cases"]]
+    findings = [(d["code"], d["severity"], d["affected_refs"]) for d in envelope["diagnostics"]
+                if d["severity"] in ("warning", "blocking")]
+    rows = [(r["id"], r["kind"], r["entity_ref"], r.get("basis_ref"), r["unit"], float(r["value"]).hex())
+            for r in envelope["results"]]
+    return (envelope["status"]["mechanics"], quality["status"], cases, findings, support_states.states(envelope), rows)
 
 
 def verify_disabled(reply, trial, label):

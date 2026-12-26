@@ -1,4 +1,5 @@
 """Challenge the measurement through the value entry, including held replay and W8."""
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -61,6 +62,28 @@ def guard_trial(product, switched):
                     f"{key} {mode} {route} did not isolate the guard")
 
 
+def challenge_publication(reply):
+    """Exercise the real response with one altered bit, case outcome, warning or state identity."""
+    original = measurement.exact_publication(reply)
+    for fault in ("value", "case", "warning", "support", "text"):
+        changed = deepcopy(reply)
+        envelope = changed["Ok"]
+        if fault == "value":
+            import math
+            row = envelope["results"][0]
+            row["value"] = math.nextafter(row["value"], math.inf)
+        if fault == "case":
+            envelope["numerical_quality"]["cases"][0]["solve_quality"] = "changed"
+        if fault == "warning":
+            envelope["diagnostics"].append(dict(severity="warning", code="additional", affected_refs=["case"]))
+        if fault == "support":
+            state = next(r for r in envelope["results"] if r["kind"] == support_states.STATE[0])
+            state["entity_ref"] += "-different"
+        if fault == "text":
+            envelope["diagnostics"][0]["message"] = "other wording"
+        require((original == measurement.exact_publication(changed)) == (fault == "text"), fault + " control")
+
+
 def switches(product, switched):
     guard_trial(product, switched)
     controls = {}
@@ -70,6 +93,8 @@ def switches(product, switched):
         data = encode(json.loads(path.read_bytes()))
         raw, on = measurement.solve(product, data, mode)
         require(raw == measurement.solve(switched, data, mode, "")[0], "enabled " + name)
+        if name == "c1_gap":
+            challenge_publication(on)
         for trial in ("c", measurement.DISABLED):
             _, answer = measurement.solve(switched, data, mode, trial)
             diff = measurement.difference(on, answer, name)
