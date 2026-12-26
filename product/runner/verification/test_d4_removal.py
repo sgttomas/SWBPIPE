@@ -1,4 +1,4 @@
-"""Faults that the removal of D-4 must not hide, on small real histories and original replies (VER-020)."""
+"""Faults that the removal of D-4 must not hide, on small real histories and original replies."""
 from collections import Counter
 from contextlib import redirect_stdout
 from copy import deepcopy
@@ -31,10 +31,10 @@ class History(unittest.TestCase):
         kept = {LIB: "fn solve() {}\n", KERNEL + "lib.rs": "pub fn stiffness() {}\n", GRAPH: "fn walk() {}\n",
                 READER: "pub fn verdict() { check(); }\n", READERS: "pub mod reader_verdict;\n",
                 "core/original/route.rs": SOURCE}
-        self.live = {**kept, LIB: kept[LIB] + SWITCH + "mod old_route;\n", ROUTE: SOURCE, DRIVER: PYTHON,
-                     structure.RECORD: self.record(json.dumps(dict(paths=[LIB, ROUTE, DRIVER],
-                                                                   shared={LIB: ["item:old_route"]})))}
-        self.closed = {**kept, structure.RECORD: self.record("closed")}
+        self.live = {**kept, LIB: kept[LIB] + SWITCH + "mod old_route;\n", ROUTE: SOURCE, DRIVER: PYTHON}
+        self.closed = kept
+        self.open = self.record(json.dumps(dict(paths=[LIB, ROUTE, DRIVER], shared={LIB: ["item:old_route"]})))
+        self.shut = self.record("closed")
 
     def record(self, entry, readers=True):
         kept = json.dumps(dict(paths=[GRAPH])) if readers else "closed"
@@ -47,15 +47,23 @@ class History(unittest.TestCase):
 ## 14. Entries
 """
 
-    def git(self, *args, data=None):
-        return changeset.git(self.root, *args, data=data).decode().strip()
+    def git(self, *args):
+        return changeset.git(self.root, *args).decode().strip()
 
-    def commit(self, files, *parents, link=None):
+    def commit(self, record, files, *parents, link=None):
         # Why: Exact trees and parents, without a merge strategy or a checkout deciding the content.
         self.git("read-tree", "--empty")
-        rows = [f"{'120000' if path == link else '100644'} "
-                f"{self.git('hash-object', '-w', '--stdin', data=text.encode())}\t{path}\n" for path, text in files.items()]
-        self.git("update-index", "--index-info", data="".join(rows).encode())
+        with TemporaryDirectory() as folder:
+            work = Path(folder)
+            (work / structure.RECORD).parent.mkdir()
+            (work / structure.RECORD).write_text(record)
+            for path, text in files.items():
+                (work / path).parent.mkdir(parents=True, exist_ok=True)
+                if path == link:
+                    (work / path).symlink_to(text)
+                else:
+                    (work / path).write_text(text)
+            self.git("--work-tree", str(work.resolve()), "add", "--all", "--force", ".")
         return self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit-tree",
                         self.git("write-tree"), *[a for p in parents for a in ("-p", p)], "-m", "trial")
 
@@ -66,9 +74,9 @@ class History(unittest.TestCase):
         return json.loads(output.getvalue())
 
     def test_only_a_complete_removal_passes(self):
-        measured = self.commit(self.live)
-        base = self.commit(dict(self.live, later="work"), measured)
-        found = self.assess(measured, base, self.commit(self.closed, base))
+        measured = self.commit(self.open, self.live)
+        base = self.commit(self.open, dict(self.live, later="work"), measured)
+        found = self.assess(measured, base, self.commit(self.shut, self.closed, base))
         self.assertEqual((found["base"], found["files"], found["definitions"]), (base, 2, 3))
         renamed = SOURCE.replace("replay_solve", "solve_again")
         for name, change, error in (
@@ -84,25 +92,30 @@ class History(unittest.TestCase):
             ("reader deleted", {READER: None}, "changed P-35a reader"),
             ("reader switched off", {READER: "pub fn verdict() {}\n"}, "changed P-35a reader"),
             ("reader no longer compiled", {READERS: ""}, "changed P-35a reader"),
-            ("reader record closed", {structure.RECORD: self.record("closed", readers=False)}, "P-35a|surviving"),
-            ("record still live", {structure.RECORD: self.live[structure.RECORD]}, "does not close D-4"),
         ):
             files = {path: text for path, text in {**self.closed, **change}.items() if text is not None}
             with self.subTest(name), self.assertRaisesRegex(ValueError, error):
-                self.assess(measured, base, self.commit(files, base))
+                self.assess(measured, base, self.commit(self.shut, files, base))
+        for name, record, error in (
+            ("reader record closed", self.record("closed", readers=False), "P-35a|surviving"),
+            ("record still live", self.open, "does not close D-4"),
+        ):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, error):
+                self.assess(measured, base, self.commit(record, self.closed, base))
+        linked = self.commit(self.shut, {**self.closed, CASES + "old": "elsewhere"}, base, link=CASES + "old")
         with self.assertRaisesRegex(ValueError, "new symlink"):
-            self.assess(measured, base, self.commit({**self.closed, CASES + "old": "elsewhere"}, base, link=CASES + "old"))
+            self.assess(measured, base, linked)
 
     def test_no_branch_or_merge_removes_the_route_before_the_measurement(self):
-        start = self.commit(self.live)
-        measured = self.commit(dict(self.live, measured="report"), start)
+        start = self.commit(self.open, self.live)
+        measured = self.commit(self.open, dict(self.live, measured="report"), start)
         final = dict(self.closed, measured="report")
         with self.assertRaisesRegex(ValueError, "before the measurement"):
-            self.assess(measured, start, self.commit(final, start))
+            self.assess(measured, start, self.commit(self.shut, final, start))
         for fork, permitted in ((measured, True), (start, False)):
             # Why: Both parents keep the file, so Git shows this deletion only against each parent of the merge.
-            sides = [self.commit(dict(self.live, side=side), fork) for side in ("left", "right")]
-            head = self.commit(final, measured, self.commit(self.closed, *sides))
+            sides = [self.commit(self.open, dict(self.live, side=side), fork) for side in ("left", "right")]
+            head = self.commit(self.shut, final, measured, self.commit(self.shut, self.closed, *sides))
             with self.subTest(permitted=permitted):
                 if permitted:
                     self.assertEqual(self.assess(measured, measured, head)["head"], head)
