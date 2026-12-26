@@ -16,8 +16,14 @@ inventory::submit! {
     }
 }
 
-fn save(path: &Path, snapshot: &Snapshot) -> Result<Receipt, String> {
-    let saved = swbpipe_project_store::save(path, &snapshot.model).map_err(|e| e.to_string())?;
+fn save(
+    path: &Path,
+    project: &swbpipe_project_store::Project,
+    snapshot: &Snapshot,
+) -> Result<Receipt, String> {
+    let saved = project
+        .save_model(path, &snapshot.model)
+        .map_err(|e| e.to_string())?;
     let mut receipt = Receipt::new();
     receipt.insert("file".into(), crate::wire::value(saved.file));
     receipt.insert("durability".into(), crate::wire::value(saved.durability));

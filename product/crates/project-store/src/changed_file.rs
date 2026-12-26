@@ -91,6 +91,10 @@ impl Origin {
         Ok(Seen::at(&self.path)?.as_ref() == Some(&self.seen) && !self.rewritten()?)
     }
 
+    pub(crate) fn same_file(&self, chosen: Option<&Seen>) -> bool {
+        chosen.is_some_and(|chosen| chosen.file == self.seen.file)
+    }
+
     pub(crate) fn may_replace(&self, chosen: Option<&Seen>) -> io::Result<bool> {
         let Some(chosen) = chosen else {
             return Ok(true);

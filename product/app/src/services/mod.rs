@@ -87,7 +87,7 @@ pub(crate) type Picker<'a> = dyn Fn(Prompt) -> Choice + 'a;
 pub(crate) enum DocumentFile {
     Replace(SourceDialog, fn(&Path, &dyn swbpipe_project_store::Memory) -> Result<Opened, String>),
     SaveProject(Dialog, fn(&Path, &swbpipe_project_store::Project, &Model, &dyn swbpipe_project_store::Memory) -> Result<Receipt, String>),
-    Persist(Dialog, fn(&Path, &Snapshot) -> Result<Receipt, String>),
+    Persist(Dialog, fn(&Path, &swbpipe_project_store::Project, &Snapshot) -> Result<Receipt, String>),
 }
 
 #[derive(Debug)]

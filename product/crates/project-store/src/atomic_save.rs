@@ -304,11 +304,21 @@ pub(crate) fn write(
     operations: &mut impl AtomicSaveIo,
     log: &mut impl Write,
 ) -> Result<(bool, Durability), AtomicSaveError> {
+    write_checked(destination, bytes, operations, |_| Ok(()), log)
+        .map(|(replaced, durability, ())| (replaced, durability))
+}
+
+pub(crate) fn write_checked<T>(
+    destination: &Path,
+    bytes: &[u8],
+    operations: &mut impl AtomicSaveIo,
+    confirm: impl FnOnce(&Path) -> io::Result<T>,
+    log: &mut impl Write,
+) -> Result<(bool, Durability, T), AtomicSaveError> {
     let fill = |operations: &mut _, file: &mut File, _: &Path| {
         AtomicSaveIo::write_all(operations, file, bytes)
     };
-    place(destination, operations, fill, |_| Ok(()), log)
-        .map(|(replaced, durability, ())| (replaced, durability))
+    place(destination, operations, fill, confirm, log)
 }
 
 pub(crate) fn place<I: AtomicSaveIo, T>(

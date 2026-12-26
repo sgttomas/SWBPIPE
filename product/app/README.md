@@ -92,7 +92,11 @@ The host can resume a private in-memory `Checkpoint` with a fresh job
 registry and bindings. It retains acknowledged edits, undo and redo
 groups, revisions, recorded solves and unsaved-work markers. The checkpoint
 copies unsaved pages and opens the saved file independently. If the copy
-or its memory reservation fails, resume reports the refusal. A resumed session has no
+or its memory reservation fails, `Session::resume` reports the refusal.
+This also happens if the saved file has already moved when the checkpoint
+is taken. The original session can still read its history and save to a
+new file. Moving or replacing the file after the checkpoint leaves that
+checkpoint attached to the original file. A resumed session has no
 active request, pending close prompt or live solve. This interface
 does not write a project file or provide recovery after process loss.
 
@@ -101,8 +105,9 @@ does not write a project file or provide recovery after process loss.
 The person chooses a file with `save_project` or `open_project`. Each command
 takes empty arguments and the expected model revision. Saving the project
 includes every recorded solve and leaves unsaved pack edits alone.
-`save_model` writes only the model. Any unsaved solves still need a project
-save. Opening another file asks before discarding unsaved work on the
+`save_model` writes only the model and refuses the open project's file,
+including another name for the same file. Any unsaved solves still need
+a project save. Opening another file asks before discarding unsaved work on the
 model or its solves.
 
 Each completed solve enters the project with its original model before

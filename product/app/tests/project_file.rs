@@ -34,7 +34,10 @@ const PAGE: &str = "read_project_page";
 fn file(s: &Session<'_, ()>, action: &str, chosen: &Path) -> Result<Value, String> {
     let packet = request(json!({}), s.current().0);
     s.native_smoke_document(action, &packet.to_string(), &|choice| {
-        assert_eq!(matches!(choice, DocumentChoice::Save), action == SAVE);
+        assert_eq!(
+            matches!(choice, DocumentChoice::Save),
+            matches!(action, SAVE | "save_model")
+        );
         Ok(Some(chosen.to_owned()))
     })
 }
@@ -362,4 +365,109 @@ fn recording_against_a_rewritten_file_refuses_publication_without_acknowledging_
     let states = history(&reopened);
     assert_eq!(states[0]["solves"].as_array().unwrap().len(), 1);
     assert_eq!(states[0]["solves"][0]["solve"], first);
+}
+
+#[test]
+fn a_model_save_cannot_erase_the_open_project_or_follow_an_alias_to_it() {
+    let list = catalogue();
+    let s = start(&list, properties());
+    command(&s, None, "apply_changes", &construction()).unwrap();
+    let folder = Folder::new();
+    let path = folder.0.join("Kept.swbpipe");
+    let (first, events) = submit(&s, None);
+    completed(&s, &first, &events);
+    file(&s, SAVE, &path).unwrap();
+    let saved = history(&s);
+    let original = fs::read(&path).unwrap();
+    let alias = folder.0.join("Alias.json");
+    fs::hard_link(&path, &alias).unwrap();
+    apply(&s, None, change_force(-850.), 2).unwrap();
+    let (second, events) = submit(&s, None);
+    completed(&s, &second, &events);
+    let dirty = s.unsaved();
+    let pending = history(&s);
+    for target in [&path, &alias] {
+        let reason = file(&s, "save_model", target).unwrap_err();
+        assert!(reason.contains("project"), "{reason}");
+        assert_eq!(fs::read(target).unwrap(), original);
+        assert_eq!(s.unsaved(), dirty);
+        assert_eq!(history(&s), pending);
+    }
+    let model = folder.0.join("Separate.json");
+    file(&s, "save_model", &model).unwrap();
+    assert_eq!(fs::read(model).unwrap(), s.current().1.stored().as_bytes());
+    let mut remaining = dirty;
+    remaining.remove(&Work::Model).unwrap();
+    assert_eq!(s.unsaved(), remaining);
+    let again = start(&list, properties());
+    file(&again, OPEN, &path).unwrap();
+    assert_eq!(history(&again), saved);
+    file(&s, SAVE, &path).unwrap();
+    let complete = history(&s);
+    file(&again, OPEN, &path).unwrap();
+    assert_eq!(history(&again), complete);
+    assert_eq!(complete[0]["solves"][0]["solve"], first);
+    assert_eq!(complete[1]["solves"][0]["solve"], second);
+}
+
+#[test]
+fn model_saves_refuse_an_external_change_to_the_source_and_track_our_own_replacements() {
+    let list = catalogue();
+    let s = start(&list, properties());
+    let folder = Folder::new();
+    let model = folder.0.join("Input.json");
+    file(&s, "save_model", &model).unwrap();
+    file(&s, "open_model", &model).unwrap();
+    let mut steps = construction();
+    steps["expected"]["model"] = json!(2);
+    command(&s, None, "apply_changes", &steps).unwrap();
+    for _ in 0..2 {
+        file(&s, "save_model", &model).unwrap();
+    }
+    apply(&s, None, change_force(-850.), 3).unwrap();
+    let dirty = s.unsaved();
+    let theirs = b"another program";
+    fs::write(&model, theirs).unwrap();
+    for name in ["save_model", SAVE] {
+        assert!(file(&s, name, &model).unwrap_err().contains("changed"));
+        assert_eq!(fs::read(&model).unwrap(), theirs);
+        assert_eq!(s.unsaved(), dirty);
+    }
+    let copy = folder.0.join("New.json");
+    file(&s, "save_model", &copy).unwrap();
+    assert_eq!(fs::read(copy).unwrap(), s.current().1.stored().as_bytes());
+    assert_eq!(fs::read(&model).unwrap(), theirs);
+}
+
+#[test]
+fn moving_before_a_checkpoint_refuses_resume_but_the_original_can_save_every_solve() {
+    let list = catalogue();
+    let session = start(&list, properties());
+    command(&session, None, "apply_changes", &construction()).unwrap();
+    let folder = Folder::new();
+    let original = folder.0.join("Original.swbpipe");
+    let moved = folder.0.join("Moved.swbpipe");
+    let saved = folder.0.join("New.swbpipe");
+    let (first, events) = submit(&session, None);
+    completed(&session, &first, &events);
+    file(&session, SAVE, &original).unwrap();
+    fs::rename(&original, &moved).unwrap();
+    let untouched = fs::read(&moved).unwrap();
+    let (second, events) = submit(&session, None);
+    completed(&session, &second, &events);
+    let pending = session.unsaved();
+    let before = history(&session);
+    let copy = session.checkpoint();
+    assert!(Session::resume(copy, jobs(), Bindings::new()).is_err());
+    assert_eq!(session.unsaved(), pending);
+    assert_eq!(history(&session), before);
+    file(&session, SAVE, &saved).unwrap();
+    assert!(session.unsaved().is_empty());
+    assert_eq!(fs::read(moved).unwrap(), untouched);
+    let reopened = start(&list, properties());
+    file(&reopened, OPEN, &saved).unwrap();
+    let states = history(&reopened);
+    assert_eq!(states, history(&session));
+    assert_eq!(states[0]["solves"][0]["solve"], first);
+    assert_eq!(states[0]["solves"][1]["solve"], second);
 }

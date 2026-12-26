@@ -120,6 +120,12 @@ again immediately before the rename. It also refuses a name with another
 program's `-journal` or `-wal` file beside it, because SQLite would apply
 that file to the new project.
 
+`Project::save_model` checks the chosen destination before writing and
+again before replacement. It refuses the open project's file under any
+name. To keep just the current model after an outside program has written
+over the project, save a model file elsewhere. Opening that model starts
+with an empty history.
+
 If another program writes over the open file itself, nothing more is read or
 saved from it, wherever the file then moves. The size, the time of the last
 change and SQLite's own count of changes show it. Another project's records

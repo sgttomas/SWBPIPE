@@ -82,8 +82,9 @@ impl fmt::Display for ProjectError {
             Self::Rewritten => write!(
                 out,
                 "Another program wrote over the open project file, so its history can no longer \
-                 be trusted. Put the file back and open it again, or save the model as a new \
-                 project."
+                 be trusted. Restore and reopen the original file. To keep only the model, use \
+                 Save model at a new location, then Open model and Save project. That new project \
+                 will have no earlier history."
             ),
             Self::Memory {
                 what,

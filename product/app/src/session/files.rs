@@ -73,13 +73,14 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         };
         let (revision, mut receipt) = match action {
             DocumentFile::Persist(_, save) => {
-                let state = checked()?;
+                let mut state = checked()?;
+                let project = state.project()?;
                 let snapshot = Snapshot {
                     model: state.document.records()?.model().clone(),
                 };
                 let revision = state.revision;
                 drop(state);
-                let receipt = save(&path, &snapshot)?;
+                let receipt = save(&path, &project, &snapshot)?;
                 if let Some(&version) = stamp.get(&Work::Model) {
                     self.saved(&Work::Model, version);
                 }
