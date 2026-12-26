@@ -103,7 +103,7 @@ After verifying the steps, `product_window.py` runs the same build once
 at the configured minimum **frame** ([issue 944](https://github.com/sgttomas/SWBPIPE/issues/944)).
 This launch keeps the product's minimum unchanged. It checks the native
 frame in logical points and reports the measured page size. It opens
-Panels → Model entry, scrolls the panel to the bottom and checks that
+Panels → Model entry, scrolls the panel when needed and checks that
 Set shear model fits, passes hit testing and takes focus. It contributes
 no coverage steps. It does not exercise a manual resize.
 

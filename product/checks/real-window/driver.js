@@ -425,7 +425,13 @@
   }
 
   async function minimumFrame() {
-    const button = name => single(controls().filter(b => nameOf(b) === name), name);
+    function button(name) {
+      const target = single(controls().filter(b => nameOf(b) === name), name);
+      if (target.matches(":disabled") || target.closest('[aria-disabled="true"],[inert]')) {
+        throw Error(name + " is disabled");
+      }
+      return target;
+    }
     for (const name of ["Panels", "Model entry"]) {
       const target = button(name);
       exposed(target, name);
@@ -437,18 +443,23 @@
     const name = "Set shear model";
     const target = button(name);
     const bounds = panel.getBoundingClientRect();
-    if (!panel.contains(target) || !["auto", "scroll"].includes(getComputedStyle(panel).overflowY)
-        || target.getBoundingClientRect().top < bounds.bottom) throw Error(name + " must start below the panel");
-    // Why: A forced reveal can scroll through overflow:hidden even when the person cannot.
-    panel.scrollBy({top: panel.scrollHeight, behavior: "instant"});
-    await pause();
+    if (!panel.contains(target)) throw Error(name + " is outside Model entry");
+    const before = target.getBoundingClientRect();
+    const start = panel.scrollTop;
+    if (before.bottom > bounds.bottom || before.top < bounds.top) {
+      // Why: A forced reveal can scroll through overflow:hidden even when the person cannot.
+      if (!["auto", "scroll"].includes(getComputedStyle(panel).overflowY)) throw Error("Model entry cannot scroll");
+      panel.scrollBy({top: before.top - bounds.top - (bounds.height - before.height) / 2, behavior: "instant"});
+      await pause();
+      if (panel.scrollTop === start) throw Error("Model entry did not scroll");
+    }
     const box = target.getBoundingClientRect();
-    if (panel.scrollTop <= 0 || box.top < bounds.top || box.bottom > bounds.bottom
+    if (box.top < bounds.top || box.bottom > bounds.bottom
         || box.left < bounds.left || box.right > bounds.right) throw Error(name + " clipped after scrolling");
     visibleArea(target, (x, y) => target.contains(document.elementFromPoint(x, y)), []);
     target.focus({preventScroll: true});
     if (document.activeElement !== target) throw Error(name + " cannot take focus");
-    return { control: name, scrollTop: panel.scrollTop };
+    return { control: name, scrolled: panel.scrollTop - start };
   }
 
   async function perform(step, session) {

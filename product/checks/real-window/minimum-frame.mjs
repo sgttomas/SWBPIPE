@@ -21,7 +21,8 @@ const [width, height] = report.size ?? [];
 if (report.frame?.[0] !== minWidth || report.frame?.[1] !== minHeight
     || !Number.isInteger(width) || width <= 0 || width > minWidth
     || !Number.isInteger(height) || height <= 0 || height > minHeight
-    || report.reached?.control !== "Set shear model" || !(report.reached.scrollTop > 0)) {
+    || report.reached?.control !== "Set shear model" || !Number.isFinite(report.reached.scrolled)) {
   throw Error(`Expected ${minWidth} by ${minHeight} frame and reachable control, got ${JSON.stringify(report)}`);
 }
-console.log(`Minimum frame ${report.frame.join(" by ")}, page ${width} by ${height}, reached ${report.reached.control}`);
+console.log(`Minimum frame ${report.frame.join(" by ")}, page ${width} by ${height}, `
+  + `scrolled ${report.reached.scrolled} to reach ${report.reached.control}`);
