@@ -811,7 +811,7 @@ impl StraightPipeElement {
         uniform_loads: &[SpannedGlobalUniformLoad],
     ) -> Result<([f64; ELEMENT_DOF], Vec<Formation>), StraightPipeError> {
         let values = self.equivalent_global_nodal_loads_with_spans(uniform_loads, &[])?;
-        if crate::measurement::off(crate::measurement::Step::Evidence) {
+        if crate::measurement::off(crate::measurement::Step::Guard) {
             return Ok((values, vec![Formation::CannotBound; ELEMENT_DOF]));
         }
         let orientation = self.frame_element()?.orientation()?;

@@ -38,7 +38,31 @@ def wind(profile, off):
     return result
 
 
+def guard_trial(product, switched):
+    """The edited three-pipe control has a tip force and no independent packet of its own."""
+    from .expected.population import requests
+    from .expected.systems.t3 import control_reason
+
+    key = "97e26f7dc8aaecf0965d77366f009917eae2a69067db253cf50ee668ea2a392e"
+    item, = [row for row in requests() if row["id"] == key]
+    require(item["packages"] == ["t3_r1"] and control_reason(item), "wrong soft-branch control")
+    data = encode(item["request"])
+    for mode in MODES.values():
+        for route in ("product", "replay"):
+            left, right = (p if route == "product" else p.parent / "historical/release" for p in (product, switched))
+            _, on = measurement.solve(left, data, mode)
+            _, certificate = measurement.solve(right, data, mode, "a")
+            _, guard = measurement.solve(right, data, mode, "g")
+            _, together = measurement.solve(right, data, mode, "ag")
+            require(measurement.exact_publication(on) == measurement.exact_publication(certificate),
+                    f"{key} {mode} {route} certificate changed values")
+            require(measurement.difference(on, guard, key).get("changed") and
+                    measurement.exact_publication(guard) == measurement.exact_publication(together),
+                    f"{key} {mode} {route} did not isolate the guard")
+
+
 def switches(product, switched):
+    guard_trial(product, switched)
     controls = {}
     mode = "sparse_interactive"
     for name in ("c1", "c1_gap"):
@@ -46,7 +70,7 @@ def switches(product, switched):
         data = encode(json.loads(path.read_bytes()))
         raw, on = measurement.solve(product, data, mode)
         require(raw == measurement.solve(switched, data, mode, "")[0], "enabled " + name)
-        for trial in ("c", measurement.STEPS):
+        for trial in ("c", measurement.DISABLED):
             _, answer = measurement.solve(switched, data, mode, trial)
             diff = measurement.difference(on, answer, name)
             require(support_states.solved(on) and support_states.solved(answer), "lost " + name)
@@ -56,12 +80,12 @@ def switches(product, switched):
     for item in recovery.requests(ROOT / "baseline"):
         data = encode(item["request"])
         _, on = measurement.solve(product, data, mode)
-        off = measurement.solve(switched, data, mode, measurement.STEPS)[1]
+        off = measurement.solve(switched, data, mode, measurement.DISABLED)[1]
         require(on["Ok"].get("source_block_recovery") and support_states.solved(off)
                 and not off["Ok"].get("source_block_recovery"), "source recovery still active")
-        controls[item["id"], measurement.STEPS] = measurement.difference(on, off, item["id"])
+        controls[item["id"], measurement.DISABLED] = measurement.difference(on, off, item["id"])
         try:
-            measurement.verify_disabled(on, measurement.STEPS, item["id"])
+            measurement.verify_disabled(on, measurement.DISABLED, item["id"])
         except ValueError as exc:
             require("retained source recovery" in str(exc), "wrong cause for rejected source answer")
         else:

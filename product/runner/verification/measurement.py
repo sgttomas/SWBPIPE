@@ -17,13 +17,24 @@ from . import programs, replay, support_states
 from .expected.population import requests, require
 
 STEPS = "abcde"
-TRIALS = (*STEPS, STEPS)
+DISABLED = STEPS + "g"
+TRIALS = (*STEPS, "g", DISABLED)
 
 
 def solve(profile, data, mode, off=None):
-    env = dict(os.environ, SWBPIPE_OFF=off if off is not None else STEPS)
+    env = dict(os.environ, SWBPIPE_OFF=off if off is not None else DISABLED)
     raw = subprocess.check_output([profile / "value", mode], input=data, env=env)
     return raw, json.loads(raw)[1]
+
+
+def exact_publication(reply):
+    """Compare result identities, published bits and outcomes without the diagnostic text."""
+    if "Err" in reply:
+        return reply
+    envelope = reply["Ok"]
+    return (envelope["status"]["mechanics"],
+            [(r["id"], r["kind"], r.get("basis_ref"), r["unit"], float(r["value"]).hex())
+             for r in envelope["results"]])
 
 
 def verify_disabled(reply, trial, label):
@@ -108,6 +119,8 @@ def measure(product, switched, items, trials, workers=1):
         for trial in trials:
             _, answer = solve(right, data, mode, trial)
             verify_disabled(answer, trial, label)
+            if trial == "a":
+                require(exact_publication(on) == exact_publication(answer), label + " step (a) changed publication")
             if "held" in result:
                 result["held"][trial] = (answer.get("Ok", {}).get("contract_evidence") or {}).get("held_status_derivation")
             diff = difference(on, answer, f"{label} without {trial}")

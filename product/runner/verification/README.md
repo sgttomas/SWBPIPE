@@ -29,20 +29,28 @@ prepare.compile_measure(prepare.ROOT, w / "switched", jobs=3)
 PYTHON
 python3 -B -m product.runner.verification.measurement "$WORK/product/release" "$WORK/switched/release" "$WORK/requests.jsonl" --workers 3
 python3 -B -m product.runner.verification.measurement_references "$WORK/switched/release" "$WORK/on.json" --off ""
-python3 -B -m product.runner.verification.measurement_references "$WORK/switched/release" "$WORK/off.json" --off abcde
+python3 -B -m product.runner.verification.measurement_references "$WORK/switched/release" "$WORK/off.json" --off abcdeg
 python3 -B -m product.runner.verification.measurement_report "$WORK/on.json" "$WORK/off.json" "$WORK/requests.jsonl"
 ```
 
 The request scan first checks that each enabled result and admission reply
 matches the ordinary build byte for byte, including on historical inputs.
-It records differences for each step alone and for all five together.
+It records differences for each step alone, the guard diagnostic alone and all five with that diagnostic.
 The sparse cases in the record are compared to that record with no releases.
 Dense results, undeclared cases and combinations have separate observations.
 For a split run, supply `--part 0/3`, `--part 1/3` and `--part 2/3` separately
 and give the last command all three files. The report rejects a missing
 or duplicate request, route or mode.
 
-Step (a) suppresses the load formation finding and combination certificate.
+Step (a) suppresses the combination certificate. The membrane range module
+already runs only in tests. The separate diagnostic `g` suppresses the load
+formation finding and its inputs at their origin. An earlier combined trial
+changed published values on the three-member variant of RF-CANCEL-UDL-W1e8
+with the 2e-6 N tip force (97e26f7dc8aa). This control has no independent
+packet. A load finding changes the publication bound and can influence source
+selection. Keep that predicate and its inputs through (a) for DEL-03-12.
+Move topology's use of the guard's bodies first, before any later deletion.
+Only `abcdeg` means all machinery off. A prior `abcde` report cannot be used.
 Step (b) prevents a source recovery attempt. Step (c) disables formation
 checking and certified publication, including arc peaks that have no ordinary
 replacement. End and station readings remain due. Step (d) disables confirmation,

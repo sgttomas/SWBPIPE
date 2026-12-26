@@ -28,7 +28,7 @@ def quantities(report):
 
 
 def pair(enabled, disabled):
-    require(enabled["off"] == "" and disabled["off"] == measurement.STEPS, "wrong measurement sides")
+    require(enabled["off"] == "" and disabled["off"] == measurement.DISABLED, "wrong measurement sides")
     before, base_misses, _ = preservation.observation(enabled, CENSUS)
     require(not disabled["coverage_gaps"] and disabled["observed_requests"] == 3147,
             "incomplete disabled population")

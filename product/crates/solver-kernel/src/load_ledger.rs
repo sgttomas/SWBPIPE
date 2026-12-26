@@ -219,7 +219,7 @@ impl LoadLedger {
         if let Some(record) = self.closures.last_mut() {
             record.formed = true;
         }
-        if crate::measurement::off(crate::measurement::Step::Evidence) {
+        if crate::measurement::off(crate::measurement::Step::Guard) {
             return;
         }
         if let Some(slot) = self.formations.last_mut() {

@@ -3587,7 +3587,7 @@ fn add_connector_reference_loads(
     for (connector, record) in built.connectors.iter().zip(&built.connector_records) {
         let formed = connector.reference_load().and_then(|load| {
             Ok(match load {
-                Some(load) if off(Step::Evidence) => Some((load.values, [0.0; 12])),
+                Some(load) if off(Step::Guard) => Some((load.values, [0.0; 12])),
                 Some(load) => Some((load.values, connector_reference_load_bound(connector)?)),
                 None => None,
             })
@@ -4000,7 +4000,7 @@ fn solve_prepared_load_case(
     // records once, before the solve; its finding gates retained-source
     // routing and demotes the published verdict (never a refusal).
     let formation_bodies = formation_bodies(built);
-    let load_row_finding = if off(Step::Evidence) { None } else {
+    let load_row_finding = if off(Step::Guard) { None } else {
         formation_guard::load_row_finding(
             &force,
             &formation_bodies,
@@ -11839,7 +11839,7 @@ fn add_uniform_element_loads(
                     // T4-U1b (R-1): certified arc terms; any failed precondition
                     // keeps CannotBound (S11-G SF-2), which demotes the case.
                     let dof_map = element_dof_map(bend.node_i, bend.node_j);
-                    if off(Step::Evidence) && off(Step::CertifiedPublication) && off(Step::ConfirmedState) {
+                    if off(Step::Guard) && off(Step::CertifiedPublication) && off(Step::ConfirmedState) {
                         for (dof, value) in dof_map.into_iter().zip(equivalent) {
                             ledger.push(&load.load_id, dof, value);
                         }
