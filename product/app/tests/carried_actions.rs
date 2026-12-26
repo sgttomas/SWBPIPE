@@ -5,16 +5,16 @@ use support::*;
 fn loaded(list: &Capabilities, y: [f64; 2], reference: [f64; 2]) -> Model {
     let node = |id, x, y| {
         step(
-            "create_node",
+            &operations().operation("create_node").unwrap().name,
             id,
             json!({"x":q(x,"m"),"y":q(y,"m"),"z":q(0.,"m")}),
         )
     };
     let edits = json!([
         node("A",0.,y[0]), node("B",2.,y[1]),
-        step("connect_pipe_run","AB",json!({"from_node":"A","to_node":"B","material":"material",
+        step(&operations().operation("connect_pipe_run").unwrap().name,"AB",json!({"from_node":"A","to_node":"B","material":"material",
             "section":"section","local_y_x":q(reference[0],"1"),"local_y_y":q(reference[1],"1"),"local_y_z":q(0.,"1")})),
-        step("create_load_case","case",json!({"category":"Weight","loads":[]})),
+        step(&operations().operation("create_load_case").unwrap().name,"case",json!({"category":"Weight","loads":[]})),
         {"id":"P","operation":"create_primitive_load","arguments":{"target":"P","case":"case",
             "record":"point_load","position":0,"values":{"element":"AB","axes":"local",
             "distance":q(500.,"mm"),"force_y":q(0.1,"kN"),"eccentricity_x":q(0.,"mm"),"eccentricity_y":q(0.,"mm"),"eccentricity_z":q(250.,"mm"),
@@ -109,7 +109,7 @@ fn a_shift_that_would_reverse_a_force_is_refused_on_a_copy_too() {
             run["mode"] = json!("copy");
             run["identities"] = json!({"AB":"span","A":"start","B":"finish"});
         }
-        let edit = json!({"operation":"transform_pipe_run","arguments":{"target":"AB","run":run}});
+        let edit = json!({"id":"shift","operation":"transform_pipe_run","arguments":{"target":"AB","run":run}});
         for assistant in [false, true] {
             let session = start(&list, before.clone());
             let client = session.begin("client", "R").unwrap();
