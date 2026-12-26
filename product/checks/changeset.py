@@ -66,33 +66,75 @@ def revisions(root: Path, event: str, base: str, head: str) -> tuple[str, str]:
 _OID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
+@dataclass(frozen=True)
+class Step:
+    """How one path differs between a parent and its commit: added, deleted, modified or of another type."""
+    old_mode: str
+    mode: str
+    old: str
+    new: str
+    status: str
+
+
+@dataclass(frozen=True)
+class History:
+    """Per-parent changes after a base. First gives the base blob for ordinary files and None for other entries."""
+    parents: dict[str, list[str]]
+    steps: dict[tuple[str, str], dict[str, Step]]
+    present: frozenset[str]
+    first: dict[str, str | None]
+    added: dict[str, list[tuple[str, str]]]
+    destinations: dict[str, set[tuple[str, str]]]
+    landings: dict[tuple[str, str], list[tuple[str, str]]]
+
+
+def _new_content(rows: dict[str, Step], name: str) -> bool:
+    step = rows.get(name)
+    return step is not None and (step.status in ("A", "T") or step.status == "M" and step.old != step.new)
+
+
 @lru_cache(maxsize=None)
-def _additions(root: Path, base: str, head: str) -> tuple[set[str], dict[str, list[tuple[str, str]]]]:
+def history(root: Path, base: str, head: str) -> History:
+    """Read all of it at once. git log leaves out what a merge changes, and --follow depends on the version of Git."""
     if not (_OID.fullmatch(base) and _OID.fullmatch(head)):
         raise ValueError("expected a commit object ID")
     log = git(root, "log", "--boundary", "--format=%m %H %T %P", f"{base}..{head}").decode("ascii").splitlines()
     trees = {oid: tree for _, oid, tree, *_ in map(str.split, log)}
     parents = {line.split()[1]: line.split()[3:] for line in log if line[0] != "-"}
     pairs = {f"{trees[p]} {trees[oid]}": {} for oid, before in parents.items() for p in before}
-    # Why: git log leaves out what a merge changes, so each commit is compared with each of its parents.
-    raw = git(root, "diff-tree", "--stdin", "-r", "-z", "--name-status", "--no-renames",
+    raw = git(root, "diff-tree", "--stdin", "-r", "-z", "--raw", "--no-abbrev", "--no-renames",
               data="".join(pair + "\n" for pair in pairs).encode("ascii")).decode("utf-8").split("\0")
     for lead, name in zip(raw[::2], raw[1::2]):
-        # Why: A pair of equal trees leaves only its header, so several can stand before one status.
-        *headers, status = lead.split("\n")
+        # Why: A pair of equal trees leaves only its header, so several can stand before one row.
+        *headers, row = lead.split("\n")
         if headers:
             rows = pairs[headers[-1]]
-        rows[name] = status
-    added = {}
-    for oid, before in parents.items():
-        edges = {p: pairs[f"{trees[p]} {trees[oid]}"] for p in before}
-        for p, rows in edges.items():
-            for name, status in rows.items():
-                # Why: A merge adds only what none of its parents already had like this.
-                if status == "A" and all(name in others for others in edges.values()):
-                    added.setdefault(name, []).append((p, oid))
+        rows[name] = Step(*row.removeprefix(":").split())
+    steps = {(p, oid): pairs[f"{trees[p]} {trees[oid]}"] for oid, before in parents.items() for p in before}
+    added, destinations, landings = {}, {}, {}
+    for (p, oid), rows in steps.items():
+        removed = {}
+        for name, step in rows.items():
+            if step.status == "D":
+                removed.setdefault((step.old, step.old_mode[:3]), []).append(name)
+        for name, step in rows.items():
+            # Why: A merge adds only what none of its parents already had like this.
+            if step.status == "A" and all(name in steps[other, oid] for other in parents[oid]):
+                added.setdefault(name, []).append((p, oid))
+            # Why: An overwrite can reveal a competing move, unless a parent already held the same file there.
+            for source in removed.get((step.new, step.mode[:3]), ()):
+                if all(_new_content(steps[other, oid], name) for other in parents[oid]):
+                    destinations.setdefault(source, set()).add((oid, name))
+                    landings.setdefault((oid, name), []).append((p, source))
     present = git(root, "ls-tree", "-rz", "--name-only", "--full-tree", head).decode("utf-8").split("\0")[:-1]
-    return set(present), added
+    rows = git(root, "ls-tree", "-rz", "--full-tree", base).decode("utf-8").split("\0")[:-1]
+    first = {name: row.split()[2] if row.startswith("100") else None
+             for row, name in (line.split("\t", 1) for line in rows)}
+    return History(parents, steps, frozenset(present), first, added, destinations, landings)
+
+
+def status(rows: dict[str, Step], path: str) -> str:
+    return rows[path].status if path in rows else ""
 
 
 @lru_cache(maxsize=None)
@@ -110,16 +152,165 @@ def earlier_names(root: Path, base: str, head: str, path: str) -> set[str]:
     Base and head are commit ids. It asks about names on every line of history, so a different file that had the
     same path before counts too. One name too many costs a look, and one too few can hide a file.
     """
-    present, added = _additions(root, base, head)
-    names, ahead = set(), [path] if path in present else []
+    past = history(root, base, head)
+    names, ahead = set(), [path] if path in past.present else []
     while ahead:
         name = ahead.pop()
-        for before, after in added.get(name, ()):
+        for before, after in past.added.get(name, ()):
             source = _source(root, before, after, name)
             if source and source not in names:
                 names.add(source)
                 ahead.append(source)
     return names
+
+
+def _before(past: History, oid: str, path: str) -> list[tuple[str, str]]:
+    rows = {p: past.steps[p, oid] for p in past.parents[oid]}
+    found = {p: status(rows[p], path) for p in rows}
+    # Why: A merge that has one parent's file unchanged has that file, whatever the others held.
+    if held := [(p, path) for p, how in found.items() if not how]:
+        return held
+    # Why: Equal bytes show what moved. A likeness is a guess, and a file that stays where it was did not move.
+    if moved := [(p, name) for p, name in past.landings.get((oid, path), ()) if found[p] == "A"]:
+        # Why: Equal files moving together cannot be paired by their bytes, nor can a move and its copy.
+        if len({name for _, name in moved}) != 1:
+            return []
+        for p, _ in moved:
+            new = rows[p][path]
+            # Why: A peer overwritten with these bytes can be a copy. An equal file retained from a parent is not.
+            if any(name != path and step.new == new.new and step.mode[:3] == new.mode[:3]
+                   and all(_new_content(edge, name) for edge in rows.values())
+                   for name, step in rows[p].items()):
+                return []
+        return moved
+    return [(p, path) for p, how in found.items() if how == "M"]
+
+
+def _trace(past: History, tips: set[tuple[str, str]], *, competing=False):
+    # Why: Only edges that also lead back to the original file can count towards its moves.
+    later, seen, ahead, boundary = {}, set(), list(tips), set()
+    while ahead:
+        here = ahead.pop()
+        if here in seen:
+            continue
+        seen.add(here)
+        if here[0] not in past.parents:
+            boundary.add(here)
+            continue
+        # Why: Overwrites can disprove uniqueness but cannot certify the requested move.
+        alternatives = past.landings.get(here) if competing else None
+        for one in alternatives or _before(past, *here):
+            later.setdefault(one, []).append(here)
+            ahead.append(one)
+    return boundary, later
+
+
+def _after(past: History, commits: set[str]) -> set[str]:
+    children, seen, ahead = {}, set(), list(commits)
+    for oid, before in past.parents.items():
+        for p in before:
+            children.setdefault(p, []).append(oid)
+    while ahead:
+        oid = ahead.pop()
+        if oid not in seen:
+            seen.add(oid)
+            ahead.extend(children.get(oid, ()))
+    return seen
+
+
+def _connected(root, base, past, origins, tips, *, competing=False):
+    boundary, children = _trace(past, tips, competing=competing)
+    first = boundary & origins
+    reached = first.copy()
+    # Why: A branch can split before the base. Follow the base's file to that fork too, under its name there.
+    for fork in {oid for oid, _ in boundary} - {base}:
+        for origin in origins:
+            earlier, _ = _trace(history(root, fork, base), {origin})
+            if shared := earlier & boundary:
+                first.update(shared)
+                reached.add(origin)
+    return first, children, reached
+
+
+def _split(root, base, past, origins, target, original, head):
+    # Why: The original may have split before either branch gave it the source name used for the move.
+    (_, source), = origins
+    names, ahead = set(), [source]
+    while ahead:
+        name = ahead.pop()
+        if name not in names:
+            names.add(name)
+            ahead.extend(dest for _, dest in past.destinations.get(name, ()))
+    # Why: A parent can retain the original path unchanged, as the desktop's shared entry does.
+    live = (names & past.present) - {source}
+    if len(live) < 2:
+        return False
+    found = target in live
+    for name in live - {target}:
+        first, children, _ = _connected(root, base, past, origins, {(head, name)}, competing=True)
+        if not first:
+            continue
+        # Why: Another line may have moved a different file of the same name.
+        if not any(path == source and dest != source and past.steps[p, oid][source].old == original
+                   for (p, path), steps in children.items() for oid, dest in steps):
+            continue
+        if found:
+            return True
+        found = True
+    return False
+
+
+def moves_made(root: Path, base: str, head: str, source: str, target: str, original: str) -> dict[str, str]:
+    """Map each exact source-to-target move on the original file's history to the blob it moved."""
+    past = history(root, base, head)
+    # Why: The source can be a name the file got after the base. Its bytes then say which file it was there.
+    names = (source,) if source in past.first else past.first
+    origins = {(base, name) for name in names if past.first[name] == original}
+    moves = {(p, oid) for oid, name in past.destinations.get(source, ()) if name == target
+             for p, prior in past.landings[oid, name] if prior == source
+             and past.steps[p, oid][source].old == original and past.steps[p, oid][source].old_mode[:3] == "100"}
+    tips = {(head, target)}
+    if target not in past.present:
+        # Why: Follow a retired file from the last place each line of history had it after the move.
+        later = _after(past, {oid for p, oid in moves if status(past.steps[p, oid], target) == "A"})
+        tips = {(p, target) for (p, _), rows in past.steps.items() if p in later and status(rows, target) == "D"}
+
+    first, children, reached = _connected(root, base, past, origins, tips)
+    if len(reached) > 1:
+        raise ValueError(f"{target}: multiple originals reach the destination")
+
+    # Why: Count the actual rename edge, even when another parent of a merge had its own file at the target.
+    made, seen = {}, set()
+    conflict = False
+    while first:
+        here = first.pop()
+        if here in seen:
+            continue
+        seen.add(here)
+        for child in children.get(here, ()):
+            oid, path = child
+            if here[1] != path:
+                # Why: A recursive tree diff shows a replaced directory as its deleted contents.
+                for p in past.parents[oid]:
+                    rows = past.steps[p, oid]
+                    if status(rows, path) != "A" or any(name.startswith(path + "/") for name in rows):
+                        conflict = True
+            if here[1] == source and child[1] == target:
+                made[oid] = past.steps[here[0], oid][target].new
+            first.add(child)
+    if len(made) == 1:
+        # Why: An exact move also counts on a side branch whose result the merge discarded.
+        others = {(p, source) for p, oid in moves if oid not in made}
+        if others and _connected(root, base, past, reached, others, competing=True)[0]:
+            raise ValueError(f"{target}: no unique exact rename from {source}")
+        if conflict:
+            raise ValueError(f"{target}: conflicting destination during a merge")
+        # Why: Matching one parent cannot prove identity if another equally plausible parent has a different origin.
+        if any(parent not in seen and seen.intersection(next_steps) for parent, next_steps in children.items()):
+            raise ValueError(f"{target}: ambiguous file history")
+        if _split(root, base, past, reached, target, original, head):
+            raise ValueError(f"{target}: multiple surviving successors of {source}")
+    return made
 
 
 def _blobs(root: Path, ids: set[str]) -> dict[str, bytes]:

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from product.checks import changeset, structure
 from product.checks.lineage import BASELINE
-from product.runner.verification.history import history, tree
+from product.runner.verification.history import history as moved, tree
 
 
 EARLIER = "apps/desktop/src-tauri/"
@@ -90,16 +90,6 @@ def allocation(files, locations):
             prefix = WORKER if relative in {"src/solve_worker.rs", "src/worker_alloc.rs"} else APP
             carried[relative] = prefix + relative
     return carried, keep
-
-
-def moved(root, base, head, source, target, oid):
-    move = history(root, base, head, source, target, oid)
-    gaps = changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames",
-                         "--diff-merges=combined", "--name-only", "--format=", "--diff-filter=AD",
-                         f"{move}..{head}", "--", target)
-    if gaps.strip():
-        raise ValueError(f"Broken history for {target}")
-    return move
 
 
 def check_protocol(path, body):
