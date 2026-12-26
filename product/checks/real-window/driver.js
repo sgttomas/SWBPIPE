@@ -251,6 +251,17 @@
   }
 
   function inventory(list) {
+    if (list === "inspector editor") {
+      // Why: A later click would scroll the button into view and hide a clipped editor.
+      const form = single(elements(".record-inspector form.record-edit"), "open property editor");
+      const inputs = elements("input, select, textarea", form);
+      if (!inputs.includes(document.activeElement)) throw Error("Property editor did not take focus");
+      const entries = [...inputs, ...elements("button", form)].map(control => {
+        visibleArea(control, (x, y) => control.contains(document.elementFromPoint(x, y)), []);
+        return [control.localName, nameOf(control)];
+      });
+      return { label: "Window inspector editor", value: JSON.stringify(entries) };
+    }
     if (list === "model records") {
       const entries = elements(".record-list [data-record-id]").map(e => [e.dataset.recordKind, e.dataset.recordId]);
       return {label:"Window model records", value:JSON.stringify(entries.sort())};
