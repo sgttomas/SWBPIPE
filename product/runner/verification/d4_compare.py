@@ -87,14 +87,15 @@ def held_inputs(rows):
     return cases
 
 
-def verify_trace(key, mode, combo, steps, answer):
-    """Trace dispatch through the actual subtrahend iteration and its separate standing decision."""
+def compare_held_reply(key, mode, combo, measured, answer, observed, steps):
+    """Require the observed reply, original operands, execution trace and measured standing together."""
     label = f"{key} {mode}"
+    replay.same(answer, observed, label + " observed replay")
     env = support_states.solved(json.loads(answer)[1])
     require(env is not None, f"{label}: no original solve")
     records = (env.get("contract_evidence") or {}).get("held_status_derivation")
     if key == NO_DERIVATION:
-        require(records is None and steps == ["dispatch"], f"{label}: unexpected held derivation")
+        require(records is None and measured is None and steps == ["dispatch"], f"{label}: unexpected held derivation")
         return
     require(tuple(steps) == HELD_STEPS, f"{label}: incomplete held route {steps}")
     require(records and len(records) == 1, f"{label}: missing held record")
@@ -105,6 +106,7 @@ def verify_trace(key, mode, combo, steps, answer):
             and record["target"]["load_case_id"] == combo["subtrahend_id"]
             and record["source"]["solver_mode"] == mode and record["held_solve"]
             and record["standing"]["kind"], f"{label}: wrong held operands or standing")
+    replay.same(records, measured, label + " measured derivation")
 
 
 def trace_original(build, measured):
@@ -126,11 +128,7 @@ def trace_original(build, measured):
             data, combo = cases[key]
             answer = build.call("value", data, mode)
             run = subprocess.run([observer, mode], cwd=build.root, input=data, capture_output=True, check=True)
-            replay.same(answer, run.stdout, f"{key} {mode} observed replay")
-            verify_trace(key, mode, combo, held.trace(run), answer)
-            env = json.loads(answer)[1]["Ok"]
-            replay.same((env.get("contract_evidence") or {}).get("held_status_derivation"), original,
-                        f"{key} {mode} measured derivation")
+            compare_held_reply(key, mode, combo, original, answer, run.stdout, held.trace(run))
             if key != NO_DERIVATION:
                 skipped = subprocess.run([observer, mode], cwd=build.root, input=data, capture_output=True,
                                          env=dict(os.environ, VER001_SKIP_HELD="1"), check=True)
@@ -152,6 +150,16 @@ def typed_calls(root, rows):
 def identical(label, before, after):
     """No restatement of a diagnostic or conversion of units may hide a changed byte."""
     require(before and before == after, f"{label}: changed exact-route bytes")
+
+
+def compare_value_reply(label, before, after, expected_solve):
+    """Compare complete admission and solve replies and retain the measured outcome for this entry."""
+    identical(label, before, after)
+    solved = support_states.solved(json.loads(before)[1])
+    require((solved is not None) == expected_solve, label + " changed since measurement")
+    if solved is not None:
+        route_replay.exact(solved, label)
+    return solved is not None
 
 
 def compare_products(base, head, outcomes, *, jobs=2):
@@ -193,13 +201,8 @@ def compare_products(base, head, outcomes, *, jobs=2):
             label = f"{key} {mode}"
             before = left.call("value", data, mode)
             after = right.call("value", data, mode)
-            identical(label, before, after)
+            found["solved"] += compare_value_reply(label, before, after, outcomes[key, mode])
             found["value"] += 1
-            solved = support_states.solved(json.loads(before)[1])
-            require((solved is not None) == outcomes[key, mode], label + " changed since measurement")
-            if solved is not None:
-                route_replay.exact(solved, label)
-                found["solved"] += 1
             if (key, mode) in typed:
                 identical(label + " typed", left.call("typed", data, mode), right.call("typed", data, mode))
                 found["typed"] += 1
@@ -222,7 +225,7 @@ def recorded_build(target, release):
     return replay.Build(Path(found[2]["root"]), profile, False)
 
 
-def main():
+def main(argv=None):
     """Run either check on existing builds. The live base owns the only historical entry."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=("held", "products"))
@@ -232,16 +235,17 @@ def main():
     for name in ("enabled", "disabled", "paired"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("slices", type=Path, nargs="+")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if (args.check == "products") != bool(args.head_target):
         parser.error("provide --head-target only for products")
+    release = "historical/release" if args.check == "held" else "release"
+    base = recorded_build(args.base_target, release)
     originals, outcomes = before_removal(args.enabled, args.disabled, args.paired, args.slices)
     programs.enforce()
     if args.check == "held":
-        build = recorded_build(args.base_target, "historical/release")
-        print(json.dumps(dict(held_pairs=trace_original(build, originals))))
+        print(json.dumps(dict(held_pairs=trace_original(base, originals))))
     else:
-        base, head = (recorded_build(t, "release") for t in (args.base_target, args.head_target))
+        head = recorded_build(args.head_target, "release")
         print(json.dumps(compare_products(base, head, outcomes, jobs=args.jobs), sort_keys=True))
 
 

@@ -76,6 +76,9 @@
         "product.runner.verification.expected.test_current"
       ],
       "inputs": [
+        "fixtures/results/combination_certificate_corpus.json",
+        "fixtures/results/pressure_connected_mechanics_sparse.json",
+        "fixtures/results/preview_physics_held_status_corpus.json",
         "tools/software_workflow/numerical_outputs.py",
         "product/runner/**",
         "product/Cargo.toml",

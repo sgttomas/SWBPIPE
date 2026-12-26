@@ -1,79 +1,19 @@
 """VER-020 must reject a plausible partial deletion, skipped solve or lost input."""
 
 from contextlib import redirect_stdout
-from dataclasses import replace
+import gzip
 from io import StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from product.checks import departures
-from product.reference.archive import encode
+from product.checks import departures, structure
+from product.reference.archive import DATA, attempts, encode, identity
 from . import d4_compare as compare, d4_inventory as inventory, held, replay
 
 
 class Inventory(unittest.TestCase):
-    def setUp(self):
-        self.whole = inventory.SOLVER + "old.rs"
-        self.shared = inventory.SOLVER + "shared.rs"
-        self.verifier = "product/crates/results/src/verifier.rs"
-        self.old = departures.Row("", "", "", "live", frozenset([self.whole, self.shared]),
-                                  shared=frozenset([(self.shared, "item:original")]))
-        self.kept = departures.Row("", "", "", "live", frozenset([self.verifier]))
-        self.before = {inventory.D4: self.old, inventory.D2: self.kept}
-        self.after = {inventory.D4: departures.Row("", "", "", "closed"), inventory.D2: self.kept}
-        self.files = {self.whole: ("100644", "blob", "old")}
-        self.sources = {self.shared: b"fn ordinary() {}", self.verifier: b"fn verify() {}"}
-
-    def compare(self, *, moved=None, stale=None):
-        candidates = {file: ("100644", "blob", blob) for file, blob in self.sources.items()}
-        inventory.transition(self.before, self.after, self.files, candidates, self.sources.__getitem__,
-                             stale or {}, moved or {})
-
-    def test_stale_original_renamed_copy_and_renamed_branch(self):
-        self.compare()
-        for path in (self.whole, inventory.SOLVER + "renamed.rs"):
-            self.sources[path] = "old"
-            with self.assertRaisesRegex(ValueError, "surviving D-4"):
-                self.compare()
-            self.sources[path] = b"fn moved_and_changed() {}"
-            with self.assertRaisesRegex(ValueError, "surviving whole"):
-                self.compare(moved={self.whole: (path, True)})
-            del self.sources[path]
-        self.sources[inventory.SOLVER + "moved.rs"] = b"fn original() {}"
-        with self.assertRaisesRegex(ValueError, "surviving item:original"):
-            self.compare()
-
-    def test_switch_outside_the_record_and_unrelated_departures_still_count(self):
-        with self.assertRaisesRegex(ValueError, "selectors"):
-            self.compare(stale={"product/browser/other.rs": [20]})
-        self.after[inventory.D2] = replace(self.kept, state="closed")
-        with self.assertRaisesRegex(ValueError, "P-35a"):
-            self.compare()
-        self.after[inventory.D2] = self.kept
-        del self.sources[self.verifier]
-        with self.assertRaisesRegex(ValueError, "missing paths"):
-            self.compare()
-
-    def test_live_inventory_includes_callers_outside_the_record(self):
-        revision = inventory.changeset.commit(inventory.ROOT, "HEAD")
-        report = inventory.live(inventory.ROOT, revision)
-        self.assertIn("product/reference/browser/lowering.rs", report["sites"])
-        self.assertIn("product/runner/swbpipe-checks.json", report["sites"])
-        self.assertIn(inventory.SOLVER + "held_status.rs", report["whole"])
-        self.assertIn((inventory.SOLVER + "lib.rs", "item:held_status"), report["items"])
-        self.assertIn(inventory.RESULTS + "preview_held_status.rs", report["verifiers"])
-        self.assertNotIn(inventory.RESULTS + "preview_held_status.rs", report["whole"])
-        with self.assertRaisesRegex(ValueError, "distinct retirement"):
-            inventory.retirement(inventory.ROOT, revision, revision, revision)
-
-    def test_retirement_cannot_also_switch_off_the_combination_certificate(self):
-        source = b"combination_certificate::publish Step::Evidence Step::SourceRecovery"
-        inventory.later_steps(lambda _: source)
-        with self.assertRaisesRegex(ValueError, "premature removal"):
-            inventory.later_steps(lambda _: source.replace(b"Step::Evidence", b""))
-
     def test_fixed_entry_population(self):
         root = inventory.ROOT
         rows = list(replay.population(root))
@@ -111,15 +51,15 @@ class History(unittest.TestCase):
         self.common[self.lib] = "fn retained(){ combination_certificate::publish(Step::Evidence, Step::SourceRecovery); }"
         self.measurement = {inventory.VERIFY + name + ".py": "def run(): pass" for name in (
             "measurement", "measurement_controls", "measurement_references", "measurement_report")}
-        self.live = {self.whole: "fn original() {}", self.caller: "flag = 'swbpipe_replay'",
+        self.live = {self.whole: "fn original() {}\n", self.caller: "flag = 'swbpipe_replay'",
                      self.lib: self.common[self.lib] + "\n#[cfg(swbpipe_replay)] mod old;",
                      inventory.structure.RECORD: self.record(False)}
         self.closed = {inventory.structure.RECORD: self.record(True)}
 
-    def record(self, closed):
+    def record(self, closed, *, keep_verifiers=True):
         paths = [self.whole, self.lib, self.caller]
         marker = "closed" if closed else json.dumps(dict(paths=paths, shared={self.lib: ["item:old"]}))
-        kept = json.dumps(dict(paths=[inventory.RESULTS + "combination_certificate.rs"]))
+        kept = json.dumps(dict(paths=[inventory.RESULTS + "combination_certificate.rs"])) if keep_verifiers else "closed"
         return f"""## 13. Parts
 | MOD-07 | Case | Given | Input | Built | none |
 | MOD-20 | Engine | Given | Input | External | none |
@@ -168,6 +108,29 @@ class History(unittest.TestCase):
             inventory.main(self.root, ["--base", measured, "--measured", measured, "--head", head])
         return json.loads(output.getvalue())
 
+    def test_live_inventory_includes_callers_outside_the_record(self):
+        # Why: The runner may come from an export. Use its real sources and index them in the disposable repository.
+        root = inventory.ROOT
+        record = (root / structure.RECORD).read_text()
+        paths = {path for row in departures.parse(record).values() for path in row.paths}
+        paths.update(inventory.SOLVER + name + ".rs" for name in inventory.ORDINARY)
+        paths.update(p.relative_to(root).as_posix() for p in (root / inventory.RESULTS).glob("*.rs"))
+        paths.update((structure.RECORD, "product/reference/browser/lowering.rs", "product/runner/swbpipe-checks.json",
+                      "product/runner/verification/prepare.py"))
+        revision = self.commit("main", {p: (root / p).read_text() for p in paths})
+        output = StringIO()
+        with redirect_stdout(output):
+            inventory.main(self.root, ["--base", revision])
+        report = json.loads(output.getvalue())
+        self.assertIn("product/reference/browser/lowering.rs", report["sites"])
+        self.assertIn("product/runner/swbpipe-checks.json", report["sites"])
+        self.assertIn(inventory.SOLVER + "held_status.rs", report["whole"])
+        self.assertIn([inventory.SOLVER + "lib.rs", "item:held_status"], report["items"])
+        self.assertIn(inventory.RESULTS + "preview_held_status.rs", report["verifiers"])
+        self.assertNotIn(inventory.RESULTS + "preview_held_status.rs", report["whole"])
+        with self.assertRaisesRegex(ValueError, "distinct retirement"):
+            self.assess(revision, revision)
+
     def test_early_deletion_in_the_second_parent_of_a_later_merge(self):
         measured, head = self.history(early=True)
         with self.assertRaisesRegex(ValueError, "premature removal on side branch"):
@@ -184,62 +147,143 @@ class History(unittest.TestCase):
                           head, link=directory)
         with self.assertRaisesRegex(ValueError, "symlink"):
             self.assess(measured, bad)
-        stale = self.commit("main", self.common | self.closed | self.measurement | {self.whole: "fn renamed() {}"},
-                            bad)
-        with self.assertRaisesRegex(ValueError, "surviving paths"):
-            self.assess(measured, stale)
+
+    def test_retirement_rejects_surviving_paths_items_and_other_removals(self):
+        measured, head = self.history(early=False)
+        retained = self.common | self.closed | self.measurement
+        renamed = inventory.SOLVER + "renamed.rs"
+        verifier = inventory.RESULTS + "combination_certificate.rs"
+        source = self.live[self.whole]
+        for branch, path, content, error in (
+            ("restored", self.whole, source, "surviving D-4 file"),
+            ("rewritten", self.whole, "fn renamed() {}", "surviving paths"),
+            ("copy", renamed, source, "surviving D-4 file"),
+            ("moved", renamed, source + "fn extra() {}\n", "surviving whole file"),
+            ("item", renamed, "mod old;", "surviving item:old"),
+            ("switch", "product/browser/other.rs", "#[cfg(swbpipe_replay)] mod other;", "remaining replay"),
+            ("reader", verifier, "mod different;", "changed P-35a reader"),
+            ("missing", verifier, None, "changed P-35a reader"),
+            ("closed", inventory.structure.RECORD, self.record(True, keep_verifiers=False), "live D-2"),
+            ("step-a", self.lib, retained[self.lib].replace("Step::Evidence", "true"), "premature removal"),
+            ("recovery", inventory.SOLVER + "source_recovery.rs", None, "missing source"),
+        ):
+            with self.subTest(branch=branch):
+                candidate = retained.copy()
+                if content is None:
+                    del candidate[path]
+                else:
+                    candidate[path] = content
+                revision = self.commit(branch, candidate, head)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.assess(measured, revision)
 
 
 class Results(unittest.TestCase):
+    fixtures = inventory.ROOT / "fixtures/results"
+
     def test_source_names_alone_cannot_supply_a_run(self):
         with TemporaryDirectory() as folder:
             path = Path(folder)
             with self.assertRaises(FileNotFoundError):
                 compare.before_removal(path / "enabled", path / "disabled", path / "report", [])
+            (path / "historical/release").mkdir(parents=True)
+            (path / "historical/release/value").touch()
             with self.assertRaisesRegex(ValueError, "unrecorded"):
-                compare.recorded_build(path, "release")
+                compare.main(["held", "--base-target", folder, "--enabled", "enabled", "--disabled", "disabled",
+                              "--paired", "report", "requests"])
 
     def test_omitting_a_trial_is_not_an_empty_change(self):
         with TemporaryDirectory() as folder:
-            path = Path(folder) / "requests"
-            path.write_bytes(b"")
+            path = Path(folder)
+            for name in ("enabled", "disabled", "report"):
+                (path / name).write_text("{}")
+            (path / "requests").touch()
             with self.assertRaisesRegex(ValueError, "missing .* replies"):
-                compare.measurement_controls.census([compare.Scan(path, {})])
+                compare.before_removal(path / "enabled", path / "disabled", path / "report", [path / "requests"])
 
-    def test_control_at_dispatch_cannot_stand_in_for_an_original_iteration(self):
-        env = dict(status=dict(mechanics="MECHANICS_SOLVED"), contract_evidence={})
-        raw = encode([{}, dict(Ok=env)])
-        compare.verify_trace(compare.NO_DERIVATION, "dense_scrutiny", {}, ["dispatch"], raw)
-        with self.assertRaisesRegex(ValueError, "incomplete held route"):
-            compare.verify_trace("other", "dense_scrutiny", {}, ["dispatch"], raw)
+    def test_dispatch_only_operator_and_original_inputs(self):
+        # Why: The corpus omits empty arrays. Check the exact set before comparing even the numeric tokens.
+        def token(text):
+            return ("number", text)
+
+        def decode(data):
+            return json.loads(data, parse_float=token, parse_int=token)
+
+        key = compare.NO_DERIVATION
+        with gzip.open(DATA / "requests.jsonl.gz") as stream:
+            line, = [raw for raw in stream if key.encode() in raw]
+        captured = decode(line)
+        self.assertEqual(captured["id"], key)
+        self.assertEqual(identity(json.loads(line)["request"]), key)
+        request = captured["request"]
+        self.assertEqual(request["materials"], [])
+        model = request["model"]
+        for field in ("condition_sets", "sections", "spectra"):
+            self.assertEqual(model.pop(field), [])
+        for material in model["materials"]:
+            self.assertEqual(material.pop("temperature_points"), [])
+        for operator in model["combinations"]:
+            self.assertEqual(operator.pop("terms"), [])
+        source = (self.fixtures / "combination_certificate_corpus.json").read_bytes()
+        case, = [r for r in decode(source)["documents"] if r["name"] == "pf_held"]
+        self.assertEqual(model, case["model"])
+        actual, = [r for r in json.loads(source)["documents"] if r["name"] == "pf_held"]
+        combo, = [c for c in actual["model"]["combinations"] if c.get("subtrahend_support_state") == "minuend_final"]
+        self.assertNotIn("held_status_derivation", actual["document"]["contract_evidence"])
+        reply = encode([{"Ok": [[], []]}, {"Ok": actual["document"]}])
+        compare.compare_held_reply(key, actual["mode"], combo, None, reply, reply, ["dispatch"])
         with self.assertRaisesRegex(ValueError, "unexpected held derivation"):
-            compare.verify_trace(compare.NO_DERIVATION, "dense_scrutiny", {}, held.ROUTE, raw)
+            compare.compare_held_reply(key, actual["mode"], combo, None, reply, reply, held.ROUTE)
 
-    def test_solved_and_refused_bytes_and_sign_of_zero(self):
-        for payload in (b'[{},{"Ok":{"value":0.0}}]', b'[{},{"Err":"refused"}]'):
-            compare.identical("case", payload, payload)
+    def test_whole_pressure_reply_rejects_even_a_changed_zero_sign(self):
+        envelope = json.loads((self.fixtures / "pressure_connected_mechanics_sparse.json").read_bytes())
+        original = encode([{"Ok": [[], []]}, {"Ok": envelope}])
+        label = envelope["model_ref"]
+        self.assertTrue(compare.compare_value_reply(label, original, original, True))
+        with self.assertRaisesRegex(ValueError, "changed since measurement"):
+            compare.compare_value_reply(label, original, original, False)
+        root, = [r for r in envelope["results"] if r["id"] == "result:disp:node-fixture-root:ux"]
+        self.assertEqual(root["value"].hex(), 0.0.hex())
+        root["value"] = -0.0
+        changed = encode([{"Ok": [[], []]}, {"Ok": envelope}])
+        self.assertEqual(json.loads(original), json.loads(changed))
+        for damaged in (changed, original + b" "):
             with self.assertRaisesRegex(ValueError, "changed exact-route bytes"):
-                compare.identical("case", payload, payload + b" ")
+                compare.compare_value_reply(label, original, damaged, True)
+
+    def test_original_value_refusal_is_compared_in_full(self):
+        refusal = next(r for r in attempts() if r["request"] is None and r["entry"] == "value")
+        error = {"Err": refusal["outcome"]["error"]}
+        original = encode([error, error])
+        self.assertFalse(compare.compare_value_reply(refusal["test"], original, original, False))
         with self.assertRaisesRegex(ValueError, "changed exact-route bytes"):
-            compare.identical("case", b"0.0", b"-0.0")
+            compare.compare_value_reply(refusal["test"], original, original + b" ", False)
 
-    def test_skipped_iteration_and_exchanged_source_are_not_a_held_solve(self):
-        mode = "sparse_interactive"
-        combo = dict(id="difference", minuend_id="O", subtrahend_id="S")
-        record = dict(combination_id="difference", subtrahend_support_state="minuend_final",
-                      source=dict(load_case_id="O", solver_mode=mode),
-                      target=dict(load_case_id="S"), held_solve=dict(converged=False),
-                      standing=dict(kind="not_established"))
+    def test_original_held_reply_requires_every_stage_and_its_own_operands(self):
+        corpus = json.loads((self.fixtures / "preview_physics_held_status_corpus.json").read_bytes())
+        case, = [r for r in corpus["documents"] if r["name"] == "h2_released"]
+        combo, = case["model"]["combinations"]
+        document = case["document"]
+        saved = document["contract_evidence"]["held_status_derivation"]
+        original = encode([{"Ok": [[], []]}, {"Ok": document}])
 
-        def check(steps):
-            env = dict(status=dict(mechanics="MECHANICS_SOLVED"),
-                       contract_evidence=dict(held_status_derivation=[record]))
-            compare.verify_trace("input", mode, combo, steps, encode([{}, dict(Ok=env)]))
+        def check(trace, expected=saved, answer=original, observed=original):
+            compare.compare_held_reply(case["name"], "sparse_interactive", combo, expected, answer, observed, trace)
 
         check(held.ROUTE)
         for stage in held.ROUTE:
-            with self.assertRaisesRegex(ValueError, "incomplete held route"):
+            with self.subTest(stage=stage), self.assertRaisesRegex(ValueError, "incomplete held route"):
                 check([s for s in held.ROUTE if s != stage])
-        record["source"]["load_case_id"] = "S"
+        with self.assertRaisesRegex(ValueError, "incomplete held route"):
+            check(["dispatch"])
+        with self.assertRaisesRegex(ValueError, "observed replay"):
+            check(held.ROUTE, observed=original + b" ")
+        with self.assertRaisesRegex(ValueError, "measured derivation"):
+            check(held.ROUTE, expected=None)
+        del document["contract_evidence"]["held_status_derivation"]
+        dropped = encode([{"Ok": [[], []]}, {"Ok": document}])
+        with self.assertRaisesRegex(ValueError, "missing held record"):
+            check(held.ROUTE, answer=dropped, observed=dropped)
+        combo["minuend_id"], combo["subtrahend_id"] = combo["subtrahend_id"], combo["minuend_id"]
         with self.assertRaisesRegex(ValueError, "wrong held operands"):
             check(held.ROUTE)
