@@ -77,18 +77,36 @@ pub(super) fn compare(
                 request["model"]["load_cases"].as_array().unwrap().len()
             );
             assert!(loads.all(|case| !matches!(case.result, CaseEnd::NotSolved { .. })));
-            // Why: A withheld combination has a warning but no rows even when its load cases solved.
+            // Why: A gated combination may have basis rows. A row-level warning can leave a published combination.
             let messages: Value = serde_json::from_str(saved.context()).unwrap();
-            for issue in messages["diagnostics"].as_array().unwrap() {
-                if issue["id"]
-                    .as_str()
-                    .unwrap()
-                    .starts_with("diagnostic:exact-combination:gate:")
-                {
-                    let id = &issue["affected_refs"][0];
-                    assert!(cases.iter().any(|case| case.basis == "combination"
-                        && id == &case.id
-                        && matches!(case.result, CaseEnd::NotSolved { .. })));
+            let diagnostics = messages["diagnostics"].as_array().unwrap();
+            let combinations = cases.iter().filter(|case| case.basis == "combination");
+            for case in combinations {
+                let named = |issue: &&Value| issue["affected_refs"][0] == case.id;
+                let mut issues = diagnostics.iter().filter(named);
+                if let Some(gate) = issues.clone().find(|issue| {
+                    issue["id"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with("diagnostic:exact-combination:gate:")
+                }) {
+                    let CaseEnd::NotSolved { reason, places } = &case.result else {
+                        panic!("Withheld combination {} appeared solved", case.id);
+                    };
+                    assert_eq!(&gate["message"], reason);
+                    assert_eq!(gate["affected_refs"], serde_json::json!(places));
+                } else {
+                    assert!(
+                        !matches!(case.result, CaseEnd::NotSolved { .. }),
+                        "{}",
+                        case.id
+                    );
+                    if issues.any(|d| d["code"] == "LOAD_COMBINATION_ROW_WITHHELD") {
+                        assert!(
+                            matches!(&case.result, CaseEnd::SolvedWithWarning { warnings }
+                            if warnings.iter().any(|w| w == "LOAD_COMBINATION_ROW_WITHHELD"))
+                        );
+                    }
                 }
             }
             let (recorded, context) = comparison::reopen_solve(&path, request, held, cases, memory)

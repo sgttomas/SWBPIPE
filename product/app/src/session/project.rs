@@ -141,11 +141,27 @@ struct Messages {
 
 #[derive(Deserialize)]
 struct Diagnostic {
+    #[serde(default)]
+    id: String,
     code: String,
     severity: String,
     message: String,
     #[serde(default)]
     affected_refs: Vec<String>,
+}
+
+impl Diagnostic {
+    // Why: A gate can also name a withheld operand. Only the first reference names this combination.
+    fn withheld_combination(&self) -> Option<&str> {
+        let (length, id) = self
+            .id
+            .strip_prefix("diagnostic:exact-combination:gate:")?
+            .split_once(':')?;
+        (self.severity == "warning"
+            && length.parse::<usize>().ok()? == id.len()
+            && self.affected_refs.first()? == id)
+            .then_some(id)
+    }
 }
 
 impl Messages {
@@ -160,7 +176,7 @@ impl Messages {
         let mut blocker = 0;
         let mut warnings = 0u64;
         for issue in &self.diagnostics {
-            if issue.severity == "blocking" {
+            if issue.severity == "blocking" || issue.withheld_combination().is_some() {
                 let bytes = issue
                     .affected_refs
                     .iter()
@@ -168,7 +184,8 @@ impl Messages {
                         bytes.saturating_add((size_of::<String>() + place.len()) as u64)
                     });
                 blocker = blocker.max(bytes);
-            } else if issue.severity == "warning" {
+            }
+            if issue.severity == "warning" {
                 // Why: Both the reader's set and the recorded list hold warning codes.
                 warnings = warnings.saturating_add(256 + 2 * issue.code.len() as u64);
             }
@@ -177,6 +194,17 @@ impl Messages {
     }
 
     fn missing(&self, case: &Basis, cases: &[Basis]) -> CaseEnd {
+        if case.ref_type == "combination"
+            && let Some(gate) = self
+                .diagnostics
+                .iter()
+                .find(|d| d.withheld_combination() == Some(case.ref_id.as_str()))
+        {
+            return CaseEnd::NotSolved {
+                reason: gate.message.clone(),
+                places: gate.affected_refs.clone(),
+            };
+        }
         let mut blocking = self.diagnostics.iter().filter(|d| d.severity == "blocking");
         let named = |d: &&Diagnostic| d.affected_refs.contains(&case.ref_id);
         // Why: A blocker naming another case cannot explain this case's failure.
@@ -268,7 +296,10 @@ fn case_outcomes(
     let quantities = table.quantities()?;
     let mut outcomes = Vec::new();
     for case in cases {
-        let published = quantities.iter().any(|q| q.basis.as_ref() == Some(case));
+        // Why: A withheld subtraction or range can still carry its operands' modulus basis records.
+        let published = quantities.iter().any(|q| {
+            q.basis.as_ref() == Some(case) && q.kind != "combination_modulus_basis_record"
+        });
         let result = if !solved || !published {
             context.missing(case, cases)
         } else {
