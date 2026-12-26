@@ -271,6 +271,40 @@ pub(super) fn distance(from: &Record, to: &Record, unit: &str) -> Result<f64, St
         })
 }
 
+pub(super) fn chord(from: &Record, to: &Record) -> Result<f64, String> {
+    kernel_span(position(from)?, position(to)?, "m", None).map_err(|fault| match fault {
+        OrientationFault::Chord(detail) => format!("The chord {detail}"),
+        OrientationFault::Orientation(error) => format!("{error:?}"),
+    })
+}
+
+// Why: The chord matters only for a bend that does not state its angle.
+pub(super) fn arc(
+    bend: &Record,
+    chord: impl FnOnce() -> Result<f64, String>,
+    unit: &str,
+) -> Result<Option<f64>, String> {
+    let stated = bend.quantity("angle").is_some();
+    let Some(radius) = bend
+        .quantity("radius")
+        .filter(|_| stated || super::component::radius_defined(bend))
+    else {
+        return Ok(None);
+    };
+    let radius =
+        convert(radius.value, &radius.unit, unit, Dimension::Length).map_err(|e| e.message)?;
+    let angle = if stated {
+        normalized(bend, "angle", Dimension::Angle, Range::Positive)?
+    } else {
+        super::component::included_angle(bend, chord()?)?
+    };
+    let arc = radius * angle;
+    if !arc.is_finite() || arc <= 0. {
+        return Err(format!("{} has no usable arc length in {unit}", bend.id));
+    }
+    Ok(Some(arc))
+}
+
 pub(super) fn station(
     model: &Model,
     element: &Record,
@@ -287,29 +321,7 @@ pub(super) fn station(
     let at = row.quantity(key).unwrap();
     let limit = match element.kind.as_str() {
         "pipe" => Some(station_limit(model, element, &at.unit)?),
-        "bend" => match element.quantity("radius") {
-            Some(radius)
-                if element.quantity("angle").is_some()
-                    || super::component::radius_defined(element) =>
-            {
-                let r = convert(radius.value, &radius.unit, &at.unit, Dimension::Length)
-                    .map_err(|error| error.message)?;
-                let angle = if element.entered("angle").is_some() {
-                    normalized(element, "angle", Dimension::Angle, Range::Positive)?
-                } else {
-                    super::component::included_angle(element, span(model, element, true)?)?
-                };
-                let arc = r * angle;
-                if !arc.is_finite() || arc <= 0. {
-                    return Err(format!(
-                        "{} has no usable arc length in {}",
-                        element.id, at.unit
-                    ));
-                }
-                Some(arc)
-            }
-            _ => None,
-        },
+        "bend" => arc(element, || span(model, element, true), &at.unit)?,
         _ => None,
     };
     if limit.is_some_and(|end| at.value > end) {

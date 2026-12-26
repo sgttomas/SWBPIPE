@@ -348,7 +348,11 @@ impl<'a, D: Document> Editor<'a, D> {
             ModelEdit::Reconnect(_) => routing::check_pipe(&next, target)?,
             ModelEdit::Corner(corner, _) => corner.verify(&next, target)?,
             ModelEdit::Split(plan) => plan.verify(&next, target)?,
-            ModelEdit::Transform(run, _) => run.verify(&next, &changes.related)?,
+            ModelEdit::Transform(run, motion) => {
+                run.verify(&next, &changes.related)?;
+                run.beside(&self.model, Some(&next), &motion)?;
+                run.joined(&self.model, &next, &motion)?;
+            }
             ModelEdit::Section(..) => fields::check_section(&next, next.get(target).unwrap())?,
             ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
             ModelEdit::Enter(kind, ..)
@@ -384,8 +388,11 @@ impl<'a, D: Document> Editor<'a, D> {
             });
         }
         change.affected_loads = crate::load_state_authoring::affected_by_up(&self.model, &next);
-        let swung = transform::swung(&self.model, &next);
-        change.affected_loads.extend(swung);
+        // Why: A transform turns a bend together with the offsets and couples on it.
+        if !matches!(edit, ModelEdit::Transform(..)) {
+            let swung = transform::swung(&self.model, &next);
+            change.affected_loads.extend(swung);
+        }
         self.model = next;
         change.entries = changes.entries;
         Ok(())

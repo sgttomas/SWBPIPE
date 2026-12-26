@@ -1,14 +1,16 @@
-//! Exchange records, imported numbers and rule outcomes come back exactly as they were made.
+//! Exchange records and imported numbers come back exactly as they were made.
 pub mod support;
+use miniz_oxide::{deflate::compress_to_vec_zlib, inflate::decompress_to_vec_zlib};
 use rusqlite::{Connection, params};
+use sha2::{Digest, Sha256};
+use std::path::Path;
 use support::{
-    exchange::{
-        chosen, comparison, export, filled, found, import, outcome, records, saved, value, values,
-    },
+    complete,
+    exchange::{chosen, comparison, export, filled, found, import, records, value, values},
     history::{Folder, changed, damage, free, record, rows},
 };
-use swbpipe_model_records::model::Model;
-use swbpipe_project_store::{Entry, ImportedValue, Match, Project, ProjectError, Verdict};
+use swbpipe_model_records::model::{Model, Origin};
+use swbpipe_project_store::{Entry, ImportedValue, Match, Project, ProjectError};
 
 fn check(project: &Project, first: &Model, second: &Model, saved: bool) {
     let heads = project.entries(&free()).unwrap();
@@ -109,11 +111,6 @@ fn a_record_must_fit_what_the_project_holds_and_is_made_once() {
     let unoffered = comparison(found(&state), unoffered, found("export-1"));
     refused("new", unoffered, known, Some("one"), &[]);
     for number in [f64::NAN, f64::INFINITY] {
-        let Entry::Outcome(mut entry) = outcome(saved("1"), Verdict::Within) else {
-            unreachable!()
-        };
-        entry.reading.value = number;
-        refused("new", Entry::Outcome(entry), known, Some("one"), &[]);
         let Entry::Export(mut entry) = export("x", "Z") else {
             unreachable!()
         };
@@ -156,6 +153,18 @@ fn a_kind_from_a_later_version_is_listed_and_kept_through_every_save() {
                 [],
             )
             .unwrap();
+        let [save, state, solve, entry]: [i64; 4] = later
+            .query_row("SELECT save, state, solve, entry + 3 FROM total", [], |r| {
+                Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?])
+            })
+            .unwrap();
+        let counted = [save, state, solve, entry].map(i64::to_le_bytes).concat();
+        later
+            .execute(
+                "UPDATE total SET entry = ?1, digest = ?2",
+                params![entry, format!("{:x}", Sha256::digest(counted))],
+            )
+            .unwrap();
         later
             .execute_batch("CREATE TABLE site_photo(id INTEGER, name TEXT); INSERT INTO site_photo VALUES (7, 'north');")
             .unwrap();
@@ -163,9 +172,7 @@ fn a_kind_from_a_later_version_is_listed_and_kept_through_every_save() {
     let read = |path: &std::path::Path| {
         let file = Connection::open(path).unwrap();
         let mut rows = file
-            .prepare(
-                "SELECT id, kind, name, state, recorded, digest, body FROM entry WHERE id > 14",
-            )
+            .prepare("SELECT id, kind, name, state, recorded, digest, body FROM entry WHERE id > 9")
             .unwrap();
         let rows: Vec<(i64, String, String, Option<i64>, String, String, String)> = rows
             .query_map([], |r| {
@@ -213,14 +220,7 @@ fn a_kind_from_a_later_version_is_listed_and_kept_through_every_save() {
     record(&opened.project, &third, "four", &rows(4.0));
     opened
         .project
-        .record_entry(
-            "outcome-new",
-            &outcome(saved("4"), Verdict::Within),
-            None,
-            None,
-            &[],
-            &free(),
-        )
+        .record_entry("import-new", &import("later.csv"), None, None, &[], &free())
         .unwrap();
     opened.project.save(&path, &third, &free()).unwrap();
     let other = folder.file("copy.swbpipe");
@@ -230,6 +230,191 @@ fn a_kind_from_a_later_version_is_listed_and_kept_through_every_save() {
         assert_eq!(after.1, before.1);
         assert_eq!(after.0[..3], before.0[..]);
         assert_eq!(after.0.len(), 4);
+    }
+}
+
+// Why: A project can be sent to others, and a folder often names a person.
+#[test]
+fn a_record_names_a_file_without_its_folder_and_the_project_keeps_no_folder() {
+    let folder = Folder::new();
+    let place = folder.file("Invented Person");
+    std::fs::create_dir(&place).unwrap();
+    let (project, first, second) = filled();
+    let known = first.state_id();
+    let state = Some(known.as_str());
+    for (n, file) in [
+        "/Users/person/plant.rules",
+        "work/plant.rules",
+        "C:\\Work\\plant.rules",
+        "plant.rules/",
+        "..",
+        " .. ",
+        " ",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let Entry::Export(mut sent) = export("x", "Z") else {
+            unreachable!()
+        };
+        let Entry::Import(mut read) = import("x") else {
+            unreachable!()
+        };
+        (sent.file, read.file) = (file.into(), file.into());
+        for (kind, entry) in [
+            ("export", Entry::Export(sent)),
+            ("import", Entry::Import(read)),
+        ] {
+            let answer =
+                project.record_entry(&format!("{kind} {n}"), &entry, state, None, &[], &free());
+            let refusal = answer.expect_err(file).to_string();
+            assert!(
+                refusal.contains("without its folder"),
+                "{kind} {file} gave {refusal}"
+            );
+        }
+    }
+    let odd = import("My rules: 3 (Δ).rules");
+    project
+        .record_entry("odd", &odd, state, None, &[], &free())
+        .unwrap();
+    // Why: The supplier of a name has the whole path. The model takes its last part and refuses the rest.
+    let source = place.join("pipes.json");
+    let mut draft = second.records().clone();
+    let from = |file: &str| Origin::Library {
+        file: file.into(),
+        version: "1".into(),
+        record: "pipe".into(),
+        content_sha256: "a".repeat(64),
+    };
+    draft.records[0].source.origin = from(source.to_str().unwrap());
+    let refusal = Model::from_records(draft.clone()).unwrap_err();
+    assert!(refusal[0].message.contains("without a folder"));
+    draft.records[0].source.origin = from(source.file_name().unwrap().to_str().unwrap());
+    let second = Model::from_records(draft).unwrap();
+    let path = place.join("line.swbpipe");
+    project.save(&path, &second, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap();
+    opened.project.save(&path, &opened.model, &free()).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let held = |text: &str| {
+        bytes
+            .windows(text.len())
+            .any(|part| part == text.as_bytes())
+    };
+    // Why: The file keeps each model packed, so its text must be read out to be searched.
+    let states = opened.project.history(&free()).unwrap();
+    let texts: Vec<_> = states
+        .iter()
+        .map(|state| opened.project.model(&state.state, &free()).unwrap())
+        .map(|model| model.stored().to_owned())
+        .collect();
+    assert!(texts.iter().any(|text| text.contains("pipes.json")));
+    assert!(!texts.iter().any(|text| text.contains("Invented Person")));
+    assert!(held("My rules: 3 (Δ).rules"));
+    assert!(!held("Invented Person"));
+    assert!(!held(folder.file("").to_str().unwrap()));
+}
+
+// Why: A development build before the rule could write such a state. This makes the rows it made.
+fn put_folder_in_state(path: &Path, known: &str) -> String {
+    let link = Connection::open(path).unwrap();
+    let (id, recorded, packed): (i64, String, Vec<u8>) = link
+        .query_row(
+            "SELECT id, recorded, model FROM state WHERE hash = ?1",
+            [known],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    let text = String::from_utf8(decompress_to_vec_zlib(&packed).unwrap()).unwrap();
+    // Why: The new name is as long as the old one, so the state's sizes stay right.
+    let text = text.replace("pipes.json", "Ann/p.json");
+    let hash = format!("{:x}", Sha256::digest(&text));
+    let digest = |id: Option<i64>, recorded: &str| {
+        let mut all = id.map_or(vec![], |id| id.to_le_bytes().to_vec());
+        for part in [&hash, recorded] {
+            all.extend((part.len() as i64).to_le_bytes());
+            all.extend(part.as_bytes());
+        }
+        format!("{:x}", Sha256::digest(&all))
+    };
+    let packed: String = compress_to_vec_zlib(text.as_bytes(), 6)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let mut act = format!(
+        "UPDATE state SET hash = '{hash}', model = x'{packed}', digest = '{}' WHERE id = {id};",
+        digest(None, &recorded)
+    );
+    let saves: Vec<(i64, String)> = link
+        .prepare("SELECT id, recorded FROM save WHERE state = ?1")
+        .unwrap()
+        .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    for (save, recorded) in saves {
+        act += &format!(
+            "UPDATE save SET digest = '{}' WHERE id = {save};",
+            digest(Some(save), &recorded)
+        );
+    }
+    drop(link);
+    damage(path, &act);
+    hash
+}
+
+#[test]
+fn no_route_records_a_folder_and_a_save_only_carries_an_earlier_state_as_it_was() {
+    let folder = Folder::new();
+    let named = |x: f64| {
+        let mut draft = Model::from_records(complete()).unwrap().records().clone();
+        draft.records[0].source.origin = Origin::Library {
+            file: "pipes.json".into(),
+            version: "1".into(),
+            record: "pipe".into(),
+            content_sha256: "a".repeat(64),
+        };
+        changed(&Model::from_records(draft).unwrap(), x)
+    };
+    let (first, second) = (named(1.0), named(2.0));
+    let says = |refusal: ProjectError| {
+        let ProjectError::Invalid(found) = refusal else {
+            panic!("{refusal}")
+        };
+        assert!(found[0].message.contains("without a folder"));
+    };
+    // Why: Recording and saving take a model, and no model can be made with a folder.
+    let text = first.stored().replace("pipes.json", "Ann/p.json");
+    says(ProjectError::Invalid(Model::open(&text).unwrap_err()));
+    let file = folder.file("line.json");
+    std::fs::write(&file, &text).unwrap();
+    assert!(Project::open(&file, &free()).is_err());
+    std::fs::write(&file, first.stored()).unwrap();
+    Project::open(&file, &free()).unwrap();
+
+    let path = folder.file("open.swbpipe");
+    let project = Project::new().unwrap();
+    project.save(&path, &first, &free()).unwrap();
+    put_folder_in_state(&path, &first.state_id());
+    says(Project::open(&path, &free()).unwrap_err());
+
+    let path = folder.file("earlier.swbpipe");
+    let project = Project::new().unwrap();
+    project.save(&path, &first, &free()).unwrap();
+    project.save(&path, &second, &free()).unwrap();
+    let old = put_folder_in_state(&path, &first.state_id());
+    let copy = folder.file("copy.swbpipe");
+    for next in [&copy, &path] {
+        let opened = Project::open(&path, &free()).unwrap();
+        assert_eq!(opened.model.stored(), second.stored());
+        says(opened.project.model(&old, &free()).unwrap_err());
+        opened.project.save(next, &named(3.0), &free()).unwrap();
+        let after = Project::open(next, &free()).unwrap().project;
+        says(after.model(&old, &free()).unwrap_err());
+        let states = after.history(&free()).unwrap();
+        let held = states.iter().filter(|state| state.state == old).count();
+        assert_eq!((states.len(), held), (3, 1));
     }
 }
 

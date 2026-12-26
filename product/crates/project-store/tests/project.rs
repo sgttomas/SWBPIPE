@@ -9,14 +9,15 @@ use support::{
     exchange::{self, records, values},
     history::{CONTEXT, Folder, cases, damage, every_row, free, record, rows, table},
     inventory,
+    runs::runs_of_like_named_packs,
 };
 use swbpipe_model_records::{
     binary64::canonical_json_binary64_v1_text,
     model::{Author, Model, Origin},
 };
 use swbpipe_project_store::{
-    Annotation, Durability, Entry, FORMAT_VERSION, ImportedValue, Project, ProjectError, Solver,
-    save as save_model,
+    Annotation, Durability, Entry, Evaluation, FORMAT_VERSION, ImportedValue, Project,
+    ProjectError, Run, Solver, save as save_model,
 };
 use swbpipe_results::reader::{Filter, Query, Row};
 
@@ -47,6 +48,11 @@ fn row_facts(solve: &str, rows: &[Row]) -> Vec<Fact> {
 fn entry_facts(name: &str, held: &(Entry, Vec<ImportedValue>), of: String) -> Fact {
     let bits: Vec<_> = held.1.iter().map(|v| v.value.to_bits()).collect();
     (format!("record {name}"), format!("{of} {held:?} {bits:?}"))
+}
+
+fn run_fact(state: &str, solve: &str, run: &Run, all: &[Evaluation], read: &[Row]) -> Fact {
+    let what = format!("{state} {solve} {run:?} {all:?} {read:?}");
+    ("run".into(), what)
 }
 
 fn solves() -> [(&'static str, f64, usize); 3] {
@@ -90,6 +96,12 @@ fn given(states: [&Model; 2], open: &Model) -> Vec<Fact> {
         let of = format!("{:?} {solve:?}", Some(state));
         facts.push(entry_facts(&name, &(entry, values(&name)), of));
     }
+    let solved = table("one", &ids[0], &rows(1.0), true);
+    let page = solved.page(&page_from(0)).unwrap();
+    let read = [0, 1, 3, 8].map(|at: usize| page.rows[at].row.clone());
+    for (run, all) in runs_of_like_named_packs() {
+        facts.push(run_fact(&ids[0], "one", &run, &all, &read));
+    }
     facts
 }
 
@@ -131,10 +143,17 @@ fn contents(path: &Path) -> Vec<Fact> {
             facts.push((format!("field of {name}"), format!("{field:?}")));
         }
     }
-    for head in project.entries(&free()).unwrap() {
+    let entries = project.entries(&free()).unwrap();
+    for head in entries.iter().filter(|head| head.kind != "run") {
         let of = format!("{:?} {:?}", head.state, head.solve.as_deref());
         let held = project.entry(&head.name, &free()).unwrap();
         facts.push(entry_facts(&head.name, &held, of));
+    }
+    for head in project.runs(&free()).unwrap() {
+        let page = project.run_page(&head.name, 0, 1000, &free()).unwrap();
+        let read: Vec<_> = page.rows.into_values().collect();
+        let all = &page.evaluations;
+        facts.push(run_fact(&head.state, &head.solve, &head.run, all, &read));
     }
     facts
 }
@@ -153,6 +172,16 @@ fn filled() -> (Project, Model, Model) {
         .label_state(&first.state_id(), &label("Rev 0"), &free())
         .unwrap();
     project.label_solve("two", &label("Hot"), &free()).unwrap();
+    for (run, all) in runs_of_like_named_packs() {
+        let kept = project.record_run(
+            &run,
+            || all.iter().cloned(),
+            &first.state_id(),
+            "one",
+            &free(),
+        );
+        assert!(kept.unwrap().new);
+    }
     let draft = first.records();
     println!("{} fields of every kind", inventory(draft).unwrap());
     let mut sources = BTreeSet::new();
@@ -510,6 +539,130 @@ fn an_altered_save_is_refused_by_name_and_never_opens_another_model() {
         opened("UPDATE save SET state = (SELECT state FROM save WHERE id = 2) WHERE id = 1");
     let refusal = earlier.unwrap().project.history(&free()).unwrap_err();
     assert!(refusal.to_string().contains("save 1"), "{refusal}");
+}
+
+#[test]
+fn an_altered_time_or_label_is_refused_by_name_and_the_project_still_opens() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let (project, first, second) = filled();
+    let label = Annotation {
+        name: "Before the support moved".into(),
+        tags: vec!["review".into()],
+        notes: "Checked by hand.".into(),
+    };
+    let state = first.state_id();
+    project.label_state(&state, &label, &free()).unwrap();
+    project.label_solve("one", &label, &free()).unwrap();
+    project.save(&path, &second, &free()).unwrap();
+    let broken = folder.file("broken.swbpipe");
+    let on_state = format!("WHERE target = 'state:{state}'");
+    let time = format!("WHERE hash = '{state}'");
+    for (act, named) in [
+        (
+            format!("UPDATE state SET recorded = '2001-01-01T00:00:00.000Z' {time}"),
+            &state[..],
+        ),
+        (format!("UPDATE state SET digest = '' {time}"), &state),
+        (
+            format!("UPDATE annotation SET name = 'After' {on_state}"),
+            &state,
+        ),
+        (
+            format!("UPDATE annotation SET tags = '[]' {on_state}"),
+            &state,
+        ),
+        (
+            format!("UPDATE annotation SET notes = '' {on_state}"),
+            &state,
+        ),
+        (
+            "UPDATE annotation SET name = 'x' WHERE target = 'solve:one'".into(),
+            "solve:one",
+        ),
+        // Why: Each label is sound by itself. Only its place is wrong.
+        (
+            "DELETE FROM annotation WHERE target = 'solve:one';
+             UPDATE annotation SET target = 'solve:one' WHERE target LIKE 'state:%'
+                   AND name = 'Before the support moved'"
+                .into(),
+            "solve:one",
+        ),
+    ] {
+        fs::copy(&path, &broken).unwrap();
+        damage(&broken, &act);
+        let opened = Project::open(&broken, &free()).unwrap();
+        assert_eq!(opened.model.stored(), second.stored());
+        let refusal = opened.project.history(&free()).unwrap_err();
+        assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+        assert!(refusal.to_string().contains(named), "{act} gave {refusal}");
+    }
+}
+
+#[test]
+fn a_lost_last_save_is_refused_and_any_other_lost_last_record_is_said() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let (project, first, second) = filled();
+    project.save(&path, &first, &free()).unwrap();
+    project.save(&path, &second, &free()).unwrap();
+    let broken = folder.file("broken.swbpipe");
+    let opened = |act: &str| {
+        fs::copy(&path, &broken).unwrap();
+        damage(&broken, act);
+        Project::open(&broken, &free())
+    };
+    assert!(
+        opened("UPDATE total SET save = save")
+            .unwrap()
+            .missing
+            .is_empty()
+    );
+    let last =
+        |table: &str| format!("DELETE FROM {table} WHERE id = (SELECT max(id) FROM {table})");
+    let refusal = opened(&last("save")).map(drop).unwrap_err();
+    assert!(refusal.to_string().contains("last save"), "{refusal}");
+    for table in ["solve", "entry"] {
+        let found = opened(&last(table)).unwrap();
+        assert_eq!(found.model.stored(), second.stored());
+        assert_eq!(found.missing.len(), 1, "{:?}", found.missing);
+        assert!(found.missing[0].contains(table), "{:?}", found.missing);
+        let listed = match table {
+            "entry" => found.project.entries(&free()).map(drop),
+            _ => found.project.history(&free()).map(drop),
+        };
+        assert!(listed.unwrap_err().to_string().contains(table));
+        // Why: A save must neither forget the loss nor give the lost number to a new record.
+        let kept = folder.file("kept.swbpipe");
+        record(
+            &found.project,
+            &second,
+            &format!("after {table}"),
+            &rows(9.0),
+        );
+        found.project.save(&kept, &second, &free()).unwrap();
+        let again = Project::open(&kept, &free()).unwrap();
+        let listed = again.project.history(&free()).map(drop);
+        assert_eq!(listed.is_err(), table == "solve");
+    }
+    // Why: The open model is that of the first state again, so the second can go without it.
+    project.save(&path, &first, &free()).unwrap();
+    let found = opened("DELETE FROM state WHERE id = 2").unwrap();
+    assert_eq!(found.model.stored(), first.stored());
+    assert_eq!(found.missing.len(), 1, "{:?}", found.missing);
+    assert!(found.missing[0].contains("state"), "{:?}", found.missing);
+    for act in [
+        "DELETE FROM total",
+        "UPDATE total SET save = save - 1",
+        "UPDATE total SET solve = solve - 1",
+        "UPDATE total SET digest = ''",
+    ] {
+        let refusal = opened(act).map(drop).unwrap_err();
+        assert!(
+            refusal.to_string().contains("count of records"),
+            "{refusal}"
+        );
+    }
 }
 
 #[test]

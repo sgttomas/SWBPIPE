@@ -19,6 +19,7 @@ pub use open_pipe_stress_canonical_json::records::operating_conditions::*;
 use crate::{Diagnostic, PreviewModel, PreviewPrimitiveLoad};
 mod codes;
 pub mod resolution;
+pub(crate) mod unused;
 
 /// A test case on the pressure-free route (DEL-05-01 REQ-014), refused by name.
 pub use crate::hydrostatic::LOAD_CASE_TEST_CONDITION_PRESSURE_FREE;
@@ -58,6 +59,13 @@ pub(crate) fn judge(model: &PreviewModel) -> Judgement {
     Judgement { diagnostics, document_refused: false, plan, test_contents }
 }
 
+// Why: The warnings wait for the solve, since a refused model gives none.
+#[derive(Default)]
+pub(crate) struct Lowered {
+    pub(crate) added: Vec<(usize, String)>,
+    pub(crate) unused: Vec<Diagnostic>,
+}
+
 /// §1.5: the lowering. It runs first in the solve, before `validate_profile`:
 /// it takes [`judge`]'s diagnostics, applies its plan when there is one, and then
 /// removes every member no later stage reads. A document refused by a
@@ -65,14 +73,16 @@ pub(crate) fn judge(model: &PreviewModel) -> Judgement {
 /// Returns the added weights it appended, as (case index, load id): the
 /// seismic model-check warning names exactly these as a condition's added
 /// weight (DEL-05-01 REQ-008), whatever an authored load's id or provenance.
-pub(crate) fn lower(model: &mut PreviewModel, diagnostics: &mut Vec<Diagnostic>) -> Vec<(usize, String)> {
+pub(crate) fn lower(model: &mut PreviewModel, diagnostics: &mut Vec<Diagnostic>) -> Lowered {
     let judged = judge(model);
     diagnostics.extend(judged.diagnostics);
     if judged.document_refused {
-        return Vec::new();
+        return Lowered::default();
     }
     let added = judged.plan.map(|planned| planned.apply(model)).unwrap_or_default();
     model.test_contents = judged.test_contents;
+    // Why: The earlier version said nothing, and replay reproduces its replies.
+    let unused = if crate::replaying() { Vec::new() } else { unused::warnings(model) };
     // The members no later stage reads.
     model.condition_sets.clear();
     model.spectra.clear();
@@ -83,7 +93,7 @@ pub(crate) fn lower(model: &mut PreviewModel, diagnostics: &mut Vec<Diagnostic>)
         case.condition_use = None;
     }
     crate::document_members::lower_axis_aligned_directions(model);
-    added
+    Lowered { added, unused }
 }
 
 /// The `document_kind` of [`preview_operating_conditions`]'s report.

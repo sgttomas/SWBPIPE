@@ -15,6 +15,8 @@ DECLARATION = "swbpipe-checks.json"
 NUMERICAL = "numerical-comparison"
 SHARED = {"product/Cargo.toml", "product/Cargo.lock", "product/package.json",
           "product/package-lock.json", "product/tsconfig.json"}
+# Why: Only the safety job of every run and the repository regressions read the accepted definition's checksum.
+PRD_PIN = "docs/PRD.sha256"
 FIXTURES = ("fixtures/", "product/reference/core/", "product/reference/fixtures/", "product/reference/validation/")
 # CLM-003's future checks are visible until their first real declaration.
 # This inventory is for reporting only. Selection uses actual inputs.
@@ -208,7 +210,8 @@ def dependents(graph: dict[str, set[str]], changed: set[str]) -> set[str]:
 
 
 def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], paths: set[str] | None,
-           *, locations: set[str] | None = None) -> Plan:
+           *, locations: set[str] | None = None, same_tables=False) -> Plan:
+    """`same_tables` states that the structure record's parsed tables are unchanged, so only its prose differs."""
     # Unit paths in both build graphs are relative to product/.
     units = sorted(graph, key=len, reverse=True)
 
@@ -219,6 +222,11 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
         return Plan(set(graph), tuple(checks), True, ())
     touched = set()
     regressions = False
+    changed = paths
+    if same_tables and structure.RECORD in paths:
+        # Why: Every declared reader takes the record through its parsers. The regressions also read its text.
+        paths = {path for path in paths if path != structure.RECORD}
+        regressions = True
     unknown = set()
     # A dedicated runner or criteria folder is not covered by ordinary
     # repository pytest discovery. Its declared reader must account for it.
@@ -236,6 +244,8 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
             unknown.add(path)  # Include surviving readers when a declaration moves or disappears.
         elif unit:
             touched.add(unit)
+        elif path == PRD_PIN:
+            regressions = True
         elif path.startswith((".github/", "tools/ci/", "tools/software_workflow/", "tools/deliverables/",
                               "tools/validation/", "product/checks/")) or path == "software-workflow.json":
             regressions = True
@@ -259,7 +269,7 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
         workspace_target = "tools/software_workflow/test_crate_check.py"
         if not any(PurePosixPath(p).name in {"Cargo.toml", "package.json", "tsconfig.json"} for p in paths):
             workspace_target += "::test_audit_uses_the_record_and_resolved_graphs"
-    registers = () if regressions else register_tests(paths, selected)
+    registers = () if regressions else register_tests(changed, selected)
     return Plan(affected, selected, regressions or bool(touched), (), workspace_target, registers)
 
 

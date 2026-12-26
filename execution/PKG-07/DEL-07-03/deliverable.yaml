@@ -176,6 +176,16 @@ needs:
       named warning and one ending solved without one, and the warnings part
       gives that warning with its case and none for the other (REQ-008,
       AC-001, AC-009, VER-010).
+  - from: DEL-03-13
+    gating: false
+    when: When the warnings part shows the warnings of a solve.
+    condition: >-
+      A solved result names the operating condition values that did not act by
+      one warning for each condition, with the stable code
+      `OPERATING_CONDITION_VALUES_NOT_USED`. Its message holds the condition,
+      the values, the cases and what the person can do. Its `affected_refs`
+      hold the condition's key and then at most ten of the cases that use its
+      values (REQ-008, AC-009).
   - from: DEL-03-08
     gating: false
     condition: >-
@@ -258,7 +268,11 @@ needs:
   - from: DEL-08-02
     gating: false
     condition: >-
-      Same-labelled pack versions for the reopened outcome check (VER-011).
+      Same-labelled pack versions for the reopened outcome check, and runs
+      of a pack recorded on a solve only when asked for, each with the pack's
+      version and the library values it used (DEL-08-02: REQ-004, AC-004).
+      The rule outcomes part takes outcomes only from a recorded run and
+      names it (REQ-009, VER-011).
     when: When versioned pack files and the project file land.
   - from: DEL-06-03
     gating: false

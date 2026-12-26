@@ -15,6 +15,7 @@ APP = "product/app/"
 WORKER = "product/crates/solve-process/"
 STORE = "product/crates/project-store/"
 TOOLS = "product/crates/assistant-tools/"
+RULES = "product/crates/rules/"
 HOST = "product/crates/assistant-host/"
 AGENT = "src/embedded_agent/"
 # Why: Written from account rows P-59 and P-60, so a file that never arrives fails by name.
@@ -166,11 +167,18 @@ class NativeHistory(unittest.TestCase):
             self.assertEqual(before_edits[target], self.prior[source], source)
         kept = {name for name in self.keep if Path(name).stem in HISTORY}
         host = HOST_FILES - AWAITED
-        self.assertEqual(remaining, self.keep - models - csv - tools - kept - host)
+        selection = {"src/rule_solver_selection.rs": RULES + "src/rule_solver_selection.rs",
+                     "src/rule_solver_selection_tests.rs": RULES + "tests/rule_solver_selection_tests.rs"}
+        for name, target in selection.items():
+            self.assertIn(target, self.present)
+            self.assertNotIn(EARLIER + name, self.present)
+            commit = moved(self.root, BASELINE, self.head, EARLIER + name, target, self.prior[EARLIER + name][2])
+            self.assertEqual(tree(self.root, commit)[target], self.prior[EARLIER + name])
+        self.assertEqual(remaining, self.keep - models - csv - tools - kept - host - selection.keys())
         self.assertEqual(set(self.carried) & remaining, {SHARED})
         for name in remaining:
             self.assertEqual(self.prior[EARLIER + name], self.present[EARLIER + name], name)
-        self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools | kept | host), 138)
+        self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools | kept | host | selection.keys()), 138)
 
     def test_each_assistant_host_file_moves_unchanged_or_is_still_awaited(self):
         self.assertLessEqual(AWAITED, HOST_FILES)

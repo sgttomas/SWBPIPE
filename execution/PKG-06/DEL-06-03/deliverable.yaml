@@ -16,8 +16,16 @@ needs:
       file it changes still reaching its place at `a47e75ffc9` (DEL-10-09:
       AC-007); what the window computed through the browser build of the core
       answered by the native side (DEL-10-09: AC-001). This piece is last in
-      MOD-09's order (DEL-05-02 > DEL-05-03 > DEL-10-09 > DEL-06-03) and
-      moves library apply out of MOD-09 (REQ-009, AC-009).
+      MOD-09's order (DEL-05-02 > DEL-05-03 > DEL-10-09 > DEL-05-04 >
+      DEL-06-03) and moves library apply out of MOD-09 (REQ-009, AC-009).
+  - from: DEL-05-04
+    condition: >-
+      Its three changes to MOD-09, landed (DL-76): the transform for every
+      kind of component, the expansion of an operation into existing ones,
+      and the named step in the history. Nothing in this piece uses them.
+      They land first because both pieces change MOD-09. What DEL-05-04
+      only adds through IF-08 need not land first.
+    when: Moving library apply out of MOD-09.
   - from: DEL-05-02
     condition: >-
       Departure D-7 as DEL-05-02 creates it: library apply

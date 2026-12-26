@@ -59,6 +59,14 @@ pub(crate) fn save_digest(id: i64, state: &str, recorded: &str) -> String {
     stream.finish()
 }
 
+// Why: The state's hash covers its model. This covers the time the history shows for it.
+pub(crate) fn state_digest(hash: &str, recorded: &str) -> String {
+    let mut stream = Stream::default();
+    stream.text(hash.as_bytes());
+    stream.text(recorded.as_bytes());
+    stream.finish()
+}
+
 pub(crate) fn check_save(
     state: &str,
     (id, recorded, digest): (i64, String, String),
@@ -116,15 +124,17 @@ impl Store {
         let before = self.added_bytes()?;
         let packed = memory::pack(model.stored().as_bytes());
         let id = self.next("state")?;
+        let recorded = now()?;
         self.link.execute(
-            "INSERT INTO main.state VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO main.state VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 id,
                 hash,
-                now()?,
+                recorded,
                 bytes,
                 Weight::of(model.stored().as_bytes()).price(),
-                packed
+                packed,
+                state_digest(&hash, &recorded)
             ],
         )?;
         self.keep(lease, before)?;
