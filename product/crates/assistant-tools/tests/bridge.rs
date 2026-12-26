@@ -126,6 +126,99 @@ async fn discovery_and_an_edit_cross_the_contained_bridge_on_the_open_session() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn refused_case_edits_explain_how_to_retry_without_changing_the_open_model() {
+    let window = desktop();
+    let commands = window.window_commands();
+    let host = LiveHost::start(window.clone(), "session", "trial")
+        .await
+        .unwrap();
+    let mut client = Client::connect(&host);
+    let node = commands.operation("create_node");
+    client.call(node, packet("node", 1, commands[node]["example"].clone()));
+    let read = json!({"request":"trial","id":"inspect","arguments":{}});
+    let case = commands.operation("create_load_case");
+    let mut edit = json!({"id":"case","request":"trial","arguments":commands[case]["example"]});
+    let refused = |client: &mut Client, edit: &Value, reason: &str| {
+        let before = client.call("read_model", read.clone());
+        let history = client.call("read_history", read.clone());
+        let raw = edit.to_string();
+        let reply = client.raw(case, &raw);
+        assert_eq!(reply["refused"], true, "{reply}");
+        assert_eq!(reply["error"], reason);
+        assert_eq!(window.window(case, &raw).unwrap_err(), reason);
+        assert_eq!(client.call("read_history", read.clone()), history);
+        let model = client.call("read_model", read.clone());
+        assert_eq!(model, before);
+        model["revision"].clone()
+    };
+    let revision = refused(
+        &mut client,
+        &edit,
+        "Missing expected.model. The current model revision is 2. \
+         For editable models, call read_model first. Retry with the intended revision in expected.model.",
+    );
+    edit["expected"] = json!({"model":revision});
+    edit["arguments"]["values"]["loads"] = json!(["point_load"]);
+    let unknown = "contains an unknown load ID. When creating a case, set loads to [] \
+                   and attach new loads afterwards. When checking a model document, \
+                   use IDs of loads in that document.";
+    let reason = format!("case[operating].loads {unknown}");
+    refused(&mut client, &edit, &reason);
+
+    edit["arguments"]["values"]["loads"] = json!([]);
+    assert_eq!(client.call(case, edit)["model"], 3);
+    let load = commands.operation("create_primitive_load");
+    let mut args = commands[load]["example"].clone();
+    args["case"] = json!("operating");
+    args["values"]["node"] = json!("outlet");
+    assert_eq!(client.call(load, packet("load", 3, args))["model"], 4);
+    let model = client.call("read_model", read.clone());
+    let history = client.call("read_history", read.clone());
+    let steps = history["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 3);
+    assert!(
+        steps
+            .iter()
+            .all(|s| s["author"] == "assistant" && s["request"] == "trial")
+    );
+
+    // Why: The same load ID is valid in the document but cannot be supplied when creating another case.
+    let mut document = model["document"].clone();
+    let records = document["records"].as_array_mut().unwrap();
+    let operating = records.iter_mut().find(|r| r["id"] == "operating").unwrap();
+    let loads = &mut operating["fields"]["loads"]["entered"]["value"];
+    assert_eq!(*loads, json!(["pull"]));
+    *loads = json!(["ghost"]);
+    let check = |client: &mut Client, doc: &Value| {
+        let args = json!({"scope":"model","text":doc.to_string()});
+        client.call("check_document", packet("check", 4, args))["report"].clone()
+    };
+    let report = check(&mut client, &document);
+    assert_eq!(report["blocking"], true);
+    assert_eq!(report["diagnostics"][0]["code"], "MODEL-VALUE");
+    assert_eq!(report["diagnostics"][0]["message"], reason);
+    assert_eq!(check(&mut client, &model["document"])["blocking"], false);
+
+    let mut second = packet("second", 4, commands[case]["example"].clone());
+    second["arguments"]["target"] = json!("second");
+    second["arguments"]["values"]["loads"] = json!(["ghost"]);
+    refused(
+        &mut client,
+        &second,
+        &format!("case[second].loads {unknown}"),
+    );
+    second["arguments"]["values"]["loads"] = json!(["pull"]);
+    refused(
+        &mut client,
+        &second,
+        "Create an empty case before assigning its loads",
+    );
+    second["arguments"]["values"]["loads"] = json!([]);
+    assert_eq!(client.call(case, second)["model"], 5);
+    host.close("complete").await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn both_callers_check_original_integer_tokens_before_binary64_rounding() {
     let a = desktop();
     let b = desktop();

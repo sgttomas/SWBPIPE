@@ -903,6 +903,12 @@ fn next(value: u64) -> Result<u64, String> {
 }
 
 pub(crate) fn check_revision(name: &str, expected: Option<u64>, current: u64) -> Result<(), String> {
+    if name == "model" && expected.is_none() {
+        return Err(format!(
+            "Missing expected.model. The current model revision is {current}. \
+             For editable models, call read_model first. Retry with the intended revision in expected.model."
+        ));
+    }
     if expected != Some(current) {
         return Err(format!("Expected the current {name} revision {current}"));
     }
