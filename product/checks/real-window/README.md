@@ -105,7 +105,9 @@ at the configured minimum **frame** ([issue 944](https://github.com/sgttomas/SWB
 This launch keeps the product's minimum unchanged. It checks the native
 frame in logical points and reports the measured page size. It opens
 Panels → Model entry, scrolls the panel when needed and checks that
-Set shear model fits, passes hit testing and takes focus. It checks that
+Set shear model fits, passes hit testing and takes focus. It then checks
+Pressure case in Pressure and elasticity and Set angle unit in Project
+units the same way. It checks that
 clipping the button defeats the hit test and that changing the frame
 height on a copy of the report fails the size check. It contributes no
 coverage steps. It does not exercise a manual resize.

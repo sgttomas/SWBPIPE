@@ -24,7 +24,11 @@ function problem({frame, size, reached}) {
   }
   if (!Array.isArray(size) || size.length !== 2 || !size.every(n => Number.isInteger(n) && n > 0)
       || size[0] > minWidth || size[1] > minHeight) return "Invalid page size";
-  if (reached?.control !== "Set shear model" || !Number.isFinite(reached.scrolled)) return "Missing control";
+  if (!Array.isArray(reached?.forms) || reached.forms.length !== 2) return "Missing entry forms";
+  const readings = [reached, ...reached.forms];
+  for (const [i, name] of ["Set shear model", "Pressure case", "Set angle unit"].entries()) {
+    if (readings[i]?.control !== name || !Number.isFinite(readings[i].scrolled)) return "Missing " + name;
+  }
 }
 const failure = problem(report);
 if (failure) throw Error(failure + ": " + JSON.stringify(report));
@@ -32,4 +36,4 @@ const wrong = { ...report, frame: [report.frame[0], report.frame[1] + 1] };
 if (problem(wrong) !== wrongFrame) throw Error("Wrong frame height went undetected");
 const [width, height] = report.size;
 console.log(`Minimum frame ${report.frame.join(" by ")}, page ${width} by ${height}, `
-  + `scrolled ${report.reached.scrolled} to reach ${report.reached.control}`);
+  + [report.reached, ...report.reached.forms].map(r => `scrolled ${r.scrolled} to reach ${r.control}`).join(", "));

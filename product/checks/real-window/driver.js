@@ -424,14 +424,15 @@
       && !document.querySelector(".figure-canvas canvas")?.drawingPending;
   }
 
-  async function minimumFrame() {
-    function button(name) {
-      const target = single(controls().filter(b => nameOf(b) === name), name);
-      if (target.matches(":disabled") || target.closest('[aria-disabled="true"],[inert]')) {
-        throw Error(name + " is disabled");
-      }
-      return target;
+  function enabledControl(target, name) {
+    if (target.matches(":disabled") || target.closest('[aria-disabled="true"],[inert]')) {
+      throw Error(name + " is disabled");
     }
+    return target;
+  }
+
+  async function minimumFrame() {
+    const button = name => enabledControl(single(controls().filter(b => nameOf(b) === name), name), name);
     for (const name of ["Panels", "Model entry"]) {
       const target = button(name);
       exposed(target, name);
@@ -440,8 +441,21 @@
       await until(windowSettled, SETTLE_MS, name);
     }
     const panel = single(elements("aside .panel-body"), "Model entry scroll area");
-    const name = "Set shear model";
-    const target = button(name);
+    const settings = await reachControl(panel, button("Set shear model"), "Set shear model");
+    const forms = [];
+    for (const [text, name] of [["Pressure and elasticity", "Pressure case"], ["Project units", "Set angle unit"]]) {
+      panel.scrollBy({top: -panel.scrollHeight, behavior: "instant"});
+      await pause();
+      exposed(single(fields("Entry form"), "Entry form"), "Entry form");
+      await change({label: "Entry form", text}, true);
+      await until(windowSettled, SETTLE_MS, text);
+      const target = name === "Pressure case" ? enabledControl(single(fields(name, panel), name), name) : button(name);
+      forms.push(await reachControl(panel, target, name));
+    }
+    return { ...settings, forms };
+  }
+
+  async function reachControl(panel, target, name) {
     const bounds = panel.getBoundingClientRect();
     if (!panel.contains(target)) throw Error(name + " is outside Model entry");
     const before = target.getBoundingClientRect();
@@ -461,6 +475,7 @@
     target.focus({preventScroll: true});
     if (document.activeElement !== target) throw Error(name + " cannot take focus");
     const reached = { control: name, scrolled: panel.scrollTop - start };
+    if (name !== "Set shear model") return reached;
     // Why: A centre hit alone would pass a button whose lower edge is cut off.
     const original = target.style.clipPath;
     try {
