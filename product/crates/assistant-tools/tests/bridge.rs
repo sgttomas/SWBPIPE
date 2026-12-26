@@ -126,6 +126,69 @@ async fn discovery_and_an_edit_cross_the_contained_bridge_on_the_open_session() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn refused_case_edits_explain_how_to_retry_without_changing_the_open_model() {
+    let window = desktop();
+    let commands = window.window_commands();
+    let host = LiveHost::start(window.clone(), "session", "trial")
+        .await
+        .unwrap();
+    let mut client = Client::connect(&host);
+    let node = commands.operation("create_node");
+    client.call(node, packet("node", 1, commands[node]["example"].clone()));
+    let read = json!({"request":"trial","id":"inspect","arguments":{}});
+    let before = client.call("read_model", read.clone());
+    let history = client.call("read_history", read.clone());
+    let case = commands.operation("create_load_case");
+    let mut edit = json!({"id":"case","request":"trial","arguments":commands[case]["example"]});
+    let refused = |client: &mut Client, edit: &Value, reason: &str| {
+        let raw = edit.to_string();
+        let reply = client.raw(case, &raw);
+        assert_eq!(reply["refused"], true, "{reply}");
+        assert_eq!(reply["error"], reason);
+        assert_eq!(window.window(case, &raw).unwrap_err(), reason);
+        assert_eq!(client.call("read_history", read.clone()), history);
+        let model = client.call("read_model", read.clone());
+        assert_eq!(model, before);
+        model["revision"].clone()
+    };
+    let revision = refused(
+        &mut client,
+        &edit,
+        "Missing expected.model. Read the current model (revision 2) with read_model, \
+         then retry with its revision in expected.model.",
+    );
+    edit["expected"] = json!({"model":revision});
+    edit["arguments"]["values"]["loads"] = json!(["point_load"]);
+    refused(
+        &mut client,
+        &edit,
+        "case[operating].loads contains an unknown load ID. Use IDs of existing loads. \
+         For a new case, set loads to [] and attach new loads afterwards.",
+    );
+
+    edit["arguments"]["values"]["loads"] = json!([]);
+    assert_eq!(client.call(case, edit)["model"], 3);
+    let load = commands.operation("create_primitive_load");
+    let mut args = commands[load]["example"].clone();
+    args["case"] = json!("operating");
+    args["values"]["node"] = json!("outlet");
+    assert_eq!(client.call(load, packet("load", 3, args))["model"], 4);
+    let model = client.call("read_model", read.clone());
+    let records = model["document"]["records"].as_array().unwrap();
+    let case = records.iter().find(|r| r["id"] == "operating").unwrap();
+    assert_eq!(case["fields"]["loads"]["entered"]["value"], json!(["pull"]));
+    let history = client.call("read_history", read);
+    let steps = history["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 3);
+    assert!(
+        steps
+            .iter()
+            .all(|s| s["author"] == "assistant" && s["request"] == "trial")
+    );
+    host.close("complete").await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn both_callers_check_original_integer_tokens_before_binary64_rounding() {
     let a = desktop();
     let b = desktop();
