@@ -335,3 +335,60 @@ fn a_slot_cannot_migrate_to_an_earlier_pack_and_its_name_can_be_rule_pack() {
     call(&session, None, "redo", json!({"pack":9}), json!({})).unwrap();
     assert_eq!(read()["document"], confirmed);
 }
+
+#[test]
+fn restoring_the_persons_original_pack_does_not_pin_an_assistants_load() {
+    let list = catalogue();
+    let session = open(&list);
+    let host = session.begin("demo", "R").unwrap();
+    let original = session.current().1;
+    let contents = |value| json!({"metadata":{"name":"Mine"},"value_slots":[
+        {"slot_id":"x","quantity_intent":{"dimension":"stress","unit_ref":"MPa"},
+            "supplied_value":{"value":value,"unit_ref":"MPa"}}]});
+    let text = write(&contents(100).to_string());
+    let whole = &operations().operation("write_rule_pack").unwrap().name;
+    let slot = &operations().operation("set_rule_limit").unwrap().name;
+    let load = &operations().operation("update_load").unwrap().name;
+    let read = || call(&session, None, "read_pack", json!({}), json!({})).unwrap();
+    let history = || call(&session, None, "read_history", json!({}), json!({})).unwrap();
+    call(&session, None, whole, json!({"pack":1}), text.clone()).unwrap();
+    let edit = call(&session, Some(&host), load, json!({"model":2}), change_force(900.)["arguments"].clone()).unwrap();
+    let loaded = session.current().1;
+    let limit = json!({"target":"x","values":{"limit":q(80.,"MPa")}});
+    let changed = call(&session, Some(&host), slot, json!({"pack":2}), limit).unwrap();
+    let pending = read();
+    assert_eq!(pending["document"]["limits"]["x"]["pending"], true);
+
+    // Why: Re-entering identical text cannot clear a mark, including in the middle of a batch.
+    let revs = json!({"model":3,"pack":3});
+    let before = history();
+    let same = write(&contents(80).to_string());
+    let batch = json!({"changes":[change_force(500.),{"id":"pack","operation":whole,"arguments":same}]});
+    for (name, input) in [(whole.as_str(), same), ("check_changes", batch.clone()), ("apply_changes", batch)] {
+        let error = call(&session, None, name, revs.clone(), input).unwrap_err();
+        assert!(error.contains("The rule pack is unchanged"), "{error}");
+        assert_eq!(read(), pending);
+        assert_eq!(history(), before);
+        assert_eq!(session.current().1.stored(), loaded.stored());
+    }
+    call(&session, None, whole, json!({"pack":3}), text).unwrap();
+    let restored = read()["document"].clone();
+    assert_eq!(restored["content"], contents(100));
+    assert_eq!(restored["text"]["author"], "person");
+    assert_eq!(restored["limits"], json!({}));
+    let steps = history()["steps"].clone();
+    let single = json!({"step":changed["step"]});
+    call(&session, None, "undo_change", json!({"pack":4}), single.clone()).unwrap();
+    assert_eq!(session.current().1.stored(), loaded.stored());
+    assert_eq!(read()["document"], restored);
+    call(&session, None, "redo_change", json!({"pack":5}), single).unwrap();
+    assert_eq!(history()["steps"], steps);
+    let group = json!({"step":edit["step"]});
+    call(&session, None, "undo_request", json!({"model":3,"pack":6}), group).unwrap();
+    assert_eq!(session.current().1.stored(), original.stored());
+    assert_eq!(read()["document"], restored);
+    call(&session, None, "redo", json!({"model":4,"pack":7}), json!({})).unwrap();
+    assert_eq!(session.current().1.stored(), loaded.stored());
+    assert_eq!(read()["document"], restored);
+    assert_eq!(history()["steps"], steps);
+}

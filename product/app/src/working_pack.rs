@@ -1,5 +1,5 @@
 //! The rule pack open beside the model. Its edits share the model's history.
-use open_pipe_stress_operation_applier::editor::Document;
+use open_pipe_stress_operation_applier::editor::{Change, Document};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -46,9 +46,6 @@ impl WorkingPack {
         if !content.is_object() {
             return Err("A rule pack is one JSON object".into());
         }
-        if self.content.as_deref() == Some(&content) {
-            return Err("The rule pack is unchanged".into());
-        }
         self.content = Some(Arc::new(content));
         self.text = Some(entry.source.clone());
         self.limits.clear();
@@ -66,7 +63,8 @@ impl WorkingPack {
             return Err(format!("The rule pack does not hold one limit named {slot}"));
         };
         let value = json!({"value": limit.value, "unit_ref": limit.unit});
-        if held["supplied_value"] == value {
+        if held["supplied_value"]["value"].as_f64() == Some(limit.value)
+            && held["supplied_value"]["unit_ref"] == limit.unit {
             return Err(format!("The limit {slot} is unchanged"));
         }
         held["supplied_value"] = value;
@@ -86,6 +84,18 @@ impl Document for WorkingPack {
 
     fn history_parent(operation: &str, _: &str, field: &str) -> Option<(String, String)> {
         (operation == *LIMIT || field == "confirm").then(|| (TEXT.clone(), "rule_pack".into()))
+    }
+
+    fn validate_change(&self, before: &Self, change: &Change) -> Result<(), String> {
+        if change.entries.contains_key("text") {
+            if let (Some(old), Some(new)) = (&before.content, &self.content) {
+                // Why: An edit and a rewrite can spell the same limit as 80.0 and 80.
+                if Canonical::parse(&old.to_string())?.text() == Canonical::parse(&new.to_string())?.text() {
+                    return Err("The rule pack is unchanged".into());
+                }
+            }
+        }
+        Ok(())
     }
 
     fn write(&mut self, operation: &str, target: &str, entries: &BTreeMap<String, Entry>) -> Result<(), String> {
