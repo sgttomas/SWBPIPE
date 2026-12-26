@@ -122,6 +122,53 @@ def possible_copies(root, past, origins):
     return seen
 
 
+def continues(past, path, start, tip, *, edits):
+    """Follow one path within its lifetime, preferring the parent whose file a merge kept."""
+    seen, pending = set(), [tip]
+    while pending:
+        here = pending.pop()
+        if here == start:
+            return True
+        if here in seen:
+            continue
+        seen.add(here)
+        parents = past.parents.get(here, ())
+        held, modified = [], []
+        for parent in parents:
+            step = past.steps[parent, here].get(path)
+            if step is None:
+                held.append(parent)
+            elif step.status == "M" and (edits or step.old == step.new):
+                modified.append(parent)
+        pending.extend(held or modified)
+    return False
+
+
+def proven_overwrites(root, past, head, forbidden, candidates):
+    """Match a Git-confirmed addition to an exact overwrite while that version is still present."""
+    copies = defaultdict(list)
+    for name in candidates - forbidden:
+        for parent, oid in past.added.get(name, ()):
+            source = changeset._source(root, parent, oid, name)
+            if source in forbidden:
+                original = changeset.git(root, "rev-parse", f"{parent}:{source}").decode().strip()
+                if original == past.first[source]:
+                    copies[past.steps[parent, oid][name].new].append((name, oid, source))
+    if not copies:
+        return
+    for (parent, oid), rows in past.steps.items():
+        for dest, step in rows.items():
+            if step.status not in ("M", "T") or step.new not in copies or not step.mode.startswith("100"):
+                continue
+            if not dest.startswith("product/") or dest not in past.present:
+                continue
+            if not all(changeset._new_content(past.steps[p, oid], dest) for p in past.parents[oid]):
+                continue
+            for name, start, source in copies[step.new]:
+                if continues(past, name, start, parent, edits=False) and continues(past, dest, oid, head, edits=True):
+                    yield f"{dest} from {source}"
+
+
 def inherited_files(root, base, head, forbidden, present):
     past = changeset.history(root, base, head)
     blobs = {past.first[name]: name for name in forbidden}
@@ -137,6 +184,7 @@ def inherited_files(root, base, head, forbidden, present):
         if oid in blobs:
             origins[name].add(blobs[oid])
     candidates = possible_copies(root, past, origins)
+    yield from proven_overwrites(root, past, head, forbidden, candidates)
     # Why: A restricted search can suggest a copy whose best source in the full tree is unrelated.
     for name in candidates & past.present:
         if not name.startswith("product/"):
@@ -299,7 +347,7 @@ class NativeHistory(unittest.TestCase):
     def check_release_files(self, root, base, head, present):
         forbidden = {EARLIER + name for name in self.keep if re.fullmatch(RESERVED["X-07"], name)}
         self.assertEqual(len(forbidden), 5)
-        inherited = sorted(inherited_files(root, base, head, forbidden, present))
+        inherited = sorted(set(inherited_files(root, base, head, forbidden, present)))
         if inherited:
             self.fail("Inherited release sources:\n" + "\n".join(inherited))
         for path, (_, _, oid) in present.items():
@@ -344,6 +392,47 @@ class NativeHistory(unittest.TestCase):
             write("outside/copy", bodies[0] + b"first change\n")
             write("product/reference/user_release_admission.rs", b"unrelated\n")
             check()
+
+            introduced = git("rev-parse", "HEAD")
+            middle = "outside/copy"
+            edited = git("rev-parse", f"{introduced}:{middle}")
+            ordinary = git("rev-parse", f"{base}:{existing}")
+
+            def branch(parent, files, *others):
+                git("read-tree", parent)
+                for path, blob in files.items():
+                    if blob is None:
+                        git("update-index", "--force-remove", "--", path)
+                    else:
+                        git("update-index", "--add", "--cacheinfo", "100644", blob, path)
+                parents = [part for rev in (parent, *others) for part in ("-p", rev)]
+                return git("commit-tree", git("write-tree"), *parents, "-m", "trial")
+
+            def examine(head):
+                self.check_release_files(root, base, head, tree(root, head))
+
+            copied = branch(introduced, {existing: edited})
+            moved = branch(introduced, {existing: edited, middle: None})
+            overwritten = branch(base, {existing: edited})
+            for head in (copied, moved, branch(moved, {existing: ordinary}),
+                         branch(introduced, {existing: edited}, base)):
+                with self.subTest(head=head):
+                    with self.assertRaises(AssertionError) as caught:
+                        examine(head)
+                    self.assertIn(f"{existing} from {originals[0]}", str(caught.exception))
+
+            examine(overwritten)
+            examine(branch(overwritten, {}, introduced))
+            removed = branch(moved, {existing: None})
+            examine(branch(removed, {existing: ordinary}))
+            gap = branch(introduced, {middle: None})
+            unrelated = git("rev-parse", f"{introduced}:product/ordinary")
+            reused = branch(gap, {middle: unrelated})
+            examine(branch(reused, {existing: unrelated}))
+            examine(branch(reused, {existing: edited}))
+            replaced = branch(base, {originals[0]: unrelated})
+            examine(branch(branch(replaced, {middle: unrelated}), {existing: unrelated}))
+            git("read-tree", introduced)
 
             renamed = "product/runner/renamed"
             write(renamed, (root / "outside/copy").read_bytes() + b"another change\n")
