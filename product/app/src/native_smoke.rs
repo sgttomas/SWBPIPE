@@ -680,7 +680,7 @@ mod hidden_page_tests {
     }
 
     #[test]
-    fn only_the_product_driver_opens_the_window_at_its_least_size() {
+    fn the_product_steps_allow_for_the_title_bar_and_other_startup_checks_keep_the_opening_size() {
         let mut context = crate::context();
         let size = |context: &tauri::Context<_>| {
             let window = &context.config().app.windows[0];

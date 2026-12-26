@@ -10,19 +10,26 @@ const root = process.argv[2];
 const build = JSON.parse(readFileSync(0, "utf8"));
 const app = installProduct(build, root).path;
 const plan = { window: "minimum-frame", head: build.head, nonce: newNonce(), launch: 1, ending: "quit", steps: [] };
-const { report, failures } = await judgedLaunch({
+const { report, failures, stderr } = await judgedLaunch({
   app, plan, ...createThrowawayHome(root), driver: join(import.meta.dirname, "driver.js"),
   reportPath: join(root, "minimum-frame.json"),
 });
-if (failures.length) throw Error("Minimum frame: " + failures.join(", "));
+if (failures.length) throw Error("Minimum frame: " + failures.join(", ") + "\n" + stderr);
 const config = new URL("../../app/tauri.conf.json", import.meta.url);
 const [{ minWidth, minHeight }] = JSON.parse(readFileSync(config, "utf8")).app.windows;
-const [width, height] = report.size ?? [];
-if (report.frame?.[0] !== minWidth || report.frame?.[1] !== minHeight
-    || !Number.isInteger(width) || width <= 0 || width > minWidth
-    || !Number.isInteger(height) || height <= 0 || height > minHeight
-    || report.reached?.control !== "Set shear model" || !Number.isFinite(report.reached.scrolled)) {
-  throw Error(`Expected ${minWidth} by ${minHeight} frame and reachable control, got ${JSON.stringify(report)}`);
+const wrongFrame = `Expected ${minWidth} by ${minHeight} frame`;
+function problem({frame, size, reached}) {
+  if (!Array.isArray(frame) || frame.length !== 2 || frame[0] !== minWidth || frame[1] !== minHeight) {
+    return wrongFrame;
+  }
+  if (!Array.isArray(size) || size.length !== 2 || !size.every(n => Number.isInteger(n) && n > 0)
+      || size[0] > minWidth || size[1] > minHeight) return "Invalid page size";
+  if (reached?.control !== "Set shear model" || !Number.isFinite(reached.scrolled)) return "Missing control";
 }
+const failure = problem(report);
+if (failure) throw Error(failure + ": " + JSON.stringify(report));
+const wrong = { ...report, frame: [report.frame[0], report.frame[1] + 1] };
+if (problem(wrong) !== wrongFrame) throw Error("Wrong frame height went undetected");
+const [width, height] = report.size;
 console.log(`Minimum frame ${report.frame.join(" by ")}, page ${width} by ${height}, `
   + `scrolled ${report.reached.scrolled} to reach ${report.reached.control}`);

@@ -448,7 +448,7 @@
     const start = panel.scrollTop;
     if (before.bottom > bounds.bottom || before.top < bounds.top) {
       // Why: A forced reveal can scroll through overflow:hidden even when the person cannot.
-      if (!["auto", "scroll"].includes(getComputedStyle(panel).overflowY)) throw Error("Model entry cannot scroll");
+      if (!["auto", "scroll"].includes(window.getComputedStyle(panel).overflowY)) throw Error("Model entry cannot scroll");
       panel.scrollBy({top: before.top - bounds.top - (bounds.height - before.height) / 2, behavior: "instant"});
       await pause();
       if (panel.scrollTop === start) throw Error("Model entry did not scroll");
@@ -456,10 +456,24 @@
     const box = target.getBoundingClientRect();
     if (box.top < bounds.top || box.bottom > bounds.bottom
         || box.left < bounds.left || box.right > bounds.right) throw Error(name + " clipped after scrolling");
-    visibleArea(target, (x, y) => target.contains(document.elementFromPoint(x, y)), []);
+    const checkHits = () => visibleArea(target, (x, y) => target.contains(document.elementFromPoint(x, y)), []);
+    checkHits();
     target.focus({preventScroll: true});
     if (document.activeElement !== target) throw Error(name + " cannot take focus");
-    return { control: name, scrolled: panel.scrollTop - start };
+    const reached = { control: name, scrolled: panel.scrollTop - start };
+    // Why: A centre hit alone would pass a button whose lower edge is cut off.
+    const original = target.style.clipPath;
+    try {
+      target.style.clipPath = "inset(0 0 30% 0)";
+      checkHits();
+      throw Error("The clipped button passed hit testing");
+    } catch (error) {
+      if (error.message !== "Covered work area") throw error;
+    } finally {
+      target.style.clipPath = original;
+    }
+    checkHits();
+    return reached;
   }
 
   async function perform(step, session) {
