@@ -184,13 +184,23 @@ fn a_refused_turn_names_the_weight_and_pipe_and_changes_nothing_for_either_clien
 }
 
 fn eccentric_valve(list: &Capabilities) -> Model {
-    let node = |id, x, y| {
-        step(
-            "create_node",
-            id,
-            json!({"x":q(x,"m"),"y":q(y,"m"),"z":q(0.,"m")}),
-        )
-    };
+    valve_line(list, [2., 0.], [3., 0.], true, q(-500., "mm"), 0.25)
+}
+
+fn valve_line(
+    list: &Capabilities,
+    b: [f64; 2],
+    c: [f64; 2],
+    oriented: bool,
+    x: Value,
+    y: f64,
+) -> Model {
+    let ops = operations();
+    let create = &ops.operation("create_node").unwrap().name;
+    let connect = &ops.operation("connect_pipe_run").unwrap().name;
+    let insert = &ops.operation("insert_component_symbol").unwrap().name;
+    let case = &ops.operation("create_load_case").unwrap().name;
+    let node = |id, x, y| step(create, id, json!({"x":q(x,"m"),"y":q(y,"m"),"z":q(0.,"m")}));
     let member = |from: &str, to: &str| {
         json!({
             "from_node":from, "to_node":to, "material":"material", "section":"section",
@@ -198,13 +208,19 @@ fn eccentric_valve(list: &Capabilities) -> Model {
         })
     };
     let mut valve = member("B", "C");
+    if !oriented {
+        valve
+            .as_object_mut()
+            .unwrap()
+            .retain(|key, _| !key.starts_with("local_y_"));
+    }
     valve.as_object_mut().unwrap().extend(
         json!({
             "geometry_source":"Invented", "modifier_source":"Invented",
             "use_pipe_section":true, "rigid_body_length":q(1.,"m"), "end_a_size":q(200.,"mm"),
             "end_b_size":q(200.,"mm"), "stiffness_behaviour_reference":"Invented",
             "stiffness_scale":q(10.,"1"), "component_weight":q(1000.,"N"),
-            "centre_of_gravity_x":q(-500.,"mm"), "centre_of_gravity_y":q(0.25,"m"),
+            "centre_of_gravity_x":x, "centre_of_gravity_y":q(y,"m"),
             "centre_of_gravity_z":q(0.,"m")
         })
         .as_object()
@@ -212,13 +228,13 @@ fn eccentric_valve(list: &Capabilities) -> Model {
         .clone(),
     );
     let changes = json!([
-        node("A",0.,0.),node("B",2.,0.),node("C",3.,0.),node("D",5.,0.),node("E",2.,1.),
-        step("create_node","F",json!({"x":q(2.,"m"),"y":q(0.,"m"),"z":q(1.,"m")})),
-        step("connect_pipe_run","AB",member("A","B")),
-        step("connect_pipe_run","CD",member("C","D")),
-        {"id":"V","operation":"insert_component_symbol","arguments":{"target":"V","position":0,
+        node("A",if b==[0.,0.] {-2.} else {0.},0.),node("B",b[0],b[1]),node("C",c[0],c[1]),node("D",5.,0.),node("E",2.,1.),
+        step(create,"F",json!({"x":q(2.,"m"),"y":q(0.,"m"),"z":q(1.,"m")})),
+        step(connect,"AB",member("A","B")),
+        step(connect,"CD",member("C","D")),
+        {"id":"V","operation":insert,"arguments":{"target":"V","position":0,
             "record":"valve","values":valve}},
-        step("create_load_case","case",json!({"category":"Weight","loads":[],"pressure_regions":[]}))
+        step(case,"case",json!({"category":"Weight","loads":[],"pressure_regions":[]}))
     ]);
     let session = start(list, properties());
     command(
@@ -326,7 +342,7 @@ fn move_c() -> Value {
 }
 
 fn shift(pipes: &[&str]) -> Value {
-    json!({"id":"shift","operation":"transform_pipe_run","arguments":{"target":pipes[0],"run":{
+    json!({"id":"shift","operation":operations().operation("transform_pipe_run").unwrap().name,"arguments":{"target":pipes[0],"run":{
         "pipes":pipes,"mode":"in_place","transform":{"kind":"translate",
         "translation":{"x":-1.,"y":1.,"z":0.,"unit":"m"}}}}})
 }
@@ -445,7 +461,7 @@ fn a_valve_turns_with_its_chord_for_both_clients() {
 fn neither_client_can_rotate_the_pipes_past_the_unselected_valve() {
     let list = catalogue();
     let before = eccentric_valve(&list);
-    let turn = json!({"operation":"transform_pipe_run","arguments":{"target":"AB","run":{
+    let turn = json!({"operation":operations().operation("transform_pipe_run").unwrap().name,"arguments":{"target":"AB","run":{
         "pipes":["AB","CD"],"mode":"in_place","transform":{"kind":"rotate",
         "origin":{"x":0.,"y":0.,"z":0.,"unit":"m"},"axis":{"x":0.,"y":0.,"z":1.},
         "angle":q(90.,"deg")}}}});
@@ -759,5 +775,199 @@ fn a_skew_axial_arm_in_mixed_units_needs_no_roll() {
             "{reason}"
         );
         assert_eq!(session.current().1.stored(), transverse.stored());
+    }
+}
+
+#[test]
+fn decimal_stretches_keep_the_arm_and_a_turn_recognises_an_axial_arm() {
+    let list = catalogue();
+    let valve = |b, c, y, [x, z]: [f64; 2]| valve_line(&list, b, c, y, q(x, "m"), z);
+    let axial = valve([10.1, 5.2], [10.4, 5.6], false, [-0.15, -0.2]);
+    let transverse = valve([0., 0.], [0.3, 0.4], false, [0.4, -0.3]);
+    let metric = valve([0., 0.], [0.009, 0.012], false, [0.4, -0.3]);
+    let distant = valve([120.1, 85.2], [120.4, 85.6], true, [0.4, -0.3]);
+    let position = |x, y| set("C", "node", json!({"x":q(x,"m"),"y":q(y,"m")}));
+    let mut move_pipe = shift(&["CD"]);
+    move_pipe["arguments"]["run"]["transform"]["translation"] =
+        json!({"x":0.3,"y":0.4,"z":0.,"unit":"m"});
+    let mut failures = Vec::new();
+    for (name, before, call) in [
+        ("stretch", &axial, position(10.7, 6.)),
+        ("shift", &axial, move_pipe),
+        ("quarter turn", &axial, position(9.7, 5.5)),
+        ("transverse stretch", &transverse, position(0.9, 1.2)),
+        ("units", &metric, set("C", "node", json!({"x":q(9.,"mm")}))),
+        ("source", &distant, position(120.7, 86.)),
+    ] {
+        for assistant in [false, true] {
+            let session = start(&list, before.clone());
+            let client = session.begin("client", "R").unwrap();
+            let who = assistant.then_some(&client);
+            let check = command(
+                &session,
+                who,
+                "check_changes",
+                &request(json!({"changes":[call]}), 1),
+            );
+            assert_eq!(session.current().1.stored(), before.stored());
+            if let Err(reason) = apply(&session, who, call.clone(), 1) {
+                failures.push(format!("{name} assistant={assistant} {reason}"));
+                continue;
+            }
+            check.unwrap();
+            let after = session.current().1;
+            let row = after.get("V").unwrap();
+            if name == "quarter turn" {
+                close(
+                    ["x", "y", "z"].map(|a| {
+                        row.quantity(&format!("centre_of_gravity_{a}"))
+                            .unwrap()
+                            .value
+                    }),
+                    [0.2, -0.15, 0.],
+                );
+            } else if Some(row) != before.get("V") {
+                failures.push(format!(
+                    "{name} assistant={assistant} changed arm {:?} {:?}",
+                    row.fields["centre_of_gravity_x"], row.fields["centre_of_gravity_y"]
+                ));
+            }
+            command(&session, who, "undo", &request(json!({}), 2)).unwrap();
+            assert_eq!(session.current().1.stored(), before.stored());
+            command(&session, who, "redo", &request(json!({}), 3)).unwrap();
+            assert_eq!(session.current().1.stored(), after.stored());
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn oblique_stretches_and_unit_restatements_do_not_require_a_roll_or_complete_arm() {
+    let list = catalogue();
+    let position = |point, unit: &str| set("C", "node", vector(["x", "y", "z"], point, unit));
+    let mut failures = Vec::new();
+    for (old, unit, new, next, complete, oriented) in [
+        ([1., 2., 7.], "m", [1.3, 2.6, 9.1], "m", true, false),
+        ([1., 2., 7.], "m", [1.3, 2.6, 9.1], "m", true, true),
+        ([1., 2., 7.], "ft", [12., 24., 84.], "in", true, false),
+        ([0.1, 0.2, 0.7], "m", [100., 200., 700.], "mm", true, false),
+        ([1., 2., 7.], "m", [1.3, 2.6, 9.1], "m", false, false),
+    ] {
+        let setup = start(
+            &list,
+            valve_line(&list, [0., 0.], [1., 2.], true, q(0., "m"), 0.),
+        );
+        apply(&setup, None, position(old, unit), 1).unwrap();
+        apply(
+            &setup,
+            None,
+            set("V", "valve", json!({"centre_of_gravity_z":q(0.25,"m")})),
+            2,
+        )
+        .unwrap();
+        let mut before = setup.current().1;
+        if !oriented {
+            before = without(&before, "V", &["local_y_x", "local_y_y", "local_y_z"]);
+        }
+        if !complete {
+            before = without(&before, "V", &["centre_of_gravity_z"]);
+        }
+        let batch = request(json!({"changes":[position(new,next)]}), 1);
+        for assistant in [false, true] {
+            let session = start(&list, before.clone());
+            let client = session.begin("client", "R").unwrap();
+            let who = assistant.then_some(&client);
+            if let Err(reason) = command(&session, who, "apply_changes", &batch) {
+                failures.push(format!("{old:?} {unit} to {next}, complete={complete}, oriented={oriented}, assistant={assistant}: {reason}"));
+                continue;
+            }
+            let after = session.current().1;
+            assert_eq!(after.get("V"), before.get("V"));
+            assert_eq!(after.get("C").unwrap().quantity("z").unwrap().unit, next);
+            assert_eq!(after.get("C").unwrap().quantity("z").unwrap().value, new[2]);
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_joint_on_a_replaced_span_turns_once_by_either_route() {
+    let list = catalogue();
+    let mut data = eccentric_valve(&list).records().clone();
+    let joint = data.records.iter_mut().find(|r| r.id == "V").unwrap();
+    joint.kind = "expansion_joint".into();
+    joint.fields.retain(|key, _| {
+        key.starts_with("centre_of_gravity_")
+            || key.starts_with("local_y_")
+            || key == "component_weight"
+    });
+    let span = json!({"entered":{"value":"AB","source":joint.source}});
+    joint.fields.insert(
+        "replaces_span".into(),
+        serde_json::from_value(span).unwrap(),
+    );
+    let before = Model::from_records(data).unwrap();
+    let turn = json!({"operation":operations().operation("transform_pipe_run").unwrap().name,"arguments":{"target":"AB",
+        "run":{"pipes":["AB"],"mode":"in_place","transform":{"kind":"rotate","origin":{"x":0.,"y":0.,"z":0.,"unit":"m"},
+        "axis":{"x":0.,"y":0.,"z":1.},"angle":q(90.,"deg")}}}});
+    for call in [turn, set("B", "node", json!({"x":q(0.,"m"),"y":q(2.,"m")}))] {
+        for assistant in [false, true] {
+            let session = start(&list, before.clone());
+            let client = session.begin("client", "R").unwrap();
+            let who = assistant.then_some(&client);
+            apply(&session, who, call.clone(), 1).unwrap();
+            let after = session.current().1;
+            let row = after.get("V").unwrap();
+            close(
+                ["x", "y", "z"].map(|axis| {
+                    row.quantity(&format!("centre_of_gravity_{axis}"))
+                        .unwrap()
+                        .value
+                }),
+                [-250., -0.5, 0.],
+            );
+            command(&session, who, "undo", &request(json!({}), 2)).unwrap();
+            assert_eq!(session.current().1.stored(), before.stored());
+            command(&session, who, "redo", &request(json!({}), 3)).unwrap();
+            assert_eq!(session.current().1.stored(), after.stored());
+        }
+    }
+}
+
+#[test]
+fn a_known_transverse_displacement_at_a_distant_node_still_needs_roll() {
+    let list = catalogue();
+    let far = 1e7_f64;
+    let before = valve_line(
+        &list,
+        [far, far],
+        [far + 1., far],
+        false,
+        q(-0.5, "m"),
+        0.25,
+    );
+    // Why: The requested shift across the chord is smaller than the spacing of the stored coordinates.
+    let mut move_pipe = shift(&["CD"]);
+    move_pipe["arguments"]["run"]["transform"]["translation"] =
+        json!({"x":0.5,"y":1e-14,"z":0.,"unit":"m"});
+    for step in [
+        move_pipe,
+        set(
+            "C",
+            "node",
+            json!({"x":q(far+1.5,"m"),"y":q(far.next_up(),"m")}),
+        ),
+    ] {
+        for assistant in [false, true] {
+            let session = start(&list, before.clone());
+            let client = session.begin("client", "R").unwrap();
+            let reason =
+                apply(&session, assistant.then_some(&client), step.clone(), 1).unwrap_err();
+            assert!(
+                reason.contains("V") && reason.contains("local y"),
+                "{reason}"
+            );
+            assert_eq!(session.current().1.stored(), before.stored());
+        }
     }
 }

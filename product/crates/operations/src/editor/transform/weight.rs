@@ -439,6 +439,82 @@ fn span([from, to]: &Ends) -> Result<Point, String> {
     Ok(chord)
 }
 
+fn same_length(a: &Quantity, b: &Quantity) -> bool {
+    if a.unit == b.unit {
+        return a.value == b.value;
+    }
+    let metres = |q: &Quantity| {
+        convert(q.value, &q.unit, "m", Dimension::Length)
+            .ok()
+            .filter(|x| *x != 0. || q.value == 0.)
+    };
+    metres(a)
+        .zip(metres(b))
+        .is_some_and(|(x, y)| same_after_conversion(x, y))
+}
+
+pub(in crate::editor) fn same_centre(a: &Record, b: &Record) -> bool {
+    CENTRE
+        .iter()
+        .all(|key| match (a.quantity(key), b.quantity(key)) {
+            (Some(x), Some(y)) => same_length(x, y),
+            (None, None) => true,
+            _ => false,
+        })
+}
+
+// Why: Subtracting distant coordinates loses precision on that coordinate alone.
+struct Difference {
+    value: Point,
+    error: Point,
+}
+
+impl Difference {
+    fn between(start: &[Quantity; 3], end: &[Quantity; 3], movement: bool) -> Result<Self, String> {
+        let mut value = [0.; 3];
+        let mut error = [0.; 3];
+        for i in 0..3 {
+            let a = &start[i];
+            let b = &end[i];
+            if a == b || movement && same_length(a, b) {
+                continue;
+            }
+            let metres = |q: &Quantity| {
+                convert(q.value, &q.unit, "m", Dimension::Length).map_err(|e| e.message)
+            };
+            let (x, y) = (metres(a)?, metres(b)?);
+            value[i] = creation::separation(a, b, "m")?;
+            // Why: In a shared unit the subtraction precedes conversion. Otherwise both inputs round again.
+            let uncertainty = |v: f64| v.abs() * f64::EPSILON;
+            error[i] = (uncertainty(x) + uncertainty(y)) * if a.unit == b.unit { 0.5 } else { 1.5 };
+        }
+        Ok(Self { value, error })
+    }
+
+    fn along(&self, other: &Self) -> bool {
+        if other.value == [0.; 3] {
+            return true;
+        }
+        // Why: An entered displacement across an exactly level chord is evidence even far from the origin.
+        if (0..3).any(|i| (self.value[i] == 0.) != (other.value[i] == 0.)) {
+            return false;
+        }
+        // Why: Scale before taking cross products to keep very small or large lengths in range.
+        let scaled = |v: &Self| {
+            let size = v.value.iter().fold(0_f64, |m, x| m.max(x.abs()));
+            (v.value.map(|x| x / size), v.error.map(|x| x / size))
+        };
+        let (a, da) = scaled(self);
+        let (b, db) = scaled(other);
+        let error = |i: usize, j: usize| da[i] * b[j].abs() + db[j] * a[i].abs();
+        [(0, 1), (1, 2), (2, 0)].into_iter().all(|(i, j)| {
+            let (p, q) = (a[i] * b[j], a[j] * b[i]);
+            same_after_conversion(p, q)
+                || (p.signum() == q.signum() && (p - q).abs() <= error(i, j) + error(j, i))
+        })
+    }
+}
+
 fn located<'r>(find: impl Fn(&str) -> Option<&'r Record>, member: &'r Record) -> &'r Record {
     let own = ["from_node", "to_node"]
         .iter()
@@ -584,6 +660,135 @@ pub(super) fn attached(motion: &Motion, model: &Model, row: &Record) -> Result<V
     setting.rewrite(model, row)
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::editor) struct ArmFrame {
+    ends: Ends,
+    y: Option<Point>,
+}
+
+impl ArmFrame {
+    pub(in crate::editor) fn capture(model: &Model, member: &Record) -> Option<Self> {
+        if !is_component(&member.kind)
+            || matches!(
+                member.kind.as_str(),
+                "bend" | "branch" | "tee" | "olet" | "cap"
+            )
+        {
+            return None;
+        }
+        let find = |id: &str| model.get(id);
+        Some(Self {
+            ends: ends(find, located(find, member)).ok()?,
+            y: reference(member),
+        })
+    }
+
+    pub(in crate::editor) fn would_turn(&self, entered: &Record, replayed: &Model) -> bool {
+        if !CENTRE
+            .iter()
+            .any(|key| entered.quantity(key).is_some_and(|q| q.value != 0.))
+        {
+            return false;
+        }
+        let next = replayed
+            .get(&entered.id)
+            .and_then(|r| Self::capture(replayed, r));
+        let Some(next) = next else {
+            return true;
+        };
+        !self
+            .carry(entered, &next.ends, None, 0)
+            .is_ok_and(|values| values.is_empty())
+    }
+
+    fn carry(
+        &self,
+        row: &Record,
+        after: &Ends,
+        shift: Option<Point>,
+        supplied: usize,
+    ) -> Result<Values, String> {
+        let mut changes = Values::new();
+        let before = &self.ends;
+        if before == after && shift.is_none() {
+            return Ok(changes);
+        }
+        let chord = span(before)?;
+        let requested = match shift {
+            Some(delta) => add(chord, delta),
+            None => span(after)?,
+        };
+        let Some((axis, next)) = unit(chord).zip(unit(requested)) else {
+            return Err(format!(
+                "{} needs a chord to turn its centre of gravity",
+                row.id
+            ));
+        };
+        let original = Difference::between(&before[0], &before[1], false)?;
+        let change = if let Some(value) = shift {
+            Difference {
+                value,
+                error: [0.; 3],
+            }
+        } else {
+            let a = Difference::between(&before[0], &after[0], true)?;
+            let b = Difference::between(&before[1], &after[1], true)?;
+            Difference {
+                value: sub(b.value, a.value),
+                error: add(a.error, b.error),
+            }
+        };
+        if dot(axis, next) > 0. && original.along(&change) {
+            return Ok(changes);
+        }
+        if supplied != 0 || CENTRE.iter().any(|key| row.entered(key).is_none()) {
+            return Err(format!(
+                "Give all three coordinates of the centre of gravity on {} or edit it separately from the turn",
+                row.id
+            ));
+        }
+        map_vector(
+            row,
+            &mut changes,
+            "centre_of_gravity",
+            Dimension::Length,
+            |v| {
+                if v == [0.; 3] {
+                    return Ok(v);
+                }
+                // Why: A distance along the chord is independent of the unknown roll about it.
+                if original.along(&Difference {
+                    value: v,
+                    error: [0.; 3],
+                }) {
+                    return Ok(scale(next, dot(v, axis)));
+                }
+                // Why: A nearly parallel old local Y can amplify even a tiny true turn.
+                let frames = self
+                    .y
+                    .and_then(|y| frame(chord, y).zip(frame(requested, y)));
+                let Some((before, after)) = frames else {
+                    return Err(format!(
+                        "Cannot turn the centre of gravity on {}. First give a local y across both \
+                         chords to define the roll, or give all three coordinates with the new connection",
+                        row.id
+                    ));
+                };
+                let moved = global(after, within(before, v));
+                // Why: A small new component can carry the entire moment about one axis.
+                Ok(std::array::from_fn(|i| {
+                    if (0..3).all(|j| before[j][i] == after[j][i]) {
+                        v[i]
+                    } else {
+                        moved[i]
+                    }
+                }))
+            },
+        )?;
+        Ok(changes)
+    }
+}
+
 enum Course<'r> {
     Entered,
     Run(&'r Motion<'r>, &'r Ids),
@@ -617,92 +822,35 @@ impl<'r, F: Fn(&str) -> Option<&'r Record>> Edit<'r, F> {
     }
 
     fn centre(&self, row: &'r Record, supplied: usize) -> Result<Values, String> {
-        let mut changes = Values::new();
-        // Why: A replacement is already in the resulting model axes. A branch has no single chord.
-        if supplied == CENTRE.len()
-            || matches!(
-                row.kind.as_str(),
-                "bend" | "branch" | "tee" | "olet" | "cap"
-            )
-            || !CENTRE.iter().any(|key| row.entered(key).is_some())
-        {
-            return Ok(changes);
+        if supplied == CENTRE.len() || !CENTRE.iter().any(|key| row.entered(key).is_some()) {
+            return Ok(Values::new());
         }
         let Some(old) = self.model.get(&row.id) else {
-            return Ok(changes);
+            return Ok(Values::new());
         };
-        let from = located(|id| self.model.get(id), old);
-        let to = located(&self.find, row);
         // Why: Giving an unfinished member its first chord does not turn an existing one.
-        let Ok(before) = ends(|id| self.model.get(id), from) else {
-            return Ok(changes);
+        let Some(original) = ArmFrame::capture(self.model, old) else {
+            return Ok(Values::new());
         };
-        let after = ends(&self.find, to).map_err(|reason| {
+        let after = ends(&self.find, located(&self.find, row)).map_err(|reason| {
             format!(
                 "Cannot locate the centre of gravity on {}: {reason}",
                 row.id
             )
         })?;
-        if before == after {
-            return Ok(changes);
-        }
-        let [chord, requested, _] = self.spans(from, &before, &after)?;
-        let Some((axis, next)) = unit(chord).zip(unit(requested)) else {
-            return Err(format!(
-                "{} needs a chord to turn its centre of gravity",
-                row.id
-            ));
+        // Why: A shift specifies the displacement directly. Subtracting the landed points can erase it.
+        let shift = if let Course::Run(motion, selected) = &self.course {
+            let from = located(|id| self.model.get(id), old);
+            let moved = |key| from.text(key).is_some_and(|id| selected.contains(id));
+            match (moved("from_node"), moved("to_node")) {
+                (true, false) => Some(scale(motion.displacement(&original.ends[0])?, -1.)),
+                (false, true) => Some(motion.displacement(&original.ends[1])?),
+                _ => return Ok(Values::new()),
+            }
+        } else {
+            None
         };
-        if axis == next {
-            return Ok(changes);
-        }
-        // Why: A nearly parallel old local Y can turn across the chord even when the chord barely moves.
-        let frames = reference(old).and_then(|y| frame(chord, y).zip(frame(requested, y)));
-        if frames.is_some_and(|(a, b)| (0..3).all(|i| near(a[i], b[i]))) {
-            return Ok(changes);
-        }
-        if supplied != 0 || CENTRE.iter().any(|key| row.entered(key).is_none()) {
-            return Err(format!(
-                "Give all three coordinates of the centre of gravity on {} or edit it separately from the turn",
-                row.id
-            ));
-        }
-        map_vector(
-            row,
-            &mut changes,
-            "centre_of_gravity",
-            Dimension::Length,
-            |v| {
-                let Some(direction) = unit(v) else {
-                    return Ok(v);
-                };
-                // Why: A distance along the chord is independent of the unknown roll about it.
-                // Why: Mixed units can round a ratio. A relative comparison still distinguishes zero.
-                let axial = [1., -1.].into_iter().any(|sign| {
-                    (0..3).all(|i| same_after_conversion(direction[i], sign * axis[i]))
-                });
-                if axial {
-                    return Ok(scale(next, dot(v, axis)));
-                }
-                let Some((before, after)) = frames else {
-                    return Err(format!(
-                        "Cannot turn the centre of gravity on {}. First give a local y across both \
-                         chords to define the roll, or give all three coordinates with the new connection",
-                        row.id
-                    ));
-                };
-                let moved = global(after, within(before, v));
-                // Why: A small new component can carry the entire moment about one axis.
-                Ok(std::array::from_fn(|i| {
-                    if (0..3).all(|j| before[j][i] == after[j][i]) {
-                        v[i]
-                    } else {
-                        moved[i]
-                    }
-                }))
-            },
-        )?;
-        Ok(changes)
+        original.carry(row, &after, shift, supplied)
     }
 
     fn settle(&self, row: &Record) -> Result<Values, String> {

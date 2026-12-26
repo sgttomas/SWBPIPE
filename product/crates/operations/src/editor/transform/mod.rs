@@ -16,7 +16,7 @@ use open_pipe_stress_units::Dimension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-pub(super) use weight::{divide, relied, settle, swung, turned, Reliance};
+pub(super) use weight::{divide, relied, same_centre, settle, swung, turned, ArmFrame, Reliance};
 
 type Names = BTreeMap<String, String>;
 type Ids = BTreeSet<String>;
