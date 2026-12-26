@@ -84,6 +84,8 @@ def follow(pid, folder, before, finished):
                 finished.wait()
                 remove_recording(path, original)
                 return
+            except FileNotFoundError:
+                continue
             finally:
                 os.close(fd)
         finished.wait(0.02)

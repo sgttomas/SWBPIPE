@@ -99,6 +99,8 @@ def test_ipv6_control_must_still_match_the_desktop_process_and_the_packet_endpoi
              .replace(f"{REMOTE}:443", "2001:db8::9.443"))
     flows = net.addresses(table, ROLES)
     assert flows == {("networking", "2001:db8::3:51000", "2001:db8::9", 443)}
+    for protocol in ("tcp6", "udp6"):
+        assert net.addresses(table.replace("tcp6", protocol), dict(ROLES, extra=443)) == flows
     bracketed = table.replace("::3.51000", "::3]:51000").replace("::9.443", "::9]:443").replace("2001:", "[2001:")
     assert net.addresses(bracketed, ROLES) == flows
     result["web"] = ROLES, flows, result["web"][2]
@@ -112,6 +114,20 @@ def test_ipv6_control_must_still_match_the_desktop_process_and_the_packet_endpoi
     for different in [data[-1].replace("::9", "::8"), data[-1].replace("WebKit:15", "WebKit:16")]:
         with pytest.raises(ValueError):
             packets.validate(packets.packets([*data[:-1], different], LABELS), CLEAN, SHORT, result)
+
+
+def test_ipv6_listener_does_not_supply_the_missing_loopback_peer():
+    table = ("time,,interface,state,bytes_in,bytes_out,\n"
+             "09:41:11.577740,app.12,,,0,0,\n"
+             "09:41:11.577741,tcp6 ::1.56097<->*.*,lo0,Listen,0,0,\n"
+             "09:41:11.577787,tcp6 ::1.56097<->::1.56098,lo0,Established,10,9,\n")
+    with pytest.raises(ValueError, match="peer"):
+        net.check_observation("clean", ROLES, net.addresses(table, ROLES), set())
+    table += ("09:41:11.577788,worker.13,,,0,0,\n"
+              "09:41:11.577789,tcp6 ::1.56098<->::1.56097,lo0,Established,9,10,\n")
+    flows = net.addresses(table, ROLES)
+    assert len(flows) == 2
+    net.check_observation("clean", ROLES, flows, set())
 
 
 def test_short_connections_and_both_directions_need_exact_process_and_port_evidence():
