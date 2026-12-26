@@ -408,7 +408,7 @@ def tee(c, ref, case, model):
             raise ValueError(q)
 
 
-def bind(package, observations, tests):
+def bind(package, observations, tests, *, observe=Compare):
     ref = reference(package)
     index = FAMILIES.index(package)
     objects = [
@@ -435,7 +435,7 @@ def bind(package, observations, tests):
         label = case.get("label", case.get("id"))
         shear = model["pressure_contract"]["shear_model"]
         expected.remove((label, shear))
-        job = Compare(package, label, item, envs, "case:pressure")
+        job = observe(package, label, item, envs, "case:pressure")
         (reducer_a, reducer_b, tee)[index](job, ref, case, model)
         yield job
     require(not expected, package, expected)

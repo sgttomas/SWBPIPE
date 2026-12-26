@@ -874,7 +874,7 @@ def check_guide_normal(name, output):
         need(equal_bits(normal, abs(guide)), name, output.key, "friction normal differs from its guide", normal, guide)
 
 
-def measure_motion(run, r, envs, observations):
+def measure_motion(run, r, envs, observations, *, ordinary=False):
     doc = canonical(r["request"])
     m = doc["model"]
     name, source = motion_docs()[m["project"]["id"]]
@@ -989,7 +989,7 @@ def measure_motion(run, r, envs, observations):
                         ),
                     )
                 )
-        gap = name.startswith("b2")
+        gap = ordinary or name.startswith("b2")
         targets = set()
         for entity, locations in state["groups"].items():
             for place, quantities in locations.items():
@@ -1231,7 +1231,7 @@ def adverse(run):
     require_coverage(run)
 
 
-def check(observations, pairs):
+def check(observations, pairs, *, ordinary=False):
     run = Run()
     run.twins = {}
     unsigned(run)
@@ -1261,7 +1261,7 @@ def check(observations, pairs):
             elif n == OP:
                 op1b(run, item, both)
             elif n == NL:
-                measure_motion(run, item, both, observations)
+                measure_motion(run, item, both, observations, ordinary=ordinary)
             else:
                 raise ValueError(n)
             measured = rid in run.checked[n] or n == NL and rid in run.checked[PRELOAD]

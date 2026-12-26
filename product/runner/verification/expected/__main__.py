@@ -112,7 +112,7 @@ def dispatch(name, report, tools, inputs, work, prepared):
     raise ValueError(name)
 
 
-def run(inputs, tools, selected, *, prepared=None, reader_pool=None, observer=None):
+def run(inputs, tools, selected, *, prepared=None, reader_pool=None, observer=None, reader=dispatch):
     from ..route_bindings import Routes, isolated
 
     tools = tuple(Routes(tool) if isinstance(tool, Build) and not tool.earlier and isolated(tool.root) else tool
@@ -133,7 +133,7 @@ def run(inputs, tools, selected, *, prepared=None, reader_pool=None, observer=No
         for name in selected:
             print("checking", name, flush=True)
             try:
-                details[name] = dispatch(name, report, tools, inputs, work, prepared)
+                details[name] = reader(name, report, tools, inputs, work, prepared)
             except (
                 ValueError,
                 TypeError,

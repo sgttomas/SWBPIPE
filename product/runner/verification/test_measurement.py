@@ -4,6 +4,8 @@ import unittest
 
 from product.reference.comparison import compare_expected
 from . import measurement
+from .measurement_readers import Arc, Reducer, MAXIMUM
+from .expected.current import CurrentReport
 
 
 def reply(value=1.0, state=1.0, quality="checks_passed"):
@@ -39,3 +41,26 @@ class Measurement(unittest.TestCase):
         self.assertEqual(found["lost"], ["max"])
         self.assertEqual(found["quality"], ["checks_passed", "sensitive"])
         self.assertEqual(found["states"], [dict(model="m", case="C", support="rest", before="active", after="inactive")])
+
+    def test_first_missing_peak_does_not_hide_a_later_miss(self):
+        case, basis = "C", "nominal_section"
+        late = dict(id="late", kind=MAXIMUM, entity_ref="late", unit="Pa", value=100.,
+                    basis_ref=dict(ref_type="load_case", ref_id=case),
+                    metadata=dict(location="governing_station", basis="test; section_basis=" + basis))
+        envelope = dict(status=dict(mechanics="MECHANICS_SOLVED"), results=[late])
+        item = dict(id="two", request=dict(model={}))
+        arc = Arc("arc", item, [envelope], case, "two")
+        reducer = Reducer("reducer", "two", item, [envelope], case)
+        for pipe in ("first", "late"):
+            selector = MAXIMUM, pipe, "governing_station", None, basis
+            arc.row(*selector, "Pa", 10.)
+            reducer.add(10., "Pa", *selector)
+        for target, observed in [(arc.expected, arc.obs[0]), (reducer.expected, reducer.actual[0])]:
+            report = CurrentReport()
+            decision = report.compare("member", target, observed)
+            self.assertFalse(decision.passed)
+            missing, = report.result()["omitted_fields"]
+            self.assertIn("/first/", missing["reason"])
+            miss, = report.result()["misses"]
+            self.assertIn("/late/", miss["result"])
+            self.assertEqual(miss["current"], 100.)

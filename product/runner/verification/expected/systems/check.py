@@ -78,7 +78,7 @@ def check_missing_hydrostatic_model():
         raise ValueError("accepted missing model")
 
 
-def check(*, reporter=None, negatives=True):
+def check(*, reporter=None, negatives=True, check_case=identities.held_case):
 
     tables = rs.tables()
     supplements(tables)
@@ -142,7 +142,7 @@ def check(*, reporter=None, negatives=True):
             if len(r["request"]["model"]["load_cases"]) > 1:
                 for result in identities.material(r, envs, tables):
                     collect("RS/material", r, result)
-                for result in identities.combo(r, envs, tables):
+                for result in identities.combo(r, envs, tables, check_case=check_case):
                     collect("RS/algebra", r, result)
             if package == "reference_system_full":
                 for result in generation.check(r, envs, tables):

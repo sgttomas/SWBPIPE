@@ -11,7 +11,8 @@ from product.reference.archive import identity
 from product.reference.comparison import compare_expected
 from . import engineering, measurement, programs
 from .expected import annular
-from .expected.__main__ import FAMILIES, run
+from .expected.__main__ import FAMILIES, dispatch, run
+from .measurement_readers import disabled
 from .expected.current import CurrentReport, largest
 from .expected.population import freeze, require
 from .expected.runtime import Build
@@ -51,7 +52,7 @@ def additional(build):
                 decision = compare_expected(target, actual)
                 require(len(decision.measurements) == count, f"missing engineering result {address}: {decision.issues}")
                 lost = []
-                if pkg == "stress" and read == ordinary:
+                if pkg == "stress" and entry in ("value", "typed") and read == ordinary:
                     lost = [section + "/" + label + suffix for section in ("nominal", "reduced")
                             for label in ("pipe_stress_extrema", "intensified_measures") for suffix in ("", "/place")]
                 records.append(dict(**address, entry=entry, mode=mode, states=group.states,
@@ -88,7 +89,8 @@ def main():
     inputs = freeze()
     build = Build(Path.cwd(), args.profile, False)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        result = run(inputs, (build,), FAMILIES, prepared=args.prepared, reader_pool=pool)
+        result = run(inputs, (build,), FAMILIES, prepared=args.prepared, reader_pool=pool,
+                     reader=disabled if "c" in args.off else dispatch)
     from .measurement_controls import wind
     result["wind_trace"] = wind(build.bin, args.off)
     result["off"] = args.off

@@ -658,12 +658,12 @@ def u4a(p, r, envs):
     return [c]
 
 
-def u4b(p, r, envs):
+def u4b(p, r, envs, *, observe=Case):
     """U4b station values, fore and aft tangent frames, member maxima and location bands."""
     if not any((s.endswith("::u4b_frozen_references_both_entries_and_modes") for s in calls()[r["id"]])):
         return []
     label = project(r["request"]["model"]).removeprefix("project:").upper()
-    c = Case(p, r, envs, "case:u4b", label)
+    c = observe(p, r, envs, "case:u4b", label)
     d = document(p)["cases"][label]
     q = d["quantities"]
     exact = d["route"] == "exact"
