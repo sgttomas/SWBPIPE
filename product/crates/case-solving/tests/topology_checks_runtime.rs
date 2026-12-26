@@ -319,6 +319,50 @@ fn an_invalid_tee_says_which_branch_stress_factors_still_apply() {
     }
 }
 
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn the_warning_for_a_badly_joined_tee_names_the_factors_in_use() {
+    let two = || run_with_tee(false, "pipe:a-b", "pipe:b-c");
+    let mut unsupported = two();
+    unsupported["model"]["supports"] = json!([]);
+    let (header, branch) = ("header SIF to pipe:a-b", "branch SIF to pipe:b-c");
+    let cases = [
+        ("two pipes", two(), Some(1.4), Some(1.9), 2, vec![header, branch]),
+        ("header is also the branch", run_with_tee(true, "pipe:b-d", "pipe:b-d"), Some(1.4), Some(1.9), 3, vec!["header SIF to pipe:b-d"]),
+        ("header factor only", two(), Some(1.4), None, 2, vec![header]),
+        ("branch factor only", two(), None, Some(1.9), 2, vec![branch]),
+        ("factor of zero", two(), Some(0.0), Some(1.9), 2, vec![branch]),
+        ("no factors", two(), None, None, 2, vec![]),
+        ("not solved", unsupported, Some(1.4), Some(1.9), 2, vec![]),
+    ];
+    for mode in MODES {
+        for (name, model, header, branch, pipes, sides) in &cases {
+            let mut wire = model.clone();
+            let modifiers = &mut wire["model"]["components"][0]["modifiers"];
+            *modifiers = json!({"source_reference": "invented_factors"});
+            for (key, factor) in [("branch_header_sif_user_value", header), ("branch_branch_sif_user_value", branch)] {
+                if let Some(value) = factor {
+                    modifiers[key] = json!({"value": value, "unit": "none"});
+                }
+            }
+            let v = envelope(&wire, mode);
+            let found = with_code(&v, "BRANCH_TOPOLOGY_INVALID");
+            assert_eq!(found.len(), 1, "{name} {mode:?}: {:?}", diagnostics(&v));
+            let claim = if sides.is_empty() { String::new() } else {
+                format!("; its branch stress factors are still applied ({})", sides.join(", "))
+            };
+            let message = found[0]["message"].as_str().unwrap();
+            assert!(message.ends_with(&format!("node node:b joins {pipes}{claim}")), "{name} {mode:?}: {message}");
+            let mut stressed: Vec<&str> = v["results"].as_array().unwrap().iter()
+                .filter(|r| r["kind"] == "branch_intensified_bending_stress_v1").map(|r| r["entity_ref"].as_str().unwrap()).collect();
+            stressed.dedup();
+            assert_eq!(stressed, sides.iter().map(|s| s.rsplit(' ').next().unwrap()).collect::<Vec<_>>(), "{name} {mode:?}: stresses");
+        }
+    }
+    let valid = envelope(&run_with_tee(true, "pipe:a-b", "pipe:b-d"), MODES[0]);
+    assert!(with_code(&valid, "BRANCH_TOPOLOGY_INVALID").is_empty());
+}
+
 /// The sides an envelope publishes intensified rows for, read from its
 /// evidence records ("header SIF to pipe:…" or "branch SIF to pipe:…"); each
 /// record's row is checked to be a published intensified row, and every such

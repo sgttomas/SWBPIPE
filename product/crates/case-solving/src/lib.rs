@@ -2613,6 +2613,7 @@ fn run_linear_static_preview_observed_inner(
     if let Some(records) = envelope.contract_evidence.as_mut().and_then(|e| e.get_mut("exact_combinations")).and_then(serde_json::Value::as_array_mut) {
         exact_combinations::state_operand_standing(records, &envelope.numerical_quality);
     }
+    u4b_rows::name_factors_in_use(&model.record.components, envelope.contract_evidence.as_ref(), &mut envelope.diagnostics);
     #[cfg(any(test, swbpipe_replay))]
     if let (Some(rendered), Some(basis)) = (&preview, preview_basis) {
         envelope.formulation_basis = basis;
