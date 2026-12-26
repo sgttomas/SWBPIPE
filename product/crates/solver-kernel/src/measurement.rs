@@ -43,7 +43,7 @@ pub fn off(step: Step) -> bool {
     })
 }
 
-/// The guard alone still needs closure metadata for confirmation or certified recovery.
+// Why: Disabling just the guard must still leave closure metadata for confirmation and certified recovery.
 #[cfg(swbpipe_measure)]
 pub(crate) fn plain_loads() -> bool {
     off(Step::Guard) && off(Step::CertifiedPublication) && off(Step::ConfirmedState)
