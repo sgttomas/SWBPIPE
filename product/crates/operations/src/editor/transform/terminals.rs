@@ -1,4 +1,4 @@
-//! Locate an end on its owner first. Use the pressure region only when no owner names a node.
+//! Locate an end on its owner first. Use the pressure region only when no owner node is placed.
 use super::{Ids, Motion, Values};
 use crate::editor::{
     creation,
@@ -58,7 +58,7 @@ impl<'a> Links<'a> {
             return BTreeSet::from([node]);
         }
         let own: BTreeSet<_> = self.owners.iter().flat_map(|id| nodes(model, id)).collect();
-        if !own.is_empty() {
+        if own.iter().any(|id| located(model.get(id).unwrap())) {
             return own;
         }
         self.regions

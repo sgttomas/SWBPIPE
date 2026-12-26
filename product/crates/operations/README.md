@@ -552,10 +552,11 @@ and angle stay. Three moves that include a bend are refused:
 
 An end can name its node or element. The element can list the end, and a
 cap can name it as its closed end. For a position alone, the editor
-looks on the owning element first. If no owner names any nodes, it looks
-on the members of the end’s pressure regions. A terminal at one node
-does not permit a join at another node in the same place. Name the node
-if the position leaves a choice between nodes that would move apart.
+looks on the owning element first. If none of its nodes has a complete
+position, the editor looks on the members of the end’s pressure regions.
+A terminal at one node does not permit a join at another node in the
+same place. Name the node if the position leaves a choice between
+nodes that would move apart.
 Coincident nodes can move together even in different units. Complete a
 partial position before moving a node that could carry the end.
 

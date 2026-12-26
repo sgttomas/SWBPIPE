@@ -580,3 +580,83 @@ fn a_copy_can_take_a_shared_listed_end_without_changing_the_neighbour() {
         }
     }
 }
+
+#[test]
+fn the_region_locates_an_end_until_its_owners_nodes_are_placed() {
+    for actor in AUTHORS {
+        for (kind, listed) in [
+            ("valve", true),
+            ("valve", false),
+            ("pipe", true),
+            ("pipe", false),
+        ] {
+            let mut d = line([9., 0., 0.]);
+            let mut owner = row(kind, "part");
+            text(&mut owner, "from_node", "D");
+            if kind == "pipe" {
+                text(&mut owner, "to_node", "E");
+                d.records.push(row("node", "E"));
+            }
+            let mut port = end("port", [9000., 0., 0.]);
+            if listed {
+                list(&mut owner, "ends", &["port"]);
+            } else {
+                text(&mut port, "element", "part");
+            }
+            d.records.extend([
+                row("node", "D"),
+                owner,
+                port,
+                region(&["first", "next", "part"], &["port"]),
+                node("U", [3., 5., 0.]),
+                node("V", [4., 5., 0.]),
+                pipe("outside", "U", "V"),
+            ]);
+            let mut ed = editor(d);
+            apply(&mut ed, actor, &turn(&["first", "next"], shift(X)));
+            check_mm(ed.model(), "port", "B", 10000.);
+            apply(&mut ed, actor, &join("outside", "V", "B"));
+            apply(&mut ed, actor, &place_x("B", 11.));
+            check_mm(ed.model(), "port", "B", 11000.);
+        }
+    }
+}
+
+#[test]
+fn a_placed_owner_keeps_an_independent_end_and_an_unplaced_owner_cannot_decide_a_tie() {
+    for actor in AUTHORS {
+        let mut d = line([9., 0., 0.]);
+        let mut port = end("port", [9000., 0., 0.]);
+        text(&mut port, "element", "part");
+        d.records.extend([
+            node("D", [12., 0., 0.]),
+            row("node", "E"),
+            pipe("part", "D", "E"),
+            port,
+            region(&["first", "next", "part"], &["port"]),
+            node("U", [3., 5., 0.]),
+            node("V", [4., 5., 0.]),
+            pipe("outside", "U", "V"),
+        ]);
+        let mut ed = editor(d);
+        let before = ed.model().clone();
+        assert!(reject(&mut ed, actor, &join("outside", "V", "B")).contains("zone"));
+        apply(&mut ed, actor, &turn(&["first", "next"], shift(X)));
+        apply(&mut ed, actor, &place_x("B", 11.));
+        assert_eq!(ed.model().get("port"), before.get("port"));
+
+        let mut d = loop_line();
+        d.records
+            .extend([row("node", "D"), row("node", "E"), pipe("part", "D", "E")]);
+        list(
+            get(&mut d, "zone"),
+            "members",
+            &["one", "two", "last", "part"],
+        );
+        text(get(&mut d, "outlet"), "element", "part");
+        let mut ed = editor(d);
+        assert!(reject(&mut ed, actor, &turn(&["one", "two"], shift(X))).contains("outlet"));
+        assert!(reject(&mut ed, actor, &place_x("K", 1.)).contains("outlet"));
+        assert!(reject(&mut ed, actor, &join("outside", "V", "K")).contains("zone"));
+    }
+}
