@@ -268,6 +268,14 @@ attached before each child becomes the worker. The operating system's
 writable open calls must agree with its path records. The outside-open
 control creates an empty file in a separate test directory.
 
+Both checks give the recorder a private temporary folder. On macOS,
+Instruments can still write a raw recording in the user's temporary
+folder. The check identifies a new recording when its own recorder
+opens it, waits for the file to close and removes only that same file.
+On interruption, allow Instruments to finish saving. A forced kill
+cannot run cleanup. If the check cannot establish ownership or the
+file is still open, it reports the path and leaves the file in place.
+
 The network check assembles the product window for all four disposable
 builds. It requires the window to display revision 1 on opening and
 revision 4 after the edit, solve and subsequent change. The unmodified build
