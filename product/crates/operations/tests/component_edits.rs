@@ -24,7 +24,7 @@ fn edit(kind: &str, id: &str, values: Value) -> Value {
 }
 
 fn delete(kind: &str, id: &str) -> Value {
-    let mut step = call("delete_component", id);
+    let mut step = call(&catalogue().operation("delete_component").unwrap().name, id);
     step["arguments"]["record"] = json!(kind);
     step
 }
