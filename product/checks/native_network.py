@@ -15,7 +15,8 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-from . import assurance_run, changeset, native_files, verdict, window_assets, workspace
+from tools.software_workflow.software_workflow_common import handle_stops
+from . import assurance_run, changeset, native_files, native_recording, verdict, window_assets, workspace
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -252,8 +253,10 @@ def observe(folder, binary, label, role):
         resolver = start(stack, ["/usr/bin/log", "stream", "--level", "debug", "--style", "ndjson",
                                  "--predicate", predicate], dns)
         monitors = {"app": nettop(stack, folder, "app", label)}
-        trace = start(stack, [*native_files.TRACE, "--time-limit", "35s", "--output", "app.trace",
-                              *env, "--launch", "--", app], folder / "record.log")
+        output = stack.enter_context((folder / "record.log").open("wb"))
+        args = ["--time-limit", "35s", *env, "--launch", "--", app]
+        trace = stack.enter_context(native_recording.record(folder / "app.trace", args, cwd=folder,
+                                                             stdout=output, stderr=subprocess.STDOUT))
         deadline = time.monotonic() + 60
         while trace.poll() is None:
             if time.monotonic() >= deadline or resolver.poll() is not None:
@@ -302,7 +305,7 @@ def main():
     args = parser.parse_args()
     if os.geteuid() == 0:
         raise ValueError("Run the application and tests as an ordinary user")
-    with tempfile.TemporaryDirectory(prefix="swbpipe-network-") as temp:
+    with handle_stops(), tempfile.TemporaryDirectory(prefix="swbpipe-network-") as temp:
         work = Path(temp).resolve()
         head = changeset.commit(ROOT, "HEAD")
         build(work, head)
