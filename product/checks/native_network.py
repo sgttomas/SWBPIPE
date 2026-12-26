@@ -15,7 +15,8 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-from . import assurance_run, changeset, native_files, verdict, window_assets, workspace
+from tools.software_workflow.software_workflow_common import handle_stops
+from . import assurance_run, changeset, native_files, native_recording, verdict, window_assets, workspace
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,10 +28,12 @@ CONNECT = '''
 fn trial_connection() {
     use std::net::{IpAddr, TcpStream, ToSocketAddrs};
     use std::time::Duration;
+    // Why: The host may reach the control site over IPv6 alone. Keep the resolver's order.
     let addr = ("example.com", 443).to_socket_addrs().unwrap().find(|a| match a.ip(){
         IpAddr::V4(ip) => !(ip.is_private() || ip.is_loopback() || ip.is_multicast()
             || ip.is_unspecified() || ip.is_link_local()),
-        _ => false,
+        IpAddr::V6(ip) => !ip.is_loopback() && !ip.is_multicast() && !ip.is_unspecified()
+            && !ip.is_unique_local() && !ip.is_unicast_link_local() && ip.to_ipv4_mapped().is_none(),
     }).unwrap();
     let socket = TcpStream::connect_timeout(&addr, Duration::from_secs(6)).unwrap();
     std::thread::sleep(Duration::from_secs(3));
@@ -123,6 +126,17 @@ class Processes:
             self.roles[role] = pid
 
 
+def socket_address(endpoint):
+    # Why: nettop writes an unbracketed IPv6 address and port as e.g. 2001:db8::9.443.
+    if endpoint.startswith("["):
+        raw, port = endpoint[1:].rsplit("]:", 1)
+    else:
+        raw, port = endpoint.rsplit("." if endpoint.count(":") > 1 else ":", 1)
+    if not port.isdecimal() or not 0 <= int(port) <= 65535:
+        raise ValueError("Invalid port in nettop")
+    return str(ipaddress.ip_address(raw.split("%", 1)[0])), int(port)
+
+
 def addresses(text, roles):
     participants = {pid: name for name, pid in roles.items()}
     client = None
@@ -134,19 +148,19 @@ def addresses(text, roles):
             continue
         if len(row) < 4:
             raise ValueError("Truncated nettop output")
-        if match := re.fullmatch(r".+\.(\d+)", row[1]):
+        if "<->" not in row[1] and (match := re.fullmatch(r".+\.(\d+)", row[1])):
             client = int(match[1])
             if client not in participants:
                 raise ValueError("Unattributed process in nettop")
             continue
-        if client is None or not re.fullmatch(r"(?:tcp|udp)[46] .+<->.+", row[1]):
+        if client is None or not re.fullmatch(r"(?:tcp|udp|quic)[46] .+<->.+", row[1]):
             raise ValueError("Unrecognized network record")
         local, remote = row[1].split(" ", 1)[1].split("<->")
-        if remote == "*:*" and row[3] == "Listen":
+        if remote in ("*:*", "*.*") and row[3] == "Listen":
             continue
-        raw, port = remote.rsplit(":", 1)
-        address = ipaddress.ip_address(raw.strip("[]").split("%")[0])
-        endpoints.add((participants[client], local, str(address), int(port)))
+        host, source = socket_address(local)
+        address, port = socket_address(remote)
+        endpoints.add((participants[client], f"{host}:{source}", address, port))
     return endpoints
 
 
@@ -252,8 +266,10 @@ def observe(folder, binary, label, role):
         resolver = start(stack, ["/usr/bin/log", "stream", "--level", "debug", "--style", "ndjson",
                                  "--predicate", predicate], dns)
         monitors = {"app": nettop(stack, folder, "app", label)}
-        trace = start(stack, [*native_files.TRACE, "--time-limit", "35s", "--output", "app.trace",
-                              *env, "--launch", "--", app], folder / "record.log")
+        output = stack.enter_context((folder / "record.log").open("wb"))
+        args = ["--time-limit", "35s", *env, "--launch", "--", app]
+        trace = stack.enter_context(native_recording.record(folder / "app.trace", args, cwd=folder,
+                                                             stdout=output, stderr=subprocess.STDOUT))
         deadline = time.monotonic() + 60
         while trace.poll() is None:
             if time.monotonic() >= deadline or resolver.poll() is not None:
@@ -302,7 +318,7 @@ def main():
     args = parser.parse_args()
     if os.geteuid() == 0:
         raise ValueError("Run the application and tests as an ordinary user")
-    with tempfile.TemporaryDirectory(prefix="swbpipe-network-") as temp:
+    with handle_stops(), tempfile.TemporaryDirectory(prefix="swbpipe-network-") as temp:
         work = Path(temp).resolve()
         head = changeset.commit(ROOT, "HEAD")
         build(work, head)

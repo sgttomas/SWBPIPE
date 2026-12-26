@@ -2,13 +2,70 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from .history import BASE, PREFIX, git, trace, verify, ROOT, HERE, SOURCE
+from .history import BASE, PREFIX, check_excluded, git, trace, verify, ROOT, HERE, SOURCE
 from . import bench
 
 
 class Move(unittest.TestCase):
     def test_ancestry_and_contents(self):
         self.assertGreater(verify(), 0)
+
+    def test_carried_and_excluded_renames_made_in_a_merge(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            git(root, "init", "-q")
+            source = "original"
+            target = PREFIX + source
+            omitted = {source: "excluded"}
+
+            def save(*parents):
+                git(root, "add", "-A")
+                tree = git(root, "write-tree").decode().strip()
+                args = [part for parent in parents for part in ("-p", parent)]
+                return git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                           "-c", "commit.gpgSign=false", "commit-tree", tree, *args, "-m", "fixture").decode().strip()
+
+            body = "".join(f"line {n}\n" for n in range(100))
+            (root / source).write_text(body)
+            base = save()
+            (root / "note").write_text("unrelated\n")
+            side = save(base)
+            check_excluded(root, base, side, omitted)
+            (root / PREFIX).mkdir(parents=True)
+            (root / source).rename(root / target)
+            move = save(base, side)
+            trace(root, source, base, head=move)
+            with self.assertRaisesRegex(ValueError, target):
+                check_excluded(root, base, move, omitted)
+            (root / target).unlink()
+            gap = save(move, side)
+            (root / target).write_text(body)
+            with self.assertRaisesRegex(ValueError, source):
+                trace(root, source, base, head=save(gap, side))
+            other = PREFIX + "unrelated\tname"
+            (root / target).unlink()
+            (root / other).write_text(body + "edit\n")
+            edited = save(side, base)
+            (root / other).unlink()
+            (root / source).write_text(body)
+            restored = save(edited)
+            with self.assertRaisesRegex(ValueError, other):
+                check_excluded(root, base, restored, omitted)
+            (root / target).write_text("existing\n")
+            occupied = save(side)
+            (root / source).replace(root / target)
+            with self.assertRaisesRegex(ValueError, target):
+                check_excluded(root, base, save(occupied), omitted)
+            (root / other).write_text(body)
+            with self.assertRaisesRegex(ValueError, source):
+                trace(root, source, base, head=save(side))
+            (root / other).unlink()
+            (root / target).unlink()
+            (root / source).write_text(body + "changed before the move\n")
+            changed = save(side)
+            (root / source).rename(root / target)
+            with self.assertRaisesRegex(ValueError, source):
+                trace(root, source, base, head=save(changed))
 
     def test_delete_then_recreate_is_not_a_move(self):
         with TemporaryDirectory() as name:

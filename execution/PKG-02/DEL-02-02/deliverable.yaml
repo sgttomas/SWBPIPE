@@ -81,7 +81,7 @@ needs:
     condition: >-
       The new structure at `product/`, in which nothing placed stops a later
       move of kept files from keeping its history: after a move,
-      `git log --follow` on a moved file reaches its location at
+      the check examines all merge parents and traces the file to its location at
       `a47e75ffc9` (DEL-01-01: REQ-001, AC-001; REQ-004, AC-005). The
       carried set is moved into `product/reference/` with its history (this
       scope's REQ-001, AC-001, VER-001).

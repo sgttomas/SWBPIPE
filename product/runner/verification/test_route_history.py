@@ -1,4 +1,6 @@
 """Faults in the one-route change's file, line and helper history."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -7,22 +9,58 @@ from . import route_history as audit
 
 class HistoryTests(unittest.TestCase):
     def test_replacement_stops_history_even_when_the_old_move_survives_in_the_log(self):
-        trace = (b":100644 100644 b c M\trecords\n"
-                 b":100644 100644 b b R100\tsolver\trecords\n"
-                 b":100644 100644 a b M\tsolver\n"
-                 b":100644 100644 a a R100\tearlier\tsolver\n")
-        with patch.object(audit, "git") as log:
-            def follow():
-                audit.follow(None, "head", "earlier", "solver", "records", "a")
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
 
-            log.return_value = trace
-            follow()
-            for fault in (b":000000 100644 0 c A\trecords\n" + trace,
-                          trace.replace(b"R100", b"R099"), trace.replace(b"a a R100", b"b b R100"),
-                          trace.replace(b"solver\trecords", b"earlier\trecords")):
-                log.return_value = fault
-                with self.assertRaises(ValueError):
-                    follow()
+            def git(*args, data=None):
+                return audit.git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                 "-c", "commit.gpgSign=false", *args, data=data).decode().strip()
+
+            def save(*parents, **entries):
+                git("read-tree", "--empty")
+                for path, blob in entries.items():
+                    mode = "120000" if path == "link" else "100644"
+                    git("update-index", "--add", "--cacheinfo", mode, blob, "records" if path == "link" else path)
+                args = [part for parent in parents for part in ("-p", parent)]
+                return git("commit-tree", git("write-tree"), *args, "-m", "fixture")
+
+            git("init", "-q")
+            text = b"".join(f"line {i:03}\n".encode() for i in range(100))
+            a, b, c = [git("hash-object", "-w", "--stdin", data=body)
+                       for body in (text, text.replace(b"000", b"one"), b"later edit\n")]
+            base = save(earlier=a)
+            carry = save(base, solver=a)
+            edit = save(carry, solver=b)
+            move = save(edit, records=b)
+            head = save(move, records=c)
+            side = save(edit, solver=b, note=c)
+            merged = save(edit, side, records=b)
+            with patch.object(audit, "BASELINE", base):
+                def follow(revision, original=a):
+                    return audit.follow(root, revision, "earlier", "solver", "records", original)
+
+                self.assertEqual(follow(head), (carry, move))
+                self.assertEqual(follow(merged), (carry, merged))
+                self.assertEqual(follow(save(side, head, records=c)), (carry, move))
+                with self.assertRaisesRegex(ValueError, "history"):
+                    follow(head, b)
+                removed = save(head, side)
+                other_move = save(side, records=b)
+                overwritten = save(side, records=c)
+                occupied = save(side, **{"records/x": c}, solver=b)
+                peer = save(move, records=b, other=c)
+                # Why: Moving a peer over an existing target appears as a modification and a deletion.
+                for fault in (save(peer, records=c), save(peer, move, records=c),
+                              save(edit, occupied, records=b), save(occupied, edit, records=b)):
+                    with self.subTest(overwrite=fault), self.assertRaisesRegex(ValueError, "history"):
+                        follow(fault)
+                for fault in (save(save(head), records=c), save(removed, side, records=c),
+                              save(carry, records=b), save(base, records=a), save(edit, solver=b, records=b),
+                              save(save(edit, extra=b), records=b), save(save(move, extra=b), records=b),
+                              save(move, other_move, records=b), save(edit, overwritten, records=b),
+                              save(save(move, link=b), records=b), save(edit, records=b, twin=b)):
+                    with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, "history"):
+                        follow(fault)
 
     def test_unchanged_lines_across_insertions_deletions_and_replacements(self):
         patch = b"@@ -0,0 +1 @@\n@@ -2,2 +2,0 @@\n@@ -5 +4,2 @@\n"

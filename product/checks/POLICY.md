@@ -65,7 +65,9 @@ exactly `export {};` followed by LF. Each must retain mode 100644.
 1. Remove the displaced placeholders in a commit containing only those removals.
 2. If the move also displaces a manifest, remove it in a separate commit.
 3. Use `git mv` to move the original files without editing them or changing modes.
-   Confirm that `git log --follow` reaches the old paths.
+   Trace each moved file back to its old path. Examine every merge parent
+   to distinguish an unambiguous move from a copy or an overwrite. A parent
+   can lack the file. A forbidden source reached through any parent counts.
 4. Make permitted adaptations in subsequent commits. Check the complete branch
    against its base before submitting it.
 

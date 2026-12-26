@@ -69,21 +69,36 @@ def population(root):
     return included, omitted
 
 
-def trace(root, source, base=BASE):
-    """Look for the actual byte-preserving rename, not a name or equal blob alone."""
-    target = PREFIX + source
-    changes = git(root, "log", "--follow", "--name-status", "--format=",
-                  "-M", f"{base}..HEAD", "--", target).decode().splitlines()
-    # --follow can continue past a deletion and a new, unrelated addition
-    # at the same path. The current file must reach the original rename.
-    current = target
-    for change in changes:
-        if current == target and change == f"R100\t{source}\t{target}":
-            current = source
-        elif change != f"M\t{current}":
-            raise ValueError(f"broken history from {source} to {target}: {change}")
-    if current != source:
-        raise ValueError(f"no history from {source} to {target}")
+def trace(root, source, base=BASE, *, head=None):
+    """Require the original blob to move directly to its reference path."""
+    from product.checks import changeset
+
+    if head is None:
+        head = changeset.commit(root, "HEAD")
+    past = changeset.history(root, base, head)
+    changeset.strict_moves(past, base, head, (source, PREFIX + source), past.first.get(source))
+
+
+def check_excluded(root, base, head, omitted):
+    """Check every parent where an excluded source disappeared, even if later restored."""
+    from product.checks import changeset
+
+    past = changeset.history(root, base, head)
+    # Why: Git reports a rename over an existing destination as a deletion and a modification.
+    for old in omitted:
+        for _, new in past.destinations.get(old, ()):
+            if new.startswith(PREFIX):
+                raise ValueError(f"excluded source {old} renamed to {new}")
+    for (parent, oid), rows in past.steps.items():
+        if not any(rows[path].status == "D" for path in omitted.keys() & rows.keys()):
+            continue
+        # Why: Retain Git’s similarity test for an excluded file changed in the rename.
+        raw = changeset.git(root, "-c", "diff.renameLimit=0", "diff-tree", "-r", "-z", "-M",
+                            "--name-status", "--diff-filter=R", parent, oid)
+        fields = raw.decode().split("\0")[:-1]
+        for _, old, new in zip(fields[::3], fields[1::3], fields[2::3], strict=True):
+            if new.startswith(PREFIX) and old in omitted:
+                raise ValueError(f"excluded source {old} renamed to {new}")
 
 
 def transform(path, original):
@@ -110,10 +125,13 @@ def change_reason(path):
 
 
 def verify(root=ROOT):
+    from product.checks import changeset
+
+    head = changeset.commit(root, "HEAD")
     kept, omitted = population(root)
     reference = root / PREFIX
     manifests.verify(root, reference)
-    original = tree(root, "HEAD", "validation/references", "validation/benchmarks",
+    original = tree(root, head, "validation/references", "validation/benchmarks",
                     "validation/witness", "validation/hand_calcs", "core/loads/user_loads",
                     "fixtures/reference_system", "tools/validation/pressure_elongation.py",
                     SOURCE, bench.TRANSPORT, "validation/caepipe_benchmark/models")
@@ -121,23 +139,16 @@ def verify(root=ROOT):
         print("excluded", name, reason)
         if name not in original or (reference / name).exists():
             raise ValueError(f"excluded file moved: {name}")
-    heads = tree(root, "HEAD", *(PREFIX + p for p in ("validation", "core", "fixtures", "tools")))
+    heads = tree(root, head, *(PREFIX + p for p in ("validation", "core", "fixtures", "tools")))
     if heads.keys() != {PREFIX + path for path in kept}:
         raise ValueError(f"unexpected or missing paths: {heads.keys() ^ {PREFIX+p for p in kept}}")
-    # Also detect an excluded file renamed to an unrelated reference path
-    # and then restored in its original location.
-    renames = git(root, "log", "--format=", "--name-status", "-M", f"{BASE}..HEAD")
-    for line in renames.decode().splitlines():
-        if line.startswith("R"):
-            _, old, new = line.split("\t")
-            if new.startswith(PREFIX) and old in omitted:
-                raise ValueError(f"excluded source {old} renamed to {new}")
+    check_excluded(root, BASE, head, omitted)
 
     def check(pair):
         path, oid = pair
         if path in original or (reference / path).is_symlink():
             raise ValueError(f"invalid move {path}")
-        trace(root, path)
+        trace(root, path, head=head)
         before = git(root, "cat-file", "blob", oid)
         after = (reference / path).read_bytes()
         if after != git(root, "cat-file", "blob", heads[PREFIX + path]):
