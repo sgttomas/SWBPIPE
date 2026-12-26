@@ -6,6 +6,7 @@ use crate::{
     format,
     memory::{self, Lease, Memory, Weight},
     model_document_file,
+    model_document_shape::FileModel,
     results_read::Piece,
 };
 use rusqlite::{Connection, OptionalExtension, ToSql};
@@ -154,7 +155,12 @@ pub struct ProjectFile {
 }
 
 impl ProjectFile {
-    pub(crate) fn describe(path: &Path, bytes: u64, sha256: Option<String>, model: &Model) -> Self {
+    pub(crate) fn describe(
+        path: &Path,
+        bytes: u64,
+        sha256: Option<String>,
+        model: &impl FileModel,
+    ) -> Self {
         Self {
             name: path
                 .file_name()
@@ -164,7 +170,7 @@ impl ProjectFile {
             bytes,
             sha256,
             state: model.state_id(),
-            schema_version: model.records().schema_version.clone(),
+            schema_version: model.schema_version().to_owned(),
         }
     }
 }
@@ -340,10 +346,10 @@ impl Store {
         Ok(read("page_count")? * (read("page_size")? + BESIDE))
     }
 
-    pub(crate) fn attached(
+    pub(crate) fn attached<M: FileModel>(
         path: &Path,
         memory: &dyn Memory,
-    ) -> Result<(Self, Model, u64), ProjectError> {
+    ) -> Result<(Self, M, u64), ProjectError> {
         let fixed = memory::take(memory, "opening the project", memory::FIXED)?;
         changed_file::settled(path).map_err(ProjectError::Read)?;
         plain(path)?;
@@ -353,10 +359,10 @@ impl Store {
         Ok(opened)
     }
 
-    pub(crate) fn attached_to(
+    pub(crate) fn attached_to<M: FileModel>(
         origin: Origin,
         memory: &dyn Memory,
-    ) -> Result<(Self, Model, u64), ProjectError> {
+    ) -> Result<(Self, M, u64), ProjectError> {
         let path = origin.path.clone();
         let mut store = Self::empty()?;
         format::attach(&store.link, &path, "saved", false)?;
@@ -603,16 +609,26 @@ impl Project {
             let _held = memory::take(memory, "opening the model", weight.price())?;
             return Self::from_model_file(Origin::open(path).map_err(ProjectError::Read)?);
         }
-        let (store, model, bytes) = Store::attached(path, memory)?;
+        let (project, model, file, missing) = Self::open_database(path, memory)?;
         Ok(OpenedProject {
-            missing: store
-                .base
-                .as_ref()
-                .map_or_else(Vec::new, |base| base.missing.clone()),
-            file: ProjectFile::describe(path, bytes, None, &model),
-            project: Self::over(store),
+            project,
             model,
+            file,
+            missing,
         })
+    }
+
+    pub(crate) fn open_database<M: FileModel>(
+        path: &Path,
+        memory: &dyn Memory,
+    ) -> Result<(Self, M, ProjectFile, Vec<String>), ProjectError> {
+        let (store, model, bytes) = Store::attached(path, memory)?;
+        let missing = store
+            .base
+            .as_ref()
+            .map_or_else(Vec::new, |base| base.missing.clone());
+        let file = ProjectFile::describe(path, bytes, None, &model);
+        Ok((Self::over(store), model, file, missing))
     }
 
     pub(crate) fn from_model_file(origin: Origin) -> Result<OpenedProject, ProjectError> {

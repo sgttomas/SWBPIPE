@@ -376,6 +376,38 @@ class NativeComparison(unittest.TestCase):
                     self.assertFalse(host.routes)
                 host.close()
 
+    def test_only_reopened_project_rows_can_answer_a_project_call(self):
+        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        for route in (b"", b"session", b"reopened", b"refusal", b"typed", b"project"):
+            with self.subTest(route=route), patch.object(worker.subprocess, "Popen") as start:
+                proc = start.return_value
+                proc.stdout = BytesIO(b"SWBPIPE_OBSERVATION 1 " + (route + b"\t" if route else b"") + b"{}\n")
+                proc.stdin = BytesIO()
+                proc.wait.return_value = 0
+                host = worker.Host(programs, False)
+                host.project = True
+                if route == b"project":
+                    self.assertEqual(host.solve(b"{}", "sparse_interactive"), b"{}")
+                    self.assertEqual(host.routes, {"project": 1})
+                else:
+                    with self.assertRaisesRegex(ValueError, "missing project readback"):
+                        host.solve(b"{}", "sparse_interactive")
+                    self.assertFalse(host.observed)
+                self.assertEqual(proc.stdin.getvalue(), b'project\t[1,"sparse_interactive",{}]\n')
+                host.close()
+
+    def test_an_omitted_project_call_cannot_be_covered_by_another(self):
+        request = lambda key: SimpleNamespace(observed={(key, "sparse_interactive")})
+        expected = {"a", "b"}
+        worker.project_population([request("a"), request("b")], 2, expected)
+        for keys in (["a"], ["a", "a"], ["a", "c"]):
+            with self.assertRaisesRegex(ValueError, "bound project request"):
+                worker.project_population(list(map(request, keys)), 2, expected)
+        for bound in (Counter(project=1), Counter(reopened=2), Counter(project=1, reopened=1)):
+            with self.assertRaisesRegex(ValueError, "project route evidence"):
+                worker.session_report("head", {"requests": 2}, bound, Counter(project=2),
+                                      reopens=True, projects=True)
+
     def test_a_route_without_a_payload_cannot_become_an_untagged_reply(self):
         programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
         for typed, route in [(False, b"session"), (False, b"reopened"), (False, b"refusal"), (True, b"typed")]:
@@ -630,7 +662,7 @@ sys.exit(2)
         models = [dict(id=str(i), request={"example": i}) for i in (1, 2)]
         programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
         ready = Barrier(2, timeout=5)
-        hosts = [Mock(observed=set(), routes=Counter(reopened=1)) for _ in range(2)]
+        hosts = [Mock(observed={(r["id"], "sparse_interactive")}, routes=Counter(project=1)) for r in models]
         hosts.append(Mock(observed=set(), routes=Counter()))
         completed = Event()
         reported = []
@@ -663,7 +695,9 @@ sys.exit(2)
               patch.object(replay, "recorded", return_value=dict(requests=2, cases=5)),
               patch.dict(os.environ, GITHUB_STEP_SUMMARY=""),
               patch.object(Build, "invoke", side_effect=lambda verb, *, data, timeout: data)):
-            worker.observe(Build(Path("head"), Path("bin"), False), programs)
+            with patch.object(worker.replay, "bound_ids", return_value={"1", "2"}):
+                worker.observe(Build(Path("head"), Path("bin"), False), programs)
+            self.assertFalse(any(host.project for host in hosts[:2]))
         self.assertEqual(reported, [(item, encode(item["request"])) for item in models])
         for host in hosts[:2]:
             host.solve.assert_called_once()
@@ -679,6 +713,7 @@ sys.exit(2)
                 # Why: A reader diagnostic on the line of unittest dots invalidates the external test count.
                 with (redirect_stderr(StringIO()) as progress, patch.object(observer.os, "chdir"),
                       patch.object(worker, "Host"), patch.object(replay, "recorded"),
+                      patch.object(worker, "project_population"),
                       patch.object(observer, "freeze", return_value={"direct": []}),
                       patch.object(observer, "FAMILIES", ("robustness",)), patch.object(live, "start") as start,
                       patch.object(robustness, "build"),

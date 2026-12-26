@@ -785,7 +785,7 @@ mod projects {
         let as_model = |at: &Path| {
             crate::save(at, &model).unwrap();
         };
-        let project = |origin| Store::attached_to(origin, &Free).map(drop);
+        let project = |origin| Store::attached_to::<Model>(origin, &Free).map(drop);
         let model_file = |origin| Project::from_model_file(origin).map(drop);
         type Way<'a> = (
             &'a dyn Fn(&Path),

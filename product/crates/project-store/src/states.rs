@@ -4,6 +4,7 @@ use crate::{
     digests::Stream,
     format::{nameable, shown},
     memory::{self, Lease, Memory, Weight},
+    model_document_shape::FileModel,
 };
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
@@ -108,9 +109,9 @@ impl Store {
     }
 
     /// Add the model to the history. The same model is always the same state.
-    pub fn record_state(
+    pub(crate) fn record_state(
         &mut self,
-        model: &Model,
+        model: &impl FileModel,
         memory: &dyn Memory,
     ) -> Result<String, ProjectError> {
         let hash = model.state_id();
@@ -129,7 +130,7 @@ impl Store {
 
     pub(crate) fn insert_state(
         &self,
-        model: &Model,
+        model: &impl FileModel,
         hash: &str,
         recorded: &str,
     ) -> Result<i64, ProjectError> {
@@ -199,11 +200,11 @@ impl Store {
         )))
     }
 
-    pub(crate) fn model_row(
+    pub(crate) fn model_row<M: FileModel>(
         &self,
         id: i64,
         memory: &dyn Memory,
-    ) -> Result<(Model, Box<dyn Lease>), ProjectError> {
+    ) -> Result<(M, Box<dyn Lease>), ProjectError> {
         let (hash, bytes, weight, packed) = self.model_sizes(id)?;
         let needed = [weight, bytes, memory::text(packed), memory::FIXED]
             .into_iter()
@@ -215,7 +216,10 @@ impl Store {
                 "A model needs more memory than its state gives.".into(),
             ));
         }
-        let model = Model::open(&text).map_err(ProjectError::Invalid)?;
+        let model = M::parse(&text).map_err(|error| match error {
+            crate::FileError::Invalid(issues) => ProjectError::Invalid(issues),
+            other => ProjectError::File(other),
+        })?;
         if model.stored() != text || model.state_id() != hash {
             return Err(ProjectError::Damaged(format!(
                 "The model of state {hash} is not the one recorded."

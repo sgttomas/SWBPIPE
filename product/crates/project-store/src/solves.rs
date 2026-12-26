@@ -4,6 +4,7 @@ use crate::{
     digests::Stream,
     format::{check_name, nameable, shown},
     memory::{self, Memory},
+    model_document_shape::FileModel,
     results_write::Written,
     states::{self, check_save},
 };
@@ -39,10 +40,13 @@ pub struct CaseOutcome {
 }
 
 /// A solve and the identity of the state it was given.
-pub struct NewSolve<'a> {
+pub type NewSolve<'a> = Input<'a, Model>;
+
+// Why: Only the editable specialization leaves this module through the production API.
+pub struct Input<'a, M> {
     pub state: &'a str,
     /// The model the solve was given.
-    pub model: &'a Model,
+    pub model: &'a M,
     /// The solved rows, with the status and messages the solve gave. All of it is recorded.
     pub table: &'a Held,
     pub mode: &'a str,
@@ -305,7 +309,7 @@ impl Store {
     fn record_solve(
         &mut self,
         state: Option<i64>,
-        solve: NewSolve<'_>,
+        solve: Input<'_, impl FileModel>,
         memory: &dyn Memory,
         admit: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), ProjectError> {
@@ -382,6 +386,15 @@ impl Project {
     pub fn record_solved_state_if(
         &self,
         solve: NewSolve<'_>,
+        memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), ProjectError> {
+        self.record_input(solve, memory, admit)
+    }
+
+    pub(crate) fn record_input(
+        &self,
+        solve: Input<'_, impl FileModel>,
         memory: &dyn Memory,
         admit: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), ProjectError> {

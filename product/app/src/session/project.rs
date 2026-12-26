@@ -225,8 +225,39 @@ fn outcomes(
             Some(Basis::new(basis, &row.id))
         })
         .collect();
+    case_outcomes(&cases, table, context)
+}
+
+#[cfg(test)]
+impl SolveBytes {
+    pub(crate) fn translated_outcomes(
+        &self,
+        model: &Value,
+        table: &swbpipe_results::reader::Held,
+    ) -> Result<Vec<CaseOutcome>, String> {
+        let mut cases = Vec::new();
+        for (field, kind) in [("load_cases", "load_case"), ("combinations", "combination")] {
+            if let Some(entries) = model.get(field) {
+                for entry in entries.as_array().ok_or("Expected case records")? {
+                    cases.push(Basis::new(
+                        kind,
+                        entry["id"].as_str().ok_or("Missing case id")?,
+                    ));
+                }
+            }
+        }
+        let messages = serde_json::from_str(self.context()).map_err(|e| e.to_string())?;
+        case_outcomes(&cases, table, &messages)
+    }
+}
+
+fn case_outcomes(
+    cases: &[Basis],
+    table: &swbpipe_results::reader::Held,
+    context: &Messages,
+) -> Result<Vec<CaseOutcome>, String> {
     let warnings = if context.diagnostics.iter().any(|d| d.severity == "warning") {
-        table.warnings(&cases)?
+        table.warnings(cases)?
     } else {
         Default::default()
     };
@@ -236,10 +267,10 @@ fn outcomes(
         .is_some_and(|status| status.mechanics == "MECHANICS_SOLVED");
     let quantities = table.quantities()?;
     let mut outcomes = Vec::new();
-    for case in &cases {
+    for case in cases {
         let published = quantities.iter().any(|q| q.basis.as_ref() == Some(case));
         let result = if !solved || !published {
-            context.missing(case, &cases)
+            context.missing(case, cases)
         } else {
             let warnings: Vec<_> = warnings.of(case).map(String::from).collect();
             if warnings.is_empty() {

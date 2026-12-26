@@ -82,15 +82,28 @@ pub fn compare(saved: &SolveBytes, prior: &str, kinds: Arc<Kinds>) -> String {
     assert_eq!(context["model_ref"], original.model_ref);
     assert_eq!(context["status"], original.status);
     assert_eq!(context["diagnostics"], original.diagnostics);
-    let published = serde_json::to_string(&rows).unwrap();
-    let raw = original.results.get();
+    replace_rows(
+        prior,
+        original.results.get(),
+        &serde_json::to_string(&rows).unwrap(),
+    )
+}
+
+// Why: Only the result rows are supplied by IF-04. Route and station evidence
+// still come from the separate, byte-checked publication.
+pub fn with_rows(prior: &str, published: &str) -> String {
+    let original: Original = serde_json::from_str(prior).unwrap();
+    replace_rows(prior, original.results.get(), published)
+}
+
+fn replace_rows(prior: &str, raw: &str, published: &str) -> String {
     assert!(
         published == raw,
         "The worker's result bytes differ from the earlier publication"
     );
     let start = raw.as_ptr().addr() - prior.as_ptr().addr();
     let mut compared = prior.to_string();
-    compared.replace_range(start..start + raw.len(), &published);
+    compared.replace_range(start..start + raw.len(), published);
     assert_eq!(compared, prior);
     compared
 }
