@@ -75,6 +75,14 @@ impl<D: Document> History<'_, D> {
         let Some((cause, newest)) = cause.zip(newest) else {
             return Ok(());
         };
+        // Why: A redo can need both a later step removed and a missing earlier step restored.
+        let fallback = if !moves.iter().any(|&(_, state)| state) {
+            "Undo from the newest step back instead"
+        } else if moves.iter().any(|&(_, state)| !state) {
+            "Undo from the newest step back, then redo the missing earlier steps in order"
+        } else {
+            "Redo the missing earlier steps in order"
+        };
         let (pair, way) = match self.way(moves, selected, redo, &mut 0) {
             Some(moves) => {
                 let moves = moves.iter().map(|&(i, state)| {
@@ -84,7 +92,7 @@ impl<D: Document> History<'_, D> {
                 let moves = moves.collect::<Vec<_>>().join(", then ");
                 (cause, format!("First {moves}"))
             }
-            None => (newest, "Undo from the newest step back instead".into()),
+            None => (newest, fallback.into()),
         };
         let (step, other, Reliance { weight, pipe, .. }) = pair;
         Err(format!(

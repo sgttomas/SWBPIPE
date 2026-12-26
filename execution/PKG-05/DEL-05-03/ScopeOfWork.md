@@ -116,9 +116,13 @@ Choices that define the product:
   on is not as it was when the step was made. A request undone or redone
   whole follows the same rule against the steps outside it. Name the weight,
   the pipe and the steps to undo or redo first, in an order that works. Where
-  finding that order would take much longer than the undo itself, name one
-  pair and say to undo from the newest step back instead. Undo in order from
-  the newest step is never refused, so the opening can always be reached.
+  finding that order would take much longer than the undo itself or the
+  search cannot establish an order in which the steps apply, name one
+  pair. If a step is in the way, say to undo from the newest step back.
+  If an earlier step needs restoring, say to redo the missing earlier
+  steps in order. Where both apply, give both directions, undo first.
+  Undo in order from the newest step is never refused, so the opening
+  can always be reached.
 - An undo or a redo starts from the present state if no step at or after the
   first one that changes is applied. Otherwise it starts from the nearest kept
   state before that step, or from the opening if none is kept. It runs the

@@ -968,3 +968,202 @@ fn a_zero_entered_over_the_other_zero_goes_back_and_forward_like_any_edit() {
         }
     }
 }
+
+#[test]
+fn a_redo_blocked_by_a_batch_whose_own_predecessor_is_missing_points_forward() {
+    let list = catalogue();
+    let rename = |name| {
+        json!({"id":"label","operation":"rename_node",
+        "arguments":{"target":"C","values":{"name":name}}})
+    };
+    for actor in AUTHORS {
+        let mut h = History::new(Editor::new(&list, opening(), ()).unwrap());
+        for step in [
+            rename("One"),
+            json!([rename("Two"), lift(4)]),
+            entry("added"),
+        ] {
+            h.apply(actor, "edit", &step.to_string()).unwrap();
+        }
+        let final_state = h.model().stored().to_owned();
+        for _ in 0..3 {
+            h.travel(Author::Person, "back", Travel::Undo).unwrap();
+        }
+        let reason = h.travel(actor, "skip", Travel::RedoStep(3)).unwrap_err();
+        assert_eq!(h.model().stored(), opening().stored());
+        assert!(h.steps().all(|s| !s.applied));
+        assert_eq!(reason, "Step 3 and step 2 depend on each other through weight added on AB. Redo the missing earlier steps in order");
+        for n in 1..=3 {
+            let movement = h.travel(Author::Person, "in order", Travel::Redo).unwrap();
+            assert_eq!(movement.steps, [n]);
+            assert!(movement
+                .changes
+                .iter()
+                .all(|c| c.author == actor && c.request == "edit"));
+        }
+        assert_eq!(h.model().stored(), final_state);
+    }
+}
+
+#[test]
+fn a_redo_beyond_the_search_limit_distinguishes_missing_turns_from_later_turns() {
+    let list = both();
+    for later in [false, true] {
+        let mut h = History::new(Editor::new(&list, opening(), Limit(100.)).unwrap());
+        let person = Author::Person;
+        // Why: Restoring eight turns alone replays 1 + ... + 8 steps, more than thirty.
+        for height in 1..=8 {
+            h.apply(person, "move", &lift(height).to_string()).unwrap();
+        }
+        h.apply_assistant(ask(1), "weight", &entry("added").to_string())
+            .unwrap();
+        let expected = h.model().stored().to_owned();
+        for _ in 0..9 {
+            h.travel(person, "back", Travel::Undo).unwrap();
+        }
+        if later {
+            h.apply(person, "later", &lift(10).to_string()).unwrap();
+        }
+        h.apply(person, "independent", &limit(80).to_string())
+            .unwrap();
+        let held = h.model().stored().to_owned();
+        let before = json!(h.steps().collect::<Vec<_>>());
+        let reason = h.travel(person, "skip", Travel::RedoStep(9)).unwrap_err();
+        assert_eq!(json!(h.steps().collect::<Vec<_>>()), before);
+        assert_eq!(h.model().stored(), held);
+        assert_eq!(h.other(), &Limit(80.));
+        if later {
+            assert_eq!(reason, "Step 9 and step 10 depend on each other through weight added on AB. Undo from the newest step back, then redo the missing earlier steps in order");
+            h.travel(person, "later", Travel::UndoStep(10)).unwrap();
+        } else {
+            assert_eq!(reason, "Step 9 and step 1 depend on each other through weight added on AB. Redo the missing earlier steps in order");
+        }
+        for i in 1..=9 {
+            h.travel(person, "order", Travel::RedoStep(i)).unwrap();
+        }
+        assert_eq!(h.model().stored(), expected);
+        assert_eq!(h.other(), &Limit(80.));
+    }
+}
+
+#[test]
+fn restating_a_coordinate_in_mm_does_not_tie_a_later_weight_to_its_units() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for (node, mm) in [("A", 0.), ("B", 3000.)] {
+            let mut h = History::new(Editor::new(&list, opening(), ()).unwrap());
+            let restate = json!({"id":"units","operation":"set_field","arguments":{"target":node,
+                "record":"node","values":{"x":{"value":mm,"unit":"mm"}}}});
+            h.apply(actor, "units", &restate.to_string()).unwrap();
+            h.apply_assistant(ask(1), "weight", &entry("added").to_string())
+                .unwrap();
+            let after = h.model().clone();
+            let entered = after.get(node).unwrap().fields["x"]
+                .entered
+                .as_ref()
+                .unwrap();
+            assert_eq!(entered.source.author, actor);
+            assert_eq!(entered.source.pending, actor == Author::Assistant);
+            assert_eq!(after.get(node).unwrap().quantity("x").unwrap().unit, "mm");
+            h.travel(Author::Person, "undo", Travel::UndoStep(1))
+                .unwrap();
+            assert_eq!(h.model().get(node), opening().get(node));
+            assert_eq!(h.model().get("added"), after.get("added"));
+            let restored = h
+                .travel(Author::Assistant, "redo", Travel::RedoStep(1))
+                .unwrap();
+            assert_eq!(restored.changes[0].author, actor);
+            assert_eq!(h.model().stored(), after.stored());
+        }
+    }
+}
+
+#[test]
+fn even_the_next_millimetre_reading_keeps_the_weight_tied_to_the_move() {
+    let list = catalogue();
+    // Why: The next representable reading above 3000 mm converts to more than 3 m.
+    let mm = 3000_f64.next_up();
+    assert!(mm * 0.001 > 3.);
+    let step = json!({"id":"change","operation":"set_field","arguments":{"target":"B",
+        "record":"node","values":{"x":{"value":mm,"unit":"mm"}}}});
+    for actor in AUTHORS {
+        let mut h = History::new(Editor::new(&list, opening(), ()).unwrap());
+        h.apply(actor, "move", &step.to_string()).unwrap();
+        h.apply(Author::Person, "later", &entry("added").to_string())
+            .unwrap();
+        let held = h.model().stored().to_owned();
+        let reason = h.travel(actor, "skip", Travel::UndoStep(1)).unwrap_err();
+        assert_eq!(
+            reason,
+            "Step 1 and step 2 depend on each other through weight added on AB. First undo step 2"
+        );
+        assert_eq!(h.model().stored(), held);
+        assert!(h.steps().all(|s| s.applied));
+        h.travel(actor, "weight", Travel::Undo).unwrap();
+        h.travel(actor, "move", Travel::Undo).unwrap();
+        assert_eq!(h.model().stored(), opening().stored());
+    }
+}
+
+#[test]
+fn completing_an_unavailable_position_is_not_a_restatement_of_zero() {
+    let list = catalogue();
+    for incomplete in [true, false] {
+        let up = Some([0., 1., 0.]);
+        let mut data = pair([[0.; 3], [3., 0., 0.], [7., 0., 0.]], [up, up], vec![]);
+        let node = beam::get(&mut data, "A");
+        if incomplete {
+            node.fields.remove("z");
+        } else {
+            // Why: This nonzero coordinate underflows on conversion to metres.
+            beam::q(node, "z", f64::from_bits(1), "mm");
+        }
+        let initial = Model::from_records(data).unwrap();
+        let mut h = History::new(Editor::new(&list, initial.clone(), ()).unwrap());
+        let actor = Author::Person;
+        if !incomplete {
+            // Why: A direct move must resolve the old position before it can move attachments.
+            let error = h.apply(actor, "move", &lift(0).to_string()).unwrap_err();
+            assert_eq!(error, "A.z underflows in metres");
+            assert_eq!(h.model().stored(), initial.stored());
+            assert_eq!(h.steps().count(), 0);
+            continue;
+        }
+        h.apply(actor, "complete", &lift(0).to_string()).unwrap();
+        h.apply(actor, "weight", &entry("added").to_string())
+            .unwrap();
+        let held = h.model().stored().to_owned();
+        let reason = h.travel(actor, "alone", Travel::UndoStep(1)).unwrap_err();
+        assert_eq!(
+            reason,
+            "Step 1 and step 2 depend on each other through weight added on AB. First undo step 2"
+        );
+        assert_eq!(h.model().stored(), held);
+        h.travel(actor, "back", Travel::Undo).unwrap();
+        h.travel(actor, "back", Travel::Undo).unwrap();
+        assert_eq!(h.model().stored(), initial.stored());
+    }
+}
+
+#[test]
+fn a_weight_blocked_by_many_later_turns_still_names_the_newest_one() {
+    let list = catalogue();
+    let person = Author::Person;
+    let mut h = History::new(Editor::new(&list, opening(), ()).unwrap());
+    h.apply(person, "weight", &entry("added").to_string())
+        .unwrap();
+    for height in 1..=9 {
+        h.apply(person, "move", &lift(height).to_string()).unwrap();
+    }
+    let held = h.model().stored().to_owned();
+    let reason = h.travel(person, "alone", Travel::UndoStep(1)).unwrap_err();
+    assert_eq!(reason, "Step 1 and step 10 depend on each other through weight added on AB. Undo from the newest step back instead");
+    assert_eq!(h.model().stored(), held);
+    for step in (1..=10).rev() {
+        assert_eq!(
+            h.travel(person, "back", Travel::Undo).unwrap().steps,
+            [step]
+        );
+    }
+    assert_eq!(h.model().stored(), opening().stored());
+}

@@ -788,24 +788,45 @@ pub(in crate::editor) fn settle(
         .map_err(|issues| issues[0].message.clone())
 }
 
-type Aim = ([Option<String>; 2], Option<Ends>, Option<Point>);
+#[derive(Debug, Clone, PartialEq)]
+enum Position {
+    Metres(Point),
+    Unresolved([Option<Quantity>; 3]),
+}
+
+// Why: Weight history follows the solver's exact metre coordinates. An unavailable position is not a common value.
+fn position(node: &Record) -> Position {
+    match creation::position(node) {
+        Ok(point) => Position::Metres(point),
+        Err(_) => Position::Unresolved(["x", "y", "z"].map(|key| node.quantity(key).cloned())),
+    }
+}
+
+type Aim = ([Option<String>; 2], [Option<Position>; 2], Option<Point>);
 
 fn aim(model: &Model, member: &Record) -> Aim {
     let find = |id: &str| model.get(id);
     let own = located(find, member);
     let nodes = ["from_node", "to_node"].map(|key| own.text(key).map(String::from));
-    (nodes, ends(find, own).ok(), reference(member))
+    let places = nodes
+        .each_ref()
+        .map(|id| id.as_deref().and_then(find).map(position));
+    (nodes, places, reference(member))
 }
 
 // Why: A move may turn nothing yet. The next turn starts from it, and a pipe can join the node later.
 pub(in crate::editor) fn turned(before: &Model, after: &Model) -> BTreeSet<String> {
-    let place = |row: &Record| ["x", "y", "z"].map(|key| row.quantity(key).cloned());
     let turned = after.records().records.iter().filter(|row| {
         let Some(old) = before.get(&row.id) else {
             return false;
         };
         match row.kind.as_str() {
-            "node" => place(old) != place(row),
+            "node" => {
+                ["x", "y", "z"]
+                    .iter()
+                    .any(|key| old.quantity(key) != row.quantity(key))
+                    && position(old) != position(row)
+            }
             kind if kind == "pipe" || is_component(kind) => aim(before, old) != aim(after, row),
             _ => false,
         }

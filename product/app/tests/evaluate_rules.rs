@@ -395,3 +395,48 @@ fn restoring_the_persons_original_pack_does_not_pin_an_assistants_load() {
     assert_eq!(read()["document"], restored);
     assert_eq!(history()["steps"], steps);
 }
+
+#[test]
+fn undoing_a_request_that_restated_units_leaves_a_later_weight_in_place() {
+    let list = catalogue();
+    let session = open(&list);
+    let edits = operations();
+    let write_pack = &edits.operation("write_rule_pack").unwrap().name;
+    let place = &edits.operation("set_field").unwrap().name;
+    let set_limit = &edits.operation("set_rule_limit").unwrap().name;
+    let add_load = &edits.operation("create_primitive_load").unwrap().name;
+    call(&session, None, write_pack, json!({"pack":1}), write(&pack().to_string())).unwrap();
+    let read = || call(&session, None, "read_pack", json!({}), json!({})).unwrap();
+    let original = read();
+    let host = session.begin("editor", "R").unwrap();
+    let units = json!({"target":"tip","record":"node","values":{"x":q(2., "m")}});
+    let changed = call(&session, Some(&host), place, json!({"model":2}), units).unwrap();
+    let edited = call(&session, Some(&host), set_limit, json!({"pack":2}), limit("tight", 7.)).unwrap();
+    let weight = json!({"target":"weight","position":0,"case":"case","record":"distributed_load",
+        "values":{"element":"pipe","axes":"local","is_weight":true,"z":q(-5., "N/m")}});
+    call(&session, None, add_load, json!({"model":3}), weight).unwrap();
+    let before = session.current().1;
+    let draft = read();
+    assert_eq!(before.get("tip").unwrap().quantity("x").unwrap().unit, "m");
+    assert_eq!(draft["document"]["limits"]["tight"]["pending"], true);
+    let group = json!({"step":changed["step"]});
+    let undo = call(&session, None, "undo_request", json!({"model":4,"pack":3}), group).unwrap();
+    assert_eq!(undo["movement"]["steps"], json!([changed["step"], edited["step"]]));
+    let (revision, after) = session.current();
+    assert_eq!(revision, 5);
+    assert_eq!(read()["revision"], 4);
+    assert_eq!(after.get("weight"), before.get("weight"));
+    assert_eq!(after.get("tip").unwrap().quantity("x").unwrap().unit, "mm");
+    assert_eq!(read()["document"], original["document"]);
+    let redo = call(&session, None, "redo", json!({"model":5,"pack":4}), json!({})).unwrap();
+    assert_eq!(redo["movement"]["steps"], undo["movement"]["steps"]);
+    assert_eq!(redo["movement"]["author"], "person");
+    let changes = redo["movement"]["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 2);
+    for change in changes {
+        assert_eq!(change["author"], "assistant");
+        assert_eq!(change["request"], "R");
+    }
+    assert_eq!(session.current().1.stored(), before.stored());
+    assert_eq!(read()["document"], draft["document"]);
+}

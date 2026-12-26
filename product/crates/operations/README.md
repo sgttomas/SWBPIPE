@@ -723,8 +723,15 @@ weight. The other sets the pipe's local y or ends, or moves a node it then ends
 on. A note or a confirmation ties nothing. Such steps go back
 and forward only in the order they were made. An undo or redo by itself that
 would change that order is refused, and so is a whole request. The message
-names the weight, the pipe and the steps to undo or redo first. Undo from the
+names the weight, the pipe and the steps to undo or redo first. When the
+bounded search cannot give a complete order, it names a pair and says which
+way to go. Undo obstructing steps from the newest back, then redo missing
+earlier steps in order. Only the directions needed are shown. Undo from the
 newest step is never refused for this reason.
+
+A change of units alone leaves the position unchanged when all three
+coordinates give exactly the same metres as the solver sees. History keeps
+the units, author and origin as entered. No joining tolerance applies.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains
