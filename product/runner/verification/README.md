@@ -552,7 +552,8 @@ Each request is still solved once per entry. The historical comparisons
 retain their lookup by request ID because they follow the wire order.
 
 When the result reader, its kind declarations, its library entry, its
-crate manifest, the native publication comparison, archived page or array
+crate manifest, the project store sources or manifest, session recording,
+the native publication comparison, archived page or array
 replay, the observer, the numerical replay or comparison driver or the
 reference suite's dispatch or probe scheduling code changes,
 a third export repeats both comparisons. The path selection lives in
@@ -617,18 +618,30 @@ mode and expected revision. It checks progress, outcome, worker identity,
 status, revision and result ownership before discarding the preview.
 Only the test binary can open this read-only form. The ordinary window
 still opens editable records and gets its input from their projection.
-The recorded comparison does not establish that every historical input
-can be edited or saved as a project.
+The comparison gives no evidence that a person can edit a translated
+solver input in the window.
 
 Each test worker reply identifies the route taken separately from the
 result bytes. The observer counts both ordinary hosts immediately after
 the recorded replay. All 1,839 recorded requests covering 2,155 cases
-must use a native session. On each revision with a built project store,
-the observer requires the file-backed route for every one. A direct refusal,
-an in-memory session or a typed call cannot substitute for a reopened input.
-The summary lists the supplemental calls separately. A base
-that predates this observation may lack route tags and receives no
-session credit.
+must use a native session. A base with the model store alone must reopen
+each input. A base before native observation may lack route tags and
+receives no session credit.
+
+The head and any base with the project observer must also record each
+native solve against the same translated state, save one project, close
+it and reopen it. The comparison checks the history and every IF-04 page
+against the original solve, state, revision and row order. Only the rows
+from those pages supply CON-01 values and nonlinear support states.
+The separate publication supplies the producer, exact case list, recovery
+method and stress station evidence. These check the route, case membership
+and locations. They supply no compared value or support state. A withheld
+combination remains in the history alongside the solved cases. CON-01
+still compares load cases alone.
+
+Supplemental calls keep their own entries and counts. This project
+comparison does not establish VER-016 coverage for the independent
+expected values, including quantities and locations outside the stored rows.
 
 Some supplemental trials deliberately omit required fields. When the
 public input check returns an error, send the original bytes through
