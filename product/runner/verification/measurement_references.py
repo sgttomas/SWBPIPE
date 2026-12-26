@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -91,8 +92,14 @@ def main():
     from .measurement_controls import wind
     result["wind_trace"] = wind(build.bin, args.off)
     result["off"] = args.off
-    result["engineering"] = additional(build)
-    result["original"] = original_routes(Build(build.root, build.bin.parent / "historical/release", False), inputs)
+    for name, reader, args_ in (
+        ("engineering", additional, (build,)),
+        ("original", original_routes, (Build(build.root, build.bin.parent / "historical/release", False), inputs)),
+    ):
+        try:
+            result[name] = reader(*args_)
+        except (ValueError, LookupError, TypeError, ArithmeticError, OSError, subprocess.SubprocessError) as exc:
+            result["coverage_gaps"].append(dict(source=name, reason=str(exc)[:450]))
     with args.output.open("x") as output:
         json.dump(result, output, default=str, allow_nan=False)
     require(not result["coverage_gaps"], str(result["coverage_gaps"][:3]))

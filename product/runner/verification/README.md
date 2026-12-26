@@ -10,6 +10,57 @@ python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.t
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
+## Measuring the certifying machinery before removal
+
+Use a fresh directory outside the repository in `WORK` and a clean checkout.
+The following commands build the ordinary caller and its historical replay,
+then a separate test caller and replay with the same site switches. Only
+the latter pair reads `SWBPIPE_OFF`. The driver sets it for each solve.
+
+```sh
+export WORK
+python3 -B - <<'PYTHON'
+import os
+from pathlib import Path
+from product.runner.verification import prepare
+w = Path(os.environ["WORK"]).resolve()
+prepare.compile_runner(prepare.ROOT, w / "product", jobs=3)
+prepare.compile_measure(prepare.ROOT, w / "switched", jobs=3)
+PYTHON
+python3 -B -m product.runner.verification.measurement "$WORK/product/release" "$WORK/switched/release" "$WORK/requests.jsonl" --workers 3
+python3 -B -m product.runner.verification.measurement_references "$WORK/switched/release" "$WORK/on.json" --off ""
+python3 -B -m product.runner.verification.measurement_references "$WORK/switched/release" "$WORK/off.json" --off abcde
+python3 -B -m product.runner.verification.measurement_report "$WORK/on.json" "$WORK/off.json" "$WORK/requests.jsonl"
+```
+
+The request scan first checks that each enabled result and admission reply
+matches the ordinary build byte for byte, including on historical inputs.
+It records differences for each step alone and for all five together.
+The sparse cases in the record are compared to that record with no releases.
+Dense results, undeclared cases and combinations have separate observations.
+For a split run, supply `--part 0/3`, `--part 1/3` and `--part 2/3` separately
+and give the last command all three files. The report rejects a missing
+or duplicate request, route or mode.
+
+Step (a) suppresses the load formation finding and combination certificate.
+Step (b) prevents a source recovery attempt. Step (c) disables formation
+checking and certified publication, including arc peaks that have no ordinary
+replacement. End and station readings remain due. Step (d) disables confirmation,
+including on a held solve, and the exact gap comparison before it can change
+the iteration. Step (e) provisionally tests three refusals during solution.
+The original checks at `a47e75ffc9` in `core/solver/frame_kernel/src/structural.rs`
+reject an absorbed positive diagonal (968), unresolved assembly amplification
+(1851) and a failed intended free action (1880). This trial assigns no gate
+for removal. Admission, singularity, equilibrium, the ordinary refinement
+and the condition estimate stay active.
+
+The reference run retains the comparison's unresolved quantities, issues,
+misses and individual uses above a tenth. Its exit status concerns coverage.
+Always read both inventories and the measured disagreements before considering
+a removal. A failed or partial run cannot establish coverage. Keep the
+pre-removal observations for the later comparisons outside Git. A value
+first available later needs its own measurement and referral then.
+
 ## Restored inputs on the exact route
 
 Use the merged isolation change as the base for the first comparison. On

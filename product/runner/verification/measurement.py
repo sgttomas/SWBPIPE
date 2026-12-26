@@ -26,6 +26,24 @@ def solve(profile, data, mode, off=None):
     return raw, json.loads(raw)[1]
 
 
+def verify_disabled(reply, trial, label):
+    """Reject a surviving certified contribution in the actual value reply."""
+    envelope = support_states.solved(reply)
+    if not envelope:
+        return
+    evidence = envelope.get("contract_evidence") or {}
+    if "a" in trial:
+        require("combination_certificate" not in evidence, label + " retained combination certificate")
+    if "b" in trial:
+        require(not envelope.get("source_block_recovery") and
+                not envelope["producer"]["semantic_contract_id"].endswith("/pressure-source-1"),
+                label + " retained source recovery")
+    if "d" in trial:
+        for held in evidence.get("held_status_derivation", []):
+            require(held["standing"]["kind"] != "established" and held["source"]["standing"] != "confirmed",
+                    label + " retained held confirmation")
+
+
 def difference(on, off, label):
     """Retain each missing publication even when the entire solve was lost."""
     one, other = support_states.solved(on), support_states.solved(off)
@@ -89,6 +107,7 @@ def measure(product, switched, items, trials, workers=1):
             result.update(cases=len(cases), values=sum(len(c["values"]) for c in cases.values()))
         for trial in trials:
             _, answer = solve(right, data, mode, trial)
+            verify_disabled(answer, trial, label)
             if "held" in result:
                 result["held"][trial] = (answer.get("Ok", {}).get("contract_evidence") or {}).get("held_status_derivation")
             diff = difference(on, answer, f"{label} without {trial}")

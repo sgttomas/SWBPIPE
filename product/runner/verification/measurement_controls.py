@@ -60,6 +60,12 @@ def switches(product, switched):
         require(on["Ok"].get("source_block_recovery") and support_states.solved(off)
                 and not off["Ok"].get("source_block_recovery"), "source recovery still active")
         controls[item["id"], measurement.STEPS] = measurement.difference(on, off, item["id"])
+        try:
+            measurement.verify_disabled(on, measurement.STEPS, item["id"])
+        except ValueError as exc:
+            require("retained source recovery" in str(exc), "wrong cause for rejected source answer")
+        else:
+            raise ValueError("a surviving source answer escaped the control")
     return {"/".join(key): value for key, value in controls.items()}
 
 
