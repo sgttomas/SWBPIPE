@@ -1,4 +1,6 @@
 """Check the application and solve-process transfer against the earlier desktop tree."""
+from collections import defaultdict
+from itertools import batched
 from pathlib import Path
 import re
 import tempfile
@@ -95,6 +97,56 @@ def allocation(files, locations):
 def check_protocol(path, body):
     if hit := FRAME.search(body):
         raise ValueError(f"{path} still has {hit[0].decode()}")
+
+
+def possible_copies(root, past, origins):
+    """Follow additions forward, including intermediate names outside the product and on other merge parents."""
+    additions = defaultdict(list)
+    for name, edges in past.added.items():
+        for edge in edges:
+            additions[edge].append(name)
+
+    # Why: Group new paths by parent and limit the command length even for a large import.
+    seen, frontier = set(), origins
+    while frontier:
+        seen.update(frontier)
+        found = set()
+        for sources in batched(frontier, 128):
+            for edge, names in additions.items():
+                for targets in batched(names, 128):
+                    matches = changeset.git(root, "--literal-pathspecs", "-c", "diff.renameLimit=0",
+                                            "diff-tree", "-r", "-z", "-C", "--find-copies-harder",
+                                            "--name-only", "--diff-filter=CR", *edge, "--", *sources, *targets)
+                    found.update(matches.decode().split("\0")[:-1])
+        frontier = found - seen
+    return seen
+
+
+def inherited_files(root, base, head, forbidden, present):
+    past = changeset.history(root, base, head)
+    blobs = {past.first[name]: name for name in forbidden}
+    # Why: Git does not report copies over existing files. Keep exact copies even if later edited or renamed.
+    origins = defaultdict(set)
+    for name in forbidden:
+        origins[name].add(name)
+    for rows in past.steps.values():
+        for name, step in rows.items():
+            if step.new in blobs:
+                origins[name].add(blobs[step.new])
+    for name, (_, _, oid) in present.items():
+        if oid in blobs:
+            origins[name].add(blobs[oid])
+    candidates = possible_copies(root, past, origins)
+    # Why: A restricted search can suggest a copy whose best source in the full tree is unrelated.
+    for name in candidates & past.present:
+        if not name.startswith("product/"):
+            continue
+        sources = origins.get(name)
+        if not sources:
+            earlier = changeset.earlier_names(root, base, head, name)
+            sources = {source for prior in earlier & origins.keys() for source in origins[prior]}
+        for source in sources:
+            yield f"{name} from {source}"
 
 
 class NativeHistory(unittest.TestCase):
@@ -238,16 +290,81 @@ class NativeHistory(unittest.TestCase):
             self.assertEqual(at_move[target], self.prior[source], source)
 
     def test_no_worker_release_protocol_or_inherited_source(self):
-        forbidden = {EARLIER + name for name in self.keep if re.fullmatch(RESERVED["X-07"], name)}
-        for path, (_, _, oid) in self.present.items():
-            if path.startswith((WORKER, APP)):
-                prior = changeset.earlier_names(self.root, BASELINE, self.head, path)
-                self.assertFalse(forbidden.intersection(prior), path)
-                check_protocol(path, changeset.git(self.root, "cat-file", "blob", oid))
+        self.check_release_files(self.root, BASELINE, self.head, self.present)
         for token in (b'ATST', b'attestation', b'd_M', b'd_S', b'openpipestress.user_release.solved_model.v1',
                       b'SOLVED_RESULT_DOMAIN', b'holds_attested_solve', b'streamed_digest'):
             with self.assertRaisesRegex(ValueError, "worker.rs"):
                 check_protocol("worker.rs", b"example " + token)
+
+    def check_release_files(self, root, base, head, present):
+        forbidden = {EARLIER + name for name in self.keep if re.fullmatch(RESERVED["X-07"], name)}
+        self.assertEqual(len(forbidden), 5)
+        inherited = sorted(inherited_files(root, base, head, forbidden, present))
+        if inherited:
+            self.fail("Inherited release sources:\n" + "\n".join(inherited))
+        for path, (_, _, oid) in present.items():
+            if path.startswith((WORKER, APP)):
+                check_protocol(path, changeset.git(root, "cat-file", "blob", oid))
+
+    def test_release_sources_are_refused_across_the_whole_product(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+
+            def git(*args):
+                return changeset.git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                     "-c", "commit.gpgSign=false", *args).decode().strip()
+
+            def write(name, body):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(body)
+
+            def commit():
+                git("add", "-A")
+                git("commit", "-qm", "fixture")
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q")
+            originals = sorted(EARLIER + name for name in self.keep if re.fullmatch(RESERVED["X-07"], name))
+            bodies = [changeset.git(self.root, "cat-file", "blob", self.prior[name][2]) for name in originals]
+            for name, body in zip(originals, bodies, strict=True):
+                write(name, body)
+            existing = "product/checks/previous"
+            write(existing, b"ordinary\n")
+            similar = bodies[1] + b"different source\n"
+            write("other", similar)
+            base = commit()
+
+            def check():
+                head = commit()
+                self.check_release_files(root, base, head, tree(root, head))
+
+            write("product/ordinary", b"ATST\n")
+            write("product/from-other", similar)
+            write("outside/copy", bodies[0] + b"first change\n")
+            write("product/reference/user_release_admission.rs", b"unrelated\n")
+            check()
+
+            renamed = "product/runner/renamed"
+            write(renamed, (root / "outside/copy").read_bytes() + b"another change\n")
+            (root / "outside/copy").unlink()
+            commit()
+            write(renamed, b"later edit\n")
+            with self.assertRaisesRegex(AssertionError, renamed):
+                check()
+            (root / renamed).unlink()
+            check()
+
+            copies = [APP + "src/copied.rs", "product/crates/units/src/copied.rs", WORKER + "copy",
+                      "product/window/[one]\ttwo", existing]
+            for name, body in zip(copies, bodies, strict=True):
+                write(name, body)
+            commit()
+            write(existing, b"edited after overwrite\n")
+            with self.assertRaises(AssertionError) as caught:
+                check()
+            self.assertCountEqual(str(caught.exception).splitlines()[1:],
+                                  [f"{name} from {source}" for name, source in zip(copies, originals, strict=True)])
 
     def test_same_bytes_without_a_move_or_after_a_gap_do_not_count(self):
         self.reject_broken_moves("native_smoke.rs", APP)
