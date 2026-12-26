@@ -357,6 +357,8 @@ def main() -> None:
         subprocess.run(command, input=json.dumps(built), cwd=product, text=True, check=True)
         result = json.loads((work / "results.json").read_bytes())
         count = verify(result, built, steps)
+        subprocess.run(["node", "checks/real-window/minimum-frame.mjs", str(work)],
+                       input=json.dumps(built), cwd=product, text=True, check=True)
         if args.results:
             with args.results.open("x", encoding="utf8") as stream:
                 json.dump(result, stream, ensure_ascii=False, indent=2)
