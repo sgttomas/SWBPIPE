@@ -11,6 +11,7 @@
   "place": "support",
   "section": "not_applicable",
   "sign": "Nonnegative entered contact force used as the friction normal.",
+  "negative": "possible",
   "combine": "separate",
   "example": {
     "id": "reading-1",

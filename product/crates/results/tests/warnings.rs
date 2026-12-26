@@ -91,8 +91,14 @@ fn a_solve_that_says_nothing_of_how_it_went_is_refused() {
         let frame = Frame::open(builder.unwrap().finish().unwrap()).unwrap();
         Held::new(identity, frame, Arc::new(kinds)).unwrap().warnings(&[])
     };
-    for context in [None, Some("{}"), Some("not a record"), Some(r#"{"diagnostics": [{"code": "X"}]}"#)] {
-        assert!(results(context).is_err(), "{context:?}");
+    for (context, reason) in [
+        (None, "Missing solve context"),
+        (Some("{}"), "missing field `diagnostics`"),
+        (Some("not a record"), "expected ident"),
+        (Some(r#"{"diagnostics": [{"code": "X"}]}"#), "missing field `severity`"),
+    ] {
+        let refused = results(context).unwrap_err();
+        assert!(refused.starts_with(reason), "{context:?}: {refused}");
     }
     assert_eq!(results(Some(r#"{"diagnostics": []}"#)).unwrap(), Warnings::default());
 }

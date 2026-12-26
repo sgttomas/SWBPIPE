@@ -123,7 +123,9 @@ unit map, family, axes, sign, place, section, combination rule and
 example row. The example's unit must occur in the declaration. Each
 physical unit must resolve for the stated dimension. Discovery checks
 each file and rejects duplicate identities. The declaration describes
-how the quantity combines. In an algebraic sum, signed stress components
+how the quantity combines. `negative` is `never` only where the formula makes
+a negative number impossible in every case and combination, and `possible`
+otherwise, for a number a person entered as well. In an algebraic sum, signed stress components
 combine directly. Resultants require recovery at a common station. Final
 active-set diagnostics belong to one solve. The reader never forms a load
 combination.

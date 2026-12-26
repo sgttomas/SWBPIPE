@@ -2,7 +2,9 @@ id: DEL-08-01
 name: Rule language and evaluation
 code_paths:
   - product/crates/rules/**
+  - product/crates/results/kinds/**
   - product/crates/results/src/reader/**
+  - product/crates/assistant-tools/**
   - product/crates/results/tests/**
   - product/crates/operations/**
   - product/app/**
@@ -12,6 +14,16 @@ code_paths:
   - product/runner/verification/record_move.py
   - product/runner/verification/test_extraction.py
 checks:
+  - product/app/tests/evaluate_rules.rs
+  - product/app/tests/solve_session.rs
+  - product/app/tests/reopened_rules.rs
+  - product/crates/rules/tests/ratio_and_units.rs
+  - product/crates/results/tests/never_negative.rs
+  - product/crates/case-solving/tests/never_negative_kinds.rs
+  - product/crates/assistant-tools/tests/support/services.rs
+  - product/crates/assistant-tools/tests/rule_outcomes.rs
+  - product/checks/real-window/steps/DEL-08-01/stress-ratio.json
+  - product/window/shell/src/features/stress-ratio/StressRatioTablePanel.test.tsx
   - product/checks/native_history.py
   - product/runner/verification/record_move.py
   - product/runner/verification/test_extraction.py

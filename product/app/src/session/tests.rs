@@ -63,10 +63,14 @@ os.write(1,struct.pack('<4s3Q',b'RSLT',size,0,revision)+frame)
 }
 
 fn build(list: &Capabilities, jobs: SolveJobRegistry) -> Session<'_, ()> {
+    build_with(list, jobs, ())
+}
+
+fn build_with<D: Document + Serialize>(list: &Capabilities, jobs: SolveJobRegistry, pack: D) -> Session<'_, D> {
     let s = Session::open(
         list,
         properties(),
-        (),
+        pack,
         Sources::default(),
         jobs,
         Bindings::new(),
@@ -175,14 +179,14 @@ fn publication_keeps_component_provenance_and_refuses_a_short_grant_and_nonfinit
     }
 }
 
-fn solve(s: &Session<'_, ()>) -> String {
+fn solve<D: Document + Serialize>(s: &Session<'_, D>) -> String {
     s.window("solve", &packet(json!({"mode":MODE}))).unwrap()["job_id"]
         .as_str()
         .unwrap()
         .to_string()
 }
 
-fn outcome(session: &Session<'_, ()>, rx: &mpsc::Receiver<Value>, job: &str) -> Value {
+fn outcome<D: Document + Serialize>(session: &Session<'_, D>, rx: &mpsc::Receiver<Value>, job: &str) -> Value {
     let progress = wait_for_job(session, job, rx, Duration::from_secs(10));
     assert_eq!(progress["event"], "progress");
     assert_eq!(progress["solve"], job);
@@ -578,7 +582,7 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
 
     let list = Box::leak(Box::new(Capabilities::installed().unwrap()));
     let jobs = SolveJobRegistry::native().unwrap().process(Arc::new(Reply));
-    let session = build(list, jobs);
+    let session = build_with(list, jobs, crate::WorkingPack::default());
     let rx = session.subscribe();
     let id = solve(&session);
     assert_eq!(outcome(&session, &rx, &id)["state"], "completed");
@@ -1221,7 +1225,7 @@ fn a_window_can_read_while_publishing_and_a_second_writer_cannot_overtake_its_ch
 }
 
 #[test]
-fn only_the_two_model_files_and_the_result_export_use_native_dialogs() {
+fn only_the_two_model_files_and_the_two_result_exports_use_native_dialogs() {
     let list = Capabilities::installed().unwrap();
     let session = build(&list, SolveJobRegistry::native().unwrap());
     for name in list.descriptions(Layer::Window).keys() {
@@ -1229,7 +1233,7 @@ fn only_the_two_model_files_and_the_result_export_use_native_dialogs() {
             session.opens_file_dialog(name),
             matches!(
                 name.as_str(),
-                "open_model" | "save_model" | "save_result_table"
+                "open_model" | "save_model" | "save_result_table" | "save_rule_outcomes"
             ),
             "{name}"
         );

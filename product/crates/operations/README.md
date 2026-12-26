@@ -418,6 +418,18 @@ redistribution status and optional notice. Recording a reference neither
 opens the pack nor establishes that its contents match. Removing it
 leaves the pack itself untouched.
 
+## The open rule pack
+
+`write_rule_pack` puts one JSON document in the place of the open pack.
+`set_rule_limit` changes the limit in one value slot. Both edit the pack
+and never the model, count the pack's own revision, and share undo with the
+edits of the model. A text that is no JSON object, or that names a member
+twice, is refused. An incomplete pack is kept, and evaluating it says what
+it lacks. An assistant edit stays marked until the person changes or
+confirms it. To confirm, use the same operation and target with only
+`{"confirm": true}` in `values`. This preserves the origin. Undo restores
+the mark.
+
 ## Fittings and intensification
 
 `insert_component_symbol` takes the element kind in `record`. Place a

@@ -1,0 +1,337 @@
+//! The person and the assistant evaluate one working pack on a real solve. The expected
+//! outcomes are worked out from the values the reader gives, never by the evaluator.
+pub mod support;
+use std::time::Duration;
+use support::*;
+use swbpipe_app::WorkingPack;
+
+type Open<'a> = Session<'a, WorkingPack>;
+type Actor<'a> = Assistant<'a, WorkingPack>;
+
+#[path = "support/rule_pack.rs"]
+mod rule_pack;
+use rule_pack::{KIND, pack};
+
+fn open(list: &Capabilities) -> Open<'_> {
+    let session = Session::open(list, properties(), WorkingPack::default(), Default::default(), jobs(), Bindings::default()).unwrap();
+    session.window("apply_changes", &construction().to_string()).unwrap();
+    session
+}
+
+fn call(session: &Open<'_>, who: Option<&Actor<'_>>, name: &str, expected: Value, arguments: Value) -> Result<Value, String> {
+    let packet = json!({"id":"step","request":"R","expected":expected,"arguments":arguments}).to_string();
+    who.map_or_else(|| session.window(name, &packet), |actor| actor.call(name, &packet))
+}
+
+fn solve(session: &Open<'_>, revision: u64) -> String {
+    let events = session.subscribe();
+    let started = call(session, None, "solve", json!({"model":revision}), json!({"mode":"sparse_interactive"})).unwrap();
+    let id = started["job_id"].as_str().unwrap().to_owned();
+    while wait_for_job(session, &id, &events, Duration::from_secs(15))["event"] != "outcome" {}
+    id
+}
+
+fn evaluate(session: &Open<'_>, who: Option<&Actor<'_>>, solve: &str, query: Value) -> Result<Value, String> {
+    call(session, who, "evaluate_rules", json!({}), json!({"solve":solve,"revision":2,"query":query}))
+}
+
+fn write(text: &str) -> Value {
+    json!({"target":"rule_pack","values":{"text":text}})
+}
+
+fn limit(slot: &str, value: f64) -> Value {
+    json!({"target":slot,"values":{"limit":q(value,"mm")}})
+}
+
+fn movements(session: &Open<'_>, solve: &str) -> Vec<(String, f64)> {
+    let basis = json!({"ref_type":"load_case","ref_id":"case"});
+    let read = call(session, None, "read_view_array", json!({}), json!({"solve":solve,"revision":2,"basis":basis,"kind":KIND})).unwrap();
+    let rows = read["entries"].as_array().unwrap().iter();
+    rows.map(|entry| (entry["row"]["entity_ref"].as_str().unwrap().to_string(), entry["row"]["value"].as_f64().unwrap())).collect()
+}
+
+fn found(reply: &Value) -> Vec<(String, String, String, f64)> {
+    let mut rows: Vec<_> = reply["rows"].as_array().unwrap().iter().map(|row| {
+        let text = |value: &Value| value.as_str().unwrap().to_string();
+        let ratio = row["result"]["outcome"]["ratio"].as_f64().unwrap();
+        (text(&row["rule_id"]), text(&row["places"][0]["entity_ref"]), text(&row["kind"]), ratio)
+    }).collect();
+    rows.sort_by(|one, other| (&one.0, &one.1).cmp(&(&other.0, &other.1)));
+    rows
+}
+
+// Why: The language divides the shortest decimals and rounds once. By a power of ten, that moves the point.
+fn expected(moved: &[(String, f64)], powers_of_ten: [(&str, i32); 2]) -> Vec<(String, String, String, f64)> {
+    let judge = |(rule, power): (&str, i32)| {
+        let limit: f64 = format!("1e{power}").parse().unwrap();
+        moved.iter().map(move |(node, value)| {
+            let kind = if *value <= limit { "within" } else { "exceeding" };
+            (rule.to_string(), node.clone(), kind.to_string(), format!("{value}e{}", -power).parse().unwrap())
+        }).collect::<Vec<_>>()
+    };
+    let mut rows: Vec<_> = powers_of_ten.into_iter().flat_map(judge).collect();
+    rows.sort_by(|one, other| (&one.0, &one.1).cmp(&(&other.0, &other.1)));
+    rows
+}
+
+#[test]
+fn both_actors_evaluate_the_working_pack_and_see_what_the_results_give() {
+    let list = catalogue();
+    let session = open(&list);
+    let id = solve(&session, 2);
+    let all = || json!({"limit":100});
+    assert_eq!(evaluate(&session, None, &id, all()).unwrap_err(), "No rule pack is open");
+    let written = pack().to_string();
+    call(&session, None, &operations().operation("write_rule_pack").unwrap().name, json!({"pack":1}), write(&written)).unwrap();
+    assert_eq!(session.current().0, 2, "a pack edit leaves the model's revision");
+
+    let moved = movements(&session, &id);
+    assert!(moved.len() > 1 && moved.iter().any(|(_, value)| *value > 0.001) && moved.iter().all(|(_, value)| *value < 1000.0));
+    let person = evaluate(&session, None, &id, all()).unwrap();
+    assert_eq!(found(&person), expected(&moved, [("generous", 3), ("tight", -3)]));
+    let host = session.begin("demo", "R").unwrap();
+    assert_eq!(evaluate(&session, Some(&host), &id, all()).unwrap(), person);
+    assert_eq!((&person["pack"]["name"], &person["pack"]["status"], &person["current"]), (&json!("My invented limits"), &json!("draft"), &json!(true)));
+    assert_eq!(person["rows"][0]["kind"], "exceeding", "what exceeds comes first");
+    assert!(person["summary"]["statements"][0].as_str().unwrap().starts_with("Governing ratio: "), "{person}");
+
+    // Why: The words of the table go to both actors, and its numbers are those of the outcome.
+    let keys: Vec<&str> = person["columns"].as_array().unwrap().iter().map(|column| column[0].as_str().unwrap()).collect();
+    for row in person["rows"].as_array().unwrap() {
+        let cell = |key: &str| row["cells"][keys.iter().position(|one| *one == key).unwrap()].as_str().unwrap().to_string();
+        assert_eq!(cell("outcome").to_lowercase(), row["kind"].as_str().unwrap());
+        let ratio = row["result"]["outcome"]["ratio"].as_f64().unwrap();
+        assert!((cell("ratio").parse::<f64>().unwrap() - ratio).abs() <= ratio * 5.0e-6, "{row}");
+        assert_eq!(cell("place"), row["places"][0]["entity_ref"].as_str().unwrap());
+        assert_eq!(person["names"][cell("place")]["kind"], "node");
+    }
+    let save = json!({"solve":id,"revision":2,"evaluated_pack":person["pack"]["sha256"],"query":{}});
+    assert_eq!(call(&session, None, "save_rule_outcomes", json!({}), save.clone()).unwrap_err(), "Save rule outcomes from the native window");
+    assert!(call(&session, Some(&host), "save_rule_outcomes", json!({}), save).is_err(), "only the person chooses a file");
+
+    // Why: A page and a choice of rows are parts of the same evaluation.
+    let exceeding = evaluate(&session, None, &id, json!({"limit":1,"show":["exceeding"]})).unwrap();
+    let count = found(&person).iter().filter(|row| row.2 == "exceeding").count();
+    assert_eq!((exceeding["total"].as_u64(), exceeding["rows"].as_array().unwrap().len()), (Some(count as u64), 1));
+    let second = evaluate(&session, None, &id, json!({"offset":1,"limit":1})).unwrap();
+    assert_eq!(second["rows"][0], person["rows"][1]);
+    for wrong in [json!({"limit":0}), json!({"limit":501}), json!({"limit":1,"show":["passed"]}), json!({"limit":1,"other":1})] {
+        assert!(evaluate(&session, None, &id, wrong).is_err());
+    }
+}
+
+#[test]
+fn a_changed_limit_changes_the_outcome_and_undo_gives_the_first_pack_back() {
+    let list = catalogue();
+    let session = open(&list);
+    let id = solve(&session, 2);
+    call(&session, None, &operations().operation("write_rule_pack").unwrap().name, json!({"pack":1}), write(&pack().to_string())).unwrap();
+    let first = evaluate(&session, None, &id, json!({"limit":100})).unwrap();
+    let host = session.begin("demo", "R").unwrap();
+    let edit = |who: Option<&Actor<'_>>, revision: u64, value: f64| {
+        call(&session, who, &operations().operation("set_rule_limit").unwrap().name, json!({"pack":revision}), limit("tight", value))
+    };
+    assert!(edit(None, 1, 5.0).is_err(), "an edit made against an earlier pack is refused");
+    edit(Some(&host), 2, 1000.0).unwrap();
+    let moved = movements(&session, &id);
+    let changed = evaluate(&session, None, &id, json!({"limit":100})).unwrap();
+    assert_eq!(found(&changed), expected(&moved, [("generous", 3), ("tight", 3)]));
+    assert_ne!(changed["pack"]["sha256"], first["pack"]["sha256"]);
+    assert_eq!(changed["pack"]["name"], first["pack"]["name"]);
+
+    let marks = |session: &Open<'_>| call(session, None, "read_pack", json!({}), json!({})).unwrap()["document"]["limits"]["tight"].clone();
+    assert_eq!((&marks(&session)["pending"], &marks(&session)["author"]), (&json!(true), &json!("assistant")));
+    call(&session, None, "undo", json!({"model":2,"pack":3}), json!({})).unwrap();
+    let back = evaluate(&session, None, &id, json!({"limit":100})).unwrap();
+    assert_eq!((&back["pack"]["sha256"], &back["rows"]), (&first["pack"]["sha256"], &first["rows"]));
+    edit(None, 4, 1000.0).unwrap();
+    assert_eq!(marks(&session)["pending"], json!(false), "the person's own change needs no second look");
+    assert!(call(&session, None, &operations().operation("set_rule_limit").unwrap().name, json!({"pack":5}), limit("nowhere", 1.0)).unwrap_err().contains("nowhere"));
+}
+
+#[test]
+fn a_changed_model_keeps_the_pack_and_its_old_solve_is_never_called_current() {
+    let list = catalogue();
+    let session = open(&list);
+    let id = solve(&session, 2);
+    call(&session, None, &operations().operation("write_rule_pack").unwrap().name, json!({"pack":1}), write(&pack().to_string())).unwrap();
+    let before = evaluate(&session, None, &id, json!({"limit":100})).unwrap();
+    let change = change_force(9000.0);
+    call(&session, None, &operations().operation("update_load").unwrap().name, json!({"model":2}), change["arguments"].clone()).unwrap();
+    let after = evaluate(&session, None, &id, json!({"limit":100})).unwrap();
+    assert_eq!((&after["rows"], &after["identity"]), (&before["rows"], &before["identity"]));
+    assert_eq!((&before["current"], &after["current"]), (&json!(true), &json!(false)));
+    assert_eq!(after["pack"]["revision"], before["pack"]["revision"], "a model edit leaves the pack's revision");
+    assert!(session.unsaved().contains_key(&Work::Pack));
+    assert!(matches!(session.request_close(CloseKind::Window), CloseDecision::Ask { .. }));
+}
+
+#[test]
+fn a_text_that_is_no_pack_changes_nothing() {
+    let list = catalogue();
+    let session = open(&list);
+    for wrong in ["[]", "{", "{\"a\":1,\"a\":2}", "7"] {
+        assert!(call(&session, None, &operations().operation("write_rule_pack").unwrap().name, json!({"pack":1}), write(wrong)).is_err(), "{wrong}");
+    }
+    assert!(call(&session, None, &operations().operation("set_rule_limit").unwrap().name, json!({"pack":1}), limit("tight", 1.0)).unwrap_err().contains("No rule pack is open"));
+    assert!(!session.unsaved().contains_key(&Work::Pack));
+    let read = call(&session, None, "read_pack", json!({}), json!({})).unwrap();
+    assert_eq!((&read["revision"], &read["document"]["content"]), (&json!(1), &Value::Null));
+}
+
+#[cfg(feature = "native-smoke")]
+#[test]
+fn the_csv_uses_the_same_rows_as_the_window_and_tool_and_never_replaces_a_file() {
+    let list = catalogue();
+    let session = open(&list);
+    let id = solve(&session, 2);
+    let mut rules = pack();
+    rules["metadata"]["name"] = json!("Invented, \"limits\"");
+    call(&session, None, &operations().operation("write_rule_pack").unwrap().name, json!({"pack":1}), write(&rules.to_string())).unwrap();
+    let host = session.begin("demo", "R").unwrap();
+    let mut nonce = [0; 16];
+    getrandom::fill(&mut nonce).unwrap();
+    let path = std::env::temp_dir().join(format!("rule-outcomes-{nonce:x?}.csv"));
+    let mut saved = Value::Null;
+    for filter in [json!({}), json!({"show":["exceeding"]})] {
+        let mut query = filter.clone();
+        query["limit"] = json!(100);
+        let shown = evaluate(&session, None, &id, query.clone()).unwrap();
+        assert_eq!(evaluate(&session, Some(&host), &id, query).unwrap(), shown);
+        let args = json!({"solve":id,"revision":2,"evaluated_pack":shown["pack"]["sha256"],"query":filter});
+        saved = request(args, 2);
+        let wire = saved.to_string();
+        let save = || session.native_smoke_save_outcomes(&wire, &|| Ok(Some(path.clone())));
+        assert_eq!(session.native_smoke_save_outcomes(&wire, &|| Ok(None)).unwrap(), Value::Null);
+        assert!(!path.exists());
+        let receipt = save().unwrap();
+        let bytes = std::fs::read_to_string(&path).unwrap();
+        let again = save();
+        let kept = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(again.unwrap_err(), "Choose a new file name. The existing file is unchanged.");
+        assert_eq!(kept, bytes);
+        assert_eq!(receipt["byte_count"], bytes.len());
+        assert_eq!(receipt["identity"], shown["identity"]);
+        assert_eq!(receipt["pack"], shown["pack"]["sha256"]);
+        assert_eq!(receipt["rows"], shown["total"]);
+        assert!(bytes.starts_with("\u{feff}\"Rule pack\",\"Invented, \"\"limits\"\"\"\r\n"));
+        let quote = |cells: Vec<&str>| cells.iter().map(|s| format!("\"{}\"", s.replace('"', "\"\""))).collect::<Vec<_>>().join(",");
+        let mut expected = vec![quote(shown["columns"].as_array().unwrap().iter().map(|c| c[1].as_str().unwrap()).collect())];
+        for row in shown["rows"].as_array().unwrap() {
+            expected.push(quote(row["cells"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect()));
+        }
+        let lines: Vec<_> = bytes.trim_end().split("\r\n").collect();
+        assert_eq!(lines[lines.len() - expected.len()..], expected);
+    }
+    call(&session, None, &operations().operation("set_rule_limit").unwrap().name, json!({"pack":2}), limit("tight", 3.)).unwrap();
+    let stale = session.native_smoke_save_outcomes(&saved.to_string(), &|| panic!("stale export reached the chooser"));
+    assert_eq!(stale.unwrap_err(), "The rule pack has changed. Look at its outcomes before saving.");
+}
+
+#[test]
+fn request_undo_keeps_an_interleaved_limit_and_refuses_to_lose_a_confirmation() {
+    let list = catalogue();
+    let session = open(&list);
+    let original = session.current().1;
+    call(&session, None, &operations().operation("write_rule_pack").unwrap().name, json!({"pack":1}), write(&pack().to_string())).unwrap();
+    let host = session.begin("demo", "R").unwrap();
+    let read = || call(&session, None, "read_pack", json!({}), json!({})).unwrap();
+    let history = || call(&session, None, "read_history", json!({}), json!({})).unwrap();
+    let state = || (session.current().0, session.current().1.stored().to_owned(), read(), history(), session.unsaved());
+    let force = change_force(900.)["arguments"].clone();
+    let edit = call(&session, Some(&host), &operations().operation("update_load").unwrap().name, json!({"model":2}), force.clone()).unwrap();
+    let changed = session.current().1;
+    assert_ne!(changed.stored(), original.stored());
+    call(&session, None, &operations().operation("set_rule_limit").unwrap().name, json!({"pack":2}), limit("generous", 20.)).unwrap();
+    let personal = read();
+    let before = state();
+    assert!(call(&session, Some(&host), &operations().operation("update_load").unwrap().name, json!({"model":2,"pack":3}), force).is_err());
+    assert!(call(&session, Some(&host), &operations().operation("set_rule_limit").unwrap().name, json!({"model":3,"pack":2}), limit("tight", 7.)).is_err());
+    assert_eq!(state(), before);
+    let slot = call(&session, Some(&host), &operations().operation("set_rule_limit").unwrap().name, json!({"pack":3}), limit("tight", 7.)).unwrap();
+    assert_eq!(slot["changes"][0]["request"], "R");
+    let mixed = read();
+    let mark = &mixed["document"]["limits"]["tight"];
+    assert_eq!(mark["pending"], true);
+    assert_eq!(mark["author"], "assistant");
+    assert_eq!(mark["origin"]["kind"], "entered_by_assistant");
+    let travel = |name, model, pack, args| call(&session, None, name, json!({"model":model,"pack":pack}), args);
+    let step = json!({"step":slot["step"]});
+    travel("undo_change", 3, 4, step.clone()).unwrap();
+    assert_eq!(read()["document"], personal["document"]);
+    assert_eq!(session.current().1.stored(), changed.stored());
+    travel("redo_change", 3, 5, step).unwrap();
+    assert_eq!(read()["document"], mixed["document"]);
+    let group = json!({"step":edit["step"]});
+    travel("undo_request", 3, 6, group.clone()).unwrap();
+    assert_eq!(read()["document"], personal["document"]);
+    assert_eq!(session.current().1.stored(), original.stored());
+    travel("redo", 4, 7, json!({})).unwrap();
+    assert_eq!(read()["document"], mixed["document"]);
+    assert_eq!(session.current().1.stored(), changed.stored());
+    let confirm = json!({"target":"tight","values":{"confirm":true}});
+    let before = state();
+    assert_eq!(call(&session, Some(&host), &operations().operation("set_rule_limit").unwrap().name, json!({"pack":8}), confirm.clone()).unwrap_err(),
+        "Only the person can confirm a rule pack change");
+    assert_eq!(state(), before);
+    call(&session, None, &operations().operation("set_rule_limit").unwrap().name, json!({"pack":8}), confirm).unwrap();
+    let confirmed = read();
+    let source = &confirmed["document"]["limits"]["tight"];
+    assert_eq!(source["pending"], false);
+    assert_eq!(source["confirmation"]["by"], "person");
+    assert_eq!(source["origin"], mark["origin"]);
+    assert_eq!(source["author"], mark["author"]);
+    let before = state();
+    assert!(travel("undo_request", 5, 9, group).unwrap_err().contains("depends on tight.confirm"));
+    assert_eq!(state(), before);
+    travel("undo", 5, 9, json!({})).unwrap();
+    assert_eq!(read()["document"], mixed["document"]);
+}
+
+#[test]
+fn a_slot_cannot_migrate_to_an_earlier_pack_and_its_name_can_be_rule_pack() {
+    let list = catalogue();
+    let session = Session::open(&list, properties(), WorkingPack::default(), Default::default(), jobs(), Bindings::default()).unwrap();
+    let host = session.begin("demo", "R").unwrap();
+    let draft = |name| write(&json!({"metadata":{"name":name},"value_slots":[{"slot_id":"rule_pack"},{"slot_id":"other"}]}).to_string());
+    call(&session, None, &operations().operation("write_rule_pack").unwrap().name, json!({"pack":1}), draft("First")).unwrap();
+    let second = call(&session, Some(&host), &operations().operation("write_rule_pack").unwrap().name, json!({"pack":2}), draft("Second")).unwrap();
+    let read = || call(&session, None, "read_pack", json!({}), json!({})).unwrap();
+    assert_eq!(read()["document"]["text"]["pending"], true);
+    let slot = call(&session, None, &operations().operation("set_rule_limit").unwrap().name, json!({"pack":3}), limit("rule_pack", 80.)).unwrap();
+    call(&session, None, &operations().operation("set_rule_limit").unwrap().name, json!({"pack":4}), limit("other", 70.)).unwrap();
+    let before = read();
+    let history = || call(&session, None, "read_history", json!({}), json!({})).unwrap();
+    let state = || (session.current().0, session.current().1.stored().to_owned(), read(), history(), session.unsaved());
+    let prior = state();
+    let undo = |pack, step: &Value| call(&session, None, "undo_change", json!({"pack":pack}), json!({"step":step["step"]}));
+    assert!(undo(5, &second).unwrap_err().contains("depends on rule_pack.limit"));
+    assert_eq!(state(), prior);
+    undo(5, &slot).unwrap();
+    assert_eq!(read()["document"]["limits"]["other"], before["document"]["limits"]["other"]);
+    assert!(read()["document"]["limits"].get("rule_pack").is_none());
+    let confirm = json!({"target":"rule_pack","values":{"confirm":true}});
+    assert!(call(&session, Some(&host), &operations().operation("write_rule_pack").unwrap().name, json!({"pack":6}), confirm.clone()).is_err());
+    let confirmation = call(&session, None, &operations().operation("write_rule_pack").unwrap().name, json!({"pack":6}), confirm).unwrap();
+    assert_eq!(read()["document"]["text"]["confirmation"]["by"], "person");
+    assert_eq!(read()["document"]["text"]["origin"]["kind"], "entered_by_assistant");
+    assert_eq!(session.current().0, 1);
+    assert!(!session.unsaved().contains_key(&Work::Model));
+    assert!(session.unsaved().contains_key(&Work::Pack));
+    let CloseDecision::Ask { request_id, attempt, .. } = session.request_close(CloseKind::Window) else {
+        panic!("The pack alone must guard the window");
+    };
+    assert_eq!(session.resolve_close(request_id, attempt, false), None);
+    assert_eq!(read()["revision"], 7);
+    let later = &operations().operation("set_rule_limit").unwrap().name;
+    call(&session, None, later, json!({"pack":7}), limit("other", 60.)).unwrap();
+    let confirmed = read()["document"].clone();
+    undo(8, &confirmation).unwrap();
+    let after = read();
+    assert_eq!(after["document"]["text"]["pending"], true);
+    assert_eq!(after["document"]["limits"], confirmed["limits"]);
+    assert_eq!(after["document"]["content"], confirmed["content"]);
+    call(&session, None, "redo", json!({"pack":9}), json!({})).unwrap();
+    assert_eq!(read()["document"], confirmed);
+}

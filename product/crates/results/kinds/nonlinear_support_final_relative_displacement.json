@@ -15,6 +15,7 @@
   "place": "support",
   "section": "not_applicable",
   "sign": "Pipe displacement less the support ground motion. Positive is along the model axis or by right-hand rotation about it.",
+  "negative": "possible",
   "combine": "separate",
   "example": {
     "id": "reading-1",

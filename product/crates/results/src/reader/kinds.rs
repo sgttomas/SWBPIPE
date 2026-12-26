@@ -35,6 +35,16 @@ pub enum Combination {
     Separate,
 }
 
+/// Whether a result of the kind can be below zero, as part of what its sign means.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Negative {
+    Possible,
+    /// The formula that gives it makes a negative number impossible in every case and
+    /// combination. A number a person entered is never so, whatever its text says.
+    Never,
+}
+
 /// The meaning of a supplied field between the two ends of a member.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -93,6 +103,7 @@ pub struct Declaration {
     pub label: String,
     pub units: BTreeMap<String, Unit>,
     pub sign: String,
+    pub negative: Negative,
     pub axes: String,
     pub place: Place,
     pub section: Section,
@@ -116,6 +127,9 @@ impl Declaration {
             || self.example.kind != self.kind
         {
             return Err(format!("Incomplete result declaration for {}", self.kind));
+        }
+        if self.negative == Negative::Never && self.combine == Combination::SignedComponent {
+            return Err(format!("A signed component can be negative: {}", self.kind));
         }
         self.unit(&self.example.unit)?;
         if self.station_sign.is_some()

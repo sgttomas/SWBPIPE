@@ -146,12 +146,23 @@ that evaluation has no outcome and says which value it is.
 
 A ratio shows how near a value is to its limit, above 1 past it. It is formed
 only for a limit above zero, and a value that is not negative, or above zero
-under a lower limit. It never decides the outcome.
+under a lower limit. It never decides the outcome. Where none is formed the
+outcome gives a `NoRatio`, whose words are the ones to show.
+
+An outcome gives its value and limit in their own units and, where those
+differ, the value in the unit of the limit. `readings` and `entered` give each
+number read, as it was solved or entered, and `inputs_converted` says whether
+quantities of different units met on the way.
+
+A result that is negative and cannot be gives no outcome, with the reason
+`RULE_VALUE_IMPOSSIBLE`. The summary says it first.
 
 `PackEvaluation::summary` counts and names every evaluation. What exceeds
-without a ratio comes first. The greatest ratio is called governing only when
-no rule and no evaluation is missing from it, and every evaluation with that
-same number is named. A long list is counted, such as 996 of 1,000 places, and
+without a ratio and any impossible value come first. The greatest ratio is
+governing only when every rule chose a case or combination, every evaluation
+has an outcome and none exceeds without a ratio. Ties use the six significant
+digits shown in the table. Where only some tied rows exceed, the summary names
+those rows. The numeric maximum and the outcomes retain their full precision. A long list is counted, such as 996 of 1,000 places, and
 `Group::names` gives every name. A name that two rules or two cases share is
 given with the id.
 
@@ -162,12 +173,21 @@ refused.
 An outcome on a case solved with a warning gives the warning's code and its
 case. The solve keeps the text.
 
+**As a table.** `PackEvaluation::cells` gives the words of one row under
+`COLUMNS`, and `write_csv` writes the same rows to a file. The window, the
+file and the assistant all take their words from there. `worst_first` gives
+the order: values that look wrong, then what exceeds, what is within and what
+has no outcome. Numbers show six significant digits, and each input stands as
+it was solved or entered. The place of a ratio is never blank.
+
 ## Checks
 
 Run `cargo test -p swbpipe-rules` from `product/`.
 
 - `bases_run`, `acceptability_relation_run` and `pack_summary` hold a pack to
   outcomes, counts and ratios worked out by the test.
+- `ratio_and_units` holds every reason for no ratio to its words, conversions
+  to numbers worked out apart, and values that cannot occur to no outcome.
 - `expression_cases` holds each function to arithmetic done by hand, in SI
   and US customary units, and each refusal to its reason and place.
 - `unit_order` orders every pair of catalogue units against whole-number

@@ -27,14 +27,18 @@ impl Document for Pack {
         target: &str,
         entries: &BTreeMap<String, Entry>,
     ) -> Result<(), String> {
-        self.0.insert(target.to_owned(), entries["limit"].clone());
+        let entry = entries.values().next().ok_or("Expected one value")?;
+        self.0.insert(target.to_owned(), entry.clone());
         Ok(())
     }
     fn validate(&self) -> Result<(), String> {
         if self
             .0
             .values()
-            .all(|entry| matches!(&entry.value,Datum::Quantity(q)if q.value>0. && q.unit=="MPa"))
+            .all(|entry| match &entry.value {
+                Datum::Quantity(q) => q.value > 0. && q.unit == "MPa",
+                value => matches!(value, Datum::Text(_)),
+            })
         {
             Ok(())
         } else {
