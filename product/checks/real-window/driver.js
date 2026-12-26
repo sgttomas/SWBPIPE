@@ -424,6 +424,33 @@
       && !document.querySelector(".figure-canvas canvas")?.drawingPending;
   }
 
+  async function minimumFrame() {
+    const button = name => single(controls().filter(b => nameOf(b) === name), name);
+    for (const name of ["Panels", "Model entry"]) {
+      const target = button(name);
+      exposed(target, name);
+      target.click();
+      await pause();
+      await until(windowSettled, SETTLE_MS, name);
+    }
+    const panel = single(elements("aside .panel-body"), "Model entry scroll area");
+    const name = "Set shear model";
+    const target = button(name);
+    const bounds = panel.getBoundingClientRect();
+    if (!panel.contains(target) || !["auto", "scroll"].includes(getComputedStyle(panel).overflowY)
+        || target.getBoundingClientRect().top < bounds.bottom) throw Error(name + " must start below the panel");
+    // Why: A forced reveal can scroll through overflow:hidden even when the person cannot.
+    panel.scrollBy({top: panel.scrollHeight, behavior: "instant"});
+    await pause();
+    const box = target.getBoundingClientRect();
+    if (panel.scrollTop <= 0 || box.top < bounds.top || box.bottom > bounds.bottom
+        || box.left < bounds.left || box.right > bounds.right) throw Error(name + " clipped after scrolling");
+    visibleArea(target, (x, y) => target.contains(document.elementFromPoint(x, y)), []);
+    target.focus({preventScroll: true});
+    if (document.activeElement !== target) throw Error(name + " cannot take focus");
+    return { control: name, scrollTop: panel.scrollTop };
+  }
+
   async function perform(step, session) {
     const outcome = { id: step.id, observed: [] };
     try {
@@ -487,10 +514,14 @@
       window.observeDrawingNodes = true;
     }
     // Why: WebKit can postpone a short timer for over a second in a covered window.
-    if (plan.window === "product") pause = () => call("native_smoke_pause");
+    if (plan.window === "product" || plan.window === "minimum-frame") pause = () => call("native_smoke_pause");
     const report = { nonce: plan.nonce, head: plan.head, launch: plan.launch, steps: [] };
     try {
       await until(() => document.body?.dataset.ready === "true", READY_MS, "the page to be ready");
+      if (plan.window === "minimum-frame") {
+        report.size = [window.innerWidth, window.innerHeight];
+        report.reached = await minimumFrame();
+      }
       let session;
       if (plan.window === "product") {
         report.size = [window.innerWidth, window.innerHeight];

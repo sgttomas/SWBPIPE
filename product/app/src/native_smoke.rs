@@ -554,6 +554,13 @@ fn the_hook_replies_only_after_the_driver_wait_has_elapsed() {
 #[tauri::command]
 pub fn native_smoke_finish(app: AppHandle, report: Value, hold: Option<bool>) -> Result<(), String> {
     let path = std::env::var("SWBPIPE_NATIVE_SMOKE_REPORT").map_err(|_| "SWBPIPE_NATIVE_SMOKE_REPORT unset".to_string())?;
+    let mut report = report;
+    if native_smoke_plan().is_ok_and(|plan| plan["window"] == "minimum-frame") {
+        let window = app.get_webview_window(crate::command_webview::COMMAND_WEBVIEW).ok_or("No main window")?;
+        let scale = window.scale_factor().map_err(|error| error.to_string())?;
+        let frame = window.outer_size().map_err(|error| error.to_string())?.to_logical::<f64>(scale);
+        report["frame"] = serde_json::json!([frame.width, frame.height]);
+    }
     let text = serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?;
     fs::write(&path, text).map_err(|error| format!("{path}: {error}"))?;
     finish_report(hold, |status| app.exit(status));
@@ -606,11 +613,16 @@ fn prepare_windows<R: Runtime>(context: &mut tauri::Context<R>, plan: &Value) {
             window.visible = false;
         }
         // Why: WebKit can suspend the product driver's timers when the visible window is covered.
-        if background || plan["window"] == "product" {
+        if background || plan["window"] == "product" || plan["window"] == "minimum-frame" {
             window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
         }
-        // Why: The smallest supported window hides the most, and every machine that runs these checks can open it.
-        if plan["window"] == "product" {
+        // Why: The separate frame trial keeps the same minimum as a normal launch, including window chrome.
+        if plan["window"] == "minimum-frame" {
+            if let (Some(width), Some(height)) = (window.min_width, window.min_height) {
+                window.width = width;
+                window.height = height;
+            }
+        } else if plan["window"] == "product" {
             if let (Some(width), Some(height)) = (window.min_width, window.min_height) {
                 window.width = width;
                 window.height = height + TITLE_BAR;
