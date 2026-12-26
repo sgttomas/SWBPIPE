@@ -344,6 +344,13 @@ class HistoryTests(unittest.TestCase):
         save(new=None)
         save(aside=None, new="text")
 
+    def case_base_link_replaced_by_a_file_with_equal_bytes(self, git, save, merge, start):
+        self.link(git, "old.rs")
+        git("tag", "begin", save(twin="text"))
+        save(old=None)
+        save(twin=None, old="text")
+        self.case_plain(git, save, merge, start)
+
     def case_placeholder_became_a_link(self, git, save, merge, start):
         git("tag", "seed", save(new="placeholder"))
         self.link(git, "new.rs")

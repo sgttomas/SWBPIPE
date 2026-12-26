@@ -78,11 +78,11 @@ class Step:
 
 @dataclass(frozen=True)
 class History:
-    """Per-parent changes after a base. First maps ordinary files at the base to their blobs."""
+    """Per-parent changes after a base. First gives the base blob for ordinary files and None for other entries."""
     parents: dict[str, list[str]]
     steps: dict[tuple[str, str], dict[str, Step]]
     present: frozenset[str]
-    first: dict[str, str]
+    first: dict[str, str | None]
     added: dict[str, list[tuple[str, str]]]
 
 
@@ -112,7 +112,8 @@ def history(root: Path, base: str, head: str) -> History:
                 added.setdefault(name, []).append((p, oid))
     present = git(root, "ls-tree", "-rz", "--name-only", "--full-tree", head).decode("utf-8").split("\0")[:-1]
     rows = git(root, "ls-tree", "-rz", "--full-tree", base).decode("utf-8").split("\0")[:-1]
-    first = {name: row.split()[2] for row, name in (line.split("\t", 1) for line in rows) if row.startswith("100")}
+    first = {name: row.split()[2] if row.startswith("100") else None
+             for row, name in (line.split("\t", 1) for line in rows)}
     return History(parents, steps, frozenset(present), first, added)
 
 
@@ -161,7 +162,7 @@ def _before(past: History, oid: str, path: str) -> list[tuple[str, str]]:
 
 
 def _trace(past: History, tips: set[tuple[str, str]]):
-    """Follow the files back to the boundary, keeping the edges for the return trip."""
+    # Why: Only edges that also lead back to the original file can count towards its moves.
     later, seen, ahead, boundary = {}, set(), list(tips), set()
     while ahead:
         here = ahead.pop()
