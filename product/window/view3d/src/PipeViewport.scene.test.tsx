@@ -1024,6 +1024,12 @@ test("a units refresh updates only the linked row and cannot restore a cleared r
   ui.rerender(display({reading:si.reading}));
   assert.equal(screen.getByLabelText("Table reading").textContent,"0.0004 m");
   assert.ok(!gpu.scene!.getObjectByName("support-attachment"));
+  ui.rerender(display({refresh:true,reading:undefined}));
+  assert.ok(!screen.queryByLabelText("Table reading"));
+  assert.equal(labels("node b").getAttribute("aria-pressed"),"true");
+  assert.equal(screen.getByLabelText("Drawing results").textContent,"Current revision");
+  ui.rerender(display(si));
+  assert.ok(!screen.queryByLabelText("Table reading"));
 });
 
 test("a new result at a node without displacement rows never borrows another node's readings",async()=>{

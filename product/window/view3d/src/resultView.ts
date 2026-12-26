@@ -12,7 +12,7 @@ import type { Overlays } from "./layers.js";
 export type Locate = Readonly<{
   key: SelectionKey;
   source?: SolveIdentity;
-  // Why: A units change only updates the displayed value of a still-linked row.
+  // Why: A units change updates only a still-linked label, retiring it if its row is unavailable.
   refresh?: boolean;
   basis?: ResultBasis;
   reading?: Readonly<{ordinal?:number; kind: string; quantity: string; value: string; station: string; component: string; frame: string;
@@ -237,9 +237,11 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
     remember(locate);
     if (locate?.refresh) {
       // Why: The original request owns the camera and any later selection within an earlier solve.
-      if (choice && expected && locate.source && sameSolve(locate.source,expected) &&
-          reading?.ordinal!==undefined && reading.ordinal===locate.reading?.ordinal) {
-        choose({...choice,reading:{...reading,value:locate.reading.value}});
+      if (choice && expected && locate.source && sameSolve(locate.source,expected) && reading) {
+        if (!locate.reading) choose(released(choice));
+        else if (reading.ordinal!==undefined && reading.ordinal===locate.reading.ordinal) {
+          choose({...choice,reading:{...reading,value:locate.reading.value}});
+        }
       }
     } else if (locate?.source) {
       const {solve}=locate.source;
