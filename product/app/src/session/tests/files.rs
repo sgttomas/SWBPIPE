@@ -257,7 +257,13 @@ fn a_document_refusal_reserves_each_copy_and_keeps_case_diagnostics_separate() {
             .process(Arc::new(Blocked(message.to_string())))
             .receive(move |_| {
                 if short {
-                    host.set(|sample| sample.headroom_bytes = Some(3 << 20));
+                    // Why: Pressure before the frame arrives would refuse the worker itself.
+                    let host = host.clone();
+                    crate::memory_pool::ledger_probe::set_pool(move |bytes| {
+                        if (1 << 20..3 << 20).contains(&bytes) {
+                            host.set(|sample| sample.headroom_bytes = Some(3 << 20));
+                        }
+                    });
                 }
             });
         let s = Session::open(
@@ -281,8 +287,7 @@ fn a_document_refusal_reserves_each_copy_and_keeps_case_diagnostics_separate() {
             assert!(
                 report["error_message"]
                     .as_str()
-                    .unwrap()
-                    .contains("recorded case messages"),
+                    .is_some_and(|e| e.contains("recorded case messages")),
                 "{report}"
             );
             assert!(s.unsaved().is_empty());
