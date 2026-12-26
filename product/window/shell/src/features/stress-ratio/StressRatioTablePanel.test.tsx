@@ -11,7 +11,7 @@ example("the table shows the native rows in their order and their words, under t
   const [heads, ...lines] = await shown();
   assert.deepEqual(heads.slice(0, 2), ["Outcome", "Ratio"]);
   assert.deepEqual(lines.map(line => line.slice(0, 3)), [
-    ["Value looks wrong", "No ratio: no outcome", "My rule"], ["Exceeding", "No ratio: limit is zero", "My rule"], ["Within", "0.967523", "My rule"],
+    ["Value looks wrong", "No ratio: no outcome", "My rule"], ["Exceeding", "No ratio: limit of zero", "My rule"], ["Within", "0.967523", "My rule"],
   ]);
   assert.equal(lines[2][heads.indexOf("Conversion")], "Value compared as 29.0257 ksi");
   assert.equal(lines[2][heads.indexOf("Limit")] + " " + lines[2][heads.indexOf("Limit unit")], "30.0000 ksi");

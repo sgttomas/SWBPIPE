@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
-use swbpipe_results::reader::rounded;
+use super::shown::shown_ratio;
 
 use super::{BasisRef, Evaluation, Kind, PackEvaluation, Place, Ratio, Standing};
 
@@ -138,7 +138,7 @@ impl PackEvaluation {
         };
         let first = |held: (f64, bool), one: (f64, bool)| if one.0 > held.0 || (one.0 == held.0 && one.1) { one } else { held };
         let greatest = self.evaluations.iter().filter_map(ratio_of).reduce(first);
-        let displayed = greatest.map(|(ratio, _)| rounded(ratio));
+        let displayed = greatest.map(|(ratio, _)| shown_ratio(ratio));
         summary.greatest = greatest.map(|(ratio, exceeds)| {
             let standing = if exceeds { Standing::Exceeding } else { Standing::Within };
             Greatest { ratio, standing, evaluations: Vec::new() }
@@ -169,7 +169,7 @@ impl PackEvaluation {
                 Some(ratio) => {
                     // Why: Keep the numerical maximum, but name every place the person sees tied.
                     let leads = summary.greatest.as_mut().filter(|best| {
-                        best.standing == outcome.standing && (ratio == best.ratio || Some(rounded(ratio)) == displayed)
+                        best.standing == outcome.standing && (ratio == best.ratio || Some(shown_ratio(ratio)) == displayed)
                     });
                     if let Some(greatest) = leads {
                         add(&mut greatest.evaluations, &mut keys[3], one, of);
@@ -204,7 +204,7 @@ impl Summary {
                 Standing::Within => "within",
                 Standing::Exceeding => "exceeding",
             };
-            let shown = super::shown::shown_ratio(greatest.ratio);
+            let shown = shown_ratio(greatest.ratio);
             let number = if !shown.contains('.') || shown.contains('e') { shown.as_str() } else { shown.trim_end_matches('0').trim_end_matches('.') };
             said.push(format!("{name}: {number} ({standing}), {}", lines(&greatest.evaluations)));
         }

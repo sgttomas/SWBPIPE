@@ -352,6 +352,9 @@ fn restoring_the_persons_original_pack_does_not_pin_an_assistants_load() {
     let read = || call(&session, None, "read_pack", json!({}), json!({})).unwrap();
     let history = || call(&session, None, "read_history", json!({}), json!({})).unwrap();
     call(&session, None, whole, json!({"pack":1}), text.clone()).unwrap();
+    let unchanged = json!({"target":"x","values":{"limit":q(100., "MPa")}});
+    assert_eq!(call(&session, Some(&host), slot, json!({"pack":2}), unchanged).unwrap_err(), "The limit x is unchanged");
+    assert_eq!(read()["revision"], 2);
     let edit = call(&session, Some(&host), load, json!({"model":2}), change_force(900.)["arguments"].clone()).unwrap();
     let loaded = session.current().1;
     let limit = json!({"target":"x","values":{"limit":q(80.,"MPa")}});

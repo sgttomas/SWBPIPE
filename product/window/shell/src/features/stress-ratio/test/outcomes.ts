@@ -26,7 +26,7 @@ export function row(position: number, kind: RatioRow["kind"], cells: Cells): Rat
 
 export const rows = [
   row(3, "looks_wrong", { outcome: "Value looks wrong", ratio: "No ratio: no outcome", reason: "stress: the value looks wrong" }),
-  row(1, "exceeding", { outcome: "Exceeding", ratio: "No ratio: limit is zero", value: "5.00000", unit: "MPa",
+  row(1, "exceeding", { outcome: "Exceeding", ratio: "No ratio: limit of zero", value: "5.00000", unit: "MPa",
     relation: "less than", limit: "0.00000", limit_unit: "MPa" }),
   row(0, "within", { outcome: "Within", ratio: "0.967523", value: "200.125", unit: "MPa", relation: "less than", limit: "30.0000",
     limit_unit: "ksi", conversion: "Value compared as 29.0257 ksi" }),
@@ -35,7 +35,7 @@ export const rows = [
 export function page(fields: Partial<RatioTable> = {}): RatioTable {
   return {
     identity, current: true, pack: { name: "My limits", revision: 4, sha256: "abc", status: "draft" },
-    summary: { statements: ["Exceeding, with no ratio: My rule, Sustained, P-1 at i (limit is zero)", "My limits: 1 within, 1 exceeding"] },
+    summary: { statements: ["Exceeding, with no ratio: My rule, Sustained, P-1 at i (limit of zero)", "My limits: 1 within, 1 exceeding"] },
     offset: 0, total: rows.length, columns, rows, names: { "P-0": { kind: "pipe" }, "P-1": { kind: "bend", member: "B-1" } }, ...fields,
   };
 }

@@ -272,7 +272,13 @@ fn the_summary_names_every_displayed_tie_and_keeps_the_numerical_maximum() {
     assert_eq!(numbers.map(swbpipe_results::reader::rounded), ["1.00000", "1.00000", "1.00000", "1.00000"]);
     assert_eq!([0, 1, 2, 3].map(|i| row(&report, i)["ratio"].clone()), ["just above 1", "just below 1", "1", "1"]);
     assert_eq!([0, 1, 2, 3].map(|i| row(&report, i)["outcome"].clone()), ["Exceeding", "Within", "Within", "Exceeding"]);
-    assert_eq!(report.summary().statements()[0], "Governing ratio: just above 1 (exceeding), above, Case A; strict, Case A");
+    assert_eq!(report.summary().greatest.unwrap().ratio, 1.000001);
+    let inside = run(&pack("Invented", Vec::new(), &rules[1..3]), &model, &held(&model, &[]));
+    assert_eq!(inside.summary().greatest.unwrap().ratio, 1.);
+    assert_eq!(inside.summary().statements()[0], "Governing ratio: 1 (within), on, Case A");
+    assert_eq!(report.summary().statements()[0], "Governing ratio: just above 1 (exceeding), above, Case A");
+    let equal = run(&pack("Invented", Vec::new(), &rules[2..]), &model, &held(&model, &[]));
+    assert_eq!(equal.summary().statements()[0], "Governing ratio: 1 (exceeding), strict, Case A");
 }
 
 #[test]

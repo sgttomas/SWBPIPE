@@ -20,11 +20,13 @@ checks:
   - product/app/tests/reopened_rules.rs
   - product/crates/rules/tests/ratio_and_units.rs
   - product/crates/results/tests/never_negative.rs
+  - product/crates/results/tests/warnings.rs
   - product/crates/case-solving/tests/never_negative_kinds.rs
   - product/crates/assistant-tools/tests/support/services.rs
   - product/crates/assistant-tools/tests/rule_outcomes.rs
   - product/checks/real-window/steps/DEL-08-01/stress-ratio.json
   - product/window/shell/src/features/stress-ratio/StressRatioTablePanel.test.tsx
+  - product/window/shell/src/features/stress-ratio/stressRatioTable.test.ts
   - product/checks/native_history.py
   - product/runner/verification/record_move.py
   - product/runner/verification/test_extraction.py
