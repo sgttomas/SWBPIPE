@@ -13,13 +13,21 @@
 //! moves nothing. These edits read the chord from the coordinates in metres, as the solver does.
 use super::motion::{map_vector, measured, named, Motion, Point, AXIS_ROUNDOFF};
 use super::{Ids, Values};
-use crate::editor::{component::is_component, creation, write_fields};
+use crate::editor::{authoring::Effect, component::is_component, creation, write_fields};
 use crate::geometry_operations::{add, convert, cross, dot, scale, sub};
 use crate::load_state_authoring::explicit_weight;
 use crate::pipe_reconnect::kernel_axes;
-use open_pipe_stress_canonical_json::model::{Author, Draft, Model, Quantity, Record};
+use open_pipe_stress_canonical_json::model::{
+    same_after_conversion, Author, Draft, Model, Quantity, Record,
+};
 use open_pipe_stress_units::Dimension;
 use std::collections::{BTreeMap, BTreeSet};
+
+const CENTRE: [&str; 3] = [
+    "centre_of_gravity_x",
+    "centre_of_gravity_y",
+    "centre_of_gravity_z",
+];
 
 type Frame = [Point; 3];
 type Ends = [[Quantity; 3]; 2];
@@ -611,6 +619,95 @@ impl<'r, F: Fn(&str) -> Option<&'r Record>> Edit<'r, F> {
         Ok([before, requested, after])
     }
 
+    fn centre(&self, row: &'r Record, supplied: usize) -> Result<Values, String> {
+        let mut changes = Values::new();
+        // Why: A replacement is already in the resulting model axes. A branch has no single chord.
+        if supplied == CENTRE.len()
+            || matches!(
+                row.kind.as_str(),
+                "bend" | "branch" | "tee" | "olet" | "cap"
+            )
+            || !CENTRE.iter().any(|key| row.entered(key).is_some())
+        {
+            return Ok(changes);
+        }
+        let Some(old) = self.model.get(&row.id) else {
+            return Ok(changes);
+        };
+        let from = located(|id| self.model.get(id), old);
+        let to = located(&self.find, row);
+        // Why: Giving an unfinished member its first chord does not turn an existing one.
+        let Ok(before) = ends(|id| self.model.get(id), from) else {
+            return Ok(changes);
+        };
+        let after = ends(&self.find, to).map_err(|reason| {
+            format!(
+                "Cannot locate the centre of gravity on {}: {reason}",
+                row.id
+            )
+        })?;
+        if before == after {
+            return Ok(changes);
+        }
+        let [chord, requested, _] = self.spans(from, &before, &after)?;
+        let Some((axis, next)) = unit(chord).zip(unit(requested)) else {
+            return Err(format!(
+                "{} needs a chord to turn its centre of gravity",
+                row.id
+            ));
+        };
+        if axis == next {
+            return Ok(changes);
+        }
+        // Why: A nearly parallel old local Y can turn across the chord even when the chord barely moves.
+        let frames = reference(old).and_then(|y| frame(chord, y).zip(frame(requested, y)));
+        if frames.is_some_and(|(a, b)| (0..3).all(|i| near(a[i], b[i]))) {
+            return Ok(changes);
+        }
+        if supplied != 0 || CENTRE.iter().any(|key| row.entered(key).is_none()) {
+            return Err(format!(
+                "Give all three coordinates of the centre of gravity on {} or edit it separately from the turn",
+                row.id
+            ));
+        }
+        map_vector(
+            row,
+            &mut changes,
+            "centre_of_gravity",
+            Dimension::Length,
+            |v| {
+                let Some(direction) = unit(v) else {
+                    return Ok(v);
+                };
+                // Why: A distance along the chord is independent of the unknown roll about it.
+                // Why: Mixed units can round a ratio. A relative comparison still distinguishes zero.
+                let axial = [1., -1.].into_iter().any(|sign| {
+                    (0..3).all(|i| same_after_conversion(direction[i], sign * axis[i]))
+                });
+                if axial {
+                    return Ok(scale(next, dot(v, axis)));
+                }
+                let Some((before, after)) = frames else {
+                    return Err(format!(
+                        "Cannot turn the centre of gravity on {}. First give a local y across both \
+                         chords to define the roll, or give all three coordinates with the new connection",
+                        row.id
+                    ));
+                };
+                let moved = global(after, within(before, v));
+                // Why: A small new component can carry the entire moment about one axis.
+                Ok(std::array::from_fn(|i| {
+                    if (0..3).all(|j| before[j][i] == after[j][i]) {
+                        v[i]
+                    } else {
+                        moved[i]
+                    }
+                }))
+            },
+        )?;
+        Ok(changes)
+    }
+
     fn settle(&self, row: &Record) -> Result<Values, String> {
         let unchanged = Ok(Values::new());
         let local = row.text("axes") == Some("local");
@@ -711,7 +808,11 @@ pub(super) fn neighbours(
     let mut corrections = Vec::new();
     for (index, row) in data.records.iter().enumerate() {
         if !selected.contains(&row.id) {
-            let changes = edit.settle(row)?;
+            let changes = if motion.translated() && is_component(&row.kind) {
+                edit.centre(row, 0)?
+            } else {
+                edit.settle(row)?
+            };
             if !changes.is_empty() {
                 corrections.push((index, changes));
             }
@@ -720,7 +821,9 @@ pub(super) fn neighbours(
     let mut corrected = Vec::new();
     for (index, changes) in corrections {
         write_fields(&mut data.records[index], &changes, author);
-        corrected.push(data.records[index].id.clone());
+        if explicit_weight(&data.records[index]) {
+            corrected.push(data.records[index].id.clone());
+        }
     }
     Ok(corrected)
 }
@@ -761,7 +864,8 @@ pub(in crate::editor) fn settle(
     before: &Model,
     next: Model,
     author: Author,
-    corrected: &mut Vec<String>,
+    target: &str,
+    effect: &mut Effect,
 ) -> Result<Model, String> {
     let edit = Edit {
         model: before,
@@ -771,11 +875,19 @@ pub(in crate::editor) fn settle(
     let mut corrections = Vec::new();
     for (index, row) in next.records().records.iter().enumerate() {
         // Why: A weight entered by this edit already describes the new frame.
-        if before.get(&row.id).is_some_and(explicit_weight) {
-            let changes = edit.settle(row)?;
-            if !changes.is_empty() {
-                corrections.push((index, changes));
-            }
+        let changes = if before.get(&row.id).is_some_and(explicit_weight) {
+            edit.settle(row)?
+        } else if is_component(&row.kind) {
+            let supplied = CENTRE
+                .iter()
+                .filter(|key| row.id == target && effect.entries.contains_key(**key))
+                .count();
+            edit.centre(row, supplied)?
+        } else {
+            continue;
+        };
+        if !changes.is_empty() {
+            corrections.push((index, changes));
         }
     }
     if corrections.is_empty() {
@@ -784,7 +896,12 @@ pub(in crate::editor) fn settle(
     let mut data = next.records().clone();
     for (index, changes) in corrections {
         write_fields(&mut data.records[index], &changes, author);
-        corrected.push(data.records[index].id.clone());
+        let row = &data.records[index];
+        if explicit_weight(row) {
+            effect.corrected.push(row.id.clone());
+        } else if row.id != target && !effect.related.contains(&row.id) {
+            effect.related.push(row.id.clone());
+        }
     }
     before
         .changed(data)
