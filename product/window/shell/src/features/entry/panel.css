@@ -8,7 +8,7 @@
 }
 .native-entry :is(fieldset, section, form, details) { min-width: 0; margin: 0; }
 /* Why: Model settings must give the panel its full height or the last fieldset clips inside the section. */
-.native-entry > section:has(#affected-loads) { min-height: min-content; }
+.native-entry > section:has(#affected-loads) { height: max-content; }
 .native-entry fieldset, .entry-preview {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-control);
