@@ -968,7 +968,7 @@ impl<'g> ElementAbsorption<'g> {
         if index + 1 < self.end {
             return Ok(());
         }
-        if self.candidates > 0 && self.absorbed_candidates == self.candidates {
+        if self.candidates > 0 && self.absorbed_candidates == self.candidates && !off(Step::Refusals) {
             return Err(unresolved(
                 "positive diagonal contribution absorbed by assembly; stabilization unresolved",
                 self.first,
@@ -1852,7 +1852,7 @@ where
     let rcond = condition.0;
     let (relative_perturbation, load_perturbation) = prepared.gate_assembly();
     let amplification = (relative_perturbation + load_perturbation) / rcond;
-    if !amplification.is_finite() || amplification >= 1.0 {
+    if (!amplification.is_finite() || amplification >= 1.0) && !off(Step::Refusals) {
         return Err(unresolved(
             "assembly perturbation amplification unresolved",
             None,
@@ -1881,7 +1881,7 @@ where
             .fold(0.0, f64::max);
         if (attempts > 0 || !prepared.refine_once()) && residual.iter().all(|r| r.passed) {
             let intended = audit_intended_action(equations, &u)?;
-            if intended.iter().any(|r| !r.passed) {
+            if intended.iter().any(|r| !r.passed) && !off(Step::Refusals) {
                 return Err(unresolved(
                     "contribution-preserved intended free action failed",
                     None,

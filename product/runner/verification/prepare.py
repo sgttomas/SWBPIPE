@@ -56,10 +56,11 @@ def compile_replay(root, target, jobs=None, *, setting="swbpipe_replay"):
     if jobs is not None:
         cmd.extend(["--jobs", str(jobs)])
     env = os.environ.copy()
-    if "CARGO_ENCODED_RUSTFLAGS" in env:
-        env["CARGO_ENCODED_RUSTFLAGS"] += f"\x1f--cfg\x1f{setting}"
-    else:
-        env["RUSTFLAGS"] = env.get("RUSTFLAGS", "") + f" --cfg {setting}"
+    for flag in setting.split():
+        if "CARGO_ENCODED_RUSTFLAGS" in env:
+            env["CARGO_ENCODED_RUSTFLAGS"] += f"\x1f--cfg\x1f{flag}"
+        else:
+            env["RUSTFLAGS"] = env.get("RUSTFLAGS", "") + f" --cfg {flag}"
     subprocess.run(cmd, cwd=root, check=True, env=env)
     check_bindings(REFERENCE, root / "product", target / "release")
     probes(target / "release")
@@ -69,6 +70,7 @@ def compile_replay(root, target, jobs=None, *, setting="swbpipe_replay"):
 def compile_measure(root, target, jobs=None):
     """Build the callers with a switch for each certifying step, read from `SWBPIPE_OFF`."""
     compile_replay(root, target, jobs, setting="swbpipe_measure")
+    compile_replay(root, target / "historical", jobs, setting="swbpipe_measure swbpipe_replay")
     programs.record(root, target)
     return target / "release"
 

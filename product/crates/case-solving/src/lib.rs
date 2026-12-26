@@ -682,7 +682,7 @@ fn append_integrity_report(
         format!("{} represented original-equation structural evidence for load case {}: {:?}; global_dof_map={:?}. {} No certified inertia, guaranteed forward accuracy, or pressure/component/stress engineering qualification is claimed.", report.policy, case_id, report, integrity_dof_map(model),
             equilibrium.map(|e|format!("{} final same-state evaluated equilibrium and derived residual-work evidence: {:?}; residual units are N for global DOF%6<3 and N*m otherwise; work units N*m; observed maximum only, exact represented maximum not claimed; general-energy historical alias is residual work, not total energy balance; separate zero count/cap/contact/sliding checks passed",e.policy,e)).unwrap_or_else(||"The contribution audit distinguishes intended assembly from stored equations; physical formulation limitations remain applicable.".into())),
         vec![case_id.to_string()]));
-    if let (Some(finding), Some(record)) = (formation.filter(|_| !off(Step::Evidence)), diagnostics.last_mut()) {
+    if let (Some(finding), Some(record)) = (formation, diagnostics.last_mut()) {
         formation_guard::demote(record, finding);
     }
     if let (Some(check), Some(record)) = (formation_check, diagnostics.last_mut()) {
@@ -3587,6 +3587,7 @@ fn add_connector_reference_loads(
     for (connector, record) in built.connectors.iter().zip(&built.connector_records) {
         let formed = connector.reference_load().and_then(|load| {
             Ok(match load {
+                Some(load) if off(Step::Evidence) => Some((load.values, [0.0; 12])),
                 Some(load) => Some((load.values, connector_reference_load_bound(connector)?)),
                 None => None,
             })
@@ -3999,13 +4000,15 @@ fn solve_prepared_load_case(
     // records once, before the solve; its finding gates retained-source
     // routing and demotes the published verdict (never a refusal).
     let formation_bodies = formation_bodies(built);
-    let load_row_finding = formation_guard::load_row_finding(
-        &force,
-        &formation_bodies,
-        restrained_dofs,
-        |dof| integrity_dof_label(model, dof),
-        &load_case.id,
-    );
+    let load_row_finding = if off(Step::Evidence) { None } else {
+        formation_guard::load_row_finding(
+            &force,
+            &formation_bodies,
+            restrained_dofs,
+            |dof| integrity_dof_label(model, dof),
+            &load_case.id,
+        )
+    };
 
     // F1b: the basis's formed values (none when its range refusal was
     // deferred, ROOT Q2).
@@ -4458,7 +4461,7 @@ fn solve_prepared_load_case(
             load_case,
             solver_mode,
             spring_entries,
-            load_row_finding.is_none(),
+            load_row_finding.is_none() && !off(Step::ConfirmedState),
             &mut role,
         ) {
             Some((solve, nonlinear, qualification, staged)) => {
@@ -4561,7 +4564,6 @@ fn solve_prepared_load_case(
     // DEL-04-01 kd5-nonlinear-active-set.md §3.1: a nonlinear case publishes
     // the certified rows of its confirmed converged state (Stage B).
     let (confirmed_state, nonlinear_sentence) = match nonlinear_standing {
-        Some(NonlinearStanding::Confirmed(_)) if off(Step::ConfirmedState) => (None, Some("the confirmation of the support state is switched off".to_string())),
         Some(NonlinearStanding::Confirmed(state)) => (Some(state), None),
         Some(NonlinearStanding::NotEstablished(sentence)) => (None, Some(sentence)),
         None => (None, None),
@@ -4707,6 +4709,12 @@ fn solve_prepared_load_case(
     let certified_source = member_bound.map(|_| certified_publication::source(built, certified_force, spring_entries));
     let mut recovery_records = Vec::new();
     require_finite_mechanics(displacements.iter().copied())?;
+    #[cfg(swbpipe_measure)]
+    if std::env::var_os("SWBPIPE_WIND_TRACE").is_some() {
+        for (name, values) in [("force", force.values()), ("ordinary", displacements.as_slice())] {
+            eprintln!("{name} {:?}", values.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+        }
+    }
     let published_displacements = correction
         .and_then(Result::ok)
         .filter(|_| member_bound.is_some())
@@ -6016,7 +6024,7 @@ fn solve_prepared_load_case(
     // RT-A3 §4 (DEL-05-02 Work `combination-certificate.md`): an operand's groups exist
     // exactly when its member bound was formed.
     // RT-A5: never on the held path (`role.held()`).
-    let certificate_operand = (!held && !model.combinations.is_empty() && member_bound.is_some())
+    let certificate_operand = (!held && !off(Step::Evidence) && !model.combinations.is_empty() && member_bound.is_some())
         .then(|| combination_certificate::operand(&recovery_records, &formation_bodies));
     require_finite_mechanics(results.iter().map(|row| row.value))?;
     let pressure_assembly_evidence = exact_pressure.as_ref().map(|p| p.assembly_evidence.clone());
@@ -11766,6 +11774,10 @@ fn add_uniform_element_loads(
         ) {
             continue;
         }
+        #[cfg(swbpipe_measure)]
+        if std::env::var_os("SWBPIPE_WIND_TRACE").is_some() {
+            eprintln!("intensity {:016x}", load.magnitude.value.to_bits());
+        }
         let intensity_primitive = certified_loads::intensity(model, load, load_case_id);
         // S11-G section 3.2: an equivalent-static generated intensity carries
         // gamma_4 of operand formation (a same-sign product chain). The origin
@@ -11827,6 +11839,12 @@ fn add_uniform_element_loads(
                     // T4-U1b (R-1): certified arc terms; any failed precondition
                     // keeps CannotBound (S11-G SF-2), which demotes the case.
                     let dof_map = element_dof_map(bend.node_i, bend.node_j);
+                    if off(Step::Evidence) && off(Step::CertifiedPublication) && off(Step::ConfirmedState) {
+                        for (dof, value) in dof_map.into_iter().zip(equivalent) {
+                            ledger.push(&load.load_id, dof, value);
+                        }
+                        continue;
+                    }
                     match certify_curved_uniform_load(&curved_formation_of(bend), intensity) {
                         Ok(certified) => {
                             for (local_dof, &global_dof) in dof_map.iter().enumerate() {
