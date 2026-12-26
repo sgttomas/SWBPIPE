@@ -332,6 +332,7 @@ class FourKinds(unittest.TestCase):
                 report = four_kinds.history(root, head)
                 self.assertEqual(report["files"], {source: records, old_skew: skew, old_gate: gate})
                 trace = report["condition_split"]
+                self.assertEqual(four_kinds.history(root, "HEAD"), report)
                 self.assertEqual((trace["move"], trace["split"]), (move, split))
                 self.assertEqual((trace["records"], trace["solver"]), (records, solver))
                 self.assertEqual(trace["statements"], {"judge": [[3, 4]], "lower": [[6, 7]],
@@ -355,6 +356,22 @@ class FourKinds(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "record parent"):
                         four_kinds.history(root, child(head, wrong))
 
+                # Why: Editing the extracted solver can look like an addition against a parent that lacks it.
+                (root / solver).write_text(adapted + "\n")
+                updated = save("edit the solver while merging")
+                for fork in (baseline, move):
+                    older = child(fork, fork)
+                    for parents in ((head, older), (older, head)):
+                        with self.subTest(fork=fork, parents=parents):
+                            result = four_kinds.history(root, child(updated, *parents))["condition_split"]
+                            self.assertEqual((result["move"], result["split"]), (move, split))
+                            self.assertEqual(result["statements"], trace["statements"])
+
+                (root / solver).unlink()
+                deleted = save("delete the extracted solver")
+                with self.assertRaisesRegex(ValueError, "history"):
+                    four_kinds.history(root, child(updated, deleted, child(move, move)))
+                git("switch", "-q", "--detach", head)
                 (root / solver).write_text(adapted.replace("fn lower()", "fn lower() { replace(); }\nfn unused()"))
                 replaced = save("keep the old statements outside the active function")
                 with self.assertRaisesRegex(ValueError, "history for lower"):

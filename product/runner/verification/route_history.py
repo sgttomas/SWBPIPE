@@ -83,11 +83,16 @@ def unchanged(old, new, patch, path):
     return checked
 
 
-def helper_origins(root, start, revision, path, earlier):
-    data = git(root, *DIFF, "blame", "--line-porcelain", "-C20", f"{start}..{revision}", "--", path)
+def helper_origins(root, start, revision, path, earlier, *, reverse=False):
+    """Map original lines to surviving lines, naming both ends of the trace."""
+    source, target = (earlier, path) if reverse else (path, earlier)
+    witness = revision if reverse else start
+    flags = ("--reverse",) if reverse else ()
+    data = git(root, *DIFF, "blame", "--line-porcelain", "-C20", *flags, f"{start}..{revision}", "--", source)
     files = re.findall(rb"^filename (.*)$", data, re.M)
-    return {int(old): int(new) for (sha, old, new), file in zip(BLAME.findall(data), files, strict=True)
-            if sha.decode() == start and file.decode() == earlier}
+    pairs = [(int(old), int(new)) for (sha, old, new), file in zip(BLAME.findall(data), files, strict=True)
+             if sha.decode() == witness and file.decode() == target]
+    return {new: old for old, new in pairs} if reverse else dict(pairs)
 
 
 def helpers(root, base, head):
