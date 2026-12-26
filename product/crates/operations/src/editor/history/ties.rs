@@ -1,6 +1,7 @@
-//! Keep a turn of a pipe and an edit of a weight on it in the order they were made.
-use super::{number, Change, Document, History};
+//! Keep a turn of a pipe or component and an edit of what lies on it in the order they were made.
+use super::{number, replay::Fault, Change, Document, History};
 use crate::editor::transform::Reliance;
+use open_pipe_stress_canonical_json::model::Author;
 use std::collections::{BTreeSet, VecDeque};
 
 type Move = (usize, bool);
@@ -25,6 +26,10 @@ impl Ties {
 
     pub(super) fn applied(&self, earlier: usize) -> bool {
         self.applied[earlier]
+    }
+
+    pub(super) fn turns(&self, rests: &BTreeSet<String>) -> bool {
+        !self.turned.is_disjoint(rests)
     }
 
     fn shared<'t>(&'t self, other: &'t Self) -> Option<&'t Reliance> {
@@ -75,16 +80,9 @@ impl<D: Document> History<'_, D> {
         let Some((cause, newest)) = cause.zip(newest) else {
             return Ok(());
         };
-        let (pair, way) = match self.way(moves, selected, redo, &mut 0) {
-            Some(moves) => {
-                let moves = moves.iter().map(|&(i, state)| {
-                    let way = if state { "redo" } else { "undo" };
-                    format!("{way} step {}", number(i))
-                });
-                let moves = moves.collect::<Vec<_>>().join(", then ");
-                (cause, format!("First {moves}"))
-            }
-            None => (newest, "Undo from the newest step back instead".into()),
+        let (pair, way) = match self.directions(moves, selected, redo) {
+            Ok(way) => (cause, way),
+            Err(fallback) => (newest, fallback),
         };
         let (step, other, Reliance { weight, pipe, .. }) = pair;
         Err(format!(
@@ -92,6 +90,100 @@ impl<D: Document> History<'_, D> {
             number(step),
             number(other),
         ))
+    }
+
+    // Why: An offset entered for another direction can be kept only if the right steps move first.
+    pub(super) fn resolve(&self, fault: Fault, selected: &[usize], redo: bool) -> String {
+        let chosen = fault.turns.iter().find(|turn| selected.contains(turn));
+        let Some(&turn) = chosen.or(fault.turns.last()) else {
+            return fault.reason;
+        };
+        let mut moves = Vec::new();
+        self.clear(&fault, selected, &mut self.applied(), &mut moves);
+        let way = self.directions(moves, selected, redo);
+        let way = way.unwrap_or_else(|sure| sure);
+        let named = |step: usize| {
+            let actor = match self.steps[step].transaction.changes[0].author {
+                Author::Person => "person",
+                Author::Assistant => "assistant",
+            };
+            format!("step {} by the {actor}", number(step))
+        };
+        format!(
+            "{}. It was entered in {} and depends on the turn in {}. {way}",
+            fault.reason,
+            named(fault.step),
+            named(turn),
+        )
+    }
+
+    fn directions(
+        &self,
+        moves: Vec<Move>,
+        selected: &[usize],
+        redo: bool,
+    ) -> Result<String, String> {
+        let Some(moves) = self.way(moves, selected, redo, &mut 0) else {
+            return Err(self.sure(selected, redo));
+        };
+        let moves = moves.iter().map(|&(i, state)| {
+            let way = if state { "redo" } else { "undo" };
+            format!("{way} step {}", number(i))
+        });
+        let moves = moves.collect::<Vec<_>>().join(", then ");
+        Ok(format!("First {moves}"))
+    }
+
+    // Why: Steps that once applied together do so again when each returns in its order.
+    fn sure(&self, selected: &[usize], redo: bool) -> String {
+        let latest = selected.iter().max().filter(|_| redo);
+        let Some(&latest) = latest else {
+            return "Undo from the newest step back instead".into();
+        };
+        let request = self.redo.iter().rev();
+        let request = request
+            .filter(|group| group.steps.len() > 1)
+            .find(|group| group.steps == selected);
+        let wanted = match request {
+            Some(group) => group.before.clone(),
+            None => (0..=latest)
+                .filter(|&i| i == latest || self.at_entry(latest, i))
+                .collect(),
+        };
+        let applied = |i: usize| self.steps[i].applied;
+        let missing = wanted.iter().copied().find(|&i| !applied(i));
+        let back = (0..self.steps.len())
+            .find(|&i| applied(i) && (!wanted.contains(&i) || missing.is_some_and(|m| i > m)));
+        let again = wanted
+            .into_iter()
+            .filter(|&i| !applied(i) || back.is_some_and(|b| i >= b));
+        let again = format!("redo {} in order", spans(&again.collect::<Vec<_>>()));
+        let back = back.map_or(String::new(), |b| {
+            format!(
+                "undo each step from the newest back to step {}, then ",
+                number(b)
+            )
+        });
+        format!("To be sure, {back}{again}")
+    }
+
+    // Why: A step in the way goes back. A step being moved needs each turn as it was at its entry.
+    fn clear(&self, fault: &Fault, moving: &[usize], live: &mut [bool], moves: &mut Vec<Move>) {
+        if !moving.contains(&fault.step) {
+            return self.plan(fault.step, false, live, moves);
+        }
+        let [back, forward]: [Vec<_>; 2] = [false, true].map(|state| {
+            let turns = fault.turns.iter().copied();
+            turns
+                .filter(|&turn| self.at_entry(fault.step, turn) == state)
+                .collect()
+        });
+        for turn in back.into_iter().rev() {
+            self.plan(turn, false, live, moves);
+        }
+        for turn in forward {
+            self.plan(turn, true, live, moves);
+        }
     }
 
     fn plan(&self, step: usize, state: bool, live: &mut [bool], moves: &mut Vec<Move>) {
@@ -124,6 +216,14 @@ impl<D: Document> History<'_, D> {
         // Why: A refusal must not take much longer than the undo itself, which replays every step once.
         let count = |live: &[bool]| live.iter().filter(|l| **l).count();
         let limit = (2 * (count(&live) + selected.len() + 1)).max(30);
+        let mut attempt = |trial: &[bool]| {
+            let cost = count(trial);
+            if *replayed + cost > limit {
+                return None;
+            }
+            *replayed += cost;
+            Some(self.replay(trial, None).map(|_| ()))
+        };
         let mut ahead: VecDeque<_> = moves.into_iter().map(|step| vec![step]).collect();
         ahead.push_back(selected.iter().map(|&i| (i, redo)).collect());
         let mut taken = Vec::new();
@@ -135,28 +235,49 @@ impl<D: Document> History<'_, D> {
             if trial == live {
                 continue;
             }
-            if *replayed + count(&trial) > limit {
-                return None;
-            }
-            *replayed += count(&trial);
-            match self.replay(&trial, None) {
-                Ok(_) => {
+            match attempt(&trial)? {
+                Ok(()) => {
                     live = trial;
                     taken.extend(next);
                 }
-                Err((step, _)) if next.iter().any(|&(i, _)| i == step) => return None,
-                Err((step, _)) => {
+                Err(fault) => {
+                    let moving: Vec<_> = next.iter().map(|&(i, _)| i).collect();
                     let mut first = Vec::new();
-                    self.plan(step, false, &mut live.clone(), &mut first);
-                    ahead.push_front(next);
-                    for step in first.into_iter().rev() {
-                        ahead.push_front(vec![step]);
+                    self.clear(&fault, &moving, &mut live.clone(), &mut first);
+                    if !first.is_empty() {
+                        ahead.push_front(next);
+                        for step in first.into_iter().rev() {
+                            ahead.push_front(vec![step]);
+                        }
+                        continue;
                     }
+                    return None;
                 }
             }
         }
         taken.truncate(taken.len() - selected.len());
         Some(taken)
+    }
+}
+
+fn spans(steps: &[usize]) -> String {
+    let mut runs: Vec<[usize; 2]> = Vec::new();
+    for &i in steps {
+        match runs.last_mut() {
+            Some(run) if run[1] + 1 == i => run[1] = i,
+            _ => runs.push([i, i]),
+        }
+    }
+    let named = runs.iter().flat_map(|&[a, b]| match b - a {
+        0 => vec![number(a).to_string()],
+        1 => vec![number(a).to_string(), number(b).to_string()],
+        _ => vec![format!("{} to {}", number(a), number(b))],
+    });
+    let named: Vec<_> = named.collect();
+    let noun = if steps.len() == 1 { "step" } else { "steps" };
+    match named.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{noun} {} and {last}", rest.join(", ")),
+        _ => format!("{noun} {}", named.concat()),
     }
 }
 

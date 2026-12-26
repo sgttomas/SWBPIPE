@@ -80,7 +80,7 @@ fn rerun(history: &History<'_, Limits>, action: Travel) -> Result<usize, String>
         live[i] = action.redo();
     }
     let done = history.replay(&live, Some(&mut history.states.clone()));
-    done.map(|(_, count)| count).map_err(|(_, reason)| reason)
+    done.map(|(_, count)| count).map_err(|fault| fault.reason)
 }
 
 fn go(history: &mut History<'_, Limits>, action: Travel) {
@@ -96,7 +96,7 @@ fn stale(history: &History<'_, Limits>) -> Vec<usize> {
     let mut wrong = Vec::new();
     for (&step, kept) in &history.states.after {
         let live: Vec<_> = (0..now.len()).map(|i| now[i] && i <= step).collect();
-        let (fresh, count) = bare.replay(&live, None).map_err(|(_, why)| why).unwrap();
+        let (fresh, count) = bare.replay(&live, None).map_err(|fault| fault.reason).unwrap();
         assert_eq!(count, live.iter().filter(|applied| **applied).count());
         let held = kept.state.restore(&history.opening);
         let same = held.model.stored() == fresh.model.stored() && held.other == fresh.other;

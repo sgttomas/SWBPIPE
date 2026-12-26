@@ -135,13 +135,7 @@ impl Plan {
             let Some(path) = choose()? else {
                 return Ok(Value::Null);
             };
-            let receipt = self.write(table, &path, &HostIo).map_err(|e| {
-                if e.code == "FILE_EXISTS" {
-                    "Choose a new file name. The existing file is unchanged.".to_string()
-                } else {
-                    format!("{} {} (cleanup {})", e.message, e.code, e.cleanup)
-                }
-            })?;
+            let receipt = self.write(table, &path, &HostIo).map_err(refusal)?;
             Ok(crate::wire::value(receipt))
         })
     }
@@ -152,33 +146,69 @@ impl Plan {
         path: &Path,
         io: &impl SaveIo,
     ) -> Result<SaveReceipt<'_>, SaveError> {
-        let file = open_new(path, io)?;
-        let owned = file.identity().ok();
-        let mut stream = Stream { file, bytes: 0 };
-        let result = table
-            .write_csv(&self.query, self.units, &mut stream)
-            .map_err(|_| failure("WRITE_FAILED", "stream"))
-            .and_then(|rows| {
-                if rows != self.rows {
-                    return Err(failure("ROW_COUNT_MISMATCH", "stream"));
-                }
-                stream
-                    .flush()
-                    .map_err(|_| failure("FLUSH_FAILED", "flush"))?;
-                Ok(SaveReceipt {
-                    outcome: "saved",
-                    identity: &self.identity,
-                    file_name: path.file_name().unwrap().to_string_lossy().into_owned(),
-                    rows,
-                    byte_count: stream.bytes,
-                })
-            });
-        // Why: Keep the file open through the identity check so its inode cannot be reused.
-        result.map_err(|mut error| {
-            cleanup(&mut error, path, owned, io);
-            error
+        let fill = |stream: &mut Stream| table.write_csv(&self.query, self.units, stream);
+        let (file_name, byte_count) = write_new(path, io, self.rows, fill)?;
+        Ok(SaveReceipt {
+            outcome: "saved",
+            identity: &self.identity,
+            file_name,
+            rows: self.rows,
+            byte_count,
         })
     }
+}
+
+fn refusal(e: SaveError) -> String {
+    if e.code == "FILE_EXISTS" {
+        "Choose a new file name. The existing file is unchanged.".to_string()
+    } else {
+        format!("{} {} (cleanup {})", e.message, e.code, e.cleanup)
+    }
+}
+
+pub(crate) fn save_new(
+    admission: &SaveAdmission,
+    choose: impl FnOnce() -> Result<Option<PathBuf>, String>,
+    rows: usize,
+    fill: impl FnOnce(&mut dyn Write) -> Result<usize, String>,
+) -> Result<Option<(String, u64)>, String> {
+    let _permit = admission
+        .admit()
+        .map_err(|_| "A result save is already in progress")?;
+    let Some(path) = choose()? else {
+        return Ok(None);
+    };
+    write_new(&path, &HostIo, rows, |stream| fill(stream))
+        .map(Some)
+        .map_err(refusal)
+}
+
+fn write_new(
+    path: &Path,
+    io: &impl SaveIo,
+    expected: usize,
+    fill: impl FnOnce(&mut Stream) -> Result<usize, String>,
+) -> Result<(String, u64), SaveError> {
+    let file = open_new(path, io)?;
+    let owned = file.identity().ok();
+    let mut stream = Stream { file, bytes: 0 };
+    let result = fill(&mut stream)
+        .map_err(|_| failure("WRITE_FAILED", "stream"))
+        .and_then(|rows| {
+            if rows != expected {
+                return Err(failure("ROW_COUNT_MISMATCH", "stream"));
+            }
+            stream
+                .flush()
+                .map_err(|_| failure("FLUSH_FAILED", "flush"))?;
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            Ok((name, stream.bytes))
+        });
+    // Why: Keep the file open through the identity check so its inode cannot be reused.
+    result.map_err(|mut error| {
+        cleanup(&mut error, path, owned, io);
+        error
+    })
 }
 
 #[cfg(test)]

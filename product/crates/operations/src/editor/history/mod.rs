@@ -91,6 +91,8 @@ struct Transaction {
 }
 
 struct Dependency {
+    written: bool,
+    since: Option<usize>,
     previous: Option<usize>,
     input: String,
 }
@@ -118,13 +120,20 @@ struct Step {
     transaction: Arc<Transaction>,
 }
 
+// Why: The steps applied just before a request was undone were valid together, so they can return.
+#[derive(Clone)]
+struct Undone {
+    steps: Vec<usize>,
+    before: Vec<usize>,
+}
+
 /// An in-memory checkpoint includes both documents, the applied steps and the redo groups.
 #[derive(Clone)]
 pub struct History<'a, D> {
     opening: Arc<Editor<'a, D>>,
     current: Editor<'a, D>,
     steps: Vec<Step>,
-    redo: Vec<Vec<usize>>,
+    redo: Vec<Undone>,
     states: States<D>,
 }
 
@@ -212,19 +221,35 @@ impl<'a, D: Document> History<'a, D> {
                 })?;
         // Why: A confirmation and an assignment can address the same stored value through different arguments.
         let mut dependencies = BTreeMap::new();
+        let last_writer = |key: &(String, String)| {
+            self.steps.iter().rposition(|step| {
+                step.applied && step.transaction.dependencies.get(key).is_some_and(|d| d.written)
+            })
+        };
         for change in changes.iter().filter(|c| c.records.is_empty()) {
             for field in change.entries.keys() {
                 let key = D::history_key(&change.operation, &change.target, field);
-                let previous = self.steps.iter().rposition(|step| {
-                    step.applied && step.transaction.dependencies.contains_key(&key)
-                });
-                dependencies.insert(
-                    key,
-                    Dependency {
+                let parent = D::history_parent(&change.operation, &change.target, field);
+                let input = || format!("{}.{field}", change.target);
+                let since = parent.and_then(|parent| {
+                    let previous = last_writer(&parent);
+                    let seen = dependencies.entry(parent).or_insert_with(|| Dependency {
+                        written: false,
+                        since: None,
                         previous,
-                        input: format!("{}.{field}", change.target),
-                    },
-                );
+                        input: input(),
+                    });
+                    if seen.written { Some(self.steps.len()) } else { previous }
+                });
+                // Why: A replacement starts a new chain even when both documents use the same name.
+                let previous = last_writer(&key).filter(|i| Some(*i) >= since);
+                let value = dependencies.entry(key).or_insert_with(|| Dependency {
+                    written: true,
+                    since,
+                    previous,
+                    input: input(),
+                });
+                value.written = true;
             }
         }
         let record = Transaction {
@@ -291,7 +316,11 @@ impl<'a, D: Document> History<'a, D> {
                 .rposition(|s| s.applied)
                 .into_iter()
                 .collect(),
-            Travel::Redo => self.redo.last().cloned().unwrap_or_default(),
+            Travel::Redo => self
+                .redo
+                .last()
+                .map(|g| g.steps.clone())
+                .unwrap_or_default(),
             Travel::UndoStep(step) | Travel::RedoStep(step) => {
                 let index = self.index(step)?;
                 vec![index]
@@ -351,7 +380,8 @@ impl<'a, D: Document> History<'a, D> {
         }
         let mut states = self.states.clone();
         let restored = self.replay(&live, Some(&mut states));
-        let (restored, _) = restored.map_err(|(_, reason)| reason)?;
+        let (restored, _) =
+            restored.map_err(|fault| self.resolve(fault, &selected, action.redo()))?;
         // Why: The text of the new state must exist before that state replaces the present one.
         restored.model.stored();
         let movement = Movement {
@@ -367,11 +397,15 @@ impl<'a, D: Document> History<'a, D> {
         };
         if action.redo() {
             for group in &mut self.redo {
-                group.retain(|i| selected.binary_search(i).is_err());
+                group.steps.retain(|i| selected.binary_search(i).is_err());
             }
-            self.redo.retain(|g| !g.is_empty());
+            self.redo.retain(|g| !g.steps.is_empty());
         } else {
-            self.redo.push(selected.clone());
+            let before = (0..self.steps.len()).filter(|&i| self.steps[i].applied);
+            self.redo.push(Undone {
+                steps: selected.clone(),
+                before: before.collect(),
+            });
         }
         for i in selected {
             self.steps[i].applied = action.redo();

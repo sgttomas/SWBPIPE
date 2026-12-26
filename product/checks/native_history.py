@@ -280,6 +280,33 @@ class NativeHistory(unittest.TestCase):
             self.assertEqual(self.prior[EARLIER + name], self.present[EARLIER + name], name)
         self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools | kept | host | selection.keys()), 138)
 
+    def test_the_stress_and_ratio_table_carries_the_earlier_files_before_adaptation(self):
+        earlier = "apps/desktop/src/features/results/"
+        panel = "product/window/shell/src/features/stress-ratio/"
+        location = structure.earlier_locations(self.root, self.head)["P-37c"]
+        self.assertEqual(location, earlier + "StressRatioTablePanel, stressRatioTable.ts")
+        names = {path.removeprefix(earlier) for path in self.prior
+                 if path.startswith((earlier + "StressRatioTablePanel", earlier + "stressRatioTable"))}
+        carried = {name: name for name in ("StressRatioTablePanel.tsx", "StressRatioTablePanel.test.tsx",
+                                            "stressRatioTable.ts", "stressRatioTable.test.ts")}
+        carried["stressRatioTableCsv.ts"] = "stressRatioSave.ts"
+        # Why: P-37c takes ratios only from rule-pack outcomes. The browser no longer derives a table.
+        excluded = "StressRatioTablePanel.derivation.test.tsx"
+        self.assertEqual(names, set(carried) | {excluded})
+        self.assertEqual(self.present[earlier + excluded], self.prior[earlier + excluded])
+        for name, destination in carried.items():
+            source, target = earlier + name, panel + destination
+            with self.subTest(source=source):
+                self.assertNotIn(source, self.present)
+                self.assertIn(target, self.present)
+                commit = moved(self.root, BASELINE, self.head, source, target, self.prior[source][2])
+                self.assertEqual(tree(self.root, commit)[target], self.prior[source])
+        for name in names:
+            source = earlier + name
+            changed = changeset.git(self.root, "log", "--full-history", "--no-renames",
+                                    "--diff-filter=AMT", "--format=%H", f"{BASELINE}..{self.head}", "--", source)
+            self.assertFalse(changed, source)
+
     def test_each_assistant_host_file_moves_unchanged_or_is_still_awaited(self):
         self.assertLessEqual(AWAITED, HOST_FILES)
         self.assertEqual(HOST_FILES, {name for name in self.keep for row in ("P-59", "P-60")

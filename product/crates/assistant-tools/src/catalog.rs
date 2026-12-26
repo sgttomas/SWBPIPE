@@ -5,7 +5,10 @@ use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const NAMESPACE: &str = "swbpipe";
-pub const NAMESPACE_DESCRIPTION: &str = "SWBPIPE tools.";
+// Why: The Engine takes 128 KiB of tools. What holds for every tool is said once, here.
+pub const NAMESPACE_DESCRIPTION: &str = "SWBPIPE tools. A long answer comes in pages, as swbpipe_page \
+    with text and next. While next is not null, call the same tool with only {\"next\": that cursor}. \
+    Join the texts in order, then parse them.";
 const MODEL: &str = include_str!("../generated/model/model.schema.json");
 
 pub struct Catalog(pub(crate) ToolNamespace);
@@ -98,19 +101,12 @@ fn envelope(arguments: Value) -> Value {
         ),
         ("additionalProperties", false.into()),
     ]);
-    let next = object([
-        ("type", "string".into()),
-        (
-            "description",
-            "Continue the previous page of this tool by its cursor.".into(),
-        ),
-    ]);
     let properties = object([
         ("id", typed("string")),
         ("request", typed("string")),
         ("expected", version),
         ("arguments", arguments),
-        ("next", next),
+        ("next", typed("string")),
     ]);
     let standard = object([("required", Value::from(["id", "request", "arguments"]))]);
     let page = object([

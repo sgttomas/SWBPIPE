@@ -201,7 +201,8 @@ def result_additions():
     ]:
         examples[name] = dict(
             kind=name, label=label, units={unit: dict(dimension=dimension, family=name)},
-            sign="Positive along model Y.", axes="model", place=place, section="not_applicable", combine=combine,
+            sign="Positive along model Y.", axes="model", place=place, section="not_applicable", negative="possible",
+            combine=combine,
             example=dict(id=name + "_example", kind=name, unit=unit, entity_ref=name + "_place", value=value,
                          basis_ref=dict(ref_type="load_case", ref_id="Example")))
     return examples

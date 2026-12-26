@@ -11,6 +11,7 @@
   "place": "case",
   "section": "not_applicable",
   "sign": "The record identifies the material modulus basis of the named case or combination.",
+  "negative": "possible",
   "combine": "separate",
   "example": {
     "id": "reading-1",

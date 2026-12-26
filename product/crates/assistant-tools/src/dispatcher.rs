@@ -5,16 +5,16 @@ use super::protocol::{Continue, Replies};
 use chirality_engine_core::api::ToolOutput;
 use chirality_engine_mcp::RawToolCall;
 use std::sync::{Arc, Mutex};
-use swbpipe_app::Assistant;
+use swbpipe_app::{Assistant, WorkingPack};
 
 pub struct Dispatcher<F> {
-    actor: Arc<Assistant<'static, ()>>,
+    actor: Arc<Assistant<'static, WorkingPack>>,
     held: F,
     replies: Mutex<Replies>,
 }
 
 impl<F: Fn(&str, u64) -> bool> Dispatcher<F> {
-    pub fn new(actor: Arc<Assistant<'static, ()>>, held: F) -> Self {
+    pub fn new(actor: Arc<Assistant<'static, WorkingPack>>, held: F) -> Self {
         Self {
             actor,
             held,

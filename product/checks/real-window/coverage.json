@@ -647,6 +647,17 @@
         "restored": ["Name review"]
       }
     },
+    "SOW-121": {
+      "parts": {
+        "a rule without its limit": ["Rows shown", "Outcome", "Ratio", "Rule"]
+      }
+    },
+    "SOW-123": {
+      "parts": {
+        "within, by the pack's name": ["Rows shown", "Rule pack", "Outcome", "Ratio", "Rule"],
+        "exceeding, by the pack's name": ["Rule pack", "Outcome", "Ratio", "Rule", "Value", "Limit", "Conversion"]
+      }
+    },
     "SOW-144": {
       "observe": [
         "Model records",

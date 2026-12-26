@@ -162,7 +162,7 @@ fn a_retained_write_cannot_gain_or_lose_related_rows() {
         }
         let mut staged = (*h.opening).clone();
         let reason = tx.inputs[0].apply(&mut staged, &altered).unwrap_err();
-        assert!(reason.contains("depends on the selected work"));
+        assert!(matches!(reason, Refusal::Reason(r) if r.contains("depends on the selected work")));
     }
 }
 

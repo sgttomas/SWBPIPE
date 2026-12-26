@@ -80,7 +80,9 @@ fn declaration(kind: &str) -> String {
     json!({
         "kind": kind, "label": "Invented stress", "axes": "member", "place": "member",
         "units": {symbol: {"dimension": family, "family": family}},
-        "section": if force { "not_applicable" } else { "nominal" }, "sign": "Invented sign.", "combine": "signed_component",
+        "section": if force { "not_applicable" } else { "nominal" }, "sign": "Invented sign.",
+        "negative": if kind == "invented_magnitude" { "never" } else { "possible" },
+        "combine": if kind == "invented_magnitude" { "magnitude" } else { "signed_component" },
         "example": {"id": "reading-1", "kind": kind, "unit": symbol, "entity_ref": "member-1", "value": 1.0, "basis_ref": basis}
     })
     .to_string()
@@ -119,7 +121,7 @@ pub fn held_rows(model: &Model, found: &[Found], diagnostics: Value, change: imp
         change(&mut row);
         builder.push(row).unwrap();
     }
-    let kinds = Kinds::from_resources(["invented_stress", "invented_demo_quantity", "connector_tie_rod_force_v1"].map(declaration)).unwrap();
+    let kinds = Kinds::from_resources(["invented_stress", "invented_demo_quantity", "invented_magnitude", "connector_tie_rod_force_v1"].map(declaration)).unwrap();
     let identity = Identity { solve: "solve-1".into(), state: model.state_id(), revision: 1 };
     Held::new(identity, Frame::open(builder.finish().unwrap()).unwrap(), Arc::new(kinds)).unwrap()
 }

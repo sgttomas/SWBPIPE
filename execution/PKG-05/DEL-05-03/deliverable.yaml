@@ -68,6 +68,13 @@ needs:
       the stand-in document, deletion with kept attributes and per-value
       edits and confirmations (AC-006, AC-013, AC-014, AC-017). Exercise
       their restoration through IF-09 (AC-002, AC-009).
+  - from: DEL-05-02
+    condition: >-
+      An edit that turns a pipe or a straight component carries its explicit
+      weights and centre of gravity with it by one rule (DEL-05-02: REQ-017,
+      AC-019). An undo or a redo is refused where an entered weight or offset
+      would then sit differently, using that same rule (AC-002, AC-009,
+      VER-009).
   - from: DEL-01-04
     condition: >-
       The scripted client of the real-window test runner, which, with no
