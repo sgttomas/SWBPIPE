@@ -960,3 +960,67 @@ fn an_accepted_offer_keeps_its_proposal_when_an_independent_request_is_undone() 
     h.travel(PERSON, "back", Travel::Redo).unwrap();
     assert_eq!(state(&h), after);
 }
+
+#[test]
+fn a_slot_edit_cannot_follow_its_name_into_a_different_document() {
+    #[derive(Clone, Debug, Default, PartialEq)]
+    struct Draft {
+        name: Option<Entry>,
+        slots: BTreeMap<String, Entry>,
+    }
+    impl Document for Draft {
+        fn history_key(operation: &str, target: &str, _: &str) -> (String, String) {
+            (operation.into(), target.into())
+        }
+
+        fn history_parent(operation: &str, _: &str, _: &str) -> Option<(String, String)> {
+            (operation == "set_limit").then(|| ("replace".into(), "rule_pack".into()))
+        }
+
+        fn write(&mut self, operation: &str, target: &str, fields: &BTreeMap<String, Entry>) -> Result<(), String> {
+            if operation == "replace" {
+                self.name = Some(fields["text"].clone());
+                self.slots.clear();
+            } else {
+                self.slots.insert(target.into(), fields["limit"].clone());
+            }
+            Ok(())
+        }
+
+        fn validate(&self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    let replace = |name| json!({"target":"rule_pack","values":{"text":name}});
+    let list = catalogue_with(&[json!({"name":"replace","description":"Replace the entire draft",
+        "effect":{"action":"other","fields":["text"]},"example":replace("first")})]);
+    let mut h = History::new(Editor::new(&list, example_model::example_document(), Draft::default()).unwrap());
+    let write = |name| json!({"id":"whole","operation":"replace","arguments":replace(name)});
+    h.apply(PERSON, "start", &write("first").to_string()).unwrap();
+    h.apply(TOOL, "swap", &json!([write("second"), force(900.)]).to_string()).unwrap();
+    h.apply(TOOL, "limit", &limit("rule_pack", 80.).to_string()).unwrap();
+    h.apply(PERSON, "other", &limit("independent", 25.).to_string()).unwrap();
+
+    // Why: The two slots depend on the replacement, never on one another.
+    let untouched = h.other().slots["independent"].clone();
+    h.travel(PERSON, "single", Travel::UndoStep(3)).unwrap();
+    assert_eq!(h.other().slots, BTreeMap::from([("independent".into(), untouched)]));
+    h.travel(PERSON, "single", Travel::RedoStep(3)).unwrap();
+    let snapshot = |h: &History<Draft>| (h.model().stored().to_owned(), h.other().clone(), json!(h.steps().collect::<Vec<_>>()));
+    let before = snapshot(&h);
+    let reason = h.travel(PERSON, "group", Travel::UndoRequest(2)).unwrap_err();
+    assert_eq!(reason, "Step 3 depends on rule_pack.limit");
+    assert_eq!(snapshot(&h), before);
+
+    h.travel(PERSON, "remove", Travel::UndoStep(3)).unwrap();
+    h.travel(PERSON, "remove", Travel::UndoStep(4)).unwrap();
+    h.travel(PERSON, "group", Travel::UndoRequest(2)).unwrap();
+    assert_eq!(h.other().name.as_ref().unwrap().value, Datum::Text("first".into()));
+    let earlier = snapshot(&h);
+    assert!(h.travel(PERSON, "slot", Travel::RedoStep(3)).is_err());
+    assert_eq!(snapshot(&h), earlier);
+    h.travel(PERSON, "group", Travel::Redo).unwrap();
+    h.travel(PERSON, "slot", Travel::RedoStep(3)).unwrap();
+    h.travel(PERSON, "slot", Travel::RedoStep(4)).unwrap();
+    assert_eq!(snapshot(&h), before);
+}

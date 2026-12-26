@@ -91,6 +91,7 @@ struct Transaction {
 }
 
 struct Dependency {
+    written: bool,
     previous: Option<usize>,
     input: String,
 }
@@ -215,16 +216,20 @@ impl<'a, D: Document> History<'a, D> {
         for change in changes.iter().filter(|c| c.records.is_empty()) {
             for field in change.entries.keys() {
                 let key = D::history_key(&change.operation, &change.target, field);
-                let previous = self.steps.iter().rposition(|step| {
-                    step.applied && step.transaction.dependencies.contains_key(&key)
-                });
-                dependencies.insert(
-                    key,
-                    Dependency {
+                let parent = D::history_parent(&change.operation, &change.target, field);
+                for (key, written) in [(Some(key), true), (parent, false)] {
+                    let Some(key) = key else { continue };
+                    let previous = self.steps.iter().rposition(|step| {
+                        step.applied && step.transaction.dependencies.get(&key).is_some_and(|d| d.written)
+                    });
+                    let dependency = dependencies.entry(key).or_insert_with(|| Dependency {
+                        written,
                         previous,
                         input: format!("{}.{field}", change.target),
-                    },
-                );
+                    });
+                    // Why: A batch can both read and replace the same parent.
+                    dependency.written |= written;
+                }
             }
         }
         let record = Transaction {

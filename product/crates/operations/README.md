@@ -215,6 +215,12 @@ value and every operation that edits, annotates or confirms it. Use
 separate keys for independent values. This prevents a later confirmation
 from attaching to an earlier or different value.
 
+A slot may also depend on the replacement that installed its document.
+Return the replacement's key from `Document::history_parent` for such
+edits. Editing one slot reads that key without writing it. Undo can
+therefore retain edits to other slots, but cannot transfer any of them
+to a different document that happens to use the same slot names.
+
 An incompatible dependency refuses the entire move. Resolve the named
 step first, then retry. The movement reports its caller separately from
 the original changes. Undo and redo preserve the attribution on each
