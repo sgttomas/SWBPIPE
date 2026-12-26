@@ -507,7 +507,7 @@ fn translated_request_comparison() {
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
         let (project, line) = match line.split_once('\t') {
-            Some((route @ ("project" | "project-check"), body)) => (Some(route), body),
+            Some((route @ ("project" | "project-check" | "s6-value"), body)) => (Some(route), body),
             _ => (None, line.as_str()),
         };
         let (revision, mode, request): (u64, String, Value) =

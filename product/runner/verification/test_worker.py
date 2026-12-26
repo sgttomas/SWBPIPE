@@ -5,7 +5,7 @@ from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from io import BytesIO, StringIO, TextIOWrapper
 import os
 from pathlib import Path
-from queue import Empty
+from queue import Empty, Queue
 import signal
 import subprocess
 import sys
@@ -641,6 +641,66 @@ sys.exit(2)
         with patch.object(worker, "Host", side_effect=[Mock(), Mock(), Mock()]):
             return worker.Workers(None, stack)
 
+    def test_independent_s6_needs_its_own_sparse_value_replies_including_caller_only_inputs(self):
+        inputs = worker.freeze()
+        items = list(live.requests({"rt_a3_s6"}))
+        self.assertEqual(len(items), 64)
+        caller = next(item for item in items if item["id"].startswith("20b97635e641"))
+        rest = [item for item in items if item is not caller]
+        tool = Build(Path("head"), Path("bin"), False)
+        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+
+        def trial(calls, *, route=b"s6-value", changed=False):
+            with (patch.object(worker.subprocess, "Popen") as start, patch.object(live, "observed", {}),
+                  patch.object(Build, "invoke", return_value=b"-0.0"), redirect_stdout(StringIO()),
+                  patch.dict(os.environ, GITHUB_STEP_SUMMARY="")):
+                proc = start.return_value
+                proc.stdin = BytesIO()
+                proc.stdout = BytesIO(b"".join(b"SWBPIPE_OBSERVATION %d %s\t-0.0\n" % (n, route)
+                                               for n in range(1, len(calls) + 1)))
+                proc.wait.return_value = 0
+                host = worker.Host(programs, False)
+                pool = self.hosts()
+                pool.regular = [host]
+                pool.available = Queue()
+                pool.available.put(host)
+                try:
+                    with worker.independent_sessions(tool, pool, inputs) as native:
+                        for item in calls:
+                            reply = native.invoke("value", data=encode(live.translate(item["request"])))
+                            live.record_response(item["id"], b"0.0" if changed and item is caller else reply)
+                    self.assertEqual(proc.stdin.getvalue().count(b"s6-value\t"), 64)
+                    self.assertFalse(host.routes)
+                finally:
+                    host.close()
+
+        trial(items)
+        for wrong in ([*rest], [*rest, rest[0]], [*items, caller]):
+            with self.assertRaisesRegex(ValueError, "S6 project value reply"):
+                trial(wrong)
+        with self.assertRaisesRegex(ValueError, "S6 project value reply"):
+            trial(items, changed=True)
+        for route in (b"project", b"reopened", b"typed"):
+            with self.assertRaisesRegex(ValueError, "missing project readback"):
+                trial([caller], route=route)
+
+    def test_s6_value_routing_leaves_the_original_base_and_other_entries_alone(self):
+        item = next(live.requests({"rt_a3_s6"}))
+        data = encode(item["request"])
+        pool = self.hosts()
+        with patch.object(Build, "invoke", return_value=b"reply"):
+            pool.solve = Mock(return_value=b"reply")
+            pool.typed.solve.return_value = b"reply"
+            with worker.independent_sessions(Build(Path("base"), Path("bin"), False), pool,
+                                             worker.freeze()) as native:
+                native.invoke("value", data=data)
+                pool.solve.assert_called_once_with(data, "sparse_interactive")
+            head = worker.Native(None, None, False, pool, frozenset({item["id"]}))
+            head.invoke("typed", data=data)
+            pool.typed.solve.assert_called_once_with(data, "sparse_interactive")
+            head.invoke("value", "dense_scrutiny", data=data)
+            pool.solve.assert_called_with(data, "dense_scrutiny")
+
     def test_a_failed_worker_still_joins_its_direct_call(self):
         for typed in (False, True):
             with self.subTest(typed=typed):
@@ -721,7 +781,8 @@ sys.exit(2)
         for host in hosts[:2]:
             host.solve.side_effect = solve
         with (redirect_stdout(StringIO()), patch.object(worker.os, "chdir"), patch.object(worker, "Host", side_effect=hosts),
-              patch.object(worker, "run", side_effect=inspect), patch.object(worker, "freeze"),
+              patch.object(worker, "run", side_effect=inspect),
+              patch.object(worker, "freeze", return_value={"requests": [], "affiliations": {}}),
               patch.object(worker, "inventory", side_effect=[models, []]),
               patch.object(worker.structure, "read", return_value=({"MOD-14": SimpleNamespace(planned=False)}, set())),
               patch.object(replay, "recorded", return_value=dict(requests=2, cases=5)),
@@ -748,7 +809,7 @@ sys.exit(2)
                           Mock(observed=set(), routes=Counter()), Mock(observed=set(), routes=Counter())]),
                       patch.object(replay, "recorded", return_value={"requests": 1}),
                       patch.object(worker, "inventory", return_value=[{"id": worker.PROJECT_CONTROL, "group": "G3"}]),
-                      patch.object(observer, "freeze", return_value={"direct": []}),
+                      patch.object(observer, "freeze", return_value={"direct": [], "requests": [], "affiliations": {}}),
                       patch.object(observer, "FAMILIES", ("robustness",)), patch.object(live, "start") as start,
                       patch.object(robustness, "build"),
                       patch.object(robustness, "private_models", side_effect=AtCopy) as copy,

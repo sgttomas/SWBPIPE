@@ -7,12 +7,13 @@ from hashlib import sha256
 
 from product.reference.archive import identity, inventory
 
-from .. import live
+from .. import binding, live
 from ..live import all_pairs
-from .common import FAMILIES, ROOT, input_rows, require
+from ..support.base import Rows
+from .common import FAMILIES, ROOT, input_rows, reference, require
 from .effort import bind_ce, ce_controls
 from .fitting import additional, bind
-from .special import bind_g5, bind_s6
+from .special import bind_g5, bind_s6, s6_inputs
 
 # Why: Incidental and adverse model invocations need separate counts from numerical comparisons.
 MEMBERSHIP = ((76, 76), (129, 129), (37, 37), (64, 79), (23, 31), (19, 49))
@@ -89,6 +90,72 @@ def population(pkg, checks):
     require(len(names) == len(checks), pkg, "duplicate case")
 
 
+def s6_evidence(inputs, jobs):
+    """Bind even the calls without packet values, before any comparison can pass."""
+    pkg = "rt_a3_s6"
+    packets = s6_inputs(pkg, reference(pkg))
+    measured = {job.expected["request"] for job in jobs}
+    calls = {item["id"] for item, *_ in inputs}
+    require(measured == calls.intersection(packets) and len(calls - measured) == 5,
+            pkg, "wrong caller-only inputs")
+    for item, *answers in inputs:
+        require(answers, pkg, item["id"], "missing observation")
+        model = item["request"]["model"]
+        supports = {s["id"] for s in model["supports"] if s.get("nonlinear") is not None}
+        for answer in answers:
+            for case in model["load_cases"]:
+                rows = Rows(answer, case["id"])
+                require(rows.states.keys() == supports, pkg, item["id"], case["id"], "state population")
+
+    require(sum(len(job.expected["states"]) for job in jobs) == 69, pkg, "state obligations")
+    for job in jobs:
+        for output, actual in zip(job.outputs, job.actual, strict=True):
+            by_id = {r["id"]: r for group in output.rows.values() for r in group}
+            for value in actual["values"]:
+                sources = binding.publication(value)
+                require(all(s["id"] in by_id and s == binding.published(by_id[s["id"]]) for s in sources),
+                        pkg, job.label, value["id"], "changed operand, unit or original bits")
+                if value["id"] == "joint/area-difference":
+                    rods = output.rows["connector_tie_rod_force_v1", "component:JOINT"]
+                    operands = [output.row("connector_generalized_force_v1", "component:JOINT", None, "gt_x"),
+                                *rods, output.row("pipe_wall_axial_force_v2", "pipe:L", "end_j")]
+                    require(sources == list(map(binding.published, operands)), pkg, job.label, "area operands")
+                else:
+                    require(len(sources) == 1, pkg, job.label, value["id"], "unexpected operands")
+
+
+def s6_controls(inputs, jobs):
+    """A lost caller state or a changed operand matters even with the same measured values."""
+    measured = {job.expected["request"] for job in jobs}
+    missing = list(inputs)
+    index = next(i for i, (item, *_) in enumerate(inputs) if item["id"] not in measured)
+    item, *prior, last = missing[index]
+    kept = [row for row in last["results"] if row["kind"] != "nonlinear_support_active_set_state_code"]
+    missing[index] = (item, *prior, dict(last, results=kept))
+    rejected(lambda: s6_evidence(missing, jobs), "state population")
+
+    index, job = next((i, job) for i, job in enumerate(jobs)
+                      if any(len(row["published"]) > 2 for row in job.actual[-1]["values"]))
+    rows = job.actual[-1]["values"]
+    place, row = next((j, row) for j, row in enumerate(rows) if len(row["published"]) > 2)
+    joint, rod, *others = row["published"]
+    # Why: The last hexadecimal digit is one bit of the original number, and the first holds its sign.
+    bits = rod["binary64"]
+    sign = f"{int(bits[0], 16) ^ 8:x}{bits[1:]}"
+    last = f"{bits[:-1]}{int(bits[-1], 16) ^ 1:x}"
+    for sources, reason in (
+        ([joint, *others], "area operands"),
+        ([joint, joint, *others], "area operands"),
+        ([joint, dict(rod, binary64=sign), *others], "changed operand"),
+        ([joint, dict(rod, binary64=last), *others], "changed operand"),
+        ([joint, dict(rod, unit="kN"), *others], "changed operand"),
+    ):
+        actual = dict(job.actual[-1], values=[*rows[:place], dict(row, published=sources), *rows[place + 1:]])
+        changed = copy(job)
+        changed.actual = [*job.actual[:-1], actual]
+        rejected(lambda: s6_evidence(inputs, [*jobs[:index], changed, *jobs[index + 1:]]), reason)
+
+
 def rejected(check, reason):
     try:
         check()
@@ -105,6 +172,9 @@ def run(pkg, tests, detail=False):
         inputs = list(check_inputs(pkg, responses))
     jobs = list(physical_checks(pkg, inputs, tests))
     population(pkg, jobs)
+    if pkg == "rt_a3_s6":
+        s6_evidence(inputs, jobs)
+        s6_controls(inputs, jobs)
     rejected(lambda: population(pkg, jobs[:-1]), "comparison population")
     rejected(lambda: list(check_inputs(pkg, inputs[:-1])), "omitted")
     first = copy(jobs[0])
