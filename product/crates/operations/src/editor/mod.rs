@@ -127,9 +127,9 @@ pub trait Document: Clone {
         (target.to_owned(), String::new())
     }
 
-    /// A value whose last writer gives this edit its meaning, without
-    /// being changed by the edit. For example, a slot belongs to the
-    /// document installed by a whole-document replacement.
+    /// A parent whose replacement starts this value's history afresh.
+    /// Reading this key does not write it. A slot and a confirmation of
+    /// the replacement both depend on the document that was installed.
     fn history_parent(_operation: &str, _target: &str, _field: &str) -> Option<(String, String)> {
         None
     }

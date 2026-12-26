@@ -219,7 +219,11 @@ A slot may also depend on the replacement that installed its document.
 Return the replacement's key from `Document::history_parent` for such
 edits. Editing one slot reads that key without writing it. Undo can
 therefore retain edits to other slots, but cannot transfer any of them
-to a different document that happens to use the same slot names.
+to a different document that happens to use the same slot names. Each
+replacement starts a new chain of slot edits. Give a confirmation of
+the replacement itself a separate key with the replacement as its
+parent. This lets the person undo the confirmation while keeping
+later slot edits. A confirmation of a slot still uses that slot’s key.
 
 An incompatible dependency refuses the entire move. Resolve the named
 step first, then retry. The movement reports its caller separately from

@@ -231,7 +231,7 @@ impl<'a, D: Document> History<'a, D> {
                 } else {
                     writers.get(key).copied()
                 };
-                if previous != dependency.previous {
+                if previous.filter(|i| Some(*i) >= dependency.since) != dependency.previous {
                     let reason =
                         format!("Step {} depends on {}", super::number(i), dependency.input);
                     return Err((i, reason));
