@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 type Move = (usize, bool);
 
-/// The directions to give when no order was found.
+// Why: When no order was found, the refusal still says which way to go.
 #[derive(Default)]
 struct Needs {
     undo: bool,
@@ -106,7 +106,7 @@ impl<D: Document> History<'_, D> {
         ))
     }
 
-    /// Name what stands in the way of an offset that was entered for another direction.
+    // Why: An offset entered for another direction can be kept only if the right steps move first.
     pub(super) fn resolve(&self, fault: Fault, selected: &[usize], redo: bool) -> String {
         let chosen = fault.turns.iter().find(|turn| selected.contains(turn));
         let Some(&turn) = chosen.or(fault.turns.last()) else {

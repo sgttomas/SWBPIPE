@@ -47,7 +47,7 @@ impl Placed {
     }
 }
 
-/// The step that stops a replay, and the earlier turns that an offset entered in it conflicts with.
+// Why: A refusal names the turns that an entered offset conflicts with, not only the step that stopped.
 pub(super) struct Fault {
     pub step: usize,
     pub reason: String,
