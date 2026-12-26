@@ -1,0 +1,17 @@
+{
+  "checks": [
+    {
+      "id": "support-references",
+      "argv": ["python3", "-B", "-m", "product.reference.carriage.tests", "supports.test_supports"],
+      "inputs": [
+        "product/reference/__init__.py",
+        "product/reference/carriage/__init__.py",
+        "product/reference/carriage/tests.py",
+        "product/reference/supports/**",
+        "product/reference/validation/references/skew_restraints/generators/skew_reference.py",
+        "product/reference/validation/references/w16_nonlinear_motion/generators/w16_nl_reference.py",
+        "product/reference/validation/references/w16_nonlinear_motion_preload/generators/w16_nl_preload_reference.py"
+      ]
+    }
+  ]
+}

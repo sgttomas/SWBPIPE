@@ -13,6 +13,10 @@ use open_pipe_stress_product_physics::{
 };
 use serde_json::{json, Value};
 
+#[cfg(not(swbpipe_replay))]
+#[path = "common/declared_no_pressure.rs"]
+mod declared_no_pressure;
+
 const REFERENCES: &str = include_str!("../../../reference/validation/references/skew_restraints/references.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const PROV: &str = "skew_restraints invented benchmark input; not library, component, material-catalog or code data";
@@ -183,6 +187,18 @@ fn close(actual: f64, expect: f64, scale: f64, what: &str) {
 fn load_of(case: &Value) -> [f64; 3] {
     let l = case["load_at_B"].as_array().unwrap();
     [b64(&l[0]), b64(&l[1]), b64(&l[2])]
+}
+
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn the_declared_form_of_the_bound_test_solves_as_the_undeclared_one() {
+    for (name, records) in s_k1_cases().into_iter().filter(|(name, _)| !name.ends_with("2p600")) {
+        let mut doc = document(&records, load_of(&product_case(name)));
+        doc["model"]["pipe_segments"][0]["section"] = json!({"outside_diameter": qv(0.213, "m"), "wall_thickness": qv(0.0287, "m")});
+        for mode in MODES {
+            assert!(declared_no_pressure::same_results_and_solved(name, &doc, mode), "{name} {mode:?}: no result");
+        }
+    }
 }
 
 #[test]
