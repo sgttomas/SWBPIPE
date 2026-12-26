@@ -266,7 +266,6 @@ fn generated_case(model: &Model) -> Value {
     };
     let plan = generate_self_weight_operations(&input, &request).unwrap();
     assert!(plan.warnings.is_empty());
-    assert_eq!(plan.changes.len(), 4);
     let mut drafts = plan
         .changes
         .iter()
@@ -277,8 +276,14 @@ fn generated_case(model: &Model) -> Value {
 }
 
 fn valve_loads(model: &Model, at: &str) -> [Point; 2] {
+    let case = generated_case(model);
+    assert_eq!(case["primitive_loads"].as_array().unwrap().len(), 3);
+    loads_at(&case, at)
+}
+
+fn loads_at(case: &Value, at: &str) -> [Point; 2] {
     let mut loads = [[0.; 3]; 2];
-    for load in generated_case(model)["primitive_loads"].as_array().unwrap() {
+    for load in case["primitive_loads"].as_array().unwrap() {
         assert_eq!(load["target"], json!({"type":"node","node":at}));
         let direction = load["direction"].as_str().unwrap();
         let i = [
@@ -650,5 +655,109 @@ fn reconnecting_to_an_unplaced_node_cannot_drop_a_direction() {
         let reason = apply(&session, assistant.then_some(&client), call.clone(), 1).unwrap_err();
         assert!(reason.contains("E") && reason.contains("x"), "{reason}");
         assert_eq!(session.current().1.stored(), before.stored());
+    }
+}
+
+#[test]
+fn a_small_change_in_chord_can_roll_a_valve() {
+    let list = catalogue();
+    let setup = start(&list, eccentric_valve(&list));
+    let aim = set(
+        "V",
+        "valve",
+        json!({
+            "local_y_x":q(1.,"1"),"local_y_y":q(1e-10,"1"),"local_y_z":q(0.,"1"),
+            "centre_of_gravity_x":q(0.,"m"),"centre_of_gravity_y":q(0.,"m"),"centre_of_gravity_z":q(0.25,"m")
+        }),
+    );
+    apply(&setup, None, aim, 1).unwrap();
+    let before = setup.current().1;
+    let down = [0., 0., -1000.];
+    assert_eq!(loads_at(&generated_case(&before), "C"), [down, [0.; 3]]);
+    let actual = [false, true].map(|assistant| {
+        let session = start(&list, before.clone());
+        let client = session.begin("client", "R").unwrap();
+        let who = assistant.then_some(&client);
+        let stretch = set("C", "node", json!({"x":q(4.,"m")}));
+        apply(&session, who, stretch, 1).unwrap();
+        assert_eq!(session.current().1.get("V"), before.get("V"));
+        command(&session, who, "undo", &request(json!({}), 2)).unwrap();
+        let tip = set("C", "node", json!({"z":q(1e-14,"m")}));
+        apply(&session, who, tip, 3).unwrap();
+        let after = session.current().1;
+        let valve = after.get("V").unwrap();
+        let arm = ["x", "y", "z"].map(|axis| {
+            valve
+                .quantity(&format!("centre_of_gravity_{axis}"))
+                .unwrap()
+                .value
+        });
+        let loads = loads_at(&generated_case(&after), "C");
+        command(&session, who, "undo", &request(json!({}), 4)).unwrap();
+        assert_eq!(session.current().1.stored(), before.stored());
+        command(&session, who, "redo", &request(json!({}), 5)).unwrap();
+        assert_eq!(session.current().1.stored(), after.stored());
+        (arm, loads)
+    });
+    // Why: The chord crossed with the reference points along (-1e-14, 1e-4, 1), the new third axis.
+    let z = 0.25 / 1_f64.hypot(1e-4);
+    for (arm, [force, moment]) in actual {
+        close(force, down);
+        close(moment, [-0.1 * z, -1e-11 * z, 0.]);
+        close(arm, [-1e-14 * z, 1e-4 * z, z]);
+        assert!((moment[1] / (-1e-11 * z) - 1.).abs() < 64. * f64::EPSILON);
+    }
+}
+
+#[test]
+fn a_skew_axial_arm_in_mixed_units_needs_no_roll() {
+    let list = catalogue();
+    let setup = start(&list, eccentric_valve(&list));
+    let skew = set("C", "node", json!({"x":q(5.,"m"),"y":q(4.,"m")}));
+    apply(&setup, None, skew, 1).unwrap();
+    let arm = set(
+        "V",
+        "valve",
+        json!({"centre_of_gravity_x":q(-0.3,"m"),"centre_of_gravity_y":q(-400.,"mm"),"centre_of_gravity_z":q(0.,"m")}),
+    );
+    apply(&setup, None, arm, 2).unwrap();
+    let before = without(
+        &setup.current().1,
+        "V",
+        &["local_y_x", "local_y_y", "local_y_z"],
+    );
+    let off_axis = start(&list, before.clone());
+    apply(
+        &off_axis,
+        None,
+        set("V", "valve", json!({"centre_of_gravity_z":q(1e-16,"m")})),
+        1,
+    )
+    .unwrap();
+    let transverse = off_axis.current().1;
+    for assistant in [false, true] {
+        let session = start(&list, before.clone());
+        let client = session.begin("client", "R").unwrap();
+        apply(&session, assistant.then_some(&client), move_c(), 1).unwrap();
+        let after = session.current().1;
+        let valve = after.get("V").unwrap();
+        close(
+            ["x", "y", "z"].map(|axis| {
+                valve
+                    .quantity(&format!("centre_of_gravity_{axis}"))
+                    .unwrap()
+                    .value
+            }),
+            [0., -500., 0.],
+        );
+
+        let session = start(&list, transverse.clone());
+        let client = session.begin("client", "R").unwrap();
+        let reason = apply(&session, assistant.then_some(&client), move_c(), 1).unwrap_err();
+        assert!(
+            reason.contains("local y") && reason.contains("V"),
+            "{reason}"
+        );
+        assert_eq!(session.current().1.stored(), transverse.stored());
     }
 }

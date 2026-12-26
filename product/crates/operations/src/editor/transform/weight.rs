@@ -17,7 +17,9 @@ use crate::editor::{authoring::Effect, component::is_component, creation, write_
 use crate::geometry_operations::{add, convert, cross, dot, scale, sub};
 use crate::load_state_authoring::explicit_weight;
 use crate::pipe_reconnect::kernel_axes;
-use open_pipe_stress_canonical_json::model::{Author, Draft, Model, Quantity, Record};
+use open_pipe_stress_canonical_json::model::{
+    same_after_conversion, Author, Draft, Model, Quantity, Record,
+};
 use open_pipe_stress_units::Dimension;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -651,7 +653,12 @@ impl<'r, F: Fn(&str) -> Option<&'r Record>> Edit<'r, F> {
                 row.id
             ));
         };
-        if near(axis, next) {
+        if axis == next {
+            return Ok(changes);
+        }
+        // Why: A nearly parallel old local Y can turn across the chord even when the chord barely moves.
+        let frames = reference(old).and_then(|y| frame(chord, y).zip(frame(requested, y)));
+        if frames.is_some_and(|(a, b)| (0..3).all(|i| near(a[i], b[i]))) {
             return Ok(changes);
         }
         if supplied != 0 || CENTRE.iter().any(|key| row.entered(key).is_none()) {
@@ -670,11 +677,13 @@ impl<'r, F: Fn(&str) -> Option<&'r Record>> Edit<'r, F> {
                     return Ok(v);
                 };
                 // Why: A distance along the chord is independent of the unknown roll about it.
-                if direction == axis || direction == scale(axis, -1.) {
+                // Why: Mixed units can round a ratio. A relative comparison still distinguishes zero.
+                let axial = [1., -1.].into_iter().any(|sign| {
+                    (0..3).all(|i| same_after_conversion(direction[i], sign * axis[i]))
+                });
+                if axial {
                     return Ok(scale(next, dot(v, axis)));
                 }
-                // Why: A new local Y only names the axes again. Use the previous reference on both chords.
-                let frames = reference(old).and_then(|y| frame(chord, y).zip(frame(requested, y)));
                 let Some((before, after)) = frames else {
                     return Err(format!(
                         "Cannot turn the centre of gravity on {}. First give a local y across both \
@@ -682,7 +691,15 @@ impl<'r, F: Fn(&str) -> Option<&'r Record>> Edit<'r, F> {
                         row.id
                     ));
                 };
-                Ok(steady(v, global(after, within(before, v))))
+                let moved = global(after, within(before, v));
+                // Why: A small new component can carry the entire moment about one axis.
+                Ok(std::array::from_fn(|i| {
+                    if (0..3).all(|j| before[j][i] == after[j][i]) {
+                        v[i]
+                    } else {
+                        moved[i]
+                    }
+                }))
             },
         )?;
         Ok(changes)
