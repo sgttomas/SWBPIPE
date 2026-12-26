@@ -1,5 +1,5 @@
 //! The rule pack open beside the model. Its edits share the model's history.
-use open_pipe_stress_operation_applier::editor::{Change, Document};
+use open_pipe_stress_operation_applier::editor::{Catalogue, Change, Document};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -7,18 +7,21 @@ use std::sync::{Arc, LazyLock};
 use swbpipe_model_records::binary64::engineering::Canonical;
 use swbpipe_model_records::model::{Attribution, Author, Confirmation, Datum, Entry};
 
-// Why: The document binds each kind of edit to its IF-08 declaration.
-static TEXT: LazyLock<String> = LazyLock::new(|| {
-    declared_name(include_str!("../../crates/operations/declarations/write_rule_pack.json"))
-});
-static LIMIT: LazyLock<String> = LazyLock::new(|| {
-    declared_name(include_str!("../../crates/operations/declarations/set_rule_limit.json"))
-});
-
-fn declared_name(source: &str) -> String {
-    serde_json::from_str::<open_pipe_stress_operation_applier::editor::Definition>(source)
-        .expect("the installed operation declaration").name
+struct PackEdits {
+    text: Option<String>,
+    limit: Option<String>,
 }
+
+// Why: An installation may omit either edit. Only the packaged catalogue says what it offers.
+static EDITS: LazyLock<PackEdits> = LazyLock::new(|| {
+    const PACKAGED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/operations.json"));
+    let files: crate::resources::Files = serde_json::from_slice(PACKAGED).expect("packaged operations");
+    let list = Catalogue::from_resources(files).expect("validated operation catalogue");
+    PackEdits {
+        text: list.operation("write_rule_pack").ok().map(|op| op.name.clone()),
+        limit: list.operation("set_rule_limit").ok().map(|op| op.name.clone()),
+    }
+});
 
 /// The working pack, and who gave its text and each limit changed since, by its slot.
 #[derive(Clone, Default, Serialize)]
@@ -76,14 +79,15 @@ impl WorkingPack {
 impl Document for WorkingPack {
     fn history_key(operation: &str, target: &str, field: &str) -> (String, String) {
         // Why: Confirming the pack does not replace it or change which limits belong to it.
-        if operation == *TEXT && field == "confirm" {
+        if Some(operation) == EDITS.text.as_deref() && field == "confirm" {
             return (operation.into(), field.into());
         }
         (operation.into(), target.into())
     }
 
     fn history_parent(operation: &str, _: &str, field: &str) -> Option<(String, String)> {
-        (operation == *LIMIT || field == "confirm").then(|| (TEXT.clone(), "rule_pack".into()))
+        let parent = EDITS.text.as_ref()?;
+        (Some(operation) == EDITS.limit.as_deref() || field == "confirm").then(|| (parent.clone(), "rule_pack".into()))
     }
 
     fn validate_change(&self, before: &Self, change: &Change) -> Result<(), String> {
@@ -107,8 +111,8 @@ impl Document for WorkingPack {
                 return Err("Confirm the existing value without editing it".into());
             }
             let source = match operation {
-                name if name == *TEXT && target == "rule_pack" => self.text.as_mut(),
-                name if name == *LIMIT => self.limits.get_mut(target),
+                name if Some(name) == EDITS.text.as_deref() && target == "rule_pack" => self.text.as_mut(),
+                name if Some(name) == EDITS.limit.as_deref() => self.limits.get_mut(target),
                 _ => None,
             }.filter(|entry| entry.pending).ok_or("No pending rule pack change here")?;
             source.pending = false;
@@ -117,8 +121,8 @@ impl Document for WorkingPack {
         }
         let given = |field: &str| entries.get(field).ok_or_else(|| format!("Give the {field}"));
         match operation {
-            name if name == *TEXT => self.replace(target, given("text")?),
-            name if name == *LIMIT => self.set_limit(target, given("limit")?),
+            name if Some(name) == EDITS.text.as_deref() => self.replace(target, given("text")?),
+            name if Some(name) == EDITS.limit.as_deref() => self.set_limit(target, given("limit")?),
             _ => Err(format!("{operation} does not change a rule pack")),
         }
     }
