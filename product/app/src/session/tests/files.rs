@@ -240,13 +240,18 @@ fn a_document_refusal_reserves_each_copy_and_keeps_case_diagnostics_separate() {
     }
     let model = Model::from_records(model).unwrap();
     let text = "No restraint. ".repeat(2300);
-    let run = |general: bool, short: bool| {
+    let run = |general: bool, withheld: bool, short: bool| {
         let mut diagnostics = vec![
             json!({"severity":"warning","code":"NOTE","message":"A warning","affected_refs":["case"]}),
             json!({"severity":"blocking","code":"STOP","message":"Specific refusal","affected_refs":["case","tip"]}),
         ];
         if general {
             diagnostics.push(json!({"severity":"blocking","code":"STOP_ALL","message":text,"affected_refs":["root"]}));
+        }
+        if withheld {
+            // Why: The short grant must refuse the copies of this message, even though this model has no combination.
+            diagnostics.push(json!({"id":"diagnostic:combination:3:sum:load_combination_declared_difference_withheld",
+                "severity":"warning","code":"WITHHELD","message":text,"affected_refs":["sum"]}));
         }
         let message = json!({"diagnostics":diagnostics,"status":{"mechanics":"MODEL_INCOMPLETE",
             "rule_check":"RULE_INPUTS_INCOMPLETE","professional_acceptance":"NOT_PROVIDED"}});
@@ -321,9 +326,10 @@ fn a_document_refusal_reserves_each_copy_and_keeps_case_diagnostics_separate() {
             }
         }
     };
-    run(false, false);
-    run(true, true);
-    run(true, false);
+    run(false, false, false);
+    run(true, false, true);
+    run(true, false, false);
+    run(false, true, true);
 }
 
 #[test]

@@ -151,16 +151,12 @@ struct Diagnostic {
 }
 
 impl Diagnostic {
-    // Why: A gate can also name a withheld operand. Only the first reference names this combination.
+    // Why: Each solver route names a combination it could not form first, then any withheld operands. The id
+    // also carries the combination's exact length and name, so another record's warning cannot match.
     fn withheld_combination(&self) -> Option<&str> {
-        let (length, id) = self
-            .id
-            .strip_prefix("diagnostic:exact-combination:gate:")?
-            .split_once(':')?;
-        (self.severity == "warning"
-            && length.parse::<usize>().ok()? == id.len()
-            && self.affected_refs.first()? == id)
-            .then_some(id)
+        let id = self.affected_refs.first()?;
+        let (family, _) = self.id.split_once(&format!(":{}:{id}", id.len()))?;
+        (self.severity == "warning" && family.contains("combination")).then_some(id)
     }
 }
 
@@ -193,16 +189,19 @@ impl Messages {
         count.saturating_mul(warnings.saturating_add(blocker))
     }
 
-    fn missing(&self, case: &Basis, cases: &[Basis]) -> CaseEnd {
-        if case.ref_type == "combination"
-            && let Some(gate) = self
+    fn missing(&self, case: &Basis, cases: &[Basis], published: bool) -> CaseEnd {
+        let combination = case.ref_type == "combination";
+        // Why: A combination that has results may still warn about some rows. That does not explain a failed solve.
+        if combination
+            && !published
+            && let Some(withheld) = self
                 .diagnostics
                 .iter()
                 .find(|d| d.withheld_combination() == Some(case.ref_id.as_str()))
         {
             return CaseEnd::NotSolved {
-                reason: gate.message.clone(),
-                places: gate.affected_refs.clone(),
+                reason: withheld.message.clone(),
+                places: withheld.affected_refs.clone(),
             };
         }
         let mut blocking = self.diagnostics.iter().filter(|d| d.severity == "blocking");
@@ -228,7 +227,12 @@ impl Messages {
                 }
             }
             None => CaseEnd::NotSolved {
-                reason: "The solve gave no results for this case.".into(),
+                reason: if combination {
+                    "The solve gave neither results nor a reason for this combination."
+                } else {
+                    "The solve gave no results for this case."
+                }
+                .into(),
                 places: vec![case.ref_id.clone()],
             },
         }
@@ -301,7 +305,7 @@ fn case_outcomes(
             q.basis.as_ref() == Some(case) && q.kind != "combination_modulus_basis_record"
         });
         let result = if !solved || !published {
-            context.missing(case, cases)
+            context.missing(case, cases, published)
         } else {
             let warnings: Vec<_> = warnings.of(case).map(String::from).collect();
             if warnings.is_empty() {

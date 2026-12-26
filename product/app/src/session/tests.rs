@@ -15,6 +15,7 @@ use solve_wait::wait_for_job;
 
 #[path = "../../tests/support/example.rs"]
 mod example;
+mod combinations;
 mod files;
 use example::{construction, properties, request};
 

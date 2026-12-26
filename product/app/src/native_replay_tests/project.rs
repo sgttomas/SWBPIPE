@@ -84,11 +84,16 @@ pub(super) fn compare(
             for case in combinations {
                 let named = |issue: &&Value| issue["affected_refs"][0] == case.id;
                 let mut issues = diagnostics.iter().filter(named);
+                // Why: List the solver's own forms here, so this check does not share the application's rule.
                 if let Some(gate) = issues.clone().find(|issue| {
-                    issue["id"]
-                        .as_str()
-                        .unwrap()
-                        .starts_with("diagnostic:exact-combination:gate:")
+                    issue["severity"] == "warning"
+                        && [
+                            "diagnostic:exact-combination:gate:",
+                            "diagnostic:preview-physics:combination-gate:",
+                            "diagnostic:combination:",
+                        ]
+                        .iter()
+                        .any(|form| issue["id"].as_str().unwrap().starts_with(form))
                 }) {
                     let CaseEnd::NotSolved { reason, places } = &case.result else {
                         panic!("Withheld combination {} appeared solved", case.id);
