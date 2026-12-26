@@ -25,9 +25,9 @@ type Frame = [Point; 3];
 type Ends = [[Quantity; 3]; 2];
 
 // Why: At 1e7 m a double coordinate can turn a 0.2 m pipe by 1e-8 rad. Such a move must still work.
-const STORED_TURN: f64 = 1e-6;
+pub(super) const STORED_TURN: f64 = 1e-6;
 
-fn unit(v: Point) -> Option<Point> {
+pub(super) fn unit(v: Point) -> Option<Point> {
     let largest = v.iter().fold(0_f64, |m, x| m.max(x.abs()));
     if largest == 0. {
         return None;
@@ -64,7 +64,7 @@ fn around(axis: Point) -> Frame {
     frame(axis, std::array::from_fn(|i| f64::from(i == smallest))).unwrap()
 }
 
-fn global(axes: Frame, v: Point) -> Point {
+pub(super) fn global(axes: Frame, v: Point) -> Point {
     std::array::from_fn(|i| (0..3).map(|j| axes[j][i] * v[j]).sum())
 }
 
@@ -431,7 +431,10 @@ fn span([from, to]: &Ends) -> Result<Point, String> {
     Ok(chord)
 }
 
-fn located<'r>(find: impl Fn(&str) -> Option<&'r Record>, member: &'r Record) -> &'r Record {
+pub(super) fn located<'r>(
+    find: impl Fn(&str) -> Option<&'r Record>,
+    member: &'r Record,
+) -> &'r Record {
     let own = ["from_node", "to_node"]
         .iter()
         .all(|key| member.text(key).is_some());
@@ -439,7 +442,7 @@ fn located<'r>(find: impl Fn(&str) -> Option<&'r Record>, member: &'r Record) ->
     replaced.filter(|_| !own).unwrap_or(member)
 }
 
-fn reference(member: &Record) -> Option<Point> {
+pub(super) fn reference(member: &Record) -> Option<Point> {
     let [Some(x), Some(y), Some(z)] =
         ["local_y_x", "local_y_y", "local_y_z"].map(|key| member.quantity(key))
     else {

@@ -3,6 +3,7 @@
 mod beside;
 mod joined;
 mod motion;
+mod ordinary;
 pub(super) mod terminals;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
@@ -125,11 +126,21 @@ impl Run {
         let mut positions = terminals::select(model, &mut selected, copying, &movement, author)?;
         let mut edits = BTreeMap::new();
         let mut retained = BTreeMap::new();
+        let mut refusal = None;
         for row in &data.records {
             if selected.contains(&row.id) {
                 let changes = match positions.remove(&row.id) {
                     Some(at) => at,
-                    None => movement.values(model, row)?,
+                    None => match movement.values(model, row) {
+                        Ok(changes) => changes,
+                        // Why: The landed geometry can itself be invalid. Finish placing the run
+                        // so the same geometry check speaks first with or without this weight.
+                        Err(reason) if explicit_weight(row) => {
+                            refusal.get_or_insert(reason);
+                            Values::new()
+                        }
+                        Err(reason) => return Err(reason),
+                    },
                 };
                 if copying || (shared.contains(&row.id) && !changes.is_empty()) {
                     copies
@@ -203,10 +214,11 @@ impl Run {
         }
         data.records.extend(added);
         let mut corrected = Vec::new();
-        if !copying {
-            // Why: Advice about a weight on a component would only lead to the refusal of the turn itself.
-            corrected = weight::neighbours(&movement, model, data, &selected, author)
-                .map_err(|reason| self.beside(model, None, &movement).err().unwrap_or(reason))?;
+        if !copying && refusal.is_none() {
+            match weight::neighbours(&movement, model, data, &selected, author) {
+                Ok(ids) => corrected = ids,
+                Err(reason) => refusal = Some(reason),
+            }
             // Why: The motion also turned these into their new axes. Nobody edited them.
             let rows = data.records.iter().filter(|r| selected.contains(&r.id));
             let weights = rows.filter(|r| explicit_weight(r) && !copies.contains_key(&r.id));
@@ -217,6 +229,20 @@ impl Run {
             if row.id != target && model.get(&row.id) != Some(row) {
                 related.push(row.id.clone());
             }
+        }
+        if refusal.is_none() {
+            refusal = ordinary::check(model, data, &selected, &copies, &movement).err();
+        }
+        if let Some(reason) = refusal {
+            // Why: Never publish this draft. Give geometry and selection errors priority
+            // over advice about an action on a run that cannot move.
+            let next = model
+                .changed(data.clone())
+                .map_err(|issues| issues[0].message.clone())?;
+            self.beside(model, Some(&next), &movement)?;
+            self.verify(&next, related)?;
+            self.joined(model, &next, &movement)?;
+            return Err(reason);
         }
         Ok((entries, corrected))
     }

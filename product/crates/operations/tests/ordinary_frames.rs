@@ -1,0 +1,323 @@
+//! Project ordinary actions through the kernel frame made from the stored ends.
+#[path = "../../model-records/tests/support/cantilever.rs"]
+mod beam;
+#[path = "support/requests.rs"]
+mod requests;
+#[path = "support/weights.rs"]
+mod weights;
+
+use beam::{get, q, text};
+use open_pipe_stress_canonical_json::model::{Draft, Model, Record};
+use open_pipe_stress_frame_kernel::{FrameElement, FrameNode, FrameSection};
+use open_pipe_stress_operation_applier::editor::Editor;
+use requests::*;
+use serde_json::{json, Value};
+use weights::*;
+
+const X: Point = [1., 0., 0.];
+const Y: Point = [0., 1., 0.];
+const Z: Point = [0., 0., 1.];
+
+fn pipe(a: Point, b: Point, y: Option<Point>, loads: Vec<Record>) -> Draft {
+    let mut d = pair([a, b, [4., 0., 0.]], [y, None], loads);
+    d.records.retain(|r| r.id != "BC");
+    d
+}
+
+fn distant(y: Point, loads: Vec<Record>) -> Draft {
+    let mut d = pipe([0., 1e7, 0.], [2., 1e7, 0.], Some(y), loads);
+    q(get(&mut d, "B"), "x", 2000., "mm");
+    d
+}
+
+fn moves() -> [Value; 2] {
+    let mut turn = rotate([0.; 3], Z, 90.);
+    turn["angle"] = json!({"value":std::f64::consts::FRAC_PI_2-2e-10,"unit":"rad"});
+    [turn, mirror([0.; 3], [1., -1. + 2e-10, 0.])]
+}
+
+fn action(force: Point, couple: Point) -> Record {
+    let mut r = station("P", "AB", force, couple);
+    r.fields.remove("is_weight");
+    r
+}
+
+fn metres(n: &Record) -> Point {
+    KEYS.map(|key| {
+        let q = n.quantity(key).unwrap();
+        q.value
+            * match q.unit.as_str() {
+                "m" => 1.,
+                "mm" => 0.001,
+                _ => unreachable!(),
+            }
+    })
+}
+
+fn axes(m: &Model, id: &str) -> [Point; 3] {
+    let pipe = m.get(id).unwrap();
+    let node = |index, key| FrameNode {
+        index,
+        coordinates: metres(m.get(pipe.text(key).unwrap()).unwrap()),
+    };
+    FrameElement {
+        node_i: node(0, "from_node"),
+        node_j: node(1, "to_node"),
+        section: FrameSection::new(1., 1., 1., 1., 1., 1.).unwrap(),
+        y_reference: read(pipe, "local_y_"),
+    }
+    .orientation()
+    .unwrap()
+    .local_axes
+}
+
+fn world(m: &Model, member: &str, id: &str, group: &str) -> Point {
+    let frame = axes(m, member);
+    let v = read(m.get(id).unwrap(), group);
+    std::array::from_fn(|i| (0..3).map(|j| v[j] * frame[j][i]).sum())
+}
+
+fn refused(d: Draft, motion: Value, copy: bool, words: &[&str]) {
+    let list = catalogue();
+    let before = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        let why = reject(&mut editor, actor, &step(motion.clone(), copy));
+        for word in words {
+            assert!(why.contains(word), "missing {word} in {why}");
+        }
+    }
+}
+
+#[test]
+fn a_rounded_turn_cannot_reverse_either_transverse_axis_or_swivel_it_sideways() {
+    let none = [0.; 3];
+    let mut offset = action(X, none);
+    q(&mut offset, "eccentricity_z", 250., "mm");
+    let mut couple = action(X, Z);
+    couple.kind = "occasional_load".into();
+    let mut distributed = line("P", "AB", [0., 0., -23.]);
+    distributed.fields.remove("is_weight");
+    // Why: The requested local y projects onto -X in rotation and +X in reflection.
+    // Both ends round to the same model x. The stored reference gives the opposite y and z.
+    for load in [
+        action([0., 100., 0.], none),
+        action([0., f64::from_bits(1), 0.], none),
+        action(none, Y),
+        couple,
+        offset,
+        distributed,
+    ] {
+        for motion in moves() {
+            for copy in [false, true] {
+                let d = distant([1., 1e-10, 0.], vec![load.clone()]);
+                refused(d, motion.clone(), copy, &["P on AB", "local y"]);
+            }
+        }
+    }
+    // Why: First a right angle, then a near reversal whose sine is less than 1e-6.
+    for z in [1e-10, 1e-18] {
+        let skew = distant([1., 1e-10, z], vec![action(Y, none)]);
+        refused(skew, moves()[0].clone(), false, &["P on AB", "local y"]);
+    }
+}
+
+#[test]
+fn a_shift_can_also_reverse_a_load_when_the_stored_rise_disappears() {
+    // Why: A dyadic rise gives exactly -Y before the shift, with no rounding in normalisation.
+    let d = pipe(
+        [0.; 3],
+        [2., 2_f64.powi(-41), 0.],
+        Some([4096., 2_f64.powi(-31), 0.]),
+        vec![action(Y, [0.; 3])],
+    );
+    let m = Model::from_records(d.clone()).unwrap();
+    assert_eq!(world(&m, "AB", "P", "force_")[1], -1.);
+    let decimal = pipe(
+        [0.; 3],
+        [2., 4e-13, 0.],
+        Some([1e4, 1e-9, 0.]),
+        vec![action(Y, [0.; 3])],
+    );
+    for draft in [d, decimal] {
+        refused(draft, shift([0., 1e7, 0.]), false, &["P on AB", "local y"]);
+    }
+}
+
+#[test]
+fn one_millionth_radian_applies_to_the_actual_vector_not_the_frame() {
+    let list = catalogue();
+    for angle in [0.999e-6_f64, 1.001e-6] {
+        let b = [2., 2. * angle.tan(), 0.];
+        // Why: The rise rounds to zero. Local y stays along model Z, local z turns by angle.
+        for dir in [Y, Z] {
+            let mut p = action(dir, [0.; 3]);
+            q(&mut p, "force_x", 0., "kN");
+            let before = Model::from_records(pipe([0.; 3], b, Some(Z), vec![p])).unwrap();
+            for actor in AUTHORS {
+                let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+                let call = step(shift([0., 1e12, 0.]), false);
+                if dir == Z && angle > 1e-6 {
+                    assert!(reject(&mut editor, actor, &call).contains("P on AB"));
+                } else {
+                    apply(&mut editor, actor, &call);
+                    assert_eq!(editor.model().get("P"), before.get("P"));
+                    let expected = if dir == Y { Z } else { [0., -1., 0.] };
+                    assert_eq!(world(editor.model(), "AB", "P", "force_"), expected);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unaffected_action_survives_and_an_explicit_weight_still_stays_fixed() {
+    let list = catalogue();
+    for ref_y in [[1., 1e-10, 0.], [1., 1e-4, 0.]] {
+        let safe = ref_y[1] == 1e-4;
+        let p = action(if safe { Y } else { X }, [0.; 3]);
+        let mut model = action(Y, Z);
+        model.id = "external".into();
+        text(&mut model, "axes", "model");
+        let w = line("W", "AB", [0., -13., 0.]);
+        let before = Model::from_records(distant(ref_y, vec![p, model, w])).unwrap();
+        for actor in AUTHORS {
+            for (i, motion) in moves().into_iter().enumerate() {
+                let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+                apply(&mut editor, actor, &step(motion, false));
+                let after = editor.model();
+                assert_eq!(after.get("P"), before.get("P"));
+                let sign = if i == 0 { -1. } else { 1. };
+                let expected = if safe { [sign, 0., 0.] } else { Y };
+                assert_eq!(world(after, "AB", "P", "force_"), expected);
+                assert_eq!(world(after, "AB", "W", ""), [0., -13., 0.]);
+                assert!((read(after.get("external").unwrap(), "force_")[0] - sign).abs() < 1e-14);
+            }
+        }
+    }
+}
+
+#[test]
+fn invalid_geometry_speaks_before_a_weight_even_on_a_copy() {
+    for weights in [vec![], vec![line("W1", "AB", Y)]] {
+        let d = distant([1., 2e-10, 0.], weights);
+        for copy in [false, true] {
+            for motion in moves() {
+                refused(
+                    d.clone(),
+                    motion,
+                    copy,
+                    &["Invalid local y reference on AB"],
+                );
+            }
+            refused(
+                d.clone(),
+                shift([1e18, 0., 0.]),
+                copy,
+                &["Cannot connect AB", "chord"],
+            );
+        }
+    }
+}
+
+#[test]
+fn an_unloaded_bend_keeps_its_bow_and_both_end_tangents_or_refuses() {
+    let list = catalogue();
+    let tangents = |model: &Model| {
+        let [a, b] = ["A", "B"].map(|id| metres(model.get(id).unwrap()));
+        let chord = std::array::from_fn(|i| b[i] - a[i]);
+        let arc = open_pipe_stress_product_physics::arc_geometry(
+            chord,
+            2.,
+            read(model.get("AB").unwrap(), "local_y_"),
+        )
+        .unwrap();
+        [arc.tangent_i, arc.tangent_j]
+    };
+    for rise in [1e-10, 1e-4] {
+        let mut d = distant([1., rise, 0.], vec![]);
+        let bend = get(&mut d, "AB");
+        bend.kind = "bend".into();
+        text(bend, "geometry_source", "Invented arc");
+        text(bend, "modifier_source", "Invented factors");
+        q(bend, "radius", 2., "m");
+        q(bend, "angle", std::f64::consts::FRAC_PI_3, "rad");
+        q(bend, "flexibility_in_plane", 1.2, "1");
+        q(bend, "flexibility_out_of_plane", 1.1, "1");
+        for (i, motion) in moves().into_iter().enumerate() {
+            if rise == 1e-10 {
+                refused(d.clone(), motion, false, &["bow", "AB", "local y"]);
+                continue;
+            }
+            let before = Model::from_records(d.clone()).unwrap();
+            for actor in AUTHORS {
+                let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+                apply(&mut editor, actor, &step(motion.clone(), false));
+                // Why: The chord is now +Y. Each tangent makes 30 degrees with it.
+                let dx = if i == 0 { -0.5 } else { 0.5 };
+                for (t, x) in tangents(editor.model()).into_iter().zip([dx, -dx]) {
+                    assert!((t[0] - x).abs() < 1e-14);
+                    assert!((t[1] - 3_f64.sqrt() / 2.).abs() < 1e-14);
+                    assert_eq!(t[2], 0.);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn eccentric_force_and_couple_give_the_requested_root_moment_on_the_copy() {
+    let list = catalogue();
+    let mut load = action([0., 100., 0.], [0., 7., 11.]);
+    q(&mut load, "eccentricity_z", 250., "mm");
+    let before = Model::from_records(distant([1., 1e-4, 0.], vec![load])).unwrap();
+    for actor in AUTHORS {
+        for (i, motion) in moves().into_iter().enumerate() {
+            let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+            apply(&mut editor, actor, &step(motion, true));
+            let after = editor.model();
+            assert_eq!(after.get("P"), before.get("P"));
+            let id = "AB2:P";
+            let [fx, fy, fz] = world(after, "AB2", id, "force_");
+            let [mx, my, mz] = world(after, "AB2", id, "moment_");
+            let [dx, dy, dz] = world(after, "AB2", id, "eccentricity_").map(|x| x * 0.001);
+            // Why: 0.5 m along +Y and 0.25 m along +Z. The free couple is axial.
+            let distance = after.get(id).unwrap().quantity("distance").unwrap().value;
+            assert_eq!([dx, dy, dz], [0., 0., 0.25]);
+            assert_eq!([fy, fz], [0., 0.]);
+            let about_a = [mx, my + dz * fx, mz - distance * fx];
+            if i == 0 {
+                assert_eq!(fx, -100.);
+                assert_eq!(about_a, [-7., -25., 61.]);
+            } else {
+                assert_eq!(fx, 100.);
+                assert_eq!(about_a, [-7., 25., -61.]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_missing_reference_stays_missing_and_only_the_axial_direction_is_known() {
+    let list = catalogue();
+    let draft = |load| pipe([0.; 3], [2., 4e-6, 0.], None, vec![load]);
+    let motion = shift([0., 1e12, 0.]);
+    refused(
+        draft(action(X, [0.; 3])),
+        motion.clone(),
+        false,
+        &["P on AB"],
+    );
+    for dir in [Y, [0.; 3]] {
+        let mut p = action(dir, [0.; 3]);
+        q(&mut p, "force_x", 0., "N");
+        let before = Model::from_records(draft(p)).unwrap();
+        for actor in AUTHORS {
+            let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+            apply(&mut editor, actor, &step(motion.clone(), false));
+            for id in ["AB", "P"] {
+                assert_eq!(editor.model().get(id), before.get(id));
+            }
+        }
+    }
+}
