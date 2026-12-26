@@ -1,10 +1,10 @@
 //! Keep a bend whole when it moves with the selection. Refuse a move that would put a kink between
 //! the bend and a pipe left out, or that would leave an end or a terminal of the bend behind.
 use super::beside::unclaimed;
-use super::{Motion, Run};
+use super::{terminals, Motion, Run};
 use crate::bend_authoring::sub;
 use crate::editor::component::included_angle;
-use crate::editor::creation;
+use crate::editor::{creation, routing::same_position};
 use crate::pipe_reconnect::kernel_axes;
 use open_pipe_stress_canonical_json::model::{Model, Record};
 use open_pipe_stress_product_physics::{arc_geometry, kink, TANGENCY_TOLERANCE_RAD};
@@ -31,10 +31,11 @@ pub(super) fn check(
         .flat_map(|row| keys.iter().filter_map(|key| row.text(key)))
         .collect();
     let selected: Vec<_> = parts().collect();
-    let bend = selected.iter().copied().find(|row| row.kind == "bend");
-    let Some(bend) = bend else {
-        return Ok(());
-    };
+    let first = selected
+        .iter()
+        .copied()
+        .find(|row| row.kind == "bend")
+        .unwrap_or(selected[0]);
     for part in selected.iter().filter(|row| row.kind == "bend") {
         for pipe in rows.iter().filter(|r| r.kind == "pipe" && !chosen(&r.id)) {
             straight(motion, before, after, part, pipe)?;
@@ -42,13 +43,14 @@ pub(super) fn check(
     }
     // Why: Two selected parts can share a terminal, so ask only what the parts left out claim.
     let alone = unclaimed(before, &selected);
+    let links = terminals::links(before);
     for end in rows.iter().filter(|row| row.kind == "end") {
         let id = end.id.as_str();
         let linked = alone.contains(&id);
         let owns =
             |part: &&&Record| end.text("element") == Some(&part.id) || lists(part, "ends", id);
         let owner = selected.iter().find(owns).copied();
-        let Some(part) = owner.or(linked.then_some(bend)) else {
+        let Some(part) = owner.or(linked.then_some(first)) else {
             continue;
         };
         if let Some(node) = end.text("node") {
@@ -57,6 +59,17 @@ pub(super) fn check(
                 return Err(left(part, end, "it names a node that stays"));
             }
         } else if linked && !followed(motion, end, after)? {
+            // Why: Turning an attached end separately in its own units can round differently.
+            let matches = links[id].matches(before, end)?;
+            if !matches.is_empty()
+                && matches.iter().all(|node| {
+                    moved.contains(node)
+                        && same_position(after.get(id).unwrap(), after.get(node).unwrap())
+                            .unwrap_or(false)
+                })
+            {
+                continue;
+            }
             let partial = rows.iter().find(|region| {
                 let members = region.list("members").unwrap_or_default();
                 lists(region, "terminals", id) && !members.iter().all(|id| chosen(id))

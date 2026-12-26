@@ -1,4 +1,5 @@
 //! Reconnect one end or trim two incident straight pipes to a circular bend.
+use super::transform::terminals;
 use super::{
     catalogue::identified, component, creation, fields, record, source, write_fields, Values,
 };
@@ -58,6 +59,7 @@ impl Connection {
 
     pub(super) fn reconnect(
         &self,
+        model: &Model,
         data: &mut Draft,
         id: &str,
         author: Author,
@@ -80,7 +82,7 @@ impl Connection {
                 return Err(format!("Release {} from {id} before reconnecting", row.id));
             }
             if let Some(members) = row.list("members") {
-                if interior(data, row, members, &self.node)? {
+                if interior(model, row, members, &self.node)? {
                     return Err(format!(
                         "Cannot join {id} at {} inside pressure region {}. End the region there first",
                         self.node, row.id
@@ -134,25 +136,31 @@ fn check_terminals(data: &Draft, pipe: &Record, node: &str) -> Result<(), String
     Ok(())
 }
 
-fn interior(data: &Draft, region: &Record, members: &[String], node: &str) -> Result<bool, String> {
-    let find = |id: &String| data.records.iter().find(|r| r.id == *id).unwrap();
-    let touches = members.iter().any(|id| {
-        let member = find(id);
-        let span = member.text("replaces_span").map_or(member, |span| {
-            data.records.iter().find(|r| r.id == span).unwrap()
-        });
-        ["from_node", "to_node", "branch_node", "run_node"]
-            .iter()
-            .any(|key| span.text(key) == Some(node))
-    });
-    if touches {
-        for id in region.list("terminals").unwrap_or_default() {
-            if at_node(data, find(id), node)? {
+fn interior(
+    model: &Model,
+    region: &Record,
+    members: &[String],
+    node: &str,
+) -> Result<bool, String> {
+    if !members
+        .iter()
+        .any(|id| terminals::nodes(model, id).any(|at| at == node))
+    {
+        return Ok(false);
+    }
+    let links = terminals::links(model);
+    for id in region.list("terminals").unwrap_or_default() {
+        let end = model.get(id).unwrap();
+        // Why: A loop may close on a separate node at exactly this position.
+        if let Some(named) = end.text("node") {
+            if named == node {
                 return Ok(false);
             }
+        } else if links[id.as_str()].matches(model, end)? == [node] {
+            return Ok(false);
         }
     }
-    Ok(touches)
+    Ok(true)
 }
 
 pub(super) fn check_pipe(model: &Model, id: &str) -> Result<(), String> {
