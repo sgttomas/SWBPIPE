@@ -56,6 +56,16 @@ class Move(unittest.TestCase):
             (root / source).replace(root / target)
             with self.assertRaisesRegex(ValueError, target):
                 check_excluded(root, base, save(occupied), omitted)
+            (root / other).write_text(body)
+            with self.assertRaisesRegex(ValueError, source):
+                trace(root, source, base, head=save(side))
+            (root / other).unlink()
+            (root / target).unlink()
+            (root / source).write_text(body + "changed before the move\n")
+            changed = save(side)
+            (root / source).rename(root / target)
+            with self.assertRaisesRegex(ValueError, source):
+                trace(root, source, base, head=save(changed))
 
     def test_delete_then_recreate_is_not_a_move(self):
         with TemporaryDirectory() as name:
