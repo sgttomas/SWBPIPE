@@ -3,7 +3,7 @@ use crate::{
     ProjectError, Store,
     digests::Stream,
     format::{nameable, shown},
-    memory::{self, Memory, Weight},
+    memory::{self, Lease, Memory, Weight},
 };
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
@@ -151,9 +151,12 @@ impl Store {
     }
 
     /// Read the model a state holds and check it against the state's hash.
-    pub fn model(&self, hash: &str, memory: &dyn Memory) -> Result<Model, ProjectError> {
-        let id = self.state_known(hash)?;
-        self.model_row(id, memory)
+    pub(crate) fn model(
+        &self,
+        hash: &str,
+        memory: &dyn Memory,
+    ) -> Result<(Model, Box<dyn Lease>), ProjectError> {
+        self.model_row(self.state_known(hash)?, memory)
     }
 
     fn model_sizes(&self, id: i64) -> Result<(String, u64, u64, u64), ProjectError> {
@@ -196,12 +199,16 @@ impl Store {
         )))
     }
 
-    pub(crate) fn model_row(&self, id: i64, memory: &dyn Memory) -> Result<Model, ProjectError> {
+    pub(crate) fn model_row(
+        &self,
+        id: i64,
+        memory: &dyn Memory,
+    ) -> Result<(Model, Box<dyn Lease>), ProjectError> {
         let (hash, bytes, weight, packed) = self.model_sizes(id)?;
         let needed = [weight, bytes, memory::text(packed), memory::FIXED]
             .into_iter()
             .fold(0, u64::saturating_add);
-        let _held = memory::take(memory, "a model", needed)?;
+        let held = memory::take(memory, "a model", needed)?;
         let text = self.model_text(id, bytes)?;
         if Weight::of(text.as_bytes()).price() > weight {
             return Err(ProjectError::Damaged(
@@ -214,7 +221,7 @@ impl Store {
                 "The model of state {hash} is not the one recorded."
             )));
         }
-        Ok(model)
+        Ok((model, held))
     }
 }
 

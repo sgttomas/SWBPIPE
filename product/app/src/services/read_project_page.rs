@@ -30,9 +30,6 @@ fn read(context: Context<'_>, request: &Request) -> Answer {
     if args["revision"] != identity.revision || args["state"] != identity.state {
         return Err("The solve does not belong to this state and revision.".into());
     }
-    let model = project
-        .model(&identity.state, context.memory)
-        .map_err(|e| e.to_string())?;
     let need = if args["query"].get("filter").is_some()
         || query.sort.is_some()
         || query.locate.is_some()
@@ -49,12 +46,16 @@ fn read(context: Context<'_>, request: &Request) -> Answer {
             context.memory,
             |held| {
                 let page = held.page(&query)?;
-                let names = Names::rows(&model, page.rows.iter().map(|entry| &entry.row));
-                let mut reply = value(&page);
-                reply["names"] = value(names);
-                reply["current"] = false.into();
-                reply["project_revision"] = context.revision.into();
-                Ok(reply)
+                project
+                    .with_model(&identity.state, context.memory, |model| {
+                        let names = Names::rows(model, page.rows.iter().map(|entry| &entry.row));
+                        let mut reply = value(&page);
+                        reply["names"] = value(names);
+                        reply["current"] = false.into();
+                        reply["project_revision"] = context.revision.into();
+                        reply
+                    })
+                    .map_err(|e| e.to_string())
             },
         )
         .map_err(|e| e.to_string())

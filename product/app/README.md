@@ -237,20 +237,24 @@ session lock is released before the returned function asks the person
 for a destination. Only the native window supplies the chooser.
 
 A document service uses `Implementation::Document`. Pair
-`replace_document` with `DocumentFile::Replace` or
-`persist_document` with `DocumentFile::Persist`. Both declarations
-take empty arguments and serve only the window. Supply the dialog
+`replace_document` with `DocumentFile::Replace`. Pair `persist_document`
+with `DocumentFile::Persist` for a model or `DocumentFile::SaveProject`
+for a project. Both declarations take empty arguments and serve
+only the window. Supply the dialog
 settings and a function that reads a snapshot or writes one. The
 session supplies the chosen path, checks the requested revision and
 returns the revision with the receipt. The window never supplies a
 file path. A document choice and a table export cannot overlap.
 
 When opening a replacement, the session asks about unsaved model
-changes before choosing a source. It waits for a valid replacement
-before ending the active request, retiring old jobs and clearing
+changes and recorded solves before choosing a source. It waits for a valid
+replacement before ending the active request, retiring old jobs and clearing
 history and service state. The working pack keeps its own revision
-and unsaved edits. A save writes a snapshot outside the session lock.
-A later edit stays unsaved even when the earlier write succeeds.
+and unsaved edits. A model save writes a snapshot outside the session
+lock. A later edit stays unsaved even when the earlier write succeeds.
+A project save holds the session lock and close guard while writing
+the model and its history together. A solve that completes after the
+save remains unsaved.
 
 From the repository root, with the workspace toolchain installed, run
 

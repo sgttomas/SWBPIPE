@@ -365,7 +365,7 @@ impl Store {
         let base = store.examine("saved")?;
         store.base = Some(base);
         let state = store.open_state()?;
-        let model = store.model_row(state, memory)?;
+        let (model, _held) = store.model_row(state, memory)?;
         let bytes = store.origin.as_ref().map_or(0, Origin::bytes);
         store.trusted()?;
         Ok((store, model, bytes))
@@ -640,6 +640,17 @@ impl Project {
 
     /// Read the model a state holds.
     pub fn model(&self, state: &str, memory: &dyn Memory) -> Result<Model, ProjectError> {
-        self.ready()?.model(state, memory)
+        self.ready()?.model(state, memory).map(|(model, _)| model)
+    }
+
+    /// Keep the model's grant until the caller has finished reading the state.
+    pub fn with_model<T>(
+        &self,
+        state: &str,
+        memory: &dyn Memory,
+        read: impl FnOnce(&Model) -> T,
+    ) -> Result<T, ProjectError> {
+        let leased = self.ready()?.model(state, memory)?;
+        Ok(read(&leased.0))
     }
 }

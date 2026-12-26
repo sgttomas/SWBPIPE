@@ -325,3 +325,72 @@ fn a_document_refusal_reserves_each_copy_and_keeps_case_diagnostics_separate() {
     run(true, true);
     run(true, false);
 }
+
+#[test]
+fn a_historical_page_needs_room_for_its_rows_and_the_model_lending_their_names() {
+    use swbpipe_case_solving::{PreviewSolverMode, solve_straight_model};
+    use swbpipe_project_store::{Need, NewSolve, Solver};
+    use swbpipe_results::reader::{Frame, Held as Results, Identity};
+
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
+    let session = build(&list, jobs.clone());
+    let (revision, model) = session.current();
+    let state = model.state_id();
+    let result = solve_straight_model(&model, PreviewSolverMode::SparseInteractive).unwrap();
+    let frame = Frame::open(crate::publication::encode(result, usize::MAX).unwrap()).unwrap();
+    let identity = Identity {
+        solve: "original".into(),
+        state: state.clone(),
+        revision,
+    };
+    let table = Results::new(identity, frame, list.kinds.clone()).unwrap();
+    let project = session.state().project().unwrap();
+    project
+        .record_solved_state(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &table,
+                mode: MODE,
+                solver: Solver::Person,
+                build: env!("CARGO_PKG_VERSION"),
+                cases: vec![],
+            },
+            &jobs,
+        )
+        .unwrap();
+
+    let args = packet(json!({"solve":"original","state":state,"revision":revision,
+        "query":{"offset":0,"limit":64}}));
+    let page = || session.window("read_project_page", &args);
+    // Why: First reading verifies the solve separately, before the two overlapping grants.
+    let expected = page().unwrap();
+    assert_eq!(expected["names"]["tip"]["kind"], "node");
+    let before = pool.reserved_total();
+    let model_bytes = project
+        .with_model(&state, &jobs, |source| {
+            assert_eq!(source.stored(), model.stored());
+            pool.reserved_total() - before
+        })
+        .unwrap();
+    let page_bytes = project
+        .table("original")
+        .unwrap()
+        .price(&Need::Rows(64))
+        .unwrap();
+    let input = admit_raw(&jobs, args.as_bytes()).unwrap().bytes();
+    assert!(model_bytes > 0 && page_bytes > 0);
+    let combined = before + input + page_bytes + model_bytes;
+    pool.configure(combined - 1, combined - 1, false).unwrap();
+    let refusal = page().unwrap_err();
+    assert!(
+        refusal.contains("a model") && refusal.contains("PoolExhausted"),
+        "{refusal}"
+    );
+    assert_eq!(pool.reserved_total(), before);
+    pool.configure(combined, combined, false).unwrap();
+    assert_eq!(page().unwrap(), expected);
+    assert_eq!(pool.reserved_total(), before);
+}
