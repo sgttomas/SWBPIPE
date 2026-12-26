@@ -10,6 +10,27 @@ import re
 from . import hygiene
 
 
+# Why: D-4 recorded code that ordinary solves use, and three replay names that other files share. This lets one
+# change drop those entries while D-4 stays live, and only where each is named here. Delete it once D-4 closes.
+D4 = "D-4", "DEL-03-02"
+_CASES = "product/crates/case-solving/"
+_CORRECTED_FILES = {_CASES + "src/operating_conditions/" + name for name in ("resolution.rs", "resolution_tests.rs")}
+_CORRECTED_ITEMS = {(file, "item:" + name) for file, names in {
+    _CASES + "src/lib.rs": "preview_formulation_basis",
+    _CASES + "src/exact_admission.rs": "formulation_basis",
+    _CASES + "src/exact_combinations.rs": "state_operand_standing",
+    _CASES + "tests/exact_admission_seam.rs": "Base empty_evidence",
+    _CASES + "tests/exact_route_refusals.rs": "Base empty_evidence",
+    _CASES + "src/imposed_motion.rs": """Base case_ground_motion case_prescribed case_spring_ground dimension_valid
+        expected_dimension gap_closure_exact target_acting validate_ground_motion validate_primitives
+        validate_rigid_base validate_spring_base""",
+    "product/crates/model-records/src/records/model_settings.rs": """MODEL_SETTING_SHEAR_MODEL_UNKNOWN
+        MODEL_SETTING_SHEAR_MODEL_WITH_PRESSURE_CONTRACT SHEAR_MODEL_EULER_BERNOULLI SHEAR_MODEL_PATH
+        SHEAR_MODEL_TIMOSHENKO ShearModelSetting deserialize_shear_model shear_model_refusal
+        shear_model_unknown_message shear_model_with_pressure_contract_message""",
+}.items() for name in names.split()}
+
+
 @dataclass(frozen=True)
 class Row:
     operation: str
@@ -157,7 +178,8 @@ def check(before: dict, after: dict, files: set[str], *, read=None, renames=None
                 raise ValueError(f"{key}: closed departure revived")
             if old.state == "live" and row.state == "planned":
                 raise ValueError(f"{key}: live departure returned to planned")
-            stale = (old.whole - row.whole) & files
+            correcting = key == D4 and row.state == "live"
+            stale = (old.whole - row.whole - (_CORRECTED_FILES if correcting else set())) & files
             for path in old.whole - row.whole:
                 moved, same_location = (renames or {}).get(path, (None, False))
                 if moved in row.paths and moved not in row.whole:
@@ -171,6 +193,7 @@ def check(before: dict, after: dict, files: set[str], *, read=None, renames=None
                 for candidate in sorted(files):
                     if (candidate.startswith(unit) and candidate.endswith(".rs")
                             and candidate not in row.whole and (candidate, marker) not in row.shared
+                            and not (correcting and (candidate, marker) in _CORRECTED_ITEMS)
                             and marker in items(candidate)):
                         raise ValueError(f"{key}: surviving {marker} dropped from record at {candidate}")
         if row.state != "live":

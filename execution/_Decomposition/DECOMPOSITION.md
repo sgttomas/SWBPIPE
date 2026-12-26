@@ -1068,7 +1068,10 @@ A departure path covers a whole file by default. Where a file under
 Rust definitions or direct diagnostic sites that belong to the departure.
 A move within that crate keeps each item covered on the same record, either
 by name at its new location or by the whole destination file. When removed
-from coverage the item must be absent throughout that crate. The file can remain in use for other work. Whole
+from coverage the item must be absent throughout that crate. DEL-03-02 may correct
+D-4 once. It drops the exact entries that ordinary solves use or whose names
+other files share, and `product/checks/departures.py` lists where each one stays
+until D-4 closes. The file can remain in use for other work. Whole
 files keep the deletion test, including every detached test in D-9.
 
 | | Departure | Removed by |

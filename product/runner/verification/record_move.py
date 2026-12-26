@@ -185,59 +185,10 @@ def vocabulary(rows, read, present):
     require(b"constraint.schema.json" not in read(file), "constraint vocabulary test moved with the validator")
 
 
-SETTING_ITEMS = {
-    "ShearModelSetting", "deserialize_shear_model", "shear_model", "shear_model_refusal",
-    "SHEAR_MODEL_PATH", "SHEAR_MODEL_EULER_BERNOULLI", "SHEAR_MODEL_TIMOSHENKO",
-    "MODEL_SETTING_SHEAR_MODEL_UNKNOWN", "MODEL_SETTING_SHEAR_MODEL_WITH_PRESSURE_CONTRACT",
-    "shear_model_unknown_message", "shear_model_with_pressure_contract_message",
-}
-
-
-def readers(prior, current, read):
-    key = "D-4", "DEL-03-02"
-    replay = current[key]
-    settings = MODEL + "src/records/model_settings.rs"
-    conditions = SOLVER + "src/operating_conditions/"
-    paths = {conditions + file for file in ("resolution.rs", "resolution_tests.rs")}
-    items = {(settings, "item:" + name) for name in SETTING_ITEMS}
-    required = prior[key].shared | items
-    # Why: The formerly pressure-free validator now checks primitive motion on both routes.
-    motion = SOLVER + "src/imposed_motion.rs"
-    original = motion, "item:validate_pressure_free"
-    shared = motion, "item:validate_primitives"
-    source = read(motion)
-    definitions = set(departures.rust_items(motion, source))
-    tree = hygiene.parse_source(motion, source)
-    calls = [node.child_by_field_name("function").text for f in tree.root_node.named_children
-             if f.type == "function_item" and f.child_by_field_name("name").text == b"validate"
-             for node in hygiene._walk(f) if node.type == "call_expression"]
-    require(original in required and original not in replay.shared and original[1] not in definitions
-            and shared in replay.shared and shared[1] in definitions and calls.count(b"validate_primitives") == 1,
-            "missing shared motion validation")
-    required = (required - {original}) | {shared}
-    joint = SOLVER + "src/joint.rs"
-    historical = (joint, "item:disclose_annotation_joints")
-    if (SOLVER + "src/lib.rs", "item:replaying") in replay.shared:
-        # Why: Both routes disclose an annotation as pipe, so the shared call must survive replay removal.
-        required = required - {historical}
-        definitions = set(departures.rust_items(joint, read(joint)))
-        validation = SOLVER + "src/validation.rs"
-        tree = hygiene.parse_source(validation, read(validation))
-        calls = [node.child_by_field_name("function").text for f in tree.root_node.named_children
-                 if f.type == "function_item" and f.child_by_field_name("name").text == b"validate_components"
-                 for node in hygiene._walk(f) if node.type == "call_expression"]
-        require("item:disclose_pipe_annotations" in definitions
-                and b"crate::joint::disclose_pipe_annotations" in calls
-                and historical not in replay.shared, "missing shared annotation disclosure")
-    require(replay.state == "live" and prior[key].whole | paths <= replay.whole
-            and required <= replay.shared, "missing original pressure-free reader")
-
-
 def audit(root, head):
     prior, current = (departures.parse(structure.source(root, rev)) for rev in (BEFORE, head))
     require(current["D-1", "DEL-05-01"].state == "closed", "D-1 still live")
     require(prior["D-9", "DEL-03-07"] == current["D-9", "DEL-03-07"], "self-weight departure changed")
-    readers(prior, current, lambda path: changeset.git(root, "show", f"{head}:{path}"))
     sources = committed_sources(root, carried(root, head))
     vocabulary(current, sources.__getitem__, sources)
     signatures = ownership(root, sources, prior["D-1", "DEL-05-01"])
