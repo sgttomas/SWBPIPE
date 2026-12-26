@@ -154,8 +154,8 @@ async fn refused_case_edits_explain_how_to_retry_without_changing_the_open_model
     let revision = refused(
         &mut client,
         &edit,
-        "Missing expected.model. Read the current model (revision 2) with read_model, \
-         then retry with its revision in expected.model.",
+        "Missing expected.model. The current model revision is 2. \
+         For editable models, call read_model first. Retry with the intended revision in expected.model.",
     );
     edit["expected"] = json!({"model":revision});
     edit["arguments"]["values"]["loads"] = json!(["point_load"]);
