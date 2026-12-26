@@ -47,6 +47,13 @@ class HistoryTests(unittest.TestCase):
                 removed = save(head, side)
                 other_move = save(side, records=b)
                 overwritten = save(side, records=c)
+                occupied = save(side, **{"records/x": c}, solver=b)
+                peer = save(move, records=b, other=c)
+                # Why: Moving a peer over an existing target appears as a modification and a deletion.
+                for fault in (save(peer, records=c), save(peer, move, records=c),
+                              save(edit, occupied, records=b), save(occupied, edit, records=b)):
+                    with self.subTest(overwrite=fault), self.assertRaisesRegex(ValueError, "history"):
+                        follow(fault)
                 for fault in (save(save(head), records=c), save(removed, side, records=c),
                               save(carry, records=b), save(base, records=a), save(edit, solver=b, records=b),
                               save(save(edit, extra=b), records=b), save(save(move, extra=b), records=b),
