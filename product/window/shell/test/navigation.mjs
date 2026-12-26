@@ -82,7 +82,7 @@ function checkRetained(rows,model) {
   for(const id of ["read-gate","read-leg","read-stop","read-l5","confirmed","pending","renamed","restored","by-tool","after-tool-undo"]) {
     assert.ok(rows[id].navigation.attribute,id);
   }
-  const end=rows["after-tool-undo"].navigation;
+  const end=rows["cancel-note"].navigation;
   assert.deepEqual(end.stale,["stale",true]);
   const [revision,view,marks]=end.confirm;
   assert.equal(revision,view.revision);
