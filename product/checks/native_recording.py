@@ -62,8 +62,7 @@ def remove_recording(path, original):
 
 
 def follow(pid, folder, before, finished):
-    # Why: DTServiceHub uses the user's temporary directory even when xctrace has its own.
-    # Only the recorder opening the new file for import establishes which recording is ours.
+    # Why: DTServiceHub ignores TMPDIR, so only the recorder's own open proves which new file is ours.
     candidates = set()
     scan = 0
     while not finished.is_set():
