@@ -14,8 +14,8 @@ struct PackEdits {
 
 // Why: An installation may omit either edit. Only the packaged catalogue says what it offers.
 static EDITS: LazyLock<PackEdits> = LazyLock::new(|| {
-    const PACKAGED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/operations.json"));
-    let files: crate::resources::Files = serde_json::from_slice(PACKAGED).expect("packaged operations");
+    let packaged = crate::capabilities::OPERATIONS;
+    let files: crate::resources::Files = serde_json::from_slice(packaged).expect("packaged operations");
     let list = Catalogue::from_resources(files).expect("validated operation catalogue");
     PackEdits {
         text: list.operation("write_rule_pack").ok().map(|op| op.name.clone()),
