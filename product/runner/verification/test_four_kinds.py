@@ -378,6 +378,11 @@ class FourKinds(unittest.TestCase):
                     four_kinds.history(root, replaced)
                 with self.assertRaisesRegex(ValueError, "history for lower"):
                     four_kinds.history(root, child(replaced, move))
+                (root / solver).write_text(adapted.replace("evaluate_lower_from_the_members_and_their_case", "replacement"))
+                dropped = save("drop the original statement")
+                for parents in ((dropped, move), (move, dropped)):
+                    with self.subTest(restored=parents), self.assertRaisesRegex(ValueError, "history for lower"):
+                        four_kinds.history(root, child(head, *parents))
                 for i, path in enumerate((solver, records, skew, gate)):
                     with self.subTest(path=path):
                         git("switch", "-qc", f"disconnected-{i}", head)
