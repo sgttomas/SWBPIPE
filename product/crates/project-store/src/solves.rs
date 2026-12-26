@@ -38,7 +38,7 @@ pub struct CaseOutcome {
     pub result: CaseEnd,
 }
 
-/// A solve to record against a state already in the history.
+/// A solve and the identity of the state it was given.
 pub struct NewSolve<'a> {
     pub state: &'a str,
     /// The model the solve was given.
@@ -301,18 +301,13 @@ impl Store {
         )?;
         self.keep(lease, before)
     }
-}
 
-impl Project {
-    /// Record a solve once, against the state whose model it solved.
-    pub fn record_solve(
-        &self,
+    fn record_solve(
+        &mut self,
+        state: Option<i64>,
         solve: NewSolve<'_>,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
-        let mut store = self.ready()?;
-        check_name(&solve.table.identity().solve)?;
-        let state = store.state_known(solve.state)?;
         let identity = solve.table.identity();
         for solved in [solve.model.state_id(), identity.state.clone()] {
             if solved != solve.state {
@@ -322,7 +317,7 @@ impl Project {
                 });
             }
         }
-        if store.solve_known(&identity.solve)? {
+        if self.solve_known(&identity.solve)? {
             return Err(ProjectError::Fixed(format!("Solve {}", identity.solve)));
         }
         // Why: Taken apart from the rows, the messages could be those of another solve.
@@ -337,7 +332,16 @@ impl Project {
         };
         let text = memory::written(&head)? + context.len() as u64;
         let text = text + identity.solve.len() as u64;
-        let written = || {
+        // Why: A first solve adds the same compressed model that record_state would keep.
+        let text = match state {
+            Some(_) => text,
+            None => text.saturating_add(solve.model.stored().len() as u64),
+        };
+        let written = |store: &Store| {
+            let state = match state {
+                Some(id) => id,
+                None => store.insert_state(solve.model, solve.state, &head.recorded)?,
+            };
             Ok(Written {
                 name: &identity.solve,
                 state,
@@ -346,7 +350,33 @@ impl Project {
                 context: &context,
             })
         };
-        store.write_solve(solve.table, written, text, memory)
+        self.write_solve(solve.table, written, text, memory)
+    }
+}
+
+impl Project {
+    /// Record a solve once against a state already in the history.
+    pub fn record_solve(
+        &self,
+        solve: NewSolve<'_>,
+        memory: &dyn Memory,
+    ) -> Result<(), ProjectError> {
+        let mut store = self.ready()?;
+        check_name(&solve.table.identity().solve)?;
+        let state = store.state_known(solve.state)?;
+        store.record_solve(Some(state), solve, memory)
+    }
+
+    /// Record a completed solve and, if new, its model state in the same transaction.
+    pub fn record_solved_state(
+        &self,
+        solve: NewSolve<'_>,
+        memory: &dyn Memory,
+    ) -> Result<(), ProjectError> {
+        let mut store = self.ready()?;
+        check_name(&solve.table.identity().solve)?;
+        let state = store.state_row(solve.state)?;
+        store.record_solve(state, solve, memory)
     }
 
     /// List every state with the solves recorded against it, in the order they were recorded.

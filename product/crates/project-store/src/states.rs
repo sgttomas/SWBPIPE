@@ -122,23 +122,32 @@ impl Store {
         let most = memory::text(bytes).saturating_add(memory::FIXED);
         let lease = memory::take(memory, "a model state", most)?;
         let before = self.added_bytes()?;
+        self.insert_state(model, &hash, &now()?)?;
+        self.keep(lease, before)?;
+        Ok(hash)
+    }
+
+    pub(crate) fn insert_state(
+        &self,
+        model: &Model,
+        hash: &str,
+        recorded: &str,
+    ) -> Result<i64, ProjectError> {
         let packed = memory::pack(model.stored().as_bytes());
         let id = self.next("state")?;
-        let recorded = now()?;
         self.link.execute(
             "INSERT INTO main.state VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 id,
                 hash,
                 recorded,
-                bytes,
+                model.stored().len() as u64,
                 Weight::of(model.stored().as_bytes()).price(),
                 packed,
-                state_digest(&hash, &recorded)
+                state_digest(hash, recorded)
             ],
         )?;
-        self.keep(lease, before)?;
-        Ok(hash)
+        Ok(id)
     }
 
     /// Read the model a state holds and check it against the state's hash.

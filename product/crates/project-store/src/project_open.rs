@@ -231,17 +231,17 @@ impl Store {
     }
 
     // Why: Unsaved work stays in memory until the person saves.
-    pub(crate) fn keep(
-        &mut self,
-        mut lease: Box<dyn Lease>,
-        before: u64,
-    ) -> Result<(), ProjectError> {
+    pub(crate) fn keep(&mut self, lease: Box<dyn Lease>, before: u64) -> Result<(), ProjectError> {
         let added = self.added_bytes()?.saturating_sub(before);
+        self.retain(lease, added);
+        Ok(())
+    }
+
+    pub(crate) fn retain(&mut self, mut lease: Box<dyn Lease>, added: u64) {
         lease.shrink_to(added);
         if added > 0 {
             self.held.push(lease);
         }
-        Ok(())
     }
 
     pub(crate) fn databases(&self) -> impl Iterator<Item = &'static str> + use<> {

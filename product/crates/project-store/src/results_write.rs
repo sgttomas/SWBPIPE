@@ -462,7 +462,7 @@ impl Store {
     pub(crate) fn write_solve<'a>(
         &mut self,
         table: &Held,
-        solve: impl FnOnce() -> Result<Written<'a>, ProjectError>,
+        solve: impl FnOnce(&Self) -> Result<Written<'a>, ProjectError>,
         text: u64,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
@@ -479,15 +479,20 @@ impl Store {
             .saturating_add(memory::text(text))
             .saturating_add(memory::FIXED);
         let lease = memory::take(memory, "recording the solve", most)?;
-        let solve = solve()?;
         let before = self.added_bytes()?;
-        let act = self.link.unchecked_transaction()?;
-        let written = insert(self, table, size, &solve, memory);
-        let written = written.and_then(|()| Ok(act.commit()?));
+        let written = (|| -> Result<_, ProjectError> {
+            let act = self.link.unchecked_transaction()?;
+            let solve = solve(self)?;
+            insert(self, table, size, &solve, memory)?;
+            // Why: A failed measurement must still roll back both the state and its solve.
+            let added = self.added_bytes()?.saturating_sub(before);
+            act.commit()?;
+            Ok(added)
+        })();
         // Why: A statement keeps the text it was last given.
         self.link.flush_prepared_statement_cache();
-        written?;
-        self.keep(lease, before)
+        self.retain(lease, written?);
+        Ok(())
     }
 }
 

@@ -291,6 +291,16 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
         project.record_solve(next, pool)
     });
     let edited = changed(&model, 44.0);
+    let new_state = edited.state_id();
+    let revised = table("revised", &new_state, &all, true);
+    prepared("a solve and its new state", fresh, |project, pool| {
+        let revised = NewSolve {
+            state: &new_state,
+            model: &edited,
+            ..solve(&revised)
+        };
+        project.record_solved_state(revised, pool)
+    });
     prepared("recording a state", fresh, |project, pool| {
         project.record_state(&edited, pool)
     });

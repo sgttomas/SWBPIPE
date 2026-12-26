@@ -14,10 +14,12 @@ rules, and the model that was open when it was saved. It reads no result.
 
 - `record_state` adds the model under its IF-02 hash. The same model is
   always the same state.
-- `record_solve` takes a solved table, the model it solved and the state
-  it belongs to. It refuses a solve whose model does not hash to that
-  state, and a name already used. The status and messages are those the table
-  itself holds.
+- `record_solved_state` records a completed solve and its model state together.
+  It reuses an existing state. If recording fails, neither a new state nor
+  a solve enters the history. `record_solve` requires the state to be in the
+  history already. Both refuse a name already used, a model that does not
+  hash to the named state or a table from another state. The table supplies
+  the status and messages.
 - `record_run` adds a run of a rule pack on a recorded solve, with every
   evaluation. See [Runs of a rule pack](#runs-of-a-rule-pack).
 - `record_entry` adds an export, an import with its numbers or a comparison.
