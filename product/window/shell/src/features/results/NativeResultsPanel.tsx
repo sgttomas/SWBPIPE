@@ -98,8 +98,9 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
     setNotice(undefined);
     if (!page || !onLocateResult || !canLocate || !revision) return;
     try {
-      const location = await locateResult(session, page, item, revision);
+      const target = await locateResult(session, page, item, revision);
       if (requested.current !== sequence || session.snapshot().view?.revision !== revision) return;
+      const location = target && refreshOf ? {...target, refresh: true} : target;
       if (!location) setNotice("This reading has no location on the drawing.");
       if (location) linked.current = {ordinal:item.ordinal, location};
       onLocateResult(location, refreshOf);

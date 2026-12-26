@@ -990,6 +990,42 @@ test("the selected end keeps its own signed reading when the other end supplies 
   assert.equal(label().textContent,"pipe ab");
 });
 
+test("a units refresh updates only the linked row and cannot restore a cleared reading or move the camera",async()=>{
+  document.documentElement.dataset.theme="light";
+  const {host}=testHost();
+  const key={kind:"node",id:"b"};
+  const reading={ordinal:1,kind:"global_nodal_displacement_y",quantity:"Displacement Y",value:"0.4 mm",
+    station:"node",component:"nodal_displacement_y",frame:"global"};
+  const display=(update:Partial<Locate>={})=><Viewport host={host} revision={4} previews={[identity]} selected={key}
+    locate={{key,source:identity,basis,reading,...update}} onSelect={()=>assert.fail("selection changed")}/>;
+  const ui=render(display());
+  await screen.findByLabelText("Table reading");
+  await waitFor(()=>assert.equal(revision(),"4"));
+  const si={refresh:true,reading:{...reading,value:"0.0004 m"}};
+  for (const source of [{...identity,solve:"other"},{...identity,state:"other"},{...identity,revision:3}]) {
+    ui.rerender(display({...si,source}));
+    assert.equal(screen.getByLabelText("Table reading").textContent,"0.4 mm");
+  }
+  ui.rerender(display({...si,reading:{...si.reading,ordinal:0}}));
+  assert.equal(screen.getByLabelText("Table reading").textContent,"0.4 mm");
+  ui.rerender(display(si));
+  assert.equal(labels("node b").textContent,"bUY 0.0004 m");
+  ui.rerender(display({refresh:true}));
+  assert.equal(labels("node b").textContent,"bUY 0.4 mm");
+  change("Colour by","");
+  click("Fit load arrows");
+  const gpu=WebGLRenderer.last;
+  const pose=gpu.camera!.position.clone();
+  assert.ok(gpu.scene!.getObjectByName("support-attachment"));
+  ui.rerender(display(si));
+  assert.ok(!screen.queryByLabelText("Table reading"));
+  assert.ok(gpu.scene!.getObjectByName("support-attachment"));
+  assert.ok(gpu.camera!.position.equals(pose));
+  ui.rerender(display({reading:si.reading}));
+  assert.equal(screen.getByLabelText("Table reading").textContent,"0.0004 m");
+  assert.ok(!gpu.scene!.getObjectByName("support-attachment"));
+});
+
 test("a new result at a node without displacement rows never borrows another node's readings",async()=>{
   document.documentElement.dataset.theme="light";
   const {host}=testHost(readings(cantilever(),{b:[0,.4,-.1]}));

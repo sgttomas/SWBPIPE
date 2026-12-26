@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { ResultBasis, SelectionKey, SolveIdentity, SolvedView, ViewReading } from "@swbpipe/app";
-import { addQuantities, caseName, cases, displacementKinds, readArrays, reactionKind, rotationKinds, solvedView, type Preview,
-  type Sources, type ViewHost } from "./arraySource.js";
+import { addQuantities, caseName, cases, displacementKinds, readArrays, reactionKind, rotationKinds, sameSolve, solvedView,
+  type Preview, type Sources, type ViewHost } from "./arraySource.js";
 import { geometry, type GeometryIndex } from "./geometry.js";
 import { buildDeformationOverlay, buildRotationOverlay, deformationAtPhase } from "./deformationOverlay.js";
 import { buildReactionOverlay } from "./reactionOverlay.js";
@@ -12,6 +12,8 @@ import type { Overlays } from "./layers.js";
 export type Locate = Readonly<{
   key: SelectionKey;
   source?: SolveIdentity;
+  // Why: A units change only updates the displayed value of a still-linked row.
+  refresh?: boolean;
   basis?: ResultBasis;
   reading?: Readonly<{ordinal?:number; kind: string; quantity: string; value: string; station: string; component: string; frame: string;
     row?:ViewReading["row"]}>;
@@ -233,7 +235,13 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   // Why: Apply the instruction before a frame can combine the new selection with the previous solve.
   if (previous!==locate) {
     remember(locate);
-    if (locate?.source) {
+    if (locate?.refresh) {
+      // Why: The original request owns the camera and any later selection within an earlier solve.
+      if (choice && expected && locate.source && sameSolve(locate.source,expected) &&
+          reading?.ordinal!==undefined && reading.ordinal===locate.reading?.ordinal) {
+        choose({...choice,reading:{...reading,value:locate.reading.value}});
+      }
+    } else if (locate?.source) {
       const {solve}=locate.source;
       // Why: A model input belongs to no case, so following it leaves the chosen case alone.
       const basis=locate.basis ? caseName(locate.basis) : choice?.solve===solve ? choice.basis : undefined;
