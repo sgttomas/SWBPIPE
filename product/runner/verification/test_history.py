@@ -142,12 +142,20 @@ class HistoryTests(unittest.TestCase):
                 args = root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", original)
                 seed = git("rev-parse", "seed") if git("tag", "-l", "seed") else None
                 if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line", "placeholder_kept_by_a_merge", "moved_away_and_back",
-                            "deleted_on_another_line", "link_elsewhere", "same_bytes_moved_beside_it",
+                            "deleted_on_another_line", "link_elsewhere", "distinct_files_moved_beside_it",
                             "another_file_moved_the_same_way", "gone_beside_another_file",
-                            "moved_away_inside_a_merge", "path_used_again_and_left", "replaced_and_moved_on",
+                            "path_used_again_and_left", "replaced_and_moved_on",
                             "moved_out_of_the_second_line", "source_named_since", "named_since_fork",
-                            "merge_over_unrelated_target"):
+                            "retained_across_conflicting_branch"):
                     self.assertEqual(history(*args, seed=seed), git("rev-parse", "good"))
+                elif name == "merge_over_unrelated_target":
+                    with self.assertRaisesRegex(ValueError, "new.rs.*conflicting destination"):
+                        history(*args)
+                    with self.assertRaisesRegex(ValueError, "new.rs"):
+                        history(*args, seed=start)
+                elif name == "second_move_over_unrelated_target":
+                    with self.assertRaisesRegex(ValueError, "new.rs.*no unique exact rename"):
+                        history(*args)
                 else:
                     with self.assertRaisesRegex(ValueError, "new.rs"):
                         history(*args, seed=seed)
@@ -365,6 +373,24 @@ class HistoryTests(unittest.TestCase):
         self.case_plain(git, save, merge, start)
         self.link(git, "old.rs")
         save()
+
+    def case_distinct_files_moved_beside_it(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        save(new=None, aside="text", decoy=None, other="decoy")
+        save(aside=None, other=None, new="text", decoy="decoy")
+
+    def case_copied_beside_move(self, git, save, merge, start):
+        save(old=None, new="text", copy="text")
+
+    def case_retained_across_conflicting_branch(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        git("reset", "-q", "--hard", start)
+        merge(save(new="other"), "good")
+
+    def case_unrelated_parent_has_identical_target(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        git("reset", "-q", "--hard", start)
+        merge(save(new="text"), "good")
 
     def case_same_bytes_moved_beside_it(self, git, save, merge, start):
         save(alpha="text")

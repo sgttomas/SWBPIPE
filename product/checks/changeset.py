@@ -157,6 +157,14 @@ def _before(past: History, oid: str, path: str) -> list[tuple[str, str]]:
     # Why: Equal bytes show what moved. A likeness is a guess, and a file that stays where it was did not move.
     if moved := [(p, name) for p, how in found.items() if how == "A" for name, step in rows[p].items()
                  if step.status == "D" and step.old == rows[p][path].new and step.old_mode[:3] == rows[p][path].mode[:3]]:
+        # Why: Equal files moving together cannot be paired by their bytes, nor can a move and its copy.
+        if len({name for _, name in moved}) != 1:
+            return []
+        for p, _ in moved:
+            new = rows[p][path]
+            if any(name != path and step.status == "A" and step.new == new.new and step.mode[:3] == new.mode[:3]
+                   for name, step in rows[p].items()):
+                return []
         return moved
     return [(p, path) for p, how in found.items() if how == "M"]
 
@@ -214,15 +222,25 @@ def moves_made(root: Path, base: str, head: str, source: str, target: str, origi
 
     # Why: Count the actual rename edge, even when another parent of a merge had its own file at the target.
     made, seen = {}, set()
+    conflict = False
     while first:
         here = first.pop()
         if here in seen:
             continue
         seen.add(here)
         for child in children.get(here, ()):
+            oid, path = child
+            if here[1] != path and any(status(past.steps[p, oid], path) != "A" for p in past.parents[oid]):
+                conflict = True
             if here[1] == source and child[1] == target:
-                made[child[0]] = past.steps[here[0], child[0]][target].new
+                made[oid] = past.steps[here[0], oid][target].new
             first.add(child)
+    if len(made) == 1:
+        if conflict:
+            raise ValueError(f"{target}: conflicting destination during a merge")
+        # Why: Matching one parent cannot prove identity if another equally plausible parent has a different origin.
+        if any(parent not in seen and seen.intersection(next_steps) for parent, next_steps in children.items()):
+            raise ValueError(f"{target}: ambiguous file history")
     return made
 
 
