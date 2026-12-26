@@ -5,6 +5,7 @@ code_paths:
   - product/crates/results/kinds/**
   - product/crates/results/src/reader/**
   - product/crates/assistant-tools/**
+  - product/crates/case-solving/tests/never_negative_kinds.rs
   - product/crates/results/tests/**
   - product/crates/operations/**
   - product/app/**
@@ -78,7 +79,9 @@ needs:
       the cases and combinations a rule applies to through it, and an
       evaluation whose result is absent reports no outcome (REQ-003, REQ-005,
       AC-003, AC-005, AC-006, VER-002, VER-005). Compare governing sources, operation, factors and
-      signed or unsigned component identity through IF-04.
+      signed or unsigned component identity through IF-04. Use the
+      reader's rounding and CSV line and the application's new-file writer
+      for the stress and ratio table (DL-84, AC-011, VER-008).
   - from: DEL-06-01
     gating: false
     condition: >-

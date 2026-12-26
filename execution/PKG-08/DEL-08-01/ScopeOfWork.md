@@ -101,7 +101,13 @@ Claims that define the piece of work and its boundary:
   `execution/PRODUCT_STRUCTURE.md`). MOD-12 defines IF-12. Add pack edits
   through IF-08 in MOD-09, capabilities through IF-29 in MOD-19 and panels
   through IF-28 in MOD-25. Add to MOD-04's reader a read of the warnings each
-  held solve stores, by case (decomposition §21, DL-77). IF-12 is pure
+  held solve stores, by case (decomposition §21, DL-77). Each IF-05
+  declaration states whether its kind can be negative. MOD-07 gains only
+  a test of those declarations on solved cases and combinations (DL-83).
+  The table uses MOD-04's rounding and CSV line. In MOD-19, DEL-10-01's
+  session holds the working pack and DEL-07-01's CSV writer also serves
+  this table. MOD-21 follows the session type and states how to collect
+  a paged answer once for the tool set (DL-84). IF-12 is pure
   in-process evaluation on an identified draft or saved version. It reads
   results and named data only, changes nothing and gives within or exceeding.
   It is free to change.

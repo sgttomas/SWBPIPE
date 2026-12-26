@@ -32,6 +32,16 @@ export type RatioTable = Readonly<{
 export type RatioView = Readonly<{ offset: number; limit: number; show?: Kind }>;
 export const firstView: RatioView = { offset: 0, limit: 25 };
 
+export function rangeText(page: RatioTable) {
+  if (!page.total) return "No matching rows";
+  return (page.offset + 1) + "–" + (page.offset + page.rows.length) + " of " + page.total;
+}
+
+export function turn(view: RatioView, forward: boolean): RatioView {
+  const offset = Math.max(0, view.offset + (forward ? view.limit : -view.limit));
+  return { ...view, offset };
+}
+
 export const shownKinds = (view: RatioView) => view.show && { show: [view.show] };
 
 export async function evaluateRules(session: Session, { solve, revision }: Job, view: RatioView): Promise<RatioTable> {

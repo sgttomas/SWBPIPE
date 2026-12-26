@@ -2,11 +2,10 @@ import { useEffect, useId, useState } from "react";
 import type { Panel, PanelProps } from "../../panels.js";
 import type { Run } from "../../session.js";
 import { resultAge } from "../result-export/csvProvenance.js";
-import { rangeText, turn } from "../results/resultsNavigator.js";
 import registration from "./panel.json" with { type: "json" };
 import { PackChanges } from "./PackChanges.js";
 import { saveOutcomes } from "./stressRatioSave.js";
-import { KINDS, evaluateRules, firstView, recordsOf, shownColumns, type Kind, type RatioRow, type RatioTable, type RatioView } from "./stressRatioTable.js";
+import { KINDS, evaluateRules, firstView, rangeText, recordsOf, shownColumns, turn, type Kind, type RatioRow, type RatioTable, type RatioView } from "./stressRatioTable.js";
 
 const KIND_NAMES: Readonly<Record<Kind, string>> = {
   looks_wrong: "Values that look wrong", exceeding: "Exceeding", within: "Within", no_outcome: "No outcome",
