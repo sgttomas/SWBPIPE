@@ -350,6 +350,10 @@ class InstalledClient(unittest.TestCase):
         self.assertTrue(includes("product/checks/real-window/client.mjs", trial))
         self.assertTrue(includes(native_client.RESULTS + "additional.json", trial))
         self.assertFalse(includes("product/checks/native_network.py", trial))
+        self.assertTrue(includes("product/checks/native_network.py", "native-history"))
+        self.assertTrue(includes("apps/desktop/src-tauri/src/solve_attestation.rs", "native-history"))
+        self.assertTrue(includes("execution/_Decomposition/EarlierVersionAccount.csv", "native-history"))
+        self.assertFalse(includes("docs/README.md", "native-history"))
         self.assertTrue(includes("product/reference/raw/sources.py", "native-history"))
         self.assertTrue(includes("product/checks/hygiene.py", "native-history"))
 

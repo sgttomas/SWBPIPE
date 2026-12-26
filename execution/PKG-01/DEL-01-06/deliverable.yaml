@@ -89,7 +89,7 @@ needs:
       column, as moved or adapted, alone or with other pieces of work:
       P-56 (Real-window test driver and performance runner). DEL-01-04
       carries the row's real-window driver: each file of it is under
-      `product/checks/real-window/` with `git log --follow` reaching its
+      `product/checks/real-window/` with its history reaching its
       path in one of the row's locations (DEL-01-04: REQ-005, AC-005).
       The row gives its performance runner to DEL-10-07. This piece's
       history check fails, naming the row, for a carried part whose
@@ -579,7 +579,7 @@ needs:
       (`EarlierVersionAccount.csv`) names DEL-11-01 for in its DoneBy
       column, as moved or adapted, alone or with other pieces of work:
       P-58 (The assistant's tools: catalogue and dispatch). Each of the
-      six files of P-58 is reached by `git log --follow` from a file in
+      six files of P-58 is reached by the history of a file in
       the new structure, moved before it was changed (DEL-11-01:
       REQ-009, AC-011). This piece's history check fails, naming the
       row, for a carried part whose location no file's history reaches,
