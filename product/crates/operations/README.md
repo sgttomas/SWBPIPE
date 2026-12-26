@@ -550,19 +550,28 @@ and angle stay. Three moves that include a bend are refused:
 - A move of part of a pressure region, if a terminal is given only by its
   position, no other member of the region ends there and the move would leave it.
 
-Three known limits concern an end or a terminal that is given only by its
-position. The first two also apply when only straight pipes are moved.
+An end can name its node or element. The element can list the end, and a
+cap can name it as its closed end. For a position alone, the editor
+looks on the owning element first. If none of its nodes has a complete
+position, the editor looks on the members of the end’s pressure regions.
+A terminal at one node does not permit a join at another node in the
+same place. Name the node if the position leaves a choice between
+nodes that would move apart.
+Coincident nodes can move together even in different units. Complete a
+partial position before moving a node that could carry the end.
 
-- **Mixed units.** After a line has been turned, an end in another length unit
-  than its node can differ from it by rounding. A later move then takes the two
-  for separate points. The end stays behind without a message, or a correct move
-  is refused.
-- **Two nodes at one place.** Where a loop ends at the position of its start, a
-  terminal of the last pipe can go along with the first pipe instead.
-- **A shift that leaves a bend out.** An end or terminal at the centre of that
-  bend, or at an unused node beside it, can stay behind.
-
-Naming the node of the end or terminal avoids the first two (#942).
+On a run transform or a direct node move, a matching position follows the
+node in the end’s own units. The editor converts the moved node’s coordinates
+once, with the same comparison as for reconnecting. Restating an axis in
+another unit leaves the matching end coordinate and its source intact.
+If the change of unit alone would create or break a match, the editor
+refuses the change.
+If an earlier edit separated the positions, their values alone cannot
+show which node the end used to follow.
+Check those ends and identify their nodes before moving the line again.
+If you shift both adjacent pipes and leave the bend out, its centre and
+an end at that centre can stay behind. A position at an unused node
+beside the bend also does not establish an attachment to a pipe end.
 
 The solver refuses a bend of 180° or more. At some angles the editor also
 refuses to turn a bend of exactly 180°, because its chord rounds longer than its
