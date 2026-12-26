@@ -369,7 +369,8 @@ impl<'a, D: Document> History<'a, D> {
         }
         let mut states = self.states.clone();
         let restored = self.replay(&live, Some(&mut states));
-        let (restored, _) = restored.map_err(|(_, reason)| reason)?;
+        let (restored, _) =
+            restored.map_err(|fault| self.resolve(fault, &selected, action.redo()))?;
         // Why: The text of the new state must exist before that state replaces the present one.
         restored.model.stored();
         let movement = Movement {

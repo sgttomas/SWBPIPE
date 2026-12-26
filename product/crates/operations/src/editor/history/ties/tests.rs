@@ -58,7 +58,7 @@ fn a_refusal_replays_at_most_thirty_steps_or_about_two_undos() {
         let mut history = history(&list, weights, steps);
         let moves = (1..=weights).rev().map(|step| (step, false)).collect();
         let mut count = 0;
-        let way = history.way(moves, &[0], false, &mut count, &mut false);
+        let way = history.way(moves, &[0], false, &mut count, &mut Needs::default());
         assert_eq!(
             (count, way.is_some()),
             (replayed, named),

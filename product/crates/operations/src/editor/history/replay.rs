@@ -1,10 +1,12 @@
 //! Reapply retained edits in their original order on private documents.
 use super::{identical, states::States, History};
 use crate::editor::{
-    sources::Selected, Arguments, Call, Change, Document, Editor, Model, Origin, Record,
-    RecordChange,
+    creation::separation,
+    sources::Selected,
+    transform::{same_centre, ArmFrame},
+    Arguments, Call, Change, Document, Editor, Model, Origin, Record, RecordChange,
 };
-use open_pipe_stress_canonical_json::model::{Attribution, Datum};
+use open_pipe_stress_canonical_json::model::{Attribution, Datum, Quantity};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Input {
@@ -12,6 +14,90 @@ pub(super) struct Input {
     selected: Option<Selected>,
     imported: Option<Origin>,
     predecessors: Vec<String>,
+    placed: Option<Placed>,
+}
+
+// Why: An entered offset says where it lies on the component only together with the chord at that time.
+struct Placed {
+    frame: ArmFrame,
+    rests: BTreeSet<String>,
+}
+
+impl Placed {
+    fn new(after: &Model, call: &Call) -> Option<Self> {
+        // Why: A transform turns the offset itself, so nobody entered it.
+        if let Arguments::Transform { .. } = call.arguments {
+            return None;
+        }
+        let member = after.get(call.arguments.target())?;
+        let frame = ArmFrame::capture(after, member)?;
+        let ends =
+            |row: &Record| ["from_node", "to_node"].map(|key| row.text(key).map(String::from));
+        let own = ends(member);
+        let span = member.text("replaces_span").and_then(|id| after.get(id));
+        let ends = match span {
+            Some(span) if own.contains(&None) => ends(span),
+            _ => own,
+        };
+        let rests = ends.into_iter().flatten().chain([member.id.clone()]);
+        Some(Self {
+            frame,
+            rests: rests.collect(),
+        })
+    }
+}
+
+/// The step that stops a replay, and the earlier turns that an offset entered in it conflicts with.
+pub(super) struct Fault {
+    pub step: usize,
+    pub reason: String,
+    pub turns: Vec<usize>,
+}
+
+enum Refusal {
+    Reason(String),
+    Offset,
+}
+
+impl From<String> for Refusal {
+    fn from(reason: String) -> Self {
+        Self::Reason(reason)
+    }
+}
+
+const OFFSET: &str = "centre_of_gravity_";
+
+// Why: A turn carries the offset that it finds. Only what this edit gave the offset can stay behind.
+fn given(change: &Change) -> Option<Record> {
+    let keys = change.entries.keys();
+    let supplied = keys.filter(|key| key.starts_with(OFFSET)).count();
+    let on = |row: &&RecordChange| {
+        let after = row.after.as_ref();
+        after.is_some_and(|s| s.record.id == change.target)
+    };
+    let row = change.records.iter().find(on).filter(|_| supplied > 0)?;
+    let mut given = row.after.as_ref()?.record.clone();
+    let Some(before) = row.before.as_ref().map(|s| &s.record) else {
+        return Some(given);
+    };
+    if same_centre(before, &given) {
+        return None;
+    }
+    if supplied < 3 {
+        let fields = given.fields.iter_mut();
+        for (key, field) in fields.filter(|(key, _)| key.starts_with(OFFSET)) {
+            let entry = field.entered.as_mut().map(|entry| &mut entry.value);
+            if let Some((Datum::Quantity(new), old)) = entry.zip(before.quantity(key)) {
+                if let Ok(value) = separation(old, new, "m") {
+                    *new = Quantity {
+                        value,
+                        unit: "m".into(),
+                    };
+                }
+            }
+        }
+    }
+    Some(given)
 }
 
 fn insertion(args: &mut Arguments) -> Option<&mut usize> {
@@ -30,6 +116,7 @@ impl Input {
         selected: Option<Selected>,
         imported: Option<Origin>,
     ) -> Self {
+        let placed = Placed::new(after, call);
         let mut call = call.clone();
         // Why: An earlier inserted row may be absent when an independent later edit is replayed.
         let predecessors = match insertion(&mut call.arguments) {
@@ -44,6 +131,7 @@ impl Input {
             selected,
             imported,
             predecessors,
+            placed,
         }
     }
 
@@ -51,7 +139,7 @@ impl Input {
         &self,
         editor: &mut Editor<'_, D>,
         original: &Change,
-    ) -> Result<(), String> {
+    ) -> Result<(), Refusal> {
         let mut call = self.call.clone();
         if let Some(position) = insertion(&mut call.arguments) {
             let rows = &editor.model().records().records;
@@ -74,7 +162,12 @@ impl Input {
             return Err(format!(
                 "The weight in the edit to {} would turn with its pipe",
                 original.target
-            ));
+            )
+            .into());
+        }
+        let placed = self.placed.as_ref().zip(given(original));
+        if placed.is_some_and(|(at, given)| at.frame.would_turn(&given, editor.model())) {
+            return Err(Refusal::Offset);
         }
         // Why: Each turn works its corrections out again, so they can differ without a conflict.
         let [old, new] = [original, &result].map(|change| {
@@ -97,7 +190,8 @@ impl Input {
             return Err(format!(
                 "The edit to {} depends on the selected work",
                 original.target
-            ));
+            )
+            .into());
         }
         Ok(())
     }
@@ -210,7 +304,7 @@ impl<'a, D: Document> History<'a, D> {
         &self,
         live: &[bool],
         mut states: Option<&mut States<D>>,
-    ) -> Result<(Editor<'a, D>, usize), (usize, String)> {
+    ) -> Result<(Editor<'a, D>, usize), Fault> {
         let now = self.applied();
         let first = (0..live.len()).find(|&i| live[i] != now[i]);
         let first = first.unwrap_or(live.len());
@@ -234,7 +328,11 @@ impl<'a, D: Document> History<'a, D> {
                 if previous.filter(|i| Some(*i) >= dependency.since) != dependency.previous {
                     let reason =
                         format!("Step {} depends on {}", super::number(i), dependency.input);
-                    return Err((i, reason));
+                    return Err(Fault {
+                        step: i,
+                        reason,
+                        turns: Vec::new(),
+                    });
                 }
             }
             if i < start {
@@ -251,9 +349,23 @@ impl<'a, D: Document> History<'a, D> {
                 let noted = restated(change, result.model());
                 let expected = noted.filter(|_| settled(&change.target));
                 let expected = expected.as_ref().unwrap_or(change);
-                input.apply(&mut result, expected).map_err(|e| {
-                    let reason = format!("Step {} cannot be preserved: {e}", super::number(i));
-                    (i, reason)
+                let done = input.apply(&mut result, expected);
+                done.map_err(|refusal| {
+                    let (reason, turns) = match refusal {
+                        Refusal::Reason(reason) => (reason, Vec::new()),
+                        Refusal::Offset => {
+                            let reason = format!(
+                                "The centre of gravity on {} would no longer lie as entered",
+                                change.target
+                            );
+                            (reason, self.turns(i, live, input))
+                        }
+                    };
+                    Fault {
+                        step: i,
+                        reason: format!("Step {} cannot be preserved: {reason}", super::number(i)),
+                        turns,
+                    }
                 })?;
             }
             if let Some(states) = &mut states {
@@ -261,6 +373,16 @@ impl<'a, D: Document> History<'a, D> {
             }
         }
         Ok((result, replayed))
+    }
+
+    // Why: Of the earlier steps not as they were at entry, only one that moves the chord can matter.
+    fn turns(&self, step: usize, live: &[bool], input: &Input) -> Vec<usize> {
+        let ties = &self.steps[step].transaction.ties;
+        let moved = (0..step).filter(|&j| live[j] != ties.applied(j));
+        let rests = &input.placed.as_ref().unwrap().rests;
+        moved
+            .filter(|&j| self.steps[j].transaction.ties.turns(rests))
+            .collect()
     }
 
     // Why: Every step before the first change is applied as it was, so its result still holds.

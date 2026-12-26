@@ -1,9 +1,24 @@
-//! Keep a turn of a pipe and an edit of a weight on it in the order they were made.
-use super::{number, Change, Document, History};
+//! Keep a turn of a pipe or component and an edit of what lies on it in the order they were made.
+use super::{number, replay::Fault, Change, Document, History};
 use crate::editor::transform::Reliance;
+use open_pipe_stress_canonical_json::model::Author;
 use std::collections::{BTreeSet, VecDeque};
 
 type Move = (usize, bool);
+
+/// The directions to give when no order was found.
+#[derive(Default)]
+struct Needs {
+    undo: bool,
+    redo: bool,
+}
+
+impl Needs {
+    fn note(&mut self, moves: &[Move]) {
+        self.undo |= moves.iter().any(|&(_, state)| !state);
+        self.redo |= moves.iter().any(|&(_, state)| state);
+    }
+}
 
 pub(super) struct Ties {
     turned: BTreeSet<String>,
@@ -25,6 +40,10 @@ impl Ties {
 
     pub(super) fn applied(&self, earlier: usize) -> bool {
         self.applied[earlier]
+    }
+
+    pub(super) fn turns(&self, rests: &BTreeSet<String>) -> bool {
+        !self.turned.is_disjoint(rests)
     }
 
     fn shared<'t>(&'t self, other: &'t Self) -> Option<&'t Reliance> {
@@ -75,27 +94,9 @@ impl<D: Document> History<'_, D> {
         let Some((cause, newest)) = cause.zip(newest) else {
             return Ok(());
         };
-        let restore = moves.iter().any(|&(_, state)| state);
-        let mut obstructed = moves.iter().any(|&(_, state)| !state);
-        let (pair, way) = match self.way(moves, selected, redo, &mut 0, &mut obstructed) {
-            Some(moves) => {
-                let moves = moves.iter().map(|&(i, state)| {
-                    let way = if state { "redo" } else { "undo" };
-                    format!("{way} step {}", number(i))
-                });
-                let moves = moves.collect::<Vec<_>>().join(", then ");
-                (cause, format!("First {moves}"))
-            }
-            None => {
-                let fallback = if !restore {
-                    "Undo from the newest step back instead"
-                } else if obstructed {
-                    "Undo from the newest step back, then redo the missing earlier steps in order"
-                } else {
-                    "Redo the missing earlier steps in order"
-                };
-                (newest, fallback.into())
-            }
+        let (pair, way) = match self.directions(moves, selected, redo) {
+            Ok(way) => (cause, way),
+            Err(fallback) => (newest, fallback.into()),
         };
         let (step, other, Reliance { weight, pipe, .. }) = pair;
         Err(format!(
@@ -103,6 +104,75 @@ impl<D: Document> History<'_, D> {
             number(step),
             number(other),
         ))
+    }
+
+    /// Name what stands in the way of an offset that was entered for another direction.
+    pub(super) fn resolve(&self, fault: Fault, selected: &[usize], redo: bool) -> String {
+        let chosen = fault.turns.iter().find(|turn| selected.contains(turn));
+        let Some(&turn) = chosen.or(fault.turns.last()) else {
+            return fault.reason;
+        };
+        let mut moves = Vec::new();
+        self.clear(&fault, selected, &mut self.applied(), &mut moves);
+        let way = self.directions(moves, selected, redo);
+        let way = way.unwrap_or_else(String::from);
+        let named = |step: usize| {
+            let actor = match self.steps[step].transaction.changes[0].author {
+                Author::Person => "person",
+                Author::Assistant => "assistant",
+            };
+            format!("step {} by the {actor}", number(step))
+        };
+        format!(
+            "{}. It was entered in {} and depends on the turn in {}. {way}",
+            fault.reason,
+            named(fault.step),
+            named(turn),
+        )
+    }
+
+    fn directions(
+        &self,
+        moves: Vec<Move>,
+        selected: &[usize],
+        redo: bool,
+    ) -> Result<String, &'static str> {
+        let mut needs = Needs::default();
+        needs.note(&moves);
+        if let Some(moves) = self.way(moves, selected, redo, &mut 0, &mut needs) {
+            let moves = moves.iter().map(|&(i, state)| {
+                let way = if state { "redo" } else { "undo" };
+                format!("{way} step {}", number(i))
+            });
+            let moves = moves.collect::<Vec<_>>().join(", then ");
+            return Ok(format!("First {moves}"));
+        }
+        Err(if !needs.redo {
+            "Undo from the newest step back instead"
+        } else if needs.undo {
+            "Undo from the newest step back, then redo the missing earlier steps in order"
+        } else {
+            "Redo the missing earlier steps in order"
+        })
+    }
+
+    // Why: A step in the way goes back. A step being moved needs each turn as it was at its entry.
+    fn clear(&self, fault: &Fault, moving: &[usize], live: &mut [bool], moves: &mut Vec<Move>) {
+        if !moving.contains(&fault.step) {
+            return self.plan(fault.step, false, live, moves);
+        }
+        let [back, forward]: [Vec<_>; 2] = [false, true].map(|state| {
+            let turns = fault.turns.iter().copied();
+            turns
+                .filter(|&turn| self.at_entry(fault.step, turn) == state)
+                .collect()
+        });
+        for turn in back.into_iter().rev() {
+            self.plan(turn, false, live, moves);
+        }
+        for turn in forward {
+            self.plan(turn, true, live, moves);
+        }
     }
 
     fn plan(&self, step: usize, state: bool, live: &mut [bool], moves: &mut Vec<Move>) {
@@ -130,7 +200,7 @@ impl<D: Document> History<'_, D> {
         selected: &[usize],
         redo: bool,
         replayed: &mut usize,
-        obstructed: &mut bool,
+        needs: &mut Needs,
     ) -> Option<Vec<Move>> {
         let mut live = self.applied();
         // Why: A refusal must not take much longer than the undo itself, which replays every step once.
@@ -142,11 +212,7 @@ impl<D: Document> History<'_, D> {
                 return None;
             }
             *replayed += cost;
-            Some(
-                self.replay(trial, None)
-                    .map(|_| ())
-                    .map_err(|(step, _)| step),
-            )
+            Some(self.replay(trial, None).map(|_| ()))
         };
         let mut ahead: VecDeque<_> = moves.into_iter().map(|step| vec![step]).collect();
         ahead.push_back(selected.iter().map(|&i| (i, redo)).collect());
@@ -164,9 +230,27 @@ impl<D: Document> History<'_, D> {
                     live = trial;
                     taken.extend(next);
                 }
-                Err(step) if next.iter().any(|&(i, _)| i == step) => {
+                Err(fault) => {
+                    let step = fault.step;
+                    let moving: Vec<_> = next.iter().map(|&(i, _)| i).collect();
+                    let mut first = Vec::new();
+                    self.clear(&fault, &moving, &mut live.clone(), &mut first);
+                    if !first.is_empty() {
+                        needs.undo |= first
+                            .iter()
+                            .any(|&(i, state)| !state && self.steps[i].applied);
+                        needs.redo |=
+                            moving.contains(&step) && first.iter().any(|&(_, state)| state);
+                        ahead.push_front(next);
+                        for step in first.into_iter().rev() {
+                            ahead.push_front(vec![step]);
+                        }
+                        continue;
+                    }
+                    // Why: A redo can also need a value from an earlier step that has gone back.
+                    needs.redo |= (0..step).any(|i| self.at_entry(step, i) && !live[i]);
                     // Why: Restoring an untied predecessor can conflict with a later edit.
-                    if !*obstructed && !live[step] {
+                    if !needs.undo && !live[step] {
                         let mut prefix = live.clone();
                         for i in 0..=step {
                             if live[i] || (i != step && !self.at_entry(step, i)) {
@@ -174,21 +258,12 @@ impl<D: Document> History<'_, D> {
                             }
                             prefix[i] = true;
                             if let Err(blocker) = attempt(&prefix)? {
-                                *obstructed = live[blocker];
+                                needs.undo = live[blocker.step];
                                 break;
                             }
                         }
                     }
                     return None;
-                }
-                Err(step) => {
-                    *obstructed |= self.steps[step].applied;
-                    let mut first = Vec::new();
-                    self.plan(step, false, &mut live.clone(), &mut first);
-                    ahead.push_front(next);
-                    for step in first.into_iter().rev() {
-                        ahead.push_front(vec![step]);
-                    }
                 }
             }
         }
