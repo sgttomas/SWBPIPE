@@ -151,8 +151,7 @@ struct Diagnostic {
 }
 
 impl Diagnostic {
-    // Why: Each solver route names a combination it could not form first, then any withheld operands. The id
-    // also carries the combination's exact length and name, so another record's warning cannot match.
+    // Why: Each solver route puts the withheld combination first and its exact name in the message id.
     fn withheld_combination(&self) -> Option<&str> {
         let id = self.affected_refs.first()?;
         let (family, _) = self.id.split_once(&format!(":{}:{id}", id.len()))?;

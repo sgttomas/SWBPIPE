@@ -69,7 +69,7 @@ fn answer(model: &Model, names: &[&str]) -> MechanicsEnvelope {
     answer
 }
 
-/// Record through the native session, close it, and read the ends from the reopened file.
+// Why: The ends must come from the file, after the session that recorded them has gone.
 fn reopened(model: &Model, answer: MechanicsEnvelope) -> BTreeMap<String, Value> {
     let list = Capabilities::installed().unwrap();
     let frame = crate::publication::encode(answer, usize::MAX).unwrap();
