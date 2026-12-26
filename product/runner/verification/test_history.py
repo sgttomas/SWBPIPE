@@ -138,7 +138,7 @@ class HistoryTests(unittest.TestCase):
                 start = save(old="text", decoy="decoy", keep="")
                 case(git, save, merge, start)
                 start = git("rev-parse", "begin") if git("tag", "-l", "begin") else start
-                original = "HEAD:new.rs" if name == "source_named_since" else start + ":old.rs"
+                original = start + (":first.rs" if git("tag", "-l", "alias") else ":old.rs")
                 args = root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", original)
                 seed = git("rev-parse", "seed") if git("tag", "-l", "seed") else None
                 if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line", "placeholder_kept_by_a_merge", "moved_away_and_back",
@@ -146,16 +146,22 @@ class HistoryTests(unittest.TestCase):
                             "another_file_moved_the_same_way", "gone_beside_another_file",
                             "path_used_again_and_left", "replaced_and_moved_on",
                             "moved_out_of_the_second_line", "source_named_since", "named_since_fork",
-                            "retained_across_conflicting_branch"):
+                            "retained_across_conflicting_branch", "unchanged_equal_peer",
+                            "equal_peer_retained_from_parent", "unrelated_successor",
+                            "unrelated_move_with_original_bytes", "discarded_successor",
+                            "source_named_since_with_twin", "source_retained_from_other_parent"):
                     self.assertEqual(history(*args, seed=seed), git("rev-parse", "good"))
                 elif name == "merge_over_unrelated_target":
                     with self.assertRaisesRegex(ValueError, "new.rs.*conflicting destination"):
                         history(*args)
                     with self.assertRaisesRegex(ValueError, "new.rs"):
                         history(*args, seed=start)
-                elif name == "second_move_over_unrelated_target":
+                elif name in ("second_move_over_unrelated_target", "both_moved_one_edited",
+                              "side_move_deleted_before_merge_move"):
                     with self.assertRaisesRegex(ValueError, "new.rs.*no unique exact rename"):
                         history(*args)
+                    with self.assertRaisesRegex(ValueError, "new.rs"):
+                        history(*args, seed=start)
                 else:
                     with self.assertRaisesRegex(ValueError, "new.rs"):
                         history(*args, seed=seed)
@@ -234,6 +240,18 @@ class HistoryTests(unittest.TestCase):
         git("reset", "-q", "--hard", start)
         merge(first, save(decoy=None, new="decoy"), old=None, new="text")
         git("tag", "good")
+
+    def case_merge_over_directory(self, git, save, merge, start):
+        first = save(keep="first")
+        git("reset", "-q", "--hard", start)
+        (Path(git("rev-parse", "--show-toplevel")) / "new.rs").mkdir()
+        occupied = save(**{"new.rs/sub": "child"})
+        merge(occupied, first, old=None, new="text")
+
+    def case_source_retained_from_other_parent(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        git("reset", "-q", "--hard", start)
+        merge("good", save(keep="other"), new="text")
 
     def case_second_move_over_unrelated_target(self, git, save, merge, start):
         save(old=None, new="text")
@@ -382,6 +400,88 @@ class HistoryTests(unittest.TestCase):
     def case_copied_beside_move(self, git, save, merge, start):
         save(old=None, new="text", copy="text")
 
+    def case_copy_over_existing_peer(self, git, save, merge, start):
+        save(old=None, new="text", decoy="text")
+
+    def case_copy_over_link(self, git, save, merge, start):
+        self.link(git, "decoy.rs")
+        save()
+        save(old=None, new="text", decoy="text")
+
+    def case_copy_over_peer_in_merge(self, git, save, merge, start):
+        first = save(keep="first")
+        git("reset", "-q", "--hard", start)
+        merge(first, save(keep="second"), old=None, new="text", decoy="text")
+
+    def case_copy_over_link_in_merge(self, git, save, merge, start):
+        self.link(git, "decoy.rs")
+        self.case_copy_over_peer_in_merge(git, save, merge, save())
+
+    def case_unchanged_equal_peer(self, git, save, merge, start):
+        save(decoy="text")
+        self.case_plain(git, save, merge, start)
+
+    def case_equal_peer_retained_from_parent(self, git, save, merge, start):
+        first = save(keep="first")
+        git("reset", "-q", "--hard", start)
+        merge(first, save(decoy="text"), old=None, new="text")
+        git("tag", "good")
+
+    def case_side_move_deleted_before_merge_move(self, git, save, merge, start):
+        save(old=None, new="text")
+        gone = save(new=None)
+        git("reset", "-q", "--hard", start)
+        merge(gone, save(keep="second"), old=None, new="text")
+
+    def case_both_moved_one_edited(self, git, save, merge, start):
+        save(old=None, new="text")
+        edited = save(new="edited")
+        git("reset", "-q", "--hard", start)
+        merge(edited, save(old=None, new="text", keep="second"))
+
+    def case_unrelated_move_with_original_bytes(self, git, save, merge, start):
+        save(old=None)
+        save(old="text")
+        save(old=None, new="text")
+        edited = save(new="edited")
+        git("reset", "-q", "--hard", start)
+        git("tag", "good", save(old=None, new="text", keep="second"))
+        merge(edited, "good")
+
+    def case_split_original(self, git, save, merge, start):
+        save(old=None, aside="text")
+        edited = save(aside="edited")
+        git("reset", "-q", "--hard", start)
+        merge(edited, save(keep="second"), old=None, new="text", aside="edited")
+
+    def case_split_moved_on(self, git, save, merge, start):
+        self.case_split_original(git, save, merge, start)
+        save(new=None, later="text")
+
+    def case_side_move_retained_under_another_name(self, git, save, merge, start):
+        save(old=None, new="text")
+        away = save(new=None, aside="text")
+        git("reset", "-q", "--hard", start)
+        merge(away, save(old=None, new="text", keep="other"), aside="text")
+
+    def case_both_moves_retired(self, git, save, merge, start):
+        self.case_side_move_retained_under_another_name(git, save, merge, start)
+        save(new=None, later="text")
+
+    def case_discarded_successor(self, git, save, merge, start):
+        save(old=None, aside="text")
+        edited = save(aside="edited")
+        git("reset", "-q", "--hard", start)
+        merge(edited, save(keep="second"), old=None, new="text")
+        git("tag", "good")
+
+    def case_unrelated_successor(self, git, save, merge, start):
+        save(decoy=None, aside="decoy")
+        edited = save(aside="edited")
+        git("reset", "-q", "--hard", start)
+        merge(edited, save(keep="second"), old=None, new="text", aside="edited")
+        git("tag", "good")
+
     def case_retained_across_conflicting_branch(self, git, save, merge, start):
         self.case_plain(git, save, merge, start)
         git("reset", "-q", "--hard", start)
@@ -503,5 +603,36 @@ class HistoryTests(unittest.TestCase):
     def case_source_named_since(self, git, save, merge, start):
         save(old=None, first="text")
         self.begin(git)
+        git("tag", "alias")
         save(first=None, old="text")
         self.case_plain(git, save, merge, start)
+
+    def twins(self, git, save):
+        git("tag", "begin", save(old=None, first="text", twin="text"))
+        git("tag", "alias")
+
+    def case_source_named_since_with_twin(self, git, save, merge, start):
+        self.twins(git, save)
+        save(first=None, old="text")
+        self.case_plain(git, save, merge, start)
+
+    def case_two_origins_at_target(self, git, save, merge, start):
+        self.case_source_named_since_with_twin(git, save, merge, start)
+        git("reset", "-q", "--hard", "begin")
+        merge("good", save(twin=None, new="text"))
+
+    def case_two_origins_before_move(self, git, save, merge, start):
+        self.twins(git, save)
+        first = save(first=None, old="text")
+        git("reset", "-q", "--hard", "begin")
+        merge(first, save(twin=None, old="text"))
+        save(old=None, new="text")
+
+    def case_two_origins_before_fork(self, git, save, merge, start):
+        fork = save(old=None, earlier="text", twin="text")
+        git("tag", "begin", save(earlier=None, first="text"))
+        git("tag", "alias")
+        first = save(first=None, old="text")
+        git("reset", "-q", "--hard", fork)
+        merge(first, save(twin=None, old="text"))
+        save(old=None, new="text")

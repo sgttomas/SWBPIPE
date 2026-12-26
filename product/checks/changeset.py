@@ -84,6 +84,7 @@ class History:
     present: frozenset[str]
     first: dict[str, str | None]
     added: dict[str, list[tuple[str, str]]]
+    destinations: dict[str, set[str]]
 
 
 @lru_cache(maxsize=None)
@@ -104,17 +105,23 @@ def history(root: Path, base: str, head: str) -> History:
             rows = pairs[headers[-1]]
         rows[name] = Step(*row.removeprefix(":").split())
     steps = {(p, oid): pairs[f"{trees[p]} {trees[oid]}"] for oid, before in parents.items() for p in before}
-    added = {}
+    added, destinations = {}, {}
     for (p, oid), rows in steps.items():
+        removed = {}
+        for name, step in rows.items():
+            if step.status == "D":
+                removed.setdefault((step.old, step.old_mode[:3]), []).append(name)
         for name, step in rows.items():
             # Why: A merge adds only what none of its parents already had like this.
             if step.status == "A" and all(name in steps[other, oid] for other in parents[oid]):
                 added.setdefault(name, []).append((p, oid))
+                for source in removed.get((step.new, step.mode[:3]), ()):
+                    destinations.setdefault(source, set()).add(name)
     present = git(root, "ls-tree", "-rz", "--name-only", "--full-tree", head).decode("utf-8").split("\0")[:-1]
     rows = git(root, "ls-tree", "-rz", "--full-tree", base).decode("utf-8").split("\0")[:-1]
     first = {name: row.split()[2] if row.startswith("100") else None
              for row, name in (line.split("\t", 1) for line in rows)}
-    return History(parents, steps, frozenset(present), first, added)
+    return History(parents, steps, frozenset(present), first, added, destinations)
 
 
 def status(rows: dict[str, Step], path: str) -> str:
@@ -162,7 +169,10 @@ def _before(past: History, oid: str, path: str) -> list[tuple[str, str]]:
             return []
         for p, _ in moved:
             new = rows[p][path]
-            if any(name != path and step.status == "A" and step.new == new.new and step.mode[:3] == new.mode[:3]
+            # Why: A peer overwritten with these bytes can be a copy. An equal file retained from a parent is not.
+            if any(name != path and step.new == new.new and step.mode[:3] == new.mode[:3]
+                   and all(name in edge and (edge[name].status != "M" or edge[name].old != new.new)
+                           for edge in rows.values())
                    for name, step in rows[p].items()):
                 return []
         return moved
@@ -199,26 +209,65 @@ def _after(past: History, commits: set[str]) -> set[str]:
     return seen
 
 
+def _connected(root, base, past, origins, tips):
+    boundary, children = _trace(past, tips)
+    first = boundary & origins
+    reached = first.copy()
+    # Why: A branch can split before the base. Follow the base's file to that fork too, under its name there.
+    for fork in {oid for oid, _ in boundary} - {base}:
+        for origin in origins:
+            earlier, _ = _trace(history(root, fork, base), {origin})
+            if shared := earlier & boundary:
+                first.update(shared)
+                reached.add(origin)
+    return first, children, reached
+
+
+def _split(root, base, past, origins, source, target, original, head):
+    # Why: A merge can keep two descendants even after one was edited or moved again.
+    names, ahead = set(), [source]
+    while ahead:
+        name = ahead.pop()
+        if name not in names:
+            names.add(name)
+            ahead.extend(past.destinations.get(name, ()))
+    # Why: A parent can retain the original path unchanged, as the desktop's shared entry does.
+    live = (names & past.present) - {source}
+    if len(live) < 2:
+        return False
+    found = target in live
+    for name in live - {target}:
+        first, children, _ = _connected(root, base, past, origins, {(head, name)})
+        if not first:
+            continue
+        # Why: Another line may have moved a different file of the same name.
+        if not any(path == source and dest != source and past.steps[p, oid][source].old == original
+                   for (p, path), steps in children.items() for oid, dest in steps):
+            continue
+        if found:
+            return True
+        found = True
+    return False
+
+
 def moves_made(root: Path, base: str, head: str, source: str, target: str, original: str) -> dict[str, str]:
     """Map each exact source-to-target move on the original file's history to the blob it moved."""
     past = history(root, base, head)
     # Why: The source can be a name the file got after the base. Its bytes then say which file it was there.
     names = (source,) if source in past.first else past.first
     origins = {(base, name) for name in names if past.first[name] == original}
+    moves = {(p, oid) for p, oid in past.added.get(target, ()) if status(past.steps[p, oid], source) == "D"
+             and past.steps[p, oid][source].old == past.steps[p, oid][target].new == original
+             and past.steps[p, oid][source].old_mode[:3] == past.steps[p, oid][target].mode[:3] == "100"}
     tips = {(head, target)}
     if target not in past.present:
         # Why: Follow a retired file from the last place each line of history had it after the move.
-        moves = {oid for p, oid in past.added.get(target, ()) if status(past.steps[p, oid], source) == "D"
-                 and past.steps[p, oid][source].old == past.steps[p, oid][target].new == original}
-        later = _after(past, moves)
+        later = _after(past, {oid for _, oid in moves})
         tips = {(p, target) for (p, _), rows in past.steps.items() if p in later and status(rows, target) == "D"}
 
-    boundary, children = _trace(past, tips)
-    first = boundary & origins
-    # Why: A branch can split before the base. Follow the base's file to that fork too, under its name there.
-    for fork in {oid for oid, _ in boundary} - {base}:
-        earlier, _ = _trace(history(root, fork, base), origins)
-        first.update(boundary & earlier)
+    first, children, reached = _connected(root, base, past, origins, tips)
+    if len(reached) > 1:
+        raise ValueError(f"{target}: multiple originals reach the destination")
 
     # Why: Count the actual rename edge, even when another parent of a merge had its own file at the target.
     made, seen = {}, set()
@@ -230,17 +279,27 @@ def moves_made(root: Path, base: str, head: str, source: str, target: str, origi
         seen.add(here)
         for child in children.get(here, ()):
             oid, path = child
-            if here[1] != path and any(status(past.steps[p, oid], path) != "A" for p in past.parents[oid]):
-                conflict = True
+            if here[1] != path:
+                # Why: A recursive tree diff shows a replaced directory as its deleted contents.
+                for p in past.parents[oid]:
+                    rows = past.steps[p, oid]
+                    if status(rows, path) != "A" or any(name.startswith(path + "/") for name in rows):
+                        conflict = True
             if here[1] == source and child[1] == target:
                 made[oid] = past.steps[here[0], oid][target].new
             first.add(child)
     if len(made) == 1:
+        # Why: An exact move also counts on a side branch whose result the merge discarded.
+        others = {(p, source) for p, oid in moves if oid not in made}
+        if others and _connected(root, base, past, reached, others)[0]:
+            raise ValueError(f"{target}: no unique exact rename from {source}")
         if conflict:
             raise ValueError(f"{target}: conflicting destination during a merge")
         # Why: Matching one parent cannot prove identity if another equally plausible parent has a different origin.
         if any(parent not in seen and seen.intersection(next_steps) for parent, next_steps in children.items()):
             raise ValueError(f"{target}: ambiguous file history")
+        if _split(root, base, past, reached, source, target, original, head):
+            raise ValueError(f"{target}: multiple surviving successors of {source}")
     return made
 
 
