@@ -34,7 +34,7 @@ def exact_publication(reply):
     envelope = reply["Ok"]
     quality = envelope["numerical_quality"]
     cases = [(c["basis_ref"], c["structural_status"], c["solve_quality"]) for c in quality["cases"]]
-    findings = [(d["code"], d["severity"], d["affected_refs"]) for d in envelope["diagnostics"]
+    findings = [(d["code"], d["severity"], d.get("affected_refs", [])) for d in envelope["diagnostics"]
                 if d["severity"] in ("warning", "blocking")]
     rows = [(r["id"], r["kind"], r["entity_ref"], r.get("basis_ref"), r["unit"], float(r["value"]).hex())
             for r in envelope["results"]]
