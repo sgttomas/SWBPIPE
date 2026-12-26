@@ -58,6 +58,7 @@ def pair(enabled, disabled):
 def challenge(enabled, disabled):
     """Remove a replay answer, a withheld peak and a missing operand from actual reports."""
     for source, name, match in (
+        (disabled["details"]["loads"]["positions"], "station", "incomplete wind station inventory"),
         (disabled["original"]["cases"], "contact", "missing original contact"),
         (next(r["missing"] for r in disabled["engineering"]["records"] if r["missing"]),
          "peak", "unaccounted engineering maximum"),

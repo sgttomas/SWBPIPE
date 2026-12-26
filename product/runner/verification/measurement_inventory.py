@@ -57,6 +57,11 @@ def check(enabled, disabled):
     for key in ("annular", "original"):
         annular.reconcile(*(side["details"]["annular"] if key == "annular" else side["original"]["frames"]
                             for side in (enabled, disabled)), transfer=False)
+    positions = [side["details"]["loads"]["positions"] for side in (enabled, disabled)]
+    require(len(positions[0]) == len(positions[1]) == 44 and
+            {tuple(r[:-1]) for r in positions[0]} == {tuple(r[:-1]) for r in positions[1]} and
+            all(r[-1] is not None for r in positions[0]) and all(r[-1] is None for r in positions[1]),
+            "incomplete wind station inventory")
     for side in (enabled, disabled):
         details = side["details"]
         engineering(side["engineering"], side["off"])
@@ -88,7 +93,8 @@ def account(side):
     supplemental_rows = details["supplemental"]
     witnesses = supplemental_rows["witnesses"]
     referrals = [r for r in witnesses["readings"] if Fraction(r["error"]) * 10 > Fraction(r["allowance"])]
-    return dict(largest_use=side["largest_use"], above_tenth=side["above_tenth"], misses=side["misses"],
+    return dict(off=side["off"], wind_stations=details["loads"]["positions"],
+                largest_use=side["largest_use"], above_tenth=side["above_tenth"], misses=side["misses"],
                 unmeasured=side["unpublished"], missing=side["omitted_fields"], issues=side["issues"],
                 support_readings=[r for r in side["cases"] if r["alternatives"] or r["states"]],
                 original=side["original"], annular=details["annular"], engineering=side["engineering"],

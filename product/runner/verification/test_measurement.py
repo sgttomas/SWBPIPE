@@ -64,3 +64,17 @@ class Measurement(unittest.TestCase):
             miss, = report.result()["misses"]
             self.assertIn("/late/", miss["result"])
             self.assertEqual(miss["current"], 100.)
+
+    def test_signed_zero_is_a_changed_publication(self):
+        changed = measurement.difference(reply(value=0.0), reply(value=-0.0), "zero")
+        self.assertEqual(changed["changed"], {"N": 1})
+        self.assertEqual(changed["largest"]["N"][-1].hex(), "-0x0.0p+0")
+
+    def test_an_earlier_or_diagnostic_run_cannot_supply_the_measurement(self):
+        from .measurement_report import pair
+
+        for flag in ("abcde", "abcdeg"):
+            with self.assertRaisesRegex(ValueError, "wrong measurement sides"):
+                pair(dict(off="", build="same"), dict(off=flag, build="same"))
+        with self.assertRaisesRegex(ValueError, "mixed reference builds"):
+            pair(dict(off="", build="first"), dict(off=measurement.DISABLED, build="second"))
