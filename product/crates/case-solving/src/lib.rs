@@ -4591,6 +4591,8 @@ fn solve_prepared_load_case(
     };
     let member_bound = linear_bound.filter(|_| correction_failure.is_none());
     let confirmed = confirmed_candidate.filter(|_| correction_failure.is_none());
+    // Why: Confirmation can still run, but its staged reactions and evidence share the publication switch.
+    let confirmed = confirmed.filter(|_| !off(Step::CertifiedPublication));
     // DEL-04-07 *Published displacement*: the case's single publication-basis
     // decision. Everything that depends on the confirmation follows `confirmed`
     // from here, and nothing on its basis was committed before: the staged
@@ -11675,6 +11677,10 @@ fn exact_straight_summary_extrema(
                 0.5 * w[1] * h * h / section.section_modulus,
             ),
         });
+    }
+    if off(Step::CertifiedPublication) {
+        return open_pipe_stress_stress_recovery::elastic_extrema::bound_piecewise_elastic_maximum(&spans)
+            .map_err(|error| format!("{error:?}"));
     }
     certified_publication::fallback_circular_maximum(&spans,end_forces,loads,length,section,pressure_state)
 }

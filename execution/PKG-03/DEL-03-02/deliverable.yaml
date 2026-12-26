@@ -39,6 +39,7 @@ checks:
   - product/runner/verification/engineering/test_engineering.py
   - product/runner/verification/measurement.py
   - product/runner/verification/measurement_controls.py
+  - product/runner/verification/measurement_inventory.py
   - product/runner/verification/measurement_references.py
   - product/runner/verification/measurement_readers.py
   - product/runner/verification/measurement_report.py

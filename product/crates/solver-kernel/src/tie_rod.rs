@@ -362,7 +362,11 @@ impl TieRod {
             triple(&mut sum, c[a], self.stiffness, self.reference_extension)?;
             *value = sum.round().map_err(|_| range("tie rod reference load"))?;
         }
-        let bounds = crate::structural::tie_rod_reference_load_bounds(self, &values)?;
+        let bounds = if crate::measurement::off(crate::measurement::Step::Guard) {
+            [0.0; ELEMENT_DOF]
+        } else {
+            crate::structural::tie_rod_reference_load_bounds(self, &values)?
+        };
         Ok(Some(TieRodReferenceLoad { values, bounds }))
     }
 
