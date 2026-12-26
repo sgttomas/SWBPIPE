@@ -557,8 +557,14 @@ position, the editor looks on the members of the end’s pressure regions.
 A terminal at one node does not permit a join at another node in the
 same place. Name the node if the position leaves a choice between
 nodes that would move apart.
-Coincident nodes can move together even in different units. Complete a
-partial position before moving a node that could carry the end.
+Coincident nodes can move together even in different units.
+
+If an end has only some coordinates, the editor refuses to move a node
+that could carry it. Naming the node alone leaves the position incomplete.
+`set_field` cannot edit an end’s coordinates. For an end referenced only
+by a pressure region, use `create_end` with the intended node, element
+and kind. Replace the old end in the region’s ordered `terminals` list.
+Check the replacement before using `delete_end` on the unreferenced end.
 
 On a run transform or a direct node move, a matching position follows the
 node in the end’s own units. The editor converts the moved node’s coordinates
