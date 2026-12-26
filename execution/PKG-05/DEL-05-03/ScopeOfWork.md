@@ -125,8 +125,9 @@ Choices that define the product:
   search cannot establish an order in which the steps apply, name one
   pair and a way that is sure to work. For an undo, say to undo from the
   newest step back. For a redo, name the step to undo back to, if any,
-  and the earlier steps to redo in order, so that each earlier step is
-  again as it was when the step was made.
+  and the steps to redo in order, the refused one last, so that each
+  earlier step is again as it was when that step was made. For a request
+  undone whole, restore the steps applied just before it was undone.
   Undo in order from the newest step is never refused, so the opening
   can always be reached.
 - An undo or a redo starts from the present state if no step at or after the

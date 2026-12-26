@@ -104,9 +104,9 @@ fn wandered(list: &Catalogue, seed: u64) -> History<'_, ()> {
         let steps = history.steps.len();
         if n > 5 && draw.below(2) == 0 {
             let step = 1 + draw.below(steps) as u64;
-            let act = match draw.below(4) {
-                0 => Travel::UndoRequest(step),
-                1 => Travel::RedoStep(step),
+            let act = match draw.below(6) {
+                0..=2 => Travel::UndoRequest(step),
+                3 => Travel::RedoStep(step),
                 _ => Travel::UndoStep(step),
             };
             let _ = history.travel(Author::Person, "go", act);
@@ -143,23 +143,19 @@ fn the_sure_way_back_to_an_entry_always_works() {
     for seed in 1..=60 {
         let first = wandered(&list, seed);
         let undone = (0..first.steps.len()).filter(|&i| !first.steps[i].applied);
-        let groups = first.redo.iter().filter(|g| g.len() > 1).cloned();
+        let groups = first.redo.iter().filter(|g| g.steps.len() > 1);
+        let groups = groups.map(|g| g.steps.clone());
         for selected in undone.map(|i| vec![i]).chain(groups) {
             let mut h = wandered(&list, seed);
             let reason = format!("Refused. {}", h.sure(&selected, true));
-            // Why: With every earlier step as it was at entry there is nothing to name.
-            let acts = advice::sure(&reason, &h).unwrap_or_default();
+            let acts = advice::sure(&reason, &h).unwrap();
             far += usize::from(acts.len() > 4);
             for act in acts {
                 h.travel(Author::Person, "advice", act)
                     .unwrap_or_else(|e| panic!("{seed} {selected:?} {reason}: {e}"));
             }
-            for &i in &selected {
-                if !h.steps[i].applied {
-                    h.travel(Author::Person, "act", Travel::RedoStep(number(i)))
-                        .unwrap_or_else(|e| panic!("{seed} {selected:?} {reason}: {e}"));
-                }
-            }
+            let done = selected.iter().all(|&i| h.steps[i].applied);
+            assert!(done, "{seed} {selected:?} {reason}");
             *(if selected.len() > 1 {
                 &mut whole
             } else {

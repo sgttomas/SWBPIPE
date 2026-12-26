@@ -129,7 +129,9 @@ fn follow(h: &mut History<()>, reason: &str, act: Travel) -> Result<Movement, St
         }
         return go(act);
     }
-    if let Some(acts) = sure {
+    if let Some(mut acts) = sure {
+        // Why: The last one named is the refused act itself.
+        acts.pop();
         for act in acts {
             go(act)?;
         }
@@ -280,7 +282,7 @@ fn a_redo_beyond_the_search_limit_names_only_the_steps_applied_at_entry() {
         let act = Travel::RedoStep(3);
         let reason = h.travel(actor, "skip", act).unwrap_err();
         let way =
-            "To be sure, undo each step from the newest back to step 1, then redo step 2 in order";
+            "To be sure, undo each step from the newest back to step 1, then redo steps 2 and 3 in order";
         assert!(reason.ends_with(way), "{reason}");
         follow(&mut h, &reason, act).unwrap();
         assert_eq!(h.model().stored(), entered);

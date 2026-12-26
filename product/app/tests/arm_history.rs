@@ -372,12 +372,16 @@ fn a_request_goes_back_whole_only_after_a_later_request_that_placed_the_offset()
 }
 
 // Why: Each decimal here leaves about 1e-16 m between the movements of the two ends.
-const SHIFTS: [[f64; 2]; 5] = [
+const SHIFTS: [[f64; 2]; 8] = [
     [0.3, 0.7],
     [1.1, 0.4],
     [-0.7, 0.2],
     [0.1, 0.9],
     [13.37, -2.6],
+    [4.71, 0.],
+    [5.29, 4.46],
+    // Why: The coordinates' own rounding does not account for all that this one leaves.
+    [-6.44, 0.],
 ];
 
 fn skew(list: &Capabilities, local_y: bool, arm: Option<[f64; 2]>) -> Model {

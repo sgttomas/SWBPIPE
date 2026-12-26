@@ -298,7 +298,9 @@ fn history<'a>(list: &'a Catalogue, draw: &mut Draw) -> (History<'a, ()>, Steps)
 
 // Why: A person has nothing but the message to go by, so follow exactly what it names.
 fn named<D: Document>(reason: &str, history: &History<D>) -> Vec<Travel> {
-    if let Some(acts) = advice::sure(reason, history) {
+    if let Some(mut acts) = advice::sure(reason, history) {
+        // Why: The last one named is the refused act, which each caller takes itself.
+        acts.pop();
         return acts;
     }
     let Some(ways) = reason.split("First ").nth(1) else {
@@ -997,7 +999,7 @@ fn a_redo_blocked_by_a_batch_whose_own_predecessor_is_missing_points_forward() {
         let reason = h.travel(actor, "skip", Travel::RedoStep(3)).unwrap_err();
         assert_eq!(h.model().stored(), opening().stored());
         assert!(h.steps().all(|s| !s.applied));
-        assert_eq!(reason, "Step 3 and step 2 depend on each other through weight added on AB. To be sure, redo steps 1 and 2 in order");
+        assert_eq!(reason, "Step 3 and step 2 depend on each other through weight added on AB. To be sure, redo steps 1 to 3 in order");
         for n in 1..=3 {
             let movement = h.travel(Author::Person, "in order", Travel::Redo).unwrap();
             assert_eq!(movement.steps, [n]);
@@ -1038,7 +1040,7 @@ fn a_redo_beyond_the_search_limit_distinguishes_missing_turns_from_later_turns()
         assert_eq!(h.model().stored(), held);
         assert_eq!(h.other(), &Limit(80.));
         let tied = if later { 10 } else { 1 };
-        assert_eq!(reason, format!("Step 9 and step {tied} depend on each other through weight added on AB. To be sure, undo each step from the newest back to step 10, then redo steps 1 to 8 in order"));
+        assert_eq!(reason, format!("Step 9 and step {tied} depend on each other through weight added on AB. To be sure, undo each step from the newest back to step 10, then redo steps 1 to 9 in order"));
         for act in named(&reason, &h) {
             h.travel(person, "advice", act).unwrap();
         }
@@ -1205,7 +1207,7 @@ fn restoring_an_untied_predecessor_can_require_undoing_a_later_edit() {
                 let why = h.travel(actor, "first", Travel::RedoStep(1)).unwrap_err();
                 assert!(why.contains("Step 4 cannot be preserved"), "{why}");
             }
-            assert_eq!(reason, format!("{pair} To be sure, undo each step from the newest back to step 4, then redo steps 1 and 2 in order"));
+            assert_eq!(reason, format!("{pair} To be sure, undo each step from the newest back to step 4, then redo steps 1 to 3 in order"));
             for act in named(&reason, &h) {
                 h.travel(actor, "advice", act).unwrap();
             }
@@ -1247,11 +1249,106 @@ fn a_redo_beyond_the_search_limit_clears_the_later_edit_in_the_way() {
             h.apply(actor, "later", &step.to_string()).unwrap();
         }
         let reason = h.travel(actor, "skip", Travel::RedoStep(4)).unwrap_err();
-        assert_eq!(reason, "Step 4 and step 3 depend on each other through weight added on AB. To be sure, undo each step from the newest back to step 5, then redo steps 1 to 3 in order");
+        assert_eq!(reason, "Step 4 and step 3 depend on each other through weight added on AB. To be sure, undo each step from the newest back to step 5, then redo steps 1 to 4 in order");
         for act in named(&reason, &h) {
             h.travel(actor, "advice", act).unwrap();
         }
         h.travel(actor, "restore", Travel::RedoStep(4)).unwrap();
         assert_eq!(h.model().stored(), expected);
+    }
+}
+
+#[test]
+fn a_whole_request_returns_beside_the_steps_it_was_undone_from() {
+    let list = catalogue();
+    let person = Author::Person;
+    let rename = |id: &str, name: String| {
+        json!({"id":format!("label-{id}"),"operation":"rename_node",
+        "arguments":{"target":id,"values":{"name":name}}})
+    };
+    let mut h = History::new(Editor::new(&list, opening(), ()).unwrap());
+    h.apply(person, "own", &rename("A", "One".into()).to_string())
+        .unwrap();
+    h.apply_assistant(ask(1), "ask", &rename("A", "Two".into()).to_string())
+        .unwrap();
+    for _ in 0..2 {
+        h.travel(person, "back", Travel::Undo).unwrap();
+    }
+    h.apply_assistant(ask(1), "ask", &entry("added").to_string())
+        .unwrap();
+    for step in [1, 2] {
+        h.travel(person, "again", Travel::RedoStep(step)).unwrap();
+    }
+    let whole = h.model().stored().to_owned();
+    h.travel(person, "request", Travel::UndoRequest(3)).unwrap();
+    for height in [1, 2] {
+        h.apply(person, "own", &lift(height).to_string()).unwrap();
+    }
+    for n in 0..12 {
+        h.apply(person, "own", &rename("C", format!("C{n}")).to_string())
+            .unwrap();
+    }
+    let reason = h.travel(person, "request", Travel::Redo).unwrap_err();
+    let way = "To be sure, undo each step from the newest back to step 4, then redo steps 2 and 3 in order";
+    assert!(reason.ends_with(way), "{reason}");
+    for act in advice::sure(&reason, &h).unwrap() {
+        h.travel(person, "advice", act).unwrap();
+    }
+    assert_eq!(h.model().stored(), whole);
+}
+
+#[test]
+fn a_whole_request_returns_though_its_steps_were_made_beside_different_turns() {
+    let list = catalogue();
+    let person = Author::Person;
+    let rename = |id: &str, name: String| {
+        json!({"id":format!("label-{id}"),"operation":"rename_node",
+        "arguments":{"target":id,"values":{"name":name}}})
+    };
+    let mut turn = lift(1);
+    turn["arguments"]["target"] = json!("B");
+    use Travel::{RedoStep, UndoStep};
+    // Why: The turn was there for the weight and gone for the name, or the other way round.
+    let beside: [[&[Travel]; 3]; 2] = [
+        [
+            &[],
+            &[UndoStep(2), UndoStep(1)],
+            &[RedoStep(1), RedoStep(2)],
+        ],
+        [
+            &[UndoStep(1)],
+            &[UndoStep(2), RedoStep(1)],
+            &[UndoStep(1), RedoStep(2)],
+        ],
+    ];
+    for [first, second, third] in beside {
+        let mut h = History::new(Editor::new(&list, opening(), ()).unwrap());
+        h.apply(person, "own", &turn.to_string()).unwrap();
+        let edits = [entry("added"), rename("C", "Mid".into())].map(Some);
+        for (acts, edit) in [first, second, third]
+            .into_iter()
+            .zip(edits.into_iter().chain([None]))
+        {
+            for act in acts {
+                h.travel(person, "between", *act).unwrap();
+            }
+            if let Some(edit) = edit {
+                h.apply_assistant(ask(1), "ask", &edit.to_string()).unwrap();
+            }
+        }
+        let whole = h.model().stored().to_owned();
+        h.travel(person, "request", Travel::UndoRequest(2)).unwrap();
+        h.apply(person, "own", &lift(1).to_string()).unwrap();
+        for n in 0..18 {
+            h.apply(person, "own", &rename("C", format!("C{n}")).to_string())
+                .unwrap();
+        }
+        let reason = h.travel(person, "request", Travel::Redo).unwrap_err();
+        let acts = advice::sure(&reason, &h).unwrap_or_else(|| panic!("{reason}"));
+        for act in acts {
+            h.travel(person, "advice", act)
+                .unwrap_or_else(|e| panic!("{reason}: {e}"));
+        }
+        assert_eq!(h.model().stored(), whole, "{reason}");
     }
 }

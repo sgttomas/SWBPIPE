@@ -6,8 +6,6 @@ use std::collections::{BTreeSet, VecDeque};
 
 type Move = (usize, bool);
 
-const NEWEST_BACK: &str = "Undo from the newest step back instead";
-
 pub(super) struct Ties {
     turned: BTreeSet<String>,
     weighed: Vec<Reliance>,
@@ -136,36 +134,37 @@ impl<D: Document> History<'_, D> {
         Ok(format!("First {moves}"))
     }
 
-    // Why: The steps applied when a step was made applied together then, so restoring them in order works.
+    // Why: Steps that once applied together do so again when each returns in its order.
     fn sure(&self, selected: &[usize], redo: bool) -> String {
-        let latest = selected.iter().max().copied().filter(|_| redo);
-        let Some(latest) = latest else {
-            return NEWEST_BACK.into();
+        let latest = selected.iter().max().filter(|_| redo);
+        let Some(&latest) = latest else {
+            return "Undo from the newest step back instead".into();
+        };
+        let request = self.redo.iter().rev();
+        let request = request
+            .filter(|group| group.steps.len() > 1)
+            .find(|group| group.steps == selected);
+        let wanted = match request {
+            Some(group) => group.before.clone(),
+            None => (0..=latest)
+                .filter(|&i| i == latest || self.at_entry(latest, i))
+                .collect(),
         };
         let applied = |i: usize| self.steps[i].applied;
-        let entry = (0..latest).filter(|&i| self.at_entry(latest, i));
-        // Why: A step made between those of one request has to return between them.
-        let between = |&i: &usize| !selected.contains(&i) && selected.iter().any(|&s| s < i);
-        let whole = entry.clone().any(|i| between(&i));
-        let wanted: Vec<_> = entry
-            .filter(|i| whole || !selected.contains(i))
-            .chain(whole.then_some(latest))
-            .collect();
         let missing = wanted.iter().copied().find(|&i| !applied(i));
         let back = (0..self.steps.len())
             .find(|&i| applied(i) && (!wanted.contains(&i) || missing.is_some_and(|m| i > m)));
-        let again = wanted.into_iter();
-        let again: Vec<_> = again
-            .filter(|&i| !applied(i) || back.is_some_and(|b| i >= b))
-            .collect();
-        let back =
-            back.map(|b| format!("undo each step from the newest back to step {}", number(b)));
-        let again = (!again.is_empty()).then(|| format!("redo {} in order", spans(&again)));
-        let parts: Vec<_> = back.into_iter().chain(again).collect();
-        if parts.is_empty() {
-            return NEWEST_BACK.into();
-        }
-        format!("To be sure, {}", parts.join(", then "))
+        let again = wanted
+            .into_iter()
+            .filter(|&i| !applied(i) || back.is_some_and(|b| i >= b));
+        let again = format!("redo {} in order", spans(&again.collect::<Vec<_>>()));
+        let back = back.map_or(String::new(), |b| {
+            format!(
+                "undo each step from the newest back to step {}, then ",
+                number(b)
+            )
+        });
+        format!("To be sure, {back}{again}")
     }
 
     // Why: A step in the way goes back. A step being moved needs each turn as it was at its entry.

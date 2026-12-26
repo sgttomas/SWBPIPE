@@ -737,8 +737,9 @@ impl ArmFrame {
             let a = Difference::between(&before[0], &after[0], true)?;
             let b = Difference::between(&before[1], &after[1], true)?;
             let (value, error) = (sub(b.value, a.value), add(a.error, b.error));
-            // Why: Ends moved by the same decimal amount can differ by the rounding of their coordinates.
-            let real = |i: usize| a.value[i] == 0. || b.value[i] == 0. || value[i].abs() > error[i];
+            // Why: Equal movements differ by rounding in the coordinates and as much again in subtracting them.
+            let real =
+                |i: usize| a.value[i] == 0. || b.value[i] == 0. || value[i].abs() > 2. * error[i];
             Difference {
                 value: std::array::from_fn(|i| if real(i) { value[i] } else { 0. }),
                 error,

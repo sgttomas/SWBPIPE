@@ -120,13 +120,20 @@ struct Step {
     transaction: Arc<Transaction>,
 }
 
+// Why: The steps applied just before a request was undone were valid together, so they can return.
+#[derive(Clone)]
+struct Undone {
+    steps: Vec<usize>,
+    before: Vec<usize>,
+}
+
 /// An in-memory checkpoint includes both documents, the applied steps and the redo groups.
 #[derive(Clone)]
 pub struct History<'a, D> {
     opening: Arc<Editor<'a, D>>,
     current: Editor<'a, D>,
     steps: Vec<Step>,
-    redo: Vec<Vec<usize>>,
+    redo: Vec<Undone>,
     states: States<D>,
 }
 
@@ -309,7 +316,11 @@ impl<'a, D: Document> History<'a, D> {
                 .rposition(|s| s.applied)
                 .into_iter()
                 .collect(),
-            Travel::Redo => self.redo.last().cloned().unwrap_or_default(),
+            Travel::Redo => self
+                .redo
+                .last()
+                .map(|g| g.steps.clone())
+                .unwrap_or_default(),
             Travel::UndoStep(step) | Travel::RedoStep(step) => {
                 let index = self.index(step)?;
                 vec![index]
@@ -386,11 +397,15 @@ impl<'a, D: Document> History<'a, D> {
         };
         if action.redo() {
             for group in &mut self.redo {
-                group.retain(|i| selected.binary_search(i).is_err());
+                group.steps.retain(|i| selected.binary_search(i).is_err());
             }
-            self.redo.retain(|g| !g.is_empty());
+            self.redo.retain(|g| !g.steps.is_empty());
         } else {
-            self.redo.push(selected.clone());
+            let before = (0..self.steps.len()).filter(|&i| self.steps[i].applied);
+            self.redo.push(Undone {
+                steps: selected.clone(),
+                before: before.collect(),
+            });
         }
         for i in selected {
             self.steps[i].applied = action.redo();
