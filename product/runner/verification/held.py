@@ -1,7 +1,7 @@
 """Observe the actual held-operand route, including its own standing decision.
 
 Run as a module on the recorded replay build of the revision that still has D-4. It repeats the held trials
-of the measurement given by its request files and reports the revision's own replies (DEL-03-02 VER-020).
+of the measurement given by its request files and reports the revision's own replies.
 """
 import argparse
 import gzip

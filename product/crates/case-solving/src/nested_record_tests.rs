@@ -1,4 +1,4 @@
-//! Closed nested records (Agent 0, 2026-10-25): an undeclared key on a node, a
+//! Closed nested records: an undeclared key on a node, a
 //! pipe segment, a section, a support, a component, a material or one of their
 //! member records and quantities is named by the value entry's scan with its
 //! record and path, and every typed reader refuses the same key. A request
@@ -11,8 +11,6 @@ fn q(value: f64, unit: &str) -> Value {
     json!({"value": value, "unit": unit})
 }
 
-/// One record of every closed family, each with its member records,
-/// quantities and declared (solve-ignored) members.
 fn request() -> Value {
     let annotations = |extra: Value| {
         let mut members = json!({"tags": ["t"], "notes": "n"});
@@ -67,7 +65,6 @@ fn request() -> Value {
         "materials": [material("material:R")]})
 }
 
-/// (pointer of the record, named record, path)
 const RECORDS: [(&str, &str, &str); 28] = [
     ("/model/nodes/0", "node `node:N`", "model.nodes[0]"),
     ("/model/nodes/0/position", "the position of node `node:N`", "model.nodes[0].position"),
@@ -129,8 +126,7 @@ fn an_unknown_key_on_a_nested_record_is_named_with_its_record_and_path() {
 
 #[test]
 fn a_material_record_is_read_only_as_a_map() {
-    // The closed record keeps the former flattened wire's map-only reading:
-    // a positional (array) material record stays refused at both levels.
+    // Why: The material record was always read only as a map, so a positional one must stay refused at both levels.
     for pointer in ["/model/materials/0", "/materials/0"] {
         let mut request = request();
         *request.pointer_mut(pointer).unwrap() = json!(["material:M", {"value": 2.0e11, "unit": "Pa"}]);

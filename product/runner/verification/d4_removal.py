@@ -1,4 +1,4 @@
-"""Check that the change closing D-4 removes the replay route, and only that route (DEL-03-02 VER-020).
+"""Check that the change closing D-4 removes the replay route, and only that route.
 
 Run it on committed revisions before that change merges. The measurement report and the owner's referrals
 are examined separately. Delete this file, its test and d4_compare.py after the removal has merged.

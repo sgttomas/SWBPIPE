@@ -10,8 +10,7 @@ import re
 from . import hygiene
 
 
-# Why: D-4 recorded code that ordinary solves use, and three replay names that other files share. This lets one
-# change drop those entries while D-4 stays live, and only where each is named here. Delete it once D-4 closes.
+# Why: D-4 named 28 entries that ordinary code uses or shares. While it is live they may leave it, but only from here.
 D4 = "D-4", "DEL-03-02"
 _CASES = "product/crates/case-solving/"
 _CORRECTED_FILES = {_CASES + "src/operating_conditions/" + name for name in ("resolution.rs", "resolution_tests.rs")}

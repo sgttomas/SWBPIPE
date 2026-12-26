@@ -1,4 +1,4 @@
-"""Compare every product reply byte for byte between two committed revisions (DEL-03-02 VER-020).
+"""Compare every product reply byte for byte between two committed revisions.
 
 It reads nothing that belongs to D-4, so it runs across the removal and names the revisions it built.
 """
