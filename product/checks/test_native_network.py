@@ -99,7 +99,7 @@ def test_ipv6_control_must_still_match_the_desktop_process_and_the_packet_endpoi
              .replace(f"{REMOTE}:443", "2001:db8::9.443"))
     flows = net.addresses(table, ROLES)
     assert flows == {("networking", "2001:db8::3:51000", "2001:db8::9", 443)}
-    for protocol in ("tcp6", "udp6"):
+    for protocol in ("tcp6", "udp6", "quic6"):
         assert net.addresses(table.replace("tcp6", protocol), dict(ROLES, extra=443)) == flows
     bracketed = table.replace("::3.51000", "::3]:51000").replace("::9.443", "::9]:443").replace("2001:", "[2001:")
     assert net.addresses(bracketed, ROLES) == flows

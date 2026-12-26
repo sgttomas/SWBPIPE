@@ -153,7 +153,7 @@ def addresses(text, roles):
             if client not in participants:
                 raise ValueError("Unattributed process in nettop")
             continue
-        if client is None or not re.fullmatch(r"(?:tcp|udp)[46] .+<->.+", row[1]):
+        if client is None or not re.fullmatch(r"(?:tcp|udp|quic)[46] .+<->.+", row[1]):
             raise ValueError("Unrecognized network record")
         local, remote = row[1].split(" ", 1)[1].split("<->")
         if remote in ("*:*", "*.*") and row[3] == "Listen":
