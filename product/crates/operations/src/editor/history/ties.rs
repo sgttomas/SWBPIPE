@@ -75,15 +75,9 @@ impl<D: Document> History<'_, D> {
         let Some((cause, newest)) = cause.zip(newest) else {
             return Ok(());
         };
-        // Why: A redo can need both a later step removed and a missing earlier step restored.
-        let fallback = if !moves.iter().any(|&(_, state)| state) {
-            "Undo from the newest step back instead"
-        } else if moves.iter().any(|&(_, state)| !state) {
-            "Undo from the newest step back, then redo the missing earlier steps in order"
-        } else {
-            "Redo the missing earlier steps in order"
-        };
-        let (pair, way) = match self.way(moves, selected, redo, &mut 0) {
+        let restore = moves.iter().any(|&(_, state)| state);
+        let mut obstructed = moves.iter().any(|&(_, state)| !state);
+        let (pair, way) = match self.way(moves, selected, redo, &mut 0, &mut obstructed) {
             Some(moves) => {
                 let moves = moves.iter().map(|&(i, state)| {
                     let way = if state { "redo" } else { "undo" };
@@ -92,7 +86,16 @@ impl<D: Document> History<'_, D> {
                 let moves = moves.collect::<Vec<_>>().join(", then ");
                 (cause, format!("First {moves}"))
             }
-            None => (newest, fallback.into()),
+            None => {
+                let fallback = if !restore {
+                    "Undo from the newest step back instead"
+                } else if obstructed {
+                    "Undo from the newest step back, then redo the missing earlier steps in order"
+                } else {
+                    "Redo the missing earlier steps in order"
+                };
+                (newest, fallback.into())
+            }
         };
         let (step, other, Reliance { weight, pipe, .. }) = pair;
         Err(format!(
@@ -127,11 +130,24 @@ impl<D: Document> History<'_, D> {
         selected: &[usize],
         redo: bool,
         replayed: &mut usize,
+        obstructed: &mut bool,
     ) -> Option<Vec<Move>> {
         let mut live = self.applied();
         // Why: A refusal must not take much longer than the undo itself, which replays every step once.
         let count = |live: &[bool]| live.iter().filter(|l| **l).count();
         let limit = (2 * (count(&live) + selected.len() + 1)).max(30);
+        let mut attempt = |trial: &[bool]| {
+            let cost = count(trial);
+            if *replayed + cost > limit {
+                return None;
+            }
+            *replayed += cost;
+            Some(
+                self.replay(trial, None)
+                    .map(|_| ())
+                    .map_err(|(step, _)| step),
+            )
+        };
         let mut ahead: VecDeque<_> = moves.into_iter().map(|step| vec![step]).collect();
         ahead.push_back(selected.iter().map(|&i| (i, redo)).collect());
         let mut taken = Vec::new();
@@ -143,17 +159,30 @@ impl<D: Document> History<'_, D> {
             if trial == live {
                 continue;
             }
-            if *replayed + count(&trial) > limit {
-                return None;
-            }
-            *replayed += count(&trial);
-            match self.replay(&trial, None) {
-                Ok(_) => {
+            match attempt(&trial)? {
+                Ok(()) => {
                     live = trial;
                     taken.extend(next);
                 }
-                Err((step, _)) if next.iter().any(|&(i, _)| i == step) => return None,
-                Err((step, _)) => {
+                Err(step) if next.iter().any(|&(i, _)| i == step) => {
+                    // Why: Restoring an untied predecessor can conflict with a later edit.
+                    if !*obstructed && !live[step] {
+                        let mut prefix = live.clone();
+                        for i in 0..=step {
+                            if live[i] || (i != step && !self.at_entry(step, i)) {
+                                continue;
+                            }
+                            prefix[i] = true;
+                            if let Err(blocker) = attempt(&prefix)? {
+                                *obstructed = live[blocker];
+                                break;
+                            }
+                        }
+                    }
+                    return None;
+                }
+                Err(step) => {
+                    *obstructed |= self.steps[step].applied;
                     let mut first = Vec::new();
                     self.plan(step, false, &mut live.clone(), &mut first);
                     ahead.push_front(next);

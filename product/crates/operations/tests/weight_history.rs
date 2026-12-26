@@ -1167,3 +1167,54 @@ fn a_weight_blocked_by_many_later_turns_still_names_the_newest_one() {
     }
     assert_eq!(h.model().stored(), opening().stored());
 }
+
+#[test]
+fn restoring_an_untied_predecessor_can_require_undoing_a_later_edit() {
+    let list = both();
+    let rename = |name| {
+        json!({"id":"label","operation":"rename_node",
+        "arguments":{"target":"C","values":{"name":name}}})
+    };
+    for actor in AUTHORS {
+        for obstructed in [true, false] {
+            let mut h = History::new(Editor::new(&list, opening(), Limit(100.)).unwrap());
+            let mut turn = lift(4);
+            turn["arguments"]["target"] = json!("B");
+            for step in [rename("One"), json!([rename("Two"), turn]), entry("added")] {
+                h.apply(actor, "edit", &step.to_string()).unwrap();
+            }
+            let expected = h.model().stored().to_owned();
+            for _ in 0..3 {
+                h.travel(actor, "back", Travel::Undo).unwrap();
+            }
+            let later = if obstructed {
+                rename("Conflict")
+            } else {
+                limit(80)
+            };
+            h.apply(actor, "later", &later.to_string()).unwrap();
+            let held = h.model().stored().to_owned();
+            let steps = json!(h.steps().collect::<Vec<_>>());
+            let reason = h.travel(actor, "skip", Travel::RedoStep(3)).unwrap_err();
+            assert_eq!(h.model().stored(), held);
+            assert_eq!(json!(h.steps().collect::<Vec<_>>()), steps);
+            let pair = "Step 3 and step 2 depend on each other through weight added on AB.";
+            if obstructed {
+                let why = h.travel(actor, "first", Travel::RedoStep(1)).unwrap_err();
+                assert!(why.contains("Step 4 cannot be preserved"), "{why}");
+                assert_eq!(reason, format!("{pair} Undo from the newest step back, then redo the missing earlier steps in order"));
+                assert_eq!(h.travel(actor, "clear", Travel::Undo).unwrap().steps, [4]);
+            } else {
+                assert_eq!(
+                    reason,
+                    format!("{pair} Redo the missing earlier steps in order")
+                );
+            }
+            for step in 1..=3 {
+                h.travel(actor, "restore", Travel::RedoStep(step)).unwrap();
+            }
+            assert_eq!(h.model().stored(), expected);
+            assert_eq!(h.other(), &Limit(if obstructed { 100. } else { 80. }));
+        }
+    }
+}
