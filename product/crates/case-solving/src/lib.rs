@@ -4683,7 +4683,8 @@ fn solve_prepared_load_case(
         }
         _ => None,
     };
-    let member_bound = member_bound.or(confirmed.map(|state| &state.member_bound)).filter(|_| !off(Step::CertifiedPublication));
+    let member_bound = member_bound.or(confirmed.map(|state| &state.member_bound));
+    let member_bound = member_bound.filter(|_| !off(Step::CertifiedPublication));
     // U4a's test-only demotion exercises pressure-2's ordinary binary64
     // publication, which cannot naturally admit nonlinear supports yet.
     #[cfg(test)]
@@ -11841,7 +11842,7 @@ fn add_uniform_element_loads(
                     let dof_map = element_dof_map(bend.node_i, bend.node_j);
                     if off(Step::Guard) && off(Step::CertifiedPublication) && off(Step::ConfirmedState) {
                         for (dof, value) in dof_map.into_iter().zip(equivalent) {
-                            ledger.push(&load.load_id, dof, value);
+                            ledger.push_formed(&load.load_id, dof, value, Formation::CannotBound, 0.0, false);
                         }
                         continue;
                     }
