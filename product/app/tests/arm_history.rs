@@ -370,3 +370,112 @@ fn a_request_goes_back_whole_only_after_a_later_request_that_placed_the_offset()
     undo(&s, &second, 1).unwrap();
     assert_eq!(s.current().1.stored(), base.stored());
 }
+
+// Why: Each decimal here leaves about 1e-16 m between the movements of the two ends.
+const SHIFTS: [[f64; 2]; 5] = [
+    [0.3, 0.7],
+    [1.1, 0.4],
+    [-0.7, 0.2],
+    [0.1, 0.9],
+    [13.37, -2.6],
+];
+
+fn skew(list: &Capabilities, local_y: bool, arm: Option<[f64; 2]>) -> Model {
+    let mut data = valve(list).records().clone();
+    if !local_y {
+        let row = data.records.iter_mut().find(|r| r.id == "V").unwrap();
+        row.fields.retain(|key, _| !key.starts_with("local_y_"));
+    }
+    let s = start(list, Model::from_records(data).unwrap());
+    let named = |name: &str| operations().operation(name).unwrap().name.clone();
+    let mut changes = vec![
+        json!({"id":"A","operation":named("create_node"),"arguments":{"target":"A","position":0,
+            "values":{"x":q(0.1,"m"),"y":q(0.2,"m"),"z":q(0.,"m")}}}),
+        json!({"id":"AB","operation":named("connect_pipe_run"),"arguments":{"target":"AB","position":0,
+            "values":{"from_node":"A","to_node":"B","material":"material","section":"section",
+            "local_y_x":q(0.,"1"),"local_y_y":q(0.,"1"),"local_y_z":q(1.,"1")}}}),
+        place("B", [2.1, 0.2]),
+        place("C", [2.4, 0.6]),
+    ];
+    changes.extend(arm.map(|[x, y]| offset(x, y, 0.)));
+    let input = request(json!({"changes":changes}), 1);
+    command(&s, None, "apply_changes", &input).unwrap();
+    s.current().1
+}
+
+fn place(node: &str, at: [f64; 2]) -> Value {
+    set(node, "node", json!({"x":q(at[0],"m"),"y":q(at[1],"m")}))
+}
+
+#[test]
+fn a_valve_shifted_whole_has_not_turned() {
+    let list = catalogue();
+    for local_y in [true, false] {
+        let base = skew(&list, local_y, None);
+        for ([x, y], assistant) in SHIFTS.into_iter().flat_map(|d| [(d, false), (d, true)]) {
+            let s = start(&list, base.clone());
+            let client = s.begin("room", "R").unwrap();
+            let who = assistant.then_some(&client);
+            let shift = json!({"id":"shift","operation":operations().operation("transform_pipe_run").unwrap().name,
+                "arguments":{"target":"AB","run":{"pipes":["AB","CD"],"mode":"in_place","transform":{
+                "kind":"translate","translation":{"x":x,"y":y,"z":0.,"unit":"m"}}}}});
+            apply(&s, who, shift, 1).unwrap();
+            let arm = offset(0.4, -0.3, 0.);
+            apply(&s, (!assistant).then_some(&client), arm.clone(), 2).unwrap();
+            command(&s, who, "undo_change", &request(json!({"step":1}), 3)).unwrap();
+            let expected = alone(&list, &base, !assistant, &arm);
+            assert_eq!(
+                s.current().1.stored(),
+                expected.stored(),
+                "{x} {y} {local_y}"
+            );
+        }
+        let base = skew(&list, local_y, Some([0.4, -0.3]));
+        for ([x, y], assistant) in SHIFTS.into_iter().flat_map(|d| [(d, false), (d, true)]) {
+            let s = start(&list, base.clone());
+            let client = s.begin("room", "R").unwrap();
+            let create = &operations().operation("create_node").unwrap().name;
+            let nodes = [("P", 2.1 + x, 0.2 + y), ("Q", 2.4 + x, 0.6 + y)].map(|(id, x, y)| {
+                step(create, id, json!({"x":q(x,"m"),"y":q(y,"m"),"z":q(0.,"m")}))
+            });
+            command(
+                &s,
+                None,
+                "apply_changes",
+                &request(json!({"changes":nodes}), 1),
+            )
+            .unwrap();
+            let ends = set("V", "valve", json!({"from_node":"P","to_node":"Q"}));
+            apply(&s, assistant.then_some(&client), ends, 2).unwrap();
+            let (moved, held) = (s.current().1, base.get("V").unwrap());
+            for axis in ["x", "y", "z"] {
+                let key = format!("centre_of_gravity_{axis}");
+                let after = &moved.get("V").unwrap().fields[&key];
+                assert_eq!(after, &held.fields[&key], "{x} {y} {local_y}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_slight_turn_is_still_found_when_both_ends_move() {
+    let list = catalogue();
+    for lift in [1e-3, 1e-12] {
+        let s = start(&list, skew(&list, true, None));
+        let moves = [place("B", [2.4, 0.9]), place("C", [2.7, 1.3 + lift])];
+        command(
+            &s,
+            None,
+            "apply_changes",
+            &request(json!({"changes":moves}), 1),
+        )
+        .unwrap();
+        apply(&s, None, offset(0.4, -0.3, 0.), 2).unwrap();
+        let input = request(json!({"step":1}), 3);
+        let reason = command(&s, None, "undo_change", &input).unwrap_err();
+        assert!(
+            reason.contains("The centre of gravity on V"),
+            "{lift} {reason}"
+        );
+    }
+}

@@ -736,9 +736,12 @@ impl ArmFrame {
         } else {
             let a = Difference::between(&before[0], &after[0], true)?;
             let b = Difference::between(&before[1], &after[1], true)?;
+            let (value, error) = (sub(b.value, a.value), add(a.error, b.error));
+            // Why: Ends moved by the same decimal amount can differ by the rounding of their coordinates.
+            let real = |i: usize| a.value[i] == 0. || b.value[i] == 0. || value[i].abs() > error[i];
             Difference {
-                value: sub(b.value, a.value),
-                error: add(a.error, b.error),
+                value: std::array::from_fn(|i| if real(i) { value[i] } else { 0. }),
+                error,
             }
         };
         if dot(axis, next) > 0. && original.along(&change) {
