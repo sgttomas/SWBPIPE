@@ -147,6 +147,11 @@ impl<D: Document> History<'_, D> {
             let moves = moves.collect::<Vec<_>>().join(", then ");
             return Ok(format!("First {moves}"));
         }
+        // Why: Going back alone cannot restore a step that a redo may still need.
+        needs.redo |= selected
+            .iter()
+            .filter(|_| redo)
+            .any(|&step| (0..step).any(|i| self.at_entry(step, i) && !self.steps[i].applied));
         Err(if !needs.redo {
             "Undo from the newest step back instead"
         } else if needs.undo {
@@ -247,8 +252,6 @@ impl<D: Document> History<'_, D> {
                         }
                         continue;
                     }
-                    // Why: A redo can also need a value from an earlier step that has gone back.
-                    needs.redo |= (0..step).any(|i| self.at_entry(step, i) && !live[i]);
                     // Why: Restoring an untied predecessor can conflict with a later edit.
                     if !needs.undo && !live[step] {
                         let mut prefix = live.clone();
