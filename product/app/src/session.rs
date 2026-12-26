@@ -174,6 +174,7 @@ struct Core<'a, D> {
     jobs: SolveJobRegistry,
     bindings: Bindings,
     picker: Mutex<()>,
+    project_writer: Arc<Mutex<()>>,
     #[cfg(feature = "native-smoke")]
     client: std::sync::OnceLock<WindowClient>,
 }
@@ -244,6 +245,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub fn checkpoint(&self) -> Checkpoint<'a, D> {
+        let _writer = self.0.project_writer.lock().unwrap();
         let held = self.state();
         // Why: The same guard covers publication of the record and its unsaved marker.
         let guard = held.guard();
@@ -316,6 +318,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             jobs,
             bindings,
             picker: Mutex::new(()),
+            project_writer: Arc::default(),
             #[cfg(feature = "native-smoke")]
             client: std::sync::OnceLock::new(),
         })))
@@ -438,6 +441,11 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             Ok(Capability::Service(service)) if service.handler.chooser())
     }
 
+    pub(crate) fn blocking_command(&self, name: &str) -> bool {
+        self.opens_file_dialog(name) || self.0.list.implementations.get(name)
+            .is_some_and(|binding| matches!(binding.implementation, services::Implementation::ReadProject(_)))
+    }
+
     pub(crate) fn window_with_chooser(
         &self,
         name: &str,
@@ -523,14 +531,17 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }
         }
         if let Some(binding) = binding {
+            if let services::Implementation::ReadProject(read) = binding.implementation {
+                let owner = open.close.clone();
+                drop(open);
+                return self.read_project(owner, assistant, &call, read);
+            }
             let state = &mut *open;
             let context = services::Context {
                 layer,
                 revision: state.revision,
                 model: state.document.records()?.model(),
                 catalogue: self.0.list,
-                project: state.project.as_ref(),
-                memory: &self.0.jobs,
                 pack: &|| state.document.records().map_or(Value::Null, |open| value(open.other())),
                 pack_revision: state.pack_revision,
                 result: &|job, revision| self.checked_result(&state.solved, job, revision),
@@ -543,6 +554,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             };
             return match binding.implementation {
                 services::Implementation::Read(read) => read(context, &call),
+                services::Implementation::ReadProject(_) => unreachable!(),
                 services::Implementation::Document(action) => {
                     let answer = self.document_file(open, action, call.expected.model, choose);
                     Events::deliver(&self.0.events);
@@ -772,7 +784,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 check_revision("model", call.expected.model, open.revision)?;
                 let mode = text(args, "mode")?;
                 let source = open.document.snapshot();
-                let publishing = open.publishing(jobs, &source, &self.0.list.kinds, writer, mode)?;
+                let publishing = open.publishing(jobs, &source, &self.0.list.kinds, writer, mode, self.0.project_writer.clone())?;
                 let (input, state) = open.document.projection()?;
                 let mut events = self.0.events.lock().unwrap();
                 let receipt = solve_command::start_preview_mechanics_job(

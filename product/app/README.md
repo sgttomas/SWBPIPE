@@ -257,9 +257,11 @@ replacement before ending the active request, retiring old jobs and clearing
 history and service state. The working pack keeps its own revision
 and unsaved edits. A model save writes a snapshot outside the session
 lock. A later edit stays unsaved even when the earlier write succeeds.
-A project save holds the session lock and close guard while writing
-the model and its history together. A solve that completes after the
-save remains unsaved.
+A project save takes a model snapshot and serializes the write with
+recording completed solves. The session and close guard stay available
+during the write. A later edit or solve remains unsaved. Project reads
+wait off the window thread and check the project, revision and active
+request again before returning.
 
 From the repository root, with the workspace toolchain installed, run
 

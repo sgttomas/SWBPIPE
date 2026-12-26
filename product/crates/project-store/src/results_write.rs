@@ -465,6 +465,7 @@ impl Store {
         solve: impl FnOnce(&Self) -> Result<Written<'a>, ProjectError>,
         text: u64,
         memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), ProjectError> {
         let rows = table.len() as u64;
         let size = table.text_size().map_err(ProjectError::Refused)?;
@@ -486,6 +487,8 @@ impl Store {
             insert(self, table, size, &solve, memory)?;
             // Why: A failed measurement must still roll back both the state and its solve.
             let added = self.added_bytes()?.saturating_sub(before);
+            self.trusted()?;
+            admit().map_err(ProjectError::Refused)?;
             act.commit()?;
             Ok(added)
         })();

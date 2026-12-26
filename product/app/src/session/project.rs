@@ -45,6 +45,7 @@ impl<D> Open<'_, D> {
         kinds: &Arc<Kinds>,
         writer: Author,
         mode: &str,
+        project_writer: Arc<Mutex<()>>,
     ) -> Result<SolveJobRegistry, String> {
         // Why: Numerical comparisons also run translations without editable model records.
         if source.label_source().is_none() {
@@ -60,10 +61,10 @@ impl<D> Open<'_, D> {
             Author::Assistant => Solver::Assistant,
         };
         let memory = jobs.clone();
-        // Why: Publication holds the job table, so taking the session or events here would deadlock.
-        Ok(jobs.recording(Arc::new(move |result| {
-            let mut close = guard.lock().unwrap();
-            if close.closing {
+        // Why: Never wait for a project write while holding the session, job table or guard.
+        Ok(jobs.recording(Arc::new(move |result, admit| {
+            let _writer = project_writer.lock().unwrap();
+            if guard.lock().unwrap().closing {
                 return Err("The project has been closed.".into());
             }
             let model = model.records()?;
@@ -89,10 +90,25 @@ impl<D> Open<'_, D> {
                     build: env!("CARGO_PKG_VERSION"),
                     cases: outcomes(model, table, &messages)?,
                 };
+                let mut closing = None;
                 project
-                    .record_solved_state(solve, &memory)
+                    .record_solved_state_if(solve, &memory, || {
+                        #[cfg(test)]
+                        if let Some(observe) = &memory.before_record_commit {
+                            observe();
+                        }
+                        let close = guard.lock().unwrap();
+                        if close.closing {
+                            return Err("The project has been closed.".into());
+                        }
+                        admit()?;
+                        closing = Some(close);
+                        Ok(())
+                    })
                     .map_err(|e| e.to_string())?;
-                close.changed(Work::Solve(table.identity().solve.clone()));
+                closing
+                    .expect("recording requires admission")
+                    .changed(Work::Solve(table.identity().solve.clone()));
                 Ok(())
             })
         })))
@@ -239,4 +255,40 @@ fn outcomes(
         });
     }
     Ok(outcomes)
+}
+
+impl<D: Document + Serialize> Session<'_, D> {
+    pub(super) fn read_project(
+        &self,
+        owner: Arc<Mutex<CloseGuard>>,
+        assistant: Option<&RequestKey>,
+        request: &Request,
+        read: fn(services::ProjectRead<'_>, &Request) -> services::Answer,
+    ) -> services::Answer {
+        let check = || {
+            let state = self.state();
+            if !Arc::ptr_eq(&owner, &state.close) || state.guard().closing {
+                return Err("The project has been closed.".to_string());
+            }
+            if assistant.is_some() && state.active_key() != assistant {
+                return Err("The assistant request has ended.".to_string());
+            }
+            state.document.records()?;
+            check_revision("model", request.expected.model, state.revision)?;
+            Ok((state.project.clone(), state.revision))
+        };
+        let _writer = self.0.project_writer.lock().unwrap();
+        let (project, revision) = check()?;
+        let answer = read(
+            services::ProjectRead {
+                project: project.as_ref(),
+                revision,
+                memory: &self.0.jobs,
+                catalogue: self.0.list,
+            },
+            request,
+        );
+        check()?;
+        answer
+    }
 }

@@ -1,19 +1,18 @@
 //! Read a historical page without selecting or recreating a live job.
-use super::{Answer, Context, Implementation, Registration, Request};
-use crate::{names::Names, session::check_revision, wire::value};
+use super::{Answer, Implementation, ProjectRead, Registration, Request};
+use crate::{names::Names, wire::value};
 use swbpipe_project_store::Need;
 use swbpipe_results::reader::{MAX_PAGE_ROWS, Query};
 
 inventory::submit! {
     Registration {
         module: module_path!(),
-        implementation: Implementation::Read(read),
+        implementation: Implementation::ReadProject(read),
         integers: &[&["query", "offset"], &["query", "limit"], &["query", "locate"]],
     }
 }
 
-fn read(context: Context<'_>, request: &Request) -> Answer {
-    check_revision("model", request.expected.model, context.revision)?;
+fn read(context: ProjectRead<'_>, request: &Request) -> Answer {
     let args = &request.arguments;
     let query: Query = serde_json::from_value(args["query"].clone()).map_err(|e| e.to_string())?;
     if !(1..=MAX_PAGE_ROWS).contains(&query.limit) {

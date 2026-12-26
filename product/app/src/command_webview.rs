@@ -185,7 +185,7 @@ pub(crate) fn route<R: Runtime>(invoke: Invoke<R>, show: Show<R>, open: Open<R>)
     use tauri::Manager;
     let view = invoke.message.webview_ref();
     let desktop = view.state::<crate::Desktop>();
-    if desktop.opens_file_dialog(invoke.message.command()) {
+    if desktop.blocking_command(invoke.message.command()) {
         tauri::async_runtime::spawn_blocking(move || respond(invoke, show, open));
     } else {
         respond(invoke, show, open);

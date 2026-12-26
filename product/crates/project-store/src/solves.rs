@@ -307,6 +307,7 @@ impl Store {
         state: Option<i64>,
         solve: NewSolve<'_>,
         memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), ProjectError> {
         let identity = solve.table.identity();
         for solved in [solve.model.state_id(), identity.state.clone()] {
@@ -350,7 +351,7 @@ impl Store {
                 context: &context,
             })
         };
-        self.write_solve(solve.table, written, text, memory)
+        self.write_solve(solve.table, written, text, memory, admit)
     }
 }
 
@@ -364,7 +365,7 @@ impl Project {
         let mut store = self.ready()?;
         check_name(&solve.table.identity().solve)?;
         let state = store.state_known(solve.state)?;
-        store.record_solve(Some(state), solve, memory)
+        store.record_solve(Some(state), solve, memory, || Ok(()))
     }
 
     /// Record a completed solve and, if new, its model state in the same transaction.
@@ -373,10 +374,21 @@ impl Project {
         solve: NewSolve<'_>,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
+        self.record_solved_state_if(solve, memory, || Ok(()))
+    }
+
+    /// Ask the caller for final admission after inserting all rows, before committing.
+    /// A refusal rolls back the whole transaction. The callback must not reenter this store.
+    pub fn record_solved_state_if(
+        &self,
+        solve: NewSolve<'_>,
+        memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), ProjectError> {
         let mut store = self.ready()?;
         check_name(&solve.table.identity().solve)?;
         let state = store.state_row(solve.state)?;
-        store.record_solve(state, solve, memory)
+        store.record_solve(state, solve, memory, admit)
     }
 
     /// List every state with the solves recorded against it, in the order they were recorded.

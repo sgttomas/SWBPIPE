@@ -394,3 +394,143 @@ fn a_historical_page_needs_room_for_its_rows_and_the_model_lending_their_names()
     assert_eq!(page().unwrap(), expected);
     assert_eq!(pool.reserved_total(), before);
 }
+
+#[test]
+fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomic() {
+    use std::time::Instant;
+    let list = Capabilities::installed().unwrap();
+    for act in ["cancel", "close", "replace", "retention", "save"] {
+        let (ready, staged) = mpsc::channel();
+        let (resume, wait) = mpsc::channel();
+        let wait = Mutex::new(wait);
+        let mut jobs = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal()))
+            .unwrap()
+            .process(Arc::new(Reply));
+        let limit = Duration::from_secs(10);
+        jobs.before_record_commit = Some(Arc::new(move || {
+            ready.send(()).unwrap();
+            let _ = wait.lock().unwrap().recv_timeout(limit);
+        }));
+        let session = build(&list, jobs.clone());
+        let actor = session.begin("record", "R").unwrap();
+        let events = session.subscribe();
+        let receipt = session
+            .window("solve", &packet(json!({"mode":MODE})))
+            .unwrap();
+        let id = receipt["job_id"].as_str().unwrap();
+        assert_eq!(events.recv_timeout(limit).unwrap()["event"], "progress");
+        staged.recv_timeout(limit).unwrap();
+        let start = Instant::now();
+        let project = session.state().project().unwrap();
+        let selected = packet(json!({"record":"tip","revision":2}));
+        let mut selection = Vec::new();
+        for _ in 0..100 {
+            let click = Instant::now();
+            let reply = session.window("read_record", &selected).unwrap();
+            assert_eq!(reply["record"]["id"], "tip");
+            selection.push(click.elapsed());
+        }
+        selection.sort_unstable();
+        println!(
+            "{act} selection p95 {:?}, max {:?}",
+            selection[94], selection[99]
+        );
+        assert!(selection[94] < Duration::from_millis(100));
+        session
+            .window("stop_request", &packet(json!(actor.key())))
+            .unwrap();
+        assert_eq!(events.recv_timeout(limit).unwrap()["event"], "ended");
+        assert!(actor.tools().is_err());
+        assert_eq!(jobs.status(id).unwrap().state, "running");
+        assert!(session.solved(id, 2).is_err());
+        assert!(!session.unsaved().contains_key(&Work::Solve(id.into())));
+        assert!(start.elapsed() < limit);
+        assert!(session.blocking_command("read_project_page"));
+        assert!(session.blocking_command("read_project_history"));
+        assert!(!session.blocking_command("read_record"));
+        match act {
+            "cancel" => {
+                let token = receipt["backend_cancellation_token"].as_str().unwrap();
+                assert!(jobs.cancel(id, token).unwrap().accepted);
+            }
+            "close" => {
+                assert!(session.saved(&Work::Model, session.unsaved()[&Work::Model]));
+                assert_eq!(
+                    session.request_close(CloseKind::Window),
+                    CloseDecision::Proceed
+                );
+            }
+            "replace" => {
+                replace(&session, 2, true).unwrap();
+                assert_eq!(session.current().0, 3);
+            }
+            "retention" => {
+                let state = session.current().1.state_id();
+                for _ in 0..crate::memory_pool::MAX_RETAINED_RESULTS {
+                    let frame =
+                        swbpipe_results::reader::Builder::with_context(0, 1024, "{}".into())
+                            .unwrap()
+                            .finish()
+                            .unwrap();
+                    jobs.supply_table(2, state.clone(), frame).unwrap();
+                }
+            }
+            "save" => {
+                let (chosen, choosing) = mpsc::channel();
+                let path =
+                    std::env::temp_dir().join(format!("competing-{}.swbpipe", std::process::id()));
+                std::thread::scope(|scope| {
+                    let saving = scope.spawn(|| {
+                        session.window_with_dialog("save_project", &packet(json!({})), &|_| {
+                            chosen.send(()).unwrap();
+                            Ok(Some(path.clone()))
+                        })
+                    });
+                    choosing.recv_timeout(limit).unwrap();
+                    assert_eq!(
+                        session.window("read_record", &selected).unwrap()["record"]["id"],
+                        "tip"
+                    );
+                    resume.send(()).unwrap();
+                    assert_eq!(
+                        saving.join().unwrap().unwrap_err(),
+                        "The unsaved work changed while choosing a file"
+                    );
+                });
+                assert!(!path.exists());
+                let event = events.recv_timeout(limit).unwrap();
+                assert_eq!(event["report"]["state"], "completed");
+                assert!(session.unsaved().contains_key(&Work::Solve(id.into())));
+                assert_eq!(project.history(&jobs).unwrap()[0].solves[0].solve, id);
+                session
+                    .window_with_dialog("save_project", &packet(json!({})), &|_| {
+                        Ok(Some(path.clone()))
+                    })
+                    .unwrap();
+                assert!(session.unsaved().is_empty());
+                std::fs::remove_file(path).unwrap();
+                continue;
+            }
+            _ => unreachable!(),
+        }
+        resume.send(()).unwrap();
+        if act != "replace" {
+            let outcome = events.recv_timeout(limit).unwrap();
+            let expected = if act == "cancel" {
+                "cancelled"
+            } else {
+                "refused"
+            };
+            assert_eq!(outcome["report"]["state"], expected);
+            if act == "retention" {
+                assert!(
+                    outcome["report"]["resource_refusal"].is_object(),
+                    "{outcome}"
+                );
+            }
+        }
+        assert!(project.history(&jobs).unwrap().is_empty());
+        assert!(session.solved(id, 2).is_err());
+        assert!(!session.unsaved().contains_key(&Work::Solve(id.into())));
+    }
+}

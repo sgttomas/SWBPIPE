@@ -64,6 +64,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         let Some(path) = picker.ok_or(unavailable)?(prompt)? else {
             return Ok(Value::Null);
         };
+        // Why: A replacement retires the old writer at commit. A save needs its finished history.
+        let _writer = (!matches!(action, DocumentFile::Replace(..)))
+            .then(|| self.0.project_writer.lock().unwrap());
         let checked = || {
             let state = self.state();
             if state.file_stamp(action, requested)? != stamp {
@@ -89,16 +92,16 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             DocumentFile::SaveProject(_, save) => {
                 let mut state = checked()?;
                 let project = state.project()?;
+                let model = state.document.records()?.model().clone();
+                let revision = state.revision;
+                drop(state);
+                let receipt = save(&path, &project, &model, &self.0.jobs)?;
+                let state = self.state();
                 let mut guard = state.guard();
-                if stamps(&guard, action) != stamp {
-                    return Err(CHANGED.to_string());
-                }
-                let model = state.document.records()?.model();
-                let receipt = save(&path, &project, model, &self.0.jobs)?;
                 for (work, version) in stamp {
                     guard.saved(&work, version);
                 }
-                (state.revision, receipt)
+                (revision, receipt)
             }
             DocumentFile::Replace(_, load) => {
                 drop(checked()?);

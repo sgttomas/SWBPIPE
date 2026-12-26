@@ -30,14 +30,19 @@ pub(crate) struct Context<'a> {
     pub layer: Layer,
     pub model: &'a Model,
     pub revision: u64,
-    pub project: Option<&'a swbpipe_project_store::Project>,
-    pub memory: &'a dyn swbpipe_project_store::Memory,
     pub catalogue: &'a crate::Capabilities,
     pub pack: &'a dyn Fn() -> Value,
     pub pack_revision: u64,
     pub result: &'a dyn Fn(&str, u64) -> Result<std::sync::Arc<crate::SolveBytes>, String>,
     pub source: &'a dyn Fn(&str, u64, &mut SourceRead<'_>) -> Answer,
     pub state: &'a mut State,
+}
+
+pub(crate) struct ProjectRead<'a> {
+    pub project: Option<&'a swbpipe_project_store::Project>,
+    pub memory: &'a dyn swbpipe_project_store::Memory,
+    pub catalogue: &'a crate::Capabilities,
+    pub revision: u64,
 }
 
 pub(crate) type Answer = Result<Value, String>;
@@ -93,6 +98,7 @@ pub(crate) enum DocumentFile {
 #[derive(Debug)]
 pub(crate) enum Implementation {
     Document(DocumentFile),
+    ReadProject(fn(ProjectRead<'_>, &Request) -> Answer),
     Read(fn(Context<'_>, &Request) -> Answer),
     ChooseSave(Dialog, fn(Context<'_>, &Request) -> Result<Save, String>),
 }
@@ -113,7 +119,7 @@ impl Registration {
         match self.implementation {
             Implementation::Document(DocumentFile::Replace(..)) => Handler::ReplaceDocument,
             Implementation::Document(DocumentFile::Persist(..) | DocumentFile::SaveProject(..)) => Handler::PersistDocument,
-            Implementation::Read(_) => Handler::SessionRead,
+            Implementation::Read(_) | Implementation::ReadProject(_) => Handler::SessionRead,
             Implementation::ChooseSave(..) => Handler::ChooseSave,
         }
     }

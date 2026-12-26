@@ -471,3 +471,69 @@ fn moving_before_a_checkpoint_refuses_resume_but_the_original_can_save_every_sol
     assert_eq!(states[0]["solves"][0]["solve"], first);
     assert_eq!(states[0]["solves"][1]["solve"], second);
 }
+
+// Why: This measures a native selection request through publication. Window drawing is a separate trial.
+#[cfg(not(debug_assertions))]
+#[test]
+fn selecting_a_record_stays_responsive_through_rack_recording() {
+    use std::time::Instant;
+    let list = catalogue();
+    let s = start(&list, swbpipe_app::blank());
+    file(
+        &s,
+        "open_model",
+        &root().join("../reference/rack/generated/rack.json"),
+    )
+    .unwrap();
+    let node = s
+        .current()
+        .1
+        .records()
+        .records
+        .iter()
+        .find(|r| r.kind == "node")
+        .unwrap()
+        .id
+        .clone();
+    let folder = Folder::new();
+    for run in 0..3 {
+        let (id, events) = submit(&s, None);
+        let begun = Instant::now();
+        let mut samples = Vec::new();
+        loop {
+            assert!(begun.elapsed() < Duration::from_secs(400));
+            let start = Instant::now();
+            let args = request(
+                json!({"record":node,"revision":s.current().0}),
+                s.current().0,
+            );
+            let selection = command(&s, None, "read_record", &args).unwrap();
+            samples.push(start.elapsed());
+            assert_eq!(selection["record"]["id"], node);
+            if let Ok(event) = events.try_recv() {
+                assert_eq!(event["event"], "outcome");
+                assert_eq!(event["report"]["job_id"], id);
+                assert_eq!(event["report"]["state"], "completed", "{event}");
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        samples.sort_unstable();
+        let count = samples.len();
+        let timely = samples
+            .iter()
+            .filter(|&&d| d <= Duration::from_millis(100))
+            .count();
+        let p95 = samples[count - 1 - count / 20];
+        println!(
+            "Rack {run} native selections {timely}/{count} within 100 ms, median {:?}, p95 {p95:?}, maximum {:?}",
+            samples[count / 2],
+            samples[count - 1]
+        );
+        assert!(count >= 100 && timely * 100 >= count * 95);
+        assert!(s.unsaved().contains_key(&Work::Solve(id)));
+        if run == 0 {
+            file(&s, SAVE, &folder.0.join("Rack.swbpipe")).unwrap();
+        }
+    }
+}
