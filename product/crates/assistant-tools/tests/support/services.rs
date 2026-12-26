@@ -159,6 +159,18 @@ pub fn discard(client: &mut Client, session: &Desktop, job: &str) {
         "read_solved_view",
         packet("gone", revision, json!({"solve":job,"revision":revision})),
     );
+    let page = compare(client, session, "read_project_page", json!({"solve":job,"revision":revision,
+        "state":session.current().1.state_id(),"query":{"offset":0,"limit":128}}));
+    assert_eq!(page["identity"]["solve"], job);
+    assert_eq!(page["current"], false);
+    assert!(page.to_string().len() > 64 * 1024 / 3);
+}
+
+pub fn historical_cursor(client: &mut Client, revision: u64, original: &Value) -> Value {
+    let args = packet("historical", revision, original.clone());
+    let first = client.send(json!({"name":"read_project_page","raw":args.to_string(),"first":true}));
+    let reply: Value = serde_json::from_str(first["ok"].as_str().unwrap()).unwrap();
+    json!({"next":reply["swbpipe_page"]["next"].as_str().unwrap()})
 }
 
 pub fn travel_and_weight(client: &mut Client, session: &Desktop) {

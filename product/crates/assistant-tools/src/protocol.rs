@@ -45,9 +45,16 @@ impl Replies {
         }
         // Why: IF-04 pages and arrays nest the identity. Solved views and records carry it directly.
         let source = value.get("identity").unwrap_or(&value);
+        // Why: A recorded page belongs to the open project, independent of any live preview.
+        let recorded = name == "read_project_page"
+            && value["project_revision"].is_u64()
+            && value["current"] == false
+            && value["identity"]["state"].is_string()
+            && value["identity"]["revision"].is_u64()
+            && value["identity"]["solve"].is_string();
         let solve = match (source["solve"].as_str(), source["revision"].as_u64()) {
             (Some(job), Some(revision))
-                if source["state"].is_string() && value["current"].is_boolean() =>
+                if !recorded && source["state"].is_string() && value["current"].is_boolean() =>
             {
                 Some((job.to_owned(), revision))
             }

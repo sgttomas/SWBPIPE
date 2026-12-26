@@ -207,9 +207,33 @@ async fn cantilever(folder: Option<&Path>) {
     if let Some(folder) = folder {
         let printed = files::save(&mut client, &session, job, folder);
         files::discard(&mut client, &session, job);
-        host.close("Finished the person's file controls")
-            .await
-            .unwrap();
+        let original = json!({"solve":job,"revision":8,"state":model["state"],
+            "query":{"offset":0,"limit":128}});
+        let before = person(&session, "read_project_page", 8, original.clone());
+        let cursor = services::historical_cursor(&mut client, 8, &original);
+        host.close("Finished the person's file controls").await.unwrap();
+        client.refused("read_project_page", cursor);
+        let path = folder.join("Recorded.swbpipe");
+        let input = packet("project", 8, json!({})).to_string();
+        session.native_smoke_document("save_project", &input, &|_| Ok(Some(path.clone()))).unwrap();
+        let next = LiveHost::start(session.clone(), "engineering", "trial").await.unwrap();
+        let mut active = Client::connect(&next);
+        let cursor = services::historical_cursor(&mut active, 8, &original);
+        session.native_smoke_document("open_project", &input, &|_| Ok(Some(path.clone()))).unwrap();
+        active.refused("read_project_page", cursor);
+        assert!(next.close("Replaced project").await.is_err());
+        let commands = session.window_commands();
+        person(&session, commands.operation("rename_node"), 9,
+            json!({"target":"b","values":{"name":"Changed after reopening"}}));
+        assert_ne!(session.current().1.state_id(), model["state"]);
+        let fresh = LiveHost::start(session.clone(), "engineering", "trial").await.unwrap();
+        let mut reader = Client::connect(&fresh);
+        let page = services::compare(&mut reader, &session, "read_project_page", original);
+        for key in ["identity", "rows", "names"] {
+            assert_eq!(page[key], before[key], "{key}");
+        }
+        assert_eq!(page["project_revision"], 10);
+        fresh.close("Read recorded page").await.unwrap();
         println!("{printed}");
         return;
     }
