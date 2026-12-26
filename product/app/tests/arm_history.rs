@@ -387,11 +387,10 @@ fn skew(list: &Capabilities, local_y: bool, arm: Option<[f64; 2]>) -> Model {
         row.fields.retain(|key, _| !key.starts_with("local_y_"));
     }
     let s = start(list, Model::from_records(data).unwrap());
-    let named = |name: &str| operations().operation(name).unwrap().name.clone();
     let mut changes = vec![
-        json!({"id":"A","operation":named("create_node"),"arguments":{"target":"A","position":0,
+        json!({"id":"A","operation":operations().operation("create_node").unwrap().name,"arguments":{"target":"A","position":0,
             "values":{"x":q(0.1,"m"),"y":q(0.2,"m"),"z":q(0.,"m")}}}),
-        json!({"id":"AB","operation":named("connect_pipe_run"),"arguments":{"target":"AB","position":0,
+        json!({"id":"AB","operation":operations().operation("connect_pipe_run").unwrap().name,"arguments":{"target":"AB","position":0,
             "values":{"from_node":"A","to_node":"B","material":"material","section":"section",
             "local_y_x":q(0.,"1"),"local_y_y":q(0.,"1"),"local_y_z":q(1.,"1")}}}),
         place("B", [2.1, 0.2]),
@@ -434,9 +433,12 @@ fn a_valve_shifted_whole_has_not_turned() {
         for ([x, y], assistant) in SHIFTS.into_iter().flat_map(|d| [(d, false), (d, true)]) {
             let s = start(&list, base.clone());
             let client = s.begin("room", "R").unwrap();
-            let create = &operations().operation("create_node").unwrap().name;
             let nodes = [("P", 2.1 + x, 0.2 + y), ("Q", 2.4 + x, 0.6 + y)].map(|(id, x, y)| {
-                step(create, id, json!({"x":q(x,"m"),"y":q(y,"m"),"z":q(0.,"m")}))
+                step(
+                    &operations().operation("create_node").unwrap().name,
+                    id,
+                    json!({"x":q(x,"m"),"y":q(y,"m"),"z":q(0.,"m")}),
+                )
             });
             command(
                 &s,
