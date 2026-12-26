@@ -121,7 +121,10 @@ class HistoryTests(unittest.TestCase):
                 def save(**files):
                     for path, text in files.items():
                         path = root / (path + ".rs")
-                        path.unlink() if text is None else path.write_text(text)
+                        if text is None or path.is_symlink():
+                            path.unlink()
+                        if text is not None:
+                            path.write_text(text)
                     git("add", "-A")
                     git("commit", "-qm", "step")
                     return git("rev-parse", "HEAD")
@@ -135,17 +138,19 @@ class HistoryTests(unittest.TestCase):
                 start = save(old="text", decoy="decoy", keep="")
                 case(git, save, merge, start)
                 start = git("rev-parse", "begin") if git("tag", "-l", "begin") else start
-                answer = history, (root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", "HEAD:new.rs" if name == "source_named_since" else start + ":old.rs"))
+                original = "HEAD:new.rs" if name == "source_named_since" else start + ":old.rs"
+                args = root, start, git("rev-parse", "HEAD"), "old.rs", "new.rs", git("rev-parse", original)
                 seed = git("rev-parse", "seed") if git("tag", "-l", "seed") else None
                 if name in ("plain", "edited_after", "moved_on", "moved_inside_a_merge", "merged_with_an_older_line", "placeholder_kept_by_a_merge", "moved_away_and_back",
                             "deleted_on_another_line", "link_elsewhere", "same_bytes_moved_beside_it",
                             "another_file_moved_the_same_way", "gone_beside_another_file",
                             "moved_away_inside_a_merge", "path_used_again_and_left", "replaced_and_moved_on",
-                            "moved_out_of_the_second_line", "source_named_since"):
-                    self.assertEqual(answer[0](*answer[1], seed=seed), git("rev-parse", "good"))
+                            "moved_out_of_the_second_line", "source_named_since", "named_since_fork",
+                            "merge_over_unrelated_target"):
+                    self.assertEqual(history(*args, seed=seed), git("rev-parse", "good"))
                 else:
                     with self.assertRaisesRegex(ValueError, "new.rs"):
-                        answer[0](*answer[1], seed=seed)
+                        history(*args, seed=seed)
 
     def case_plain(self, git, save, merge, start):
         git("tag", "good", save(old=None, new="text"))
@@ -215,6 +220,32 @@ class HistoryTests(unittest.TestCase):
         save(old=None, new="text")
         back = save(old="text", new=None)
         merge(save(keep="more"), back, old=None, new="text")
+
+    def case_merge_over_unrelated_target(self, git, save, merge, start):
+        first = save(keep="first")
+        git("reset", "-q", "--hard", start)
+        merge(first, save(decoy=None, new="decoy"), old=None, new="text")
+        git("tag", "good")
+
+    def case_second_move_over_unrelated_target(self, git, save, merge, start):
+        save(old=None, new="text")
+        back = save(old="text", new=None)
+        git("reset", "-q", "--hard", start)
+        merge(save(decoy=None, new="decoy"), back, old=None, new="text")
+
+    def case_named_since_fork(self, git, save, merge, start):
+        fork = save(old=None, earlier="text")
+        git("tag", "begin", save(earlier=None, old="text"))
+        git("reset", "-q", "--hard", fork)
+        save(earlier=None, old="text", keep="branch")
+        self.case_plain(git, save, merge, start)
+        merge("begin", "good")
+
+    def case_recreated_since_fork(self, git, save, merge, start):
+        save(old=None)
+        git("tag", "begin", save(old="text"))
+        git("reset", "-q", "--hard", start)
+        merge("begin", save(old=None, new="text"))
 
     def case_deleted_on_another_line(self, git, save, merge, start):
         self.case_plain(git, save, merge, start)
@@ -306,6 +337,19 @@ class HistoryTests(unittest.TestCase):
         self.link(git, "new.rs")
         save()
         save(new="text")
+
+    def case_link_at_intermediate_name(self, git, save, merge, start):
+        self.case_plain(git, save, merge, start)
+        self.link(git, "aside.rs")
+        save(new=None)
+        save(aside=None, new="text")
+
+    def case_placeholder_became_a_link(self, git, save, merge, start):
+        git("tag", "seed", save(new="placeholder"))
+        self.link(git, "new.rs")
+        save()
+        save(new=None)
+        self.case_plain(git, save, merge, start)
 
     def case_link_elsewhere(self, git, save, merge, start):
         self.link(git, "new.rs")
