@@ -235,7 +235,7 @@ Use the named original and independently generated neighboring cases.
   checks on each revision.
 - **VER-007** — Executable check of Git history. Enumerate P-01a, P-02b,
   P-03 and P-04c from the account and the tree at `a47e75ffc9`. Trace
-  each retained file with `git log --follow` through its moves to its
+  each retained file through its moves and all merge parents to its
   original path. Account for each removal by its governing row. Replace
   a moved file with a fresh copy in a control and require failure.
 
