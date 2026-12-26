@@ -11,6 +11,7 @@
   "place": "connector",
   "section": "not_applicable",
   "sign": "Positive effective axial force follows the connector's local X axis. Add the tie rod shares to the generalized axial force and subtract the pressure thrust.",
+  "negative": "possible",
   "combine": "signed_component",
   "example": {
     "id": "reading-1",

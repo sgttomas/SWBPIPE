@@ -11,6 +11,7 @@
   "place": "case",
   "section": "not_applicable",
   "sign": "One means the active set met the solve tolerance. Zero means it did not.",
+  "negative": "possible",
   "combine": "separate",
   "example": {
     "id": "reading-1",

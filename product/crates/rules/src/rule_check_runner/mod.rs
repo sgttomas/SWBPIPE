@@ -4,15 +4,17 @@
 //! Each evaluation is one rule on one case or combination at one place. It reads
 //! within or exceeding the person's limit, or has no outcome and says why.
 
+mod shown;
 mod summary;
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use open_pipe_stress_canonical_json::model::definition::{Domain, Form, MODEL};
 use open_pipe_stress_canonical_json::model::{Datum, Model, PressureBasis, Record};
-use swbpipe_results::reader::{Basis, Held, Row, Warnings};
-use serde::{Serialize, Serializer};
+use swbpipe_results::reader::{Basis, Combination, Held, Negative, Row, Warnings};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
 use crate::completeness_checker::{
@@ -21,7 +23,7 @@ use crate::completeness_checker::{
 };
 use crate::expression_evaluator::{
     evaluate, share_of_limit, BindingSource, ComparisonOperator, Dimension, EvaluationInput,
-    EvaluationValue, Expression, FindingCode, Measure, Quantity, Unit, VariableBinding, DEEPEST_PART,
+    EvaluationValue, Expression, FindingCode, Measure, NoRatio, Quantity, Unit, VariableBinding, DEEPEST_PART,
 };
 use crate::rule_pack_document::{
     decode_dimension, decode_expression, nests_too_deep, parse_solver_result_ref, plan_check_bases, BasisRef,
@@ -32,6 +34,7 @@ use crate::rule_solver_selection::{held_operand, row_matches, tie_rod_of};
 
 /// One number with its unit, as the model's records hold one.
 pub use open_pipe_stress_canonical_json::model::Quantity as Amount;
+pub use shown::COLUMNS;
 pub use summary::{Greatest, Group, Summary};
 
 /// The model holds no value where the rule reads one.
@@ -46,6 +49,8 @@ pub const RULE_DECLARED_TWICE: &str = "RULE_DECLARED_TWICE";
 pub const RULE_PLACES_DIFFER: &str = "RULE_PLACES_DIFFER";
 /// No result of the kind the rule reads is at the station it names.
 pub const RULE_STATION_UNKNOWN: &str = "RULE_STATION_UNKNOWN";
+/// A result is negative where none can be, such as a magnitude. Something is wrong with it.
+pub const RULE_VALUE_IMPOSSIBLE: &str = "RULE_VALUE_IMPOSSIBLE";
 /// The rule names no relation between its value and its limit.
 pub const RULE_RELATION_MISSING: &str = "RULE_RELATION_MISSING";
 /// The pack holds no number for the rule's limit.
@@ -88,17 +93,48 @@ pub enum Standing {
     Exceeding,
 }
 
-/// The outcome of a rule. A condition has no value, limit or ratio.
+/// How near a value is to its limit, above 1 past it, or why that has no number.
+/// The outcome never comes from it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub enum Ratio {
+    #[serde(rename = "ratio")]
+    Formed(f64),
+    #[serde(rename = "no_ratio")]
+    Missing(NoRatio),
+}
+
+impl Ratio {
+    pub fn number(self) -> Option<f64> {
+        match self {
+            Self::Formed(ratio) => Some(ratio),
+            Self::Missing(_) => None,
+        }
+    }
+}
+
+/// The outcome of a rule. A condition has no value or limit.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Outcome {
     pub standing: Standing,
+    /// The value in the unit its arithmetic gave.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<Amount>,
+    /// The limit in the unit the person wrote.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<Amount>,
-    /// How near the value is to its limit, above 1 past it. The outcome never comes from it.
+    /// The value in the unit of the limit, where that is another unit. The two are compared
+    /// exactly, and this number is rounded once. Absent where no one number holds it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ratio: Option<f64>,
+    pub value_in_limit_unit: Option<f64>,
+    #[serde(flatten)]
+    pub ratio: Ratio,
+}
+
+impl Outcome {
+    /// Whether the value was put in the unit of the limit to compare them.
+    pub fn compared_in_another_unit(&self) -> bool {
+        self.value.as_ref().zip(self.limit.as_ref()).is_some_and(|(value, limit)| value.unit != limit.unit)
+    }
 }
 
 /// Why an evaluation has no outcome, and which value or part is the reason.
@@ -116,12 +152,20 @@ impl Reason {
     }
 }
 
-/// One result an evaluation read, by its row.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// One result an evaluation read, by its row, with the number and unit of the solve.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Reading {
     pub input_id: String,
     pub row_id: String,
     pub ordinal: usize,
+    pub read: Amount,
+}
+
+/// One value an evaluation read from the model, the pack or a library, as it was entered.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Entered {
+    pub input_id: String,
+    pub read: Amount,
 }
 
 /// A warning the solve gave about a case, by its code. The solve holds its text.
@@ -145,6 +189,11 @@ pub struct Evaluation {
     #[serde(serialize_with = "outcome_or_reasons")]
     pub result: Result<Outcome, Vec<Reason>>,
     pub readings: Vec<Reading>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub entered: Vec<Entered>,
+    /// Whether quantities of different units met on the way to the value.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inputs_converted: bool,
     /// The warnings of its case, or of the cases its combination is made of.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<CaseWarning>,
@@ -164,6 +213,45 @@ fn outcome_or_reasons<S: Serializer>(result: &Result<Outcome, Vec<Reason>>, to: 
     .serialize(to)
 }
 
+/// What an evaluation came to, in the order a person should read them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    LooksWrong,
+    Exceeding,
+    Within,
+    NoOutcome,
+}
+
+impl Evaluation {
+    pub fn kind(&self) -> Kind {
+        match &self.result {
+            Ok(outcome) if outcome.standing == Standing::Exceeding => Kind::Exceeding,
+            Ok(_) => Kind::Within,
+            Err(reasons) if reasons.iter().any(|reason| reason.code == RULE_VALUE_IMPOSSIBLE) => Kind::LooksWrong,
+            Err(_) => Kind::NoOutcome,
+        }
+    }
+
+    /// What stands in the place of the ratio of an outcome that has none.
+    pub fn without_a_ratio(&self) -> Option<String> {
+        match self.result.as_ref().ok()?.ratio {
+            Ratio::Formed(_) => None,
+            Ratio::Missing(why) => Some(why.to_string()),
+        }
+    }
+}
+
+/// A rule as it was evaluated.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RuleRead {
+    pub id: String,
+    pub name: String,
+    /// The relation it tests its value by, where it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relation: Option<&'static str>,
+}
+
 /// The outcomes of the person's rule pack, by its name.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PackEvaluation {
@@ -173,9 +261,34 @@ pub struct PackEvaluation {
     pub model_state: String,
     /// The codes of the solve's warnings that name no case or combination.
     pub warnings_of_no_case: BTreeSet<String>,
+    /// Every rule of the pack, in its order.
+    pub rules: Vec<RuleRead>,
     pub evaluations: Vec<Evaluation>,
     /// Rules that chose no case or combination of this model.
     pub rules_without_a_case: Vec<String>,
+}
+
+/// The order to show evaluations in, worst first, from what each came to and its ratio. What
+/// exceeds and has no ratio comes before every ratio, and equal ones keep the order given.
+pub fn worst_first(came_to: &[(Kind, Option<f64>)]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..came_to.len()).collect();
+    order.sort_by(|&one, &other| {
+        let ((kind, one), (of, other)) = (came_to[one], came_to[other]);
+        kind.cmp(&of).then_with(|| match (one, other) {
+            (Some(one), Some(other)) => other.total_cmp(&one),
+            (None, None) => Ordering::Equal,
+            (missing, _) => if missing.is_none() == (kind == Kind::Exceeding) { Ordering::Less } else { Ordering::Greater },
+        })
+    });
+    order
+}
+
+impl PackEvaluation {
+    /// The place of each evaluation in the list, worst first.
+    pub fn worst_first(&self) -> Vec<usize> {
+        let ratio = |one: &Evaluation| one.result.as_ref().ok().and_then(|outcome| outcome.ratio.number());
+        worst_first(&self.evaluations.iter().map(|one| (one.kind(), ratio(one))).collect::<Vec<_>>())
+    }
 }
 
 enum Source {
@@ -362,7 +475,13 @@ pub fn evaluate_rule_pack(input: RunInput) -> Result<PackEvaluation, String> {
             }
         }
     }
+    let read = |rule: &Rule| {
+        let relation = rule.relation.as_ref().ok();
+        let named = relation.and_then(|relation| RELATIONS.iter().find(|(_, one)| one == relation));
+        RuleRead { id: rule.id.clone(), name: rule.name().to_string(), relation: named.map(|(name, _)| *name) }
+    };
     Ok(PackEvaluation {
+        rules: rules.iter().map(read).collect(),
         rule_pack_id: text(input.pack, "/metadata/rule_pack_id").unwrap_or_default().to_string(),
         rule_pack,
         solve: identity.solve.clone(),
@@ -536,6 +655,8 @@ impl Rule {
             places,
             result: Err(reasons),
             readings: Vec::new(),
+            entered: Vec::new(),
+            inputs_converted: false,
             warnings: Vec::new(),
         }
     }
@@ -544,7 +665,13 @@ impl Rule {
         let standing = |holds| if holds { Standing::Within } else { Standing::Exceeding };
         let value = match value {
             Some(EvaluationValue::Boolean(holds)) => {
-                return Ok(Outcome { standing: standing(holds), value: None, limit: None, ratio: None });
+                return Ok(Outcome {
+                    standing: standing(holds),
+                    value: None,
+                    limit: None,
+                    value_in_limit_unit: None,
+                    ratio: Ratio::Missing(NoRatio::Condition),
+                });
             }
             Some(EvaluationValue::Quantity(value)) => value,
             None => return Err(vec![Reason::new("RULE_VALUE_MISSING", &self.id, "the expression has no value")]),
@@ -573,7 +700,11 @@ impl Rule {
             }),
             value: Some(given_out(&value)),
             limit: Some(given_out(limit)),
-            ratio: share_of_limit(&value, limit, upper),
+            value_in_limit_unit: (value.unit() != limit.unit())
+                .then(|| value.stated_in(limit.unit()))
+                .flatten()
+                .map(|stated| stated.value()),
+            ratio: share_of_limit(&value, limit, upper).map_or_else(Ratio::Missing, Ratio::Formed),
         })
     }
 }
@@ -806,6 +937,8 @@ impl Reader<'_> {
     fn evaluate(&self, mut at: At) -> Evaluation {
         let mut reasons = Vec::new();
         let mut readings = Vec::new();
+        let mut entered = Vec::new();
+        let mut inputs_converted = false;
         let mut bindings = Vec::new();
         let mut supplied = Vec::new();
         for (index, input) in at.rule.inputs.iter().enumerate() {
@@ -813,8 +946,10 @@ impl Reader<'_> {
                 Source::Result(_) => at.rows.remove(&index).unwrap().and_then(|(ordinal, row)| {
                     let input_id = input.declared.input_id.clone();
                     let value = result_value(input, &row)?;
-                    readings.push(Reading { input_id, row_id: row.id, ordinal });
-                    Ok(Some(value))
+                    let impossible = self.could_not_occur(&at, input, &row, &value);
+                    let read = Amount { value: value.value, unit: value.unit_ref.clone() };
+                    readings.push(Reading { input_id, row_id: row.id, ordinal, read });
+                    impossible.map_or(Ok(Some(value)), Err)
                 }),
                 Source::Model(value) => self.model_value(input, value, &at).map(Some),
                 Source::Named(value) => Ok(value.clone()),
@@ -823,6 +958,10 @@ impl Reader<'_> {
             };
             match read {
                 Ok(Some(quantity)) => {
+                    if !matches!(input.source, Source::Result(_)) {
+                        let read = Amount { value: quantity.value, unit: quantity.unit_ref.clone() };
+                        entered.push(Entered { input_id: input.declared.input_id.clone(), read });
+                    }
                     supplied.push(SuppliedInput::private_reviewed(
                         &input.declared.input_id,
                         input.declared.quantity_intent.dimension,
@@ -860,6 +999,7 @@ impl Reader<'_> {
                     statuses: Vec::new(),
                     declared_grammar_version: self.grammar_version.to_string(),
                 });
+                inputs_converted = result.converted;
                 if result.findings.is_empty() {
                     at.rule.judge(result.value)
                 } else {
@@ -873,7 +1013,24 @@ impl Reader<'_> {
         let mut evaluation = at.rule.without(Some((at.basis, at.case)), at.places, Vec::new());
         evaluation.result = result;
         evaluation.readings = readings;
+        evaluation.entered = entered;
+        evaluation.inputs_converted = inputs_converted;
         evaluation
+    }
+
+    // Why: A negative magnitude read as within would hide that the solve or its record is wrong.
+    fn could_not_occur(&self, at: &At, input: &Input, row: &Row, value: &Quantity) -> Option<Reason> {
+        let kind = self.input.results.kinds().get(&row.kind).ok()?;
+        let method = case_record(self.input.model, at.basis).and_then(|record| record.text("method"));
+        let unsigned = kind.combine == Combination::SignedComponent && matches!(method, Some("absolute" | "srss"));
+        if value.value >= 0.0 || (kind.negative == Negative::Possible && !unsigned) {
+            return None;
+        }
+        let message = format!(
+            "the value looks wrong: {} is {} {} on {} at {}, and can never be negative there",
+            kind.label, value.value, value.unit_ref, at.case, place_of(row)
+        );
+        Some(Reason::new(RULE_VALUE_IMPOSSIBLE, &input.declared.input_id, message))
     }
 
     fn library_value(&self, input: &Input) -> Result<Option<Quantity>, Reason> {

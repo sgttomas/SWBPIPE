@@ -28,7 +28,7 @@ fn prepare(context: Context<'_>, request: &Request) -> Result<Save, String> {
 }
 
 #[cfg(feature = "native-smoke")]
-impl crate::Session<'_, ()> {
+impl<D: open_pipe_stress_operation_applier::editor::Document + serde::Serialize> crate::Session<'_, D> {
     /// The isolated desktop trial supplies a picker only for this service.
     pub fn native_smoke_save_table(
         &self,

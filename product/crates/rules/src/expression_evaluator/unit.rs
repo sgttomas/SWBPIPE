@@ -5,7 +5,7 @@ use std::fmt;
 
 use open_pipe_stress_units::{catalog_definitions, unit_by_symbol, Dimension, DimensionVector};
 
-use super::exact::{Real, Refusal};
+use super::exact::{note_conversion, Real, Refusal};
 
 const NUMBER: [&str; 2] = ["ratio", "1"];
 
@@ -414,6 +414,7 @@ impl Measure {
         if self.unit == *unit {
             return Some(self.clone());
         }
+        note_conversion();
         let factor = self.unit.difference().factor_to(&unit.difference())?;
         let number = if self.unit.absolute {
             let kelvin = self.number.times(&self.unit.factor()?).plus(&self.unit.zero());

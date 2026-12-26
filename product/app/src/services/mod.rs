@@ -31,6 +31,8 @@ pub(crate) struct Context<'a> {
     pub model: &'a Model,
     pub revision: u64,
     pub catalogue: &'a crate::Capabilities,
+    pub pack: &'a dyn Fn() -> Value,
+    pub pack_revision: u64,
     pub result: &'a dyn Fn(&str, u64) -> Result<std::sync::Arc<crate::SolveBytes>, String>,
     pub source: &'a dyn Fn(&str, u64, &mut SourceRead<'_>) -> Answer,
     pub state: &'a mut State,

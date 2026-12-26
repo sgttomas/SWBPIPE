@@ -4,6 +4,8 @@ mod common;
 
 use common::*;
 use serde_json::json;
+use swbpipe_rules::expression_evaluator::NoRatio;
+use swbpipe_rules::rule_check_runner::Ratio;
 use swbpipe_rules::rule_check_runner::Standing::{Exceeding, Within};
 
 #[test]
@@ -16,7 +18,7 @@ fn an_overflowing_rule_has_no_outcome_and_the_next_rule_still_has_one() {
     assert_eq!(reasons(&run.evaluations[0]), [("NonFiniteInput", "divide (expression)")]);
     let plain = outcome(&run.evaluations[1]);
     // Why: 10^616 is no binary64 number, so the outcome stands without a ratio.
-    assert_eq!((plain.standing, plain.ratio), (Exceeding, None));
+    assert_eq!((plain.standing, plain.ratio), (Exceeding, Ratio::Missing(NoRatio::NoOneNumber)));
     let named = run.summary().exceeding_without_a_ratio[0].names().collect::<Vec<_>>();
     assert_eq!(named, ["plain, Case A, pipe at i"]);
 }

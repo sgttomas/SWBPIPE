@@ -72,6 +72,22 @@ the editor leave the model alone.
 The hand calculation and the full sequence of window observations are in
 `product/checks/real-window/steps/DEL-10-03/cantilever.json`.
 
+## Try a rule pack
+
+1. Solve the cantilever above. In **Panels** choose **Stress and ratio
+   table**. It says that no rule pack is open and shows no ratio.
+2. In **Commands** choose **Write rule pack** and enter the arguments of
+   the step `write-pack` in
+   `product/checks/real-window/steps/DEL-08-01/stress-ratio.json`. Its rules
+   and limits are invented.
+3. Read the table. The worst row comes first. A row whose value was converted
+   to the unit of its limit says so. Choose a row for its inputs.
+4. **Save CSV** writes every row of the chosen kind, in the same words.
+   Change a limit with **Set rule limit**, and undo it, to see the table follow.
+5. Expand **Working pack** to inspect the draft. Changes the assistant made
+   are marked **Pending**. Confirm the text or a changed limit individually.
+   Undoing a confirmation restores its mark.
+
 ## Add a panel
 
 Create a directory under `src/features` with a `panel.json` and the component

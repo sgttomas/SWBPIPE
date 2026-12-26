@@ -27,14 +27,18 @@ impl Document for Pack {
         target: &str,
         entries: &BTreeMap<String, Entry>,
     ) -> Result<(), String> {
-        self.0.insert(target.to_owned(), entries["limit"].clone());
+        let entry = entries.values().next().ok_or("Expected one value")?;
+        self.0.insert(target.to_owned(), entry.clone());
         Ok(())
     }
     fn validate(&self) -> Result<(), String> {
         if self
             .0
             .values()
-            .all(|entry| matches!(&entry.value,Datum::Quantity(q)if q.value>0. && q.unit=="MPa"))
+            .all(|entry| match &entry.value {
+                Datum::Quantity(q) => q.value > 0. && q.unit == "MPa",
+                value => matches!(value, Datum::Text(_)),
+            })
         {
             Ok(())
         } else {
@@ -959,4 +963,131 @@ fn an_accepted_offer_keeps_its_proposal_when_an_independent_request_is_undone() 
     assert!(entry.source.pending);
     h.travel(PERSON, "back", Travel::Redo).unwrap();
     assert_eq!(state(&h), after);
+}
+
+#[test]
+fn a_slot_edit_cannot_follow_its_name_into_a_different_document() {
+    #[derive(Clone, Debug, Default, PartialEq)]
+    struct Draft {
+        name: Option<Entry>,
+        slots: BTreeMap<String, Entry>,
+    }
+    impl Document for Draft {
+        fn history_key(operation: &str, target: &str, _: &str) -> (String, String) {
+            (operation.into(), target.into())
+        }
+
+        fn history_parent(operation: &str, _: &str, _: &str) -> Option<(String, String)> {
+            (operation != "replace").then(|| ("replace".into(), "rule_pack".into()))
+        }
+
+        fn write(&mut self, operation: &str, target: &str, fields: &BTreeMap<String, Entry>) -> Result<(), String> {
+            if operation == "replace" {
+                self.name = Some(fields["text"].clone());
+                self.slots.clear();
+            } else if operation == "confirm_draft" {
+                let draft = self.name.as_mut().ok_or("No draft")?;
+                draft.source.pending = false;
+                draft.source.confirmation = Some(open_pipe_stress_canonical_json::model::Confirmation {
+                    by: PERSON, change: "confirm".into(),
+                });
+            } else {
+                self.slots.insert(target.into(), fields["limit"].clone());
+            }
+            Ok(())
+        }
+
+        fn validate(&self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    let replace = |name| json!({"target":"rule_pack","values":{"text":name}});
+    let confirm = json!({"target":"rule_pack","values":{"confirm":true}});
+    let list = catalogue_with(&[
+        json!({"name":"replace","description":"Replace the entire draft",
+            "effect":{"action":"other","fields":["text"]},"example":replace("first")}),
+        json!({"name":"confirm_draft","description":"Confirm the draft",
+            "effect":{"action":"other","fields":["confirm"]},"example":confirm}),
+    ]);
+    let mut h = History::new(Editor::new(&list, example_model::example_document(), Draft::default()).unwrap());
+    let write = |name| json!({"id":"whole","operation":"replace","arguments":replace(name)});
+    h.apply(PERSON, "start", &write("first").to_string()).unwrap();
+    h.apply(TOOL, "swap", &json!([write("second"), force(900.)]).to_string()).unwrap();
+    h.apply(TOOL, "limit", &limit("rule_pack", 80.).to_string()).unwrap();
+    h.apply(PERSON, "other", &limit("independent", 25.).to_string()).unwrap();
+
+    // Why: The two slots depend on the replacement, never on one another.
+    let untouched = h.other().slots["independent"].clone();
+    h.travel(PERSON, "single", Travel::UndoStep(3)).unwrap();
+    assert_eq!(h.other().slots, BTreeMap::from([("independent".into(), untouched)]));
+    h.travel(PERSON, "single", Travel::RedoStep(3)).unwrap();
+    let snapshot = |h: &History<Draft>| (h.model().stored().to_owned(), h.other().clone(), json!(h.steps().collect::<Vec<_>>()));
+    let before = snapshot(&h);
+    let reason = h.travel(PERSON, "group", Travel::UndoRequest(2)).unwrap_err();
+    assert_eq!(reason, "Step 3 depends on rule_pack.limit");
+    assert_eq!(snapshot(&h), before);
+
+    h.travel(PERSON, "remove", Travel::UndoStep(3)).unwrap();
+    assert_eq!(h.travel(PERSON, "group", Travel::UndoRequest(2)).unwrap_err(),
+        "Step 4 depends on independent.limit");
+    h.travel(PERSON, "remove", Travel::UndoStep(4)).unwrap();
+    h.travel(PERSON, "group", Travel::UndoRequest(2)).unwrap();
+    assert_eq!(h.other().name.as_ref().unwrap().value, Datum::Text("first".into()));
+    let earlier = snapshot(&h);
+    assert!(h.travel(PERSON, "slot", Travel::RedoStep(3)).is_err());
+    assert_eq!(snapshot(&h), earlier);
+    h.travel(PERSON, "group", Travel::Redo).unwrap();
+    h.travel(PERSON, "slot", Travel::RedoStep(3)).unwrap();
+    h.travel(PERSON, "slot", Travel::RedoStep(4)).unwrap();
+    assert_eq!(snapshot(&h), before);
+
+    // Why: Confirming an assistant replacement does not itself replace the pack.
+    let mut h = History::new(Editor::new(&list, example_model::example_document(), Draft::default()).unwrap());
+    h.apply(TOOL, "draft", &write("first").to_string()).unwrap();
+    let confirm = json!({"id":"confirm","operation":"confirm_draft","arguments":confirm});
+    h.apply(PERSON, "confirm", &confirm.to_string()).unwrap();
+    h.apply(PERSON, "slot", &limit("x", 40.).to_string()).unwrap();
+    let confirmed = snapshot(&h);
+    h.travel(PERSON, "undo", Travel::UndoStep(2)).unwrap();
+    assert!(h.other().name.as_ref().unwrap().source.pending);
+    assert_eq!(h.other().slots, confirmed.1.slots);
+    h.travel(PERSON, "redo", Travel::RedoStep(2)).unwrap();
+    assert_eq!(snapshot(&h), confirmed);
+
+    // Why: An edit in an old draft must not block an unrelated edit on its replacement.
+    let load = h.model().stored().to_owned();
+    h.apply(TOOL, "mixed", &json!([force(800.), limit("x", 80.)]).to_string()).unwrap();
+    h.apply(PERSON, "new", &write("second").to_string()).unwrap();
+    h.apply(PERSON, "limit", &limit("x", 60.).to_string()).unwrap();
+    let latest = snapshot(&h);
+    h.travel(PERSON, "undo", Travel::UndoRequest(4)).unwrap();
+    assert_eq!(h.model().stored(), load);
+    assert_eq!(*h.other(), latest.1);
+    h.travel(PERSON, "redo", Travel::Redo).unwrap();
+    assert_eq!(snapshot(&h), latest);
+
+    // Why: A replacement within a batch separates old slots from new ones in call order.
+    for replace_first in [false, true] {
+        let mut h = History::new(Editor::new(&list, example_model::example_document(), Draft::default()).unwrap());
+        h.apply(PERSON, "start", &write("one").to_string()).unwrap();
+        h.apply(TOOL, "slot", &limit("x", 10.).to_string()).unwrap();
+        let mut batch = [limit("x", 20.), write("two")];
+        if replace_first { batch.reverse(); }
+        h.apply(PERSON, "batch", &json!(batch).to_string()).unwrap();
+        let before = snapshot(&h);
+        let result = h.travel(PERSON, "undo", Travel::UndoStep(2));
+        if replace_first {
+            result.unwrap();
+            assert_eq!(*h.other(), before.1);
+            h.travel(PERSON, "redo", Travel::RedoStep(2)).unwrap();
+        } else {
+            assert_eq!(result.unwrap_err(), "Step 3 depends on x.limit");
+        }
+        assert_eq!(snapshot(&h), before);
+        h.travel(PERSON, "undo", Travel::UndoStep(3)).unwrap();
+        h.apply(PERSON, "other", &limit("y", 30.).to_string()).unwrap();
+        let prior = snapshot(&h);
+        assert_eq!(h.travel(PERSON, "redo", Travel::RedoStep(3)).unwrap_err(), "Step 4 depends on y.limit");
+        assert_eq!(snapshot(&h), prior);
+    }
 }

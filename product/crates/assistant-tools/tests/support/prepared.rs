@@ -171,7 +171,7 @@ pub fn prepared() -> Desktop {
             Session::open(
                 LIST.get_or_init(|| Capabilities::installed().unwrap()),
                 model,
-                (),
+                swbpipe_app::WorkingPack::default(),
                 sources,
                 SolveJobRegistry::native().unwrap(),
                 Default::default(),

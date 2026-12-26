@@ -20,7 +20,7 @@ fn example() -> Desktop {
     Session::open(
         LIST.get_or_init(|| Capabilities::installed().unwrap()),
         blank(),
-        (),
+        swbpipe_app::WorkingPack::default(),
         Default::default(),
         SolveJobRegistry::native().unwrap(),
         Bindings::new(),

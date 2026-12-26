@@ -11,6 +11,7 @@
   "place": "connector",
   "section": "not_applicable",
   "sign": "Tension in the rod is positive along the line from the i attachment to the j attachment.",
+  "negative": "possible",
   "combine": "signed_component",
   "example": {
     "id": "reading-1",

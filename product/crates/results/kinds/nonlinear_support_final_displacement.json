@@ -15,6 +15,7 @@
   "place": "support",
   "section": "not_applicable",
   "sign": "Positive displacement follows the named model axis or the right-hand rotation about it.",
+  "negative": "possible",
   "combine": "separate",
   "example": {
     "id": "reading-1",
