@@ -84,8 +84,35 @@ def challenge_publication(reply):
         require((original == measurement.exact_publication(changed)) == (fault == "text"), fault + " control")
 
 
+def publication_controls(profile):
+    """Check the named straight members, both reaction views and nonzero reference loads."""
+    from .expected.population import requests
+
+    selected = {
+        "a779bb8dc9": {"pipe:nbrF"},
+        "238f27f103": {"pipe:1", "pipe:2"},
+        "2a2dca5a06": set(),
+        "22a4638b44": set(),
+    }
+    for row in requests():
+        if row["id"][:10] not in selected:
+            continue
+        pipes = selected.pop(row["id"][:10])
+        data = encode(row["request"])
+        for trial in ("c", measurement.WITH_SEARCH, measurement.DISABLED):
+            _, answer = measurement.solve(profile, data, "sparse_interactive", trial)
+            envelope = support_states.solved(answer)
+            require(envelope, row["id"] + " lost a reference load or member")
+            measurement.verify_disabled(answer, trial, row["id"])
+            if trial != measurement.DISABLED:
+                peaks = {r["entity_ref"] for r in envelope["results"] if r["kind"] == "pipe_elastic_normal_stress_maximum_v2"}
+                require(pipes <= peaks, row["id"] + " point-input search lost a straight peak")
+    require(not selected, "missing publication controls")
+
+
 def switches(product, switched):
     guard_trial(product, switched)
+    publication_controls(switched)
     controls = {}
     mode = "sparse_interactive"
     for name in ("c1", "c1_gap"):
@@ -99,6 +126,11 @@ def switches(product, switched):
             _, answer = measurement.solve(switched, data, mode, trial)
             diff = measurement.difference(on, answer, name)
             require(support_states.solved(on) and support_states.solved(answer), "lost " + name)
+            if name == "c1":
+                values = {r["id"]: r["value"] for r in answer["Ok"]["results"]}
+                require(values["result:support-action:11:load:VACUUM:13:support:GUIDE:Fx"] ==
+                        values["result:loadcase:load-VACUUM:nonlinear-support:support-GUIDE:ux-reaction"],
+                        "conflicting GUIDE reaction publications")
             if name == "c1" or trial == "c":
                 require(bool(diff.get("changed")) == (name == "c1"), "wrong publication for " + name)
             controls[name, trial] = diff

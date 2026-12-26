@@ -17,8 +17,9 @@ from . import programs, replay, support_states
 from .expected.population import requests, require
 
 STEPS = "abcde"
-DISABLED = STEPS + "g"
-TRIALS = (*STEPS, "g", DISABLED)
+WITH_SEARCH = STEPS + "g"
+DISABLED = WITH_SEARCH + "p"
+TRIALS = (*STEPS, "g", WITH_SEARCH, DISABLED)
 
 
 def solve(profile, data, mode, off=None):
@@ -53,6 +54,13 @@ def verify_disabled(reply, trial, label):
         require(not envelope.get("source_block_recovery") and
                 not envelope["producer"]["semantic_contract_id"].endswith("/pressure-source-1"),
                 label + " retained source recovery")
+    if "p" in trial:
+        require(not any(r["kind"] in ("pipe_elastic_normal_stress_maximum_v2",
+                                      "curved_bend_directional_intensified_bending_maximum_v1")
+                        for r in envelope["results"]), label + " retained a certified maximum")
+        for case in evidence.get("exact_cases", []) + evidence.get("preview_cases", []):
+            require(not case.get("pipe_stress_extrema") and not any("station_fraction" in r
+                    for r in case.get("intensified_measures", [])), label + " retained a governing station")
     if "d" in trial:
         for held in evidence.get("held_status_derivation", []):
             require(held["standing"]["kind"] != "established" and held["source"]["standing"] != "confirmed",
@@ -75,9 +83,9 @@ def difference(on, off, label):
         a, b = old[key]["value"], new[key]["value"]
         unit = old[key]["unit"]
         require(unit == new[key]["unit"], f"{label} {key} changed unit")
-        if a != b:
+        if a != b or (a == 0 and float(a).hex() != float(b).hex()):
             changed[unit] += 1
-            if abs(a - b) > largest.get(unit, (0,))[0]:
+            if unit not in largest or abs(a - b) > largest[unit][0]:
                 largest[unit] = abs(a - b), key, a, b
     codes = [Counter(d["code"] for d in reply["diagnostics"]) for reply in (one, other)]
     found.update(changed=changed, largest=largest, quality=[reply["numerical_quality"]["status"] for reply in (one, other)],

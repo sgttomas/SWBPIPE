@@ -16,6 +16,8 @@ pub enum Step {
     Refusals,
     /// Diagnostic only. The load-row guard affects publication and stays through step (a).
     Guard,
+    /// The station and value search left for the stress recovery work.
+    PeakSearch,
 }
 
 #[cfg(not(swbpipe_measure))]
@@ -23,13 +25,13 @@ pub const fn off(_: Step) -> bool {
     false
 }
 
-/// `SWBPIPE_OFF` lists the letters a to e and g. Every thread of the process reads the same list.
+/// `SWBPIPE_OFF` lists the letters a to e, g and p. Every thread of the process reads the same list.
 #[cfg(swbpipe_measure)]
 pub fn off(step: Step) -> bool {
     static LETTERS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let letters = LETTERS.get_or_init(|| {
         let letters = std::env::var("SWBPIPE_OFF").expect("SWBPIPE_OFF names the steps to turn off, or is empty");
-        assert!(letters.chars().all(|letter| matches!(letter, 'a'..='e' | 'g')), "unknown step in SWBPIPE_OFF: {letters}");
+        assert!(letters.chars().all(|letter| matches!(letter, 'a'..='e' | 'g' | 'p')), "unknown step in SWBPIPE_OFF: {letters}");
         assert!(letters != "abcde", "the pre-removal measurement must include the guard diagnostic");
         letters
     });
@@ -40,6 +42,7 @@ pub fn off(step: Step) -> bool {
         Step::ConfirmedState => 'd',
         Step::Refusals => 'e',
         Step::Guard => 'g',
+        Step::PeakSearch => 'p',
     })
 }
 

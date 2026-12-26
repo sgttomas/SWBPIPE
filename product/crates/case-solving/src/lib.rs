@@ -6605,7 +6605,7 @@ fn append_nonlinear_support_loop_results(
             };
             emit_dependent_rows(results, &solve.reactions);
             let staged = match &confirmation {
-                Some(Confirmation::Established(state)) => {
+                Some(Confirmation::Established(state)) if !off(Step::CertifiedPublication) => {
                     let mut certified = solve.reactions.clone();
                     for row in state.supports.values().chain(state.derived_normals.values()) {
                         certified[row.global_dof] = row.row.published;
@@ -11677,6 +11677,10 @@ fn exact_straight_summary_extrema(
                 0.5 * w[1] * h * h / section.section_modulus,
             ),
         });
+    }
+    if off(Step::PeakSearch) {
+        // Why: The existing search selects the station using interval bounds, even on point inputs.
+        return Err("straight maximum unavailable without the bounded search".into());
     }
     if off(Step::CertifiedPublication) {
         return open_pipe_stress_stress_recovery::elastic_extrema::bound_piecewise_elastic_maximum(&spans)
