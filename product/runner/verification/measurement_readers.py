@@ -95,7 +95,7 @@ def fitting_readings():
             continue
         fittings.digest(name)
         inputs = list(fittings.check_inputs(name, live.all_pairs({name})))
-        jobs = [*fittings.bind(name, inputs, tests, observe=Reducer), *fittings.additional(name, inputs, tests)]
+        jobs = [*fittings.bind(name, inputs, tests, observe=Reducer), *fittings.additional(name, inputs, tests, observe=Reducer)]
         fittings.population(name, jobs)
         for job in jobs:
             job.verify()

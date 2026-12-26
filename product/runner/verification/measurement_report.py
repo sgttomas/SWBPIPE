@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from . import measurement, measurement_controls, preservation
+from . import measurement, measurement_controls, measurement_inventory, preservation
 from .expected.population import require
 from .numerical import CENSUS
 
@@ -38,6 +38,7 @@ def pair(enabled, disabled):
         require(row["obligation"] == after[key]["obligation"] and row["alternatives"] == after[key]["alternatives"],
                 f"changed obligations for {key}")
     missed = preservation.index(disabled["misses"], preservation.miss)
+    measurement_inventory.check(enabled, disabled)
     states = changes(before, after)
     for section, fields in (("original", ("entry", "request", "case")),
                             ("engineering", ("entry", "request", "case", "mode", "reference"))):
@@ -50,7 +51,27 @@ def pair(enabled, disabled):
                 previous_missing=sorted(quantities(enabled)), new_misses=[missed[k] for k in missed if k not in base_misses],
                 changed_misses=[missed[k] for k in missed if k in base_misses and
                                 missed[k]["current_binary64"] != base_misses[k]["current_binary64"]],
-                largest_use=disabled["largest_use"], referrals=disabled["above_tenth"])
+                enabled=measurement_inventory.account(enabled), disabled=measurement_inventory.account(disabled))
+
+
+def challenge(enabled, disabled):
+    """Remove a replay answer, a withheld peak and a missing operand from actual reports."""
+    for source, name, match in (
+        (disabled["original"]["cases"], "contact", "missing original contact"),
+        (next(r["missing"] for r in disabled["engineering"]["records"] if r["missing"]),
+         "peak", "unaccounted engineering maximum"),
+        (enabled["details"]["supplemental"]["witnesses"]["unavailable"], "operand", "missing operand deferral"),
+        (enabled["wind_trace"], "wind", "W8 modes"),
+    ):
+        removed = source.pop()
+        try:
+            measurement_inventory.check(enabled, disabled)
+        except ValueError as error:
+            require(match in str(error), f"wrong rejection for {name}: {error}")
+        else:
+            raise ValueError(f"missing {name} accepted")
+        finally:
+            source.append(removed)
 
 
 def main():
@@ -60,7 +81,9 @@ def main():
     parser.add_argument("requests", nargs="+", type=Path)
     args = parser.parse_args()
     counts = measurement_controls.census(args.requests)
-    result = pair(json.loads(args.enabled.read_bytes()), json.loads(args.disabled.read_bytes()))
+    enabled, disabled = (json.loads(p.read_bytes()) for p in (args.enabled, args.disabled))
+    result = pair(enabled, disabled)
+    challenge(enabled, disabled)
     print(json.dumps(dict(counts, **result), allow_nan=False))
 
 

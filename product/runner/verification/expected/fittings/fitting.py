@@ -441,7 +441,7 @@ def bind(package, observations, tests, *, observe=Compare):
     require(not expected, package, expected)
 
 
-def additional(pkg, observations, tests):
+def additional(pkg, observations, tests, *, observe=Compare):
     ref = reference(pkg)
     by_name = {r.get("label", r.get("id")): r for r in ref["cases"]}
     for item, *envs in observations:
@@ -499,7 +499,7 @@ def additional(pkg, observations, tests):
             and "absent_and_unread_offsets_admit_the_same_actual_geometry_with_identical_numbers" in origins
         ):
             (case,) = [c for c in ref["cases"] if model_match(pkg, ref, c, model)]
-            obs = Compare(pkg, case["label"] + "/offset", item, envs, "case:pressure")
+            obs = observe(pkg, case["label"] + "/offset", item, envs, "case:pressure")
             reducer_b(obs, ref, case, model)
         elif (
             pkg == FAMILIES[2]
