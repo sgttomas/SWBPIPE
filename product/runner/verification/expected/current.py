@@ -54,6 +54,7 @@ class CurrentReport(Report):
     def __init__(self):
         super().__init__()
         self.uses = {}
+        self.referrals = []
 
     def absent(self, source, request, case, values, observation):
         self.unpublished.append(
@@ -118,6 +119,9 @@ class CurrentReport(Report):
                 rows.update((r["id"], r) for r in option["values"])
                 break
         for m in reading.measurements:
+            if m.rule == "CON-02" and m.error * 10 > m.allowance:
+                self.referrals.append(dict(**address, entry=entry, combination=combination,
+                                           observed=m.actual, **largest([m])))
             if m.passed:
                 continue
             row = rows[m.result]
@@ -166,6 +170,7 @@ class CurrentReport(Report):
             cases=self.cases,
             misses=self.misses,
             largest_use=self.uses,
+            above_tenth=self.referrals,
             coverage_gaps=self.gaps,
             unpublished=self.unpublished,
             issues=self.issues,

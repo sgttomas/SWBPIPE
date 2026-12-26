@@ -138,7 +138,7 @@ class Published:
                 along = self.rows.get("N", "support_reaction_along_direction_v1", "rigid-H")
                 self.group.add("H_along_N", "N", target["H_force_N"], along, source=sources)
 
-    def bend(self, data):
+    def bend_ends(self, data):
         goal = data["tables"]["bend"]
         evidence, = self.envelope["contract_evidence"]["exact_cases"]
         require(evidence["load_case_id"] == self.case, "wrong bend evidence")
@@ -162,6 +162,11 @@ class Published:
                     for index, value in values.items():
                         key = f"{end}/{section}/" + data["stress_columns_Pa"][index]
                         self.group.add(key, "Pa", goal[section]["Pa"][end][index], value, source=sources)
+
+    def bend(self, data):
+        self.bend_ends(data)
+        goal = data["tables"]["bend"]
+        evidence, = self.envelope["contract_evidence"]["exact_cases"]
         length = math.pi * data["quarter_bend"]["radius_m"] / 2
         for section in ("nominal", "reduced"):
             for label, index in (("pipe_stress_extrema", 4), ("intensified_measures", 8)):

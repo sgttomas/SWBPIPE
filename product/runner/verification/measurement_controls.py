@@ -1,0 +1,98 @@
+"""Challenge the measurement through the value entry, including held replay and W8."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import struct
+
+from product.reference.archive import encode
+from product.reference.raw.sources import MODES
+from . import measurement, recovery, support_states
+from .expected.combination import witnesses
+from .expected.population import require
+
+ROOT = Path("product/reference")
+
+
+def wind(profile, off):
+    items = witnesses.cases()
+    result = []
+    for mode in MODES.values():
+        pair = []
+        for side, body in witnesses.requests(items["W8"], items):
+            data = encode(body)
+            run = subprocess.run([profile / "value", mode], input=data, check=True, capture_output=True,
+                                 env=dict(os.environ, SWBPIPE_OFF=off, SWBPIPE_WIND_TRACE="1"))
+            trace = dict(line.split(" ", 1) for line in run.stderr.decode().splitlines())
+            require(trace.keys() == {"intensity", "force", "ordinary"}, "incomplete W8 observation")
+            require(trace["intensity"] == struct.pack(">d", 0.25).hex(), "W8 intensity")
+            rows = json.loads(run.stdout)[1]["Ok"]["results"]
+            value, = [r["value"] for r in rows if r["id"] == "result:disp:B:ux" and r["unit"] == "mm"]
+            pair.append(dict(side=side, exact_force=str(witnesses.recipe(body)), intensity=trace["intensity"],
+                             force=json.loads(trace["force"]), ordinary=json.loads(trace["ordinary"]),
+                             published_mm=struct.pack(">d", value).hex()))
+        first, second = pair
+        require(first["exact_force"] != second["exact_force"] and first["force"] == second["force"]
+                and first["ordinary"] == second["ordinary"], "unexpected first W8 difference")
+        result.append(dict(mode=mode, pair=pair))
+    return result
+
+
+def switches(product, switched):
+    controls = {}
+    mode = "sparse_interactive"
+    for name in ("c1", "c1_gap"):
+        path = ROOT / "validation/references/rt_a3_s6/requests" / (name + ".json")
+        data = encode(json.loads(path.read_bytes()))
+        raw, on = measurement.solve(product, data, mode)
+        require(raw == measurement.solve(switched, data, mode, "")[0], "enabled " + name)
+        for trial in ("c", measurement.STEPS):
+            _, answer = measurement.solve(switched, data, mode, trial)
+            diff = measurement.difference(on, answer, name)
+            require(support_states.solved(on) and support_states.solved(answer), "lost " + name)
+            if name == "c1" or trial == "c":
+                require(bool(diff.get("changed")) == (name == "c1"), "wrong publication for " + name)
+            controls[name, trial] = diff
+    for item in recovery.requests(ROOT / "baseline"):
+        data = encode(item["request"])
+        _, on = measurement.solve(product, data, mode)
+        off = measurement.solve(switched, data, mode, measurement.STEPS)[1]
+        require(on["Ok"].get("source_block_recovery") and support_states.solved(off)
+                and not off["Ok"].get("source_block_recovery"), "source recovery still active")
+        controls[item["id"], measurement.STEPS] = measurement.difference(on, off, item["id"])
+    return {"/".join(key): value for key, value in controls.items()}
+
+
+def census(paths):
+    """Reconcile slices to the capture, including both original and restored undeclared models."""
+    from collections import Counter
+    from .expected.population import requests
+    from .replay import bound_ids
+
+    items = {row["id"]: row for row in requests() if row.get("reason") != "typed only"}
+    remaining = {(key, mode, route) for key, row in items.items() for mode in MODES.values()
+                 for route in (("product",) if "pressure_contract" in row["request"]["model"] else ("product", "replay"))}
+    bound = bound_ids(items.values())
+    counts = Counter()
+    totals = {}
+    for path in paths:
+        with path.open() as source:
+            for line in source:
+                row = json.loads(line)
+                key = row["id"], row["mode"], row["route"]
+                require(key in remaining, f"unexpected or duplicate reply {key}")
+                remaining.remove(key)
+                require(set(row["off"]) == set(measurement.TRIALS), f"missing switch {key}")
+                counts[row["route"]] += 1
+                if row["id"] in bound and row["mode"] == "sparse_interactive":
+                    bound.remove(row["id"])
+                    counts.update(requests=1, cases=row["cases"], values=row["values"])
+                for trial, change in row["off"].items():
+                    tally = totals.setdefault(row["route"] + "/" + trial, Counter())
+                    tally.update(replies=1, solved=row["solved"], changed=bool(change.get("changed")),
+                                 lost=bool(change.get("lost")), outcomes=bool(change.get("outcome")),
+                                 supports=len(change.get("states", [])), quality="quality" in change,
+                                 recorded=len(change.get("recorded", {})))
+    require(not remaining and not bound, f"missing {len(remaining)} replies, {len(bound)} recorded requests")
+    require((counts["requests"], counts["cases"], counts["values"]) == (1839, 2155, 1194056), "recorded census")
+    return dict(counts=counts, trials=totals)

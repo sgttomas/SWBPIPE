@@ -14,7 +14,7 @@ from product.reference.archive import encode, identity
 
 from . import live
 from .binding import direct
-from .current import CurrentReport, largest
+from .current import CurrentReport
 from .report import Report
 
 
@@ -305,13 +305,20 @@ class CurrentTests(unittest.TestCase):
         self.assertEqual(Fraction(held["share"]), Fraction(10, 11))
         self.assertEqual(uses["exact"]["share"], "0")
 
+        self.assertEqual([r["request"] for r in report.result()["above_tenth"]], ["A", "B"])
+
     def test_a_difference_under_a_zero_allowance_ranks_above_every_share(self):
-        rows = [comparison.Measurement("r", "rule", name, 1.0, Fraction(error), Fraction(limit))
-                for name, error, limit in (("miss", 9, 1), ("none", 1, 0), ("met", 0, 0))]
-        self.assertEqual(largest(rows)["criterion"], "none")
-        self.assertIsNone(largest(rows)["share"])
-        self.assertEqual(largest(rows[2:])["share"], "0")
-        self.assertIsNone(largest([]))
+        report = CurrentReport()
+        for name, value in (("exact", 0.), ("different", 1.)):
+            target = reading(name, 0.)
+            target["values"][0].update(kind="linear_stiffness", unit="N/m")
+            actual = deepcopy(target)
+            actual["values"][0]["value"] = value
+            report.compare("model", target, actual)
+        largest = report.result()["largest_use"]["invented"]
+        self.assertEqual(largest["request"], "different")
+        self.assertIsNone(largest["share"])
+        self.assertEqual([r["request"] for r in report.result()["above_tenth"]], ["different"])
 
     def test_joint_states_omissions_and_unpublished(self):
         expected = reading("A", 10.0)

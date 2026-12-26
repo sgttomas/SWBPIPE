@@ -123,7 +123,7 @@ pub(super) fn summand(
     }
 }
 pub(super) fn attach(ledger: &mut LoadLedger, term_index: usize, sources: Vec<Summand>) {
-    // Both certified publication and confirmation consume the source operands.
+    // Why: Both certified publication and confirmation consume the source operands.
     if crate::off(crate::Step::CertifiedPublication) && crate::off(crate::Step::ConfirmedState) {
         return;
     }
