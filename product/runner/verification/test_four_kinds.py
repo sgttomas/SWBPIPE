@@ -319,7 +319,7 @@ class FourKinds(unittest.TestCase):
             baseline = save("original")
             for old, new in [(source, solver), (old_skew, skew), (old_gate, gate)]:
                 git("mv", old, new)
-            save("carry the solver")
+            carry = save("carry the solver")
             git("mv", solver, records)
             move = save("move records intact")
             (root / records).write_text(fields)
@@ -337,10 +337,30 @@ class FourKinds(unittest.TestCase):
                 self.assertEqual(trace["statements"], {"judge": [[3, 4]], "lower": [[6, 7]],
                                                        "preview_operating_conditions": [[9, 10]]})
                 self.assertGreaterEqual(trace["lines"], len(functions))
+                at_split = four_kinds.history(root, split)["condition_split"]
+                self.assertEqual(at_split["statements"], {"judge": [[3, 2]], "lower": [[6, 5]],
+                                                         "preview_operating_conditions": [[9, 8]]})
+
+                def child(tree, *parents):
+                    args = [part for parent in parents for part in ("-p", parent)]
+                    return git("commit-tree", tree + "^{tree}", *args, "-m", "trial")
+
+                side = child(carry, carry)
+                merged = child(move, carry, side)
+                extracted = child(split, merged)
+                result = four_kinds.history(root, child(head, extracted))["condition_split"]
+                self.assertEqual((result["move"], result["split"]), (merged, extracted))
+                self.assertEqual(result["statements"], trace["statements"])
+                for wrong in (child(split, child(move, move)), child(split, move, side)):
+                    with self.assertRaisesRegex(ValueError, "record parent"):
+                        four_kinds.history(root, child(head, wrong))
+
                 (root / solver).write_text(adapted.replace("fn lower()", "fn lower() { replace(); }\nfn unused()"))
                 replaced = save("keep the old statements outside the active function")
                 with self.assertRaisesRegex(ValueError, "history for lower"):
                     four_kinds.history(root, replaced)
+                with self.assertRaisesRegex(ValueError, "history for lower"):
+                    four_kinds.history(root, child(replaced, move))
                 for i, path in enumerate((solver, records, skew, gate)):
                     with self.subTest(path=path):
                         git("switch", "-qc", f"disconnected-{i}", head)

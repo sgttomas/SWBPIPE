@@ -4,6 +4,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import re
 
+from product.checks import changeset
 from product.checks.changeset import commit, git
 from product.checks.lineage import BASELINE
 from product.checks.structure import earlier_locations
@@ -53,22 +54,12 @@ def population(root, base, original):
 
 
 def follow(root, head, source, first, target, original):
-    """Verify the renames and reject replacement even if an earlier rename still appears in the log."""
-    log = git(root, "log", "--follow", "--find-renames=100%", "--format=", "--raw", "--no-abbrev",
-              f"{BASELINE}..{head}", "--", target)
-    path = target
-    renames = []
-    for line in log.decode().splitlines():
-        header, *names = line.split("\t")
-        _, _, previous, current, kind = header.split()
-        require(names[-1] == path and kind in ("M", "R100"), "broken history of " + target)
-        if kind == "R100":
-            path = names[0]
-            renames.append(path)
-            if path == source:
-                require(previous == current == original, "changed original move for " + target)
-    expected = [source] if first == target else [first, source]
-    require(renames == expected, f"lost history {source} -> {target}")
+    """Require the prescribed one or two moves, with the original bytes on the first."""
+    paths = (source, target) if first == target else (source, first, target)
+    if head == "HEAD":
+        head = commit(root, head)
+    past = changeset.history(root, BASELINE, head)
+    return changeset.strict_moves(past, BASELINE, head, paths, original)
 
 
 def origins(root, revision, path):
@@ -138,6 +129,8 @@ def audit(root, base, head, *, verbose=False):
     git(root, "merge-base", "--is-ancestor", base, head)
     original, before, after = (tree(root, rev) for rev in (BASELINE, base, head))
     paths = population(root, base, original)
+
+    changeset.history(root, BASELINE, head)
 
     def verify(target):
         source, first = paths[target]

@@ -186,6 +186,49 @@ def _before(past: History, oid: str, path: str) -> list[tuple[str, str]]:
     return [(p, path) for p, how in found.items() if how == "M"]
 
 
+def strict_moves(past: History, base: str, head: str, paths: tuple[str, ...], original: str) -> tuple[str, ...]:
+    """Require exactly the listed sequence of unchanged moves, allowing edits between them."""
+    failure = f"broken history of {paths[-1]} from {paths[0]}"
+    if not original or past.first.get(paths[0]) != original or paths[-1] not in past.present:
+        raise ValueError(failure)
+    moves = {}
+    seen = set()
+    ahead = [(head, len(paths) - 1)]
+    while ahead:
+        oid, index = ahead.pop()
+        if (oid, index) in seen:
+            continue
+        seen.add((oid, index))
+        if oid == base and index == 0:
+            continue
+        path = paths[index]
+        previous = _before(past, oid, path) if oid in past.parents else []
+        if not previous:
+            raise ValueError(failure)
+        if previous[0][1] == path:
+            if (oid, path) in past.landings:
+                raise ValueError(failure)
+        else:
+            # Why: A merge can make a move itself, but cannot overwrite a file or directory on another parent.
+            if not index or previous[0][1] != paths[index - 1]:
+                raise ValueError(failure)
+            source = paths[index - 1]
+            if past.destinations[source] != {(oid, path)}:
+                raise ValueError(failure)
+            for parent in past.parents[oid]:
+                rows = past.steps[parent, oid]
+                if status(rows, path) != "A" or any(name.startswith(path + "/") for name in rows):
+                    raise ValueError(failure)
+                if index == 1 and rows[path].new != original:
+                    raise ValueError(failure)
+            moves[index] = oid
+            index -= 1
+        ahead.extend((parent, index) for parent, _ in previous)
+    if len(moves) != len(paths) - 1:
+        raise ValueError(failure)
+    return tuple(moves[i] for i in range(1, len(paths)))
+
+
 def _trace(past: History, tips: set[tuple[str, str]], *, competing=False):
     # Why: Only edges that also lead back to the original file can count towards its moves.
     later, seen, ahead, boundary = {}, set(), list(tips), set()
