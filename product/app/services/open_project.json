@@ -1,0 +1,7 @@
+{
+  "name": "open_project",
+  "description": "Open a project file in this window with its model, saved states and recorded solves.",
+  "handler": "replace_document",
+  "layers": ["window"],
+  "arguments": {}
+}

@@ -250,8 +250,11 @@ struct AdmittedInput {
     max_grant: u64,
 }
 
+type RecordSolve = Arc<dyn Fn(&SolveBytes) -> Result<(), String> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct SolveJobRegistry {
+    record: Option<RecordSolve>,
     jobs: Arc<Mutex<SolveJobTable>>,
     pool: Arc<MemoryPool>,
     launcher: Arc<dyn WorkerLauncher>,
@@ -386,6 +389,10 @@ impl SolveJobRegistry {
         self
     }
 
+    pub(crate) fn recording(&self, record: RecordSolve) -> Self {
+        Self { record: Some(record), ..self.clone() }
+    }
+
     pub(crate) fn notify(&mut self,delivered:impl Fn(SolveJobStatusReport)+Send+Sync+'static) {
         self.delivered=Arc::new(delivered);
     }
@@ -411,6 +418,7 @@ impl SolveJobRegistry {
 
     pub(crate) fn with_hooks(pool: Arc<MemoryPool>, launcher: Arc<dyn WorkerLauncher>, spawn: SpawnFn) -> Self {
         Self {
+            record: None,
             jobs: Arc::default(),
             pool,
             launcher,
@@ -761,16 +769,22 @@ impl SolveJobRegistry {
             });
             return;
         }
-        record.state = JobState::Completed;
         record.queue_reason = None;
-        record.error_message = None;
         record.worker = None;
         record.resource.worker_grant_bytes = None;
-
-        record.result=Some(Arc::new(SolveBytes{
-            revision:record.revision, state:std::mem::take(&mut record.source_state),
-            job:job_id.to_owned(),frame:Arc::new(result),reservation:lease,
-        }));
+        let solved = SolveBytes {
+            revision: record.revision, state: std::mem::take(&mut record.source_state),
+            job: job_id.to_owned(), frame: Arc::new(result), reservation: lease,
+        };
+        // Why: Cancellation and retention are settled, but no reader can yet see a completed job.
+        if let Some(keep) = &self.record && let Err(reason) = keep(&solved) {
+            record.state = JobState::Refused;
+            record.error_message = Some(format!("Could not record this solve. {reason}"));
+        } else {
+            record.state = JobState::Completed;
+            record.error_message = None;
+            record.result = Some(Arc::new(solved));
+        }
         table.prune();
     }
 

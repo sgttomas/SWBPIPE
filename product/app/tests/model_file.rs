@@ -106,6 +106,8 @@ mod choices {
         command(&first, Some(&who), "apply_changes", &construction()).unwrap();
         let (revision, built) = first.current();
         let (id, pid, before) = solve(&first);
+        let recorded = Work::Solve(id.clone());
+        let solve_stamp = first.unsaved()[&recorded];
         let stamp = first.acknowledged(Work::Pack).unwrap();
         let saved = first
             .native_smoke_document(SAVE, &packet(revision), &|choice| {
@@ -127,7 +129,7 @@ mod choices {
         assert_eq!(again["replaced"], true);
         assert_eq!(
             first.unsaved().into_iter().collect::<Vec<_>>(),
-            [(Work::Pack, stamp)]
+            [(Work::Pack, stamp), (recorded, solve_stamp)]
         );
         assert_eq!(fs::read(&path).unwrap(), built.stored().as_bytes());
         published::compare(

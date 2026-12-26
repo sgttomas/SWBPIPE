@@ -1,0 +1,237 @@
+//! A completed job belongs to the project and model that started it.
+use super::*;
+use crate::memory_pool::Lease;
+use serde::Deserialize;
+use swbpipe_project_store::{CaseEnd, CaseOutcome, Memory, NewSolve, Project, Solver};
+use swbpipe_results::reader::{Basis, Kinds};
+
+impl swbpipe_project_store::Lease for Lease {
+    fn shrink_to(&mut self, bytes: u64) {
+        Lease::shrink_to(self, bytes);
+    }
+}
+
+impl Memory for SolveJobRegistry {
+    fn reserve(
+        &self,
+        _: &str,
+        bytes: u64,
+    ) -> Result<Box<dyn swbpipe_project_store::Lease>, String> {
+        self.pool()
+            .acquire_interactive(bytes)
+            .map(|lease| Box::new(lease) as Box<dyn swbpipe_project_store::Lease>)
+            .map_err(|reason| format!("{reason:?}"))
+    }
+}
+
+impl<D> Open<'_, D> {
+    pub(super) fn guard(&self) -> MutexGuard<'_, CloseGuard> {
+        self.close.lock().unwrap()
+    }
+
+    pub(super) fn project(&mut self) -> Result<Project, String> {
+        if let Some(project) = &self.project {
+            return Ok(project.clone());
+        }
+        let project = Project::new().map_err(|error| error.to_string())?;
+        self.project = Some(project.clone());
+        Ok(project)
+    }
+
+    pub(super) fn publishing(
+        &mut self,
+        jobs: &SolveJobRegistry,
+        source: &Arc<Held<Model>>,
+        kinds: &Arc<Kinds>,
+        writer: Author,
+        mode: &str,
+    ) -> Result<SolveJobRegistry, String> {
+        // Why: Numerical comparisons also run translations without editable model records.
+        if source.label_source().is_none() {
+            return Ok(jobs.clone());
+        }
+        let project = self.project()?;
+        let guard = Arc::clone(&self.close);
+        let model = Arc::clone(source);
+        let kinds = Arc::clone(kinds);
+        let mode = mode.to_owned();
+        let solver = match writer {
+            Author::Person => Solver::Person,
+            Author::Assistant => Solver::Assistant,
+        };
+        let memory = jobs.clone();
+        // Why: Publication holds the job table, so taking the session or events here would deadlock.
+        Ok(jobs.recording(Arc::new(move |result| {
+            let mut close = guard.lock().unwrap();
+            if close.closing {
+                return Err("The project has been closed.".into());
+            }
+            let model = model.records()?;
+            result.with_reader(kinds.clone(), |table| {
+                // Why: The frame grant excludes the diagnostics and case summaries held beside it.
+                let bytes = summary_bytes(model, table, result.context());
+                let _summary = memory.reserve("the case outcomes", bytes)?;
+                let messages: Messages =
+                    serde_json::from_str(result.context()).map_err(|e| e.to_string())?;
+                let _copies =
+                    memory.reserve("the recorded case messages", messages.copy_bytes(model))?;
+                let solve = NewSolve {
+                    state: &result.state,
+                    model,
+                    table,
+                    mode: &mode,
+                    solver,
+                    build: env!("CARGO_PKG_VERSION"),
+                    cases: outcomes(model, table, &messages)?,
+                };
+                project
+                    .record_solved_state(solve, &memory)
+                    .map_err(|e| e.to_string())?;
+                close.changed(Work::Solve(table.identity().solve.clone()));
+                Ok(())
+            })
+        })))
+    }
+}
+
+fn summary_bytes(model: &Model, table: &swbpipe_results::reader::Held, context: &str) -> u64 {
+    let cases = model
+        .records()
+        .records
+        .iter()
+        .filter(|row| matches!(row.kind.as_str(), "case" | "combination"));
+    let names = cases.fold(0u64, |bytes, row| {
+        bytes.saturating_add(1024 + 8 * row.id.len() as u64)
+    });
+    // Why: A warning can require a page of matching rows beside the quantity groups.
+    names
+        .saturating_add(512 * 1024)
+        .saturating_add((context.len() as u64).saturating_mul(32))
+        .saturating_add((table.len() as u64).saturating_mul(512))
+        .saturating_add((table.bytes() as u64).saturating_mul(2))
+}
+
+#[derive(Deserialize)]
+struct Messages {
+    status: Option<swbpipe_model_records::records::StatusEnvelope>,
+    #[serde(default)]
+    diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Deserialize)]
+struct Diagnostic {
+    code: String,
+    severity: String,
+    message: String,
+    #[serde(default)]
+    affected_refs: Vec<String>,
+}
+
+impl Messages {
+    // Why: One document-wide blocker can be copied into every case, including all its places.
+    fn copy_bytes(&self, model: &Model) -> u64 {
+        let count = model
+            .records()
+            .records
+            .iter()
+            .filter(|r| matches!(r.kind.as_str(), "case" | "combination"))
+            .count() as u64;
+        let mut blocker = 0;
+        let mut warnings = 0u64;
+        for issue in &self.diagnostics {
+            if issue.severity == "blocking" {
+                let bytes = issue
+                    .affected_refs
+                    .iter()
+                    .fold(issue.message.len() as u64, |bytes, place| {
+                        bytes.saturating_add((size_of::<String>() + place.len()) as u64)
+                    });
+                blocker = blocker.max(bytes);
+            } else if issue.severity == "warning" {
+                // Why: Both the reader's set and the recorded list hold warning codes.
+                warnings = warnings.saturating_add(256 + 2 * issue.code.len() as u64);
+            }
+        }
+        count.saturating_mul(warnings.saturating_add(blocker))
+    }
+
+    fn missing(&self, case: &Basis, cases: &[Basis]) -> CaseEnd {
+        let mut blocking = self.diagnostics.iter().filter(|d| d.severity == "blocking");
+        let named = |d: &&Diagnostic| d.affected_refs.contains(&case.ref_id);
+        // Why: A blocker naming another case cannot explain this case's failure.
+        let issue = blocking.clone().find(named).or_else(|| {
+            blocking.find(|d| {
+                !cases
+                    .iter()
+                    .any(|other| d.affected_refs.contains(&other.ref_id))
+            })
+        });
+        match issue {
+            Some(issue) => CaseEnd::NotSolved {
+                reason: issue.message.clone(),
+                places: issue.affected_refs.clone(),
+            },
+            None if self.diagnostics.iter().any(|d| d.severity == "blocking") => {
+                CaseEnd::NotSolved {
+                    reason: "Another case blocked the solve before this result could be published."
+                        .into(),
+                    places: vec![case.ref_id.clone()],
+                }
+            }
+            None => CaseEnd::NotSolved {
+                reason: "The solve gave no results for this case.".into(),
+                places: vec![case.ref_id.clone()],
+            },
+        }
+    }
+}
+
+fn outcomes(
+    model: &Model,
+    table: &swbpipe_results::reader::Held,
+    context: &Messages,
+) -> Result<Vec<CaseOutcome>, String> {
+    let cases: Vec<_> = model
+        .records()
+        .records
+        .iter()
+        .filter_map(|row| {
+            let basis = match row.kind.as_str() {
+                "case" => "load_case",
+                "combination" => "combination",
+                _ => return None,
+            };
+            Some(Basis::new(basis, &row.id))
+        })
+        .collect();
+    let warnings = if context.diagnostics.iter().any(|d| d.severity == "warning") {
+        table.warnings(&cases)?
+    } else {
+        Default::default()
+    };
+    let solved = context
+        .status
+        .as_ref()
+        .is_some_and(|status| status.mechanics == "MECHANICS_SOLVED");
+    let quantities = table.quantities()?;
+    let mut outcomes = Vec::new();
+    for case in &cases {
+        let published = quantities.iter().any(|q| q.basis.as_ref() == Some(case));
+        let result = if !solved || !published {
+            context.missing(case, &cases)
+        } else {
+            let warnings: Vec<_> = warnings.of(case).map(String::from).collect();
+            if warnings.is_empty() {
+                CaseEnd::Solved {}
+            } else {
+                CaseEnd::SolvedWithWarning { warnings }
+            }
+        };
+        outcomes.push(CaseOutcome {
+            basis: case.ref_type.clone(),
+            id: case.ref_id.clone(),
+            result,
+        });
+    }
+    Ok(outcomes)
+}

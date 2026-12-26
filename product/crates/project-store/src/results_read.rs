@@ -425,6 +425,41 @@ impl SolveTable {
         self.count == 0
     }
 
+    /// Use the revision that produced this solve, even in a new session.
+    pub fn recorded_identity(&self, memory: &dyn Memory) -> Result<Identity, ProjectError> {
+        #[derive(serde::Deserialize)]
+        struct Recorded {
+            revision: u64,
+        }
+        self.with(|store| {
+            let database = store.holder("solve", self.solve);
+            let from = format!("FROM {database}.solve WHERE id = ?1");
+            let bytes: u64 = store.link.query_row(
+                &format!("SELECT octet_length(head) {from}"),
+                [self.solve],
+                |row| row.get(0),
+            )?;
+            let _held = memory::take(
+                memory,
+                "the solve's identity",
+                memory::text(bytes).saturating_add(memory::FIXED),
+            )?;
+            let head: String =
+                store
+                    .link
+                    .query_row(&format!("SELECT head {from}"), [self.solve], |row| {
+                        row.get(0)
+                    })?;
+            let recorded: Recorded = serde_json::from_str(&head)
+                .map_err(|_| ProjectError::Damaged("The solve has no readable revision.".into()))?;
+            Ok(Identity {
+                solve: self.name.clone(),
+                state: self.state.clone(),
+                revision: recorded.revision,
+            })
+        })
+    }
+
     /// The memory one reading takes, known before any of its rows is read.
     pub fn price(&self, need: &Need) -> Result<u64, ProjectError> {
         let (rows, compared) = match need {

@@ -1,6 +1,7 @@
 //! Both callers enter one serialized state transition. The window receives copies, never an editable document.
 mod document;
 mod files;
+mod project;
 #[cfg(feature = "native-smoke")]
 pub use files::DocumentChoice;
 #[cfg(test)]
@@ -46,7 +47,8 @@ struct Open<'a, D> {
     pack_revision: u64,
     active: Option<ActiveRequest>,
     next_request: u64,
-    close: CloseGuard,
+    close: Arc<Mutex<CloseGuard>>,
+    project: Option<swbpipe_project_store::Project>,
     solved: BTreeMap<String, u64>,
     services: services::State,
 }
@@ -59,7 +61,8 @@ impl<'a, D> Open<'a, D> {
             pack_revision: 1,
             active: None,
             next_request: 0,
-            close: CloseGuard::default(),
+            close: Arc::default(),
+            project: None,
             solved: BTreeMap::new(),
             services: services::State::default(),
         }
@@ -98,10 +101,10 @@ impl<'a, D> Open<'a, D> {
         self.pack_revision = versions.1;
         events.model_revision = self.revision;
         if documents.model {
-            self.close.changed(Work::Model);
+            self.guard().changed(Work::Model);
         }
         if documents.pack {
-            self.close.changed(Work::Pack);
+            self.guard().changed(Work::Pack);
         }
     }
 }
@@ -117,7 +120,7 @@ struct Events {
     model_revision: u64,
     opened_at: u64,
     readers: Vec<mpsc::Sender<Value>>,
-    sources: BTreeMap<String, Held<Model>>,
+    sources: BTreeMap<String, Arc<Held<Model>>>,
     announced: BTreeSet<String>,
     window: Option<Arc<dyn Fn(Value) + Send + Sync>>,
     pending: VecDeque<Value>,
@@ -205,6 +208,13 @@ impl crate::Desktop {
 pub struct Checkpoint<'a, D> {
     list: &'a Capabilities,
     state: Open<'a, D>,
+    project: Result<Option<swbpipe_project_store::ProjectSnapshot>, String>,
+}
+
+impl<'a, D> Checkpoint<'a, D> {
+    fn initial(list: &'a Capabilities, state: Open<'a, D>) -> Self {
+        Self { list, state, project: Ok(None) }
+    }
 }
 
 impl<D> Clone for Session<'_, D> {
@@ -230,20 +240,26 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     ) -> Result<Self, String> {
         let editor = History::new(Editor::new(&list.operations, model, pack)?.with_sources(inputs));
         let state = Open::new(Held::Records(editor), 1);
-        Self::resume(Checkpoint { list, state }, jobs, bindings)
+        Self::resume(Checkpoint::initial(list, state), jobs, bindings)
     }
 
     pub fn checkpoint(&self) -> Checkpoint<'a, D> {
         let held = self.state();
+        // Why: The same guard covers publication of the record and its unsaved marker.
+        let guard = held.guard();
+        let project = held.project.as_ref().map(|p| p.checkpoint(&self.0.jobs))
+            .transpose().map_err(|e| e.to_string());
         Checkpoint {
             list: self.0.list,
+            project,
             state: Open {
                 document: held.document.clone(),
                 revision: held.revision,
                 pack_revision: held.pack_revision,
                 active: None,
                 next_request: held.next_request,
-                close: held.close.reopened(),
+                close: Arc::new(Mutex::new(guard.reopened())),
+                project: None,
                 solved: BTreeMap::new(),
                 services: services::State::default(),
             },
@@ -255,7 +271,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         mut jobs: SolveJobRegistry,
         bindings: Bindings,
     ) -> Result<Self, String> {
-        let Checkpoint { list, state: open } = checkpoint;
+        let Checkpoint { list, state: mut open, project } = checkpoint;
+        open.project = project?.map(|copy| copy.resume(&jobs))
+            .transpose().map_err(|e| e.to_string())?;
         for item in list.bindings() {
             if !bindings
                 .get(&item.name)
@@ -338,32 +356,33 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub fn unsaved(&self) -> BTreeMap<Work, u64> {
-        self.state().close.outstanding()
+        self.state().guard().outstanding()
     }
 
     pub fn acknowledged(&self, work: Work) -> Result<u64, String> {
-        let mut state = self.state();
-        if state.close.closing {
+        let state = self.state();
+        let mut guard = state.guard();
+        if guard.closing {
             return Err("The application is closing".into());
         }
-        Ok(state.close.changed(work))
+        Ok(guard.changed(work))
     }
 
     pub fn saved(&self, work: &Work, stamp: u64) -> bool {
-        self.state().close.saved(work, stamp)
+        self.state().guard().saved(work, stamp)
     }
 
     pub fn request_close(&self, kind: CloseKind) -> CloseDecision {
-        self.state().close.request(kind)
+        self.state().guard().request(kind)
     }
 
     pub fn resolve_close(&self, id: u64, attempt: u64, discard: bool) -> Option<CloseKind> {
-        self.state().close.resolve(id, attempt, discard)
+        self.state().guard().resolve(id, attempt, discard)
     }
 
     pub fn begin(&self, session: &str, request: &str) -> Result<Assistant<'a, D>, String> {
         let mut state = self.state();
-        if state.close.closing
+        if state.guard().closing
             || session.trim().is_empty()
             || request.trim().is_empty()
             || state.active.is_some()
@@ -495,7 +514,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         let binding = self.0.list.implementations.get(name);
         let call = Request::parse_with_integers(&capability, raw, binding.map_or(&[], |r| r.integers))?;
         let mut open = self.state();
-        if open.close.closing {
+        if open.guard().closing {
             return Err("The application is closing".into());
         }
         if let Some(key) = assistant {
@@ -510,6 +529,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 revision: state.revision,
                 model: state.document.records()?.model(),
                 catalogue: self.0.list,
+                project: state.project.as_ref(),
+                memory: &self.0.jobs,
                 pack: &|| state.document.records().map_or(Value::Null, |open| value(open.other())),
                 pack_revision: state.pack_revision,
                 result: &|job, revision| self.checked_result(&state.solved, job, revision),
@@ -749,21 +770,24 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }
             Handler::Solve => {
                 check_revision("model", call.expected.model, open.revision)?;
+                let mode = text(args, "mode")?;
+                let source = open.document.snapshot();
+                let publishing = open.publishing(jobs, &source, &self.0.list.kinds, writer, mode)?;
                 let (input, state) = open.document.projection()?;
                 let mut events = self.0.events.lock().unwrap();
                 let receipt = solve_command::start_preview_mechanics_job(
-                    jobs,
+                    &publishing,
                     open.revision,
                     state,
                     &input,
-                    text(args, "mode")?,
+                    mode,
                 )?;
                 open.solved.retain(|key, _| jobs.known(key));
                 open.solved.insert(receipt.job_id.clone(), open.revision);
                 if receipt.state != "failed" {
                     events
                         .sources
-                        .insert(receipt.job_id.clone(), open.document.snapshot());
+                        .insert(receipt.job_id.clone(), source);
                 }
                 events.send(value(Event::Progress {
                     revision: open.revision,
@@ -881,7 +905,7 @@ impl<D: Document + Serialize> Assistant<'_, D> {
 
     pub fn tools(&self) -> Result<BTreeMap<String, Value>, String> {
         let state = self.session.state();
-        if state.active_key() != Some(&self.key) || state.close.closing {
+        if state.active_key() != Some(&self.key) || state.guard().closing {
             return Err("The request has ended".into());
         }
         Ok(self.session.0.list.descriptions(Layer::Assistant))

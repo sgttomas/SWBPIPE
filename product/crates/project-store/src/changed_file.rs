@@ -70,6 +70,15 @@ impl Origin {
         })
     }
 
+    pub(crate) fn try_clone(&self) -> io::Result<Self> {
+        Ok(Self {
+            path: self.path.clone(),
+            file: self.file.try_clone()?,
+            seen: self.seen.clone(),
+            head: self.head,
+        })
+    }
+
     pub(crate) fn rewritten(&self) -> io::Result<bool> {
         Ok(Seen::of(&self.file.metadata()?) != self.seen || head(&self.file)? != self.head)
     }

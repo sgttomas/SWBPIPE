@@ -30,6 +30,8 @@ pub(crate) struct Context<'a> {
     pub layer: Layer,
     pub model: &'a Model,
     pub revision: u64,
+    pub project: Option<&'a swbpipe_project_store::Project>,
+    pub memory: &'a dyn swbpipe_project_store::Memory,
     pub catalogue: &'a crate::Capabilities,
     pub pack: &'a dyn Fn() -> Value,
     pub pack_revision: u64,
@@ -58,6 +60,7 @@ pub(crate) struct Snapshot {
 pub(crate) type Receipt = serde_json::Map<String, Value>;
 
 pub(crate) struct Opened {
+    pub project: swbpipe_project_store::Project,
     pub snapshot: Snapshot,
     pub receipt: Receipt,
 }
@@ -82,7 +85,8 @@ pub(crate) type Picker<'a> = dyn Fn(Prompt) -> Choice + 'a;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum DocumentFile {
-    Replace(SourceDialog, fn(&Path) -> Result<Opened, String>),
+    Replace(SourceDialog, fn(&Path, &dyn swbpipe_project_store::Memory) -> Result<Opened, String>),
+    SaveProject(Dialog, fn(&Path, &swbpipe_project_store::Project, &Model, &dyn swbpipe_project_store::Memory) -> Result<Receipt, String>),
     Persist(Dialog, fn(&Path, &Snapshot) -> Result<Receipt, String>),
 }
 
@@ -108,7 +112,7 @@ impl Registration {
     fn handler(&self) -> Handler {
         match self.implementation {
             Implementation::Document(DocumentFile::Replace(..)) => Handler::ReplaceDocument,
-            Implementation::Document(DocumentFile::Persist(..)) => Handler::PersistDocument,
+            Implementation::Document(DocumentFile::Persist(..) | DocumentFile::SaveProject(..)) => Handler::PersistDocument,
             Implementation::Read(_) => Handler::SessionRead,
             Implementation::ChooseSave(..) => Handler::ChooseSave,
         }

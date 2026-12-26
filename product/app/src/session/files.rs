@@ -2,14 +2,32 @@
 use super::*;
 use crate::services::{Answer, DocumentFile, Picker, Prompt, Snapshot};
 
+// Why: Pack edits belong to another file. Saving a model alone never clears a solve.
+fn stamps(guard: &CloseGuard, action: DocumentFile) -> BTreeMap<Work, u64> {
+    let mut pending = guard.outstanding();
+    pending.retain(|work, _| match work {
+        Work::Model => true,
+        Work::Solve(_) => !matches!(action, DocumentFile::Persist(..)),
+        _ => false,
+    });
+    pending
+}
+
+const CHANGED: &str = "The unsaved work changed while choosing a file";
+
 impl<D> Open<'_, D> {
-    fn file_stamp(&self, requested: Option<u64>) -> Result<Option<u64>, String> {
-        if self.close.closing {
+    fn file_stamp(
+        &self,
+        action: DocumentFile,
+        requested: Option<u64>,
+    ) -> Result<BTreeMap<Work, u64>, String> {
+        let guard = self.guard();
+        if guard.closing {
             return Err("The application is closing".into());
         }
         self.document.records()?;
         check_revision("model", requested, self.revision)?;
-        Ok(self.close.outstanding().get(&Work::Model).copied())
+        Ok(stamps(&guard, action))
     }
 }
 
@@ -29,16 +47,18 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         picker: Option<&Picker<'_>>,
     ) -> Answer {
         let _active = self.claim_picker()?;
-        let stamp = open.file_stamp(requested)?;
+        let stamp = open.file_stamp(action, requested)?;
         let (prompt, unavailable) = match action {
             DocumentFile::Replace(dialog, _) => (
                 Prompt::Open {
                     dialog,
-                    unsaved: stamp.is_some(),
+                    unsaved: !stamp.is_empty(),
                 },
                 dialog.unavailable,
             ),
-            DocumentFile::Persist(dialog, _) => (Prompt::Save(dialog), dialog.unavailable),
+            DocumentFile::Persist(dialog, _) | DocumentFile::SaveProject(dialog, _) => {
+                (Prompt::Save(dialog), dialog.unavailable)
+            }
         };
         drop(open);
         let Some(path) = picker.ok_or(unavailable)?(prompt)? else {
@@ -46,8 +66,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         };
         let checked = || {
             let state = self.state();
-            if state.file_stamp(requested)? != stamp {
-                return Err("The unsaved work changed while choosing a file".to_string());
+            if state.file_stamp(action, requested)? != stamp {
+                return Err(CHANGED.to_string());
             }
             Ok(state)
         };
@@ -60,19 +80,46 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 let revision = state.revision;
                 drop(state);
                 let receipt = save(&path, &snapshot)?;
-                if let Some(version) = stamp {
+                if let Some(&version) = stamp.get(&Work::Model) {
                     self.saved(&Work::Model, version);
                 }
                 (revision, receipt)
             }
+            DocumentFile::SaveProject(_, save) => {
+                let mut state = checked()?;
+                let project = state.project()?;
+                let mut guard = state.guard();
+                if stamps(&guard, action) != stamp {
+                    return Err(CHANGED.to_string());
+                }
+                let model = state.document.records()?.model();
+                let receipt = save(&path, &project, model, &self.0.jobs)?;
+                for (work, version) in stamp {
+                    guard.saved(&work, version);
+                }
+                (state.revision, receipt)
+            }
             DocumentFile::Replace(_, load) => {
                 drop(checked()?);
-                let loaded = load(&path)?;
+                let loaded = load(&path, &self.0.jobs)?;
                 let mut state = checked()?;
                 let revision = next(state.revision)?;
                 let pack = state.document.records()?.other().clone();
                 let editor = Editor::new(&self.0.list.operations, loaded.snapshot.model, pack)?;
                 let mut events = self.0.events.lock().unwrap();
+                let mut replacement = {
+                    let mut previous = state.guard();
+                    if stamps(&previous, action) != stamp {
+                        return Err(CHANGED.to_string());
+                    }
+                    previous.closing = true;
+                    previous.reopened()
+                };
+                for (work, version) in stamp {
+                    replacement.saved(&work, version);
+                }
+                state.close = Arc::new(Mutex::new(replacement));
+                state.project = Some(loaded.project);
                 if let Some(active) = state.active.take() {
                     events.send(value(Event::Ended {
                         key: &active.key,
@@ -93,9 +140,6 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 state.services = Default::default();
                 state.document = Held::Records(History::new(editor));
                 state.revision = revision;
-                if let Some(version) = stamp {
-                    state.close.saved(&Work::Model, version);
-                }
                 self.publish(
                     &mut events,
                     &state,

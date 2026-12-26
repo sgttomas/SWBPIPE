@@ -86,6 +86,11 @@ pub fn solved(client: &mut Client, session: &Desktop, job: &str) {
     let revision = session.current().0;
     let mut read = |name, args| compare(client, session, name, args);
     let result = read("read_results", json!({"solve":job,"revision":revision}));
+    let history = read("read_project_history", json!({}));
+    let recorded = &history["states"][0]["solves"][0];
+    assert_eq!(recorded["solve"], job);
+    assert_eq!(recorded["state"], result["state"]);
+    assert_eq!(recorded["solver"], "assistant");
     assert_eq!(result["current"], true);
     assert_eq!(result["revision"], revision);
     assert_eq!(result["state"], session.current().1.state_id());
@@ -116,6 +121,12 @@ pub fn solved(client: &mut Client, session: &Desktop, job: &str) {
             json!({"solve":job,"revision":revision,
             "query":{"offset":0,"limit":1,"filter":{"kinds":[kind],"entities":[entity]}}}),
         );
+        let saved = read("read_project_page", json!({"solve":job,"revision":revision,
+            "state":result["state"],
+            "query":{"offset":0,"limit":1,"filter":{"kinds":[kind],"entities":[entity]}}}));
+        assert_eq!(saved["current"], false);
+        assert_eq!(saved["identity"], page["identity"]);
+        assert_eq!(saved["rows"], page["rows"]);
         assert_eq!(page["identity"], array["identity"]);
         assert_eq!(page["total"], 1);
         let entry = &page["rows"][0];

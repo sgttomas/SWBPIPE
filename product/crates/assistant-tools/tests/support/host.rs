@@ -240,7 +240,7 @@ async fn cantilever(folder: Option<&Path>) {
     let content = client.call("prepare_result_table", packet("table", 8, table.clone()));
     let window = person(&session, "prepare_result_table", 8, table);
     assert_eq!(content["rows"], window["rows"]);
-    for name in ["open_model", "save_model", "save_result_table", "save_rule_outcomes"] {
+    for name in ["open_model", "save_model", "open_project", "save_project", "save_result_table", "save_rule_outcomes"] {
         client.refused(name, packet("file", 8, json!({})));
     }
     services::discard(&mut client, &session, job);

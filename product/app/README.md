@@ -90,9 +90,34 @@ model revision unchanged.
 
 The host can resume a private in-memory `Checkpoint` with a fresh job
 registry and bindings. It retains acknowledged edits, undo and redo
-groups, revisions and unsaved-work markers. A resumed session has no
+groups, revisions, recorded solves and unsaved-work markers. The checkpoint
+copies unsaved pages and opens the saved file independently. If the copy
+or its memory reservation fails, resume reports the refusal. A resumed session has no
 active request, pending close prompt or live solve. This interface
 does not write a project file or provide recovery after process loss.
+
+## Save a project and read an earlier solve
+
+The person chooses a file with `save_project` or `open_project`. Each command
+takes empty arguments and the expected model revision. Saving the project
+includes every recorded solve and leaves unsaved pack edits alone.
+`save_model` writes only the model. Any unsaved solves still need a project
+save. Opening another file asks before discarding unsaved work on the
+model or its solves.
+
+Each completed solve enters the project with its original model before
+the session announces the outcome. This includes a completed worker
+that reports incomplete mechanics. A refused recording publishes no
+result. Discarding the live preview preserves the project record.
+
+Both callers can use `read_project_history` with empty arguments to see
+states, saves and solves. For `read_project_page`, take `solve`, `state` and
+`revision` from a recorded solve and supply a `query` as for
+`read_result_page`. Use the current model revision in `expected.model`
+for both calls. The historical page carries the recorded identity,
+the names from the solved model, `current: false` and the open session's
+model revision in `project_revision`. Opening a file advances that
+revision even when the model is unchanged.
 
 ## Follow a change or solve
 

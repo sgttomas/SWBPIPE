@@ -11,9 +11,10 @@ const REPLACE: DocumentFile = DocumentFile::Replace(
         message: "The unsaved sample will be discarded.",
         unavailable: "Use the window",
     },
-    |path| {
+    |path, _| {
         assert_eq!(path, std::path::Path::new("chosen.json"));
         Ok(Opened {
+            project: swbpipe_project_store::Project::new().unwrap(),
             snapshot: Snapshot { model: blank() },
             receipt: Default::default(),
         })
@@ -128,4 +129,197 @@ fn opening_cannot_partly_reset_the_session_on_revision_exhaustion_or_pack_refusa
         assert_eq!(s.current().1.state_id(), prior);
         assert!(receiver.try_recv().is_err());
     }
+}
+
+#[test]
+fn project_work_uses_the_session_pool_even_without_a_live_worker() {
+    let list = Capabilities::installed().unwrap();
+    let host = ScriptedHost::normal();
+    let pool = MemoryPool::new(host.clone());
+    let session = build(&list, SolveJobRegistry::new(pool.clone()).unwrap());
+    let path = std::env::temp_dir().join(format!("project-grant-{}.swbpipe", std::process::id()));
+    let save = || {
+        session.window_with_dialog("save_project", &packet(json!({})), &|_| {
+            Ok(Some(path.clone()))
+        })
+    };
+    let initial = session.unsaved();
+    host.set(|sample| sample.headroom_bytes = Some(1 << 20));
+    assert!(save().unwrap_err().contains("saving the project"));
+    assert!(!path.exists());
+    assert_eq!(session.unsaved(), initial);
+    assert_eq!(pool.reserved_total(), 0);
+    host.set(|sample| sample.headroom_bytes = Some(1 << 30));
+    save().unwrap();
+    let before = session
+        .window("read_project_history", &packet(json!({})))
+        .unwrap();
+    assert_eq!(before["states"].as_array().unwrap().len(), 1);
+    let at = pool.reserved_total();
+    let snapshot = session.checkpoint();
+    assert!(pool.reserved_total() > at);
+    let other = MemoryPool::new(ScriptedHost::normal());
+    let copy = Session::resume(
+        snapshot,
+        SolveJobRegistry::new(other.clone()).unwrap(),
+        Bindings::new(),
+    )
+    .unwrap();
+    assert_eq!(pool.reserved_total(), at);
+    assert!(other.reserved_total() > 0);
+    assert_eq!(
+        copy.window("read_project_history", &packet(json!({})))
+            .unwrap(),
+        before
+    );
+    drop(copy);
+    assert_eq!(other.reserved_total(), 0);
+    host.set(|sample| sample.headroom_bytes = Some(1 << 20));
+    let snapshot = session.checkpoint();
+    assert!(
+        Session::resume(
+            snapshot,
+            SolveJobRegistry::new(other).unwrap(),
+            Bindings::new()
+        )
+        .is_err()
+    );
+    assert!(
+        session
+            .window("read_project_history", &packet(json!({})))
+            .is_err()
+    );
+    assert!(
+        session
+            .window_with_dialog("open_project", &packet(json!({})), &|_| Ok(Some(
+                path.clone()
+            )))
+            .is_err()
+    );
+    host.set(|sample| sample.headroom_bytes = Some(1 << 30));
+    assert_eq!(
+        session
+            .window("read_project_history", &packet(json!({})))
+            .unwrap(),
+        before
+    );
+    assert_eq!(session.current().0, 2);
+    drop(session);
+    assert_eq!(pool.reserved_total(), 0);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_document_refusal_reserves_each_copy_and_keeps_case_diagnostics_separate() {
+    use swbpipe_results::reader::Builder;
+    struct Blocked(String);
+    impl WorkerLauncher for Blocked {
+        fn command(&self) -> std::io::Result<Command> {
+            let bytes = Builder::with_context(0, usize::MAX, self.0.clone())
+                .unwrap()
+                .finish()
+                .unwrap();
+            let mut command = Reply.command()?;
+            command.arg("valid").arg(json!(bytes).to_string());
+            Ok(command)
+        }
+    }
+    let list = Capabilities::installed().unwrap();
+    let seed = build(&list, SolveJobRegistry::native().unwrap());
+    let mut model = seed.current().1.records().clone();
+    let original = model
+        .records
+        .iter()
+        .find(|r| r.kind == "case")
+        .unwrap()
+        .clone();
+    for n in 1..128 {
+        let mut extra = original.clone();
+        extra.id = format!("extra-{n}");
+        model.records.push(extra);
+    }
+    let model = Model::from_records(model).unwrap();
+    let text = "No restraint. ".repeat(2300);
+    let run = |general: bool, short: bool| {
+        let mut diagnostics = vec![
+            json!({"severity":"warning","code":"NOTE","message":"A warning","affected_refs":["case"]}),
+            json!({"severity":"blocking","code":"STOP","message":"Specific refusal","affected_refs":["case","tip"]}),
+        ];
+        if general {
+            diagnostics.push(json!({"severity":"blocking","code":"STOP_ALL","message":text,"affected_refs":["root"]}));
+        }
+        let message = json!({"diagnostics":diagnostics,"status":{"mechanics":"MODEL_INCOMPLETE",
+            "rule_check":"RULE_INPUTS_INCOMPLETE","professional_acceptance":"NOT_PROVIDED"}});
+        let host = ScriptedHost::normal();
+        let pool = MemoryPool::new(host.clone());
+        let jobs = SolveJobRegistry::new(pool.clone())
+            .unwrap()
+            .process(Arc::new(Blocked(message.to_string())))
+            .receive(move |_| {
+                if short {
+                    host.set(|sample| sample.headroom_bytes = Some(3 << 20));
+                }
+            });
+        let s = Session::open(
+            &list,
+            model.clone(),
+            (),
+            Sources::default(),
+            jobs,
+            Bindings::new(),
+        )
+        .unwrap();
+        let events = s.subscribe();
+        let input = request(json!({"mode":MODE}), 1);
+        let job = s.window("solve", &input.to_string()).unwrap();
+        let id = job["job_id"].as_str().unwrap();
+        let event = || wait_for_job(&s, id, &events, Duration::from_secs(20));
+        assert_eq!(event()["event"], "progress");
+        let report = &event()["report"];
+        if short {
+            assert_eq!(report["state"], "refused", "{report}");
+            assert!(
+                report["error_message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("recorded case messages"),
+                "{report}"
+            );
+            assert!(s.unsaved().is_empty());
+            assert!(s.solved(id, 1).is_err());
+            assert_eq!(pool.reserved_total(), 0);
+            return;
+        }
+        assert_eq!(report["state"], "completed", "{report}");
+        let query = request(json!({}), 1);
+        let history = s
+            .window("read_project_history", &query.to_string())
+            .unwrap();
+        let cases = history["states"][0]["solves"][0]["cases"]
+            .as_array()
+            .unwrap();
+        assert_eq!(cases.len(), 128);
+        for case in cases {
+            let end = &case["result"];
+            assert_eq!(end["end"], "not_solved");
+            if case["id"] == "case" {
+                assert_eq!(end["reason"], "Specific refusal");
+                assert_eq!(end["places"], json!(["case", "tip"]));
+            } else if general {
+                assert_eq!(end["reason"], text);
+                assert_eq!(end["places"], json!(["root"]));
+            } else {
+                assert!(
+                    end["reason"]
+                        .as_str()
+                        .unwrap()
+                        .contains("Another case blocked")
+                );
+                assert_eq!(end["places"], json!([case["id"]]));
+            }
+        }
+    };
+    run(false, false);
+    run(true, true);
+    run(true, false);
 }

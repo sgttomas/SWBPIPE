@@ -168,7 +168,7 @@ impl ProjectFile {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Base {
     pub(crate) database: &'static str,
     pub(crate) last: BTreeMap<&'static str, i64>,
@@ -466,6 +466,24 @@ pub struct Project {
     pub(crate) store: Arc<Mutex<Store>>,
 }
 
+/// A private copy of unsaved work, with a separate read-only attachment to the same saved file.
+#[derive(Debug)]
+pub struct ProjectSnapshot {
+    store: Store,
+    bytes: u64,
+}
+
+impl ProjectSnapshot {
+    /// Admit the retained pages to the new session before releasing the original grant.
+    pub fn resume(mut self, memory: &dyn Memory) -> Result<Project, ProjectError> {
+        self.store.trusted()?;
+        let lease = memory::take(memory, "resuming the project", self.bytes)?;
+        self.store.held.clear();
+        self.store.retain(lease, self.bytes);
+        Ok(Project::over(self.store))
+    }
+}
+
 #[derive(Debug)]
 pub struct OpenedProject {
     pub project: Project,
@@ -534,6 +552,37 @@ impl Project {
     /// A project the person has not saved yet.
     pub fn new() -> Result<Self, ProjectError> {
         Store::empty().map(Self::over)
+    }
+
+    /// Copy only unsaved pages. No checkpoint bytes are written to disk.
+    pub fn checkpoint(&self, memory: &dyn Memory) -> Result<ProjectSnapshot, ProjectError> {
+        let source = self.ready()?;
+        let bytes = source.added_bytes()?;
+        let lease = memory::take(
+            memory,
+            "copying the project",
+            bytes.saturating_add(memory::FIXED),
+        )?;
+        let mut store = Store::empty()?;
+        rusqlite::backup::Backup::new(&source.link, &mut store.link)?.run_to_completion(
+            1024,
+            std::time::Duration::ZERO,
+            None,
+        )?;
+        if let Some(origin) = &source.origin {
+            let origin = origin.try_clone().map_err(ProjectError::Read)?;
+            if let Some(base) = &source.base {
+                // Why: Reopening the path later could attach a replacement with different solves.
+                unmoved(&origin)?;
+                changed_file::settled(&origin.path).map_err(ProjectError::Read)?;
+                format::attach(&store.link, &origin.path, base.database, false)?;
+                unmoved(&origin)?;
+                store.base = Some(base.clone());
+            }
+            store.origin = Some(origin);
+        }
+        store.retain(lease, bytes);
+        Ok(ProjectSnapshot { store, bytes })
     }
 
     // Why: Whatever reads or adds to the history first asks whether the file is still ours.
