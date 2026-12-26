@@ -234,8 +234,7 @@ impl<'a, D: Document> History<'a, D> {
                     });
                     if seen.written { Some(self.steps.len()) } else { previous }
                 });
-                // Why: A replacement starts a new chain even if both documents use the
-                // same name. A batch that installs a document can also set a value in it.
+                // Why: A replacement starts a new chain even when both documents use the same name.
                 let previous = last_writer(&key).filter(|i| Some(*i) >= since);
                 let value = dependencies.entry(key).or_insert_with(|| Dependency {
                     written: true,
