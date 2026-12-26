@@ -149,7 +149,8 @@ class HistoryTests(unittest.TestCase):
                             "retained_across_conflicting_branch", "unchanged_equal_peer",
                             "equal_peer_retained_from_parent", "unrelated_successor",
                             "unrelated_move_with_original_bytes", "discarded_successor",
-                            "source_named_since_with_twin", "source_retained_from_other_parent"):
+                            "source_named_since_with_twin", "source_retained_from_other_parent",
+                            "mode_only_peer", "unchanged_side_peer"):
                     self.assertEqual(history(*args, seed=seed), git("rev-parse", "good"))
                 elif name == "merge_over_unrelated_target":
                     with self.assertRaisesRegex(ValueError, "new.rs.*conflicting destination"):
@@ -458,6 +459,64 @@ class HistoryTests(unittest.TestCase):
         self.case_split_original(git, save, merge, start)
         save(new=None, later="text")
 
+    def side_overwrite(self, git, save, merge, start, *, link=False, edit=False, target=False):
+        name = "new" if target else "decoy"
+        if link:
+            self.link(git, name + ".rs")
+            save()
+        elif target:
+            save(new="unrelated")
+        side = save(old=None, **{name: "text"})
+        if edit:
+            side = save(**{name: "edited"})
+        elif target:
+            side = save(new=None)
+        git("reset", "-q", "--hard", start)
+        if target:
+            merge(side, save(old=None, new="text"))
+        else:
+            merge(side, save(keep="other"), old=None, new="text", decoy="edited" if edit else "text")
+
+    def case_overwritten_successor(self, *args):
+        self.side_overwrite(*args)
+
+    def case_overwritten_successor_edited(self, *args):
+        self.side_overwrite(*args, edit=True)
+
+    def case_overwritten_link_successor(self, *args):
+        self.side_overwrite(*args, link=True)
+
+    def case_overwritten_link_successor_edited(self, *args):
+        self.side_overwrite(*args, link=True, edit=True)
+
+    def case_overwritten_target_deleted(self, *args):
+        self.side_overwrite(*args, target=True)
+
+    def case_overwritten_target_edited(self, *args):
+        self.side_overwrite(*args, target=True, edit=True)
+
+    def case_overwritten_link_target_deleted(self, *args):
+        self.side_overwrite(*args, link=True, target=True)
+
+    def case_overwritten_link_target_edited(self, *args):
+        self.side_overwrite(*args, link=True, target=True, edit=True)
+
+    def case_overwrite_is_not_a_primary_move(self, git, save, merge, start):
+        save(new="another")
+        save(old=None, new="text")
+
+    def case_mode_only_peer(self, git, save, merge, start):
+        save(decoy="text")
+        (Path(git("rev-parse", "--show-toplevel")) / "decoy.rs").chmod(0o755)
+        self.case_plain(git, save, merge, start)
+
+    def case_unchanged_side_peer(self, git, save, merge, start):
+        save(decoy="text")
+        side = save(old=None)
+        git("reset", "-q", "--hard", start)
+        merge(side, save(keep="other"), old=None, new="text", decoy="text")
+        git("tag", "good")
+
     def case_side_move_retained_under_another_name(self, git, save, merge, start):
         save(old=None, new="text")
         away = save(new=None, aside="text")
@@ -615,6 +674,15 @@ class HistoryTests(unittest.TestCase):
         self.twins(git, save)
         save(first=None, old="text")
         self.case_plain(git, save, merge, start)
+
+    def case_split_before_source_named(self, git, save, merge, start):
+        git("tag", "begin", save(old=None, first="text"))
+        git("tag", "alias")
+        save(first=None, aside="text")
+        edited = save(aside="edited")
+        git("reset", "-q", "--hard", "begin")
+        save(first=None, old="text")
+        merge(edited, save(old=None, new="text"), aside="edited")
 
     def case_two_origins_at_target(self, git, save, merge, start):
         self.case_source_named_since_with_twin(git, save, merge, start)

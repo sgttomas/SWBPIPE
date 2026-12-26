@@ -84,7 +84,13 @@ class History:
     present: frozenset[str]
     first: dict[str, str | None]
     added: dict[str, list[tuple[str, str]]]
-    destinations: dict[str, set[str]]
+    destinations: dict[str, set[tuple[str, str]]]
+    landings: dict[tuple[str, str], list[tuple[str, str]]]
+
+
+def _new_content(rows: dict[str, Step], name: str) -> bool:
+    step = rows.get(name)
+    return step is not None and (step.status in ("A", "T") or step.status == "M" and step.old != step.new)
 
 
 @lru_cache(maxsize=None)
@@ -105,7 +111,7 @@ def history(root: Path, base: str, head: str) -> History:
             rows = pairs[headers[-1]]
         rows[name] = Step(*row.removeprefix(":").split())
     steps = {(p, oid): pairs[f"{trees[p]} {trees[oid]}"] for oid, before in parents.items() for p in before}
-    added, destinations = {}, {}
+    added, destinations, landings = {}, {}, {}
     for (p, oid), rows in steps.items():
         removed = {}
         for name, step in rows.items():
@@ -115,13 +121,16 @@ def history(root: Path, base: str, head: str) -> History:
             # Why: A merge adds only what none of its parents already had like this.
             if step.status == "A" and all(name in steps[other, oid] for other in parents[oid]):
                 added.setdefault(name, []).append((p, oid))
-                for source in removed.get((step.new, step.mode[:3]), ()):
-                    destinations.setdefault(source, set()).add(name)
+            # Why: An overwrite can reveal a competing move, unless a parent already held the same file there.
+            for source in removed.get((step.new, step.mode[:3]), ()):
+                if all(_new_content(steps[other, oid], name) for other in parents[oid]):
+                    destinations.setdefault(source, set()).add((oid, name))
+                    landings.setdefault((oid, name), []).append((p, source))
     present = git(root, "ls-tree", "-rz", "--name-only", "--full-tree", head).decode("utf-8").split("\0")[:-1]
     rows = git(root, "ls-tree", "-rz", "--full-tree", base).decode("utf-8").split("\0")[:-1]
     first = {name: row.split()[2] if row.startswith("100") else None
              for row, name in (line.split("\t", 1) for line in rows)}
-    return History(parents, steps, frozenset(present), first, added, destinations)
+    return History(parents, steps, frozenset(present), first, added, destinations, landings)
 
 
 def status(rows: dict[str, Step], path: str) -> str:
@@ -162,8 +171,7 @@ def _before(past: History, oid: str, path: str) -> list[tuple[str, str]]:
     if held := [(p, path) for p, how in found.items() if not how]:
         return held
     # Why: Equal bytes show what moved. A likeness is a guess, and a file that stays where it was did not move.
-    if moved := [(p, name) for p, how in found.items() if how == "A" for name, step in rows[p].items()
-                 if step.status == "D" and step.old == rows[p][path].new and step.old_mode[:3] == rows[p][path].mode[:3]]:
+    if moved := [(p, name) for p, name in past.landings.get((oid, path), ()) if found[p] == "A"]:
         # Why: Equal files moving together cannot be paired by their bytes, nor can a move and its copy.
         if len({name for _, name in moved}) != 1:
             return []
@@ -171,15 +179,14 @@ def _before(past: History, oid: str, path: str) -> list[tuple[str, str]]:
             new = rows[p][path]
             # Why: A peer overwritten with these bytes can be a copy. An equal file retained from a parent is not.
             if any(name != path and step.new == new.new and step.mode[:3] == new.mode[:3]
-                   and all(name in edge and (edge[name].status != "M" or edge[name].old != new.new)
-                           for edge in rows.values())
+                   and all(_new_content(edge, name) for edge in rows.values())
                    for name, step in rows[p].items()):
                 return []
         return moved
     return [(p, path) for p, how in found.items() if how == "M"]
 
 
-def _trace(past: History, tips: set[tuple[str, str]]):
+def _trace(past: History, tips: set[tuple[str, str]], *, competing=False):
     # Why: Only edges that also lead back to the original file can count towards its moves.
     later, seen, ahead, boundary = {}, set(), list(tips), set()
     while ahead:
@@ -190,7 +197,9 @@ def _trace(past: History, tips: set[tuple[str, str]]):
         if here[0] not in past.parents:
             boundary.add(here)
             continue
-        for one in _before(past, *here):
+        # Why: Overwrites can disprove uniqueness but cannot certify the requested move.
+        alternatives = past.landings.get(here) if competing else None
+        for one in alternatives or _before(past, *here):
             later.setdefault(one, []).append(here)
             ahead.append(one)
     return boundary, later
@@ -209,8 +218,8 @@ def _after(past: History, commits: set[str]) -> set[str]:
     return seen
 
 
-def _connected(root, base, past, origins, tips):
-    boundary, children = _trace(past, tips)
+def _connected(root, base, past, origins, tips, *, competing=False):
+    boundary, children = _trace(past, tips, competing=competing)
     first = boundary & origins
     reached = first.copy()
     # Why: A branch can split before the base. Follow the base's file to that fork too, under its name there.
@@ -223,21 +232,22 @@ def _connected(root, base, past, origins, tips):
     return first, children, reached
 
 
-def _split(root, base, past, origins, source, target, original, head):
-    # Why: A merge can keep two descendants even after one was edited or moved again.
+def _split(root, base, past, origins, target, original, head):
+    # Why: The original may have split before either branch gave it the source name used for the move.
+    (_, source), = origins
     names, ahead = set(), [source]
     while ahead:
         name = ahead.pop()
         if name not in names:
             names.add(name)
-            ahead.extend(past.destinations.get(name, ()))
+            ahead.extend(dest for _, dest in past.destinations.get(name, ()))
     # Why: A parent can retain the original path unchanged, as the desktop's shared entry does.
     live = (names & past.present) - {source}
     if len(live) < 2:
         return False
     found = target in live
     for name in live - {target}:
-        first, children, _ = _connected(root, base, past, origins, {(head, name)})
+        first, children, _ = _connected(root, base, past, origins, {(head, name)}, competing=True)
         if not first:
             continue
         # Why: Another line may have moved a different file of the same name.
@@ -256,13 +266,13 @@ def moves_made(root: Path, base: str, head: str, source: str, target: str, origi
     # Why: The source can be a name the file got after the base. Its bytes then say which file it was there.
     names = (source,) if source in past.first else past.first
     origins = {(base, name) for name in names if past.first[name] == original}
-    moves = {(p, oid) for p, oid in past.added.get(target, ()) if status(past.steps[p, oid], source) == "D"
-             and past.steps[p, oid][source].old == past.steps[p, oid][target].new == original
-             and past.steps[p, oid][source].old_mode[:3] == past.steps[p, oid][target].mode[:3] == "100"}
+    moves = {(p, oid) for oid, name in past.destinations.get(source, ()) if name == target
+             for p, prior in past.landings[oid, name] if prior == source
+             and past.steps[p, oid][source].old == original and past.steps[p, oid][source].old_mode[:3] == "100"}
     tips = {(head, target)}
     if target not in past.present:
         # Why: Follow a retired file from the last place each line of history had it after the move.
-        later = _after(past, {oid for _, oid in moves})
+        later = _after(past, {oid for p, oid in moves if status(past.steps[p, oid], target) == "A"})
         tips = {(p, target) for (p, _), rows in past.steps.items() if p in later and status(rows, target) == "D"}
 
     first, children, reached = _connected(root, base, past, origins, tips)
@@ -291,14 +301,14 @@ def moves_made(root: Path, base: str, head: str, source: str, target: str, origi
     if len(made) == 1:
         # Why: An exact move also counts on a side branch whose result the merge discarded.
         others = {(p, source) for p, oid in moves if oid not in made}
-        if others and _connected(root, base, past, reached, others)[0]:
+        if others and _connected(root, base, past, reached, others, competing=True)[0]:
             raise ValueError(f"{target}: no unique exact rename from {source}")
         if conflict:
             raise ValueError(f"{target}: conflicting destination during a merge")
         # Why: Matching one parent cannot prove identity if another equally plausible parent has a different origin.
         if any(parent not in seen and seen.intersection(next_steps) for parent, next_steps in children.items()):
             raise ValueError(f"{target}: ambiguous file history")
-        if _split(root, base, past, reached, source, target, original, head):
+        if _split(root, base, past, reached, target, original, head):
             raise ValueError(f"{target}: multiple surviving successors of {source}")
     return made
 
