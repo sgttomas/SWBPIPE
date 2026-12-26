@@ -4592,7 +4592,10 @@ fn solve_prepared_load_case(
     let member_bound = linear_bound.filter(|_| correction_failure.is_none());
     let confirmed = confirmed_candidate.filter(|_| correction_failure.is_none());
     // Why: Confirmation can still run, but its staged reactions and evidence share the publication switch.
-    let confirmed = confirmed.filter(|_| !off(Step::CertifiedPublication));
+    let publication_off = confirmed.is_some() && off(Step::CertifiedPublication);
+    let confirmed = confirmed.filter(|_| !publication_off);
+    let publication_reason = "certified publication is switched off for measurement";
+    let nonlinear_sentence = if publication_off { Some(publication_reason.to_string()) } else { nonlinear_sentence };
     // DEL-04-07 *Published displacement*: the case's single publication-basis
     // decision. Everything that depends on the confirmation follows `confirmed`
     // from here, and nothing on its basis was committed before: the staged
@@ -4624,6 +4627,7 @@ fn solve_prepared_load_case(
         if let case_role::CaseRole::Held(request) = &mut role {
             let reason = match &correction_failure {
                 Some(failure) => displacement_correction_failed(model, failure),
+                None if publication_off => publication_reason.to_string(),
                 None => "the case's integrity verdict after the publication guards is not NUMERICAL_INTEGRITY_CHECKS_PASSED".to_string(),
             };
             request.withdraw_established(&reason);

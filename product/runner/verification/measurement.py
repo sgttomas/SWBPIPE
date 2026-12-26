@@ -146,7 +146,15 @@ def measure(product, switched, items, trials, workers=1):
             if trial == "a":
                 require(exact_publication(on) == exact_publication(answer), label + " step (a) changed publication")
             if "held" in result:
-                result["held"][trial] = (answer.get("Ok", {}).get("contract_evidence") or {}).get("held_status_derivation")
+                held = result["held"]
+                held[trial] = (answer.get("Ok", {}).get("contract_evidence") or {}).get("held_status_derivation")
+                if trial == "c" and held["on"]:
+                    for previous, current in zip(held["on"], held[trial], strict=True):
+                        require(previous["combination_id"] == current["combination_id"], label + " held identity")
+                        if previous["standing"]["kind"] == "established":
+                            require(current["standing"]["kind"] == "not_established" and
+                                    "certified publication is switched off" in current["standing"]["reason"],
+                                    label + " missing publication withdrawal reason")
             diff = difference(on, answer, f"{label} without {trial}")
             if cases and (failed := recorded(key, request, answer, cases)):
                 diff["recorded"] = failed

@@ -55,6 +55,22 @@ class Arc(components.Case):
 
 
 class Reducer(Compare):
+    def verify(self, adverse=False):
+        result = super().verify(adverse=adverse)
+        if self.pkg == "rt_a3_constant_effort" and self.label == "CE2" and adverse:
+            actual, = self.actual
+            published = {row["id"] for row in actual["values"]}
+            missing = self.seen - published
+            require({m.result for m in result.head.measurements} == published and
+                    set(result.head.issues) == {key + " missing" for key in missing},
+                    "CE2 surviving operand or missing peak not accounted for")
+            first, *others = actual["values"]
+            wrong = dict(first, value=first["value"] + max(1, abs(first["value"])) * 1e8)
+            changed = live.judge(self.expected, dict(actual, values=[wrong, *others])).head
+            require({m.result for m in changed.measurements if not m.passed} == {first["id"]} and
+                    set(changed.issues) == set(result.head.issues), "CE2 operand error masked by missing peaks")
+        return result
+
     def add(self, value, unit, *selector, key=None, read=None, **extra):
         try:
             super().add(value, unit, *selector, key=key, read=read, **extra)
