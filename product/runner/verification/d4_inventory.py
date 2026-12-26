@@ -102,6 +102,13 @@ def transition(before, after, files, candidates, read, stale, moved):
     require(after[D4].state == "closed", "retirement must close D-4")
     require(before[D2] == after[D2], "P-35a verifier inventory changed during retirement")
     require(not stale, f"remaining replay selectors or callers: {sorted(stale)}")
+    # Why: A directory replaced by a symlink makes all the files below it vanish from ls-tree.
+    for row in before.values():
+        for path in row.paths:
+            file = PurePosixPath(path)
+            for part in (file, *file.parents):
+                entry = candidates.get(str(part))
+                require(not entry or entry[0] != "120000", f"symlink on former departure path {part}")
     retired = {files[path][2] for path in before[D4].whole}
     copies = [path for path, (_, _, blob) in candidates.items() if blob in retired and path.startswith("product/")]
     require(not copies, f"surviving D-4 file: {copies}")
@@ -126,8 +133,9 @@ def check_order(root, measured, base, head):
     require(base != head and ancestor(base, head), "expected a distinct retirement after the live base")
     old = departures.parse(structure.source(root, measured))[D4]
     require(old.state == "live", "measurement did not precede D-4 deletion")
-    removed = changeset.git(root, "log", "--full-history", "--no-renames", "--diff-filter=D",
-                            "--format=%H", f"{base}..{head}", "--", *sorted(old.whole))
+    # Why: Without a diff against each parent Git omits deletions made by the merge itself.
+    removed = changeset.git(root, "log", "--full-history", "--diff-merges=separate", "--no-patch", "--no-renames",
+                            "--diff-filter=DT", "--format=%H", f"{base}..{head}", "--", *sorted(old.paths))
     for commit in set(removed.decode().split()):
         require(ancestor(measured, commit), f"premature removal on side branch {commit}")
 
@@ -163,16 +171,21 @@ def retirement(root, measured, base, head):
     return dict(report, measured=measured, head=head)
 
 
-if __name__ == "__main__":
+def main(root=ROOT, argv=None):
+    """Report source and history only. The separate run checks still require their original inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True)
     parser.add_argument("--measured")
     parser.add_argument("--head")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if bool(args.head) != bool(args.measured):
         parser.error("give both --measured and --head to check retirement")
     if args.head:
-        result = retirement(ROOT, args.measured, args.base, args.head)
+        result = retirement(root, args.measured, args.base, args.head)
     else:
-        result = live(ROOT, changeset.commit(ROOT, args.base))
-    print(json.dumps(result, sort_keys=True))
+        result = live(root, changeset.commit(root, args.base))
+    print(json.dumps(dict(result, scope="source and history only"), sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

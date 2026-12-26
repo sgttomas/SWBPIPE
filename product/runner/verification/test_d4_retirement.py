@@ -1,10 +1,12 @@
 """VER-020 must reject a plausible partial deletion, skipped solve or lost input."""
 
+from contextlib import redirect_stdout
 from dataclasses import replace
+from io import StringIO
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
 from product.checks import departures
 from product.reference.archive import encode
@@ -54,16 +56,6 @@ class Inventory(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing paths"):
             self.compare()
 
-    def test_removal_before_measurement_even_if_merged_later(self):
-        with patch.object(inventory.changeset, "git", return_value=b"prior\n"):
-            with self.assertRaisesRegex(ValueError, "premature"):
-                inventory.check_order(None, "measurement", "base", "head")
-        with patch.object(inventory.structure, "source", return_value="record"), patch.object(
-                inventory.departures, "parse", return_value=self.before), patch.object(
-                inventory.changeset, "git", side_effect=[b"measurement", b"base", b"deletion", b"prior"]):
-            with self.assertRaisesRegex(ValueError, "side branch"):
-                inventory.check_order(None, "measurement", "base", "head")
-
     def test_live_inventory_includes_callers_outside_the_record(self):
         revision = inventory.changeset.commit(inventory.ROOT, "HEAD")
         report = inventory.live(inventory.ROOT, revision)
@@ -93,6 +85,109 @@ class Inventory(unittest.TestCase):
         duplicate = next(r for r in rows if r["id"] == compare.NO_DERIVATION)
         with self.assertRaisesRegex(ValueError, "unexpected held input"):
             compare.held_inputs([*rows, duplicate])
+
+
+class History(unittest.TestCase):
+    """Four branches where both parents retain the file that the merge deletes."""
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.git("init", "-q", "-b", "main")
+        self.blobs = {}
+        self.whole = inventory.SOLVER + "obsolete/whole.rs"
+        self.lib = inventory.SOLVER + "lib.rs"
+        self.caller = inventory.VERIFY + "prepare.py"
+        self.common = {
+            inventory.SOLVER + name + ".rs": "fn " + symbol + "() {}"
+            for name, symbol in inventory.ORDINARY.items()
+        }
+        for name in ("semantic_contract", "retained_precision", "physics_source", "source_blocks",
+                     "load_reference_source", "combination_certificate"):
+            self.common[inventory.RESULTS + name + ".rs"] = f"mod {name};"
+        for name in ("combination_certificate", "membrane_publication_range", "formation_guard", "source_recovery"):
+            self.common[inventory.SOLVER + name + ".rs"] = f"mod {name};"
+        self.common[self.lib] = "fn retained(){ combination_certificate::publish(Step::Evidence, Step::SourceRecovery); }"
+        self.measurement = {inventory.VERIFY + name + ".py": "def run(): pass" for name in (
+            "measurement", "measurement_controls", "measurement_references", "measurement_report")}
+        self.live = {self.whole: "fn original() {}", self.caller: "flag = 'swbpipe_replay'",
+                     self.lib: self.common[self.lib] + "\n#[cfg(swbpipe_replay)] mod old;",
+                     inventory.structure.RECORD: self.record(False)}
+        self.closed = {inventory.structure.RECORD: self.record(True)}
+
+    def record(self, closed):
+        paths = [self.whole, self.lib, self.caller]
+        marker = "closed" if closed else json.dumps(dict(paths=paths, shared={self.lib: ["item:old"]}))
+        kept = json.dumps(dict(paths=[inventory.RESULTS + "combination_certificate.rs"]))
+        return f"""## 13. Parts
+| MOD-07 | Case | Given | Input | Built | none |
+| MOD-20 | Engine | Given | Input | External | none |
+### Locations
+| MOD-07 | Case | `product/crates/case-solving/` | built |
+| MOD-20 | Engine | external | external |
+| D-2 | Results | {inventory.D2[1]} | - | {kept} |
+| D-4 | Replay | {inventory.D4[1]} | - | {marker} |
+## 14. Entries
+"""
+
+    def git(self, *args, data=None):
+        return inventory.changeset.git(self.root, *args, data=data).decode().strip()
+
+    def commit(self, branch, files, *parents, link=None):
+        # Why: Write the exact two-parent trees without depending on a merge strategy or touching the checkout.
+        self.git("read-tree", "--empty")
+        entries = []
+        for path, source in files.items():
+            if source not in self.blobs:
+                self.blobs[source] = self.git("hash-object", "-w", "--stdin", data=source.encode())
+            mode = "120000" if link == path else "100644"
+            entries.append(f"{mode} {self.blobs[source]}\t{path}\n")
+        self.git("update-index", "--index-info", data="".join(entries).encode())
+        args = [arg for parent in parents for arg in ("-p", parent)]
+        digest = self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                          "commit-tree", self.git("write-tree"), *args, "-m", branch)
+        self.git("update-ref", "refs/heads/" + branch, digest)
+        return digest
+
+    def history(self, early):
+        start = self.commit("main", self.common | self.live)
+        measured = self.commit("main", self.common | self.live | self.measurement, start)
+        retained = self.common | self.live | ({} if early else self.measurement)
+        fork = start if early else measured
+        one = self.commit("left", dict(retained, left="left"), fork)
+        two = self.commit("right", dict(retained, right="right"), fork)
+        removed = self.common | self.closed | dict(left="left", right="right")
+        merge = self.commit("integration", removed | ({} if early else self.measurement), one, two)
+        head = self.commit("main", removed | self.measurement, measured, merge)
+        return measured, head
+
+    def assess(self, measured, head):
+        output = StringIO()
+        with redirect_stdout(output):
+            inventory.main(self.root, ["--base", measured, "--measured", measured, "--head", head])
+        return json.loads(output.getvalue())
+
+    def test_early_deletion_in_the_second_parent_of_a_later_merge(self):
+        measured, head = self.history(early=True)
+        with self.assertRaisesRegex(ValueError, "premature removal on side branch"):
+            self.assess(measured, head)
+
+    def test_permitted_merge_and_substituted_parent_directory(self):
+        measured, head = self.history(early=False)
+        result = self.assess(measured, head)
+        self.assertIn(self.whole, result["whole"])
+        self.assertEqual((result["measured"], result["head"]), (measured, head))
+        self.assertEqual(result["scope"], "source and history only")
+        directory = str(Path(self.whole).parent)
+        bad = self.commit("main", self.common | self.closed | self.measurement | {directory: "hidden"},
+                          head, link=directory)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            self.assess(measured, bad)
+        stale = self.commit("main", self.common | self.closed | self.measurement | {self.whole: "fn renamed() {}"},
+                            bad)
+        with self.assertRaisesRegex(ValueError, "surviving paths"):
+            self.assess(measured, stale)
 
 
 class Results(unittest.TestCase):
