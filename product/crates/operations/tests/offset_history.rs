@@ -1,4 +1,6 @@
 //! Undo turns and offsets of a valve out of order. An accepted act must leave every offset where it was entered.
+#[path = "support/advice.rs"]
+mod advice;
 #[path = "../../model-records/tests/support/cantilever.rs"]
 mod beam;
 #[path = "support/requests.rs"]
@@ -8,7 +10,7 @@ mod weights;
 
 use beam::{q, row, text};
 use open_pipe_stress_canonical_json::model::{Author, Model};
-use open_pipe_stress_operation_applier::editor::{Editor, History, Movement, Travel};
+use open_pipe_stress_operation_applier::editor::{Document, Editor, History, Movement, Travel};
 use requests::*;
 use serde_json::{json, Value};
 use weights::*;
@@ -112,12 +114,8 @@ fn state(h: &History<()>) -> Value {
 }
 
 // Why: Doing exactly what a refusal says must make the refused act possible.
-fn follow(
-    h: &mut History<()>,
-    reason: &str,
-    act: Travel,
-    entry: &[bool],
-) -> Result<Movement, String> {
+fn follow(h: &mut History<()>, reason: &str, act: Travel) -> Result<Movement, String> {
+    let sure = advice::sure(reason, h);
     let mut go = |act| h.travel(Author::Person, "follow", act);
     if let Some((_, way)) = reason.split_once("First ") {
         for part in way.split(", then ") {
@@ -131,33 +129,22 @@ fn follow(
         }
         return go(act);
     }
-    let (back, forward) = if reason.ends_with("Undo from the newest step back instead") {
-        (true, false)
-    } else if reason.ends_with("Redo the missing earlier steps in order") {
-        (false, true)
-    } else {
-        let both = "Undo from the newest step back, then redo the missing earlier steps in order";
-        assert!(reason.ends_with(both), "{reason}");
-        (true, true)
-    };
-    while back {
-        if !forward {
-            if let Ok(done) = go(act) {
-                return Ok(done);
-            }
+    if let Some(acts) = sure {
+        for act in acts {
+            go(act)?;
         }
-        if go(Travel::Undo).is_err() {
-            break;
+        return go(act);
+    }
+    assert!(
+        reason.ends_with("Undo from the newest step back instead"),
+        "{reason}"
+    );
+    loop {
+        if let Ok(done) = go(act) {
+            return Ok(done);
         }
+        go(Travel::Undo)?;
     }
-    for i in (0..entry.len()).filter(|&i| forward && entry[i]) {
-        let step = Travel::RedoStep(i as u64 + 1);
-        go(step).map(drop).or_else(|why| {
-            let applied = why.ends_with("is already in that state");
-            applied.then_some(()).ok_or(why)
-        })?;
-    }
-    go(act)
 }
 
 #[test]
@@ -186,7 +173,6 @@ fn random_acts_never_move_an_entered_offset_on_its_valve_and_every_named_order_w
         let mut h = History::new(Editor::new(&list, start.clone(), ()).unwrap());
         // Why: Each offset gives all three components, so the latest one applied alone decides.
         let mut given: Vec<Option<Point>> = Vec::new();
-        let mut entries: Vec<Vec<bool>> = Vec::new();
         for n in 0..14 {
             if n < 3 || draw.below(5) < 2 {
                 let measure = ["m", "mm"][draw.below(2)];
@@ -197,7 +183,6 @@ fn random_acts_never_move_an_entered_offset_on_its_valve_and_every_named_order_w
                     _ if arm => set("V", "valve", vector(CENTRE, arms[draw.below(5)], measure)),
                     _ => set("C", "node", vector("", places[draw.below(6)], measure)),
                 };
-                entries.push(h.steps().map(|step| step.applied).collect());
                 let before = metres(h.model(), "V", CENTRE);
                 h.apply(who(draw), "own", &edit.to_string()).unwrap();
                 // Why: Entering the offset the valve already has edits nothing, so it ties nothing.
@@ -219,8 +204,7 @@ fn random_acts_never_move_an_entered_offset_on_its_valve_and_every_named_order_w
                 Err(reason) => {
                     assert_eq!(state(&h), held, "{reason}");
                     if reason.contains("centre of gravity") {
-                        let entry = &entries[step as usize - 1];
-                        follow(&mut h, &reason, act, entry)
+                        follow(&mut h, &reason, act)
                             .unwrap_or_else(|e| panic!("{seed}: {reason} but {e}"));
                         followed += 1;
                     }
@@ -268,4 +252,37 @@ fn a_turn_before_more_offsets_than_the_search_allows_points_back_from_the_newest
         reason.ends_with("Undo from the newest step back instead"),
         "{reason}"
     );
+}
+
+#[test]
+fn a_redo_beyond_the_search_limit_names_only_the_steps_applied_at_entry() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut h = History::new(Editor::new(&list, opening([0.; 3]), ()).unwrap());
+        let rename = |id: &str, name: String| json!({"id":"name","operation":"rename_node","arguments":{"target":id,"values":{"name":name}}});
+        let mut go = |edit: Value| h.apply(actor, "own", &edit.to_string()).unwrap();
+        go(json!([
+            rename("B", "N0".into()),
+            set("B", "node", vector("", [2., 1., 0.], "m"))
+        ]));
+        h.travel(actor, "back", Travel::Undo).unwrap();
+        let mut go = |edit: Value| h.apply(actor, "own", &edit.to_string()).unwrap();
+        go(set("C", "node", vector("", [3., 2., 0.], "m")));
+        go(set("V", "valve", vector(CENTRE, [-0.5, 0., 0.], "m")));
+        let entered = h.model().stored().to_owned();
+        h.travel(actor, "back", Travel::Undo).unwrap();
+        h.travel(actor, "again", Travel::RedoStep(1)).unwrap();
+        for n in 1..=13 {
+            let id = ["B", "A"][usize::from(n > 3)];
+            let edit = rename(id, format!("N{n}"));
+            h.apply(actor, "own", &edit.to_string()).unwrap();
+        }
+        let act = Travel::RedoStep(3);
+        let reason = h.travel(actor, "skip", act).unwrap_err();
+        let way =
+            "To be sure, undo each step from the newest back to step 1, then redo step 2 in order";
+        assert!(reason.ends_with(way), "{reason}");
+        follow(&mut h, &reason, act).unwrap();
+        assert_eq!(h.model().stored(), entered);
+    }
 }

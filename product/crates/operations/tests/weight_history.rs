@@ -1,4 +1,6 @@
 //! Undo one step or one request out of order, and compare with a model built without it.
+#[path = "support/advice.rs"]
+mod advice;
 #[path = "../../model-records/tests/support/cantilever.rs"]
 mod beam;
 #[path = "support/requests.rs"]
@@ -296,6 +298,9 @@ fn history<'a>(list: &'a Catalogue, draw: &mut Draw) -> (History<'a, ()>, Steps)
 
 // Why: A person has nothing but the message to go by, so follow exactly what it names.
 fn named<D: Document>(reason: &str, history: &History<D>) -> Vec<Travel> {
+    if let Some(acts) = advice::sure(reason, history) {
+        return acts;
+    }
     let Some(ways) = reason.split("First ").nth(1) else {
         assert!(
             reason.ends_with(". Undo from the newest step back instead"),
@@ -992,7 +997,7 @@ fn a_redo_blocked_by_a_batch_whose_own_predecessor_is_missing_points_forward() {
         let reason = h.travel(actor, "skip", Travel::RedoStep(3)).unwrap_err();
         assert_eq!(h.model().stored(), opening().stored());
         assert!(h.steps().all(|s| !s.applied));
-        assert_eq!(reason, "Step 3 and step 2 depend on each other through weight added on AB. Redo the missing earlier steps in order");
+        assert_eq!(reason, "Step 3 and step 2 depend on each other through weight added on AB. To be sure, redo steps 1 and 2 in order");
         for n in 1..=3 {
             let movement = h.travel(Author::Person, "in order", Travel::Redo).unwrap();
             assert_eq!(movement.steps, [n]);
@@ -1032,17 +1037,14 @@ fn a_redo_beyond_the_search_limit_distinguishes_missing_turns_from_later_turns()
         assert_eq!(json!(h.steps().collect::<Vec<_>>()), before);
         assert_eq!(h.model().stored(), held);
         assert_eq!(h.other(), &Limit(80.));
-        if later {
-            assert_eq!(reason, "Step 9 and step 10 depend on each other through weight added on AB. Undo from the newest step back, then redo the missing earlier steps in order");
-            h.travel(person, "later", Travel::UndoStep(10)).unwrap();
-        } else {
-            assert_eq!(reason, "Step 9 and step 1 depend on each other through weight added on AB. Redo the missing earlier steps in order");
+        let tied = if later { 10 } else { 1 };
+        assert_eq!(reason, format!("Step 9 and step {tied} depend on each other through weight added on AB. To be sure, undo each step from the newest back to step 10, then redo steps 1 to 8 in order"));
+        for act in named(&reason, &h) {
+            h.travel(person, "advice", act).unwrap();
         }
-        for i in 1..=9 {
-            h.travel(person, "order", Travel::RedoStep(i)).unwrap();
-        }
+        h.travel(person, "order", Travel::RedoStep(9)).unwrap();
         assert_eq!(h.model().stored(), expected);
-        assert_eq!(h.other(), &Limit(80.));
+        assert_eq!(h.other(), &Limit(100.));
     }
 }
 
@@ -1202,19 +1204,54 @@ fn restoring_an_untied_predecessor_can_require_undoing_a_later_edit() {
             if obstructed {
                 let why = h.travel(actor, "first", Travel::RedoStep(1)).unwrap_err();
                 assert!(why.contains("Step 4 cannot be preserved"), "{why}");
-                assert_eq!(reason, format!("{pair} Undo from the newest step back, then redo the missing earlier steps in order"));
-                assert_eq!(h.travel(actor, "clear", Travel::Undo).unwrap().steps, [4]);
-            } else {
-                assert_eq!(
-                    reason,
-                    format!("{pair} Redo the missing earlier steps in order")
-                );
             }
-            for step in 1..=3 {
-                h.travel(actor, "restore", Travel::RedoStep(step)).unwrap();
+            assert_eq!(reason, format!("{pair} To be sure, undo each step from the newest back to step 4, then redo steps 1 and 2 in order"));
+            for act in named(&reason, &h) {
+                h.travel(actor, "advice", act).unwrap();
             }
+            h.travel(actor, "restore", Travel::RedoStep(3)).unwrap();
             assert_eq!(h.model().stored(), expected);
-            assert_eq!(h.other(), &Limit(if obstructed { 100. } else { 80. }));
+            assert_eq!(h.other(), &Limit(100.));
         }
+    }
+}
+
+#[test]
+fn a_redo_beyond_the_search_limit_clears_the_later_edit_in_the_way() {
+    let list = catalogue();
+    let rename = |id: &str, name: String| {
+        json!({"id":format!("label-{id}"),"operation":"rename_node",
+        "arguments":{"target":id,"values":{"name":name}}})
+    };
+    let mut turn = lift(4);
+    turn["arguments"]["target"] = json!("B");
+    for actor in AUTHORS {
+        let mut h = History::new(Editor::new(&list, opening(), ()).unwrap());
+        let both = json!([rename("A", "A2".into()), rename("C", "C2".into()), turn]);
+        for step in [
+            rename("A", "A1".into()),
+            rename("C", "C1".into()),
+            both,
+            entry("added"),
+        ] {
+            h.apply(actor, "edit", &step.to_string()).unwrap();
+        }
+        let expected = h.model().stored().to_owned();
+        for _ in 0..4 {
+            h.travel(actor, "back", Travel::Undo).unwrap();
+        }
+        let conflict = rename("C", "Conflict".into());
+        h.apply(actor, "later", &conflict.to_string()).unwrap();
+        for n in 0..16 {
+            let step = rename("B", format!("B{n}"));
+            h.apply(actor, "later", &step.to_string()).unwrap();
+        }
+        let reason = h.travel(actor, "skip", Travel::RedoStep(4)).unwrap_err();
+        assert_eq!(reason, "Step 4 and step 3 depend on each other through weight added on AB. To be sure, undo each step from the newest back to step 5, then redo steps 1 to 3 in order");
+        for act in named(&reason, &h) {
+            h.travel(actor, "advice", act).unwrap();
+        }
+        h.travel(actor, "restore", Travel::RedoStep(4)).unwrap();
+        assert_eq!(h.model().stored(), expected);
     }
 }
