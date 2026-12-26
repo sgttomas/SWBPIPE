@@ -34,6 +34,8 @@ def test_working_preview_includes_every_source_of_change(tmp_path):
     assert local_work.edits(tmp_path) == {"change", "untracked", "gone"}
     with pytest.raises(ValueError, match="clean"):
         local.examine(tmp_path, local.options(["integration", "--base", base]), tmp_path, [])
+    with pytest.raises(ValueError, match="Safety needs a clean"):
+        local.examine(tmp_path, local.options(["safety", "--base", base]), tmp_path, [])
     (tmp_path / "change").write_text("revision  \n")
     with pytest.raises(ValueError, match=f"git diff --check {base}"):
         local.examine(tmp_path, local.options(["plan", "--base", base]), tmp_path, [])
@@ -45,8 +47,8 @@ def test_direct_work_is_distinct_from_affected_consumers(tmp_path):
     assert local_work.units(graph, paths) == {"crates/model"}
     affected = selection.select(graph, [], paths, paths, locations=set())
     assert affected.units == set(graph)
-    with pytest.raises(ValueError, match="affected"):
-        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, affected, "unknown", "HEAD", set())
+    with pytest.raises(ValueError, match="not unknown"):
+        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, affected, ["crates/model", "unknown"], "HEAD", set())
     assert local.direct_tests(local.ROOT, {"tools/ci/crate_check.py", "product/checks/timing.py"}) == [
         "product/checks/test_timing.py", "tools/software_workflow/test_crate_check.py"]
 
@@ -90,6 +92,33 @@ def test_timing_includes_retries_and_keeps_incomplete_attempts_separate(capsys):
     assert "75.0 active" in output and "owner decision" in output and "1 unmeasured" in output
     local_cost.describe(rows, False)
     assert "No measured estimate" in capsys.readouterr().out
+
+    def read_skipped(path):
+        if path.startswith("workflows/"):
+            return {"workflow_runs": [dict(RUN, run_attempt=1)]}
+        if path.endswith("per_page=100"):
+            from product.checks import timing
+            from product.checks.test_timing import START
+            from datetime import timedelta
+            base = [dict(j, run_attempt=1) for j in jobs(300) if not j["name"].startswith("Numerical")]
+            planner = {
+                "run_id": 91, "run_attempt": 1, "id": 15, "head_sha": RUN["head_sha"],
+                "name": timing.READER_PLAN, "status": "completed", "conclusion": "success",
+                "started_at": (START + timedelta(seconds=15)).isoformat(),
+                "completed_at": (START + timedelta(seconds=60)).isoformat(),
+                "steps": [{"name": timing.NO_NUMERICAL, "conclusion": "success"}],
+            }
+            skipped = {
+                "run_id": 91, "run_attempt": 1, "id": 17, "head_sha": RUN["head_sha"],
+                "name": timing.NUM_SKIPPED, "status": "completed", "conclusion": "skipped",
+                "started_at": None, "completed_at": None,
+            }
+            items = [*base, planner, skipped]
+            return {"jobs": items, "total_count": len(items)}
+        raise AssertionError(f"unexpected log read {path}")
+
+    skipped_row, = local_cost.collect(read_skipped)
+    assert skipped_row["numerical"] is False and skipped_row["active"] == 300
 
 
 def test_saved_costs_separate_previous_gate(tmp_path):
@@ -135,12 +164,12 @@ def test_disposable_trial_keeps_external_log_and_other_runs(tmp_path, monkeypatc
     log = tmp_path / "result"
     original = local_trial.run
 
-    def exercise(command, root, scratch, output):
+    def exercise(command, root, scratch, output, target):
         assert scratch.parent == cache and scratch != prior
         return original([sys.executable, "-c", (
             "import os,tempfile,pathlib,sys; t=pathlib.Path(tempfile.gettempdir()); "
             "assert t==pathlib.Path(sys.argv[1]); assert 'GH_TOKEN' not in os.environ; "
-            "(t/'result').touch(); print('failed case'); sys.exit(7)"), str(scratch)], root, scratch, output)
+            "(t/'result').touch(); print('failed case'); sys.exit(7)"), str(scratch)], root, scratch, output, target)
 
     monkeypatch.setenv("GH_TOKEN", "example")
     monkeypatch.setattr(local_trial, "run", exercise)
@@ -165,9 +194,9 @@ from product.checks import local_trial
 signal.signal(signal.SIGHUP, signal.SIG_DFL)
 cache=Path(sys.argv[1])
 original=local_trial.run
-def run(command, root, scratch, output):
+def run(command, root, scratch, output, target):
     child='import os,time,pathlib,sys; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(15)'
-    return original([sys.executable, '-c', child, str(cache / 'ready')], root, scratch, output)
+    return original([sys.executable, '-c', child, str(cache / 'ready')], root, scratch, output, target)
 local_trial.run=run
 sys.exit(local_trial.trial(Path.cwd(),cache,None,[],[]))
 """
@@ -228,7 +257,7 @@ def test_no_change_is_explicit_and_cannot_satisfy_integration(tmp_path, capsys):
     git(tmp_path, "commit", "--allow-empty", "-qm", "base")
     local.examine(tmp_path, local.options(["--base", "HEAD"]), tmp_path, [])
     assert "No tests or overlap checks ran" in capsys.readouterr().out
-    for args in (["integration"], ["focus", "--unit", "window/shell"]):
+    for args in (["integration"], ["safety"], ["focus", "--unit", "window/shell"]):
         with pytest.raises(ValueError, match="No changes"):
             local.examine(tmp_path, local.options([*args, "--base", "HEAD"]), tmp_path, [])
 
@@ -283,12 +312,49 @@ def test_integration_binds_the_comparison_and_rejects_a_moving_source(tmp_path, 
             (root / "late").touch()
 
     monkeypatch.setattr(local.subprocess, "run", run)
+    checked = []
+    monkeypatch.setattr(local, "safety", lambda *args: checked.append(args))
     with pytest.raises(ValueError, match="source changed"):
         local.integration(root, scratch, base, head)
-    for module in ("tools/ci/crate_check.py", "product.checks.change", "tools/ci/repository_checks.py"):
+    assert checked == [(scratch / "checkout", base, head, "product")]
+    for module in ("tools/ci/crate_check.py", "product.checks.change"):
         call, = [c for c in calls if module in c]
         assert call[-6:] == ("--event", "pull_request", "--base", base, "--head", head)
     assert any("product.checks.native_build" in c for c in calls)
+
+
+def test_the_safety_run_follows_the_hosted_definition(tmp_path, capfd, monkeypatch):
+    names = [name for name, _ in local.safety_steps(local.ROOT)]
+    text = (local.ROOT / local.SAFETY).read_text()
+    assert len(names) == text.count("- name: ") - text.count("- name: Install ") and "Safety scans" in names
+    file = tmp_path / local.SAFETY
+    file.parent.mkdir(parents=True)
+    setup = "runs:\n  steps:\n    - uses: actions/setup-python@v6\n      with: {python-version: '3.13'}\n"
+
+    def step(name, command, extra=""):
+        return f"    - name: {name}\n      shell: bash\n{extra}      run: {command}\n"
+
+    file.write_text(setup + step("Install", "python3 -m pip install example") + step("First", 'false | true')
+                    + step("Second", 'echo "$EVENT $BASE_SHA $HEAD_SHA $ROUTE"') + step("Third", "exit 3"))
+    assert [name for name, _ in local.safety_steps(tmp_path)] == ["First", "Second", "Third"]
+    with pytest.raises(ValueError, match="Failed safety steps: First, Third"):
+        local.safety(tmp_path, "b" * 40, "c" * 40, "product")
+    assert f"pull_request {'b' * 40} {'c' * 40} product" in capfd.readouterr().out
+    for unknown in (step("Quiet", "echo ok", "      continue-on-error: true\n"), step("When", "echo ok", "      if: false\n"),
+                    "    - uses: other/action@v1\n"):
+        file.write_text(setup + step("First", "echo ok") + unknown)
+        with pytest.raises(ValueError, match="cannot follow"):
+            local.safety(tmp_path, "b" * 40, "c" * 40, "product")
+    file.write_text(setup + step("Install", "python3 -m pip install example && exit 5"))
+    with pytest.raises(ValueError, match="Failed safety steps: Install"):
+        monkeypatch.setattr(local.subprocess, "run", lambda *args, **options: subprocess.CompletedProcess(args, 5))
+        local.safety(tmp_path, "b" * 40, "c" * 40, "product")
+    for option in (["--against", "other"], ["--consider", "DEL-01-01"], ["--worktrees"]):
+        with pytest.raises(SystemExit):
+            local.options(["safety", *option])
+    file.write_text(setup)
+    with pytest.raises(ValueError, match="No checks"):
+        local.safety(tmp_path, "b" * 40, "c" * 40, "product")
 
 
 def test_focus_allows_zero_tests_only_in_planned_units(tmp_path, monkeypatch, capsys):
@@ -297,7 +363,7 @@ def test_focus_allows_zero_tests_only_in_planned_units(tmp_path, monkeypatch, ca
     monkeypatch.setattr(local.workspace, "build_step", lambda *a: None)
     monkeypatch.setattr(local.hash_corpus, "prepare", lambda *a: None)
     monkeypatch.setattr(local.crate_check, "tests",
-                        lambda product, native, window, units: [(p, "node", [p]) for p in units])
+                        lambda product, native, window, units, once: [(p, "node", [p]) for p in sorted(units)])
 
     def empty(command, cwd, kind, *, empty_ok=False, corpus=None):
         if not empty_ok:
@@ -305,14 +371,77 @@ def test_focus_allows_zero_tests_only_in_planned_units(tmp_path, monkeypatch, ca
 
     monkeypatch.setattr(local.verdict, "run", empty)
     args = (tmp_path, tmp_path, tmp_path, {"product/tsconfig.json"}, {}, window, plan)
-    local.focus(*args, "window/drawing", "HEAD", {"window/drawing"})
+    local.focus(*args, ["window/drawing"], "HEAD", {"window/drawing"})
     assert "zero count" in capsys.readouterr().out
     with pytest.raises(ValueError, match="no tests passed"):
-        local.focus(*args, "window/shell", "HEAD", {"window/drawing"})
+        local.focus(*args, ["window/shell"], "HEAD", {"window/drawing"})
     selection.report(plan, [])
-    local.focus(*args, None, "HEAD", {"window/drawing"})
+    local.focus(*args, [], "HEAD", {"window/drawing"})
     report = capsys.readouterr().out
     assert "all tests selected" in report and "No tests ran" in report and "focus --unit" in report
+
+
+def test_focus_runs_the_features_pass_and_reports_every_failure(tmp_path, monkeypatch, capsys):
+    """A test file behind a feature is silent in the plain pass, as the rack tests are."""
+    product = tmp_path / "product"
+    for name in ("one", "two"):
+        unit = product / name
+        (unit / "tests").mkdir(parents=True)
+        (unit / "src").mkdir()
+        (unit / "src/lib.rs").write_text("#[test]\nfn plain() {}\n")
+        (unit / "Cargo.toml").write_text(f'[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2024"\n'
+                                         '[package.metadata.swbpipe]\ntest-optimised = false\n[features]\nextra = []\n')
+        for part in ("first", "second"):
+            (unit / f"tests/{part}.rs").write_text(f'#![cfg(feature = "extra")]\n#[test]\nfn {name}_{part}() {{ panic!() }}\n')
+    (product / "Cargo.toml").write_text('[workspace]\nmembers = ["one", "two"]\nresolver = "3"\n')
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path / "target"))
+    monkeypatch.setattr(local.hash_corpus, "prepare", lambda *args: None)
+    monkeypatch.setattr(local.order, "detached", lambda root: frozenset())
+    native = {"one": set(), "two": set()}
+    plan = selection.Plan(set(native), (), False, ())
+    with pytest.raises(ValueError, match="2 failed") as stopped:
+        local.focus(tmp_path, tmp_path, tmp_path, {"product/one/src/lib.rs"}, native, {}, plan, ["one", "two"], "HEAD", set())
+    assert str(stopped.value).count("--all-features") == 2
+    report = capsys.readouterr().out
+    for name in native:
+        # Why: The historical hash inputs are bound to a command by these first words.
+        assert f"cargo test --locked -p {name}" in report
+        for part in ("first", "second"):
+            assert f"test {name}_{part} ... FAILED" in report
+
+
+    def refuse(product, target, command, detached):
+        if "--all-features" in command:
+            raise ValueError("detached test reached the compiler")
+
+    monkeypatch.setattr(local.crate_check, "check_features", refuse)
+    with pytest.raises(ValueError, match="2 failed:\ndetached test reached the compiler"):
+        local.focus(tmp_path, tmp_path, tmp_path, {"product/one/src/lib.rs"}, native, {}, plan, ["one", "two"], "HEAD", set())
+
+
+def test_a_kept_build_folder_belongs_to_one_checkout_and_nothing_else_is_touched(tmp_path, monkeypatch):
+    cleaned = []
+    monkeypatch.setattr(local.verdict, "forget_product", lambda product, target: cleaned.append((product, target)))
+    root, other, folder = (tmp_path / name for name in ("root", "other", "target"))
+    beside = tmp_path / "target.checkout"
+    beside.write_text("unrelated")
+    assert local.own_target(root, None) is None
+    build = local.own_target(root, folder)
+    assert build.parent == folder and not cleaned
+    build.mkdir()
+    assert local.own_target(root, folder) == build and cleaned == [(root / "product", build)]
+    with pytest.raises(ValueError, match="not made for this checkout"):
+        local.own_target(other, folder)
+    folder.rename(tmp_path / "moved")
+    (folder / "build").mkdir(parents=True)
+    (folder / "build/unrelated.txt").write_text("keep")
+    for wrong in (folder, root / "target"):
+        with pytest.raises(ValueError):
+            local.own_target(root, wrong)
+    assert beside.read_text() == "unrelated" and (folder / "build/unrelated.txt").read_text() == "keep" and len(cleaned) == 1
+    with pytest.raises(SystemExit):
+        local.options(["plan", "--target", str(folder)])
 
 
 def test_late_group_signal_must_confirm_disappearance(monkeypatch):
@@ -356,7 +485,7 @@ def test_mixed_and_broad_changes_keep_focused_register_checks(tmp_path, monkeypa
     for paths in ({"docs/scope.md"}, {"docs/scope.md", "software-workflow.json"}, {"product/tsconfig.json"}):
         plan = selection.select({}, [reader], set(), paths, locations=set())
         assert bool(plan.register_targets) == (not plan.regressions)
-        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, plan, None, "HEAD", set())
+        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, plan, [], "HEAD", set())
         argv, = calls
         assert argv.count(register) == 1
         assert ("product/checks/test_model_projections.py" in argv) == bool(plan.fallback)

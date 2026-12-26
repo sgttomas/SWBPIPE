@@ -24,6 +24,8 @@ use std::path::PathBuf;
 
 #[path = "common/reader_bytes.rs"]
 mod reader_bytes;
+#[path = "common/gap_warning.rs"]
+mod gap_warning;
 const DIR: &str = "fixtures/reports/invented/report_standing_witnesses";
 const CONFIRMED: &str = "Converged support state: established at 128-bit precision by one formation-checked solve;";
 const NOT_ESTABLISHED: &str = "the converged support state is not established at 128-bit precision (";
@@ -81,7 +83,11 @@ fn report_standing_witnesses_are_current_and_keep_their_shapes() {
         }
         let path = project(&format!("{DIR}/{name}-sparse_interactive.raw.json"));
         let committed = std::fs::read_to_string(&path).unwrap();
-        if cfg!(swbpipe_replay) || name == "pressure_3_gap_unresolved" {
+        if name == "pressure_3_gap_unresolved" {
+            let nodes: Vec<&str> = request["model"]["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+            let (expected, count) = if cfg!(swbpipe_replay) { (committed, 2) } else { gap_warning::shortened(&committed, &nodes) };
+            assert!(count == 2 && expected == raw, "{name}: witness changed");
+        } else if cfg!(swbpipe_replay) {
             assert!(committed == raw, "{name}: witness changed");
         } else {
             let typed = open_pipe_stress_product_physics::run_linear_static_preview_with_mode(

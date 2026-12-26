@@ -266,7 +266,8 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
     """Check actual job names independently of the implementation’s list of conditional jobs."""
     for mode, expected in (("documentation", "skipped"), ("product", "success")):
         results = {"changes": {"result": "success", "outputs": {"mode": mode}},
-                   "safety": {"result": "success"}, "workspace": {"result": expected}, "readers": {"result": "success"},
+                   "safety": {"result": "success"}, "workspace": {"result": expected},
+                   "reader-plan": {"result": "success", "outputs": {}}, "readers": {"result": "success"},
                    "workspace-plan": {"result": expected}, "workspace-cases": {"result": expected},
                    "native-build": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
         assert docs.require_results(results)
@@ -286,21 +287,16 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
 
 @pytest.mark.parametrize("mode, state", [("documentation", "skipped"), ("product", "success")])
 def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
-    from test_hosted_ci_workflows import ATTEMPT, add_workspace
+    from test_hosted_ci_workflows import ATTEMPT, add_reader_plan, add_workspace
 
     results = {"changes": {"result": "success", "outputs": {"mode": mode}},
-               "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"},
+               "safety": {"result": "success"}, "workspace": {"result": state},
+               "reader-plan": {"result": "success", "outputs": {}}, "readers": {"result": "success"},
                "workspace-plan": {"result": state}, "workspace-cases": {"result": state},
                "native-build": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
     base, head = "a" * 40, "b" * 40
-    results["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:{base}:not-selected:" + "e" * 64}
-    results["declarations"]["outputs"] = {
-        part: f"{part}:{base}:{head}:{base}:not-selected:" + "e" * 64 for part in ("native", "reference", "window", "panels")
-    }
-    results["numerical"]["outputs"] = {
-        f"{source}_{side}": f"{side}:{base}:{head}:not-selected"
-        for source in ("clean", "worker") for side in ("base", "head")
-    }
+    add_reader_plan(results, "pull_request", base=base, head=head, numerical=False, active=(), digest="e" * 64)
+    results["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:{base}:not-selected:none:" + "e" * 64}
     if mode == "product":
         add_workspace(results, "pull_request")
     for extra in ("failure", "skipped", "cancelled", None, "success"):

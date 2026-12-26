@@ -114,7 +114,11 @@ decimal fraction that would round to one still fails.
 An empty case can state `"pressure_regions": []` explicitly. Omitting that
 field leaves the question unanswered. A point action names its case as
 well as its own target. Adding or removing the action updates both
-records together. Removing an action still used by another case fails.
+records together. To remove an action, name every case that uses it.
+One step then takes it out of all of them, including any list of loads
+that snubbers resist, and deletes it. A missed case is named in the
+refusal and nothing changes. An intended finding that concerns the
+load also prevents the deletion and is named.
 Removing a case leaves the actions available as separate records.
 Deleting a pipe removes it from its line, preserving the other members in
 order, even when that leaves an empty line. A load still attached to the
@@ -181,7 +185,8 @@ must still supply the same value. Its original proposal identity stays
 with it even when unrelated edits change the current model hash. An insertion
 follows its nearest surviving predecessor. Independent additions and
 removals can share a case or line while retaining the relative order of
-the other members.
+the other members. This covers a case's loads and the loads that its
+snubbers resist or are offered.
 
 History also keeps the state of both documents after an applied step.
 When no step at or after the first one that changes is applied, as in a redo
@@ -223,7 +228,14 @@ example through both writers and both history callers.
 `record` selects the action kind. `update_load` and `delete_primitive_load`
 use the same names. For compatibility, omitting `record` on these three
 calls selects `point_load`, including when `update_load` contains a
-`remove` list. An explicit null is invalid. No kind selection supplies
+`remove` list. An explicit null is invalid. A file can also hold a
+`pressure_load`, which stops a solve. Only `delete_primitive_load`
+accepts it. Enter pressure with `create_pressure_region` and list the
+region in every case that should carry it.
+
+`delete_primitive_load` takes `cases`, the complete list of cases that
+use the load. An empty list or no list states that none does. A single
+`case` remains valid for a load used by one case. Give one form only. No kind selection supplies
 missing engineering values.
 
 - A point or occasional action names one node or one station on a member.
@@ -522,6 +534,56 @@ checks the stored spans and the stations on those neighbours. A load at
 the far end stays there even if the stored length changes by a rounding
 step. Supports and nodal actions follow their nodes. An attached terminal
 can identify its node directly or give its position.
+
+Name bends in `run.pipes` beside the pipes to move them too, in place only.
+A bend moves whole: its end nodes, its centre and tangent nodes, its ends,
+local y, offset, centre of gravity and everything attached to it. Its radius
+and angle stay. Three moves that include a bend are refused:
+
+- A move that would put a kink of more than 0.001 rad between the bend and a
+  pipe left out, where the two were in line before. This is the limit that
+  `insert_bend_at_corner` uses. A roll about that pipe's own axis keeps them in
+  line and goes through. If they already met at an angle, the move goes through
+  even where it makes the angle larger, and the receipt does not mention it.
+- A move of a bend and pipes where an end or a terminal of one of them names a
+  node outside the move.
+- A move of part of a pressure region, if a terminal is given only by its
+  position, no other member of the region ends there and the move would leave it.
+
+Three known limits concern an end or a terminal that is given only by its
+position. The first two also apply when only straight pipes are moved.
+
+- **Mixed units.** After a line has been turned, an end in another length unit
+  than its node can differ from it by rounding. A later move then takes the two
+  for separate points. The end stays behind without a message, or a correct move
+  is refused.
+- **Two nodes at one place.** Where a loop ends at the position of its start, a
+  terminal of the last pipe can go along with the first pipe instead.
+- **A shift that leaves a bend out.** An end or terminal at the centre of that
+  bend, or at an unused node beside it, can stay behind.
+
+Naming the node of the end or terminal avoids the first two (#942).
+
+The solver refuses a bend of 180° or more. At some angles the editor also
+refuses to turn a bend of exactly 180°, because its chord rounds longer than its
+diameter.
+
+A transform cannot turn any other component yet. An in-place rotation or mirror
+is therefore refused where a selected pipe or bend meets a component left out,
+whatever that component holds. Its direction and the loads on it would otherwise
+stay as they were without a word. A component meets the selection if it names
+one of its nodes, directly, through one of its ends or through a pipe that it
+replaces. It also meets the selection if they share an end, or if an end of one
+is at the position of a node of the other. The turn is refused as well if it
+would move any other node or end of a component left out, such as an end that a
+pressure region lists. A terminal of a region belongs to a component in it
+unless another member of the region ends there. The message names each component.
+A shift is not refused for this reason, nor is a copy of the pipes alone, and
+lines elsewhere in the model still turn.
+
+An expansion joint turns with the pipe that it replaces, but only if the two
+name two nodes and no end, and neither is in a pressure region. Otherwise
+something of the joint could stay behind.
 
 For `copy` mode, add `identities` to `run`. This object maps every
 selected pipe and every distinct endpoint to a new identity. The operation

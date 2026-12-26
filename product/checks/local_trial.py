@@ -10,9 +10,9 @@ import time
 from tools.software_workflow.software_workflow_common import handle_stops, stop_group
 
 
-def run(command, root, scratch, log):
+def run(command, root, scratch, log, target=None):
     env = dict(os.environ, TMPDIR=str(scratch), TEMP=str(scratch), TMP=str(scratch),
-               NODE_COMPILE_CACHE=str(scratch / "node"), CARGO_TARGET_DIR=str(scratch / "target"),
+               NODE_COMPILE_CACHE=str(scratch / "node"), CARGO_TARGET_DIR=str(target or scratch / "target"),
                PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1", GIT_NO_LAZY_FETCH="1")
     for name in ("GH_TOKEN", "GITHUB_TOKEN", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "PYTHONPATH",
                  "GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"):
@@ -33,7 +33,7 @@ def run(command, root, scratch, log):
         raise
 
 
-def trial(root, cache, output, rows, argv):
+def trial(root, cache, output, rows, argv, *, target=None):
     if output and output.resolve().is_relative_to(root):
         raise ValueError("Choose a new log outside the checkout.")
     for prior in cache.glob("trial-*/owner"):
@@ -49,7 +49,7 @@ def trial(root, cache, output, rows, argv):
             (scratch / "owner").write_text(f"{os.getpid()}\n")
             (scratch / "history.json").write_text(json.dumps(rows))
             print("Temporary workspace:", scratch, flush=True)
-            return run([sys.executable, "-B", "-m", "product.checks.local_trial", *argv], root, scratch, log)
+            return run([sys.executable, "-B", "-m", "product.checks.local_trial", *argv], root, scratch, log, target)
     except KeyboardInterrupt:
         print("Local verification interrupted. No result.", file=sys.stderr)
         return 130

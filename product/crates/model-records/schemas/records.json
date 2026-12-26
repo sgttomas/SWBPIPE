@@ -2,6 +2,7 @@
   "version": "1.0.0",
   "types": {
     "text": {"form": "text"},
+    "file_name": {"form": "file_name"},
     "display_length": {"form": "unit", "of": ["length"]},
     "display_force": {"form": "unit", "of": ["force"]},
     "display_moment": {"form": "unit", "of": ["moment"]},
@@ -252,7 +253,7 @@
     "import_frame": {
       "groups": ["identity_labels"],
       "fields": {
-        "file": "text",
+        "file": "file_name",
         "source_up": "axis",
         "mapped_x": "axis",
         "mapped_y": "axis",

@@ -69,23 +69,6 @@ cannot replace the direct fixture.
   responsible for the identified causes. Assign them before the first
   change that would disturb a miss. Section 15 applies at every step,
   even when a later piece will repair a miss.
-  Two further groups found by the DEL-03-02 measurement are corrected
-  here (DL-84). Each is fixed by its inputs and stays assigned whatever
-  its count becomes.
-  - Models almost free to move, which a spring 1e-8 to 1e-12 as stiff as
-    the pipe holds: `RF-CHAIN-T-{n03,n05,n10}-r1e-12`,
-    `RF-CHAIN-T-n10-r1e-10`, `RF-WEAK-W-L-r1e-12` and the r1e-12 members of
-    `RF-SKEW-A-CANT-{AX,OFF}-{122,345}`, `RF-SKEW-T-CANT-{AX,OFF}-{122,345}`
-    and `RF-SKEW-T-PIN-{AX,OFF}-{122,345}`, at every entry that runs them.
-    `RF-SKEW-T-CANT-OFF-122-r1e-08` stays with DEL-03-02.
-  - Bend loads whose terms grow with the parameter k and cancel: the
-    90 degree cases of `t4_i9/arc_load_references.txt` with k from 1e11
-    to 1e40.
-
-  At DEL-03-13's head, before any removal, the first group had 129 misses
-  and the second 65. DEL-03-02's corrections may lower either number. For
-  each input this piece shows that every applicable value meets its
-  criterion, or brings the remaining miss and its cause to the owner.
 - **CLM-003** — Ordinary engineering arithmetic can use scaling and
   wider intermediates where loss of range or precision requires them.
   Keep the element formulas, equations, sparse ordering and skyline

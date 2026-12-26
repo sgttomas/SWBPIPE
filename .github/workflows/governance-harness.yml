@@ -176,6 +176,77 @@ jobs:
         with:
           role: cases
 
+  reader-plan:
+    name: Reader and numerical selection
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      declarations: ${{ steps.plan.outputs.declarations }}
+      numerical: ${{ steps.plan.outputs.numerical }}
+      native: ${{ steps.plan.outputs.native }}
+      reference: ${{ steps.plan.outputs.reference }}
+      window: ${{ steps.plan.outputs.window }}
+      panels: ${{ steps.plan.outputs.panels }}
+    steps:
+      # Warrant: CON-04: Fetch the candidate and all base blobs so selection reads every declared input.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+      # Warrant: CON-04: Use the Python version required by the check and reader APIs.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      # Warrant: CON-04: Reject sensitive path names before selection can print changed paths.
+      - name: Check changed paths
+        run: python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
+      # Warrant: CON-04: Run the workspace resolver on the supported Node runtime.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # Warrant: CON-04: Resolve the Rust workspace graph with the pinned compiler.
+      - uses: dtolnay/rust-toolchain@1.97.1
+      # Warrant: CON-04: Install the pinned parsers so source selection matches the reader runners.
+      - name: Install source parsers
+        run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
+      # Warrant: CON-04: Select the required declaration parts and numerical comparison before starting Mac runners.
+      - name: Resolve reader and numerical selection
+        id: plan
+        run: python3 -m product.checks.change --plan --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
+      # Warrant: CON-04: Record an unselected native declaration part so main-evidence and main-watch reject unexplained skips.
+      - name: Confirm empty declaration part native
+        if: steps.plan.outputs.native == 'none'
+        env:
+          PLAN: ${{ steps.plan.outputs.plan }}
+        run: 'IFS=: read -r _ _ _ _ _ _ _ _ parts _ <<< "$PLAN"; [[ -n "$parts" && ",$parts," != *",native,"* ]]'
+      # Warrant: CON-04: Record an unselected reference declaration part so main-evidence and main-watch reject unexplained skips.
+      - name: Confirm empty declaration part reference
+        if: steps.plan.outputs.reference == 'none'
+        env:
+          PLAN: ${{ steps.plan.outputs.plan }}
+        run: 'IFS=: read -r _ _ _ _ _ _ _ _ parts _ <<< "$PLAN"; [[ -n "$parts" && ",$parts," != *",reference,"* ]]'
+      # Warrant: CON-04: Record an unselected window declaration part so main-evidence and main-watch reject unexplained skips.
+      - name: Confirm empty declaration part window
+        if: steps.plan.outputs.window == 'none'
+        env:
+          PLAN: ${{ steps.plan.outputs.plan }}
+        run: 'IFS=: read -r _ _ _ _ _ _ _ _ parts _ <<< "$PLAN"; [[ -n "$parts" && ",$parts," != *",window,"* ]]'
+      # Warrant: CON-04: Record an unselected panels declaration part so main-evidence and main-watch reject unexplained skips.
+      - name: Confirm empty declaration part panels
+        if: steps.plan.outputs.panels == 'none'
+        env:
+          PLAN: ${{ steps.plan.outputs.plan }}
+        run: 'IFS=: read -r _ _ _ _ _ _ _ _ parts _ <<< "$PLAN"; [[ -n "$parts" && ",$parts," != *",panels,"* ]]'
+      # Warrant: CON-04: Record an unselected numerical comparison so timing, main-evidence and main-watch distinguish it from a failure.
+      - name: Confirm no numerical comparison selected
+        if: steps.plan.outputs.numerical == 'not-selected'
+        env:
+          PLAN: ${{ steps.plan.outputs.plan }}
+        run: 'IFS=: read -r _ _ _ _ _ _ _ sel _ _ <<< "$PLAN"; [[ "$sel" == "not-selected" ]]'
+
   readers:
     name: External readers, generators and check regressions
     needs: changes
@@ -225,15 +296,15 @@ jobs:
 
   declarations:
     name: Declared readers (${{ matrix.part }})
-    needs: changes
-    if: needs.changes.outputs.evidence == ''
+    needs: [changes, reader-plan]
+    if: needs.reader-plan.outputs.declarations != '' && needs.reader-plan.outputs.declarations != '[]' && needs.changes.outputs.evidence == ''
     # Reproduce the original T4-I9 near-pi search and T4-I6 binary64 diagnostics.
     runs-on: macos-26
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        part: [native, reference, window, panels]
+        part: ${{ fromJSON((needs.reader-plan.outputs.declarations != '' && needs.reader-plan.outputs.declarations != '[]') && needs.reader-plan.outputs.declarations || '["native"]') }}
     outputs:
       native: ${{ steps.verify.outputs.native }}
       reference: ${{ steps.verify.outputs.reference }}
@@ -315,8 +386,8 @@ jobs:
 
   numerical:
     name: Numerical change and independent references (${{ matrix.part }})
-    needs: changes
-    if: needs.changes.outputs.evidence == ''
+    needs: [changes, reader-plan]
+    if: needs.reader-plan.outputs.numerical == 'selected' && needs.changes.outputs.evidence == ''
     runs-on: macos-26
     timeout-minutes: 75
     strategy:
@@ -370,7 +441,7 @@ jobs:
 
   harness:
     name: harness
-    needs: [changes, safety, workspace, workspace-plan, workspace-cases, readers, declarations, native-build, numerical]
+    needs: [changes, safety, workspace, workspace-plan, workspace-cases, reader-plan, readers, declarations, native-build, numerical]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

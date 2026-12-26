@@ -167,7 +167,8 @@ def observe_storage(product, target):
     after(frame, "use Field::*;", '#[path = "../../tests/support/observed.rs"] pub mod observed;')
     after(reader / "mod.rs", "mod frame;", "pub use frame::observed;")
     after(reader / "mod.rs", "pub fn identity(&self) -> &Identity {",
-          "let Self { identity: _, frame, kinds: _, member_fields } = self; assert!(member_fields.is_empty()); observed::sample(frame);")
+          "let Self { identity: _, table, kinds: _, member_fields } = self; assert!(member_fields.is_empty()); "
+          "let Table::Frame(frame) = table else { panic!(\"Expected the worker's frame\") }; observed::sample(frame);")
     after(frame, "fn symbol(&self, ordinal: usize, field: Field) -> u32 {",
           "observed::field(self, ordinal, field);")
     after(frame, "fn amount(&self, ordinal: usize) -> Result<Option<f64>, String> {",
@@ -682,7 +683,8 @@ class ResultWindow(unittest.TestCase):
                                text=True,input=json.dumps(build),check=True)
                 return json.loads((destination/"table.json").read_bytes())
 
-            app=RUNNER.build(product,work/"target",engine=True)
+            target = verdict.library_target(product, work / "target")
+            app=RUNNER.build(product,target,engine=True)
             subprocess.run(["node", "checks/native_launch.mjs", app, "engine"], cwd=product, check=True)
             results = [run(app, name, work/name) for name in ("cantilever","inclined")]
             steps=product/"checks/real-window/steps/DEL-07-01/inclined.json"
@@ -693,8 +695,8 @@ class ResultWindow(unittest.TestCase):
                 with Path(guarded["file"]).open(encoding="utf-8-sig", newline="") as stream:
                     self.saved(guarded, list(csv.reader(stream, strict=True)), support=label)
             observe_messages(product)
-            watched=RUNNER.build(product,work/"target",engine=True)
+            watched=RUNNER.build(product,target,engine=True)
             destination=work/"traffic"
             report=run(watched,"cantilever",destination)
             self.challenge_channel(destination,report)
-            observe_storage(product, work / "target")
+            observe_storage(product, target)

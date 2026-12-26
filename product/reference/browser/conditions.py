@@ -23,7 +23,8 @@ def observer(product, target):
     helper = source.with_name("observed_conditions.rs")
     probe = source.parent.parent / "tests/condition_probe.rs"
     before = source.read_text()
-    lower = "    let condition_added = operating_conditions::lower(&mut model, &mut diagnostics);"
+    lower = ("    let operating_conditions::Lowered { added: condition_added, unused: unused_conditions }"
+             " = operating_conditions::lower(&mut model, &mut diagnostics);")
     profile = "    pressure_runtime::validate_profile(&model, &mut diagnostics);"
     marker = lower + "\n" + profile
     require(before.count(marker) == 1 and not helper.exists() and not probe.exists(), "check the condition application site")

@@ -325,6 +325,8 @@ fn record_ref(record: &Map<String, Value>, key: &str) -> Vec<String> {
 }
 
 mod engineering;
+pub use engineering::is_file_name;
+pub(crate) use engineering::BLANK;
 pub(crate) use engineering::{invalid_document, malformed, preserved, validate_records};
 
 impl Validator {

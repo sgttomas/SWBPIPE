@@ -351,7 +351,7 @@ def main() -> None:
         if any(isinstance(step.get("read"), dict) and step["read"].get("list", "").startswith("drawing ")
                for step in actions):
             scene.capture(product, pictures=False)
-        app = build(product, work / "target", engine=needs_engine(actions))
+        app = build(product, verdict.library_target(product, work / "target"), engine=needs_engine(actions))
         built = {"head": head, "invocation": invocation, "app": str(app), "sha256": sha256(app.read_bytes()).hexdigest()}
         command = ["node", "checks/real-window/product-check.mjs", head, invocation, str(work / "results.json")]
         subprocess.run(command, input=json.dumps(built), cwd=product, text=True, check=True)

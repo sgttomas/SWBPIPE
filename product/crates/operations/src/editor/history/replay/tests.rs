@@ -2,7 +2,7 @@
 #![cfg(test)]
 use super::*;
 use crate::editor::{Catalogue, RecordProvider, Snapshot, Sources, Travel, Values};
-use open_pipe_stress_canonical_json::model::{Author, Datum, Quantity};
+use open_pipe_stress_canonical_json::model::{Author, Datum, Field, Quantity};
 use serde_json::json;
 use std::path::Path;
 use std::sync::{
@@ -92,6 +92,42 @@ fn a_collateral_write_must_be_the_same_membership_change_with_surviving_items_in
     ] {
         assert!(!equivalent(&original, &different, "load"));
         assert!(!equivalent(&different, &original, "load"));
+    }
+    let resisted = |entered: &str, offered: &str, author: Author| {
+        let list = |names: &str| Datum::List(names.split_whitespace().map(String::from).collect());
+        let mut r = row.clone();
+        let mut entry = row.fields["loads"].entered.clone().unwrap();
+        entry.value = list(entered);
+        entry.source.author = author;
+        let field = Field {
+            entered: Some(entry),
+            offered: Some(list(offered)),
+        };
+        r.fields.insert("resisted_loads".into(), field);
+        r
+    };
+    let [person, tool] = [Author::Person, Author::Assistant];
+    let step = |from: [&str; 2], to: [&str; 2], author| {
+        pair(
+            &resisted(from[0], from[1], tool),
+            &resisted(to[0], to[1], author),
+        )
+    };
+    let first = step(["b c", "c b"], ["c", "c"], person);
+    let again = step(["a b c", "c a b"], ["a c", "c a"], person);
+    assert!(equivalent(&first, &again, "b"));
+    assert!(!equivalent(&first, &again, "case"));
+    for different in [
+        step(["a b c", "c a b"], ["a c", "c a"], tool),
+        step(["a b c", "c a b"], ["c a", "c a"], person),
+        step(["a b c", "c a b"], ["a c", "a c"], person),
+        step(["a b c", "c a b"], ["c", "c a"], person),
+        step(["a b c", "c a b"], ["a c", "c"], person),
+        step(["a b c", "c a b"], ["a c", "c a b"], person),
+        step(["a b c", "c a b"], ["a b c", "c a"], tool),
+    ] {
+        assert!(!equivalent(&first, &different, "b"));
+        assert!(!equivalent(&different, &first, "b"));
     }
     let mut before = row.clone();
     let mut after = members("b");

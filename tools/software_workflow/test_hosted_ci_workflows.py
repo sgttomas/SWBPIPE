@@ -32,7 +32,12 @@ ANALYSIS = {**EVENT, "GIT_NO_LAZY_FETCH": "1"}
 PYTHON = {"uses": "actions/setup-python@v6", "with": {"python-version": "3.13"}}
 # Why: No other condition may skip a Mac job, and the nightly has none.
 UNPROVED = "needs.changes.outputs.evidence == ''"
+DECL_CONDITION = "needs.reader-plan.outputs.declarations != '' && needs.reader-plan.outputs.declarations != '[]' && " + UNPROVED
+NUM_CONDITION = "needs.reader-plan.outputs.numerical == 'selected' && " + UNPROVED
+DECL_MATRIX = "${{ fromJSON((needs.reader-plan.outputs.declarations != '' && needs.reader-plan.outputs.declarations != '[]') && needs.reader-plan.outputs.declarations || '[\"native\"]') }}"
 MAC_CONDITION = {HARNESS: UNPROVED, NIGHTLY: None}
+DECL_CONDITIONS = {HARNESS: DECL_CONDITION, NIGHTLY: None}
+NUM_CONDITIONS = {HARNESS: NUM_CONDITION, NIGHTLY: None}
 PATH_CHECK = 'python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"'
 
 
@@ -89,7 +94,7 @@ def test_triggers_and_checkouts_keep_the_candidate_and_every_verdict_on_main():
                                         " && '" + ROUTING_FILES + "' || '' }}"),
                     "sparse-checkout-cone-mode": "false",
                 }
-            elif name in ("safety", "readers", "repository-regressions", "declarations", "native-build", "numerical"):
+            elif name in ("safety", "reader-plan", "readers", "repository-regressions", "declarations", "native-build", "numerical"):
                 assert options["fetch-depth"] == "0" and "sparse-checkout" not in options
             if name != "harness":
                 assert "harness" not in job.get("name", name).lower()
@@ -169,6 +174,7 @@ CHECK_NAMES = {
         "workspace": "Product workspace",
         "workspace-plan": "Workspace selection",
         "workspace-cases": "Case solving and window tests",
+        "reader-plan": "Reader and numerical selection",
         "numerical": "Numerical change and independent references (${{ matrix.part }})",
         "readers": "External readers, generators and check regressions",
         "declarations": "Declared readers (${{ matrix.part }})",
@@ -414,6 +420,31 @@ def add_workspace(results, event, *, base="a" * 40, head="b" * 40, target=None, 
     results["workspace-plan"] = {"result": "success", "outputs": records}
 
 
+def add_reader_plan(results, event, *, base="a" * 40, head="b" * 40, target=None,
+                    numerical=True, active=None, digest="f" * 64):
+    """Build the Ubuntu reader-plan outputs and matching declaration/numerical job states."""
+    target = base if target is None else target
+    active = reader_outputs.DECLARATION_PARTS if active is None else tuple(active)
+    parts_csv = ",".join(active) if active else "none"
+    env = {**ATTEMPT, "GITHUB_EVENT_NAME": event, "HEAD_SHA": head,
+           "BASE_SHA": "" if event == "workflow_dispatch" else target}
+    outputs = reader_outputs.plan_outputs(env, base, head, digest, numerical=numerical, active=active, target=target)
+    results["reader-plan"] = {"result": "success", "outputs": outputs}
+    selection = "selected" if numerical else "not-selected"
+    if not active:
+        results["declarations"] = {"result": "skipped", "outputs": {}}
+    else:
+        results["declarations"] = {
+            "result": "success",
+            "outputs": {part: (f"{part}:{base}:{head}:{target}:{selection}:{parts_csv}:{digest}" if part in active else "")
+                        for part in reader_outputs.DECLARATION_PARTS},
+        }
+    if not numerical:
+        results["numerical"] = {"result": "skipped", "outputs": {}}
+    else:
+        results["numerical"] = {"result": "success", "outputs": fingerprints()}
+
+
 @pytest.mark.parametrize("mode", ["documentation", "product"])
 def test_harness_requires_every_job_it_waits_on(mode):
     jobs = workflow(HARNESS)["jobs"]
@@ -437,7 +468,7 @@ def test_harness_requires_every_job_it_waits_on(mode):
     expected = {name: {"result": "skipped" if name in PRODUCT_JOBS and mode == "documentation" else "success"}
                 for name in jobs["harness"]["needs"]}
     expected["changes"]["outputs"] = {"mode": mode}
-    expected["numerical"]["outputs"] = fingerprints()
+    add_reader_plan(expected, "pull_request")
     add_reader_records(expected, "readers", reader_records())
     if mode == "product":
         add_workspace(expected, "pull_request")
@@ -448,7 +479,7 @@ def test_harness_requires_every_job_it_waits_on(mode):
         aggregate_command(dropped, "harness")
     del dropped["safety"]
     assert not green({key: value for key, value in expected.items() if key in dropped["harness"]["needs"]})
-    for name in ("changes", "readers", "declarations", "native-build", "safety", "numerical", *PRODUCT_JOBS):
+    for name in ("changes", "reader-plan", "readers", "declarations", "native-build", "safety", "numerical", *PRODUCT_JOBS):
         assert not green({key: value for key, value in expected.items() if key != name})
         for result in ("failure", "cancelled", "skipped", "success"):
             if result != expected[name]["result"]:
@@ -473,8 +504,9 @@ def test_nightly_requires_all_jobs_unconditionally():
 
 def test_readers_run_on_both_routes_at_the_candidate_head():
     jobs = workflow(HARNESS)["jobs"]
+    assert jobs["readers"]["if"] == UNPROVED and jobs["readers"]["needs"] == "changes"
+    assert jobs["declarations"]["if"] == DECL_CONDITION and jobs["declarations"]["needs"] == ["changes", "reader-plan"]
     for job in (jobs["readers"], jobs["declarations"]):
-        assert job["if"] == UNPROVED and job["needs"] == "changes"
         assert_toolchain(job["steps"])
         assert all("if" not in step for step in job["steps"])
     verify_reader_jobs(jobs, HARNESS)
@@ -524,7 +556,8 @@ def test_safety_and_native_build_environment(name, reader, route):
     config = workflow(name)
     action = load(ROOT / SAFETY / "action.yml")["runs"]
     require_protections(config, action, name, reader, route)
-    for job_name in ("safety", reader, "declarations", "native-build", "numerical"):
+    for job_name in ("safety", reader, "declarations", "native-build", "numerical",
+                     *(("reader-plan",) if name == HARNESS else ())):
         changed = deepcopy(config)
         checkout(changed["jobs"][job_name])["filter"] = "blob:none"
         with pytest.raises(AssertionError):
@@ -552,7 +585,8 @@ def test_safety_and_native_build_environment(name, reader, route):
         weakened = deepcopy(action)
         weakened["steps"].remove(step)
         require_removal_detected(step, config, weakened)
-    for job in ("safety", reader, "declarations", "native-build", "numerical"):
+    for job in ("safety", reader, "declarations", "native-build", "numerical",
+                *(("reader-plan",) if name == HARNESS else ())):
         for step in config["jobs"][job]["steps"]:
             weakened = deepcopy(config)
             weakened["jobs"][job]["steps"].remove(step)
@@ -568,8 +602,10 @@ def fingerprints():
 READER_PARTS = ["checks", "native", "reference", "window", "panels"]
 
 
-def reader_records(selected="selected"):
-    return {part: f"{part}:{'a' * 40}:{'b' * 40}:{'a' * 40}:{selected}:{'f' * 64}" for part in READER_PARTS}
+def reader_records(selected="selected", active=None):
+    parts = reader_outputs.DECLARATION_PARTS if active is None else tuple(active)
+    parts_csv = ",".join(parts) if parts else "none"
+    return {part: f"{part}:{'a' * 40}:{'b' * 40}:{'a' * 40}:{selected}:{parts_csv}:{'f' * 64}" for part in READER_PARTS}
 
 
 def add_reader_records(results, reader, records):
@@ -596,7 +632,18 @@ def test_each_reader_job_publishes_only_its_own_result(tmp_path, monkeypatch):
                                   ("panels", "unknown", head, digest)]:
         with pytest.raises(ValueError):
             reader_outputs.publish(part, old, new, value, numerical=True)
+    for bad_active in (("panels", "native"), ("other",)):
+        with pytest.raises(ValueError):
+            reader_outputs.publish("checks", base, head, digest, numerical=True, active=bad_active)
     assert output.read_text().splitlines() == expected
+    subset = tmp_path / "subset"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(subset))
+    reader_outputs.publish("checks", base, head, digest, numerical=False, active=("window",))
+    reader_outputs.publish("checks", base, head, digest, numerical=False, active=())
+    assert subset.read_text().splitlines() == [
+        f"checks=checks:{base}:{head}:{base}:not-selected:window:{digest}",
+        f"checks=checks:{base}:{head}:{base}:not-selected:none:{digest}",
+    ]
 
 
 @pytest.mark.parametrize("name,verdict,reader", [
@@ -612,6 +659,8 @@ def test_reader_parts_must_cover_one_selection_on_the_same_pair(name, verdict, r
     results["numerical"]["outputs"] = fingerprints()
 
     def accepts(records, swap=False, target="a" * 40):
+        if name == HARNESS:
+            add_reader_plan(results, event, target=target)
         add_reader_records(results, reader, records)
         if swap:
             results[reader], results["declarations"] = results["declarations"], results[reader]
@@ -639,8 +688,11 @@ def test_reader_parts_must_cover_one_selection_on_the_same_pair(name, verdict, r
         assert not accepts({key: value for key, value in valid.items() if key != part})
         for wrong in (None, "", entry + " ", entry[:-1] + "e", entry.replace(part + ":", "other:")):
             assert not accepts({**valid, part: wrong})
-    for old, new in [("a" * 40, "e" * 40), ("b" * 40, "d" * 40), ("f" * 64, "invalid")]:
+    for old, new in [("a" * 40, "e" * 40), ("b" * 40, "d" * 40), ("f" * 64, "invalid"),
+                     ("native,reference,window,panels", "panels,native"),
+                     ("native,reference,window,panels", "invalid")]:
         assert not accepts({k: v.replace(old, new) for k, v in valid.items()})
+    assert not accepts({**valid, "checks": valid["checks"].replace("native,reference,window,panels", "window")})
 
 
 @pytest.mark.parametrize("workflow_name, verdict", [(HARNESS, "harness"), (NIGHTLY, "verdict")])
@@ -654,16 +706,26 @@ def test_only_matching_application_results_can_pass_the_hosted_verdict(workflow_
 
     def check(outputs, expected, event=None):
         event = event or ("pull_request" if workflow_name == HARNESS else "schedule")
-        results["numerical"]["outputs"] = outputs
-        unselected = outputs and all(v.endswith(":not-selected") for v in outputs.values())
+        unselected = bool(outputs and all(v.endswith(":not-selected") for v in outputs.values()))
+        if workflow_name == HARNESS:
+            plan_event = event if event != "schedule" else "pull_request"
+            add_reader_plan(results, plan_event, numerical=not (unselected and plan_event != "workflow_dispatch"))
+            results["numerical"] = {"result": "success", "outputs": outputs}
+        else:
+            results["numerical"]["outputs"] = outputs
         records = reader_records("not-selected" if unselected else "selected")
         add_reader_records(results, "readers" if workflow_name == HARNESS else "repository-regressions", records)
+        if workflow_name == HARNESS and unselected:
+            results["declarations"]["result"] = "success"
         add_workspace(results, event)
         env = {**os.environ, **ATTEMPT, "HEAD_SHA": "b" * 40, "BASE_SHA": "a" * 40,
                "RESULTS": json.dumps(results), "GITHUB_EVENT_NAME": event}
         full = workflow_name == NIGHTLY or event not in ("pull_request", "merge_group", "push")
         assert numerical_outputs.matched(results["numerical"], env["HEAD_SHA"], full=full) == (expected == 0)
         completed = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env)
+        if workflow_name == HARNESS and unselected:
+            assert completed.returncode == 1
+            return
         permitted = event in ("schedule", "workflow_dispatch") if workflow_name == NIGHTLY else event != "schedule"
         assert completed.returncode == (expected if permitted else 1), (outputs, completed.stderr)
 
@@ -674,6 +736,14 @@ def test_only_matching_application_results_can_pass_the_hosted_verdict(workflow_
         check(valid, 0, event)
         allowed = workflow_name == HARNESS and event in ("pull_request", "merge_group", "push")
         check(unselected, 0 if allowed else 1, event)
+        if workflow_name == HARNESS and event in ("pull_request", "merge_group", "push"):
+            skipped = deepcopy(results)
+            add_reader_plan(skipped, event, numerical=False)
+            skipped["readers"]["outputs"] = {"checks": reader_records("not-selected")["checks"]}
+            add_workspace(skipped, event)
+            env = {**os.environ, **ATTEMPT, "HEAD_SHA": "b" * 40, "BASE_SHA": "a" * 40,
+                   "RESULTS": json.dumps(skipped), "GITHUB_EVENT_NAME": event}
+            assert subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env).returncode == 0
     check({key: value.replace("d" * 64, "c" * 64) for key, value in valid.items()}, 1)
     for key in valid:
         check({k: v for k, v in valid.items() if k != key}, 1)
@@ -719,13 +789,17 @@ def verify_reader_jobs(jobs, workflow):
     original = jobs["repository-regressions" if workflow == NIGHTLY else "readers"]
     declarations = jobs["declarations"]
     assert "strategy" not in original
-    assert declarations["strategy"] == {"fail-fast": "false", "matrix": {"part": READER_PARTS[1:]}}
+    expected_matrix = DECL_MATRIX if workflow == HARNESS else READER_PARTS[1:]
+    assert declarations["strategy"] == {"fail-fast": "false", "matrix": {"part": expected_matrix}}
     assert original["steps"][:-1] == declarations["steps"][:-1]
     revisions = '--head "$GITHUB_SHA"' if workflow == NIGHTLY else '--base "$BASE_SHA" --head "$HEAD_SHA"'
-    for job, parts, label in ((original, ["checks"], "checks"), (declarations, READER_PARTS[1:], "${{ matrix.part }}")):
+    for job, parts, label, condition, needs in (
+            (original, ["checks"], "checks", MAC_CONDITION[workflow], "changes" if workflow == HARNESS else None),
+            (declarations, READER_PARTS[1:], "${{ matrix.part }}", DECL_CONDITIONS[workflow],
+             ["changes", "reader-plan"] if workflow == HARNESS else None)):
         assert job["runs-on"] == "macos-26" and job["timeout-minutes"] == "75"
-        assert job.get("if") == MAC_CONDITION[workflow]
-        assert job.get("needs") == ("changes" if workflow == HARNESS else None)
+        assert job.get("if") == condition
+        assert job.get("needs") == needs
         assert job["outputs"] == {part: "${{ steps.verify.outputs." + part + " }}" for part in parts}
         final = job["steps"][-1]
         assert final == {"name": final["name"], "id": "verify", "env": {"READER_PART": label},
@@ -734,11 +808,11 @@ def verify_reader_jobs(jobs, workflow):
 
 
 def verify_numerical_job(job, workflow):
-    assert job["runs-on"] == "macos-26" and job.get("if") == MAC_CONDITION[workflow]
+    assert job["runs-on"] == "macos-26" and job.get("if") == NUM_CONDITIONS[workflow]
     assert job["timeout-minutes"] == "75"
     assert job["strategy"] == {"fail-fast": "false", "matrix": {"part": ["comparison", "base", "head"]}}
     assert job["outputs"] == {name: "${{ steps.verify.outputs." + name + " }}" for name in fingerprints()}
-    assert job.get("needs") == ("changes" if workflow == HARNESS else None)
+    assert job.get("needs") == (["changes", "reader-plan"] if workflow == HARNESS else None)
     steps = job["steps"]
     assert len(steps) == 9
     assert_toolchain(steps)
@@ -811,6 +885,39 @@ def require_protections(config, action, name, reader, route):
     assert "strategy" not in assets and "continue-on-error" not in assets
     assert "assurance" not in jobs
     verify_reader_jobs(jobs, name)
+    if name == HARNESS:
+        rp = jobs["reader-plan"]
+        assert rp["runs-on"] == "ubuntu-latest" and rp["needs"] == "changes" and "if" not in rp
+        assert rp["timeout-minutes"] == "10"
+        assert len(rp["steps"]) == 12
+        assert rp["steps"][0].get("uses", "").startswith("actions/checkout@")
+        options = checkout(rp)
+        assert options["fetch-depth"] == "0" and "filter" not in options and "sparse-checkout" not in options
+        assert all("if" not in step and "continue-on-error" not in step for step in rp["steps"][:7])
+        assert rp["outputs"] == {k: "${{ steps.plan.outputs." + k + " }}"
+                                 for k in ("plan", "declarations", "numerical", *reader_outputs.DECLARATION_PARTS)}
+        assert_toolchain(rp["steps"])
+        assert rp["steps"][1:3] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
+        assert rp["steps"][5]["run"] == PARSERS
+        assert rp["steps"][6] == {
+            "name": "Resolve reader and numerical selection", "id": "plan",
+            "run": 'python3 -m product.checks.change --plan --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"',
+        }
+        confirm_steps = rp["steps"][7:]
+        assert [s["name"] for s in confirm_steps] == [
+            *(f"Confirm empty declaration part {p}" for p in reader_outputs.DECLARATION_PARTS),
+            "Confirm no numerical comparison selected",
+        ]
+        for step, part in zip(confirm_steps[:4], reader_outputs.DECLARATION_PARTS, strict=True):
+            assert step["if"] == f"steps.plan.outputs.{part} == 'none'"
+            assert step["env"] == {"PLAN": "${{ steps.plan.outputs.plan }}"}
+            assert step["run"] == (
+                f'IFS=: read -r _ _ _ _ _ _ _ _ parts _ <<< "$PLAN"; '
+                f'[[ -n "$parts" && ",$parts," != *",{part},"* ]]'
+            )
+        assert confirm_steps[4]["if"] == "steps.plan.outputs.numerical == 'not-selected'"
+        assert confirm_steps[4]["env"] == {"PLAN": "${{ steps.plan.outputs.plan }}"}
+        assert confirm_steps[4]["run"] == 'IFS=: read -r _ _ _ _ _ _ _ sel _ _ <<< "$PLAN"; [[ "$sel" == "not-selected" ]]'
 
 
 def test_analysis_needs_base_blobs_without_fetching(tmp_path):
@@ -1001,6 +1108,7 @@ def test_workspace_aggregate_requires_the_whole_same_attempt(suite, verdict, eve
     results = {key: {"result": "success"} for key in jobs[verdict]["needs"]}
     if suite == HARNESS:
         results["changes"]["outputs"] = {"mode": "product"}
+        add_reader_plan(results, event)
     results["numerical"]["outputs"] = fingerprints()
     add_reader_records(results, "readers" if suite == HARNESS else "repository-regressions", reader_records())
     env = {**os.environ, **ATTEMPT, "HEAD_SHA": "b" * 40, "GITHUB_EVENT_NAME": event,
@@ -1054,3 +1162,139 @@ def test_workspace_aggregate_requires_the_whole_same_attempt(suite, verdict, eve
     assert not accepts({**results, "workspace-cases": {"result": "skipped", "outputs": {"cases": "stale"}}})
     del results["workspace-cases"]
     assert not accepts(results)
+
+
+@pytest.mark.parametrize("mode", ["documentation", "product"])
+@pytest.mark.parametrize("active,numerical", [
+    ((), False),
+    (("window",), False),
+    (("native", "panels"), True),
+])
+def test_reader_plan_gates_empty_declaration_and_numerical_shards(mode, active, numerical):
+    jobs = workflow(HARNESS)["jobs"]
+    command = shlex.split(aggregate_command(jobs, "harness"))
+    base, head = "a" * 40, "b" * 40
+    selection = "selected" if numerical else "not-selected"
+    parts_csv = ",".join(active) if active else "none"
+
+    def build(event="pull_request", target=base):
+        results = {key: {"result": "skipped" if mode == "documentation" and key in PRODUCT_JOBS else "success",
+                         "outputs": {}} for key in jobs["harness"]["needs"]}
+        results["changes"]["outputs"] = {"mode": mode}
+        add_reader_plan(results, event, base=base, head=head, target=target, numerical=numerical, active=active)
+        results["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:{target}:{selection}:{parts_csv}:{'f' * 64}"}
+        if mode == "product":
+            add_workspace(results, event, base=base, head=head, target=target)
+        return results
+
+    def accepts(data, *, event="pull_request", target=base, **overrides):
+        env = {**os.environ, **ATTEMPT, "GITHUB_EVENT_NAME": event, "HEAD_SHA": head, "BASE_SHA": target,
+               "RESULTS": json.dumps(data), **overrides}
+        res = subprocess.run(command, cwd=ROOT, capture_output=True, env=env)
+        assert b"Traceback" not in res.stderr
+        return res.returncode == 0
+
+    for event in ("pull_request", "merge_group", "push"):
+        assert accepts(build(event), event=event)
+    valid = build()
+    assert not accepts(valid, BASE_SHA="0" * 40)
+    assert not accepts(valid, HEAD_SHA="0" * 40)
+    assert not accepts(valid, GITHUB_RUN_ID="311")
+    wrong_checks = deepcopy(valid)
+    wrong_checks["readers"]["outputs"]["checks"] = f"checks:{base}:{head}:{base}:{selection}:{parts_csv}:{'e' * 64}"
+    assert not accepts(wrong_checks)
+    wrong_parts = deepcopy(valid)
+    other_parts = "window" if not active else "none"
+    wrong_parts["readers"]["outputs"]["checks"] = f"checks:{base}:{head}:{base}:{selection}:{other_parts}:{'f' * 64}"
+    assert not accepts(wrong_parts)
+    flipped_sel = deepcopy(valid)
+    other = "not-selected" if numerical else "selected"
+    flipped_sel["readers"]["outputs"]["checks"] = f"checks:{base}:{head}:{base}:{other}:{parts_csv}:{'f' * 64}"
+    assert not accepts(flipped_sel)
+    if active:
+        omitted = deepcopy(valid)
+        omitted["declarations"]["outputs"][active[0]] = ""
+        assert not accepts(omitted)
+        extra_part = next(p for p in reader_outputs.DECLARATION_PARTS if p not in active)
+        unexpected = deepcopy(valid)
+        unexpected["declarations"]["outputs"][extra_part] = f"{extra_part}:{base}:{head}:{base}:{selection}:{parts_csv}:{'f' * 64}"
+        assert not accepts(unexpected)
+    else:
+        ran = deepcopy(valid)
+        ran["declarations"] = {"result": "success", "outputs": {}}
+        assert not accepts(ran)
+    if not numerical:
+        ran_num = deepcopy(valid)
+        ran_num["numerical"] = {"result": "success", "outputs": fingerprints()}
+        assert not accepts(ran_num)
+    confirm_steps = jobs["reader-plan"]["steps"][7:]
+    plan_str = valid["reader-plan"]["outputs"]["plan"]
+    for step, part in zip(confirm_steps[:4], reader_outputs.DECLARATION_PARTS, strict=True):
+        code = subprocess.run(["bash", "-e", "-c", step["run"]], env={**os.environ, "PLAN": plan_str}).returncode
+        assert (code == 0) == (part not in active)
+        assert subprocess.run(["bash", "-e", "-c", step["run"]], env={**os.environ, "PLAN": ""}).returncode != 0
+    code = subprocess.run(["bash", "-e", "-c", confirm_steps[4]["run"]], env={**os.environ, "PLAN": plan_str}).returncode
+    assert (code == 0) == (not numerical)
+    assert subprocess.run(["bash", "-e", "-c", confirm_steps[4]["run"]], env={**os.environ, "PLAN": ""}).returncode != 0
+
+
+def test_readers_witness_rejects_understated_plan_and_dispatch_requires_full_plan():
+    from product.checks import change, selection
+
+    jobs = workflow(HARNESS)["jobs"]
+    command = shlex.split(aggregate_command(jobs, "harness"))
+    base, head = "a" * 40, "b" * 40
+    win = selection.Check("real-window", "product/window/shell/swbpipe-checks.json", ("verify",), ("product/window/**",))
+    split_jobs, real_digest = change.split_readers(selection.Plan(set(), (win,), False, ()), False)
+    assert tuple(part for part in reader_outputs.DECLARATION_PARTS if split_jobs[part][0].checks) == ("window",)
+    env = {**ATTEMPT, "GITHUB_EVENT_NAME": "pull_request", "BASE_SHA": base, "HEAD_SHA": head}
+    plan_job = {"result": "success", "outputs": reader_outputs.plan_outputs(
+        env, base, head, real_digest, numerical=False, active=())}
+    readers_job = {"result": "success", "outputs": {
+        "checks": f"checks:{base}:{head}:{base}:not-selected:window:{real_digest}"}}
+    decl_skipped = {"result": "skipped", "outputs": {}}
+    num_skipped = {"result": "skipped", "outputs": {}}
+    assert reader_outputs.matched_planned(plan_job, readers_job, decl_skipped, num_skipped, env) is None
+    results = {key: {"result": "skipped" if key in PRODUCT_JOBS else "success", "outputs": {}}
+               for key in jobs["harness"]["needs"]}
+    results["changes"]["outputs"] = {"mode": "documentation"}
+    results["reader-plan"] = plan_job
+    results["readers"] = readers_job
+    results["declarations"] = decl_skipped
+    results["numerical"] = num_skipped
+    res = subprocess.run(command, cwd=ROOT, capture_output=True,
+                         env={**os.environ, **env, "RESULTS": json.dumps(results)})
+    assert res.returncode == 1 and b"Traceback" not in res.stderr
+
+    dispatch_env = {**ATTEMPT, "GITHUB_EVENT_NAME": "workflow_dispatch", "BASE_SHA": "", "HEAD_SHA": head}
+    for bad_num, bad_active in ((False, reader_outputs.DECLARATION_PARTS), (True, ("window",)), (False, ())):
+        with pytest.raises(ValueError, match="full reader selection"):
+            reader_outputs.plan_outputs(dispatch_env, base, head, real_digest, numerical=bad_num, active=bad_active)
+        sel = "selected" if bad_num else "not-selected"
+        parts_csv = ",".join(bad_active) if bad_active else "none"
+        forged_plan = {
+            "result": "success",
+            "outputs": {
+                "plan": f"plan:workflow_dispatch:{base}:{head}:{base}:310:2:{sel}:{parts_csv}:{real_digest}",
+                "declarations": json.dumps(list(bad_active), separators=(",", ":")),
+                "numerical": sel,
+                **{p: ("selected" if p in bad_active else "none") for p in reader_outputs.DECLARATION_PARTS},
+            },
+        }
+        assert reader_outputs.parse_plan(forged_plan, dispatch_env) is None
+        forged = {key: {"result": "success", "outputs": {}} for key in jobs["harness"]["needs"]}
+        forged["changes"]["outputs"] = {"mode": "product"}
+        forged["reader-plan"] = forged_plan
+        forged["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:{base}:{sel}:{parts_csv}:{real_digest}"}
+        if bad_active:
+            forged["declarations"]["outputs"] = {
+                p: (f"{p}:{base}:{head}:{base}:{sel}:{parts_csv}:{real_digest}" if p in bad_active else "")
+                for p in reader_outputs.DECLARATION_PARTS
+            }
+        else:
+            forged["declarations"] = {"result": "skipped", "outputs": {}}
+        forged["numerical"] = {"result": "success", "outputs": fingerprints()} if bad_num else {"result": "skipped", "outputs": {}}
+        add_workspace(forged, "workflow_dispatch", base=base, head=head)
+        res = subprocess.run(command, cwd=ROOT, capture_output=True,
+                             env={**os.environ, **dispatch_env, "RESULTS": json.dumps(forged)})
+        assert res.returncode == 1 and b"Traceback" not in res.stderr

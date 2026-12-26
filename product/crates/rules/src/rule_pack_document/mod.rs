@@ -26,7 +26,7 @@ use crate::expression_evaluator::{
     check_expression_types, grammar_version_supported, AggregateFunction, BinaryOperator,
     ComparisonOperator, Dimension, Expression, FindingCode, LogicalOperator, LookupMode, Quantity,
     StaticFinding, StaticType, TableRow, TypeEnv, UnaryOperator, Unit, UserTable, GRAMMAR_VERSION,
-    SUPPORTED_GRAMMAR_VERSIONS,
+    DEEPEST_PART, SUPPORTED_GRAMMAR_VERSIONS,
 };
 use crate::rule_pack_lifecycle::{
     is_semver_grammar_version, validate_lifecycle, Canonicalization, ChecksumAlgorithm,
@@ -37,7 +37,7 @@ use crate::rule_pack_lifecycle::{
 pub mod format;
 pub use format::{
     format_findings, parse_solver_result_ref, plan_check_bases, schema_version_finding, BasisRef,
-    CheckBasisPlan, PlannedBasis, SolverResultSelector, RULE_CALLER_SOLVER_BINDING_RETIRED,
+    CaseChoice, CheckBasisPlan, PlannedBasis, SelectorPlace, SolverResultSelector, RULE_CALLER_SOLVER_BINDING_RETIRED,
     RULE_PACK_DUPLICATE_ID, RULE_PACK_MAPPING_INCOMPLETE, RULE_PACK_PROVENANCE_INCOMPLETE,
     RULE_PACK_RECORD_INCOMPLETE, RULE_PACK_REFERENCE_UNRESOLVED, RULE_PACK_SCHEMA_VERSION,
     RULE_PACK_SCHEMA_VERSION_UNSUPPORTED, RULE_REQUIRED_LOAD_CASE_MISSING,
@@ -186,7 +186,30 @@ fn decode_table(value: &Value, path: &str) -> Result<UserTable, DecodeError> {
 /// refusal markers as authorable content (see
 /// [`expression_contains_refusal_marker`]); the schema does the same.
 pub fn decode_expression(value: &Value) -> Result<Expression, DecodeError> {
+    if nests_too_deep(value) {
+        return Err(DecodeError::new(
+            "expression",
+            format!("the parts of an expression may nest at most {DEEPEST_PART} deep"),
+        ));
+    }
     decode_expression_at(value, "expression")
+}
+
+/// Whether an expression nests past [`DEEPEST_PART`]. Safe on any JSON, however deep.
+pub fn nests_too_deep(expression: &Value) -> bool {
+    let mut left = vec![(expression, 0)];
+    while let Some((value, outside)) = left.pop() {
+        let depth = outside + usize::from(value.get("node").is_some());
+        if depth > DEEPEST_PART {
+            return true;
+        }
+        match value {
+            Value::Array(items) => left.extend(items.iter().map(|item| (item, depth))),
+            Value::Object(members) => left.extend(members.values().map(|member| (member, depth))),
+            _ => {}
+        }
+    }
+    false
 }
 
 fn decode_expression_at(value: &Value, path: &str) -> Result<Expression, DecodeError> {

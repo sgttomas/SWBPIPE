@@ -13,6 +13,7 @@ from . import timing
 
 API = "https://api.github.com/repos/sgttomas/SWBPIPE/actions/"
 COMPARISON = "Numerical change and independent references (comparison)"
+NUMERICAL_SKIPPED = "Numerical change and independent references (${{ matrix.part }})"
 
 
 class LogRedirect(HTTPRedirectHandler):
@@ -55,8 +56,13 @@ def collect(read=fetch):
                 jobs = data["jobs"]
                 if len(jobs) != data["total_count"]:
                     raise ValueError("Truncated job listing")
-                job, = [j for j in jobs if j["name"] == COMPARISON]
-                log = read(f"jobs/{int(job['id'])}/logs")
+                comparison = [j for j in jobs if j["name"] == COMPARISON]
+                if len(comparison) == 1:
+                    log = read(f"jobs/{int(comparison[0]['id'])}/logs")
+                elif [j for j in jobs if j["name"] == NUMERICAL_SKIPPED and j.get("conclusion") == "skipped"]:
+                    log = ""
+                else:
+                    raise ValueError("Missing numerical comparison job")
                 row.update(timing.measure(run, jobs, log))
                 row["older_gate"] = any(j["name"].startswith("Changed-code assurance") for j in jobs)
             except (OSError, KeyError, ValueError, TypeError) as exc:

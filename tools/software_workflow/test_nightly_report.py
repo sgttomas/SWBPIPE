@@ -51,9 +51,9 @@ def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
     for key, value in ATTEMPT.items():
         monkeypatch.setenv(key, value)
     add_workspace(complete, "schedule")
-    complete["repository-regressions"]["outputs"] = {"checks": f"checks:{A}:{B}:{A}:selected:" + "e" * 64}
+    complete["repository-regressions"]["outputs"] = {"checks": f"checks:{A}:{B}:{A}:selected:native,reference,window,panels:" + "e" * 64}
     complete["declarations"]["outputs"] = {
-        part: f"{part}:{A}:{B}:{A}:selected:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+        part: f"{part}:{A}:{B}:{A}:selected:native,reference,window,panels:" + "e" * 64 for part in ("native", "reference", "window", "panels")
     }
     complete["numerical"]["outputs"] = {
         kind + "_" + side: f"{side}:{A}:{B}:" + value
@@ -196,6 +196,63 @@ def test_large_histories_report_failures_on_both_sides_of_the_search_split(monke
     assert len(history.writes) == 2
     for key, (_, payload) in zip((1201, 1202), history.writes):
         assert nightly_report.run_marker(key, 1) in payload["body"]
+
+
+def test_completed_runs_retries_shifted_or_short_pages_and_fails_closed(monkeypatch):
+    def run_case(pages):
+        requested, sleeps = [], []
+        iterator = iter(pages)
+
+        def fake_read(path):
+            requested.append(int(parse_qs(urlsplit(path).query)["page"][0]))
+            return next(iterator)
+
+        monkeypatch.setattr(nightly_report, "read", fake_read)
+        monkeypatch.setattr(nightly_report.time, "sleep", sleeps.append)
+        found = nightly_report.completed_runs(REPO, "main-watch.yml", NOW - timedelta(days=1), NOW)
+        assert list(iterator) == []
+        return found, requested, sleeps
+
+    found, requested, sleeps = run_case([
+        {"total_count": 101, "workflow_runs": [run(i, "success") for i in range(1, 101)]},
+        {"total_count": 102, "workflow_runs": [run(100, "success"), run(101, "success")]},
+        {"total_count": 102, "workflow_runs": [run(i, "success") for i in range(0, 100)]},
+        {"total_count": 102, "workflow_runs": [run(100, "success"), run(101, "success")]},
+    ])
+    assert requested == [1, 2, 1, 2]
+    assert sleeps == [nightly_report.RETRY_DELAYS[0]]
+    assert [item["id"] for item in found] == list(range(102))
+
+    found, requested, sleeps = run_case([
+        {"total_count": 67, "workflow_runs": [run(i, "success") for i in range(1, 67)]},
+        {"total_count": 67, "workflow_runs": [run(i, "success") for i in range(1, 68)]},
+    ])
+    assert requested == [1, 1]
+    assert sleeps == [nightly_report.RETRY_DELAYS[0]]
+    assert [item["id"] for item in found] == list(range(1, 68))
+
+    found, requested, sleeps = run_case([
+        {"total_count": 101, "workflow_runs": [run(i, "success") for i in range(1, 101)]},
+        {"total_count": 101, "workflow_runs": [run(100, "success")]},
+        {"total_count": 101, "workflow_runs": [run(i, "success") for i in range(0, 100)]},
+        {"total_count": 101, "workflow_runs": [run(100, "success")]},
+    ])
+    assert requested == [1, 2, 1, 2]
+    assert sleeps == [nightly_report.RETRY_DELAYS[0]]
+    assert [item["id"] for item in found] == list(range(101))
+
+    requested, sleeps = [], []
+
+    def short_read(path):
+        requested.append(int(parse_qs(urlsplit(path).query)["page"][0]))
+        return {"total_count": 50, "workflow_runs": [run(1, "success")]}
+
+    monkeypatch.setattr(nightly_report, "read", short_read)
+    monkeypatch.setattr(nightly_report.time, "sleep", sleeps.append)
+    with pytest.raises(ValueError, match="incomplete"):
+        nightly_report.completed_runs(REPO, "main-watch.yml", NOW - timedelta(days=1), NOW)
+    assert requested == [1, 1, 1]
+    assert sleeps == list(nightly_report.RETRY_DELAYS)
 
 
 def test_same_commit_groups_failures_separately_from_incomplete_full_runs(monkeypatch):
@@ -454,17 +511,22 @@ def test_failing_check_on_first_commit_of_push_reaches_main_report(tmp_path, mon
     aggregate = jobs["harness"]["steps"][-1]["run"]
 
     def verdict(before, selected=True):
-        from test_hosted_ci_workflows import ATTEMPT, add_workspace
+        from test_hosted_ci_workflows import ATTEMPT, add_reader_plan, add_workspace
 
         add_workspace(results, "push", base=before, head=head)
-        record = f"{before}:{head}:{before}:selected:" + "e" * 64
+        num_result = results["numerical"]["result"]
+        add_reader_plan(results, "push", base=before, head=head, digest="e" * 64)
+        record = f"{before}:{head}:{before}:selected:native,reference,window,panels:" + "e" * 64
         results["readers"]["outputs"] = {"checks": "checks:" + record}
         results["declarations"]["outputs"] = {
             part: f"{part}:{record}" for part in ("native", "reference", "window", "panels")
         }
-        results["numerical"]["outputs"] = {
-            kind + "_" + side: f"{side}:{before}:{head}:" + (value if selected else "not-selected")
-            for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
+        results["numerical"] = {
+            "result": num_result,
+            "outputs": {
+                kind + "_" + side: f"{side}:{before}:{head}:" + (value if selected else "not-selected")
+                for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
+            },
         }
         return subprocess.run(["bash", "-e", "-c", aggregate], cwd=root,
                               env={**os.environ, **ATTEMPT, "HEAD_SHA": head, "BASE_SHA": base, "GITHUB_EVENT_NAME": "push",

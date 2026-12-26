@@ -94,7 +94,7 @@ fn refuses(data: Draft, code: &str, path: &str) -> DocumentDiagnostic {
 
 fn example(domain: &Domain) -> Datum {
     match domain.form {
-        Form::Text => text("Invented example"),
+        Form::Text | Form::FileName => text("Invented example"),
         Form::Flag => Datum::Flag(true),
         Form::Texts => list(&["A", "B"]),
         Form::RuleStatus => text("invented_non_engineering_example"),
@@ -817,6 +817,65 @@ fn kept_source_bytes_stay_at_their_own_record_and_cannot_be_overwritten() {
             &format!("{owner}[ref].kept"),
         );
         assert!(issue.message.contains("Invalid original attribute attr"));
+    }
+}
+
+// Why: A project can be sent to others, and a folder often names a person.
+#[test]
+fn no_record_can_hold_the_folder_of_a_file() {
+    let library = |file: &str| Origin::Library {
+        file: file.into(),
+        version: "1".into(),
+        record: "r".into(),
+        content_sha256: "a".repeat(64),
+    };
+    let imported = |file: &str| Origin::Imported {
+        file: file.into(),
+        record: "row 1".into(),
+    };
+    let make = |origin: Option<Origin>, own: &str, attribute: &str| {
+        let mut line = record("line", "l");
+        let mut item = kept("attr", AttributeKind::Numbered);
+        item.file = attribute.into();
+        line.kept.push(item);
+        let mut frame = record("import_frame", "f");
+        put(&mut frame, "file", text(own));
+        if let Some(origin) = origin {
+            line.source.origin = origin.clone();
+            let entry = frame.fields.get_mut("file").unwrap().entered.as_mut();
+            entry.unwrap().source.origin = origin;
+        }
+        draft(vec![line, frame])
+    };
+    // Why: The check of the schema for tools reads the same names, so the two cannot drift apart.
+    let names: BTreeMap<String, Vec<String>> =
+        serde_json::from_str(include_str!("fixtures/file_names.json")).unwrap();
+    let good = "line.pcf";
+    for name in &names["accepted"] {
+        for origin in [None, Some(library(name)), Some(imported(name))] {
+            round_trip(&make(origin, name, name));
+        }
+    }
+    let said = |data: Draft| -> Vec<_> {
+        let found = Model::from_records(data).unwrap_err();
+        let told = |one: DocumentDiagnostic| (one.path, one.message);
+        found.into_iter().map(told).collect()
+    };
+    let row = |path: &str, message: &str| {
+        let why = "Its file must be a name without a folder";
+        (path.to_owned(), format!("{path} {message}. {why}"))
+    };
+    for bad in &names["refused"] {
+        for origin in [library(bad), imported(bad)] {
+            let expected = [
+                row("line[l].source", "Invalid record attribution"),
+                row("import_frame[f].file", "Invalid entered-value attribution"),
+            ];
+            assert_eq!(said(make(Some(origin), good, good)), expected, "{bad:?}");
+        }
+        let expected = [row("line[l].kept", "Invalid original attribute attr")];
+        assert_eq!(said(make(None, good, bad)), expected, "{bad:?}");
+        refuses(make(None, bad, good), "MODEL-VALUE", "import_frame[f].file");
     }
 }
 

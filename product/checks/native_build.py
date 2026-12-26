@@ -39,9 +39,8 @@ TARGET = re.compile(r"\bwasm(?:32|64)(?:v1)?-[a-zA-Z0-9_-]+|\bwasm-pack\b")
 
 def original(root, head, path):
     """Trace a possible browser unit even when it has moved out of the original build tree."""
-    names = changeset.git(root, "log", "--follow", "--name-status", "--format=", "-z",
-                          f"{lineage.BASELINE}..{head}", "--", path).decode().split("\0")
-    return next((name for name in [path, *names] if name.startswith(NATIVE + EARLIER)), None)
+    names = changeset.earlier_names(root, lineage.BASELINE, changeset.commit(root, head), path)
+    return next((name for name in [path, *sorted(names)] if name.startswith(NATIVE + EARLIER)), None)
 
 
 def cargo_units(product, metadata):

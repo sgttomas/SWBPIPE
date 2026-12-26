@@ -69,7 +69,8 @@ def mentions(root: Path) -> dict[str, list[str]]:
     names = "|".join(re.escape(name).replace(r"\-", "[-_]") for name in
                      sorted({name for declared in features.values() for name in declared if name != "default"}))
     anywhere, inside = re.compile(names, re.I), re.compile(rf"{names}|\bfeature\s*=|CARGO_FEATURE", re.I)
-    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "product/*.rs", "product/*.toml"], cwd=root)
+    tracked = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+                                       "product/*.rs", "product/*.toml"], cwd=root)
     # Why: A list over several lines can change on a line that names no feature.
     found = {f"product/{unit}/Cargo.toml [features]": [f"{name} = {json.dumps(on)}" for name, on in sorted(declared.items())]
              for unit, declared in features.items()}

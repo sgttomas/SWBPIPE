@@ -140,7 +140,7 @@ class InstalledExamples(unittest.TestCase):
                     cache = scratch / ("incremental" if incremental else "fresh")
                     with self.subTest(stage=number, incremental=incremental):
                         if not incremental and cache.exists():
-                            shutil.rmtree(cache)
+                            verdict.forget_product(product, cache)
                         binary, direct = build(product, cache, incremental)
                         bundle = scratch / "application"
                         if bundle.exists():

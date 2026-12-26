@@ -1,7 +1,7 @@
 //! One projection supplies both the displayed table and its native CSV stream.
 use super::{
-    frame::Field, query::axes_label, Basis, Column, Combination, Held, Identity, Place, Published,
-    Query, Row, Unit,
+    frame::Field, query::axes_label, stored::Cells, Basis, Column, Combination, Held, Identity,
+    Kinds, Place, Published, Query, Row, Unit,
 };
 use open_pipe_stress_units::{
     canonical_unit, convert_for_dimension, unit_by_symbol, Dimension, UnitError,
@@ -146,21 +146,19 @@ fn si_reading(
     Ok((Some(if number == 0.0 { number } else { converted }), unit))
 }
 
+pub(super) fn quantity<'a>(kinds: &'a Kinds, row: impl Cells<'a>) -> Result<&'a str, String> {
+    Ok(&kinds.get(row.text(Field::Kind)?)?.label)
+}
+
+pub(super) fn si_unit<'a>(kinds: &'a Kinds, row: impl Cells<'a>) -> Result<&'a str, String> {
+    let unit = row.text(Field::Unit)?;
+    let physical = kinds.get(row.text(Field::Kind)?)?.unit(unit)?.physical();
+    Ok(physical
+        .and_then(canonical_unit)
+        .map_or(unit, |id| id.definition().symbol))
+}
+
 impl Held {
-    pub(super) fn quantity(&self, ordinal: usize) -> Result<&str, String> {
-        let kind = self.frame.text(ordinal, Field::Kind)?;
-        Ok(&self.kinds.get(kind)?.label)
-    }
-
-    pub(super) fn si_unit(&self, ordinal: usize) -> Result<&str, String> {
-        let kind = self.frame.text(ordinal, Field::Kind)?;
-        let unit = self.frame.text(ordinal, Field::Unit)?;
-        let physical = self.kinds.get(kind)?.unit(unit)?.physical();
-        Ok(physical
-            .and_then(canonical_unit)
-            .map_or(unit, |id| id.definition().symbol))
-    }
-
     fn amount_in<'a>(
         row: &'a Row,
         unit: &Unit,

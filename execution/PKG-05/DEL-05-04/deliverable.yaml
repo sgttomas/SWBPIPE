@@ -5,7 +5,14 @@ code_paths:
   - product/app/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-05-04/**
+  - product/checks/real-window/coverage.json
+  - product/app/tests/fixtures/block-edits.json
 needs:
+  - from: DEL-10-09
+    condition: >-
+      The browser build of MOD-09 is removed, so that this piece's change
+      comes next in MOD-09's order (DEL-05-02 > DEL-05-03 > DEL-10-09 >
+      DEL-05-04 > DEL-06-03; DL-76).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, as an extension point: an operation
@@ -14,9 +21,12 @@ needs:
       batch with one refused operation leaves the model exactly as it was
       (DEL-05-02: AC-004); and each change records its author, its request
       and the origin of its values (DEL-05-02: AC-005). Each of the eight
-      block edits, and the choice of what a change applies to by a kept
-      attribute, uses a single declaration and its own example (OUT-001, REQ-007, AC-005, AC-006,
-      VER-005, VER-006).
+      block edits is found once on the list. Copy, mirror and rotate are
+      modes of the one transform already declared there and share its
+      example. Each other edit has its own declaration and example (OUT-001,
+      REQ-007, AC-005, AC-006, VER-005, VER-006). A declaration there is
+      only data, so this piece adds the expansion of an operation into
+      existing ones (CLM-001; DL-76).
   - from: DEL-05-02
     condition: >-
       The operations' refusal of a change to a kept attribute: every
@@ -25,7 +35,7 @@ needs:
       assistant or inside a batch, leaving the model exactly as it was
       (DEL-05-02: REQ-013, AC-013), and a batch with any part refused is
       applied whole or not at all (IF-08; DEL-05-02: AC-004). This piece's
-      check shows a find-and-change that would change a kept attribute
+      check shows a find-and-change that names a kept attribute
       refused whole and reported as refused, with the model unchanged, and
       every kept attribute left unchanged by its block edits and by a change
       chosen by a kept attribute (REQ-009, AC-008, VER-008).
@@ -98,6 +108,12 @@ needs:
       the change chosen by a kept attribute through the tool path (VER-007).
       The runner exercises real-window steps for every edit with observed
       outcomes and named scope coverage, including failure probes (VER-010).
+      For VER-010 a step can also name the refusal it expects, such as a
+      change to a kept attribute. The step's judge, the examiner of its
+      record, the native adapter and the operation transfer check all accept that reason, still fail any
+      other, and check that the model and its history did not change. This is
+      a repair of that runner under DEL-01-04's own scope, and no native work
+      here waits for it.
   - from: DEL-10-08
     condition: >-
       The carried P-54 geometry and bulk controls use direct native

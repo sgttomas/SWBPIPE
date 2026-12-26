@@ -58,7 +58,7 @@ function drive(plan, { document, timer = setTimeout, channel = MessageChannel, c
         return reply(command, args);
       },
     };
-    const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({
+    const window = { innerWidth: 1280, innerHeight: 800, __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({
       content: node[pseudo] ?? "none", pointerEvents: node.pointerEvents, getPropertyValue: name => node[name] ?? "",
     }) };
     vm.runInNewContext(DRIVER, { window, document, setTimeout: timer, Date: clock, Promise,

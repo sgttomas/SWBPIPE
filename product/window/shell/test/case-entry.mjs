@@ -426,7 +426,9 @@ from importlib import import_module
 from pathlib import Path
 import sys
 work = Path(sys.argv[1])
-app = import_module("product.checks.real-window.product_window").build(work / "product", work / "target", engine=True)
+from product.checks.verdict import library_target
+product = work / "product"
+app = import_module("product.checks.real-window.product_window").build(product, library_target(product, work / "target"), engine=True)
 (work / "executable").write_text(str(app))
 `;
   execFileSync("python3",["-B","-c",program,work,head],{cwd:root,stdio:"inherit"});

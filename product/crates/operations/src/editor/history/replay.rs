@@ -4,6 +4,7 @@ use crate::editor::{
     sources::Selected, Arguments, Call, Change, Document, Editor, Model, Origin, Record,
     RecordChange,
 };
+use open_pipe_stress_canonical_json::model::{Attribution, Datum};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Input {
@@ -132,6 +133,37 @@ fn restated(change: &Change, model: &Model) -> Option<Change> {
     Some(change)
 }
 
+type Members<'a> = Option<(&'a Datum, Option<&'a Attribution>)>;
+
+// Why: Independent edits share a membership list that the first edit may have created.
+fn same_membership_change([a, b, c, d]: [Members; 4]) -> bool {
+    if identical(a, c) && identical(b, d) || identical(a, b) && identical(c, d) {
+        return true;
+    }
+    let writer = |row: Members| row.and_then(|(_, source)| source.cloned());
+    let same_writer = writer(b) == writer(d);
+    let [a, b, c, d] = [a, b, c, d].map(|row| match row {
+        Some((Datum::List(ids), _)) => ids.as_slice(),
+        _ => &[],
+    });
+    let delta = |a: &[String], b: &[String]| {
+        a.iter()
+            .filter(|v| !b.contains(v))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let ordered = |a: &[String], b: &[String]| {
+        a.iter()
+            .filter(|v| b.contains(v))
+            .eq(b.iter().filter(|v| a.contains(v)))
+    };
+    same_writer
+        && ordered(a, b)
+        && ordered(c, d)
+        && delta(a, b) == delta(c, d)
+        && delta(b, a) == delta(d, c)
+}
+
 fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) -> bool {
     let before = original.before.as_ref().map(|s| &s.record);
     let after = original.after.as_ref().map(|s| &s.record);
@@ -159,23 +191,16 @@ fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) ->
             return false;
         }
         match (old.kind.as_str(), field.as_str()) {
-            ("case", "loads") | ("line", "elements") => {}
+            ("case", "loads" | "resisted_loads") | ("line", "elements") => {}
             _ => return false,
         }
-        // Why: Independent edits share a membership list that the first edit may have created.
-        let [a, b, c, d] = [old, written, start, end].map(|r| r.list(field).unwrap_or_default());
-        let delta = |a: &[String], b: &[String]| {
-            a.iter()
-                .filter(|v| !b.contains(v))
-                .cloned()
-                .collect::<Vec<_>>()
-        };
-        let ordered = |a: &[String], b: &[String]| {
-            a.iter()
-                .filter(|v| b.contains(v))
-                .eq(b.iter().filter(|v| a.contains(v)))
-        };
-        ordered(a, b) && ordered(c, d) && delta(a, b) == delta(c, d) && delta(b, a) == delta(d, c)
+        let states = [a, b, c, d];
+        let entered = states.map(|f| {
+            let entry = f?.entered.as_ref()?;
+            Some((&entry.value, Some(&entry.source)))
+        });
+        let offered = states.map(|f| Some((f?.offered.as_ref()?, None)));
+        same_membership_change(entered) && same_membership_change(offered)
     })
 }
 

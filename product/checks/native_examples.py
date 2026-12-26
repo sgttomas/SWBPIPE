@@ -286,7 +286,7 @@ class InstalledClient(unittest.TestCase):
             self.assertEqual(saved, [["Solve", "trial"], ["State", "original"], ["Revision", "1"],
                                      [label for _, label in table["columns"]], cells], name)
 
-    def exercise_result_kinds(self, product, work):
+    def exercise_result_kinds(self, product, work, kept):
         folder = product.parent / native_client.RESULTS
         original = {item["kind"]: item for item in
                     (json.loads(path.read_bytes()) for path in folder.glob("*.json"))}
@@ -311,7 +311,7 @@ class InstalledClient(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "Stale result kinds"):
                     self.check_examples(previous, expected)
             for incremental in (True, False):
-                binary = compile_session(product, work / ("incremental" if incremental else "fresh"), incremental)
+                binary = compile_session(product, kept if incremental else work / "fresh", incremental)
                 current = installed_examples(product, binary)
                 self.check_examples(current, expected)
                 if baseline is None:
@@ -323,7 +323,7 @@ class InstalledClient(unittest.TestCase):
                     self.assertEqual(current, previous)
         duplicate = folder / "trial_duplicate.json"
         duplicate.write_bytes(next(folder.glob("*.json")).read_bytes())
-        binary = compile_session(product, work / "incremental", True)
+        binary = compile_session(product, kept, True)
         with self.assertRaisesRegex(ValueError, "Duplicate result kind"):
             installed_examples(product, binary)
         duplicate.unlink()
@@ -395,13 +395,14 @@ class InstalledClient(unittest.TestCase):
             compiler = ["node", "node_modules/typescript/bin/tsc", "--build", "app"]
             output = app / "dist"
             previous = work / "incremental-js"
+            kept = verdict.library_target(product, work / "incremental")
             for stage in [(), (a,), (a, b), (b,), (a, b), (a,), ()]:
                 sync(source, files, stage)
                 for incremental in (True, False):
                     if previous.exists() and incremental:
                         previous.rename(output)
                     workspace.build_step(product, compiler)
-                    binary = compile_session(product, work / ("incremental" if incremental else "fresh"), incremental)
+                    binary = compile_session(product, kept if incremental else work / "fresh", incremental)
                     workspace.build_step(product, ["node", "checks/native_examples.mjs", binary, required],
                                          timeout=90)
                     if incremental:
@@ -411,9 +412,9 @@ class InstalledClient(unittest.TestCase):
                             self.assertEqual((output / entry).read_bytes(), (previous / entry).read_bytes(), stage)
                         shutil.rmtree(output)
             self.assertEqual(declarations(source / OUTPUT), initial)
-            self.exercise_result_kinds(product, work)
-            check_incremental_declaration(product, work / "incremental")
-            check_host_boundary(product, work / "incremental")
+            self.exercise_result_kinds(product, work, kept)
+            check_incremental_declaration(product, kept)
+            check_host_boundary(product, kept)
             module = app / "src/lib.rs"
             original = module.read_text()
             changed = original.replace('#[cfg(feature = "native-smoke")]\nmod native_smoke;', 'mod native_smoke;')
@@ -428,7 +429,7 @@ class InstalledClient(unittest.TestCase):
                                      'pub(crate) fn request_quit')
             self.assertNotEqual(private, helper)
             close.write_text(helper)
-            binary = compile_session(product, work / "incremental", True, application=True)
+            binary = compile_session(product, kept, True, application=True)
             control = subprocess.run(["node", "checks/native_launch.mjs", binary, "default"],
                                      cwd=product, capture_output=True, text=True)
             self.assertNotEqual(control.returncode, 0)

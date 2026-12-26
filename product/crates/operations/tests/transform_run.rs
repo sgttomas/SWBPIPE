@@ -116,7 +116,7 @@ fn changed(before: &Model, actor: Author, step: &Value) -> Model {
     let changes = apply(&mut edit, actor, step);
     let mut state = edit.model().clone();
     for change in changes.iter().rev() {
-        assert_eq!(change.operation, "transform_pipe_run");
+        assert_eq!(request(Value::Null)["operation"], change.operation.as_str());
         assert_eq!(
             change.records[0].before.as_ref().unwrap().record.id,
             change.target
@@ -1875,11 +1875,16 @@ fn moving_an_incident_run_checks_resolved_connections_and_leaves_unanswered_draf
         }
         let before = Model::from_records(d.clone()).unwrap();
         for actor in AUTHORS {
-            let after = changed(&before, actor, &request(turn()));
+            let after = changed(&before, actor, &request(offset(0., 5., 0., "m")));
             for id in ["unknown", "untagged", "partial", "other"] {
                 assert_eq!(after.get(id), before.get(id));
             }
         }
+        refuses(
+            &before,
+            &request(turn()),
+            "leave branch other as it was",
+        );
     }
     q(get(&mut d, "untagged"), "z", f64::from_bits(1), "mm");
     refuses(
@@ -2055,6 +2060,11 @@ fn a_neighbouring_pressure_region_keeps_its_position_only_port_at_the_shared_nod
         "target":"branch","connection":{"end":"to","previous":"X","node":"J"}}});
         for actor in AUTHORS {
             for movement in [offset(0., 5., 0., "m"), turn()] {
+                if replaced && movement == turn() {
+                    let step = single("run", movement);
+                    refuses(&original, &step, "leave expansion joint expansion as it was");
+                    continue;
+                }
                 let after = changed(&original, actor, &single("run", movement));
                 assert_eq!(coordinates(&after, "port-j"), coordinates(&after, "J"));
                 assert_eq!(after.get("port-x"), original.get("port-x"));

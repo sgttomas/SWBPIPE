@@ -22,6 +22,8 @@ def build():
                "-p", "swbpipe-assistant-tools", "--example", "tool_session", "--features", "native-smoke",
                *workspace.CHECKED, *workspace.ORDINARY, "--config", "profile.dev.debug=false"]
     env = verdict.isolate_cargo(dict(os.environ), command)
+    private = Path(env.get("CARGO_TARGET_DIR", PRODUCT / "target"))
+    env["CARGO_TARGET_DIR"] = str(verdict.library_target(PRODUCT, private))
     lines = subprocess.check_output(command, cwd=PRODUCT, env=env).splitlines()
     programs = [record["executable"] for record in map(json.loads, lines)
                 if record.get("executable") and record["target"]["name"] == "tool_session"

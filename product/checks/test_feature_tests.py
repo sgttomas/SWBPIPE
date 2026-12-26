@@ -53,6 +53,13 @@ def record(root):
     path.write_text(json.dumps(feature_tests.mentions(root)))
 
 
+def test_a_test_file_git_does_not_yet_track_is_a_new_mention(root):
+    assert feature_tests.reviewed(root, set())
+    path = root / "product" / UNIT / "tests/new.rs"
+    path.write_text('#[cfg(feature = "law-probe")]\n#[test] fn hidden() { panic!() }\n')
+    assert not feature_tests.reviewed(root, set())
+
+
 def commands(product, unit=UNIT, *, once=False):
     return [command for _, _, command in crate_check.tests(product, {unit}, {}, {unit}, once=once)]
 

@@ -50,10 +50,13 @@ def publish(destination, outputs):
             stream.write(f"{key}={value}\n")
 
 
-def matched(jobs, env):
-    """The numerical verdict has already established the comparison pair."""
+def matched(jobs, env, *, pair=None):
+    """Compare the workspace outputs against the established comparison pair."""
     try:
-        _, base, head, _ = jobs["numerical"]["outputs"]["clean_base"].split(":")
+        if pair is None:
+            _, base, head, _ = jobs["numerical"]["outputs"]["clean_base"].split(":")
+        else:
+            base, head = pair
         key = coordinates(env, base, head)
         if jobs["workspace-plan"]["result"] != "success":
             return False

@@ -260,7 +260,10 @@ fn unresolved_pressure_inputs_are_never_projected_as_a_dry_point_case() {
     );
     assert_eq!(
         input(direct).unwrap_err(),
-        "pressure_load[pressure] is not a point action"
+        "This model cannot be solved while it holds pressure load pressure. \
+         Pressure is read from pressure regions, not from pressure loads. \
+         Before deleting the load, make sure a pressure region holds this pressure \
+         and is listed in every case that should carry it."
     );
     let mut assigned = draft.clone();
     assigned.records.push(row("condition", "operating"));
@@ -279,6 +282,75 @@ fn unresolved_pressure_inputs_are_never_projected_as_a_dry_point_case() {
         input(draft).unwrap_err(),
         "case[case].pressure_regions requires pressure inputs"
     );
+}
+
+#[test]
+fn a_load_without_solver_input_is_named_the_same_wherever_it_is_stored() {
+    let static_kinds = [
+        ("pressure_load", "pressure load"),
+        ("weight_load", "weight load"),
+        ("imposed_motion", "imposed motion"),
+        ("wind_load", "wind load"),
+        ("seismic_load", "seismic load"),
+        ("occasional_load", "occasional load"),
+    ];
+    // Why: The planner also has no input for two loads that a static solve accepts.
+    let plan_kinds = [
+        ("distributed_load", "distributed load"),
+        ("temperature_load", "temperature load"),
+    ];
+    for (kind, words) in static_kinds.into_iter().chain(plan_kinds) {
+        for (name, shown) in [
+            (None, "L-7"),
+            (Some("L-7"), "L-7"),
+            (Some("Header test"), "\"Header test\" (L-7)"),
+        ] {
+            for (first, used) in [(true, true), (false, true), (true, false), (false, false)] {
+                let mut data = loaded(1000.);
+                let mut load = row(kind, "L-7");
+                if let Some(name) = name {
+                    text(&mut load, "name", name);
+                }
+                if used {
+                    list(get(&mut data, "case"), "loads", &["tip-action", "L-7"]);
+                }
+                let at = if first { 0 } else { data.records.len() };
+                data.records.insert(at, load);
+                let model = Model::from_records(data).unwrap();
+                let ends = |solver: &str| match (kind, solver) {
+                    ("pressure_load", "solver") => {
+                        "Pressure is read from pressure regions, not from pressure loads. \
+                         Before deleting the load, make sure a pressure region holds this pressure \
+                         and is listed in every case that should carry it."
+                            .to_string()
+                    }
+                    ("pressure_load", _) => "The self-weight plan accepts no pressure, \
+                         neither as a pressure load nor in a pressure region."
+                        .to_string(),
+                    _ => format!("The {solver} has no input for this kind of load."),
+                };
+                let at = format!("{kind} name={name:?} first={first} used={used}");
+                if static_kinds.contains(&(kind, words)) {
+                    assert_eq!(
+                        model.straight_static_input().unwrap_err(),
+                        format!(
+                            "This model cannot be solved while it holds {words} {shown}. {}",
+                            ends("solver")
+                        ),
+                        "{at}"
+                    );
+                }
+                assert_eq!(
+                    model.weight_plan_model().unwrap_err(),
+                    format!(
+                        "Self-weight cannot be planned for this model while it holds {words} {shown}. {}",
+                        ends("self-weight plan")
+                    ),
+                    "{at}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -304,7 +376,8 @@ fn an_unmapped_mechanical_input_cannot_fall_out_of_a_straight_solve() {
     list(get(&mut gravity, "case"), "loads", &["g"]);
     assert_eq!(
         input(gravity).unwrap_err(),
-        "weight_load[g] is not a point action"
+        "This model cannot be solved while it holds weight load g. \
+         The solver has no input for this kind of load."
     );
     let mut pressurized = loaded(1000.);
     pressurized.records.push(row("pressure_region", "r"));

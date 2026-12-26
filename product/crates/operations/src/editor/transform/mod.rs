@@ -1,5 +1,7 @@
 //! Transform a selected run once per shared node. Derive attachment
 //! membership from the original document before changing any references.
+mod beside;
+mod joined;
 mod motion;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
@@ -67,10 +69,16 @@ impl Run {
         for id in &self.pipes {
             let pipe = model
                 .get(id)
-                .filter(|r| r.kind == "pipe")
-                .ok_or_else(|| format!("Unknown pipe {id}"))?;
+                .filter(|r| ["pipe", "bend"].contains(&r.kind.as_str()))
+                .ok_or_else(|| format!("Unknown pipe or bend {id}"))?;
+            if pipe.kind == "bend" && self.mode == RunMode::Copy {
+                return Err(format!("A copy cannot include bend {id} yet"));
+            }
             component::check_span(model, pipe)?;
             names.insert(id.clone());
+            for key in ["centre", "tangent"] {
+                names.extend(pipe.text(key).map(String::from));
+            }
             for key in ["from_node", "to_node"] {
                 names.insert(pipe.text(key).unwrap().into());
             }
@@ -191,7 +199,9 @@ impl Run {
         data.records.extend(added);
         let mut corrected = Vec::new();
         if !copying {
-            corrected = weight::neighbours(&movement, model, data, &selected, author)?;
+            // Why: Advice about a weight on a component would only lead to the refusal of the turn itself.
+            corrected = weight::neighbours(&movement, model, data, &selected, author)
+                .map_err(|reason| self.beside(model, None, &movement).err().unwrap_or(reason))?;
             // Why: The motion also turned these into their new axes. Nobody edited them.
             let rows = data.records.iter().filter(|r| selected.contains(&r.id));
             let weights = rows.filter(|r| explicit_weight(r) && !copies.contains_key(&r.id));
@@ -213,12 +223,20 @@ impl Run {
             let name = self.identities.as_ref().map_or(id, |map| &map[id]);
             members.insert(name.as_str(), before.get(id).unwrap());
         }
+        // Why: A joint spans the pipe that it replaces, so a load at its far end follows the same length.
+        let joints = data.records.iter().filter_map(|row| {
+            let (name, previous) = members.get_key_value(row.text("replaces_span")?)?;
+            Some((row.id.as_str(), (*name, *previous)))
+        });
+        let joints: BTreeMap<_, _> = joints.collect();
         let mut corrections = Vec::new();
         for (index, row) in data.records.iter().enumerate() {
             let Some(member) = row.text("element") else {
                 continue;
             };
-            let Some(previous) = members.get(member) else {
+            let joint = joints.get(member);
+            let own = members.get(member).map(|previous| (member, *previous));
+            let Some((member, previous)) = own.or(joint.copied()) else {
                 continue;
             };
             let current = updated[member];
@@ -226,18 +244,43 @@ impl Run {
             let b = before.get(previous.text("to_node").unwrap()).unwrap();
             let c = updated[current.text("from_node").unwrap()];
             let d = updated[current.text("to_node").unwrap()];
+            // Why: Nothing limits a load on a joint, so one that does not fit its span stays as entered.
+            if joint.is_some() {
+                let fits = ["distance", "end", "start"].iter().all(|key| {
+                    row.quantity(key).is_none_or(|q| {
+                        creation::distance(a, b, &q.unit).is_ok_and(|length| q.value <= length)
+                    })
+                });
+                if !fits || super::load::interval(before, previous, row).is_err() {
+                    continue;
+                }
+            }
             let mut edits = Values::new();
             let mut shifted_end = None;
             let metres =
                 |q: &Quantity| crate::quantity_value_in_unit(q, "m", Dimension::Length).unwrap();
             for key in ["distance", "end", "start"] {
                 if let Some(q) = row.quantity(key) {
-                    let original = creation::distance(a, b, &q.unit)?;
+                    // Why: A distance along a bend follows its arc, measured as the later check does.
+                    let reach = |member: &Record, from: &Record, to: &Record| {
+                        if member.kind == "bend" {
+                            creation::arc(member, || creation::chord(from, to), &q.unit)
+                        } else {
+                            creation::distance(from, to, &q.unit).map(Some)
+                        }
+                    };
+                    let (Some(original), Some(length)) =
+                        (reach(previous, a, b)?, reach(current, c, d)?)
+                    else {
+                        continue;
+                    };
                     if q.value > original {
-                        return Err(format!("{}.{} lies beyond the original pipe", row.id, key));
+                        return Err(format!(
+                            "{}.{key} lies beyond the original {}",
+                            row.id, previous.kind
+                        ));
                     }
                     // Why: The stored endpoints of a rigid turn may measure a rounding step shorter or longer.
-                    let length = creation::distance(c, d, &q.unit)?;
                     // Why: Moving the far bound alone could collapse or invert a narrow interval.
                     if q.value == original
                         || q.value > length
@@ -284,6 +327,30 @@ impl Run {
             write_fields(&mut data.records[index], &edits, author);
         }
         Ok(())
+    }
+
+    pub(super) fn beside(
+        &self,
+        before: &Model,
+        after: Option<&Model>,
+        movement: &Motion<'_>,
+    ) -> Result<(), String> {
+        if self.mode == RunMode::Copy {
+            return Ok(());
+        }
+        beside::check(self, movement, before, after)
+    }
+
+    pub(super) fn joined(
+        &self,
+        before: &Model,
+        after: &Model,
+        movement: &Motion<'_>,
+    ) -> Result<(), String> {
+        if self.mode == RunMode::Copy {
+            return Ok(());
+        }
+        joined::check(self, movement, before, after)
     }
 
     pub(super) fn verify(&self, model: &Model, related: &[String]) -> Result<(), String> {

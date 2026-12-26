@@ -770,9 +770,11 @@ impl FinalizedSourceBlockReceipt {
         if envelope.results.len() > MAX_ITEMS || envelope.diagnostics.len() > MAX_ITEMS {
             return Err(bad("publication inventory budget"));
         }
+        // Why: A finding about unused input must not use up the work that decides how a case is recovered.
+        let charged = || envelope.diagnostics.iter().filter(|d| d.code != crate::operating_conditions::unused::OPERATING_CONDITION_VALUES_NOT_USED);
         let base_reservation = 1024usize
             .saturating_add(envelope.results.len().saturating_mul(32))
-            .saturating_add(envelope.diagnostics.len().saturating_mul(32));
+            .saturating_add(charged().count().saturating_mul(32));
         invocation_budget
             .reserve_publication(base_reservation)
             .map_err(|work| {
@@ -791,7 +793,7 @@ impl FinalizedSourceBlockReceipt {
                 Some(exact::WorkReport::new(invocation_budget.charged, 0, invocation_budget.invocation_limit)),
             ));
         }
-        let size = envelope.diagnostics.iter().fold(0usize, |n, d| {
+        let size = charged().fold(0usize, |n, d| {
             n.saturating_add(d.id.len())
                 .saturating_add(d.code.len())
                 .saturating_add(d.message.len())

@@ -38,7 +38,7 @@ needs:
       Operations and history (MOD-09) as DEL-05-03 leaves it: the change
       history held in MOD-09 on the native side (DEL-05-03: AC-005). This
       piece is next in MOD-09's order (DEL-05-02 > DEL-05-03 > DEL-10-09 >
-      DEL-06-03) and removes MOD-09's browser build, changing its files in
+      DEL-05-04 > DEL-06-03) and removes MOD-09's browser build, changing its files in
       place so that their history still reaches `a47e75ffc9` (this piece's
       REQ-007, AC-007, VER-008, VER-009).
   - from: DEL-05-02

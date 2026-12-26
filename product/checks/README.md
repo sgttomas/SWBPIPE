@@ -21,7 +21,8 @@ An explicit unit or integration run still requires a change.
 python3 -B -m product.checks.local
 python3 -B -m product.checks.local plan --worktrees --consider DEL-10-03
 python3 -B -m product.checks.local plan --against my-other-branch
-python3 -B -m product.checks.local focus --unit window/shell
+python3 -B -m product.checks.local focus --unit app --unit crates/rules --target /absolute/build/folder
+python3 -B -m product.checks.local safety
 python3 -B -m product.checks.local integration
 ```
 
@@ -35,12 +36,34 @@ touched units, matching local Python tests and selected register tests.
 It keeps the register tests even when hosted verification includes them
 in a larger regression suite. Python matching uses companion test files
 and a few shared entry points. Integration covers the wider suite.
-Use `--unit` to try just one affected unit. A change with no direct test
+A change with no direct test
 is reported as such. For a shared file with no direct tests, choose an
 affected unit or run integration. As in the hosted workspace, only
 planned units may report zero tests. A zero count supplies no evidence.
 Always read what ran. In particular the numerical
 comparison and external readers in the plan are integration work.
+
+**To run what GitHub runs for named units**, repeat `--unit`. Each native
+unit runs in its default build and again with its features on, with the
+commands of the hosted pull request. Some test files hold tests only with a
+feature on, such as `product/app/tests/rack.rs`. A plain `cargo test -p`
+passes over them without a word, so it is not enough before a push. Focus
+runs every command, every test program and every named unit even after a
+failure, and lists all the failures at the end. The hosted job stops at the
+first. Name the consumers of a changed unit too when you want their tests.
+
+Focus builds in a folder that it discards. Use `--target` to keep the build
+for the next run. The folder must be new or made this way by the same
+checkout, and any other folder is refused untouched, because a folder shared between checkouts can run a program built
+from the other one. Each run keeps only its third-party libraries, since a
+restored file can carry an older time than the last build.
+
+**Safety** runs every check of the hosted safety job on a clean commit, even
+after one fails. Run it before each push. It reads the commands from
+[the action](../../.github/actions/check-safety/action.yml) that GitHub runs,
+so there is no second list, and it refuses a kind of step it cannot follow.
+The scan covers every commit and message in the range. A finding there can
+need a rebuilt branch once it is published. Integration includes this run.
 
 **Plan** reports the selected units and readers, full-suite triggers,
 numerical work and cost without running tests. It resolves locked
@@ -191,18 +214,25 @@ for the independent frame calculation. Use the same environment locally.
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
-Both reader groups make the same selection on both routes. The numerical
-group executes the registered `numerical-comparison` with the event, base and
-head used for selection. Its three hosted jobs run in parallel, each with
-the same 75-minute limit. The comparison job runs the clean pair and the
-isolated result reader when selected. The base and head jobs each repeat
-their side through the application where it has landed. Both the pull
-request and nightly verdicts require the application reports to match
-their own clean reports. Pull requests, merge groups and pushes to main
-may report an unselected comparison. All three jobs and every ordinary
-reader must agree on that selection and the comparison pair. A push
-uses the explicit before commit, even across several commits. Dispatches
-and scheduled runs require the full selection.
+Both reader groups make the same selection on both routes. On the change
+check (`governance-harness.yml`), a Linux job (`Reader and numerical selection`,
+running `product.checks.change --plan`) resolves the diff, workspace graphs and
+declarations first so Mac runners only start for declaration parts with selected
+checks and for the numerical group when `numerical-comparison` is selected.
+The planner records explicit confirmation steps for every unselected declaration
+part and for an unselected numerical comparison so `main_evidence.py`,
+`main-watch.yml` and the local cost tools distinguish planned skips from failures.
+The numerical group executes the registered `numerical-comparison` with the
+event, base and head used for selection. Its three hosted jobs run in parallel,
+each with the same 75-minute limit. The comparison job runs the clean pair and
+the isolated result reader when selected. The base and head jobs each repeat
+their side through the application where it has landed. Both the pull request
+and nightly verdicts require the application reports to match their own clean
+reports. Pull requests, merge groups and pushes to main skip the numerical jobs
+when the planner and `readers` both confirm no comparison was selected. All
+selected jobs and the planner must agree on that selection and the comparison
+pair. A push uses the explicit before commit, even across several commits.
+Dispatches and scheduled runs require the full selection.
 The ordinary group executes all other selected readers. Both groups
 must pass. Local runs include both groups unless
 `--group numerical` or `--group readers` is specified. The solver move
@@ -223,8 +253,15 @@ under section 15. The earlier source stays out of the hosted comparison.
 The ordinary group also runs the repository regressions
 when the checks change. A unit change runs the live workspace audit. Unit
 manifest and TypeScript configuration changes also run the workspace
-discovery and lock trials. Changes to the structure record, workspace manifests,
-locks, shared fixtures and unclassified locations select all suites.
+discovery and lock trials. Changes to the tables of the structure record,
+workspace manifests, locks, shared fixtures and unclassified locations select
+all suites. The declared readers and the units take only the tables of its
+section 13. If every row there is the same in the base and the change, only
+other text differs, and it selects the repository regressions alone, which
+read that text. A record that cannot be read or parsed on either side selects
+all suites or fails the job. The
+checksum in `docs/PRD.sha256` is read by the safety job of every run and by
+the regressions, so it selects those.
 A registered comparison never narrows that selection. The numerical
 command uses the installed interpreter without a reader-specific
 requirements file. Changes to the decomposition, objectives, earlier-version
@@ -241,10 +278,24 @@ the real-window runner and the presentation comparison. The native job
 takes every remaining declaration, including any new one. Each job runs
 its declarations in order. No job repeats another job's commands.
 
-Each job writes its own result only after it succeeds, even when there
-is no work selected for it. Except on a push to `main` that rests on an earlier
-run, the two hosted verdicts require all five results, the same fingerprint of the complete assignment and the same
-revision pair as the numerical group. An absent result fails the run.
+The checks of one job take one Cargo folder in turn, named to them by
+`SWBPIPE_LIBRARIES`. When a check takes the folder, everything goes except the
+files that Cargo built from a locked third-party package. Those libraries then
+compile once and not once per check. A check therefore compiles all product code from its own export and can
+never run a program that another check built or altered. A check run by itself
+uses a private folder.
+
+Each selected reader job writes its own result only after it succeeds. On the
+change check, `readers` (`checks`) always runs on macOS and independently
+cross-checks the Ubuntu planner's revision pair, numerical selection and full
+assignment fingerprint; `declarations` starts only the matrix parts with
+selected checks (or skips when all four are empty), and `numerical` starts only
+when selected. Except on a push to `main` that rests on an earlier run, `harness`
+requires the planner, `readers`, every selected declaration part and (when
+selected) all three numerical jobs to match the same assignment fingerprint and
+revision pair; an unexplained skip or missing result fails the run. The nightly
+full run runs all five ordinary reader jobs and all three numerical jobs
+unconditionally.
 
 Locally, `--group readers` runs the whole ordinary selection. When
 the full regression suite and readers are both selected they run

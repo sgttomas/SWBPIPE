@@ -6,7 +6,7 @@ use native::*;
 fn a_load_removal_must_name_the_right_case_and_releases_only_that_link() {
     trial(|t| {
         let mut remove = t.example("delete_primitive_load");
-        remove["arguments"]["case"] = json!("base-case");
+        remove["arguments"]["cases"] = json!(["case", "base-case"]);
         t.reject(remove);
         t.reject(call("delete_load_case", "base-case"));
         t.reject(call("delete_material", "layout-material"));

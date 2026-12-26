@@ -184,6 +184,7 @@ mod combination_plan;
 #[cfg(any(test, swbpipe_replay))]
 mod difference_basis;
 mod bend_pressure;
+mod integrity_message;
 mod u4b_rows;
 mod joint;
 use open_pipe_stress_frame_kernel::measurement::{off, Step};
@@ -2058,7 +2059,7 @@ fn run_linear_static_preview_observed_inner(
 
     #[cfg(any(test, swbpipe_replay))]
     let consumed_bases = formable.consumed_bases;
-    let Formable { model, materials, resolved_cases, built, boundary, test_contents, .. } = formable;
+    let Formable { model, materials, resolved_cases, built, boundary, test_contents, unused_conditions, .. } = formable;
     // F1b (T3 D1 §4.8, W3): the kernel's sparse assembly per basis; no dense
     // matrix is held across cases or bases. F1b (§4.7, ROOT Q2): on a linear
     // invocation K2a's range refusal is deferred to the basis's cases.
@@ -2621,6 +2622,11 @@ fn run_linear_static_preview_observed_inner(
     }
     #[cfg(any(test, swbpipe_replay))]
     preview_physics::state_operand_standing(&mut envelope, preview_operands);
+    // Why: Here every value is final. The receipt seals what the reply says, but does not charge for this.
+    let mut unused_conditions = unused_conditions;
+    if source_selected {
+        envelope.diagnostics.append(&mut unused_conditions);
+    }
     // B4/D1 (b): only an exact-route composite is ever selected (`source_eligible`).
     if let (true, Some(context)) = (source_selected, composite_context) {
         if let Some(basis) = source_formulation { envelope.formulation_basis = basis; }
@@ -2648,6 +2654,7 @@ fn run_linear_static_preview_observed_inner(
     if !off(Step::Evidence) {
         combination_certificate::publish(&model.record.combinations, &case_ids, &mut envelope, &certificate_operands);
     }
+    envelope.diagnostics.append(&mut unused_conditions);
     envelope
 }
 
@@ -2662,7 +2669,7 @@ pub(crate) struct Formable { pub(crate) model: PreviewModel, pub(crate) material
     #[cfg(any(test, swbpipe_replay))]
     pub(crate) consumed_bases: pf_timoshenko::ConsumedBases,
     pub(crate) built: BuiltModel, pub(crate) boundary: open_pipe_stress_linear_supports::BoundaryPreparation,
-    pub(crate) test_contents: Vec<hydrostatic::ContentsResolution> }
+    pub(crate) test_contents: Vec<hydrostatic::ContentsResolution>, pub(crate) unused_conditions: Vec<Diagnostic> }
 
 /// Each stop is one line, and the function stands right after the solve, so that no line after it in
 /// this file moved when the steps left the solve.
@@ -2674,7 +2681,7 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     // refusals, then removes the members no later stage reads. Everything after it
     // is the existing pipeline applied to the lowered model.
     model.declared_test_contents = hydrostatic::declared_contents(&model); // DEL-05-01 REQ-014: before the lowering clears the conditions.
-    let condition_added = operating_conditions::lower(&mut model, &mut diagnostics);
+    let operating_conditions::Lowered { added: condition_added, unused: unused_conditions } = operating_conditions::lower(&mut model, &mut diagnostics);
     pressure_runtime::validate_profile(&model, &mut diagnostics);
     // RT-A3 increment 1 (D-1): the junction closures' named warnings, once.
     pressure_runtime::junction_closure_warnings(&model, &mut diagnostics);
@@ -2786,7 +2793,7 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
         &mut diagnostics,
     );
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
-    PreFormation::Formable(Formable { model, materials, resolved_cases, #[cfg(any(test, swbpipe_replay))] consumed_bases, built, boundary, test_contents }, diagnostics)
+    PreFormation::Formable(Formable { model, materials, resolved_cases, #[cfg(any(test, swbpipe_replay))] consumed_bases, built, boundary, test_contents, unused_conditions }, diagnostics)
 }
 
 /// Resolved thermal+fit eigenstrain with each member's own E and the exact
@@ -4523,10 +4530,7 @@ fn solve_prepared_load_case(
                 &integrity_diagnostic_id(&load_case.id),
                 "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED",
                 "warning",
-                format!(
-                    "Load case {} selected represented-exact-ratio global displacement and support reactions, while member fields are recovered from projected binary64 displacement. The ordinary structural report is a preprojection precondition, and selected-public-displacement equilibrium does not prove exact-ratio equilibrium or complete field recovery. Mixed recovery remains numerically unresolved and unavailable for Current reliance; computed loop and quantity rows remain inspection evidence only. Ordinary structural precondition: {:?}; selected-public-displacement equilibrium: {:?}",
-                    load_case.id, iteration.structural_report, iteration.product_equilibrium
-                ),
+                integrity_message::exact_gap(model, &load_case.id, &iteration.structural_report, &iteration.product_equilibrium),
                 vec![load_case.id.clone()],
             ));
         } else if let StrictGapEvidence::Unsupported { reason, .. } = &iteration.strict_gap {
@@ -4534,10 +4538,7 @@ fn solve_prepared_load_case(
                 &integrity_diagnostic_id(&load_case.id),
                 "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED",
                 "warning",
-                format!(
-                    "Load case {} retains source-bound ordinary binary64 mechanics for inspection only: strict-gap proof is unavailable ({reason}). Ordinary original-system equilibrium, returned-state classifier, separate zero count/cap/contact/sliding checks passed. Delta rows retain their scoped observation/policy metadata; no universal delta acceptance is asserted. Exact-gap and recovery qualification remain unresolved; these rows do not grant Current or downstream qualified use. Ordinary structural report: {:?}; ordinary selected-state equilibrium: {:?}",
-                    load_case.id, iteration.structural_report, iteration.product_equilibrium
-                ),
+                integrity_message::unproven_gap(model, &load_case.id, reason, &iteration.structural_report, &iteration.product_equilibrium),
                 vec![load_case.id.clone()],
             ));
         } else {
@@ -18467,14 +18468,22 @@ mod tests {
                 evidence.id,
                 integrity_diagnostic_id("load:L-MIXED-NONLINEAR")
             );
-            assert!(evidence
-                .message
-                .contains(open_pipe_stress_nonlinear_integration::product_equilibrium::POLICY));
-            assert!(evidence.message.contains("normalized_evaluation_allowance"));
-            assert!(evidence.message.contains("observed_governing_work_dof"));
-            assert!(evidence
-                .message
-                .contains("separate zero count/cap/contact/sliding checks passed"));
+            let stated: &[&str] = if cfg!(swbpipe_replay) {
+                &[
+                    open_pipe_stress_nonlinear_integration::product_equilibrium::POLICY,
+                    "normalized_evaluation_allowance",
+                    "observed_governing_work_dof",
+                    "separate zero count/cap/contact/sliding checks passed",
+                ]
+            } else {
+                &[
+                    "The ordinary checks of equilibrium, support states, contact and sliding passed.",
+                    "Equilibrium in the final support states, equation nearest its allowance: residual ratio ",
+                ]
+            };
+            for part in stated {
+                assert!(evidence.message.contains(part), "{part}: {}", evidence.message);
+            }
             for metric in ["force", "moment", "work"] {
                 let id = format!("result:nonlinear-support:free-dof-{metric}-residual");
                 let row = output.results.iter().find(|row| row.id == id).unwrap();

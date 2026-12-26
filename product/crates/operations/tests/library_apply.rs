@@ -325,6 +325,9 @@ mod held_records {
             (SOURCE, vec![255]),
             ("", original()),
             (" ", original()),
+            ("/Users/person/pipes.json", original()),
+            (r"pipes\library.json", original()),
+            ("..", original()),
             (SOURCE, b"{".to_vec()),
             (
                 SOURCE,
@@ -377,6 +380,26 @@ mod held_records {
             );
         }
         sources.add_library("slot", SOURCE, &original()).unwrap();
+    }
+
+    #[test]
+    fn an_imported_record_names_its_file_without_a_folder() {
+        let list = catalogue();
+        let mut editor = Editor::new(&list, held::document(), ()).unwrap();
+        let before = editor.model().stored().to_owned();
+        let q = |n: f64| json!({"value":n,"unit":"mm"});
+        let node = create("create_node", "surveyed", 0, json!({"x":q(1.),"y":q(2.),"z":q(3.)}));
+        let node = node.to_string();
+        for file in ["/Users/person/rows.json", r"work\rows.json"] {
+            let refusal = editor
+                .import_record(Author::Person, "read", file, "row-7", &node)
+                .unwrap_err();
+            assert!(refusal.contains("a name without a folder"), "{refusal}");
+            assert_eq!(editor.model().stored(), before);
+        }
+        editor
+            .import_record(Author::Person, "read", "rows.json", "row-7", &node)
+            .unwrap();
     }
 
     #[test]
