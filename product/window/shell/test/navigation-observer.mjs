@@ -15,7 +15,8 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
   if (step.id==="another-case" || step.id==="load-from-case" || step.id==="load-at-drawing" || step.id==="leave-load-in-drawing") {
     o.cases=list(".case-link[aria-pressed=true]").filter(drawn).map(e=>e.getAttribute("aria-label"));
   }
-  if (step.id==="after-tool-undo") {
+  // Why: Confirmation, removal and undo advance the revision. Run them after the last scripted reading.
+  if (step.id==="cancel-note") {
     const send=async ({id,operation:tool,arguments:args},revision)=>{
       const request={id,request:"check-"+tool,expected:{model:revision},arguments:args};
       const [receipt]=await call("native_smoke_tool",{calls:[[tool,JSON.stringify(request)]]});

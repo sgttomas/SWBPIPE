@@ -269,6 +269,10 @@ holds a `steps` list:
   exposed centre. An absent or extra selection changes the list. The
   shell's live navigation trial also compares submitted keys and pixels
   against an unmarked frame at the same camera.
+- In the Model browser, `{"list": "inspector editor"}` reads the open
+  editor's inputs followed by its buttons, each by element and label.
+  An input must have focus. The driver checks each control at nine points
+  before any action can scroll it into view.
 - In a product step, `{"list": "layout rows"}` reads the first eight
   cells of every displayed layout row in order, from the element ID to
   the signed offsets in metres. `{"list": "drawing nodes"}` reads the
