@@ -458,12 +458,16 @@ impl Validator {
     ) {
         if let Some(entry) = &field.entered {
             if !domain.accepts(&entry.value, known) {
-                self.problem(
-                    record,
-                    key,
-                    "MODEL-VALUE",
-                    format!("Expected {:?} {:?}", domain.form, domain.of),
-                );
+                let reason = match (record.kind.as_str(), key, &entry.value) {
+                    ("case", "loads", Datum::List(ids)) if unique(ids) => {
+                        "contains an unknown load ID. When creating a case, set loads to [] \
+                         and attach new loads afterwards. When checking a model document, \
+                         use IDs of loads in that document."
+                            .into()
+                    }
+                    _ => format!("Expected {:?} {:?}", domain.form, domain.of),
+                };
+                self.problem(record, key, "MODEL-VALUE", reason);
             }
             if !sourced(&entry.source) {
                 self.problem(
