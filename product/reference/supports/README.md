@@ -2,8 +2,11 @@
 
 Exact expected values for the ordinary solve of nonlinear supports, moving
 supports and inclined supports. `motion.json` holds 31 models with 94 load
-cases. `skew.json` holds 25 cases with inclined supports. Every value is a
-solved result and takes PRD CON-02. Neither file states a tolerance.
+cases. `skew.json` holds 25 cases, 22 with inclined supports and three with
+the matching supports along an axis. Every solved result takes PRD CON-02.
+Neither file states a tolerance. The files also give the entered movements,
+the section properties, and two deliberately wrong friction forces for `a3`
+that a test must tell from the right one.
 
 Run `python3 -I -B product/reference/supports/generate.py` to reproduce both
 files. Add `--write` to write them. `support-references` in
@@ -35,8 +38,9 @@ of these checks must agree each time the script runs, or it writes nothing.
 
 The frozen sets are calculated from rounded section properties that the
 earlier pressure-free route forms. The ordinary route rounds them
-differently, by one to three units in the last place, so it cannot match
-those sets to the last digit.
+differently. On the frozen section each of the three properties differs by
+one unit in the last place, so the ordinary route cannot match those sets to
+the last digit.
 
 Recalculating them on the same section does not work. Fifteen cases put a
 support exactly on its boundary, and their loads are small multiples of the
@@ -60,14 +64,35 @@ equal when the value is itself binary64.
 - `strict_states` gives the one admitted combination of support states, with
   `displacements` for each node as UX, UY, UZ, RX, RY, RZ. `signed` gives each
   support's force and moment on the pipe in the same order, and `groups` gives
-  unsigned member and support magnitudes. Moments follow the right-hand rule.
+  unsigned member and support magnitudes. `members` gives the signed forces
+  of each pipe in its own axes, as axial force, shear Y, shear Z, torsion,
+  bending Y and bending Z. At an end the node acts on the pipe. At a station
+  the part toward end j acts on the part toward end i. Moments follow the
+  right-hand rule.
 - `base_prescribed`, `ground_motion` and `spring_ground` give the movements
   entered for a rigid support, a nonlinear support and a spring.
 - `weak_states` lists both admitted states of a tie. `tie` gives the
-  displacements and support reactions, which are the same in both.
+  displacements, member forces and each support's own force and moment. The
+  script stops unless they are the same in both states.
 
-`applied_force` and `support_force` of `c1_hanger` give its cold load and its
-total force along X.
+`applied_force` of `c1_hanger` gives its cold load along X.
+
+In `skew.json` each case gives its load at B and, under `supports_at_B`, the
+direction or axis, stiffness and movement of each support there. `spec`
+describes the rest of the model, which all 25 share. An exact fraction stands
+beside each binary64 value.
+
+## The inclined cases that the product refuses
+
+One test reads all 25 cases. Sixteen solve and must match. Nine are refused,
+and the test requires the named refusal and no results.
+
+| Cases | Refusal | What they are for |
+| --- | --- | --- |
+| `P_R4_redundant` | `SUPPORT_CONSTRAINT_REDUNDANT` | The stop adds nothing to two supports that already hold the node. The refusal is the expected answer. |
+| `P_K2_two_stops_3d`, `P_K2_orthogonal_pair`, `P_K2_near_parallel`, `P_K2_parallel` | `SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED` | Two inclined stops at one node, which DEL-03-04 will solve. The parallel pair stays redundant. |
+| `P_K3_moving_guide_plus_stop` | `SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED` | A guide that moves at a stop's node, also for DEL-03-04. |
+| `P_K3_stop_ground_meaning_A`, `P_K3_stop_ground_meaning_B`, `P_K3_A_ground_x_with_ux_held` | `IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED` | An inclined stop that itself moves, also for DEL-03-04. Its movement is given for the direction as entered. |
 
 ## The fifteen ties
 
@@ -77,9 +102,11 @@ total force along X.
 `b3_px BOUNDARY`, `b3_translated BOUNDARY`, `d1 BOUNDARY` and
 `d1_translated BOUNDARY`.
 
-Issue #962 records that the solver does not converge on some of them. Their
-test therefore accepts that named refusal with no results. These cases do not
-show that the solver solves a tie.
+Each tie is solved in both solver modes. Issue #962 records that seven of
+these 30 solves stop without a result: `a1` twice, `b1`, `b3_translated` in
+both modes, `d1` and `d1_translated`. The test accepts the named refusal from
+those seven only. The other 23 must solve and match. A refusal does not meet
+CON-02, and these cases do not show that the solver solves every tie.
 
 ## Provenance
 

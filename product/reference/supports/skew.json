@@ -102,7 +102,29 @@
    ],
    "name": "P_S1_spring",
    "note": "skew spring k_s along (3,4,0)",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "spring_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -206,7 +228,29 @@
    ],
    "name": "P_S1_spring_scaled_2m600",
    "note": "P_S1_spring with d scaled by 2^-600: bit-for-bit identical outputs",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "spring_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p-599",
+       "exact": "3/4149515568880992958512407863691161151012446232242436899995657329690652811412908146399707048947103794288197886611300789182395151075411775307886874834113963687061181803401509523685376"
+      },
+      {
+       "binary64": "0x1.0000000000000p-598",
+       "exact": "1/1037378892220248239628101965922790287753111558060609224998914332422663202853227036599926762236775948572049471652825197295598787768852943826971718708528490921765295450850377380921344"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -331,7 +375,49 @@
    ],
    "name": "P_S2_spring_pair",
    "note": "the pair's exact block equals axis springs k_s on UX and UY: u equals the axis twin's exact u",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "spring_1": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    },
+    "spring_2": {
+     "direction": [
+      {
+       "binary64": "-0x1.0000000000000p+2",
+       "exact": "-4/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -456,7 +542,49 @@
    ],
    "name": "P_S2_axis_twin",
    "note": "today's axis springs: the twin of P_S2_spring_pair",
-   "slice": "today"
+   "slice": "today",
+   "supports_at_B": {
+    "spring_ux": {
+     "direction": [
+      {
+       "binary64": "0x1.0000000000000p+0",
+       "exact": "1/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    },
+    "spring_uy": {
+     "direction": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+0",
+       "exact": "1/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -637,7 +765,29 @@
    ],
    "name": "P_R1_stop",
    "note": "skew rigid stop along (3,4,0)",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -818,7 +968,29 @@
    ],
    "name": "P_R1_stop_scaled_2p600",
    "note": "bit-for-bit identical to P_R1_stop",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+601",
+       "exact": "12448546706642978875537223591073483453037338696727310699986971989071958434238724439199121146841311382864593659833902367547185453226235325923660624502341891061183545410204528571056128/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+602",
+       "exact": "16598062275523971834049631454764644604049784928969747599982629318762611245651632585598828195788415177152791546445203156729580604301647101231547499336455854748244727213606038094741504/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -999,7 +1171,29 @@
    ],
    "name": "P_R1_stop_scaled_2m600",
    "note": "bit-for-bit identical to P_R1_stop",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p-599",
+       "exact": "3/4149515568880992958512407863691161151012446232242436899995657329690652811412908146399707048947103794288197886611300789182395151075411775307886874834113963687061181803401509523685376"
+      },
+      {
+       "binary64": "0x1.0000000000000p-598",
+       "exact": "1/1037378892220248239628101965922790287753111558060609224998914332422663202853227036599926762236775948572049471652825197295598787768852943826971718708528490921765295450850377380921344"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -1180,7 +1374,29 @@
    ],
    "name": "P_R1_stop_times_3",
    "note": "the same exact system as P_R1_stop (positive factor 3); binary64 outputs may differ by rounding",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.2000000000000p+3",
+       "exact": "9/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+3",
+       "exact": "12/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -1361,7 +1577,29 @@
    ],
    "name": "P_R1_stop_negative",
    "note": "the same u and global force as P_R1_stop; the along-direction scalar negated",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "-0x1.8000000000000p+1",
+       "exact": "-3/1"
+      },
+      {
+       "binary64": "-0x1.0000000000000p+2",
+       "exact": "-4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -1543,7 +1781,29 @@
    ],
    "name": "P_R3_stop_plane_13",
    "note": "irrational along-direction scalar",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.0000000000000p+0",
+       "exact": "1/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -1726,7 +1986,36 @@
    ],
    "name": "P_R4_guide_plus_stop",
    "note": "UZ rigid record plus stop (3,4,5): reduced to 3u_x + 4u_y = 0 on F = {x, y}",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "guide_uz_B": {
+     "axis": "Z",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x1.4000000000000p+2",
+       "exact": "5/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -1906,7 +2195,43 @@
    ],
    "name": "P_R4_full_fix",
    "note": "the node's translations fixed; attribution unique",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "ux_B": {
+     "axis": "X",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "uz_B": {
+     "axis": "Z",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -2087,7 +2412,43 @@
    ],
    "name": "P_R4_tiny_restricted_direction",
    "note": "review P1-1's regression at product level: the node fixed, d_F = (2^-600); attribution must rescale d_F exactly",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.0000000000000p+0",
+       "exact": "1/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p-600",
+       "exact": "1/4149515568880992958512407863691161151012446232242436899995657329690652811412908146399707048947103794288197886611300789182395151075411775307886874834113963687061181803401509523685376"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "ux_B": {
+     "axis": "X",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "uz_B": {
+     "axis": "Z",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -2109,7 +2470,43 @@
    ],
    "name": "P_R4_redundant",
    "note": "redundant: SUPPORT_CONSTRAINT_REDUNDANT",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "ux_B": {
+     "axis": "X",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "uy_B": {
+     "axis": "Y",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -2311,7 +2708,49 @@
    ],
    "name": "P_RS_stop_and_spring",
    "note": "a skew stop and a skew spring at B",
-   "slice": "S-K1"
+   "slice": "S-K1",
+   "supports_at_B": {
+    "spring_B": {
+     "direction": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    },
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "byte_identical_twin": "the same document with the record's restraint UY and no direction",
@@ -2404,7 +2843,16 @@
    ],
    "name": "P_AX_axis_y_direction",
    "note": "a line_stop with token UX and direction (0,2,0) lowers to UY: byte-identical to a plain UY line_stop",
-   "slice": "today"
+   "slice": "today",
+   "supports_at_B": {
+    "stop_B": {
+     "axis": "Y",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "byte_identical_twin": "the same document without direction",
@@ -2497,7 +2945,16 @@
    ],
    "name": "P_AX_axis_neg_x_direction",
    "note": "a line_stop with token UX and direction (-1,0,0): byte-identical to a plain UX line_stop (no along-direction row)",
-   "slice": "today"
+   "slice": "today",
+   "supports_at_B": {
+    "stop_B": {
+     "axis": "X",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -2625,7 +3082,49 @@
    "name": "P_K2_two_stops_3d",
    "note": "two stops at B",
    "s_k1_refusal": "SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED",
-   "slice": "S-K2"
+   "slice": "S-K2",
+   "supports_at_B": {
+    "stop_1": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "stop_2": {
+     "direction": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -2753,7 +3252,49 @@
    "name": "P_K2_orthogonal_pair",
    "note": "two orthogonal stops: the xy translations fixed",
    "s_k1_refusal": "SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED",
-   "slice": "S-K2"
+   "slice": "S-K2",
+   "supports_at_B": {
+    "stop_1": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "stop_2": {
+     "direction": [
+      {
+       "binary64": "-0x1.0000000000000p+2",
+       "exact": "-4/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -2882,7 +3423,49 @@
    "name": "P_K2_near_parallel",
    "note": "exact rank 2 with multipliers of order 2^48 P",
    "s_k1_refusal": "SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED",
-   "slice": "S-K2"
+   "slice": "S-K2",
+   "supports_at_B": {
+    "stop_1": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "stop_2": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000004p+2",
+       "exact": "1125899906842625/281474976710656"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -2905,7 +3488,49 @@
    "name": "P_K2_parallel",
    "note": "redundant",
    "s_k1_refusal": "SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED",
-   "slice": "S-K2"
+   "slice": "S-K2",
+   "supports_at_B": {
+    "stop_1": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "stop_2": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+2",
+       "exact": "6/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+3",
+       "exact": "8/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -3089,7 +3714,36 @@
    "name": "P_K3_moving_guide_plus_stop",
    "note": "UZ moved by h = 2^-10 m: 3u_x + 4u_y = -5h",
    "s_k1_refusal": "SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED",
-   "slice": "S-K3"
+   "slice": "S-K3",
+   "supports_at_B": {
+    "guide_uz_B": {
+     "axis": "Z",
+     "movement": {
+      "binary64": "0x1.0000000000000p-10",
+      "exact": "1/1024"
+     }
+    },
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x1.4000000000000p+2",
+       "exact": "5/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -3271,7 +3925,29 @@
    "name": "P_K3_stop_ground_meaning_A",
    "note": "meaning A: the stop's ground moves by h e_y: d^T u = 4h",
    "s_k1_refusal": "IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED",
-   "slice": "S-K3"
+   "slice": "S-K3",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x1.0000000000000p-8",
+      "exact": "1/256"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -3453,7 +4129,29 @@
    "name": "P_K3_stop_ground_meaning_B",
    "note": "meaning B: the stop's ground moves by h along +d/|d|: d^T u = 5h",
    "s_k1_refusal": "IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED",
-   "slice": "S-K3"
+   "slice": "S-K3",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x1.4000000000000p-8",
+      "exact": "5/1024"
+     }
+    }
+   }
   },
   {
    "expect": {
@@ -3634,7 +4332,36 @@
    "name": "P_K3_A_ground_x_with_ux_held",
    "note": "meaning A with UX held at B: Delta = h e_x gives d^T u = 3h; Delta is not a particular solution",
    "s_k1_refusal": "IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED",
-   "slice": "S-K3"
+   "slice": "S-K3",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x1.8000000000000p-9",
+      "exact": "3/1024"
+     }
+    },
+    "ux_B": {
+     "axis": "X",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
   }
  ],
  "spec": {

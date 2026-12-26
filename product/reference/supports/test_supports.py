@@ -2,6 +2,7 @@
 from fractions import Fraction as F
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -90,10 +91,10 @@ class Supports(unittest.TestCase):
         data = json.loads((ROOT / "supports/motion.json").read_bytes())
         ties = [f"{name} {case.removeprefix('load:')}" for name, row in data["requests"].items()
                 for case, values in row["cases"].items() if values["weak_states"]]
-        readme = (ROOT / "supports/README.md").read_text()
+        section = (ROOT / "supports/README.md").read_text().split("## The fifteen ties")[1].split("\n## ")[0]
+        listed = re.findall(r"`(\w+ [A-Z-]+)`", section.split("\n\n")[1])
         self.assertEqual(len(ties), 15)
-        for tie in ties:
-            self.assertIn(f"`{tie}`", readme)
+        self.assertEqual(sorted(listed), sorted(ties))
 
 
 if __name__ == "__main__":

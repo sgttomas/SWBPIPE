@@ -10,13 +10,20 @@ use std::io::Write;
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const TOLERANCE: f64 = 1e-9;
 
-// Why: A support exactly on its boundary may stop the solve (issue 962). No other case may end without a result.
 const TIES: [(&str, &str); 15] = [
     ("a1", "load:BOUNDARY"), ("a1", "load:ROT-BOUNDARY"), ("a2", "load:BOUNDARY"), ("a2_translated", "load:BOUNDARY"),
     ("b1", "load:BOUNDARY"), ("b1_translated", "load:BOUNDARY"),
     ("b2", "load:EQUAL"), ("b2_positive", "load:EQUAL"), ("b2_translated", "load:EQUAL"),
     ("b3", "load:BOUNDARY"), ("b3_explicit", "load:BOUNDARY"), ("b3_px", "load:BOUNDARY"), ("b3_translated", "load:BOUNDARY"),
     ("d1", "load:BOUNDARY"), ("d1_translated", "load:BOUNDARY"),
+];
+
+// Why: These solves stop without a result today (issue 962). No other solve of any case may.
+const STOPPED: [(&str, &str, PreviewSolverMode); 7] = [
+    ("a1", "load:BOUNDARY", PreviewSolverMode::SparseInteractive), ("a1", "load:ROT-BOUNDARY", PreviewSolverMode::SparseInteractive),
+    ("b1", "load:BOUNDARY", PreviewSolverMode::DenseScrutiny),
+    ("b3_translated", "load:BOUNDARY", PreviewSolverMode::SparseInteractive), ("b3_translated", "load:BOUNDARY", PreviewSolverMode::DenseScrutiny),
+    ("d1", "load:BOUNDARY", PreviewSolverMode::DenseScrutiny), ("d1_translated", "load:BOUNDARY", PreviewSolverMode::DenseScrutiny),
 ];
 
 fn motion() -> Value {
@@ -54,20 +61,25 @@ fn requests() -> impl Iterator<Item = &'static Request> {
     R_A.iter().chain(&R_B).chain(&R_C).chain(&R_D)
 }
 
-fn reactions_match(output: &MechanicsEnvelope, wire: &Value, exact: &Value, at: &str) {
-    for (node, components) in exact.as_object().unwrap() {
-        let supports: Vec<_> = wire["model"]["supports"].as_array().unwrap().iter().filter(|s| s["node"] == *node).map(|s| s["id"].as_str().unwrap()).collect();
-        for (index, name) in ["Fx", "Fy", "Fz", "Mx", "My", "Mz"].iter().enumerate() {
-            let family = &components.as_array().unwrap()[index / 3 * 3..index / 3 * 3 + 3];
-            let middle = |pair: &Value| { let (lo, hi) = bound_pair(pair); 0.5 * lo + 0.5 * hi };
-            let scale = exact.as_object().unwrap().values().flat_map(|c| c.as_array().unwrap()[index / 3 * 3..index / 3 * 3 + 3].iter())
-                .map(|pair| middle(pair).abs()).fold(0.0, f64::max);
-            let rows: Vec<_> = output.results.iter().filter(|r| r.kind == "support_reaction_component_v2" && supports.contains(&r.entity_ref.as_str())
-                && r.metadata.as_ref().is_some_and(|m| m.component == *name)).collect();
-            assert_eq!(rows.len(), supports.len(), "{at}: {node} {name}");
-            let observed: f64 = rows.iter().map(|r| r.value).sum();
-            let expected = middle(&family[index % 3]);
-            assert!((observed - expected).abs() <= TOLERANCE * scale, "{at}: {node} {name} {observed:e} exact {expected:e}");
+// Why: The recovery records checked elsewhere are internal. These are the forces that a person reads.
+fn members_match(output: &MechanicsEnvelope, exact: &Value, at: &str) {
+    const KINDS: [&str; 6] = ["element_local_axial_force", "element_local_shear_force_y", "element_local_shear_force_z",
+        "element_local_torsional_moment", "element_local_bending_moment_y", "element_local_bending_moment_z"];
+    let middle = |pair: &Value| { let (lo, hi) = bound_pair(pair); 0.5 * lo + 0.5 * hi };
+    for (index, kind) in KINDS.iter().enumerate() {
+        let family = index / 3 * 3..index / 3 * 3 + 3;
+        let scale = exact.as_object().unwrap().values().flat_map(|places| places.as_object().unwrap().values())
+            .flat_map(|values| values.as_array().unwrap()[family.clone()].iter()).map(|pair| middle(pair).abs()).fold(0.0, f64::max);
+        for (pipe, places) in exact.as_object().unwrap() {
+            for (place, values) in places.as_object().unwrap() {
+                let rows: Vec<_> = output.results.iter().filter(|r| r.kind == *kind && &r.entity_ref == pipe
+                    && r.metadata.as_ref().is_some_and(|m| &m.location == place)).collect();
+                assert_eq!(rows.len(), 1, "{at}: {pipe} {place} {kind}");
+                let expected = middle(&values[index]);
+                assert!((rows[0].value - expected).abs() <= TOLERANCE * scale, "{at}: {pipe} {place} {kind} {:e} exact {expected:e}", rows[0].value);
+            }
+            let published = output.results.iter().filter(|r| r.kind == *kind && &r.entity_ref == pipe).count();
+            assert_eq!(published, places.as_object().unwrap().len(), "{at}: {pipe} {kind}: every published place is compared");
         }
     }
 }
@@ -83,7 +95,8 @@ fn tie_solves(wire: &Value, exact: &Value, case: &str, mode: PreviewSolverMode, 
         return false;
     }
     displacements_match(&output, &exact["tie"]["displacements"], at);
-    reactions_match(&output, &wire, &exact["tie"]["reactions"], at);
+    each_support_matches(&output, &exact["tie"], at);
+    members_match(&output, &exact["tie"]["members"], at);
     let code = |state: &Value| ["inactive", "active", "sticking", "sliding"].iter().position(|name| state == name).unwrap() as f64;
     let admitted = exact["weak_states"].as_array().unwrap().iter().any(|states| {
         states.as_object().unwrap().iter().all(|(support, state)| output.results.iter()
@@ -101,7 +114,7 @@ fn tie_solves(wire: &Value, exact: &Value, case: &str, mode: PreviewSolverMode, 
 fn every_motion_case_matches_its_exact_reference() {
     let doc = motion();
     let mut ties = Vec::new();
-    let mut stopped = Vec::new();
+    let (mut stopped, mut now_solved) = (0, Vec::new());
     assert_eq!(requests().count(), doc["requests"].as_object().unwrap().len());
     for request in requests() {
         let row = &doc["requests"][request.name];
@@ -120,8 +133,12 @@ fn every_motion_case_matches_its_exact_reference() {
             for mode in MODES {
                 let at = format!("{} {case} {mode:?}", request.name);
                 if named {
+                    let listed = STOPPED.contains(&(request.name, case, mode));
                     if !tie_solves(&wire, exact, case, mode, &at) {
-                        stopped.push(at);
+                        assert!(listed, "{at} stopped without a result, and it solved before");
+                        stopped += 1;
+                    } else if listed {
+                        now_solved.push(at);
                     }
                     continue;
                 }
@@ -129,13 +146,17 @@ fn every_motion_case_matches_its_exact_reference() {
                 let state = &exact["strict_states"][0];
                 spring_actions_match(&output, &records, state, &springs, &wire, &at);
                 each_support_matches(&output, state, &at);
+                members_match(&output, &state["members"], &at);
             }
         }
     }
     ties.sort_unstable();
     assert_eq!(ties, TIES, "every tie by name");
     // Why: The test harness hides the output of a passing test unless it is written past it.
-    writeln!(std::io::stderr(), "{} of {} tie solves did not converge (issue #962): {}", stopped.len(), 2 * TIES.len(), stopped.join(", ")).unwrap();
+    writeln!(std::io::stderr(), "{stopped} of {} tie solves stopped without a result (issue 962)", 2 * TIES.len()).unwrap();
+    for at in now_solved {
+        writeln!(std::io::stderr(), "{at} now solves. Take it out of STOPPED.").unwrap();
+    }
 }
 
 // Why: A total for the node would hide a wrong share between two supports that hold the same direction.

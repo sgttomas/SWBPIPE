@@ -61,25 +61,59 @@ def agree(checks):
     return checks
 
 
+def member_forces(generator, model, u, groups):
+    """Signed forces and moments of each pipe at its ends and three stations, in its own axes.
+
+    At an end the node acts on the pipe. At a station the part toward end j acts on the part toward end i.
+    """
+    result = {}
+    for pipe, stiffness, turn, length, dofs in model.members:
+        nodal = [sum(a * u[d] for a, d in zip(row, dofs)) for row in stiffness]
+        ends = [sum(a * b for a, b in zip(row, nodal)) for row in turn]
+        places = {"end_i": ends[:6], "end_j": ends[6:]}
+        for name, part in (("quarter_1", F(1, 4)), ("midspan", F(1, 2)), ("quarter_3", F(3, 4))):
+            cut = [-value for value in ends[:6]]
+            cut[4] -= part * length * ends[2]
+            cut[5] += part * length * ends[1]
+            places[name] = cut
+        for name, values in places.items():
+            for kind, part in (("axial", values[:1]), ("shear", values[1:3]), ("torsion", values[3:4]), ("bending", values[4:])):
+                if generator.sqrt_bounds(sum(value * value for value in part)) != groups[pipe][name][kind]:
+                    raise SystemExit(f"{pipe} {name} {kind} differs from the frozen generator")
+        result[pipe] = {name: [generator.bounds(value) for value in values] for name, values in places.items()}
+    return result
+
+
 def motion(diameter, wall):
     area, second, torsion = properties(diameter, wall)
     leaves = f'{area!r}, "I_m4": {second!r}, "J_m4": {torsion!r}'
     generator, names = load(MOTION, [(OLD_LEAVES, leaves), ("OD, WALL = 0.206, 0.011", f"OD, WALL = {diameter}, {wall}")])
-    enumerate_case, ties = generator.enumerate_case, {}
+    enumerate_case, published, rows = generator.enumerate_case, generator.published, []
 
-    def with_ties(model, case):
-        """The permitted states of a tie share one equilibrium, so one point serves them all."""
+    def keeping_rows(*arguments):
+        rows.append(published(*arguments))
+        return rows[-1]
+
+    def with_members_and_ties(model, case):
+        """The admitted states of a tie give one answer, down to each support's own force."""
+        rows.clear()
         oracle, states = enumerate_case(model, case)
-        weak = [(u, r) for kind, _, u, r in states if kind == "weak"]
-        if weak:
-            if oracle["strict_states"] or any(point != weak[0] for point in weak):
-                raise SystemExit(f"{case['id']} is not a tie")
-            oracle["tie"] = {
-                kind: {node: [generator.bounds(v) for v in values[6 * i:6 * i + 6]] for i, node in enumerate(model.nodes)}
-                for kind, values in zip(("displacements", "reactions"), weak[0])}
+        answers = []
+        for (kind, _, u, _), (groups, signed, displacements) in zip(states, rows, strict=True):
+            answers.append((kind, {
+                "displacements": displacements, "members": member_forces(generator, model, u, groups),
+                "signed": {support: {"components": row["components"]} for support, row in signed.items()}}))
+        strict = [answer for kind, answer in answers if kind == "strict"]
+        for state, answer in zip(oracle["strict_states"], strict, strict=True):
+            state["members"] = answer["members"]
+        ties = [answer for kind, answer in answers if kind == "weak"]
+        if ties:
+            if strict or any(answer != ties[0] for answer in ties):
+                raise SystemExit(f"{case['id']} is not a tie with one answer")
+            oracle["tie"] = ties[0]
         return oracle, states
 
-    names["enumerate_case"] = with_ties
+    names["enumerate_case"], names["published"] = with_members_and_ties, keeping_rows
     # Why: The frozen generator would read its own guide only to hash it.
     names["FIXED_FILES"] = ()
     files = generator.build()
@@ -99,26 +133,46 @@ def hanger(generator, row):
             "ref = importlib.util.module_from_spec(_spec)\n_spec.loader.exec_module(ref)\n")
     law, _ = load(PRELOAD, [(text, "")], ref=generator)
     model = generator.Model(row["document"])
-    row["applied_force"], row["support_force"] = {}, {}
+    row["applied_force"] = {}
     for case in model.cases:
-        without, _, _ = law.enumerate_case_law(model, case, law.preloads(model, row["document"], F(0)))
+        def solve(scale):
+            cold = law.preloads(model, row["document"], F(scale))
+            oracle, exact, base = law.enumerate_case_law(model, case, cold)
+            (state,), ((_, _, u, _, _),) = oracle["strict_states"], exact
+            state["members"] = member_forces(generator, model, u, state["groups"])
+            return cold, oracle, exact, base
+        _, without, _, _ = solve(0)
         law.check(f"c1_hanger {case['id']}: no cold load gives the motion generator's rows",
                   json.loads(json.dumps(without)) == row["cases"][case["id"]])
-        cold = law.preloads(model, row["document"], F(1))
-        oracle, exact, base = law.enumerate_case_law(model, case, cold)
-        force = law.closed_form(model, case["id"], exact, base, cold)
+        cold, oracle, exact, base = solve(1)
+        law.closed_form(model, case["id"], exact, base, cold)
         row["cases"][case["id"]] = oracle
         row["applied_force"][case["id"]] = generator.bounds(cold["support:K"][1])
-        row["support_force"][case["id"]] = generator.bounds(force)
     return agree(law.CROSS)
 
 
 def skew(diameter, wall):
     area, second, torsion = properties(diameter, wall)
-    generator, _ = load(SKEW, [
+    generator, names = load(SKEW, [
         (OLD_LEAVES, f'{area!r}, "I_m4": {second!r}, "J_m4": {torsion!r}'),
         ("OD 0.206 m, wall 0.011 m", f"OD {diameter} m, wall {wall} m")])
+    models = []
+
+    class Kept(generator.Model):
+        def __init__(self, *arguments):
+            super().__init__(*arguments)
+            models.append(self)
+
+    names["Model"] = Kept
     spec, cases = generator.product_cases()
+    for case, model in zip(cases, models, strict=True):
+        case["supports_at_B"] = supports = {}
+        for record in model.records[2:]:
+            (row, movement), = record["rows"]
+            supports[record["name"]] = {"movement": generator.num(movement), **(
+                {"direction": generator.vec(record["direction"])} if record["direction"] else {"axis": "XYZ"[row.index(1) - 6]})}
+        for spring in model.springs:
+            supports[spring["name"]] = {"direction": generator.vec(spring["c"]), "stiffness": generator.num(spring["k"])}
     return {"spec": spec, "cases": cases}
 
 

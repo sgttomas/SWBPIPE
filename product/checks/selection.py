@@ -17,7 +17,8 @@ SHARED = {"product/Cargo.toml", "product/Cargo.lock", "product/package.json",
           "product/package-lock.json", "product/tsconfig.json"}
 # Why: Only the safety job of every run and the repository regressions read the accepted definition's checksum.
 PRD_PIN = "docs/PRD.sha256"
-FIXTURES = ("fixtures/", "product/reference/core/", "product/reference/fixtures/", "product/reference/validation/")
+FIXTURES = ("fixtures/", "product/reference/core/", "product/reference/fixtures/", "product/reference/supports/",
+            "product/reference/validation/")
 # CLM-003's future checks are visible until their first real declaration.
 # This inventory is for reporting only. Selection uses actual inputs.
 KINDS = {
