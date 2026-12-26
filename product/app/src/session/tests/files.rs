@@ -250,20 +250,17 @@ fn a_document_refusal_reserves_each_copy_and_keeps_case_diagnostics_separate() {
         }
         let message = json!({"diagnostics":diagnostics,"status":{"mechanics":"MODEL_INCOMPLETE",
             "rule_check":"RULE_INPUTS_INCOMPLETE","professional_acceptance":"NOT_PROVIDED"}});
-        let host = ScriptedHost::normal();
-        let pool = MemoryPool::new(host.clone());
+        let pool = MemoryPool::new(ScriptedHost::normal());
+        let budget = pool.clone();
         let jobs = SolveJobRegistry::new(pool.clone())
             .unwrap()
             .process(Arc::new(Blocked(message.to_string())))
             .receive(move |_| {
+                // Why: The admitted worker retains its budget. The next interactive grant uses this one.
                 if short {
-                    // Why: Pressure before the frame arrives would refuse the worker itself.
-                    let host = host.clone();
-                    crate::memory_pool::ledger_probe::set_pool(move |bytes| {
-                        if (1 << 20..3 << 20).contains(&bytes) {
-                            host.set(|sample| sample.headroom_bytes = Some(3 << 20));
-                        }
-                    });
+                    budget
+                        .configure(budget.settings().0, 3 << 20, false)
+                        .unwrap();
                 }
             });
         let s = Session::open(

@@ -70,11 +70,16 @@ impl<D> Open<'_, D> {
             result.with_reader(kinds.clone(), |table| {
                 // Why: The frame grant excludes the diagnostics and case summaries held beside it.
                 let bytes = summary_bytes(model, table, result.context());
-                let _summary = memory.reserve("the case outcomes", bytes)?;
+                let _summary = memory
+                    .reserve("the case outcomes", bytes)
+                    .map_err(|e| format!("Not enough memory for the case outcomes. {e}"))?;
                 let messages: Messages =
                     serde_json::from_str(result.context()).map_err(|e| e.to_string())?;
-                let _copies =
-                    memory.reserve("the recorded case messages", messages.copy_bytes(model))?;
+                let _copies = memory
+                    .reserve("the recorded case messages", messages.copy_bytes(model))
+                    .map_err(|e| {
+                        format!("Not enough memory for the recorded case messages. {e}")
+                    })?;
                 let solve = NewSolve {
                     state: &result.state,
                     model,
