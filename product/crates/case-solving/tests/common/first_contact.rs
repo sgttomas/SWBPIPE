@@ -513,3 +513,38 @@ fn a_gap_or_a_second_rest_has_its_own_contact_state() {
         });
     }
 }
+
+#[test]
+fn orthogonal_and_collinear_arms_also_transmit_the_tip_load() {
+    for (x, y, couple) in [(0., 0.005, 0.), (0., 0.05, 0.), (0., 0.05, 160000.), (0.01, 0., 0.)] {
+        for fx in [0.00016, -0.00016, 53.] {
+            for (initial, grouped) in [("inactive", true), ("active", true), ("inactive", false), ("active", false)] {
+                let mut doc = request(fx, 1600., initial, Form::Original);
+                let model = &mut doc["model"];
+                if !grouped {
+                    model["supports"].as_array_mut().unwrap().pop();
+                }
+                model["nodes"][2]["position"] = json!({"x":10.+x,"y":y,"z":0.});
+                model["pipe_segments"][1]["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+                if couple != 0. {
+                    model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap().push(json!({
+                        "id":"tip-moment","category":"concentrated_moment","dimension":"moment","direction":"rotation_z",
+                        "magnitude":{"value":couple,"unit":"N*m"},"target":{"type":"node","node":"C"},"provenance":"invented"
+                    }));
+                }
+                solve(&doc, &format!("BC=({x},{y}) Fx={fx} Mz={couple} {initial} grouped={grouped}"), |out, at| {
+                    tip_shear(out, at);
+                    seat(out, at, "rest", fx < 0., (-fx).max(0.));
+                    if grouped {
+                        seat(out, at, "gap", false, 0.);
+                    }
+                    let root = result(out, "root", "support_reaction_component_v2", Some("Fx"), "N", at);
+                    assert!((root + fx.max(0.)).abs() <= 1e-4, "{at} root {root}");
+                    let moment = result(out, "root", "support_reaction_component_v2", Some("Mz"), "N*m", at);
+                    let expected = -1600. * (10. + x) - couple;
+                    assert!((moment - expected).abs() <= 1e-4 + 1e-6 * expected.abs(), "{at} root moment {moment}");
+                });
+            }
+        }
+    }
+}

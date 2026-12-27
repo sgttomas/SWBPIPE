@@ -62,12 +62,18 @@ fn relative(element: &FrameElement, u: &[f64], low: &[f64]) -> Result<[f64; ELEM
 }
 
 impl ContactFrame<'_> {
-    // Why: Coupled translations can lose a small force even when a common shift is inadmissible.
-    pub(super) fn coupled_translations(&self) -> bool {
+    // Why: A rigid rotation also couples the two ends of a member aligned with a global axis.
+    pub(super) fn coupled_motion(&self, free: &[usize], dimension: usize) -> bool {
+        let mut moving = vec![false; dimension];
+        for &d in free {
+            moving[d] = true;
+        }
         self.terms.iter().any(|term| {
             let row = term.row % DOF_PER_NODE;
             let col = term.col % DOF_PER_NODE;
-            term.value != 0.0 && row < 3 && col < 3 && row != col
+            term.value != 0.0 && moving[term.row] && moving[term.col]
+                && term.row / DOF_PER_NODE != term.col / DOF_PER_NODE
+                && row < 3 && row != col
         })
     }
 
