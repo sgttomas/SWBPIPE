@@ -486,9 +486,9 @@ fn timoshenko_partial_span_wind_matches_the_reference() {
 // Why: Replay refuses shear flexibility with partial wind.
 #[cfg(not(swbpipe_replay))]
 #[test]
-fn partial_wind_with_shear_on_a_line_with_no_contract_matches_beam_theory() {
+fn partial_wind_with_shear_on_an_older_milled_wall_matches_beam_theory() {
     let (od, l, e, g) = (input("/section/outside_diameter_m"), length(), input("/material/elastic_modulus_Pa"), input("/material/shear_modulus_Pa_preview_route"));
-    // Why: The W16T references are for the whole entered wall. Without a contract the line has that less the mill tolerance.
+    // Why: Older input with no wall mark and no allowance uses the wall less its mill tolerance. W16T uses all of it.
     let wall = input("/section/wall_thickness_m") - input("/section/mill_tolerance_m");
     let (ro, ri) = (od / 2.0, od / 2.0 - wall);
     let area = std::f64::consts::PI * (ro.powi(2) - ri.powi(2));
@@ -510,7 +510,7 @@ fn partial_wind_with_shear_on_a_line_with_no_contract_matches_beam_theory() {
         let mut wire = cantilever(Route::Preview, TIMOSHENKO, vec![case(CASE, Some(wind(&[], vec![("pipe:a-b", a, b)])), vec![])]);
         wire["model"]["model_settings"] = json!({"shear_model": TIMOSHENKO});
         for mode in MODES {
-            let what = format!("no contract, wind on [{a}, {b}], {}", mode.as_str());
+            let what = format!("older milled wall, wind on [{a}, {b}], {}", mode.as_str());
             let out = solved(&wire, Route::Preview, mode, &what);
             checks_passed(&out, &what);
             let row = |id: &str| {
@@ -530,6 +530,88 @@ fn partial_wind_with_shear_on_a_line_with_no_contract_matches_beam_theory() {
                 assert!((got - expected).abs() <= RELATIVE * expected.abs(), "{what}: {name} {got}, expected {expected}");
             }
         }
+    }
+}
+
+// Why: The window marks a milled wall nominal. The whole wall then carries the loads, with or without a contract.
+#[cfg(not(swbpipe_replay))]
+fn entered(shear_model: &str, generation: Value, allowance: bool) -> Value {
+    let mut wire = cantilever(Route::Preview, shear_model, vec![case(CASE, Some(generation), vec![])]);
+    let model = &mut wire["model"];
+    model["model_settings"] = json!({"shear_model": shear_model});
+    let section = &mut model["pipe_segments"][0]["section"];
+    section["mechanical_wall"] = json!("nominal");
+    if allowance {
+        section["corrosion_allowance"] = qv(input("/section/corrosion_allowance_m_exact_route"), "m");
+    }
+    wire
+}
+
+#[cfg(not(swbpipe_replay))]
+fn compare_entered(generation: &Value, reference: &Value, allowance: bool, rows_expected: usize) {
+    // Why: The W16T magnitudes and maxima follow from the components, which are compared.
+    let component = |r: &Value| ["support_reaction", "nodal_motion", "section_action", "section_stress"].contains(&r["quantity"].as_str().unwrap());
+    let wire = entered(reference["shear_model"].as_str().unwrap(), generation.clone(), allowance);
+    for mode in MODES {
+        let what = format!("entered line {} allowance {allowance} {}", reference["id"], mode.as_str());
+        let out = solved(&wire, Route::Preview, mode, &what);
+        checks_passed(&out, &what);
+        assert_eq!(exact_case(&out, CASE)["pipe_sections"][0]["stiffness_basis"], if allowance { Value::Null } else { json!("nominal_section") }, "{what}");
+        // Why: The reduced section needs an entered allowance.
+        let (n, _, _) = compare(&out, reference, CASE, &what, |r| component(r) && (allowance || r["section_basis"] != "reduced_section"));
+        assert_eq!(n, rows_expected, "{what}");
+    }
+}
+
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn wind_on_an_entered_line_with_no_contract_matches_the_whole_wall_references() {
+    let w16t: Value = serde_json::from_str(W16T_REFERENCES).unwrap();
+    let partial = ["W16T-CANT-INTERIOR", "W16T-CANT-PROXIMAL", "W16T-CANT-DISTAL", "W16T-CANT-NEARFULL", "W16T-CANT-INTERIOR-EB"];
+    let mut compared: Vec<(Value, Value)> = w16t["cases"].as_array().unwrap().iter().filter(|c| partial.contains(&c["id"].as_str().unwrap()))
+        .map(|c| {
+            let span = &c["request"]["marks"]["pipe:a-b"][0];
+            (c.clone(), wind(&[], vec![("pipe:a-b", rational(&span[0]), rational(&span[1]))]))
+        }).collect();
+    assert_eq!(compared.len(), partial.len());
+    for id in ["W16C-WIND-FULL-EX-EB", "W16C-WIND-FULL-EX-TIMOSHENKO", "W16C-WIND-PARTIAL-EX-EB"] {
+        let reference = case_ref(id);
+        let generation = reference_request(&reference).1["model"]["load_cases"][0]["equivalent_static"].clone();
+        compared.push((reference, generation));
+    }
+    for (reference, generation) in &compared {
+        compare_entered(generation, reference, false, 53);
+        compare_entered(generation, reference, true, 58);
+    }
+}
+
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn seismic_load_on_an_entered_line_with_no_contract_matches_the_whole_wall_references() {
+    let i = |name: &str| input(&format!("/section/{name}"));
+    let (ro, wall) = (i("outside_diameter_m") / 2.0, i("wall_thickness_m"));
+    let annulus = |outer: f64, inner: f64| std::f64::consts::PI * (outer * outer - inner * inner);
+    // Why: The metal has the whole wall. The bore holds what the mill tolerance and any entered allowance take from it.
+    let mass = |allowance: f64| i("material_density_kg_per_m3") * annulus(ro, ro - wall)
+        + i("contents_density_kg_per_m3") * annulus(ro - wall + i("mill_tolerance_m") + allowance, 0.0)
+        + i("insulation_density_kg_per_m3") * annulus(ro + i("insulation_thickness_m"), ro);
+    let with_allowance = mass(i("corrosion_allowance_m_exact_route"));
+    let stated = derived("mass_per_length_exact_route_kg_per_m");
+    assert!((with_allowance - stated).abs() <= RELATIVE * stated, "{with_allowance} vs {stated}");
+    let ratio = mass(0.0) / with_allowance;
+    assert!(1.0 - ratio > 1.0e6 * RELATIVE, "the allowance must change the mass by far more than the tolerance");
+    for id in ["W16C-SEISMIC-EX-EB", "W16C-SEISMIC-EX-TIMOSHENKO"] {
+        let reference = case_ref(id);
+        compare_entered(&seismic(), &reference, true, 58);
+        // Why: Every answer is proportional to the mass per length, and without an allowance only the contents differ.
+        let mut lighter = reference.clone();
+        for r in lighter["rows"].as_array_mut().unwrap() {
+            r["value"] = json!(value(r) * ratio);
+        }
+        for scale in lighter["zero_scales"].as_object_mut().unwrap().values_mut() {
+            scale["value"] = json!(value(scale) * ratio);
+        }
+        compare_entered(&seismic(), &lighter, false, 53);
     }
 }
 

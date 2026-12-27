@@ -377,6 +377,9 @@ const DOCUMENTS: [Document; 5] = [
 /// Solve every reference document on `route` and `model` in `mode`: product
 /// case id -> (reference id, envelope).
 fn solve_all(route: Route, model: Model, mode: PreviewSolverMode) -> Vec<(String, Value, &'static Document)> {
+    solve_edited(route, model, mode, |_| {})
+}
+fn solve_edited(route: Route, model: Model, mode: PreviewSolverMode, edit: fn(&mut Value)) -> Vec<(String, Value, &'static Document)> {
     let mut solved_cases = Vec::new();
     for doc in &DOCUMENTS {
         if doc.cant_only && model == Model::Fixed {
@@ -384,7 +387,8 @@ fn solve_all(route: Route, model: Model, mode: PreviewSolverMode) -> Vec<(String
         }
         let ids: Vec<String> = doc.names.iter().map(|n| format!("SCW-{}-{}-{n}", model_tag(model), route_tag(route))).collect();
         let cases = ids.iter().map(|id| case_of(reference(id), &format!("case:{id}"))).collect();
-        let wire = document(route, model, doc.components, cases);
+        let mut wire = document(route, model, doc.components, cases);
+        edit(&mut wire);
         let out = solved(&wire, mode, &format!("{:?}", doc.names));
         for id in ids {
             solved_cases.push((id, out.clone(), doc));
@@ -428,6 +432,35 @@ fn every_seismic_reference_case_is_reproduced() {
         .map(|c| c["id"].as_str().unwrap().to_string()).collect();
     assert_eq!(compared.len(), 32);
     assert_eq!(compared, package, "every seismic reference case of the package is compared");
+}
+
+// Why: The window marks a milled wall nominal. With its allowance entered, the line has the masses of the EX references.
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn seismic_component_loads_on_an_entered_line_with_no_contract_match_the_whole_wall_references() {
+    let enter = |wire: &mut Value| {
+        let model = wire["model"].as_object_mut().unwrap();
+        model.remove("pressure_contract").unwrap();
+        for case in model["load_cases"].as_array_mut().unwrap() {
+            case.as_object_mut().unwrap().remove("pressure_regions").unwrap();
+        }
+        for pipe in model["pipe_segments"].as_array_mut().unwrap() {
+            pipe["section"]["mechanical_wall"] = json!("nominal");
+        }
+    };
+    let mut compared = std::collections::BTreeSet::new();
+    for model in [Model::Cant, Model::Fixed] {
+        for mode in MODES {
+            for (id, out, _) in solve_edited(Route::Ex, model, mode, enter) {
+                let r = reference(&id);
+                let (n, failures) = measure(&out, r, &format!("case:{id}"));
+                assert_eq!(n, r["rows"].as_array().unwrap().len(), "{id}: every row is compared");
+                assert!(failures.is_empty(), "{id} {}: {}", mode.as_str(), failures.join("\n"));
+                compared.insert(id);
+            }
+        }
+    }
+    assert_eq!(compared.len(), 16);
 }
 
 /// Each labelled control is a wrong rule, and the product must disagree

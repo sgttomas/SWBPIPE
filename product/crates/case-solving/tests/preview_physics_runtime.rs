@@ -348,7 +348,6 @@ fn assert_contract(v: &Value) {
 }
 
 // ------------------------------------------------------------------ M14 / M33
-#[cfg(swbpipe_replay)]
 #[test]
 fn m33_headline_is_all_case_maximum_with_first_case_control() {
     let refs = refs();
@@ -366,7 +365,7 @@ fn m33_headline_is_all_case_maximum_with_first_case_control() {
             close(maximum(&v, "pipe:a-b", "case:A").unwrap(), num(&g["case_A_max_Pa"]), 0.0, "case A max");
             close(maximum(&v, "pipe:a-b", "case:B").unwrap(), num(&g["case_B_max_Pa"]), 0.0, "case B max");
             close(maximum(&v, "pipe:a-b", "case:A").unwrap(), num(&refs["REF-M14-A"]["circular_normal_max_Pa"]), 0.0, "REF-M14-A");
-            let h = &v["summary"]["max_open_formula_stress"];
+            let h = stress_headline(&v);
             close(num(&h["value"]), num(&g["headline_Pa"]), 0.0, "stress headline");
             assert_eq!(h["unit"], "Pa");
             assert_eq!(h["location_ref"], "pipe:a-b");
@@ -955,7 +954,6 @@ fn m08_marker_intensified_measure_matches_references_and_never_combines() {
     assert_eq!(v["summary"]["component_stress_modifier_count"], json!(0));
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn m08_headline_tie_rule() {
     let m08 = refs()["REF-M08-L"].clone();
@@ -963,7 +961,7 @@ fn m08_headline_tie_rule() {
         let v = solved(&l_model(sif(Some(1.08)), json!([case("case:up", json!([force("up", "node:c", "global_z", 1000.0)]))]), json!([])), mode);
         let ab = maximum(&v, "pipe:a-b", "case:up").unwrap();
         let bc = maximum(&v, "pipe:b-c", "case:up").unwrap();
-        let h = &v["summary"]["max_open_formula_stress"];
+        let h = stress_headline(&v);
         close(num(&h["value"]), num(&m08["headline_Pa"]), 0.0, "M08 headline");
         if ab.to_bits() == bc.to_bits() {
             assert_eq!(h["location_ref"], "pipe:a-b", "identity tie-break");
