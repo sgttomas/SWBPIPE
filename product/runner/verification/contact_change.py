@@ -1,4 +1,4 @@
-"""The single comparison that introduces the contact correction after DEL-03-13."""
+"""Check the single change resolving the axial seat on a cantilever with an overhang."""
 from hashlib import sha256
 import json
 
@@ -9,12 +9,11 @@ from product.reference.translator import typed_only
 from . import contact_bytes, overhang, replay, support_states
 from .expected.population import require
 
-REPAIR = "3bba4c96fd795842499b162c29bc7c8284e5b934"
+REPAIR = "75fce768760ee66644ca2ac0ace9077adec21f82"
 BASE = "5e2298865e984ffe473848c7bb40bb4114dbc600"
 TIE = "326cf013db9cd4e3a37870229c395ec8426ba84034e0e0dab96a35aad1707672"
 ADDED = TIE, "sparse_interactive"
-# The original ordinary value solves in both pre-deletion measurements
-# (27e83168cc and ffb5f4be19). Keep these separate from the additional call.
+# Why: The two earlier measurements must agree independently of the single additional call.
 ORIGINAL = "204b200c320389a2e5b137fb0e8d62c33a5d31828ec3946d2ef251a2387ff9bb"
 TYPED = "774f458f6af88df952764ccfd1c4e1bf739173b56adad00bb4e8e2976e0c93c6"
 INPUTS = "b52a98e6c7c7b584f9a454f8e74b0cb9ba55c4c5aa1b46edeac7f76eeb25bc5c"
@@ -25,8 +24,7 @@ OVERHANGS = "c7570697738d91a840f4e2c4a7f889529e0de74f0db4de8c45a8a9e1b472fe33"
 def crossing(root, old, new):
     if old != BASE or REPAIR.encode() not in git(root, "rev-list", f"{old}..{new}").splitlines():
         return False
-    # The verification branch may be joined with the solver in a merge.
-    # The solver sources must still be exactly the ones examined.
+    # Why: Joining the verifier must leave the examined solver tree intact.
     return not git(root, "diff", "--name-only", REPAIR, new, "--", ".", ":(exclude)product/runner/verification/**")
 
 
@@ -160,8 +158,7 @@ def correction(request, entry, mode, left, right):
     result.update(measurements=len(head.measurements), deltas=len(movement.measurements),
                   max_use=max(float(m.error / m.allowance) for m in checked))
     if key == TIE:
-        # Both replies must pass independently. The additional cross-check
-        # covers mode-independent metadata absent from the sparse refusal.
+        # Why: The sparse refusal contains no metadata for the new result rows.
         result["metadata"] = contact_bytes.signature(right, across_modes=True)
     if (key, mode) == ADDED:
         require(old["status"]["mechanics"] == "MODEL_INCOMPLETE" and old["results"] == []

@@ -42,8 +42,7 @@ def member(add, pipe, poisson, axial, transverse, fx, fy, start, end):
     normal = axial / area
     shear = abs(transverse) * ((3 + 2 * poisson) * outer**2 + (1 + 2 * poisson) * inner**2)
     shear /= 4 * (1 + poisson) * inertia
-    # With global Z as the reference, local y points out of plane and local z
-    # points to the right of the member. Positive planar bending is then My.
+    # Why: With global Z as local y, positive planar bending is My and transverse shear points along minus z.
     vertical = pipe["y_reference"]["z"] == 1
     for j, station in enumerate(STATIONS):
         moment = (start * (4 - j) + end * j) / 4
@@ -52,7 +51,7 @@ def member(add, pipe, poisson, axial, transverse, fx, fy, start, end):
                    ("shear_force_z", -transverse if vertical else 0), ("torsional_moment", 0),
                    ("bending_moment_y", my), ("bending_moment_z", mz))
         for field, action in actions:
-            # The i-end action is opposite to the j-side cut used for stresses.
+            # Why: The i-end action is opposite to the j-side cut used for stresses.
             add(name, "element_local_" + field, field, station, "N" if "force" in field else "N*m",
                 -action if j == 0 else action)
         bending = abs(moment) * outer / inertia
@@ -94,8 +93,7 @@ def statics(request):
     _, _, area, inertia = section(first)
     _, _, tip_area, tip_inertia = section(last)
 
-    # Cut just above the clamp. A bearing takes all the thrust or none.
-    # At zero thrust the established dense reading has the rest seated.
+    # Why: At zero thrust either state balances the frame, but the established dense reading must stay seated.
     states, forces = {}, {}
     for seat in seats:
         law = seat["nonlinear"]
@@ -110,8 +108,7 @@ def statics(request):
         if law["behavior"] == "gap":
             require(bx < law["gap"]["value"], "overhang no longer has an open gap")
 
-    # Superpose the end shear and end couple on AB. Carry that rigid motion
-    # to C before adding BC's own axial extension, flexure and rotation.
+    # Why: The tip displacement includes rigid motion of the seat as well as bending and axial stretch.
     by = (fy * length**3 / 3 + moment * length**2 / 2) / (elastic * inertia)
     angle = (fy * length**2 / 2 + moment * length) / (elastic * inertia)
     u = axial * arm / (elastic * tip_area)
@@ -204,8 +201,7 @@ def compare(request, envelope):
         actual = amount * scale
         expected.append(value(name, unit, target))
         observed.append(value(name, unit, actual))
-        # The general force allowance can hide a spurious reaction on an
-        # unloaded seat. Also check the small signed extension on its own scale.
+        # Why: The general force allowance can hide a spurious reaction on an unloaded seat.
         if (entity in states or (kind == SUP and (target == 0 or meta["component"] == "Fx"))
                 or (entity == "node:1" and kind == "global_nodal_displacement_x")):
             if abs(actual - target) > abs(target) * 1e-6:
