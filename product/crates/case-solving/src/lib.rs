@@ -4607,20 +4607,21 @@ fn solve_prepared_load_case(
     // reason, if not; the state evidence, the held-status source, the bound and
     // the integrity sentence below read `confirmed`.
     let released = confirmed.is_some() && nonlinear_staged.is_some();
+    let published_reactions = selected_nonlinear.as_ref().map(|solve| {
+        nonlinear_staged.as_ref().filter(|_| released)
+            .map_or_else(|| loop_support_totals(solve, &built.nonlinear_supports).into_owned(), |staged| staged.reactions.clone())
+    });
     #[cfg(test)]
     corrected_displacement_tests::NONLINEAR_REACTION_PROBE.with(|probe| {
-        if let (Some(records), Some(solve)) = (probe.borrow_mut().as_mut(), selected_nonlinear.as_ref()) {
+        if let (Some(records), Some(solve), Some(published)) =
+            (probe.borrow_mut().as_mut(), selected_nonlinear.as_ref(), published_reactions.as_ref())
+        {
             records.push(corrected_displacement_tests::NonlinearReactionPublication {
                 case_id: load_case.id.clone(),
                 loop_reactions: solve.reactions.clone(),
-                published: nonlinear_staged.as_ref().filter(|_| released).map_or_else(|| solve.reactions.clone(), |staged| staged.reactions.clone()),
+                published: published.clone(),
             });
         }
-    });
-    // The nonlinear support law gate's node totals: the reaction vector the case's
-    // nonlinear rows are published from (`support_law_gate`).
-    let published_reactions: Option<Vec<f64>> = selected_nonlinear.as_ref().map(|solve| {
-        nonlinear_staged.as_ref().filter(|_| released).map_or_else(|| solve.reactions.clone(), |staged| staged.reactions.clone())
     });
     if let Some(staged) = nonlinear_staged.filter(|_| released) {
         release_confirmed_rows(&mut results, staged);
@@ -4897,12 +4898,12 @@ fn solve_prepared_load_case(
             {
                 let slot = dof_index(nonlinear.dof);
                 if slot < 6 {
-                    let row = reactions[index * DOF_PER_NODE + slot];
-                    vector[slot] = selected_nonlinear.as_ref().map_or(row, |solve| {
-                        let share = solve.shared_dof.iter().flat_map(|group| &group.shares)
-                            .find(|share| share.support_id == support.id);
-                        share.map_or_else(|| lone_support_action(solve, nonlinear, row), |share| share.own_force)
+                    let own = selected_nonlinear.as_ref().and_then(|solve| {
+                        solve.shared_dof.iter().flat_map(|group| &group.shares)
+                            .find(|share| share.support_id == support.id)
                     });
+                    let totals = published_reactions.as_deref().filter(|_| !released).unwrap_or(&reactions);
+                    vector[slot] = own.map_or(totals[index * DOF_PER_NODE + slot], |share| share.own_force);
                 }
             }
             } if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) {
@@ -6219,6 +6220,9 @@ fn solve_prepared_load_case(
             #[cfg(any(test, swbpipe_replay))]
             preview: preview_record.as_ref(),
             reactions,
+            equilibrium_reactions: selected_nonlinear.as_ref()
+                .filter(|solve| !released && solve.relative_frame_motions().is_some())
+                .map(|solve| solve.reactions.as_slice()),
             held,
             held_named: &held_named,
             held_states: &held_states,
@@ -6309,18 +6313,24 @@ struct NonlinearSupportBuild {
     derived_friction_normal_reactions: Vec<DerivedFrictionNormalReaction>,
 }
 
-// Why: A free equation measures numerical imbalance. Only a restraint in the solved boundary carries its reaction.
-fn lone_support_action(solve: &NonlinearFrameSolveResult, support: &NonlinearSupport, row: f64) -> f64 {
-    if solve.relative_frame_motions().is_none() || matches!(support.behavior, NonlinearSupportBehavior::Friction) {
-        return row;
+// Why: A refined free equation measures imbalance. Its residual is checked separately from actual support loads.
+fn loop_support_totals<'a>(
+    solve: &'a NonlinearFrameSolveResult,
+    supports: &[NonlinearSupport],
+) -> std::borrow::Cow<'a, [f64]> {
+    let mut totals = std::borrow::Cow::Borrowed(solve.reactions.as_slice());
+    if let Some(last) = solve.iterations.last().filter(|_| solve.relative_frame_motions().is_some()) {
+        for support in supports {
+            let d = support.node_index * DOF_PER_NODE + dof_index(support.dof);
+            if !matches!(support.behavior, NonlinearSupportBehavior::Friction)
+                && !solve.shared_dof.iter().any(|group| group.global_dof == d)
+                && last.product_equilibrium.rows.iter().any(|row| row.global_dof == d)
+            {
+                totals.to_mut()[d] = 0.0;
+            }
+        }
     }
-    let global = support.node_index * DOF_PER_NODE + dof_index(support.dof);
-    if solve.final_states.iter().any(|s| s.support_id == support.support_id && s.state == ActiveSetState::Inactive)
-        && solve.iterations.last().is_some_and(|last| !last.active_restrained_dofs.contains(&global))
-    {
-        return 0.0;
-    }
-    row
+    totals
 }
 
 fn append_nonlinear_support_loop_results(
@@ -6624,7 +6634,7 @@ fn append_nonlinear_support_loop_results(
                         results,
                         &format!("result:nonlinear-support:{suffix}:{dof}-reaction"),
                         "nonlinear_support_final_reaction",
-                        share.map_or_else(|| lone_support_action(&solve, support, reactions[global]), |share| share.own_force),
+                        share.map_or(reactions[global], |share| share.own_force),
                         reaction_unit,
                         &support.support_id,
                         "nonlinear_support_final_reaction",
@@ -6639,7 +6649,7 @@ fn append_nonlinear_support_loop_results(
                     );
                 }
             };
-            emit_dependent_rows(results, &solve.reactions);
+            emit_dependent_rows(results, &loop_support_totals(&solve, &built.nonlinear_supports));
             let staged = match &confirmation {
                 Some(Confirmation::Established(state)) if !off(Step::CertifiedPublication) => {
                     let mut certified = solve.reactions.clone();
