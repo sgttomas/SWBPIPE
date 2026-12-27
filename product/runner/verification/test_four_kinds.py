@@ -1172,7 +1172,7 @@ class ContactCorrection(unittest.TestCase):
         work = readings[prefix + "work-residual"]
         work["metadata"] = dict(basis="observed_governing_global_dof=Some(13)")
         readings["result:disp:node-2:uy"] = dict(value=-3.)
-        message = "residual ratio 1e-15 of 1e-13 allowed, at node:2:UY. " * 2
+        message = "residual ratio 2.00e-15 of 9.95e-14 allowed, at node:2:UY. " * 2
         contact_bytes.integrity(message, readings)
         for name in ("force", "moment", "work"):
             with patch.dict(readings[prefix + name + "-residual"], value=-1.), self.assertRaisesRegex(ValueError, "absolute"):
@@ -1181,3 +1181,65 @@ class ContactCorrection(unittest.TestCase):
             contact_bytes.integrity(message, readings)
         with patch.dict(work, metadata=dict(basis="")), self.assertRaisesRegex(ValueError, "governing"):
             contact_bytes.integrity(message, readings)
+
+    def test_gap_reports_must_agree_on_the_ratio_target_and_equation(self):
+        statement = "residual ratio 1.63e-15 of 9.95e-14 allowed, at node:2:UX. "
+        contact_bytes.nearest(statement * 2)
+        for old, new in (("1.63e-15", "0.00e0"), ("9.95e-14", "1e+60"), ("node:2:UX", "node:2:RZ")):
+            with self.subTest(field=old), self.assertRaisesRegex(ValueError, "inconsistent"):
+                contact_bytes.nearest((statement * 2).replace(old, new, 1))
+        for old, new in (("9.95e-14", "1e+60"), ("9.95e-14", "1.28e-13"), ("node:2:UX", "node:1:UX"),
+                         ("node:2:UX", "node:2:UZ"), ("node:2:UX", "node:1:RZ"), ("1.63e-15", "1.00e999"),
+                         ("1.63e-15", "1.00e-75"), ("1.63e-15", "0.00e0"), ("1.63e-15", "1.00e-12")):
+            with self.subTest(field=old, value=new), self.assertRaisesRegex(ValueError, "gap residual"):
+                contact_bytes.nearest(statement.replace(old, new) * 2)
+
+    def test_straight_extremum_requires_both_the_width_budget_and_exact_midpoint(self):
+        from math import inf, nextafter
+
+        def record(lower, upper):
+            return dict(value_lower_pa=lower, value_upper_pa=upper, global_upper_bound_pa=upper,
+                        certified_gap_pa=nextafter(upper - lower, inf))
+
+        lower = 10_000_000.
+        valid = record(lower, lower + 2**-24)
+        midpoint = lower + 2**-25
+        contact_bytes.bounds(valid, midpoint)
+        wide = record(lower, lower + 1e6)
+        with self.assertRaisesRegex(ValueError, "bounds"):
+            contact_bytes.bounds(wide, lower + 5e5)
+        narrower = record(lower, valid["value_upper_pa"] + 1e-6)
+        with self.assertRaisesRegex(ValueError, "bounds"):
+            contact_bytes.bounds(narrower, midpoint)
+        for field in contact_bytes.EXTREMA:
+            for bad in (True, False, inf, float("nan")):
+                with self.subTest(field=field, bad=bad), self.assertRaisesRegex(ValueError, "bounds"):
+                    contact_bytes.bounds(dict(valid, **{field: bad}), midpoint)
+        with self.assertRaisesRegex(ValueError, "bounds"):
+            contact_bytes.bounds(record(1., 1.), True)
+
+    def test_work_and_its_limits_must_use_the_same_motion(self):
+        factors = (2**-51, 2**-48, 2**-42)
+        values = tuple(v * 1.75 for v in factors)
+        contact_bytes.work_products(factors, values)
+        for index in range(3):
+            bad = list(values)
+            bad[index] *= 0.75
+            with self.assertRaisesRegex(ValueError, "work products"):
+                contact_bytes.work_products(factors, tuple(bad))
+
+    def test_opposing_support_ranges_have_the_sign_and_force_of_the_input(self):
+        request = dict(model=dict(load_cases=[dict(primitive_loads=[dict(magnitude=dict(value=-1000.))])]))
+        warning = ("total reaction 1000 N. support support:rest carries 1000 N, range 1000 to inf; "
+                   "support support:hold carries 0 N, range -inf to 0. ")
+        first = dict(metadata=dict(basis="active; share_range=1000..inf"), value=1000.)
+        last = dict(metadata=dict(basis="inactive; share_range=-inf..0"), value=0.)
+        rows = {"result:nonlinear-support:support-rest:ux-reaction": first,
+                "result:nonlinear-support:support-hold:ux-reaction": last}
+        contact_bytes.shares(request, warning, rows)
+        with self.assertRaisesRegex(ValueError, "shares"):
+            contact_bytes.shares(request, warning.replace("range 1000", "range 0"), rows)
+        for bad in (dict(value=999.), dict(metadata=dict(basis="active; share_range=0..inf")),
+                    dict(metadata=dict(basis="active; share_range=0..inf; share_range=1000..inf"))):
+            with patch.dict(first, bad), self.assertRaisesRegex(ValueError, "range"):
+                contact_bytes.shares(request, warning, rows)
