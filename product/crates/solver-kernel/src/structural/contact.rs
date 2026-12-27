@@ -62,6 +62,80 @@ fn relative(element: &FrameElement, u: &[f64], low: &[f64]) -> Result<[f64; ELEM
 }
 
 impl ContactFrame<'_> {
+    // Why: An unloaded axial run carries constant force. Subtracting separate nearly equal updates can lose that relation.
+    pub(super) fn interpolate_axial<R: super::Represented + ?Sized>(
+        &self,
+        equations: &R,
+        u: &mut [f64],
+        low: &mut [f64],
+    ) -> Result<(), StructuralError> {
+        let system = equations.view();
+        let mut links = vec![None; u.len()];
+        for &i in system.free_dofs {
+            let axis = i % DOF_PER_NODE;
+            if axis >= 3 || system.force[i] != 0.0 {
+                continue;
+            }
+            let mut row = equations.row(i).filter(|&(_, k)| k != 0.0);
+            let mut adjacent = row.clone().filter(|&(j, _)| j != i);
+            let (Some((a, ka)), Some((b, kb)), None) = (adjacent.next(), adjacent.next(), adjacent.next()) else {
+                continue;
+            };
+            if a % DOF_PER_NODE != axis || b % DOF_PER_NODE != axis || ka >= 0.0 || kb >= 0.0
+                || !row.any(|(j, k)| j == i && k == -ka - kb)
+            {
+                continue;
+            }
+            if let Some(ledger) = self.ledger {
+                let mut force = ExactAccumulator::new();
+                ledger.accumulate_dof(i, &mut force, false).map_err(sum_range)?;
+                if !force.is_zero() {
+                    continue;
+                }
+            }
+            links[i] = Some([(a, -ka), (b, -kb)]);
+        }
+        // Why: Even a spring absorbed into the rounded diagonal can carry load.
+        for &(i, _) in self.springs {
+            links[i] = None;
+        }
+        for &(base, position) in system.prescribed {
+            if position != 0.0 {
+                continue;
+            }
+            for (first, _) in equations.row(base).filter(|&(j, k)| j != base && k != 0.0) {
+                let Some(pair) = links[first] else { continue };
+                let Some((_, k)) = pair.iter().find(|&&(j, _)| j == base) else { continue };
+                let mut scale = *k;
+                let mut path = vec![(first, *k)];
+                let (mut previous, mut end) = (base, first);
+                while let Some(pair) = links[end].take() {
+                    let (next, stiffness) = if pair[0].0 == previous { pair[1] } else { pair[0] };
+                    scale = scale.min(stiffness);
+                    path.push((next, stiffness));
+                    (previous, end) = (end, next);
+                }
+                // Why: Only ratios of compliances matter. A dimensional reciprocal can exceed the working range.
+                let mut sum = ExactAccumulator::new();
+                for (_, stiffness) in &mut path {
+                    sum.add(super::checked_quotient(scale, *stiffness)?).map_err(sum_range)?;
+                    *stiffness = sum.round().map_err(sum_range)?;
+                }
+                let (_, total) = path.pop().expect("the run includes its end");
+                for (i, part) in path {
+                    let fraction = super::checked_quotient(part, total)?;
+                    let mut value = ExactAccumulator::new();
+                    value.add_product(u[end], fraction).map_err(sum_range)?;
+                    value.add_product(low[end], fraction).map_err(sum_range)?;
+                    u[i] = value.round().map_err(sum_range)?;
+                    value.add(-u[i]).map_err(sum_range)?;
+                    low[i] = value.round().map_err(sum_range)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     // Why: A tip takes the motion of its joint through translation and rotation, even on an axis-aligned arm.
     pub(super) fn coupled_overhang(&self, free: &[usize], dimension: usize) -> bool {
         let mut incident = vec![0; dimension / DOF_PER_NODE];
@@ -180,8 +254,7 @@ impl ContactFrame<'_> {
 }
 
 impl TranslationBalance {
-    /// An empty list allows relative refinement without a common shift.
-    /// Without a fixed base, sensitivity may come from a ground spring alone.
+    // Why: Without a fixed base, sensitivity may come from a ground spring alone.
     pub(crate) fn for_frame(
         balances: Vec<Self>,
         elements: &[FrameElement],
@@ -199,7 +272,6 @@ impl TranslationBalance {
         bodies.iter().all(|nodes| nodes.iter().any(clamped)).then_some(balances)
     }
 
-
     // Why: A common translation z changes just coordinate d if Kz = k e_d and z'K = k e_d' on the non-base block.
     pub(crate) fn from_terms(
         axis: usize,
@@ -210,7 +282,7 @@ impl TranslationBalance {
     ) -> Option<Self> {
         use crate::exact_sum::exact_rounded_sum;
         let on_axis = |d: usize| d % DOF_PER_NODE == axis;
-        // Why: Only coupling between translations can cause this loss of transverse force.
+        // Why: This independent shift addresses coupling between translations. Rotation can still need relative motion.
         let transverse = |col: usize| col % DOF_PER_NODE < 3 && !on_axis(col);
         if !terms
             .iter()

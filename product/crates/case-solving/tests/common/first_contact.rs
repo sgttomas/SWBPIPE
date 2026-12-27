@@ -391,6 +391,22 @@ fn seat(out: &MechanicsEnvelope, at: &str, id: &str, active: bool, expected: f64
     }
 }
 
+fn split_feed(model: &mut Value, stations: &[(&str, f64)]) {
+    for (index, &(id, x)) in stations.iter().enumerate() {
+        let nodes = model["nodes"].as_array_mut().unwrap();
+        let mut mid = nodes[0].clone();
+        mid["id"] = json!(id);
+        mid["position"]["x"] = json!(x);
+        nodes.insert(index + 1, mid);
+        let pipes = model["pipe_segments"].as_array_mut().unwrap();
+        let mut segment = pipes[index].clone();
+        segment["id"] = json!(format!("to-{id}"));
+        segment["to"] = json!(id);
+        pipes[index]["from"] = json!(id);
+        pipes.insert(index, segment);
+    }
+}
+
 #[test]
 fn subdividing_the_feed_span_preserves_the_axial_load_path() {
     for fx in [-0.00016, 0.00016] {
@@ -398,17 +414,7 @@ fn subdividing_the_feed_span_preserves_the_axial_load_path() {
             let mut doc = request(fx, 1600., initial.unwrap_or("inactive"), Form::Original);
             let model = &mut doc["model"];
             model["supports"].as_array_mut().unwrap().truncate(if initial.is_some() { 2 } else { 1 });
-            let nodes = model["nodes"].as_array_mut().unwrap();
-            let mut mid = nodes[0].clone();
-            mid["id"] = json!("M");
-            mid["position"]["x"] = json!(4.);
-            nodes.insert(1, mid);
-            let pipes = model["pipe_segments"].as_array_mut().unwrap();
-            pipes.insert(0, pipes[0].clone());
-            pipes[0]["id"] = json!("AM");
-            pipes[0]["to"] = json!("M");
-            pipes[1]["id"] = json!("MB");
-            pipes[1]["from"] = json!("M");
+            split_feed(model, &[("M", 4.)]);
             solve(&doc, &format!("split Fx={fx} {initial:?}"), |out, at| {
                 tip_shear(out, at);
                 let carried = if initial.is_some() { fx.max(0.) } else { fx };
@@ -569,4 +575,48 @@ fn a_free_row_still_reports_equilibrium_without_loading_the_released_support() {
             end_actions(out, at, false, false, fx, 0., 0.);
         });
     }
+}
+
+#[test]
+fn a_transverse_force_alone_keeps_the_split_span_at_the_seat() {
+    let splits: &[&[(&str, f64)]] = &[&[("M", 4.)], &[("M", 2.), ("N", 7.)]];
+    for stations in splits {
+        for (x, y) in [(0., 0.05), (0.05, 0.01), (0.05, -0.01)] {
+            for initial in ["inactive", "active"] {
+                let mut doc = request(0., 1600., initial, Form::Original);
+                let model = &mut doc["model"];
+                model["supports"].as_array_mut().unwrap().pop();
+                model["nodes"][2]["position"] = json!({"x":10.+x,"y":y,"z":0.});
+                model["pipe_segments"][1]["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+                split_feed(model, stations);
+                solve(&doc, &format!("{stations:?} BC=({x},{y}) {initial}"), |out, at| {
+                    tip_shear(out, at);
+                    let state = result(out, "rest", "nonlinear_support_active_set_state_code", None, "state_code", at);
+                    seat(out, at, "rest", state == 1., 0.);
+                    for &(node, _) in stations.iter().chain(&[("B", 10.)]) {
+                        let ux = result(out, node, "global_nodal_displacement_x", None, "mm", at);
+                        assert!(ux.abs() <= 1e-9, "{at} {node} moved {ux} mm");
+                    }
+                });
+            }
+        }
+    }
+}
+
+#[test]
+fn a_loaded_intermediate_node_has_its_own_extension() {
+    let mut doc = request(53., 1600., "inactive", Form::Original);
+    let model = &mut doc["model"];
+    model["supports"].as_array_mut().unwrap().pop();
+    split_feed(model, &[("M", 4.)]);
+    model["load_cases"][0]["primitive_loads"][1]["target"]["node"] = json!("M");
+    solve(&doc, "pull at M", |out, at| {
+        let expected = 1000. * 53. * 4. / (200e9 * std::f64::consts::PI * 0.01 * 0.11);
+        for node in ["M", "B"] {
+            let ux = result(out, node, "global_nodal_displacement_x", None, "mm", at);
+            assert!((ux - expected).abs() <= 1e-9 + 1e-6 * expected, "{at} {node} moved {ux} mm");
+        }
+        seat(out, at, "rest", false, 0.);
+        tip_shear(out, at);
+    });
 }

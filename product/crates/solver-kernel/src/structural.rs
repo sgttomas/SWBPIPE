@@ -1909,6 +1909,9 @@ where
             for (r, &i) in system.free_dofs.iter().enumerate() {
                 low[i] = radix_scale(tail[r], scale_exponents[r])?;
             }
+            if attempts > 0 && frame.balances.is_empty() {
+                frame.interpolate_axial(equations, &mut u, &mut low)?;
+            }
             Some(frame.motions(system.free_dofs, &mut u, &mut low)?)
         } else {
             None
