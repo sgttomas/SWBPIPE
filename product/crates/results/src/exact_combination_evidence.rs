@@ -40,7 +40,7 @@ use crate::section_basis::bit_equal;
 use open_pipe_stress_correct_norm::norm3;
 use open_pipe_stress_units::{canonical_unit, Dimension};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 type Check = Result<(), String>;
 
@@ -122,7 +122,8 @@ const MAXIMUM_KINDS: [&str; 3] = [
     "element_local_normal_stress_extreme",
     "element_local_transverse_shear_stress_maximum",
 ];
-const INTENSIFIED_KINDS: [&str; 3] = [
+const INTENSIFIED_KINDS: [&str; 4] = [
+    "component_equal_factor_intensified_bending_stress_v1",
     "curved_bend_directional_intensified_bending_stress_v1",
     "curved_bend_directional_intensified_bending_maximum_v1",
     "branch_intensified_bending_stress_v1",
@@ -1290,6 +1291,7 @@ pub(crate) fn validate(source: &Value) -> Check {
     let nonlinear = results.iter().any(|r| case_of(r).is_some() && r["kind"] == STATE_CODE);
     let mut modulus: HashMap<&str, Option<String>> = HashMap::new();
     let mut withheld_combinations: Vec<(&str, &str)> = Vec::new();
+    let ended = ended_states(results);
     for record in records {
         require(keys(record, &RECORD_KEYS), "RECORD_SHAPE")?;
         let id = text(&record["combination_id"], "RECORD_SHAPE")?;
@@ -1397,6 +1399,20 @@ pub(crate) fn validate(source: &Value) -> Check {
                 format!("combination {id} withholds {} combined row(s) that could not be formed: {named}", built.withheld.len()), id));
         }
         expected_diagnostics.push(diagnostic(format!("{DIAGNOSTIC_PREFIX}derived:{}", identity(&[id])), DERIVED, "info", format!("combination {id} {DERIVED_TEXT}"), id));
+        let cases = combination_graph.reached(id);
+        for (family, code, severity, named) in [
+            ("support-states", "COMBINATION_OPERAND_SUPPORT_STATES_DIFFER", "info", supports_that_differ(&ended, cases)),
+            ("case-checks", "COMBINATION_OPERAND_CHECKS_NOT_PASSED", "warning", cases_that_failed(quality, cases)),
+        ] {
+            if named.is_empty() {
+                continue;
+            }
+            let notice = format!("{DIAGNOSTIC_PREFIX}{family}:{}", identity(&[id]));
+            // Why: The words need the kind of support, which is in the model and not here. The rest is checked.
+            let text = diagnostics.iter().find(|d| d["id"] == notice.as_str()).map_or(&Value::Null, |d| &d["message"]);
+            let refs: Vec<&str> = std::iter::once(id).chain(named).collect();
+            expected_diagnostics.push(json!({"id": notice, "code": code, "severity": severity, "message": text, "source": DIAGNOSTIC_SOURCE, "affected_refs": refs}));
+        }
         if has_maximum {
             expected_diagnostics.push(diagnostic(format!("{DIAGNOSTIC_PREFIX}maximum:{}", identity(&[id])), MAXIMUM_UNAVAILABLE, "info", MAXIMUM_TEXT.to_string(), id));
         }
@@ -1426,6 +1442,35 @@ pub(crate) fn validate(source: &Value) -> Check {
         require(matching.len() == 1 && bit_equal(matching[0], expected), "DIAGNOSTICS")?;
     }
     Ok(())
+}
+
+type EndedStates<'a> = BTreeMap<&'a str, Vec<(&'a str, u64, i8)>>;
+
+fn ended_states(results: &[Value]) -> EndedStates<'_> {
+    let place = |row: &'_ Value| Some((case_of(row)?, row["entity_ref"].as_str()?)).map(|(c, s)| (c.to_string(), s.to_string()));
+    let slips = |kind: &str| -> HashMap<(String, String), f64> {
+        results.iter().filter(|r| r["kind"] == kind).filter_map(|r| Some((place(r)?, r["value"].as_f64()?))).collect()
+    };
+    let (relative, absolute) = (slips("nonlinear_support_final_relative_displacement"), slips("nonlinear_support_final_displacement"));
+    let mut ended = EndedStates::new();
+    for row in results.iter().filter(|r| r["kind"] == STATE_CODE) {
+        let (Some(at), Some(case), Some(support), Some(code)) = (place(row), case_of(row), row["entity_ref"].as_str(), row["value"].as_f64()) else { continue };
+        let slip = if code == 3.0 { relative.get(&at).or_else(|| absolute.get(&at)).copied().unwrap_or(0.0) } else { 0.0 };
+        ended.entry(support).or_default().push((case, code.to_bits(), i8::from(slip > 0.0) - i8::from(slip < 0.0)));
+    }
+    ended
+}
+
+fn supports_that_differ<'a>(ended: &EndedStates<'a>, cases: &[&str]) -> Vec<&'a str> {
+    let several = |states: &[(&str, u64, i8)]| {
+        let mut found = states.iter().filter(|(case, ..)| cases.contains(case)).map(|(_, code, slip)| (code, slip));
+        found.next().is_some_and(|first| found.any(|other| other != first))
+    };
+    ended.iter().filter(|(_, states)| several(states)).map(|(support, _)| *support).collect()
+}
+
+fn cases_that_failed<'a>(quality: &[Value], cases: &[&'a str]) -> Vec<&'a str> {
+    cases.iter().copied().filter(|case| quality.iter().any(|q| q["basis_ref"]["ref_type"] == "load_case" && q["basis_ref"]["ref_id"] == *case && q["solve_quality"] != "checks_passed")).collect()
 }
 
 /// One expected diagnostic, whole, as the producer's `diag` states it.
