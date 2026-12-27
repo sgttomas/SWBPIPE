@@ -190,7 +190,7 @@ mod supplied;
 type WindowClient = fn(crate::Desktop, Vec<(String, String)>) -> Result<Vec<Value>, String>;
 
 #[cfg(feature = "native-smoke")]
-impl Session<'static, ()> {
+impl crate::Desktop {
     pub fn install_scripted_client(&self, client: WindowClient) -> Result<(), String> {
         self.0.client.set(client).map_err(|_| "A scripted client is already installed".into())
     }
@@ -510,6 +510,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 revision: state.revision,
                 model: state.document.records()?.model(),
                 catalogue: self.0.list,
+                pack: &|| state.document.records().map_or(Value::Null, |open| value(open.other())),
+                pack_revision: state.pack_revision,
                 result: &|job, revision| self.checked_result(&state.solved, job, revision),
                 source: &|job, revision, project| {
                     self.with_solution(&state.solved, job, revision, |source, held| {

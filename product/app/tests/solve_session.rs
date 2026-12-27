@@ -238,9 +238,12 @@ fn invalid_queries_and_mismatched_revisions_never_produce_a_reading() {
     }
 }
 
-fn exercise_service(
-    session: &Session<'_, ()>,
-    actor: Option<&Assistant<'_, ()>>,
+#[path = "support/rule_pack.rs"]
+mod rule_pack;
+
+fn exercise_service<D: open_pipe_stress_operation_applier::editor::Document + serde::Serialize>(
+    session: &Session<'_, D>,
+    actor: Option<&Assistant<'_, D>>,
     exercised: &mut BTreeSet<String>,
     name: &str,
     args: Value,
@@ -293,6 +296,16 @@ fn exercise_service(
         #[cfg(not(feature = "native-smoke"))]
         return Value::String(refusal);
     }
+    if name == "save_rule_outcomes" {
+        assert!(actor.is_none());
+        let refusal = command(session, None, name, &valid).unwrap_err();
+        assert_eq!(refusal, "Save rule outcomes from the native window");
+        assert!(exercised.insert(name.to_owned()));
+        #[cfg(feature = "native-smoke")]
+        return session.native_smoke_save_outcomes(&valid.to_string(), &|| Ok(None)).unwrap();
+        #[cfg(not(feature = "native-smoke"))]
+        return Value::String(refusal);
+    }
     if name == "save_result_table" {
         assert!(actor.is_none());
         let refusal = command(session, None, name, &valid).unwrap_err();
@@ -313,7 +326,8 @@ fn exercise_service(
 fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
     let list = catalogue();
     for automated in [false, true] {
-        let s = start(&list, properties());
+        let s = Session::open(&list, properties(), swbpipe_app::WorkingPack::default(),
+            Default::default(), jobs(), Bindings::default()).unwrap();
         let host = s.begin("matrix", "R").unwrap();
         let actor = automated.then_some(&host);
         let available = if automated {
@@ -537,6 +551,23 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         } else {
             assert_eq!(s.current().1.stored(), original.stored());
         }
+        let write = json!({"id":"pack","request":"R","expected":{"pack":1},
+            "arguments":{"target":"rule_pack","values":{"text":rule_pack::pack().to_string()}}});
+        command(&s, actor, &operations().operation("write_rule_pack").unwrap().name, &write).unwrap();
+        let rules = call("evaluate_rules", json!({"solve":id,"revision":2,"query":{"limit":1}}));
+        assert_eq!(rules["identity"], page["identity"]);
+        assert_eq!(rules["current"], false);
+        assert_eq!(rules["rows"][0]["kind"], "exceeding");
+        if automated {
+            assert!(!host.tools().unwrap().contains_key("save_rule_outcomes"));
+        } else {
+            let saved = call("save_rule_outcomes", json!({"solve":id,"revision":2,
+                "evaluated_pack":rules["pack"]["sha256"],"query":{}}));
+            #[cfg(feature = "native-smoke")]
+            assert!(saved.is_null());
+            #[cfg(not(feature = "native-smoke"))]
+            assert_eq!(saved, "Save rule outcomes from the native window");
+        }
         let discarded = call("discard_solve_preview", json!({"solve":id,"revision":2}));
         assert_eq!(discarded["event"], "preview_discarded");
         assert_eq!(discarded["solve"], id);
@@ -570,8 +601,8 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
     }
 }
 
-fn receive(
-    session: &Session<'_, ()>,
+fn receive<D: open_pipe_stress_operation_applier::editor::Document + serde::Serialize>(
+    session: &Session<'_, D>,
     job: &str,
     events: &mpsc::Receiver<Value>,
     kind: &str,

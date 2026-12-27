@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
+use super::shown::shown_ratio;
 
-use super::{BasisRef, Evaluation, PackEvaluation, Place, Standing};
+use super::{BasisRef, Evaluation, Kind, PackEvaluation, Place, Ratio, Standing};
 
-/// The greatest ratio found, and every evaluation whose ratio is that same number.
+/// The greatest ratio found, and every evaluation tied at the precision of the table.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Greatest {
     pub ratio: f64,
@@ -20,7 +21,8 @@ pub struct Greatest {
 pub struct Group {
     pub rule: String,
     pub case: Option<String>,
-    /// The codes of the reasons there is no outcome. Empty where there is one.
+    /// The codes of the reasons there is no outcome, or in words why there is no ratio.
+    /// Empty where there are both.
     pub reasons: Vec<String>,
     /// The places of each evaluation.
     pub places: Vec<Vec<Place>>,
@@ -34,7 +36,10 @@ pub struct Summary {
     pub rule_pack: String,
     pub within: usize,
     pub exceeding: usize,
+    /// Those whose value looks wrong are among them.
     pub without_an_outcome: usize,
+    /// Those that read a value that could not occur. Something is wrong there, not missing.
+    pub looks_wrong: Vec<Group>,
     pub exceeding_without_a_ratio: Vec<Group>,
     pub greatest: Option<Greatest>,
     /// Whether the greatest ratio speaks for the whole pack.
@@ -97,7 +102,10 @@ type Key<'a> = (&'a str, Option<&'a BasisRef>);
 
 fn add<'a>(groups: &mut Vec<Group>, at: &mut BTreeMap<(Key<'a>, Vec<String>), usize>, one: &'a Evaluation, of: usize) {
     let mut reasons: Vec<String> = match &one.result {
-        Ok(_) => Vec::new(),
+        Ok(outcome) => match outcome.ratio {
+            Ratio::Formed(_) => Vec::new(),
+            Ratio::Missing(why) => vec![why.words().to_string()],
+        },
         Err(reasons) => reasons.iter().map(|reason| reason.code.clone()).collect(),
     };
     reasons.sort();
@@ -122,14 +130,15 @@ impl PackEvaluation {
         for one in &self.evaluations {
             *sizes.entry((&one.rule_id, one.basis.as_ref())).or_default() += 1;
         }
-        let mut at: [BTreeMap<_, usize>; 4] = Default::default();
+        let mut keys: [BTreeMap<_, usize>; 5] = Default::default();
         // Why: Of equal ratios those that exceed are shown. A strict rule exceeds at exactly 1.
         let ratio_of = |one: &Evaluation| {
             let outcome = one.result.as_ref().ok()?;
-            Some((outcome.ratio?, outcome.standing == Standing::Exceeding))
+            Some((outcome.ratio.number()?, outcome.standing == Standing::Exceeding))
         };
         let first = |held: (f64, bool), one: (f64, bool)| if one.0 > held.0 || (one.0 == held.0 && one.1) { one } else { held };
         let greatest = self.evaluations.iter().filter_map(ratio_of).reduce(first);
+        let displayed = greatest.map(|(ratio, _)| shown_ratio(ratio));
         summary.greatest = greatest.map(|(ratio, exceeds)| {
             let standing = if exceeds { Standing::Exceeding } else { Standing::Within };
             Greatest { ratio, standing, evaluations: Vec::new() }
@@ -142,26 +151,34 @@ impl PackEvaluation {
                 }
             }
             let of = sizes[&(one.rule_id.as_str(), one.basis.as_ref())];
-            let Ok(outcome) = &one.result else {
-                summary.without_an_outcome += 1;
-                add(&mut summary.not_evaluated, &mut at[0], one, of);
-                continue;
+            let outcome = match &one.result {
+                Ok(outcome) => outcome,
+                Err(_) => {
+                    summary.without_an_outcome += 1;
+                    let wrong = one.kind() == Kind::LooksWrong;
+                    let (groups, at) = if wrong { (&mut summary.looks_wrong, 4) } else { (&mut summary.not_evaluated, 0) };
+                    add(groups, &mut keys[at], one, of);
+                    continue;
+                }
             };
             let exceeds = outcome.standing == Standing::Exceeding;
             *if exceeds { &mut summary.exceeding } else { &mut summary.within } += 1;
-            match outcome.ratio {
-                None if exceeds => add(&mut summary.exceeding_without_a_ratio, &mut at[1], one, of),
-                None => add(&mut summary.within_without_a_ratio, &mut at[2], one, of),
+            match outcome.ratio.number() {
+                None if exceeds => add(&mut summary.exceeding_without_a_ratio, &mut keys[1], one, of),
+                None => add(&mut summary.within_without_a_ratio, &mut keys[2], one, of),
                 Some(ratio) => {
-                    let leads = summary.greatest.as_mut().filter(|_| greatest == Some((ratio, exceeds)));
+                    // Why: Keep the numerical maximum, but name every place the person sees tied.
+                    let leads = summary.greatest.as_mut().filter(|best| {
+                        best.standing == outcome.standing && (ratio == best.ratio || Some(shown_ratio(ratio)) == displayed)
+                    });
                     if let Some(greatest) = leads {
-                        add(&mut greatest.evaluations, &mut at[3], one, of);
+                        add(&mut greatest.evaluations, &mut keys[3], one, of);
                     }
                 }
             }
         }
         summary.governing = summary.greatest.is_some()
-            && summary.not_evaluated.is_empty()
+            && summary.without_an_outcome == 0
             && summary.exceeding_without_a_ratio.is_empty()
             && summary.rules_without_a_case.is_empty();
         summary
@@ -173,7 +190,11 @@ impl Summary {
     /// here and names its first places. [`Group::names`] gives them all.
     pub fn statements(&self) -> Vec<String> {
         let lines = |groups: &[Group]| groups.iter().map(Group::line).collect::<Vec<_>>().join("; ");
+        let counted = |groups: &[Group]| groups.iter().map(|group| group.places.len()).sum::<usize>();
         let mut said = Vec::new();
+        if !self.looks_wrong.is_empty() {
+            said.push(format!("Without an outcome because a value looks wrong, {}: {}", counted(&self.looks_wrong), lines(&self.looks_wrong)));
+        }
         if !self.exceeding_without_a_ratio.is_empty() {
             said.push(format!("Exceeding, with no ratio: {}", lines(&self.exceeding_without_a_ratio)));
         }
@@ -183,7 +204,9 @@ impl Summary {
                 Standing::Within => "within",
                 Standing::Exceeding => "exceeding",
             };
-            said.push(format!("{name}: {} ({standing}), {}", greatest.ratio, lines(&greatest.evaluations)));
+            let shown = shown_ratio(greatest.ratio);
+            let number = if !shown.contains('.') || shown.contains('e') { shown.as_str() } else { shown.trim_end_matches('0').trim_end_matches('.') };
+            said.push(format!("{name}: {number} ({standing}), {}", lines(&greatest.evaluations)));
         }
         if !self.solved_with_a_warning.is_empty() {
             let named = |(case, codes): (&String, &BTreeSet<String>)| {
@@ -197,7 +220,7 @@ impl Summary {
             said.push(format!("Warnings of the solve that name no case: {}", codes.join(", ")));
         }
         if !self.not_evaluated.is_empty() {
-            said.push(format!("Without an outcome, {}: {}", self.without_an_outcome, lines(&self.not_evaluated)));
+            said.push(format!("Without an outcome, {}: {}", counted(&self.not_evaluated), lines(&self.not_evaluated)));
         }
         if !self.rules_without_a_case.is_empty() {
             said.push(format!("No case or combination chosen: {}", self.rules_without_a_case.join("; ")));

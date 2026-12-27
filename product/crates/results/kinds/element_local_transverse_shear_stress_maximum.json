@@ -11,6 +11,7 @@
   "place": "member",
   "section": "published_basis",
   "sign": "Nonnegative maximum transverse shear on the named section at the reported station.",
+  "negative": "never",
   "combine": "recover_at_station",
   "example": {
     "id": "reading-1",

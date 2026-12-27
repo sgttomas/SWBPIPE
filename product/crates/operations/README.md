@@ -215,6 +215,22 @@ value and every operation that edits, annotates or confirms it. Use
 separate keys for independent values. This prevents a later confirmation
 from attaching to an earlier or different value.
 
+A slot may also depend on the replacement that installed its document.
+Return the replacement's key from `Document::history_parent` for such
+edits. Editing one slot reads that key without writing it. Undo can
+therefore retain edits to other slots, but cannot transfer any of them
+to a different document that happens to use the same slot names. Each
+replacement starts a new chain of slot edits. Give a confirmation of
+the replacement itself a separate key with the replacement as its
+parent. This lets the person undo the confirmation while keeping
+later slot edits. A confirmation of a slot still uses that slot’s key.
+
+Use `Document::validate_change` for conditions that apply to a new edit
+or preview, such as refusing resubmission of unchanged text. Each step
+in a batch sees the result of the preceding step. Replaying a recorded
+edit still calls `write` and `validate` and checks its dependencies.
+A valid replacement can have the same text as the state left by undo.
+
 An incompatible dependency refuses the entire move. Resolve the named
 step first, then retry. The movement reports its caller separately from
 the original changes. Undo and redo preserve the attribution on each
@@ -407,6 +423,18 @@ A rule-pack reference holds the given name, identity, version, digest,
 redistribution status and optional notice. Recording a reference neither
 opens the pack nor establishes that its contents match. Removing it
 leaves the pack itself untouched.
+
+## The open rule pack
+
+`write_rule_pack` puts one JSON document in the place of the open pack.
+`set_rule_limit` changes the limit in one value slot. Both edit the pack
+and never the model, count the pack's own revision, and share undo with the
+edits of the model. A text that is no JSON object, or that names a member
+twice, is refused. An incomplete pack is kept, and evaluating it says what
+it lacks. An assistant edit stays marked until the person changes or
+confirms it. To confirm, use the same operation and target with only
+`{"confirm": true}` in `values`. This preserves the origin. Undo restores
+the mark.
 
 ## Fittings and intensification
 
@@ -695,8 +723,15 @@ weight. The other sets the pipe's local y or ends, or moves a node it then ends
 on. A note or a confirmation ties nothing. Such steps go back
 and forward only in the order they were made. An undo or redo by itself that
 would change that order is refused, and so is a whole request. The message
-names the weight, the pipe and the steps to undo or redo first. Undo from the
+names the weight, the pipe and the steps to undo or redo first. When the
+bounded search cannot give a complete order, it names a pair and says which
+way to go. Undo obstructing steps from the newest back, then redo missing
+earlier steps in order. Only the directions needed are shown. Undo from the
 newest step is never refused for this reason.
+
+A change of units alone leaves the position unchanged when all three
+coordinates give exactly the same metres as the solver sees. History keeps
+the units, author and origin as entered. No joining tolerance applies.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains

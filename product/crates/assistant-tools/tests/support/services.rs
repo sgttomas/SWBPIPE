@@ -195,3 +195,59 @@ pub fn travel_and_weight(client: &mut Client, session: &Desktop) {
     assert_eq!(restored["document"]["records"][0]["id"], "material");
     assert_eq!(restored["document"]["records"][1]["id"], "section");
 }
+
+// Why: Neither a changed label nor an edit to the model can explain this change of outcome.
+pub fn limits(client: &mut Client, session: &Desktop, job: &str) {
+    let commands = session.window_commands();
+    let rule = json!({"grammar_version":"1.1.0","metadata":{"name":"Invented","rule_pack_id":"invented"},
+        "required_inputs":[],"required_load_cases":[{"required_load_case_id":"case","model_category":"Invented static check"}],
+        "load_case_mappings":[{"category_ref":{"ref_id":"one","ref_type":"stress_category"},
+            "required_load_case_refs":[{"ref_id":"case","ref_type":"required_load_case"}]}],
+        "formula_declarations":[{"formula_id":"number","input_refs":[],"declaration_payload":{"expression_ast":{
+            "node":"literal","quantity":{"value":90,"dimension":"stress","unit_ref":"MPa"}}}}],
+        "value_slots":[{"slot_id":"upper","quantity_intent":{"dimension":"stress","unit_ref":"MPa"},
+            "supplied_value":{"value":100,"unit_ref":"MPa"}}],
+        "check_definitions":[{"check_id":"limit","category_ref":{"ref_id":"one","ref_type":"stress_category"},
+            "acceptability_relation":"less_than_or_equal","required_input_refs":[],
+            "formula_ref":{"ref_id":"number","ref_type":"formula"},"value_slot_refs":[{"ref_id":"upper","ref_type":"value_slot"}]}]});
+    let at = session.current().0;
+    let edit = |pack, args| json!({"id":"change","request":"trial","expected":{"pack":pack},"arguments":args});
+    let write = edit(1, json!({"target":"rule_pack","values":{"text":rule.to_string()}}));
+    let step = session.window(commands.operation("write_rule_pack"), &write.to_string()).unwrap();
+    let read = |client: &mut Client| {
+        let before = person(session, "read_history", at, json!({}));
+        let draft = person(session, "read_pack", at, json!({}));
+        let result = compare(client, session, "evaluate_rules", json!({"solve":job,"revision":at,"query":{"limit":10}}));
+        assert_eq!(before, person(session, "read_history", at, json!({})));
+        assert_eq!(draft, compare(client, session, "read_pack", json!({})));
+        assert_eq!(result["total"], 1);
+        assert_eq!(result["rows"][0]["cells"][5], "90.0000");
+        result
+    };
+    let wide = read(client);
+    assert_eq!(wide["rows"][0]["kind"], "within");
+    assert_eq!(wide["rows"][0]["cells"][1], "0.900000");
+    client.call(commands.operation("set_rule_limit"), edit(2, json!({"target":"upper","values":{"limit":quantity(80., "MPa")}})));
+    let narrow = read(client);
+    assert_eq!(narrow["rows"][0]["kind"], "exceeding");
+    assert_eq!(narrow["rows"][0]["cells"][1], "1.12500");
+    assert_eq!(wide["identity"], narrow["identity"]);
+    assert_eq!(wide["pack"]["name"], narrow["pack"]["name"]);
+    assert_ne!(wide["pack"]["sha256"], narrow["pack"]["sha256"]);
+    let confirm = edit(3, json!({"target":"upper","values":{"confirm":true}}));
+    client.refused(commands.operation("set_rule_limit"), confirm.clone());
+    let source = |client: &mut Client| compare(client, session, "read_pack", json!({}))["document"]["limits"]["upper"].clone();
+    let pending = source(client);
+    assert_eq!(pending["pending"], true);
+    session.window(commands.operation("set_rule_limit"), &confirm.to_string()).unwrap();
+    let confirmed = source(client);
+    assert_eq!(confirmed["pending"], false);
+    assert_eq!(confirmed["origin"], pending["origin"]);
+    assert_eq!(confirmed["confirmation"]["by"], "person");
+    for pack in 4..=6 {
+        session.window("undo", &edit(pack, json!({})).to_string()).unwrap();
+        if pack == 4 { assert_eq!(source(client), pending); }
+    }
+    assert_eq!(step["pack"], 2);
+    assert_eq!(person(session, "read_pack", at, json!({}))["document"]["content"], Value::Null);
+}

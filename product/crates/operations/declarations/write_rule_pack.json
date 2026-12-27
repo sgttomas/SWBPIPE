@@ -1,0 +1,17 @@
+{
+  "name": "write_rule_pack",
+  "description": "Write the whole working rule pack as one JSON document. It takes the place of the pack that is open. Evaluation says what an unfinished pack still lacks. Only the person can instead supply values.confirm true to confirm a pending change.",
+  "effect": {
+    "action": "other",
+    "fields": [
+      "text",
+      "confirm"
+    ]
+  },
+  "example": {
+    "target": "rule_pack",
+    "values": {
+      "text": "{\"metadata\":{\"name\":\"My rules\"},\"check_definitions\":[]}"
+    }
+  }
+}

@@ -4,7 +4,8 @@ mod common;
 
 use common::*;
 use serde_json::json;
-use swbpipe_rules::rule_check_runner::{Standing, RELATIONS};
+use swbpipe_rules::expression_evaluator::NoRatio;
+use swbpipe_rules::rule_check_runner::{Ratio, Standing, RELATIONS};
 use Standing::{Exceeding, Within};
 
 fn against(relation: Option<&'static str>, value: f64, limit: f64) -> swbpipe_rules::rule_check_runner::Evaluation {
@@ -51,7 +52,7 @@ fn a_condition_reads_within_where_it_holds() {
     for (value, standing) in [(99.0, Within), (100.0, Exceeding)] {
         let run = run(&pack, &model, &held(&model, &[stress("A", "pipe", value)]));
         let outcome = outcome(&run.evaluations[0]);
-        assert_eq!((outcome.standing, outcome.ratio, &outcome.value), (standing, None, &None));
+        assert_eq!((outcome.standing, outcome.ratio, &outcome.value), (standing, Ratio::Missing(NoRatio::Condition), &None));
     }
 }
 
@@ -65,7 +66,7 @@ fn a_value_and_its_limit_may_be_in_different_units() {
         let run = run(&pack, &model, &held(&model, &[stress("A", "pipe", 100.0)]));
         let outcome = outcome(&run.evaluations[0]);
         assert_eq!(outcome.standing, standing, "{limit} {unit}");
-        assert_eq!(outcome.ratio.unwrap() > 1.0, standing == Exceeding);
+        assert_eq!(outcome.ratio.number().unwrap() > 1.0, standing == Exceeding);
     }
     let rule = Rule { limit: Some(number(100.0, "mm", "length")), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
     let pack = pack("Invented", vec![of_every_pipe()], &[rule]);

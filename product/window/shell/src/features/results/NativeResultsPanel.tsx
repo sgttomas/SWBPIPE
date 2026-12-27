@@ -5,7 +5,7 @@ import { locateResult, tablePlace } from "./locateResult.js";
 import type { Run, Session } from "../../session.js";
 import { firstView, type Filter, type ResultRow, type ResultTable, type View } from "../result-export/csvTable.js";
 import { cell, displayed, filterKey } from "../result-export/csvValues.js";
-import { resultAge } from "../result-export/csvProvenance.js";
+import { resultAge, sameSource } from "../result-export/csvProvenance.js";
 import { ResultExportPanel } from "../result-export/ResultExportPanel.js";
 import { prepareTable } from "../result-export/resultExportAdapter.js";
 import { selectedRow } from "../result-export/resultRefLookup.js";
@@ -32,11 +32,9 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   // Why: An explicit deselection must not fall back to the first row.
   const [selected, select] = useState<number|null>();
   const priorRecord = useRef<typeof record>(undefined);
-  type Link = { ordinal: number; location: Location };
+  type Link = { ordinal: number; location: Location; units: View["units"] };
   const linked = useRef<Link | undefined>(undefined);
-  const refresh = useRef<Link | undefined>(undefined);
   function request(next: View) {
-    refresh.current = next.units === view.units ? undefined : linked.current;
     if (selected === null && next.filter !== view.filter) select(undefined);
     setView(next);
   }
@@ -76,36 +74,44 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
       else if (moved) select(null);
       if (moved && !matching.some(item=>item.ordinal===linked.current?.ordinal)) {
         linked.current = undefined;
-        refresh.current = undefined;
       }
     }
-    const prior = refresh.current;
-    refresh.current = undefined;
-    if (prior) {
-      const updated = page.rows.find(item=>item.ordinal===prior.ordinal);
+    // Why: A new page can supersede an array read before it confirms the displayed units.
+    const prior = linked.current;
+    if (prior && prior.units !== view.units) {
+      const updated = prior.location.source && sameSource(page.identity, prior.location.source) &&
+        page.rows.find(item=>item.ordinal===prior.ordinal);
       if (updated) void choose(updated, prior.location);
-      else onLocateResult?.(undefined, prior.location);
+      else unlink(prior.location);
     }
-  }, [record, page, current, revision, solved]);
+  }, [record, page, current, revision, solved, view.units]);
   const row = selected===null ? undefined : selectedRow(page, selected);
   // Why: A filtered page can preview its first number without selecting a different model record.
   const marked = page && row && current && revision === solved && record &&
     tablePlace(page,row) !== record.id ? undefined : row;
+  function unlink(prior?: Location) {
+    linked.current = undefined;
+    onLocateResult?.(prior && {...prior, refresh: true, reading: undefined}, prior);
+  }
   async function choose(item: ResultRow, refreshOf?: Location) {
     const sequence = ++requested.current;
-    linked.current = undefined;
+    if (!refreshOf) linked.current = undefined;
     select(item.ordinal);
     setNotice(undefined);
     if (!page || !onLocateResult || !canLocate || !revision) return;
     try {
-      const location = await locateResult(session, page, item, revision);
+      const target = await locateResult(session, page, item, revision);
       if (requested.current !== sequence || session.snapshot().view?.revision !== revision) return;
-      if (!location) setNotice("This reading has no location on the drawing.");
-      if (location) linked.current = {ordinal:item.ordinal, location};
+      if (!target) {
+        setNotice("This reading has no location on the drawing.");
+        return unlink(refreshOf);
+      }
+      const location = refreshOf ? {...target, refresh: true} : target;
+      linked.current = {ordinal:item.ordinal, location, units:view.units};
       onLocateResult(location, refreshOf);
     } catch (error) {
       if (requested.current === sequence && session.snapshot().view?.revision === revision) {
-        onLocateResult(undefined, refreshOf);
+        unlink(refreshOf);
         setNotice(error instanceof Error ? error.message : String(error));
       }
     }

@@ -271,6 +271,15 @@ Choices that define the product:
   Refuse an ambiguous tilt by action id when the offset along gravity
   needed to find the new moment is unknown. A translation needs no such
   offset.
+- A connected transform keeps ordinary local components, with the signs a
+  mirror requires, and turns the entered local Y with the member. Compare
+  each nonzero local force, distributed force, couple and eccentricity that
+  has a direction, and the bow of a defined bend, with the direction the
+  move requests. Use the solver’s axes and arc at the stored coordinates.
+  Allow at most one millionth of a radian of rounding in each direction, so
+  that short members far from the origin can still move. Refuse a larger
+  error, naming the action and member or the bend. A missing local Y gives
+  no transverse direction.
 - A transform turns straight pipes and the bends selected with them. The other
   kinds of component and the copy of a bend follow in DEL-05-04. A bend moves
   with its end, centre and tangent nodes, its ends, its directions and what is
@@ -310,6 +319,24 @@ Choices that define the product:
   tilts ambiguously. The first valid local Y gives earlier local components
   their direction and leaves them as entered. Ordinary loads keep their
   components. DEL-05-03 governs undo and redo of these corrections.
+- A straight component with two ends carries its centre of gravity with
+  its body, like the arm of an eccentric load. Leaving it behind or
+  guessing the roll changes the moment of its weight. Keep the offset
+  from the to-node in model axes. When an ordinary edit turns the chord,
+  including a reversal, keep the offset’s components in the frames defined
+  by the old local Y on both chords, using the solver’s axes as above.
+  A stretch does not scale it. Changing local Y alone does not turn it.
+  A shift that moves one shared node has the same effect as moving that
+  node alone. The refusal beside an unselected component on an in-place
+  rotation or mirror still holds. An expansion joint that turns with its
+  pipe turns only once.
+  Without a usable reference, only a zero or axial offset has a unique
+  result after a turn. Otherwise refuse the turn, name the component and
+  say how to give a usable local Y first. A complete offset supplied with
+  the turn takes its place without turning again. Refuse a partial
+  replacement or an incomplete offset on a turn and say to enter all
+  three values or edit separately. Infer no missing offset. A first
+  chord has no earlier direction to preserve.
 - This piece of work changes permissions. It removes the earlier engine's
   bar on the assistant writing k, SIFs and other component modifiers, and the
   acceptance marker and acceptance record, as REQ-004 states them. Under `AGENTS.md` ("Verification"), its author adds VER-008 as
@@ -337,7 +364,7 @@ Choices that define the product:
 - **VER-016** — Executable check (observes MOD-09's build graph, its exports and its files): MOD-09 has no dependency on the report-standing crate, and none of REQ-011's result-reader exports, browser wrappers or tests is present.
 - **VER-017** — Executable check of IF-08 edits by both actors. Change two notes independently on equal values and rename each label type. Compare identities, references, notes, sources and existing marks, including a pending value without a note. The new changes carry their own author and request. Repeat through IF-09 at DEL-05-03.
 - **VER-018** — Executable check of original inputs and resulting records. Change up between signed axes with gravity and elevation-dependent loads and an unaffected fixed load. Compare the affected list and all coordinates. Leave imported and density/section-derived weights in conflict, then choose each independently and verify the source, units and gravity conversion. Check large values and factors across 2^53 and 1e80 against IF-02 bytes and hashes. Refuse an out-of-range integer token that would round into range without mutating the model. Exercise check-only, direct and batch application by each actor. With the model's pressure treatment given, create the cantilever case and declare no pressure regions through IF-08 as each actor. Check that leaving the choice unanswered does not make that declaration.
-- **VER-019** — Executable check of a split and a rotation in place by each actor. Split a 10 m straight pipe at 4 m with a 1 kN transverse point load at 7 m. Check exactly one load 3 m into segment two and a 7 kN·m moment about the root by force times distance. Rotate a connected loaded run about a fixed pivot, checking shared nodes, unselected incident pipe, attachments, load point, direction and moment against the requested transformation. A blanket attachment refusal as in `geometry_operations.rs:334–361,430` fails. Move either node of a pipe, change its local Y, reconnect it and reverse it by three reconnections, and move and aim a component, with explicit weights, offsets and couples in local and model axes. Compare the results with statics by hand and with a separate brute-force trial, by each actor, alone, in a batch and through undo and redo. Include nearly parallel local Y, mixed units and coordinates far from the origin. Check that each refusal caused by a weight names the action and pipe and changes nothing. A chord or local Y that is invalid for any pipe is refused by its own check first.
+- **VER-019** — Executable check of a split and a rotation in place by each actor. Split a 10 m straight pipe at 4 m with a 1 kN transverse point load at 7 m. Check exactly one load 3 m into segment two and a 7 kN·m moment about the root by force times distance. Rotate a connected loaded run about a fixed pivot, checking shared nodes, unselected incident pipe, attachments, load point, direction and moment against the requested transformation. A blanket attachment refusal as in `geometry_operations.rs:334–361,430` fails. Move either node of a pipe, change its local Y, reconnect it and reverse it by three reconnections, and move and aim a component, with explicit weights, offsets and couples in local and model axes. Compare the results with statics by hand and with a separate brute-force trial, by each actor, alone, in a batch and through undo and redo. Include nearly parallel local Y, mixed units and coordinates far from the origin. Check that each refusal caused by a weight names the action and pipe and changes nothing. A chord or local Y that is invalid for any pipe is refused by its own check first. Through both callers, move a valve’s end and reconnect it to turn the chord a quarter turn. Compare the generated force and moments with statics by hand. Check a reversal, a stretch, a change of local Y alone, axial and transverse offsets without local Y, and complete and partial replacements with a turn. Shift, rotate, mirror and copy loaded runs with both callers. Check both transverse axes, an expansion joint replacing a pipe, an eccentric force and a couple by statics, and both end tangents of an unloaded bend. Include a reversal, a skew error, errors just below and above one millionth of a radian and a valid near-parallel reference. Check the same invalid chord or local Y with and without a weight.
 
 ## Governing Values and Decisions — Axiology
 

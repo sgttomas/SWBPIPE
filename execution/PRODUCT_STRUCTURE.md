@@ -343,7 +343,7 @@ code land in none.
 | DEL-07-01 | MOD-04 changes, defines IF-04, IF-05, IF-19; MOD-19 changes (bind IF-04 to publication, job storage and IF-22), adds (through IF-29, prepare a table and save CSV); MOD-25 adds (through IF-28; the carried results table) |
 | DEL-07-02 | MOD-04 changes (support tables); MOD-25 adds (through IF-28), changes (the carried results table) |
 | DEL-07-03 | MOD-17 adds, defines IF-20; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
-| DEL-08-01 | MOD-12 adds, defines IF-12; MOD-04 changes (IF-04's reader gives the warnings each held solve stores, by case); MOD-09 adds (through IF-08, pack edits in IF-09); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
+| DEL-08-01 | MOD-12 adds, defines IF-12; MOD-04 changes (IF-04's reader gives the warnings each held solve stores, by case; each declaration in IF-05 says whether its kind can be negative; the reader's rounding and CSV line serve the stress and ratio table too); MOD-07 adds (a test of its own for kinds that cannot be negative, including in combinations); MOD-09 adds (through IF-08, pack edits in IF-09); MOD-19 adds (through IF-29), changes (the open session holds the working rule pack, and a reading can read it; the writer of a new CSV file takes more than one table); MOD-21 changes (the name of the session's type, and the note on paged answers said once for all tools); MOD-25 adds (through IF-28) |
 | DEL-08-02 | MOD-12 changes, defines IF-13; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-01 | MOD-15 adds; MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-02 | MOD-15 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
@@ -436,6 +436,7 @@ same code. Treatments:
   expected values. The order is given at the head of this item.
 - **MOD-03 Solver kernel: an order, held to CON-01 at each step.** The listed order places DEL-03-02's measurement and removals. DL-74 brings only its full-span uniform end actions forward as a repair of main after DEL-03-11 and before DEL-03-13. The repair changes no MOD-07 product code. MOD-03 order: DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-15 > DEL-03-09 > DEL-03-03 > DEL-03-08 > DEL-03-04 > DEL-03-05 > DEL-03-06
 - **MOD-07 Case solving: an order, and a cost for the owner to accept.** It is the serial spine of the mechanics. It is built by DEL-03-01 and then changed by fifteen pieces of work, one at a time, each held to CON-01 before the next starts (fourteen when the owner accepted it at the third checkpoint; DEL-03-14 was split from DEL-05-05 after, DL-49). DEL-03-11 separates the second route. DEL-03-02 takes it out after measurement, before the first of the five steps on the kept route. MOD-07 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-07 > DEL-03-08 > DEL-04-01 > DEL-03-04 > DEL-03-05 > DEL-03-06 > DEL-03-14 > DEL-05-05
+  DEL-08-01 adds only a test of its own. It changes no solver code.
 - **MOD-05 Loads:** MOD-05 order: DEL-03-01 > DEL-10-09 > DEL-03-12 > DEL-03-09 > DEL-03-07
 - **MOD-04 Result records and reader:** MOD-04 order: DEL-03-01 > DEL-07-01 > DEL-03-12 > DEL-07-02
   The reader's files, order: DEL-07-01 > DEL-06-01 > DEL-08-01 > DEL-07-02. Neither DEL-06-01 nor DEL-08-01 shares a file with DEL-03-12.
@@ -459,6 +460,8 @@ same code. Treatments:
   The core, order: DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01.
   Result publication and formation, order: DEL-10-01 > DEL-07-01 > DEL-04-01 > DEL-04-02.
   Memory for the assistant host, order: DEL-10-01 > DEL-11-02.
+  The working rule pack and CSV writer, order: DEL-10-01 > DEL-07-01 > DEL-08-01.
+  DEL-10-01 supplies the session and DEL-07-01 the CSV writer.
   File acts, order: DEL-10-01 > DEL-06-01 > DEL-06-02. These orders share the
   session. Keep their changes in separate files where possible.
   DEL-04-01 uses the solved snapshot and DEL-06-02 protects file
@@ -468,7 +471,7 @@ same code. Treatments:
   edits to the same code one at a time and repeat affected checks on
   the combined tree. Independent additions need no place in those orders.
 - **MOD-20 Chirality Engine pin:** MOD-20 order: DEL-11-01 > DEL-11-03
-- **MOD-21 Assistant tools:** MOD-21 order: DEL-11-01 > DEL-11-02 > DEL-11-04
+- **MOD-21 Assistant tools:** MOD-21 order: DEL-11-01 > DEL-08-01 > DEL-11-02 > DEL-11-04
 - **MOD-22 Assistant host:** MOD-22 order: DEL-11-02 > DEL-11-03
 - **MOD-24 Tables:** one order for each table. The layout table, order: DEL-10-02 > DEL-10-08 > DEL-05-05.
   The engineering table, order: DEL-10-04 > DEL-10-08. DEL-10-04 supplies

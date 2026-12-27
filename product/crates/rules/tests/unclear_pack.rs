@@ -102,7 +102,7 @@ fn a_reference_that_names_nothing_is_said_and_never_passed_over() {
     ] {
         let unusable = spoil(good("required_input"));
         let changed = |pack: &mut Value| pack["check_definitions"][0]["required_input_refs"] = unusable.clone();
-        assert_eq!(refused(&changed)[0].1, "required_input_refs", "{unusable}");
+        assert_eq!(refused(&changed), nothing("required_input_refs"), "{unusable}");
         let changed = |pack: &mut Value| pack["formula_declarations"][0]["input_refs"] = unusable.clone();
         assert_eq!(refused(&changed), nothing("input_refs"), "{unusable}");
         let unusable = spoil(good("value_slot"));
@@ -168,7 +168,7 @@ fn a_rule_that_names_one_place_reads_the_model_there() {
     let pack = pack("Invented", vec![fixed("stress", "P"), wall], &[rule]);
     let found = run(&pack, &model, &held(&model, &[stress("A", "P", 40.0)]));
     assert_eq!(standings(&found), [("fixed, Case A, P at i".to_string(), Some(Exceeding))]);
-    assert_eq!((outcome(&found.evaluations[0]).value.as_ref().unwrap().value, outcome(&found.evaluations[0]).ratio), (80.0, Some(1.6)));
+    assert_eq!((outcome(&found.evaluations[0]).value.as_ref().unwrap().value, outcome(&found.evaluations[0]).ratio.number()), (80.0, Some(1.6)));
     let missing = run(&pack, &model, &held(&model, &[]));
     assert_eq!(missing.summary().statements()[0], "Without an outcome, 1: fixed, Case A, P at i (RULE_SOLVER_RESULT_ROW_MISSING)");
 }

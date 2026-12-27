@@ -6,7 +6,7 @@ use common::*;
 use open_pipe_stress_canonical_json::model::Datum;
 use serde_json::{json, Value};
 use swbpipe_results::reader::Held;
-use swbpipe_rules::rule_check_runner::{Evaluation, LibraryValue, Standing};
+use swbpipe_rules::rule_check_runner::{Evaluation, LibraryValue, Ratio, Standing};
 use Standing::{Exceeding, Within};
 
 #[test]
@@ -136,7 +136,7 @@ fn a_value_that_is_missing_withholds_its_own_evaluation_and_no_other() {
     for evaluation in &whole_run.evaluations {
         // Why: 80 MPa x 3 mm / 2 mm x 0.5 is 60 MPa.
         assert_eq!(outcome(evaluation).value.as_ref().unwrap().value, 60.0);
-        assert_eq!(outcome(evaluation).ratio, Some(0.6));
+        assert_eq!(outcome(evaluation).ratio, Ratio::Formed(0.6));
     }
 
     let none = |found: Found| Found { value: None, ..found };
@@ -202,8 +202,13 @@ fn a_value_the_pack_does_not_name_is_not_read() {
             run(&pack, &model, &results)
         };
         // Why: The rule names it and its expression does not, then the other way round.
-        assert!(without("formula_declarations", "input_refs").evaluations[0].result.is_err());
-        assert!(without("check_definitions", "required_input_refs").evaluations[0].result.is_err());
+        let used_at = format!("{id} ({})", if result { "expression" } else { "expression.right.left" });
+        let not_given = format!("{id} (inputs)");
+        let unused = without("formula_declarations", "input_refs");
+        assert_eq!(reasons(&unused.evaluations[0]), [("MissingVariable", used_at.as_str())]);
+        let unnamed = without("check_definitions", "required_input_refs");
+        let both = [("MissingRequiredValue", not_given.as_str()), ("MissingVariable", used_at.as_str())];
+        assert_eq!(reasons(&unnamed.evaluations[0]), both);
         let mut undeclared = complete.clone();
         undeclared["required_inputs"].as_array_mut().unwrap().retain(|input| input["input_id"] != id);
         let run = run(&undeclared, &model, &results);
@@ -222,13 +227,14 @@ fn a_limit_or_a_library_value_the_rule_does_not_name_is_not_read() {
     let given = |id: &str| [LibraryValue { input_id: id.into(), value: 50.0, unit: "MPa".into() }];
     let evaluated = |pack: &Value, id: &str| run_with(pack, &model, &results, &given(id)).evaluations.remove(0);
     assert_eq!(outcome(&evaluated(&named, "held")).standing, Within);
-    assert_eq!(reasons(&evaluated(&named, "another"))[0].1, "held");
+    assert_eq!(reasons(&evaluated(&named, "another")), [("RuleInputMissing", "held")]);
     let mut unnamed = named.clone();
     unnamed["check_definitions"][0]["value_slot_refs"] = json!([]);
     assert_eq!(reasons(&evaluated(&unnamed, "held")), [("RULE_LIMIT_MISSING", "value_slot_refs")]);
     let mut unnamed = named.clone();
     unnamed["check_definitions"][0]["required_input_refs"] = json!([]);
-    assert!(evaluated(&unnamed, "held").result.is_err());
+    let both = [("MissingRequiredValue", "held (inputs)"), ("MissingVariable", "held (expression)")];
+    assert_eq!(reasons(&evaluated(&unnamed, "held")), both);
 }
 
 #[test]

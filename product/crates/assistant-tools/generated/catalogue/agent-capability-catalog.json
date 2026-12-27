@@ -121,7 +121,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -180,7 +179,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -248,7 +246,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -478,7 +475,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -542,7 +538,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -784,7 +779,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -843,7 +837,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -907,7 +900,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -966,7 +958,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -1029,7 +1020,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -1100,7 +1090,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -1160,7 +1149,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -1224,7 +1212,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -1288,7 +1275,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -1352,7 +1338,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -1827,7 +1812,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -1886,7 +1870,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -2009,7 +1992,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -2162,7 +2144,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -2267,7 +2248,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -2477,7 +2457,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -2608,7 +2587,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -2808,7 +2786,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -3085,7 +3062,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -3230,7 +3206,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -3487,7 +3462,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -3755,7 +3729,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -3857,7 +3830,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -4126,7 +4098,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -4290,7 +4261,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -4483,7 +4453,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -5081,7 +5050,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -5358,7 +5326,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -5752,7 +5719,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -5886,7 +5852,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6045,7 +6010,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6105,7 +6069,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6165,7 +6128,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6242,7 +6204,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6302,7 +6263,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6362,7 +6322,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6422,7 +6381,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6482,7 +6440,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6549,7 +6506,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6609,7 +6565,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6669,7 +6624,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6729,7 +6683,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6789,7 +6742,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6849,7 +6801,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6909,7 +6860,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -6969,7 +6919,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7029,7 +6978,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7108,7 +7056,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7168,7 +7115,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7228,7 +7174,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7288,7 +7233,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7348,7 +7292,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7415,7 +7358,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7487,7 +7429,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7550,7 +7491,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7609,7 +7549,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7619,6 +7558,72 @@
         "type": "object"
       },
       "name": "display_numbers"
+    },
+    {
+      "description": "Evaluate the working rule pack on a solve. Each outcome reads within or exceeding the person's own limit, or says why there is none. It never states compliance with a code. Rows come worst first. Set query.offset and query.limit, and query.show to any of looks_wrong, exceeding, within and no_outcome.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "additionalProperties": false,
+            "properties": {
+              "query": {
+                "type": "object"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "solve": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "query",
+              "revision",
+              "solve"
+            ],
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "evaluate_rules"
     },
     {
       "description": "Prepare a weight plan for the selected pipes.",
@@ -7684,7 +7689,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -7769,7 +7773,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -8703,7 +8706,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -8774,7 +8776,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -8833,7 +8834,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -8886,7 +8886,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -8939,7 +8938,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -8992,7 +8990,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9045,7 +9042,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9098,7 +9094,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9161,7 +9156,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9232,7 +9226,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9299,7 +9292,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9362,7 +9354,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9429,7 +9420,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9492,7 +9482,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9563,7 +9552,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9631,7 +9619,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9684,7 +9671,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9743,7 +9729,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9803,7 +9788,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9867,7 +9851,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -9962,7 +9945,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10061,7 +10043,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10156,7 +10137,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10235,7 +10215,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10330,7 +10309,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10406,7 +10384,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10472,7 +10449,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10538,7 +10514,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10548,6 +10523,74 @@
         "type": "object"
       },
       "name": "set_project_unit"
+    },
+    {
+      "description": "Change one limit of the working rule pack. Name the value slot that holds it. Only the person can instead supply values.confirm true to confirm a pending change.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "target": "limit-1",
+                "values": {
+                  "limit": {
+                    "unit": "MPa",
+                    "value": 100.0
+                  }
+                }
+              }
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "set_rule_limit"
     },
     {
       "description": "Attach or replace the source note on an entered value.",
@@ -10606,7 +10649,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10665,7 +10707,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10724,7 +10765,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10792,7 +10832,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10880,7 +10919,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10933,7 +10971,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -10992,7 +11029,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -11051,7 +11087,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -11123,7 +11158,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -11249,7 +11283,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -11324,7 +11357,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -11405,7 +11437,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -11469,7 +11500,6 @@
             "type": "string"
           },
           "next": {
-            "description": "Continue the previous page of this tool by its cursor.",
             "type": "string"
           },
           "request": {
@@ -11479,6 +11509,71 @@
         "type": "object"
       },
       "name": "use_offered_value"
+    },
+    {
+      "description": "Write the whole working rule pack as one JSON document. It takes the place of the pack that is open. Evaluation says what an unfinished pack still lacks. Only the person can instead supply values.confirm true to confirm a pending change.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "target": "rule_pack",
+                "values": {
+                  "text": "{\"metadata\":{\"name\":\"My rules\"},\"check_definitions\":[]}"
+                }
+              }
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "write_rule_pack"
     }
   ]
 }

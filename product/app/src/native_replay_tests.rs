@@ -174,7 +174,9 @@ fn every_operation_agrees_with_the_editor_only_at_the_held_revision() {
     let editor = Catalogue::discover(&path).unwrap();
     let first = representative();
     let mut ran = 0;
-    for definition in editor.operations() {
+    // Why: An edit of the open pack counts another revision. tests/evaluate_rules.rs makes those.
+    let of_the_model = || editor.operations().filter(|entry| !matches!(entry.effect, Action::Other { .. }));
+    for definition in of_the_model() {
         let name = definition.name.as_str();
         let args = serde_json::to_value(&definition.example).unwrap();
         for actor in [Author::Person, Author::Assistant] {
@@ -313,7 +315,7 @@ fn every_operation_agrees_with_the_editor_only_at_the_held_revision() {
             ran += 1;
         }
     }
-    assert_eq!(ran, 2 * editor.operations().count());
+    assert_eq!(ran, 2 * of_the_model().count());
 }
 
 // Why: Only the session holds the input. The command may supply just the mode and revision.

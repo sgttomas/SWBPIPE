@@ -1,0 +1,14 @@
+{
+  "name": "save_rule_outcomes",
+  "description": "Choose a new CSV file for the rule outcomes shown, in the table's order and words. Name the pack by the SHA-256 the table was read with.",
+  "handler": "choose_save",
+  "layers": [
+    "window"
+  ],
+  "arguments": {
+    "solve": "text",
+    "revision": "integer",
+    "evaluated_pack": "text",
+    "query": "object"
+  }
+}

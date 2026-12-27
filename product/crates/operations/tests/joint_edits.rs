@@ -866,3 +866,51 @@ fn a_load_at_the_far_end_of_a_turned_joint_stays_at_that_end_when_the_length_rou
         }
     }
 }
+
+#[test]
+fn the_joint_replacing_a_pipe_has_its_own_local_load_frame() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let mut part = joint();
+        let values = &mut part["arguments"]["values"];
+        values["local_y_x"] = q(1., "1");
+        values["local_y_y"] = q(1e-10, "1");
+        values["local_y_z"] = q(0., "1");
+        let mut load = create(
+            "create_primitive_load",
+            "pull",
+            0,
+            json!({"element":"joint","axes":"local","distance":q(500.,"mm"),"force_y":q(0.1,"kN")}),
+        );
+        load["arguments"]["case"] = json!("case");
+        load["arguments"]["record"] = json!("point_load");
+        let far = json!({"y":q(1e7,"m")});
+        apply(
+            &mut editor,
+            actor,
+            &json!([
+                edit("node", "origin", far.clone()),
+                edit("node", "end", far),
+                frame(),
+                span(),
+                part,
+                load
+            ]),
+        );
+        for kind in ["rotate", "mirror"] {
+            let mut step = run_transform(kind);
+            let motion = &mut step["arguments"]["run"]["transform"];
+            if kind == "rotate" {
+                motion["angle"] = q(std::f64::consts::FRAC_PI_2 - 2e-10, "rad");
+            } else {
+                motion["normal"]["y"] = json!(-1. + 2e-10);
+            }
+            let reason = reject(&mut editor, actor, &step);
+            assert!(
+                reason.contains("pull on joint") && reason.contains("local y"),
+                "{reason}"
+            );
+        }
+    }
+}
