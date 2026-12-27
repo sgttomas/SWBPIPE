@@ -352,7 +352,7 @@ fn bend_frame(exact_route: bool, pressure: Option<f64>) -> Value {
 
 #[test]
 fn bend_ends_balance_with_the_neighbouring_straight_members_on_both_routes() {
-    for (exact_route, reader) in [#[cfg(swbpipe_replay)] (false, "preview-physics"), (true, "pressure")] {
+    for (exact_route, reader) in [(false, "preview-physics"), (true, "pressure")] {
         let wire = bend_frame(exact_route, None);
         for mode in MODES {
             let label = format!("bend exact={exact_route} {mode:?}");
@@ -370,7 +370,10 @@ fn bend_ends_balance_with_the_neighbouring_straight_members_on_both_routes() {
                 let (gf, _) = global(&out, "case:bend", "pipe:b-c", end, false);
                 assert!((dot(gf, tangent) - lf[0]).abs() <= 1e-12 * norm(lf).max(f64::MIN_POSITIVE), "{label} {end}: axial along the end tangent");
             }
-            read_back(&out, reader, &wire, &label);
+            // Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
+            if cfg!(swbpipe_replay) || exact_route {
+                read_back(&out, reader, &wire, &label);
+            }
         }
     }
 }

@@ -26,10 +26,12 @@ enum Route {
     Preview,
     Exact,
 }
-#[cfg(not(swbpipe_replay))]
-const ROUTES: [Route; 1] = [Route::Exact];
-#[cfg(swbpipe_replay)]
 const ROUTES: [Route; 2] = [Route::Preview, Route::Exact];
+
+// Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
+fn readable(route: Route) -> bool {
+    cfg!(swbpipe_replay) || route == Route::Exact
+}
 
 fn q(value: f64, unit: &str) -> Value {
     json!({"value": value, "unit": unit})
@@ -89,7 +91,7 @@ fn reader(route: Route) -> &'static str {
 }
 
 fn table(route: Route) -> &'static Value {
-    if route == Route::Preview { semantic_contract::preview_physics_contract() } else { semantic_contract::pressure_rows_contract() }
+    if cfg!(swbpipe_replay) && route == Route::Preview { semantic_contract::preview_physics_contract() } else { semantic_contract::pressure_rows_contract() }
 }
 
 fn stress_kind(route: Route, kind: &str) -> bool {
@@ -102,6 +104,9 @@ fn verdicts(route: Route, source: &Value, model: &Value) -> [Value; 2] {
 }
 
 fn admitted(route: Route, source: &Value, model: &Value, label: &str) {
+    if !readable(route) {
+        return;
+    }
     for verdict in verdicts(route, source, model) {
         assert_eq!(verdict["ok"], true, "{label}: {verdict}");
     }
@@ -124,7 +129,8 @@ fn refused(route: Route, source: &Value, model: &Value, code: &str, model_only: 
 fn headlines(route: Route, source: &Value) -> Vec<&Value> {
     let summary = &source["summary"];
     match route {
-        Route::Preview => vec![&summary["max_open_formula_stress"]],
+        Route::Preview if cfg!(swbpipe_replay) => vec![&summary["max_open_formula_stress"]],
+        Route::Preview => vec![&summary["max_open_formula_stress_nominal_section"]],
         Route::Exact => vec![&summary["max_open_formula_stress_nominal_section"], &summary["max_open_formula_stress_reduced_section"]],
     }
 }
@@ -146,6 +152,11 @@ fn coverage(case: &Value) -> Vec<&Value> {
         Value::Array(entries) => entries.iter().collect(),
         entry => vec![entry],
     }
+}
+
+// Why: A line with no pressure contract states no allowance, so its reduced section has no stress to cover.
+fn covered(route: Route, entry: &Value) -> bool {
+    readable(route) || entry["section_basis"] == "nominal_section"
 }
 
 fn record(s: f64) -> Value {
@@ -191,7 +202,7 @@ fn w15_headline_stays_on_the_pipe_while_the_body_carries_its_record() {
                 for case in cases(&source) {
                     for entry in coverage(case) {
                         assert_eq!(entry["component_body_pipe_ids"], json!([BODY]), "{label}");
-                        assert_eq!(entry["complete"], true, "{label}: completeness is unchanged");
+                        assert_eq!(entry["complete"], covered(route, entry), "{label}: completeness is unchanged");
                     }
                     for extremum in case["pipe_stress_extrema"].as_array().unwrap() {
                         if extremum["pipe_id"] == BODY {
@@ -259,7 +270,7 @@ fn carriers(value: &Value, path: String, out: &mut Vec<(String, Value)>) {
 /// source row; a dropped, forged or altered copy is refused.
 #[test]
 fn w15_the_derivative_export_preserves_and_validates_the_record() {
-    for route in ROUTES {
+    for route in ROUTES.into_iter().filter(|route| readable(*route)) {
         let wire = request(route, vec![valve(VALVE, "node:b", BODY, 4.0)]);
         let source = solve(&wire, MODES[0]);
         let doc = derive(&source, &wire).unwrap_or_else(|e| panic!("{route:?}: {e}"));
@@ -317,7 +328,7 @@ fn row_mut<'a>(source: &'a mut Value, pick: impl Fn(&Value) -> bool) -> &'a mut 
 /// mismatch are each refused.
 #[test]
 fn w15_missing_forged_and_inconsistent_records_are_refused() {
-    for route in ROUTES {
+    for route in ROUTES.into_iter().filter(|route| readable(*route)) {
         let wire = request(route, vec![valve(VALVE, "node:b", BODY, 4.0)]);
         let model = &wire["model"];
         let source = solve(&wire, MODES[0]);
@@ -443,12 +454,15 @@ fn w15_an_all_body_case_has_a_null_headline() {
             for case in cases(&source) {
                 for entry in coverage(case) {
                     assert_eq!(entry["component_body_pipe_ids"], json!([PIPE, BODY]), "{label}");
-                    assert_eq!(entry["complete"], true, "{label}");
+                    assert_eq!(entry["complete"], covered(route, entry), "{label}");
                 }
                 assert_eq!(case["pipe_stress_extrema"].as_array().unwrap().iter().filter(|e| e.get("component_body").is_some()).count(),
                     case["pipe_stress_extrema"].as_array().unwrap().len(), "{label}");
             }
             // A headline naming a body is refused.
+            if !readable(route) {
+                continue;
+            }
             let mut copy = source.clone();
             let row = source["results"].as_array().unwrap().iter().find(|r| r["kind"] == MAXIMUM).unwrap();
             let key = match route {

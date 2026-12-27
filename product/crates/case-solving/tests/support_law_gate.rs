@@ -107,8 +107,6 @@ fn committed_nonlinear_documents_publish_untouched() {
             exact += 1;
         } else if file.contains("/w16_nonlinear_motion/") {
             moving += 1;
-        } else if !cfg!(swbpipe_replay) {
-            continue;
         }
         for mode in MODES {
             let envelope = solve(&document, mode);
@@ -125,9 +123,6 @@ fn committed_nonlinear_documents_publish_untouched() {
     }
     assert_eq!(exact, 13);
     assert_eq!(moving, 22);
-    #[cfg(not(swbpipe_replay))]
-    assert_eq!(published, 2 * (exact + moving) - REFUSED_BEFORE_THE_GATE.len());
-    #[cfg(swbpipe_replay)]
     assert_eq!(published, 2 * COMMITTED.len() - REFUSED_BEFORE_THE_GATE.len());
 }
 

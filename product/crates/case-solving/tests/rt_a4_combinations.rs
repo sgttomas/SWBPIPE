@@ -87,11 +87,14 @@ fn blocking(out: &Value) -> Vec<String> {
 fn read_solved(out: Value, wire: &Value, what: &str) -> Value {
     assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:?}", blocking(&out));
     let pressure = wire["model"].get("pressure_contract").is_some();
-    let reader = if pressure { "pressure" } else { "preview-physics" };
-    let verdict = reader_verdict::validate(reader, &out, Some(&wire["model"]), None);
-    assert_eq!(verdict["ok"], true, "{what}: reader with the model {verdict}");
-    let verdict = reader_verdict::validate(reader, &out, None, None);
-    assert_eq!(verdict["ok"], true, "{what}: model-free reader {verdict}");
+    // Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
+    if cfg!(swbpipe_replay) || pressure {
+        let reader = if pressure { "pressure" } else { "preview-physics" };
+        let verdict = reader_verdict::validate(reader, &out, Some(&wire["model"]), None);
+        assert_eq!(verdict["ok"], true, "{what}: reader with the model {verdict}");
+        let verdict = reader_verdict::validate(reader, &out, None, None);
+        assert_eq!(verdict["ok"], true, "{what}: model-free reader {verdict}");
+    }
     out
 }
 fn solved(wire: &Value, mode: PreviewSolverMode, what: &str) -> Value {
@@ -245,7 +248,7 @@ fn family_scale(name: &str) -> f64 {
 #[test]
 fn v5_three_axis_static_seismic_on_both_routes() {
     let refs = v5();
-    for exact in [#[cfg(swbpipe_replay)] false, true] {
+    for exact in [false, true] {
         let wire = v5_model(exact, v5_combinations());
         for mode in MODES {
             let what = format!("V-5 exact={exact} {mode:?}");
@@ -922,7 +925,7 @@ fn overflow_model(exact: bool, combinations: Value) -> Value {
 /// whole solve was refused.
 #[test]
 fn an_overflowing_unsigned_magnitude_is_withheld_and_the_rest_publishes() {
-    for exact in [#[cfg(swbpipe_replay)] false, true] {
+    for exact in [false, true] {
         for mode in MODES {
             let what = format!("exact={exact} {mode:?}");
             // The tip displacement components of B, in the published unit.

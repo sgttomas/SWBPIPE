@@ -407,7 +407,7 @@ fn solve_all(route: Route, model: Model, mode: PreviewSolverMode) -> Vec<(String
 fn every_seismic_reference_case_is_reproduced() {
     let mut worst = 0usize;
     let mut compared = std::collections::BTreeSet::new();
-    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
+    for route in [Route::Pf, Route::Ex] {
         for model in [Model::Cant, Model::Fixed] {
             for mode in MODES {
                 for (id, out, _) in solve_all(route, model, mode) {
@@ -425,11 +425,7 @@ fn every_seismic_reference_case_is_reproduced() {
     assert!(worst > 0);
     let package: std::collections::BTreeSet<String> = refs()["cases"].as_array().unwrap().iter()
         .filter(|c| c["role"] == "reference" && c["load_kind"] == "seismic")
-        .filter(|c| cfg!(swbpipe_replay) || c["route"] == "EX")
         .map(|c| c["id"].as_str().unwrap().to_string()).collect();
-    #[cfg(not(swbpipe_replay))]
-    assert_eq!(compared.len(), 16);
-    #[cfg(swbpipe_replay)]
     assert_eq!(compared.len(), 32);
     assert_eq!(compared, package, "every seismic reference case of the package is compared");
 }
@@ -476,7 +472,7 @@ fn the_product_disagrees_with_every_control() {
 /// zero), not a member load.
 #[test]
 fn a_zero_g_factor_keeps_the_component_replacement() {
-    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
+    for route in [Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-Y", route_tag(route));
         let mut case = case_of(reference(&id), "case:zero-x");
         case["equivalent_static"]["seismic"]["g_factor_x"] = qv(0.0, "1");
@@ -546,7 +542,7 @@ fn a_mapping_conflict_is_refused_by_name() {
 /// fallback, and the same missing density blocks the case by name.
 #[test]
 fn a_replaced_member_s_mass_is_not_read_and_a_fallback_member_s_is() {
-    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
+    for route in [Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-XYZ", route_tag(route));
         let without_density = |components: Components| {
             let mut wire = document(route, Model::Cant, components, vec![case_of(reference(&id), "case:s")]);
@@ -1394,7 +1390,7 @@ fn an_override_supplies_no_gravity_for_the_comparison() {
 #[test]
 fn the_case_s_own_component_weights_take_precedence_over_the_document_s() {
     let valve_ids = |loads: &[Value]| loads.iter().filter(|l| is_component_weight(l)).map(|l| json!(l["id"])).collect::<Vec<_>>();
-    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
+    for route in [Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-XYZ-G10", route_tag(route));
         let case_id = format!("case:{id}");
         let alone = document(route, Model::Cant, ONE_MAPPED, vec![case_of(reference(&id), &case_id)]);
