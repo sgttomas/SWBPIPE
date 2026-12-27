@@ -95,16 +95,61 @@ def follow(pid, folder, before, finished):
 
 
 @contextmanager
+def recording_stops():
+    # Why: Let handle_stops count the first stop immediately, but unwind only when the recorder can be cleaned up.
+    handlers = {}
+    pending = False
+    running = False
+
+    def stop(signum, frame):
+        nonlocal pending
+        try:
+            handlers[signum](signum, frame)
+        except KeyboardInterrupt:
+            if running:
+                raise
+            pending = True
+
+    @contextmanager
+    def trial():
+        nonlocal running
+        try:
+            running = True
+            if pending:
+                raise KeyboardInterrupt
+            yield
+        finally:
+            running = False
+
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGQUIT, signal.SIGHUP):
+            handler = signal.getsignal(sig)
+            if callable(handler):
+                handlers[sig] = handler
+                signal.signal(sig, stop)
+        yield trial
+    finally:
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
+    # Why: A failed trial or cleanup already stops the check and may name a recording left behind.
+    if pending:
+        raise KeyboardInterrupt
+
+
+@contextmanager
 def record(trace, args, **options):
     folder = user_temp()
     before = recordings(folder)
-    with tempfile.TemporaryDirectory(dir=trace.parent) as scratch, ThreadPoolExecutor(1) as pool:
+    with (tempfile.TemporaryDirectory(dir=trace.parent) as scratch, ThreadPoolExecutor(1) as pool,
+          recording_stops() as trial):
+        finished = Event()
+        cleanup = None
         with subprocess.Popen([*TRACE, "--output", trace, *args], start_new_session=True,
                               env=dict(os.environ, TMPDIR=scratch + "/"), **options) as process:
-            finished = Event()
-            cleanup = pool.submit(follow, process.pid, folder, before, finished)
             try:
-                yield process
+                cleanup = pool.submit(follow, process.pid, folder, before, finished)
+                with trial():
+                    yield process
             finally:
                 try:
                     if process.poll() is None:
@@ -118,4 +163,5 @@ def record(trace, args, **options):
                             raise
                 finally:
                     finished.set()
-                    cleanup.result()
+                    if cleanup is not None:
+                        cleanup.result()
