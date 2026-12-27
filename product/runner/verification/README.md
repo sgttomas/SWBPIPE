@@ -195,6 +195,55 @@ Once this crossing lands, the new base disables the derivation. Remove
 together. The original restoration and the comparison across D-4
 removal never use this derivation.
 
+### Contact correction after DEL-03-13
+
+The separate repair for #962 uses the same registered comparison and
+the command above. Only the comparison from
+`5e2298865e984ffe473848c7bb40bb4114dbc600` introducing
+`3bba4c96fd795842499b162c29bc7c8284e5b934` can use this check.
+Joining the verification changes must leave the examined product tree
+intact. Recheck the original replay bytes separately, including held
+operands and standing. The 43 undeclared overhangs also require all 86
+historical typed calls to remain byte-identical. No replay result
+supplies a product reading.
+
+`contact_change.py` checks 4,610 captured inputs in each mode at both
+ordinary entries, including refusals. The 12 typed nonfinite calls and
+195 raw refusals stay separate. The earlier measurements at `27e83168cc`
+and `ffb5f4be19` and the repair base agree on 7,632 successful value
+pairs. Bind these by request and mode. The typed entry has its own
+7,684. The sole addition at each entry is the sparse call on `326cf013db9c`.
+It previously failed to converge. This trial has no carried package.
+All 1,079 G3 inputs must still solve in both modes at each entry.
+
+The only changed product replies are for 85 unbound overhangs. In
+`overhang.py` cut the beam at the seat. The clamp or the bearing takes
+the axial resultant. A transverse load at the tip contributes both
+shear and a couple at the seat. Integrate curvature over both spans,
+carry the seat translation and rotation to the tip and resolve each
+section cut in its own axes. Compare displacements, rotations, support
+actions, local and global member actions, stresses and maxima under
+CON-02. Independently require zero load on a released or unloaded
+seat and check the small signed axial extension against its own scale.
+When the seat releases, only translation and axial reaction change
+between the two equilibrium positions. Opposing stops can exchange
+states with no motion. Check those iteration differences separately.
+
+Read `contact_correction` in the comparison report for each entry's
+counts, prior misses, largest uses, support states and reply hashes.
+Every changed solve must meet the complete independent calculation.
+`contact_bytes.py` checks the associated numerical evidence, support
+shares, extrema and summaries and preserves unrelated bytes. Compare
+the new sparse result's mode-independent metadata with dense only
+after checking each answer on its own. The seven separately tracked
+tie refusals of DEL-02-03 CLM-005 remain open.
+
+The introducing comparison never applies to D-4 deletion. Take the
+actual deletion base then, retain every prior request and mode plus the
+identified addition, and compare the complete replies byte for byte.
+
+### Restored controls
+
 Two archived requests use the same V-2 propped cantilever. Request
 `e5fd1709c1ab` declares the operating-minus-sustained differences.
 `781982eb3184` uses ordinary subtraction and a range envelope. The latter

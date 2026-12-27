@@ -6,7 +6,7 @@ import json
 
 from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
-from . import readiness, replay, restated, restored_controls, route_bindings, route_inventory, route_replay
+from . import contact_change, readiness, replay, restated, restored_controls, route_bindings, route_inventory, route_replay
 from .expected import accounting
 from .expected.combination.difference import form
 from .expected.current import evaluate
@@ -141,7 +141,7 @@ def typed_controls(wire, base, head, transition):
     return trials
 
 
-def examine(pair, calls, builds, entries, transition, crossing=False):
+def examine(pair, calls, builds, entries, transition, crossing=False, contact=None):
     row, request = pair
     key = row["id"]
     data = encode(request)
@@ -169,9 +169,19 @@ def examine(pair, calls, builds, entries, transition, crossing=False):
         required = crossing and key in readiness.INPUTS
         if required:
             require(exact, label + " missing readiness solve")
-        if not (exact or selected):
+        if not (exact or selected or contact is not None):
             continue
         after = head.call("value", data, mode)
+        if contact is not None:
+            eligible, observations = contact
+            checked = contact_change.trial(row, request, mode, (base, head), before, after, eligible)
+            if key in eligible and not declared:
+                # The value replay is checked above by route_replay.check.
+                require(("value", original) in uses, label + " missing original value replay")
+                old = previous.call("typed", data, mode)
+                require(old and old == historical.call("typed", data, mode), label + " changed typed replay")
+                checked[key, mode, "typed"]["replay"] = sha256(old).hexdigest()
+            observations.update(checked)
         if exact:
             route_replay.exact(answer, label)
             expected = before
@@ -180,7 +190,8 @@ def examine(pair, calls, builds, entries, transition, crossing=False):
                 old = base.call("typed", data, mode)
                 verify_bytes(label + " typed", request, readiness.expected(key, request, old), head.call("typed", data, mode))
                 replay.same(previous.call("typed", data, mode), historical.call("typed", data, mode), label + " replay typed")
-            verify_bytes(label, request, expected, after)
+            if contact is None or "correction" not in checked[key, mode, "value"]:
+                verify_bytes(label, request, expected, after)
             solved[mode] = sha256(before).hexdigest()
         if selected:
             check, env = admission(after)
@@ -224,7 +235,7 @@ def coverage(entries):
     return totals
 
 
-def compare(tools, population, transition, crossing=False):
+def compare(tools, population, transition, crossing=False, repair=False):
     builds = tuple(replay.Build(t.root, t.bin, False) for t in (*tools, *map(route_bindings.driver, tools)))
     base, head, previous, historical = builds = (*map(ProductBuild, builds[:2]), *builds[2:])
     counts, wire, calls = route_replay.prepare(base, head, historical, previous)
@@ -232,9 +243,19 @@ def compare(tools, population, transition, crossing=False):
         require(not transition, "readiness cannot change the original restoration")
         readiness.population(wire, MODES.values())
     entries = {key: row for key, row in population["outside_con01"].items() if row["deferred"]}
-    observed, successful = {}, {}
+    observed, successful, observations = {}, {}, {}
+    if repair:
+        require(not transition and not crossing, "contact correction overlaps another change")
+        groups, eligible = contact_change.population(wire)
+
+    def compare_input(pair):
+        results = {}
+        contact = (eligible, results) if repair else None
+        return examine(pair, calls, builds, entries, transition, crossing, contact), results
+
     with ThreadPoolExecutor(max_workers=3) as pool:
-        for key, uses, solved, trial in pool.map(lambda pair: examine(pair, calls, builds, entries, transition, crossing), wire):
+        for (key, uses, solved, trial), results in pool.map(compare_input, wire):
+            observations.update(results)
             counts.update(uses)
             if solved:
                 successful[key] = solved
@@ -253,7 +274,12 @@ def compare(tools, population, transition, crossing=False):
                 "base exact-route population changed")
     else:
         require(entries.keys() <= successful.keys(), "base lost a restored solve")
-    return dict(requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
+    extra = {}
+    if repair:
+        report = contact_change.account(groups, eligible, observations)
+        report["nonfinite"] = contact_change.nonfinite((base, head))
+        extra["contact_correction"] = report
+    return dict(**extra, requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
                 typed_controls=typed_controls(wire, base, head, transition),
                 preserved=len(successful), mode_pairs=sum(map(len, successful.values())),
                 trial_differences=population["trial_differences"], by_kind=population["by_kind"])
