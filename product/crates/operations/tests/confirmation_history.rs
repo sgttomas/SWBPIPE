@@ -268,3 +268,370 @@ fn an_opening_entry_is_distinct_from_an_equal_value_reentered_in_a_batch() {
     h.travel(Person, "restore", Redo).unwrap();
     assert_eq!(state(&h), all);
 }
+
+fn with_wind(pending: bool) -> Model {
+    let mut data = beam::geometry(beam::properties());
+    let mut span = beam::row("wind_span", "west");
+    beam::text(&mut span, "element", "pipe");
+    beam::q(&mut span, "start_fraction", 0., "1");
+    beam::q(&mut span, "end_fraction", 1., "1");
+    if pending {
+        let end = span
+            .fields
+            .get_mut("end_fraction")
+            .unwrap()
+            .entered
+            .as_mut()
+            .unwrap();
+        end.source = Attribution {
+            author: Assistant,
+            pending: true,
+            note: None,
+            confirmation: None,
+            origin: open_pipe_stress_canonical_json::model::Origin::EnteredByAssistant {},
+        };
+    }
+    data.records.push(span);
+    Model::from_records(data).unwrap()
+}
+
+fn with_weight() -> Model {
+    let mut data = beam::geometry(beam::properties());
+    let pipe = beam::get(&mut data, "pipe");
+    beam::q(pipe, "entered_weight", 20., "kg/m");
+    beam::q(pipe, "imported_weight", 25., "kg/m");
+    beam::text(pipe, "bare_basis", "entered");
+    beam::text(pipe, "conversion_basis", "mass_per_length");
+    beam::q(pipe, "conversion_gravity", 9.81, "m/s^2");
+    Model::from_records(data).unwrap()
+}
+
+fn switch() -> String {
+    json!({"id":"choose","operation":"choose_bare_weight","arguments":{
+        "target":"pipe","basis":"imported","gravity":{"value":9.81,"unit":"m/s^2"}}})
+    .to_string()
+}
+
+fn replacement(model: Model, first: &str, second: &str, id: &str, field: &str) {
+    let list = requests::catalogue();
+    let mut h = History::new(Editor::new(&list, model, ()).unwrap());
+    h.apply(Assistant, "first", first).unwrap();
+    undo(&mut h, 1);
+    h.apply(Assistant, "second", second).unwrap();
+    assert!(source(&h, id, field).pending);
+    h.apply(Person, "check", &confirm(id, field)).unwrap();
+    let all = state(&h);
+    undo(&mut h, 2);
+    redo(&mut h, &[1]);
+    refused(&mut h, RedoStep(3), 3, &format!("{id}.{field}"));
+    assert!(source(&h, id, field).pending);
+    undo(&mut h, 1);
+    redo(&mut h, &[2, 3]);
+    assert_eq!(state(&h), all);
+}
+
+#[test]
+fn a_new_boundary_replaces_an_equal_personal_fraction() {
+    replacement(
+        with_wind(false),
+        &cut("pipe", "x", 0.5),
+        &cut("pipe", "x", 0.25),
+        "west",
+        "end_fraction",
+    );
+}
+
+#[test]
+fn a_new_boundary_replaces_an_identical_pending_fraction() {
+    replacement(
+        with_wind(true),
+        &cut("pipe", "x", 0.5),
+        &cut("pipe", "x", 0.25),
+        "west",
+        "end_fraction",
+    );
+}
+
+#[test]
+fn a_cut_cannot_inherit_the_opening_confirmation_or_leave_its_own_behind() {
+    let list = requests::catalogue();
+    let mut h = History::new(Editor::new(&list, with_wind(true), ()).unwrap());
+    let sign = confirm("west", "end_fraction");
+    h.apply(Assistant, "cut", &cut("pipe", "x", 0.5)).unwrap();
+    let mut cut_first = h.clone();
+    undo(&mut h, 1);
+    h.apply(Person, "opening", &sign).unwrap();
+    refused(&mut h, RedoStep(1), 2, "west.end_fraction");
+    cut_first.apply(Person, "boundary", &sign).unwrap();
+    refused(&mut cut_first, UndoRequest(1), 2, "west.end_fraction");
+}
+
+#[test]
+fn a_source_switch_replaces_the_same_weight_dimension() {
+    replacement(
+        with_weight(),
+        &switch(),
+        &switch(),
+        "pipe",
+        "conversion_basis",
+    );
+}
+
+fn insulate() -> String {
+    json!({"id":"wrap","operation":"set_field","arguments":{"record":"pipe","target":"pipe",
+        "values":{"insulation_thickness":{"value":50,"unit":"mm"}}}})
+    .to_string()
+}
+
+fn copy_pipe() -> String {
+    json!({"id":"copy","operation":"transform_pipe_run","arguments":{"target":"pipe","run":{
+        "mode":"copy","pipes":["pipe"],"identities":{"pipe":"pipe-copy","root":"start","tip":"finish"},
+        "transform":{"kind":"translate","translation":{"x":0,"y":3,"z":0,"unit":"m"}}}}}).to_string()
+}
+
+fn inherited(opening: Model, edit: &str, make: &[String], id: &str, field: &str, batch: bool) {
+    let list = requests::catalogue();
+    let mut h = History::new(Editor::new(&list, opening, ()).unwrap());
+    h.apply(Assistant, "first", edit).unwrap();
+    undo(&mut h, 1);
+    h.apply(Assistant, "second", edit).unwrap();
+    let sign = confirm(id, field);
+    let check = if batch {
+        let batch = make.join(",");
+        h.apply(Person, "both", &format!("[{batch},{sign}]"))
+            .unwrap();
+        3
+    } else {
+        for op in make {
+            h.apply(Person, "make", op).unwrap();
+        }
+        assert!(source(&h, id, field).pending);
+        h.apply(Person, "inspect", &sign).unwrap();
+        3 + make.len() as u64
+    };
+    assert!(!source(&h, id, field).pending);
+    let all = state(&h);
+    undo(&mut h, check as usize - 1);
+    redo(&mut h, &[1]);
+    redo(&mut h, &(3..check).collect::<Vec<_>>());
+    refused(&mut h, RedoStep(check), check, &format!("{id}.{field}"));
+    undo(&mut h, check as usize - 2);
+    redo(&mut h, &(2..=check).collect::<Vec<_>>());
+    assert_eq!(state(&h), all);
+}
+
+fn lined_pipe() -> Model {
+    Model::from_records(beam::geometry(beam::properties())).unwrap()
+}
+
+#[test]
+fn successive_cuts_follow_the_entry_on_the_original_pipe() {
+    let first = cut("pipe", "x", 0.5);
+    let mut next: Value = serde_json::from_str(&cut("x-tail", "y", 0.5)).unwrap();
+    next["id"] = json!("second");
+    for batch in [true, false] {
+        inherited(
+            lined_pipe(),
+            &insulate(),
+            std::slice::from_ref(&first),
+            "x-tail",
+            "insulation_thickness",
+            batch,
+        );
+        inherited(
+            lined_pipe(),
+            &insulate(),
+            &[first.clone(), next.to_string()],
+            "y-tail",
+            "insulation_thickness",
+            batch,
+        );
+    }
+}
+
+#[test]
+fn a_detached_section_follows_the_original_wall_entry() {
+    let mut data = beam::geometry(beam::properties());
+    beam::text(beam::get(&mut data, "pipe"), "section", "section");
+    let edit = json!({"id":"wall","operation":"set_field","arguments":{"record":"section","target":"section",
+        "values":{"wall_thickness":{"value":12,"unit":"mm"}}}});
+    let make = json!({"id":"local","operation":"detach_section","arguments":{
+        "target":"pipe","section":"section","copy":"sec-local","position":0}});
+    for batch in [true, false] {
+        inherited(
+            Model::from_records(data.clone()).unwrap(),
+            &edit.to_string(),
+            &[make.to_string()],
+            "sec-local",
+            "wall_thickness",
+            batch,
+        );
+    }
+}
+
+#[test]
+fn a_run_copy_follows_the_original_insulation_entry() {
+    for batch in [true, false] {
+        inherited(
+            lined_pipe(),
+            &insulate(),
+            &[copy_pipe()],
+            "pipe-copy",
+            "insulation_thickness",
+            batch,
+        );
+    }
+}
+
+#[test]
+fn split_and_transform_follow_the_allocated_companion_after_a_collision() {
+    let edit = json!({"id":"span","operation":"set_field","arguments":{
+        "target":"west","record":"wind_span","values":{"name":"West span"}}});
+    for (make, occupied) in [
+        (cut("pipe", "x", 0.5), "x-tail:west"),
+        (copy_pipe(), "pipe-copy:west"),
+    ] {
+        let mut data = with_wind(false).records().clone();
+        let mut node = beam::get(&mut data, "tip").clone();
+        node.id = occupied.into();
+        beam::q(&mut node, "x", 6., "m");
+        data.records.push(node);
+        inherited(
+            Model::from_records(data).unwrap(),
+            &edit.to_string(),
+            &[make],
+            &format!("{occupied}:"),
+            "name",
+            false,
+        );
+    }
+}
+
+#[test]
+fn two_copies_remember_the_source_present_when_each_was_confirmed() {
+    let list = requests::catalogue();
+    let mut h = history(&list);
+    h.apply(Assistant, "opening", &insulate()).unwrap();
+    let other = json!({"id":"more","operation":"set_field","arguments":{
+        "record":"pipe","target":"pipe","values":{"insulation_thickness":{"value":60,"unit":"mm"}}}});
+    h.apply(
+        Assistant,
+        "replacement",
+        &format!("[{other},{}]", insulate()),
+    )
+    .unwrap();
+    h.apply(Person, "copy", &copy_pipe()).unwrap();
+    h.apply(Person, "split", &cut("pipe", "x", 0.5)).unwrap();
+    let one = confirm("pipe-copy", "insulation_thickness");
+    let two = confirm("x-tail", "insulation_thickness");
+    h.apply(Person, "copy check", &one).unwrap();
+    h.apply(Person, "tail check", &two).unwrap();
+    let held = state(&h);
+    refused(&mut h, UndoStep(2), 6, "x-tail.insulation_thickness");
+    undo(&mut h, 1);
+    refused(&mut h, UndoStep(2), 5, "pipe-copy.insulation_thickness");
+    undo(&mut h, 1);
+    h.travel(Person, "earlier source", UndoStep(2)).unwrap();
+    h.apply(Person, "earlier copy check", &one).unwrap();
+    refused(&mut h, RedoStep(2), 7, "pipe-copy.insulation_thickness");
+    undo(&mut h, 1);
+    redo(&mut h, &[2, 5, 6]);
+    assert_eq!(h.model().stored(), held.0);
+}
+
+#[test]
+fn an_explicit_carry_enters_a_new_value_on_the_new_row() {
+    let list = requests::catalogue();
+    let mut data = beam::geometry(beam::properties());
+    let mut end = beam::get(&mut data, "tip").clone();
+    end.id = "out".into();
+    beam::q(&mut end, "x", 4000., "mm");
+    data.records.push(end);
+    let mut h = History::new(Editor::new(&list, Model::from_records(data).unwrap(), ()).unwrap());
+    let extend = json!({"id":"extend","operation":"connect_pipe_run","arguments":{
+        "target":"next","position":0,"carried":["insulation_thickness"],
+        "values":{"from_node":"tip","to_node":"out","material":"material","section":"section",
+        "local_y_x":{"value":0,"unit":"1"},"local_y_y":{"value":1,"unit":"1"},"local_y_z":{"value":0,"unit":"1"}}}});
+    h.apply(Assistant, "first", &insulate()).unwrap();
+    undo(&mut h, 1);
+    h.apply(Assistant, "second", &insulate()).unwrap();
+    h.apply(Assistant, "carry", &extend.to_string()).unwrap();
+    h.apply(Person, "accept", &confirm("next", "insulation_thickness"))
+        .unwrap();
+    let all = h.model().stored().to_owned();
+    undo(&mut h, 3);
+    redo(&mut h, &[1, 3, 4]);
+    assert_eq!(h.model().stored(), all);
+    assert!(source(&h, "pipe", "insulation_thickness").pending);
+}
+
+#[test]
+fn a_cut_reads_the_outer_end_before_replacing_it_on_the_first_piece() {
+    let list = requests::catalogue();
+    let mut data = with_wind(false).records().clone();
+    beam::q(beam::get(&mut data, "west"), "end_fraction", 0.75, "1");
+    let mut h = History::new(Editor::new(&list, Model::from_records(data).unwrap(), ()).unwrap());
+    let edit = json!({"id":"length","operation":"set_field","arguments":{
+        "record":"wind_span","target":"west","values":{"end_fraction":{"value":1.0,"unit":"1"}}}})
+    .to_string();
+    h.apply(Assistant, "first", &edit).unwrap();
+    undo(&mut h, 1);
+    h.apply(Assistant, "second", &edit).unwrap();
+    h.apply(Assistant, "cut", &cut("pipe", "x", 0.5)).unwrap();
+    h.apply(Person, "inside", &confirm("west", "end_fraction"))
+        .unwrap();
+    h.apply(Person, "outside", &confirm("x-tail:west", "end_fraction"))
+        .unwrap();
+    let all = state(&h);
+    undo(&mut h, 4);
+    redo(&mut h, &[1, 3, 4]);
+    refused(&mut h, RedoStep(5), 5, "x-tail:west.end_fraction");
+    undo(&mut h, 3);
+    redo(&mut h, &[2, 3, 4, 5]);
+    assert_eq!(state(&h), all);
+}
+
+#[test]
+fn a_copy_cannot_switch_from_authoring_an_entry_to_inheriting_one() {
+    let list = requests::catalogue();
+    let mut h = history(&list);
+    h.apply(Assistant, "source", &insulate()).unwrap();
+    h.apply(Person, "review", &confirm("pipe", "insulation_thickness"))
+        .unwrap();
+    h.apply(Assistant, "copy", &copy_pipe()).unwrap();
+    assert!(source(&h, "pipe-copy", "insulation_thickness").pending);
+    h.apply(
+        Person,
+        "review copy",
+        &confirm("pipe-copy", "insulation_thickness"),
+    )
+    .unwrap();
+    refused(&mut h, UndoStep(2), 3, "pipe");
+}
+
+#[test]
+fn undoing_a_turn_requires_releasing_the_confirmation_before_the_weight() {
+    let list = requests::catalogue();
+    let mut data = beam::geometry(beam::properties());
+    let mut case = beam::row("case", "case");
+    beam::list(&mut case, "loads", &[]);
+    data.records.push(case);
+    let mut h = History::new(Editor::new(&list, Model::from_records(data).unwrap(), ()).unwrap());
+    let lift = json!({"id":"lift","operation":"set_field","arguments":{"record":"node","target":"tip","values":{"z":{"value":1,"unit":"m"}}}});
+    let weight = json!({"id":"line","operation":"create_primitive_load","arguments":{
+        "record":"distributed_load","target":"line","position":0,"case":"case","values":{
+            "element":"pipe","is_weight":true,"axes":"local","z":{"value":-5,"unit":"N/m"}}}});
+    h.apply(Person, "turn", &lift.to_string()).unwrap();
+    h.apply(Assistant, "weight", &weight.to_string()).unwrap();
+    h.apply(Person, "check", &confirm("line", "z")).unwrap();
+    let held = state(&h);
+    let reason = h.travel(Person, "withdraw", UndoStep(1)).unwrap_err();
+    assert!(
+        reason.contains("First undo step 3, then undo step 2"),
+        "{reason}"
+    );
+    assert_eq!(state(&h), held);
+    undo(&mut h, 3);
+    redo(&mut h, &[1, 2, 3]);
+    assert_eq!(state(&h), held);
+}

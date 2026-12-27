@@ -2,7 +2,6 @@
 use super::{identical, states::States, History};
 use crate::editor::{
     creation::separation,
-    sources::Selected,
     transform::{same_centre, ArmFrame},
     Arguments, Call, Change, Document, Editor, Model, Origin, Record, RecordChange,
 };
@@ -11,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Input {
     call: Call,
-    selected: Option<Selected>,
+    pub(super) captured: super::Capture,
     imported: Option<Origin>,
     predecessors: Vec<String>,
     placed: Option<Placed>,
@@ -113,7 +112,7 @@ impl Input {
     pub(super) fn new(
         after: &Model,
         call: &Call,
-        selected: Option<Selected>,
+        captured: super::Capture,
         imported: Option<Origin>,
     ) -> Self {
         let placed = Placed::new(after, call);
@@ -128,7 +127,7 @@ impl Input {
         };
         Self {
             call,
-            selected,
+            captured,
             imported,
             predecessors,
             placed,
@@ -151,12 +150,12 @@ impl Input {
                 .find_map(|id| rows.iter().position(|r| r.id == *id))
                 .map_or(0, |i| i + 1);
         }
-        let (result, _) = editor.step(
+        let (result, captured) = editor.step(
             original.author,
             &original.request,
             &call,
             self.imported.clone(),
-            self.selected.as_ref(),
+            self.captured.selected.as_ref(),
         )?;
         // Why: The same components point another way on a pipe that lies elsewhere.
         if result.relied != original.relied {
@@ -184,7 +183,8 @@ impl Input {
         let expansion = |id: &str, field: &str| {
             matches!(call.arguments, Arguments::Split { .. }) && only_splits(id, field)
         };
-        if !identical(&result.entries, &original.entries)
+        if captured.entries != self.captured.entries
+            || !identical(&result.entries, &original.entries)
             || new.len() != old.len()
             || !new
                 .into_iter()

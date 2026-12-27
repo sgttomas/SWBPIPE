@@ -3,6 +3,7 @@ mod confirmations;
 mod replay;
 mod states;
 mod ties;
+pub(super) use confirmations::Entries;
 
 use super::{Change, Document, Editor, Model};
 use open_pipe_stress_canonical_json::model::Author;
@@ -12,6 +13,12 @@ use std::collections::BTreeMap;
 use states::States;
 use std::sync::Arc;
 use ties::Ties;
+
+#[derive(Default)]
+pub(super) struct Capture {
+    pub selected: Option<super::sources::Selected>,
+    pub entries: Entries,
+}
 
 // Why: Validated records contain only finite quantities. Their stored spelling distinguishes the two zeros.
 pub(super) fn identical<T: Serialize>(a: T, b: T) -> bool {
@@ -217,8 +224,8 @@ impl<'a, D: Document> History<'a, D> {
         let mut inputs = Vec::new();
         let (next, changes) =
             self.current
-                .prepare(author, request, text, |model, call, selected| {
-                    inputs.push(Input::new(model, call, selected, None));
+                .prepare(author, request, text, |model, call, captured| {
+                    inputs.push(Input::new(model, call, captured, None));
                 })?;
         // Why: A confirmation and an assignment can address the same stored value through different arguments.
         let mut dependencies = BTreeMap::new();
@@ -275,7 +282,7 @@ impl<'a, D: Document> History<'a, D> {
         let (next, change, call, origin) =
             self.current
                 .prepare_import(author, request, file, source_record, creation)?;
-        let input = Input::new(next.model(), &call, None, Some(origin));
+        let input = Input::new(next.model(), &call, Capture::default(), Some(origin));
         self.push(
             next,
             Transaction {
