@@ -77,6 +77,8 @@ pub enum Action {
         record: RecordKinds,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fields: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unanswered: Option<String>,
     },
     Delete {
         record: RecordKinds,
@@ -125,6 +127,8 @@ pub enum Arguments {
         target: String,
         position: usize,
         values: Values,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unanswered: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         carried: Option<Vec<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -211,6 +215,7 @@ pub(super) enum ModelEdit<'a> {
         &'a str,
         usize,
         &'a Values,
+        Option<&'a str>,
         Option<&'a str>,
         Option<&'a [String]>,
     ),
@@ -369,13 +374,25 @@ impl Definition {
             Action::Create {
                 record,
                 fields: Some(fields),
+                unanswered,
             } => {
                 record.check()?;
                 let RecordKinds::Fixed(kind) = record else {
                     return Err("A creation field list requires one record kind".into());
                 };
                 check_fields(kind, fields)?;
+                if let Some(field) = unanswered {
+                    if !fields.contains(field) || !super::inputs::offers_behaviour(kind, field) {
+                        return Err(format!("No creation offer for {kind}.{field}"));
+                    }
+                }
                 None
+            }
+            Action::Create {
+                unanswered: Some(_),
+                ..
+            } => {
+                return Err("A creation offer requires a field list".into());
             }
             Action::Create { record, .. }
             | Action::Delete { record }
@@ -429,6 +446,7 @@ impl Definition {
                 Arguments::Create {
                     position,
                     values,
+                    unanswered,
                     carried,
                     case,
                     record: choice,
@@ -436,6 +454,13 @@ impl Definition {
                 },
             ) => {
                 let kind = record.selected(choice.as_deref())?;
+                if let Some(field) = unanswered {
+                    if !matches!(&self.effect, Action::Create { unanswered: Some(key), .. } if key == field)
+                        || values.contains_key(field)
+                    {
+                        return Err(format!("Cannot leave {kind}.{field} unanswered"));
+                    }
+                }
                 if !association(kind, case.as_deref()) {
                     return Err(format!("Arguments do not match {}", self.name));
                 }
@@ -469,6 +494,7 @@ impl Definition {
                     *position,
                     values,
                     case.as_deref(),
+                    unanswered.as_deref(),
                     carried.as_deref(),
                 )))
             }

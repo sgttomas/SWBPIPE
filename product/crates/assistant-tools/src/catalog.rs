@@ -177,6 +177,9 @@ fn operation(item: &Value, model: &Value, defs: &mut Map<String, Value>) -> Resu
         .and_then(Value::as_str)
         .ok_or("Missing operation action")?;
     if ["create", "assign"].contains(&action) {
+        if let Some(field) = effect.get("unanswered") {
+            props.insert("unanswered".into(), object([("const", field.clone())]));
+        }
         props.insert(
             "carried".into(),
             object([

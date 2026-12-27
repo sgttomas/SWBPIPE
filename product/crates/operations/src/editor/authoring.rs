@@ -135,7 +135,7 @@ pub(super) fn edit(
     let mut related = Vec::new();
     let mut corrected = Vec::new();
     let entries = match edit {
-        ModelEdit::Create(kind, position, values, case, carried) => {
+        ModelEdit::Create(kind, position, values, case, unanswered, carried) => {
             if position > data.records.len() {
                 return Err(format!(
                     "Record position {position} is past the end of the model"
@@ -149,6 +149,16 @@ pub(super) fn edit(
                 kept: Vec::new(),
             };
             let mut entries = write_fields(&mut row, values, author);
+            if let Some(field) = unanswered {
+                let offered = super::inputs::behaviour_offer(original, &row)?;
+                row.fields.insert(
+                    field.into(),
+                    Field {
+                        entered: None,
+                        offered: Some(offered),
+                    },
+                );
+            }
             for field in carried.unwrap_or_default() {
                 let entry = super::sources::at_start(original, &row, field, author)?;
                 row.fields.insert(

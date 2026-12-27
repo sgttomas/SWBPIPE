@@ -5730,7 +5730,7 @@
       "name": "create_support"
     },
     {
-      "description": "Specify the behaviour of one support in one case.",
+      "description": "Give case and support. Enter behaviour or set unanswered to behaviour to keep As designed as an offer for a spring or hanger.",
       "inputSchema": {
         "$defs": {
           "case_ref": {
@@ -5809,6 +5809,9 @@
               },
               "target": {
                 "type": "string"
+              },
+              "unanswered": {
+                "const": "behaviour"
               },
               "values": {
                 "properties": {
