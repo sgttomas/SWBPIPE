@@ -548,3 +548,25 @@ fn orthogonal_and_collinear_arms_also_transmit_the_tip_load() {
         }
     }
 }
+
+#[test]
+fn a_free_row_still_reports_equilibrium_without_loading_the_released_support() {
+    for (id, fx) in [("rest", 53.), ("gap", 1000.)] {
+        let mut doc = request(fx, 1600., "inactive", Form::Original);
+        let supports = doc["model"]["supports"].as_array_mut().unwrap();
+        supports.retain(|s| s["id"] == "root" || s["id"] == id);
+        solve(&doc, id, |out, at| {
+            seat(out, at, id, false, 0.);
+            for (kind, component) in [
+                ("nonlinear_support_final_reaction", None),
+                ("support_reaction_component_v2", Some("Fx")),
+                ("support_reaction_force_magnitude_v2", Some("force_magnitude")),
+            ] {
+                assert_eq!(result(out, id, kind, component, "N", at), 0., "{at} {kind}");
+            }
+            let residual = result(out, "nonlinear_supports", "nonlinear_support_observed_free_dof_force_residual", None, "N", at);
+            assert!(residual.is_finite() && residual > 0., "{at} free row residual {residual}");
+            end_actions(out, at, false, false, fx, 0., 0.);
+        });
+    }
+}

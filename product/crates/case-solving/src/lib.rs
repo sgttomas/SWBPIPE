@@ -4897,11 +4897,12 @@ fn solve_prepared_load_case(
             {
                 let slot = dof_index(nonlinear.dof);
                 if slot < 6 {
-                    // DEL-04-04: at a shared DOF, the support's own force.
-                    let own = selected_nonlinear.as_ref().and_then(|solve| {
-                        solve.shared_dof.iter().flat_map(|group| group.shares.iter()).find(|share| share.support_id == support.id).map(|share| share.own_force)
+                    let row = reactions[index * DOF_PER_NODE + slot];
+                    vector[slot] = selected_nonlinear.as_ref().map_or(row, |solve| {
+                        let share = solve.shared_dof.iter().flat_map(|group| &group.shares)
+                            .find(|share| share.support_id == support.id);
+                        share.map_or_else(|| lone_support_action(solve, nonlinear, row), |share| share.own_force)
                     });
-                    vector[slot] = own.unwrap_or(reactions[index * DOF_PER_NODE + slot]);
                 }
             }
             } if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) {
@@ -6308,6 +6309,20 @@ struct NonlinearSupportBuild {
     derived_friction_normal_reactions: Vec<DerivedFrictionNormalReaction>,
 }
 
+// Why: A free equation measures numerical imbalance. Only a restraint in the solved boundary carries its reaction.
+fn lone_support_action(solve: &NonlinearFrameSolveResult, support: &NonlinearSupport, row: f64) -> f64 {
+    if solve.relative_frame_motions().is_none() || matches!(support.behavior, NonlinearSupportBehavior::Friction) {
+        return row;
+    }
+    let global = support.node_index * DOF_PER_NODE + dof_index(support.dof);
+    if solve.final_states.iter().any(|s| s.support_id == support.support_id && s.state == ActiveSetState::Inactive)
+        && solve.iterations.last().is_some_and(|last| !last.active_restrained_dofs.contains(&global))
+    {
+        return 0.0;
+    }
+    row
+}
+
 fn append_nonlinear_support_loop_results(
     results: &mut Vec<ResultItem>,
     diagnostics: &mut Vec<Diagnostic>,
@@ -6609,7 +6624,7 @@ fn append_nonlinear_support_loop_results(
                         results,
                         &format!("result:nonlinear-support:{suffix}:{dof}-reaction"),
                         "nonlinear_support_final_reaction",
-                        share.map_or(reactions[global], |share| share.own_force),
+                        share.map_or_else(|| lone_support_action(&solve, support, reactions[global]), |share| share.own_force),
                         reaction_unit,
                         &support.support_id,
                         "nonlinear_support_final_reaction",
