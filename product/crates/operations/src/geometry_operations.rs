@@ -62,14 +62,14 @@ pub(crate) fn cross(a: Vec3, b: Vec3) -> Vec3 {
         a[0] * b[1] - a[1] * b[0],
     ]
 }
-fn normalized(v: Vec3) -> Result<Vec3> {
+fn axis_length(v: Vec3) -> Result<f64> {
     let norm = dot(v, v).sqrt();
     if !norm.is_finite() || norm <= 1e-12 {
         return Err(err(
             "Degenerate or nonfinite axis/length (frame kernel AXIS_TOLERANCE 1e-12)",
         ));
     }
-    Ok(scale(v, 1.0 / norm))
+    Ok(norm)
 }
 pub(crate) fn convert(n: f64, from: &str, to: &str, dim: Dimension) -> Result<f64> {
     quantity_value_in_unit(
@@ -116,9 +116,10 @@ impl Transform {
             "rotate" => {
                 fields(v, &["kind", "origin", "axis", "angle"], &[])?;
                 fields(&v["angle"], &["value", "unit"], &[])?;
+                let axis = vector(&v["axis"])?;
                 Ok(Self::Rotate {
                     origin: length_vector(&v["origin"], unit)?,
-                    axis: normalized(vector(&v["axis"])?)?,
+                    axis: scale(axis, 1.0 / axis_length(axis)?),
                     angle: convert(
                         number(&v["angle"]["value"])?,
                         text(&v["angle"], "unit")?,
@@ -129,9 +130,13 @@ impl Transform {
             }
             "mirror" => {
                 fields(v, &["kind", "origin", "normal"], &[])?;
+                let supplied = vector(&v["normal"])?;
+                axis_length(supplied)?;
+                // Why: Dividing by the largest component preserves equal components of a diagonal normal exactly.
+                let largest = supplied.into_iter().map(f64::abs).fold(0., f64::max);
                 Ok(Self::Mirror {
                     origin: length_vector(&v["origin"], unit)?,
-                    normal: normalized(vector(&v["normal"])?)?,
+                    normal: supplied.map(|value| value / largest),
                 })
             }
             _ => Err(err("Unsupported transform kind")),
@@ -147,7 +152,17 @@ impl Transform {
                     scale(*axis, dot(*axis, v) * (1. - c)),
                 )
             }
-            Self::Mirror { normal, .. } => sub(v, scale(*normal, 2. * dot(*normal, v))),
+            Self::Mirror { normal, .. } => {
+                // Why: Scaling by a power of two keeps the projection finite even when the dot product would overflow.
+                let factor = if v.iter().any(|n| n.abs() > f64::MAX / 4.) {
+                    0.25
+                } else {
+                    1.
+                };
+                let input = scale(v, factor);
+                let projection = dot(*normal, input) / dot(*normal, *normal);
+                [0, 1, 2].map(|i| (-2. * normal[i]).mul_add(projection, input[i]) / factor)
+            }
         }
     }
     pub(crate) fn point(&self, v: Vec3) -> Vec3 {

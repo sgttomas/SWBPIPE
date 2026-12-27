@@ -874,3 +874,281 @@ fn generated_weight_follows_the_signed_gravity_axis_when_the_whole_model_turns()
         }
     }
 }
+
+fn joined_copy(motion: Value, node: &str, target: &str) -> Value {
+    let mut step = copy(&["first"], &["A", "F"], motion);
+    let run = &mut step["arguments"]["run"];
+    run["join"] = json!({"source":node,"target":target});
+    run["identities"][node] = json!(target);
+    step
+}
+
+#[test]
+fn copy_join_accepts_a_half_turn_and_the_positioned_end_lands_on_the_named_node() {
+    let mut d = inline("valve");
+    let mut end = row("end", "port");
+    text(&mut end, "element", "first");
+    text(&mut end, "node", "A");
+    vector(&mut end, "", [0.; 3], "mm");
+    d.records.push(end);
+    let before = Model::from_records(d).unwrap();
+    let motion = rotate(X, Z, 180.);
+    let apart = turned(&before, &copy(&["first"], &["A", "F"], motion.clone()));
+    let error = stored(&apart, "A2", "")[1];
+    assert!(error != 0. && error.abs() <= 64. * f64::EPSILON * 2.);
+    let step = joined_copy(motion, "A", "F");
+    for actor in AUTHORS {
+        let after = exercise(&before, actor, &step);
+        assert_eq!(after.get("F"), before.get("F"));
+        assert_eq!(after.get("first2").unwrap().text("from_node"), Some("F"));
+        assert_eq!(after.get("first2:port").unwrap().text("node"), Some("F"));
+        assert_eq!(stored(&after, "first2:port", ""), [2000., 0., 0.]);
+        assert_eq!(after.get("first2:anchor").unwrap().text("node"), Some("F"));
+    }
+}
+
+#[test]
+fn copy_join_carries_a_named_nonspan_connection_of_a_pipe_or_bend_with_its_load() {
+    for (kind, id, from, to) in [("pipe", "first", "A", "F"), ("bend", "elbow", "T1", "T2")] {
+        let mut d = if kind == "bend" {
+            elbow().records().clone()
+        } else {
+            inline("valve")
+        };
+        let mut end = row("end", "port");
+        text(&mut end, "node", "B");
+        if kind == "pipe" {
+            text(&mut end, "element", id);
+        } else {
+            list(get(&mut d, id), "ends", &["port"]);
+        }
+        d.records.push(end);
+        let before = Model::from_records(d).unwrap();
+        if kind == "pipe" {
+            let reason = refused(&before, &turn(&[id], shift(Z))).unwrap();
+            assert!(reason.contains("end port of pipe first behind"), "{reason}");
+        }
+        let short = copy(&[id], &[from, to], shift(Z));
+        let full = copy(&[id], &[from, to, "B"], shift(Z));
+        for actor in AUTHORS {
+            let after = exercise(&before, actor, &full);
+            let port = after.get(&format!("{id}2:port")).unwrap();
+            assert_eq!(port.text("node"), Some("B2"));
+            assert_eq!(
+                after.get(&format!("{id}2:pull")).unwrap().text("node"),
+                Some("B2")
+            );
+            assert_eq!(stored(&after, "B2", "")[2], 1.);
+            for original in ["B", "pull", "port", id] {
+                assert_eq!(before.get(original), after.get(original));
+            }
+        }
+        let reason = refused(&before, &short).unwrap();
+        assert!(reason.contains("B"), "{reason}");
+    }
+}
+
+fn destination(point: Point, unit: &str) -> Model {
+    let mut d = inline("valve");
+    vector(get(&mut d, "F"), "", X, "m");
+    let mut c = row("node", "C");
+    vector(&mut c, "", point, unit);
+    d.records.push(c);
+    Model::from_records(d).unwrap()
+}
+
+#[test]
+fn copy_join_checks_the_actual_error_with_no_search_for_a_nearby_node() {
+    for motion in [
+        rotate([0.; 3], Z, 90.),
+        rotate([0.; 3], [1.; 3], 120.),
+        mirror([1., -1., 0.]),
+        mirror([1e150, -1e150, 0.]),
+    ] {
+        for (point, unit) in [(Y, "m"), ([0., 1000., 0.], "mm")] {
+            let before = destination(point, unit);
+            let step = joined_copy(motion.clone(), "F", "C");
+            for actor in AUTHORS {
+                let after = exercise(&before, actor, &step);
+                assert_eq!(after.get("first2").unwrap().text("to_node"), Some("C"));
+                for item in &before.records().records {
+                    assert_eq!(after.get(&item.id), Some(item));
+                }
+            }
+        }
+    }
+    let origin = [0.; 3];
+    let angle = rotate(origin, X, 90.);
+    let mut converted = shift([1000., 0., 0.]);
+    converted["translation"]["unit"] = json!("mm");
+    for (motion, node) in [(angle, "F"), (converted, "A")] {
+        for (n, allowed) in [(63., true), (64., true), (65., false)] {
+            let model = destination([1., n * f64::EPSILON, 0.], "m");
+            let step = joined_copy(motion.clone(), node, "C");
+            assert_eq!(refused(&model, &step).is_none(), allowed, "{step}, {n}");
+        }
+    }
+    for x in [0., 1e-100] {
+        let before = destination([x, 0., 0.], "m");
+        let step = joined_copy(rotate(origin, Z, 90.), "A", "C");
+        assert_eq!(refused(&before, &step).is_none(), x == 0.);
+    }
+}
+
+#[test]
+fn copy_join_never_rounds_an_unconverted_translation_or_mirror_to_the_target() {
+    for (a, delta, decimal) in [(0.1, 0.2, 0.3), (1.1, 2.2, 3.3)] {
+        let mut d = inline("valve");
+        q(get(&mut d, "A"), "x", a, "m");
+        d.records.extend([
+            node("C", [decimal, 0., 0.]),
+            node("exact", [a + delta, 0., 0.]),
+        ]);
+        let model = Model::from_records(d).unwrap();
+        let motion = shift([delta, 0., 0.]);
+        let bad = joined_copy(motion.clone(), "A", "C");
+        let reason = refused(&model, &bad).unwrap();
+        assert!(
+            reason.contains("does not reach C") && reason.contains(&(a + delta).to_string()),
+            "{reason}"
+        );
+        assert_eq!(refused(&model, &joined_copy(motion, "A", "exact")), None);
+    }
+    let rounded = destination([-1., f64::EPSILON, 0.], "m");
+    assert!(refused(&rounded, &joined_copy(mirror(X), "F", "C")).is_some());
+}
+
+#[test]
+fn copy_join_does_not_assign_every_region_terminal_to_every_member() {
+    for kinds in [["pipe", "valve"], ["valve", "flange"]] {
+        let mut d = inline(kinds[1]);
+        get(&mut d, "first").kind = kinds[0].into();
+        let mut zone = row("pressure_region", "zone");
+        list(&mut zone, "members", &["first", "part"]);
+        list(&mut zone, "terminals", &["left", "right"]);
+        d.records.push(zone);
+        for (id, node) in [("left", "A"), ("right", "G")] {
+            let mut end = row("end", id);
+            text(&mut end, "node", node);
+            d.records.push(end);
+        }
+        let before = Model::from_records(d).unwrap();
+        for (source, target, dx, port) in [("A", "G", 2.6, "left"), ("G", "A", -2.6, "right")] {
+            let mut step = copy(&["first", "part"], &["A", "F", "G"], shift([dx, 0., 0.]));
+            let run = &mut step["arguments"]["run"];
+            run["identities"][source] = json!(target);
+            run["join"] = json!({"source":source,"target":target});
+            for actor in AUTHORS {
+                let after = exercise(&before, actor, &step);
+                assert_eq!(
+                    after.get(&format!("first2:{port}")).unwrap().text("node"),
+                    Some(target)
+                );
+                assert_eq!(after.get("first2").unwrap().text("to_node"), Some("F2"));
+                assert_eq!(after.get("part2").unwrap().text("from_node"), Some("F2"));
+                assert_eq!(after.get("zone"), before.get("zone"));
+            }
+        }
+    }
+}
+
+#[test]
+fn copy_join_cannot_recruit_an_external_node_from_a_fully_placed_region() {
+    let mut d = inline("valve");
+    let mut end = row("end", "port");
+    text(&mut end, "node", "H");
+    let mut zone = row("pressure_region", "zone");
+    let selection = ["first", "part", "next"];
+    list(&mut zone, "members", &selection);
+    list(&mut zone, "terminals", &["port"]);
+    d.records.extend([end, zone, node("H", [4., 2., 0.])]);
+    let before = Model::from_records(d).unwrap();
+    for step in [
+        turn(&selection, rotate([0.; 3], Z, 90.)),
+        copy(&selection, &["A", "F", "G", "B"], shift(Z)),
+    ] {
+        let reason = refused(&before, &step).unwrap();
+        assert!(reason.contains("port"), "{reason}");
+    }
+}
+
+#[test]
+fn copy_join_never_hides_contact_on_a_fixed_axis_or_plane_through_a_region() {
+    let mut d = inline("unclassified");
+    let part = get(&mut d, "part");
+    part.fields.remove("from_node");
+    part.fields.remove("to_node");
+    vector(part, "local_y", Y, "1");
+    get(&mut d, "next").kind = "valve".into();
+    let mut end = row("end", "port");
+    text(&mut end, "node", "G");
+    let mut zone = row("pressure_region", "zone");
+    list(&mut zone, "members", &["part"]);
+    list(&mut zone, "terminals", &["port"]);
+    d.records.extend([end, zone]);
+    let before = Model::from_records(d).unwrap();
+    let mut interior = copy(&["part", "next"], &["G", "B"], shift([2.4, 0., 0.]));
+    interior["arguments"]["run"]["join"] = json!({"source":"G","target":"B"});
+    interior["arguments"]["run"]["identities"]["G"] = json!("B");
+    assert!(refused(&before, &interior)
+        .unwrap()
+        .contains("Join one end"));
+    for motion in [rotate([0.; 3], X, 90.), mirror(Z)] {
+        let reason = refused(&before, &turn(&["part"], motion.clone())).unwrap();
+        assert!(reason.contains("valve next"), "{reason}");
+        assert_eq!(refused(&before, &turn(&["part", "next"], motion)), None);
+    }
+}
+
+#[test]
+fn copy_join_and_turn_refuse_an_incomplete_pipe_offset_without_inventing_an_axis() {
+    for name in ["offset", "centre_of_gravity"] {
+        let mut d = inline("valve");
+        let r = get(&mut d, "first");
+        q(r, &format!("{name}_x"), 2., "mm");
+        q(r, &format!("{name}_z"), 5., "mm");
+        let before = Model::from_records(d).unwrap();
+        for motion in [mirror([1., 2., 2.]), rotate([0.; 3], [1.; 3], 60.)] {
+            for step in [
+                turn(&["first"], motion.clone()),
+                copy(&["first"], &["A", "F"], motion.clone()),
+            ] {
+                let reason = refused(&before, &step).unwrap();
+                assert!(reason.contains(&format!("first.{name}_y")), "{reason}");
+            }
+        }
+    }
+}
+
+#[test]
+fn reflected_actions_keep_their_scale_near_the_binary64_limit() {
+    let mut d = inline("valve");
+    let mut load = row("point_load", "large");
+    text(&mut load, "element", "first");
+    text(&mut load, "axes", "model");
+    vector(&mut load, "force", [f64::MAX, -f64::MAX, 0.], "N");
+    d.records.push(load);
+    let model = Model::from_records(d).unwrap();
+    let step = copy(&["first"], &["A", "F"], mirror([1., -1., 0.]));
+    for actor in AUTHORS {
+        let after = exercise(&model, actor, &step);
+        assert_eq!(
+            stored(&after, "first2:large", "force"),
+            [-f64::MAX, f64::MAX, 0.]
+        );
+    }
+}
+
+#[test]
+fn a_join_uses_the_pivot_scale_only_for_a_rotation() {
+    let pivot = [0., 0., 4.];
+    for (n, allowed) in [(255., true), (257., false)] {
+        let before = destination([0., 1., n * f64::EPSILON], "m");
+        let step = joined_copy(rotate(pivot, Z, 90.), "F", "C");
+        assert_eq!(refused(&before, &step).is_none(), allowed);
+        let mut converted = through(mirror([1., -1., 0.]), [0., 0., 4000.]);
+        converted["origin"]["unit"] = json!("mm");
+        let step = joined_copy(converted, "F", "C");
+        assert!(refused(&before, &step).is_some());
+    }
+}

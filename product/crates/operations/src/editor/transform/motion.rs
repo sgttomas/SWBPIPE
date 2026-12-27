@@ -1,5 +1,5 @@
 //! Keep entered units while moving points, polar vectors and axial vectors.
-use super::Values;
+use super::{selection::Join, Values};
 use crate::editor::creation;
 use crate::geometry_operations::{convert, scale, sub, Transform};
 use crate::load_state_authoring::explicit_weight;
@@ -108,10 +108,11 @@ pub(super) fn map_vector(
 pub(in crate::editor) struct Motion<'a> {
     description: &'a Value,
     movement: Transform,
+    pub(super) join: Option<&'a Join>,
 }
 
 impl<'a> Motion<'a> {
-    pub(super) fn resolve(description: &'a Value) -> Result<Self, String> {
+    pub(super) fn resolve(description: &'a Value, join: Option<&'a Join>) -> Result<Self, String> {
         let movement = Transform::parse(description, "m").map_err(|e| e.message)?;
         let raw = if let Transform::Translate(_) = movement {
             &description["translation"]
@@ -134,7 +135,63 @@ impl<'a> Motion<'a> {
         Ok(Self {
             description,
             movement,
+            join,
         })
+    }
+
+    pub(super) fn check_join(&self, model: &Model) -> Result<(), String> {
+        let Some(join) = self.join else { return Ok(()) };
+        let source = model.get(&join.source).unwrap();
+        let target = model.get(&join.target).unwrap();
+        let original = creation::position(source)?;
+        creation::position(target)?;
+        let axes = ["x", "y", "z"];
+        let requested = self.landed(&axes.map(|key| source.quantity(key).unwrap().clone()))?;
+        let rotation = if let Transform::Rotate { origin, .. } = self.movement {
+            Some(origin)
+        } else {
+            None
+        };
+        let input = if self.translated() {
+            &self.description["translation"]
+        } else {
+            &self.description["origin"]
+        };
+        let converted = axes.iter().enumerate().any(|(i, key)| {
+            let unit = &requested[i].unit;
+            *unit != target.quantity(key).unwrap().unit
+                || (!self.fixed(i) && input["unit"] != *unit)
+        });
+        let mut error = 0_f64;
+        let mut reference = [0.; 3];
+        for (i, key) in axes.into_iter().enumerate() {
+            let q = &requested[i];
+            let held = target.quantity(key).unwrap();
+            if rotation.is_none() && !converted && q.value != held.value {
+                return Err(format!(
+                    "The transformed node {} does not reach {}. Expected {key} = {} {}, found {} {}. This coordinate must match exactly",
+                    source.id, target.id, q.value, q.unit, held.value, held.unit
+                ));
+            }
+            reference[i] = in_units(q.value, &q.unit, "m", Dimension::Length)?;
+            error = error.hypot(creation::separation(q, held, "m")?);
+        }
+        // Why: Scale the coordinates before taking the norm so even the largest finite positions have a finite bound.
+        let allowance = |point: Point| {
+            point
+                .into_iter()
+                .fold(0_f64, |r, n| r.hypot(n * (64. * f64::EPSILON)))
+        };
+        let limit = allowance(original)
+            .max(allowance(reference))
+            .max(rotation.map_or(0., allowance));
+        if error > limit {
+            return Err(format!(
+                "The transformed node {} does not reach {}. The difference is {error} m and the rounding limit is {limit} m",
+                source.id, target.id
+            ));
+        }
+        Ok(())
     }
 
     pub(super) fn translated(&self) -> bool {
@@ -467,7 +524,7 @@ impl<'a> Motion<'a> {
         let local = row.text("axes") == Some("local");
         let groups: &[(&str, Dimension, bool, bool)] = match row.kind.as_str() {
             kind if kind == "pipe" || crate::editor::component::is_component(kind) => {
-                if row.kind != "pipe" && !self.still() {
+                if !self.still() {
                     for key in ["offset", "centre_of_gravity", "eccentric_offset"] {
                         crate::editor::component::vector(row, key, false)?;
                     }

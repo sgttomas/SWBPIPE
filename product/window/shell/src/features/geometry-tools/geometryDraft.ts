@@ -15,7 +15,7 @@ export type GeometryDraft = {
   vector: { x: string; y: string; z: string; unit: string };
   direction: { x: string; y: string; z: string };
   angle: { value: string; unit: string };
-  copyNodes: CopyIdentity[];
+  copyNodes: (CopyIdentity & {joinable: boolean})[];
   copyPipes: CopyIdentity[];
   joinSource: string;
   joinTarget: string;
@@ -55,33 +55,50 @@ function copyNodes(model: Records, pipes: Records) {
     return Array.isArray(ids) ? ids : [];
   };
   const replaced = new Set(pipes.map(row => field(row,"replaces_span")).filter(Boolean));
-  const parts = new Set(pipes.filter(row => row.kind !== "pipe" && row.kind !== "bend").map(row => row.id));
-  const names = new Set(pipes.map(row => row.id));
-  for (const id of replaced) { parts.add(id); names.add(id); }
-  const connections = ["from_node","to_node","branch_node","run_node","centre","tangent"];
   const rows = [...pipes, ...model.filter(row => replaced.has(row.id))];
-  const nodes = new Set(rows.flatMap(row => connections.map(key => field(row,key))).filter(Boolean));
-  if (!parts.size) return [...nodes].sort();
-  const ends = new Set<string>();
-  const owned = new Set<string>();
-  const terminals = new Set<string>();
+  const owner = new Map(rows.map(row => [row.id,field(row,"replaces_span") || row.id]));
+  const nodes = new Map<string,Set<string>>();
+  const add = (node:string, id?:string) => {
+    if (!node) return;
+    if (!nodes.has(node)) nodes.set(node,new Set());
+    if (id) nodes.get(node)!.add(owner.get(id)!);
+  };
+  const ends = new Map<string,Set<string>>();
+  for (const row of rows) {
+    for (const key of ["from_node","to_node","branch_node","run_node"]) add(field(row,key),row.id);
+    for (const key of ["centre","tangent"]) add(field(row,key));
+  }
   for (const row of model) {
     for (const id of [field(row,"closed_end"), ...list(row,"ends")]) {
       if (!id) continue;
-      owned.add(id);
-      if (parts.has(row.id)) ends.add(id);
-    }
-    const region = list(row,"members");
-    if (region.some(id => parts.has(id)) && region.every(id => names.has(id))) {
-      for (const id of list(row,"terminals")) terminals.add(id);
+      if (!ends.has(id)) ends.set(id,new Set());
+      ends.get(id)!.add(row.id);
     }
   }
+  const unowned = new Map<string,string>();
   for (const end of model.filter(row => row.kind === "end")) {
-    const owner = field(end,"element");
+    const owners = ends.get(end.id) ?? new Set<string>();
+    const element = field(end,"element");
+    if (element) owners.add(element);
     const node = field(end,"node");
-    if (node && (ends.has(end.id) || parts.has(owner) || (!owner && !owned.has(end.id) && terminals.has(end.id)))) nodes.add(node);
+    if (!owners.size && node) unowned.set(end.id,node);
+    for (const id of owners) if (owner.has(id)) add(node,id);
   }
-  return [...nodes].sort();
+  // Why: Only a member without a connection needs a terminal to locate it.
+  const connected = new Set([...nodes.values()].flatMap(ids => [...ids]));
+  const missing = new Set(rows.filter(row => !connected.has(owner.get(row.id)!)).map(row => row.id));
+  const inferred: [string,string][] = [];
+  for (const region of model.filter(row => row.kind === "pressure_region")) {
+    const ids = list(region,"members");
+    if (!ids.every(id => owner.has(id))) continue;
+    for (const end of list(region,"terminals")) {
+      const node = unowned.get(end);
+      if (!node || ids.some(id => nodes.get(node)?.has(owner.get(id)!))) continue;
+      for (const id of ids) if (missing.has(id)) inferred.push([node,id]);
+    }
+  }
+  for (const [node,id] of inferred) add(node,id);
+  return nodes;
 }
 export function selectedGeometry(model: Records, refs: string[], kinds = ["pipe"]) {
   if (!refs.length || new Set(refs).size !== refs.length) throw new Error("Select one or more distinct pipe runs.");
@@ -90,15 +107,17 @@ export function selectedGeometry(model: Records, refs: string[], kinds = ["pipe"
     if (matches.length !== 1) throw new Error(`${kinds.length > 1 ? "Pipe or component" : "Pipe"} ${ref} no longer resolves uniquely.`);
     return matches[0];
   }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  const ids = kinds.length === 1
+  const connections = kinds.length > 1 ? copyNodes(model,pipes) : undefined;
+  const ids = !connections
     ? [...new Set(pipes.flatMap(p => [field(p,"from_node"),field(p,"to_node")]))].sort()
-    : copyNodes(model, pipes);
+    : [...connections.keys()].sort();
   const nodes = ids.map(id => {
     const matches = model.filter(n => n.kind === "node" && n.id === id);
     if (matches.length !== 1) throw new Error(`Endpoint ${id} no longer resolves uniquely.`);
     return matches[0];
   });
-  return { nodes, pipe_segments: pipes };
+  const joinable = new Set(ids.filter(id => connections?.get(id)?.size === 1));
+  return { nodes, pipe_segments: pipes, joinable };
 }
 export const RECONNECT_CHANGE_KIND = "reconnect_pipe_run";
 /** The reconnect payload: the engine enforces every rule. */
@@ -180,7 +199,7 @@ export function geometryPayload(model: Records, draft: GeometryDraft): Record<st
     };
     const nodes = draft.copyNodes.map(row => row.source_ref === draft.joinSource ? {...row,id:draft.joinTarget} : row);
     if (draft.joinSource) {
-      if (!nodes.some(row => row.source_ref === draft.joinSource) ||
+      if (!selected.joinable.has(draft.joinSource) ||
           !model.some(row => row.kind === "node" && row.id === draft.joinTarget)) throw Error("Choose the existing node to join.");
       payload.join = {source:draft.joinSource,target:draft.joinTarget};
     }

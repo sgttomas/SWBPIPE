@@ -66,7 +66,7 @@ impl Run {
                 }
             }
         }
-        Motion::resolve(&self.transform)
+        Motion::resolve(&self.transform, self.join.as_ref())
     }
 
     pub(super) fn apply(
@@ -79,6 +79,7 @@ impl Run {
         movement: Motion<'_>,
     ) -> Result<(BTreeMap<String, Entry>, Vec<String>), String> {
         let mut selected = self.selection(model)?;
+        movement.check_join(model)?;
         let mut copies = self.identities.clone().unwrap_or_default();
         let mut used = data.identities();
         for (old, name) in &copies {
@@ -106,6 +107,9 @@ impl Run {
         let mut refusal = None;
         for row in &data.records {
             if selected.contains(&row.id) {
+                if self.join.as_ref().is_some_and(|join| join.source == row.id) {
+                    continue;
+                }
                 let changes = match positions.remove(&row.id) {
                     Some(at) => at,
                     None => match movement.values(model, row) {
@@ -164,9 +168,7 @@ impl Run {
                         super::split::continuation(row, id, author)
                     };
                     write_part(&mut next, changes, author);
-                    if !self.reuse(model, &next)? {
-                        added.push(next);
-                    }
+                    added.push(next);
                     if let Some(kept) = retained.remove(&row.id) {
                         write_part(row, kept, author);
                     }

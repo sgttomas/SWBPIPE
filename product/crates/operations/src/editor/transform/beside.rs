@@ -18,7 +18,8 @@ pub(super) fn check(
     let rows = &model.records().records;
     let pipes = run.members(model);
     let mut turned = reached(model, &pipes);
-    // Why: A whole region requires its terminals to turn even if another component claims one.
+    // Why: A whole region can supply a connection on the turn axis even when its terminal has no coordinates.
+    let selected = run.selection(model)?;
     for region in rows.iter().filter(|row| row.kind == "pressure_region") {
         let members = region.list("members").unwrap_or_default();
         if !members.is_empty()
@@ -28,7 +29,9 @@ pub(super) fn check(
         {
             for id in region.list("terminals").unwrap_or_default() {
                 let end = model.get(id).unwrap();
-                if !motion.values(model, end)?.is_empty() {
+                if end.text("node").is_some_and(|node| selected.contains(node))
+                    || !motion.values(model, end)?.is_empty()
+                {
                     turned.ends.insert(id);
                     turned.nodes.extend(end.text("node"));
                 }

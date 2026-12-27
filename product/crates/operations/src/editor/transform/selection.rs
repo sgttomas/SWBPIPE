@@ -1,6 +1,5 @@
 //! Resolve identities once, before changing the geometry. Only an explicit join may reuse a node.
 use super::{component, terminals, Ids, Run, RunMode};
-use crate::editor::routing::same_position;
 use open_pipe_stress_canonical_json::model::{Model, Record};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,7 +42,7 @@ impl Run {
         members
     }
 
-    pub(super) fn selection(&self, model: &Model) -> Result<Ids, String> {
+    pub(super) fn selection<'a>(&self, model: &'a Model) -> Result<Ids, String> {
         let mut names: Ids = self.pipes.iter().cloned().collect();
         for id in &self.pipes {
             if !model
@@ -66,30 +65,52 @@ impl Run {
             for key in ["centre", "tangent"] {
                 names.extend(row.text(key).map(String::from));
             }
-            if !matches!(row.kind.as_str(), "pipe" | "bend") {
+            if self.mode == RunMode::Copy || !matches!(row.kind.as_str(), "pipe" | "bend") {
                 parts.insert(row.id.clone());
                 parts.insert(owner.to_string());
             }
         }
-        // Why: A cap may name only its closed end. A terminal can be the only connection of an imported part.
-        if !parts.is_empty() {
-            let chosen: Ids = members.iter().map(|r| r.id.clone()).collect();
-            for (id, link) in terminals::links(model) {
-                let Some(node) = model.get(id).unwrap().text("node") else {
+        // Why: An explicitly owned end can be the only connection of a cap or name an extra node on a copy.
+        let links = terminals::links(model);
+        let named = || {
+            links
+                .iter()
+                .filter_map(|(id, link)| Some((model.get(id)?.text("node")?, link)))
+        };
+        let owner = |id: &'a str| model.get(id).unwrap().text("replaces_span").unwrap_or(id);
+        for (node, link) in named() {
+            for id in link.owners.iter().copied().filter(|id| parts.contains(*id)) {
+                connections_at.entry(node).or_default().insert(owner(id));
+            }
+        }
+        // Why: A region can locate an unfinished member. It cannot give a placed valve every other member’s ends.
+        let connected: BTreeSet<_> = connections_at.values().flatten().copied().collect();
+        let chosen: Ids = members.iter().map(|r| r.id.clone()).collect();
+        let mut inferred = Vec::new();
+        for (node, link) in named().filter(|(_, link)| link.owners.is_empty()) {
+            for region in link.whole_regions(&chosen) {
+                if connections_at
+                    .get(node)
+                    .is_some_and(|direct| region.iter().any(|id| direct.contains(owner(id))))
+                {
                     continue;
-                };
-                for owner in link.selected_owners(&parts, &chosen) {
-                    let row = model.get(owner).unwrap();
-                    connections_at
-                        .entry(node)
-                        .or_default()
-                        .insert(row.text("replaces_span").unwrap_or(owner));
+                }
+                for id in region {
+                    if parts.contains(id) && !connected.contains(owner(id)) {
+                        inferred.push((node, owner(id)));
+                    }
                 }
             }
         }
+        for (node, id) in inferred {
+            connections_at.entry(node).or_default().insert(id);
+        }
         names.extend(connections_at.keys().map(|id| id.to_string()));
         if let Some(map) = &self.identities {
-            if !map.keys().eq(names.iter()) {
+            if let Some(missing) = names.iter().find(|id| !map.contains_key(*id)) {
+                return Err(format!("The copy map must name each selected member and node exactly once. Supply an identity for {missing}"));
+            }
+            if map.len() != names.len() {
                 return Err(
                     "The copy map must name each selected member and node exactly once".into(),
                 );
@@ -118,18 +139,5 @@ impl Run {
         }
         names.extend(members.iter().map(|row| row.id.clone()));
         Ok(names)
-    }
-
-    pub(super) fn reuse(&self, model: &Model, row: &Record) -> Result<bool, String> {
-        let Some(join) = self.join.as_ref().filter(|join| join.target == row.id) else {
-            return Ok(false);
-        };
-        if !same_position(row, model.get(&join.target).unwrap())? {
-            return Err(format!(
-                "The transformed node {} does not reach {}",
-                join.source, join.target
-            ));
-        }
-        Ok(true)
     }
 }

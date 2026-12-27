@@ -167,3 +167,30 @@ it("takes branch, bend, replacement and end-only connections once in a copy",asy
     await click("Remove "+member+" from run");
   }
 });
+
+it("offers a named extra pipe or bend connection but no interior node or bend marker for a join",async () => {
+  const records=[...reconnectModel(),row("end","extra",{element:"pipe:P",node:"node:D"}),
+    row("bend","sweep",{from_node:"node:B",to_node:"node:C",centre:"centre",tangent:"tangent",ends:["port"]}),
+    row("node","centre"),row("node","tangent"),row("node","other"),row("end","port",{node:"other"})];
+  trial(undefined,props(records));
+  enter("Geometry tool","mirror");
+  enter("Transform mode","copy");
+  for (const id of ["pipe:P","sweep"]) enter("Add source pipe or component",id);
+  assert.deepEqual(offered("Join copied end (optional)"),["node:A","node:C","node:D","other"]);
+  for(const id of ["node:B","centre","tangent"]) assert.ok(input("Copied node "+id+" ID"));
+});
+
+it("takes region connections only for unplaced components and counts each outer node once",async () => {
+  const records=[...reconnectModel(),row("valve","body",{from_node:"node:B",to_node:"node:C"}),
+    row("end","inlet",{node:"node:A"}),row("end","outlet",{node:"node:C"}),row("end","external",{node:"node:D"}),
+    row("pressure_region","zone",{members:["pipe:P","body"],terminals:["inlet","outlet","external"]}),
+    row("unclassified","part"),row("pressure_region","other",{members:["part"],terminals:["external"]})];
+  trial(undefined,props(records));
+  enter("Geometry tool","rotate");
+  enter("Transform mode","copy");
+  for (const id of ["pipe:P","body"]) enter("Add source pipe or component",id);
+  assert.deepEqual(offered("Join copied end (optional)"),["node:A","node:C"]);
+  assert.equal(screen.queryByLabelText("Copied node node:D ID"),null);
+  enter("Add source pipe or component","part");
+  assert.deepEqual(offered("Join copied end (optional)"),["node:A","node:C","node:D"]);
+});

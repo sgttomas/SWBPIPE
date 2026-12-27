@@ -9,7 +9,6 @@ use crate::pipe_reconnect::kernel_axes;
 use open_pipe_stress_canonical_json::model::{Model, Record};
 use open_pipe_stress_product_physics::{arc_geometry, kink, TANGENCY_TOLERANCE_RAD};
 use open_pipe_stress_units::Dimension;
-use std::collections::BTreeSet;
 use std::f64::consts::{PI, TAU};
 
 type Point = [f64; 3];
@@ -27,22 +26,8 @@ pub(super) fn check(
     let chosen = |id: &str| selected.iter().any(|row| row.id == id);
     let rows = &before.records().records;
 
-    let keys = [
-        "from_node",
-        "to_node",
-        "centre",
-        "tangent",
-        "branch_node",
-        "run_node",
-    ];
-    let moved: BTreeSet<_> = selected
-        .iter()
-        .flat_map(|row| keys.iter().filter_map(|key| row.text(key)))
-        .collect();
-
-    let Some(component) = selected.iter().copied().find(|row| row.kind != "pipe") else {
-        return Ok(());
-    };
+    let component = selected.iter().copied().find(|row| row.kind != "pipe");
+    let moved = run.selection(before)?;
     for part in selected.iter().filter(|row| row.kind == "bend") {
         for pipe in rows.iter().filter(|r| r.kind == "pipe" && !chosen(&r.id)) {
             straight(motion, before, after, part, pipe)?;
@@ -54,13 +39,9 @@ pub(super) fn check(
     for end in rows.iter().filter(|row| row.kind == "end") {
         let id = end.id.as_str();
         let linked = alone.contains(&id);
-        let owns = |part: &&&Record| {
-            end.text("element") == Some(&part.id)
-                || lists(part, "ends", id)
-                || part.text("closed_end") == Some(id)
-        };
+        let owns = |part: &&&Record| links[id].owners.contains(part.id.as_str());
         let owner = selected.iter().find(owns).copied();
-        let Some(part) = owner.or(linked.then_some(component)) else {
+        let Some(part) = owner.or(component.filter(|_| linked)) else {
             continue;
         };
         if let Some(node) = end.text("node") {
@@ -73,7 +54,7 @@ pub(super) fn check(
             let matches = links[id].matches(before, end)?;
             if !matches.is_empty()
                 && matches.iter().all(|node| {
-                    moved.contains(node)
+                    moved.contains(*node)
                         && same_position(after.get(id).unwrap(), after.get(node).unwrap())
                             .unwrap_or(false)
                 })

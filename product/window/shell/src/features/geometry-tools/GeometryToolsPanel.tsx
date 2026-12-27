@@ -62,14 +62,14 @@ export function GeometryToolsPanel(props: EntryProps) {
   const set = <K extends keyof GeometryDraft>(key: K, value: GeometryDraft[K]) => setDraft(previous => ({ ...previous, [key]: value }));
   function selectPipes(refs: string[]) {
     // Populate source identities only. New IDs, labels and provenance stay blank.
-    let selected: ReturnType<typeof selectedGeometry> = { nodes: [], pipe_segments: [] };
+    let selected: ReturnType<typeof selectedGeometry> = { nodes: [], pipe_segments: [], joinable:new Set() };
     try { if (refs.length) selected = selectedGeometry(records, refs, sourceKinds(draft.action)); }
     catch { /* Retain selected IDs; the visible draft validation explains missing source records. */ }
     setDraft(previous => {
       const priorNodes = new Map(previous.copyNodes.map((row) => [row.source_ref, row]));
       const priorPipes = new Map(previous.copyPipes.map((row) => [row.source_ref, row]));
       return { ...previous, pipeRefs: refs, deleteOrphan:false, joinSource:"", joinTarget:"",
-        copyNodes: selected.nodes.map(n => priorNodes.get(n.id) ?? { source_ref: n.id, ...emptyIdentity() }),
+        copyNodes: selected.nodes.map(n => ({ ...(priorNodes.get(n.id) ?? emptyIdentity()), source_ref:n.id, joinable:selected.joinable.has(n.id) })),
         copyPipes: selected.pipe_segments.map(p => priorPipes.get(p.id) ?? { source_ref: p.id, ...emptyIdentity() })
       };
     });
@@ -172,7 +172,7 @@ export function GeometryToolsPanel(props: EntryProps) {
           <TextField label="Rotation angle unit" value={draft.angle.unit} onChange={unit => set("angle", { ...draft.angle, unit })} />
         </>}
         {draft.mode === "copy" && copyRows.length > 0 ? <section aria-label="Copied entity identities">
-          <TextField label="Join copied end (optional)" choices={draft.copyNodes.map(node => node.source_ref)}
+          <TextField label="Join copied end (optional)" choices={draft.copyNodes.filter(node => node.joinable).map(node => node.source_ref)}
             value={draft.joinSource} onChange={joinSource => setDraft(old => ({...old,joinSource,joinTarget:""}))}/>
           {draft.joinSource && <TextField label="Join to existing node" choices={nodes.map(node => node.id)}
             value={draft.joinTarget} onChange={id => set("joinTarget",id)}/>}

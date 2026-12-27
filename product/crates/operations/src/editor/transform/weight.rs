@@ -622,7 +622,15 @@ fn carried<'m>(
         .ok_or_else(|| format!("Local weight {} needs a member", row.id))?;
     let before = ends(|id| model.get(id), member)
         .map_err(|reason| format!("Weight {} on {reason}", row.id))?;
-    let after = [motion.landed(&before[0])?, motion.landed(&before[1])?];
+    let mut after = [motion.landed(&before[0])?, motion.landed(&before[1])?];
+    if let Some(join) = motion.join {
+        for (key, point) in ["from_node", "to_node"].into_iter().zip(&mut after) {
+            if member.text(key) == Some(&join.source) {
+                let node = model.get(&join.target).unwrap();
+                *point = ["x", "y", "z"].map(|axis| node.quantity(axis).unwrap().clone());
+            }
+        }
+    }
     Ok((member, span(&before)?, span(&after)?))
 }
 
