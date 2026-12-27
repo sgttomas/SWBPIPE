@@ -1,4 +1,5 @@
-import {assert,cases,cell,click,enter,field,row,submit,test,trial} from "./trial.js";
+import {act,assert,cases,cell,click,enter,field,row,screen,submit,test,trial} from "./trial.js";
+import {catalogue} from "../entry/catalogue.js";
 import {testValueChanges} from "./LoadReferenceStateInputs.js";
 import {encode} from "../entry/encoding.js";
 
@@ -27,6 +28,214 @@ test("changing stored support behaviour sends only the chosen field",async()=>{
   assert.deepEqual(sent[0].changes[0].arguments,{target:"C",record:"support_choice",values:{behaviour:"left_out"}});
   await submit("Remove support choice C");
   assert.deepEqual(sent[1].changes[0].arguments,{target:"C"});
+});
+
+function supports() {
+  return [
+    ...cases("run"),row("case","test",{hydrostatic:cell(true)}),row("node","tip"),
+    ...["linear_spring","linear_spring","spring_hanger","variable_spring_hanger","constant_effort_support",
+      "anchor","rest","friction","snubber","undefined"].map((family,i)=>row("support","s"+i,{
+        family:cell(family),node:cell("tip"),name:cell("East")
+      }))
+  ];
+}
+
+function editCase(id:string) {
+  enter("Load task","Edit case");
+  enter("Existing case",id);
+}
+
+test("changing the support discards the first behaviour before a hydrostatic case can be edited",async()=>{
+  const records=supports();
+  const {sent}=trial(records,{selected:{kind:"support",id:"s0"}});
+  editCase("test");
+  assert.equal(field("Case support").value,"");
+  enter("Support choice ID","second");
+  enter("Case support","s0");
+  enter("Behaviour","locked");
+  enter("Case support","s1");
+  await submit("Add support choice");
+  assert.equal(sent.length,0);
+  assert.equal(field("Behaviour").value,"");
+  assert.deepEqual([...screen.getByLabelText<HTMLSelectElement>("Case support").options].map(o=>o.value),
+    ["","s0","s1","s2","s3","s4"]);
+  enter("Behaviour","as_designed");
+  assert.equal(field("Choice to add").textContent,"Case test · Linear spring · East (s1) · Node tip · As designed");
+  assert.equal(field("s1 · Case behaviour").textContent,"Default offer · As designed (not entered)");
+  assert.equal(sent.length,0);
+  await submit("Add support choice");
+  assert.equal(sent.length,1);
+  assert.deepEqual(sent[0].expected,{model:4});
+  assert.deepEqual(sent[0].changes,[{id:"entry-0",operation:"create_support_choice",arguments:{
+    target:"second",position:records.length,values:{case:"test",support:"s1",behaviour:"as_designed"}
+  }}]);
+});
+
+test("the case shows each unanswered spring and hanger apart from stored answers, including a stored offer",async()=>{
+  const records=[...supports(),
+    row("support_choice","other",{case:cell("run"),support:cell("s4"),behaviour:cell("locked")}),
+    row("support_choice","offer",{case:cell("test"),support:cell("s4"),behaviour:{offered:"as_designed"}}),
+    row("support_choice","active",{case:cell("test"),support:cell("s3"),behaviour:{
+      ...cell("as_designed",{author:"assistant",origin:{kind:"entered_by_assistant"},pending:true}),offered:"as_designed"
+    }})
+  ];
+  const {sent,publish}=trial(records);
+  editCase("test");
+  for (const id of ["s0","s1","s2"]) {
+    assert.equal(field(id+" · Case behaviour").textContent,"Default offer · As designed (not entered)");
+  }
+  assert.equal(field("s4 · Case behaviour").textContent,"Stored default · As designed (not entered)");
+  assert.equal(field("s3 · Case behaviour").textContent,"Entered · As designed");
+  assert.equal(field("active · Behaviour source").textContent,"Pending · Entered · assistant");
+  assert.equal(field("Behaviour for offer").value,"");
+  assert.deepEqual([...screen.getByLabelText<HTMLSelectElement>("Case support").options].map(o=>o.value),
+    ["","s0","s1","s2"]);
+  enter("Behaviour for offer","left_out");
+  assert.equal(field("Change to offer").textContent,"Case test · Constant-effort hanger · East (s4) · Node tip · Left out");
+  enter("Existing case","run");
+  assert.equal(field("s4 · Case behaviour").textContent,"Entered · Locked");
+  assert.equal(field("Behaviour for other").value,"");
+  enter("Existing case","test");
+  assert.equal(field("Behaviour for offer").value,"");
+  enter("Behaviour for offer","locked");
+  publish();
+  editCase("test");
+  await submit("Change support choice offer");
+  assert.equal(sent.length,0);
+  enter("Behaviour for offer","as_designed");
+  await submit("Change support choice offer");
+  assert.equal(sent.length,1);
+  assert.deepEqual(sent[0].expected,{model:5});
+  assert.deepEqual(sent[0].changes,[{id:"entry-0",operation:"use_offered_value",arguments:{
+    target:"offer",field:"behaviour"
+  }}]);
+});
+
+test("a reviewed group commits only named changes in one request and discards superseded reviews",async()=>{
+  const records=[...supports(),
+    row("support_choice","one",{case:cell("test"),support:cell("s0"),behaviour:cell("left_out")}),
+    row("support_choice","held",{case:cell("test"),support:cell("s3"),behaviour:{offered:"as_designed"}}),
+    row("support_choice","sibling",{case:cell("run"),support:cell("s1"),behaviour:cell("locked")})
+  ];
+  const {sent,publish}=trial(records);
+  function prepare() {
+    editCase("test");
+    click("Choose for several supports");
+    assert.equal(screen.queryByText("Add support choice"),null);
+    assert.equal(screen.queryByText("Remove support choice one"),null);
+    assert.equal(screen.queryByLabelText("Behaviour for one"),null);
+    assert.equal(field("one · Behaviour").textContent,"left_out");
+    assert.equal(field("Group behaviour").value,"");
+    assert.equal(field("Apply to s0").value,"");
+    enter("Group behaviour","locked");
+    enter("Apply to s0","Use group choice");
+    enter("Apply to s1","Use group choice");
+    enter("Choice ID for s1","two");
+    click("Review support choices");
+    assert.equal(field("Change choice one").textContent,"Case test · Linear spring · East (s0) · Node tip · Locked");
+    assert.equal(field("Add choice two").textContent,"Case test · Linear spring · East (s1) · Node tip · Locked");
+  }
+  prepare();
+  click("Cancel group choices");
+  assert.equal(screen.queryByText("Confirm support choices"),null);
+  assert.equal(field("Behaviour for one").value,"");
+  prepare();
+  enter("Existing case","run");
+  assert.equal(screen.queryByText("Confirm support choices"),null);
+  prepare();
+  publish();
+  assert.equal(screen.queryByText("Confirm support choices"),null);
+  prepare();
+  enter("Apply to s1","as_designed");
+  assert.equal(screen.queryByText("Confirm support choices"),null);
+  enter("Apply to s3","as_designed");
+  enter("Apply to s4","left_out");
+  enter("Choice ID for s4","two");
+  click("Review support choices");
+  assert.match(screen.getByRole("alert").textContent!,/unique ID/);
+  assert.equal(screen.queryByText("Confirm support choices"),null);
+  enter("Choice ID for s4","four");
+  click("Review support choices");
+  assert.match(field("Change choice held").textContent!,/As designed \(accept stored offer\)/);
+  assert.match(field("Add choice two").textContent!,/s1\).*As designed/);
+  assert.match(field("Add choice four").textContent!,/s4\).*Left out/);
+  assert.equal(sent.length,0);
+  await submit("Confirm support choices");
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].name,"apply_changes");
+  assert.deepEqual(sent[0].expected,{model:5});
+  assert.deepEqual(sent[0].changes,[
+    {id:"entry-0",operation:"set_field",arguments:{record:"support_choice",target:"one",values:{behaviour:"locked"}}},
+    {id:"entry-1",operation:"create_support_choice",arguments:{target:"two",position:records.length,
+      values:{case:"test",support:"s1",behaviour:"as_designed"}}},
+    {id:"entry-2",operation:"use_offered_value",arguments:{target:"held",field:"behaviour"}},
+    {id:"entry-3",operation:"create_support_choice",arguments:{target:"four",position:records.length+1,
+      values:{case:"test",support:"s4",behaviour:"left_out"}}}
+  ]);
+});
+
+test("held exceptions and other case settings stay visible without a destructive or inapplicable edit",async()=>{
+  const {sent}=trial([...supports().slice(1),row("case","run",{
+    friction_active:cell(false),snubbers_active:cell(true),resisted_loads:cell([]),omit_lifted_in:cell("test")
+  }),row("support_choice","exception",{case:cell("run"),support:cell("s7"),friction_override:cell(false)}),
+  row("support_choice","mixed",{case:cell("run"),support:cell("s0"),friction_override:cell(false),behaviour:cell("locked")})]);
+  editCase("run");
+  assert.equal(field("run · Friction active").textContent,"No");
+  assert.equal(field("run · Snubbers active").textContent,"Yes");
+  assert.equal(field("run · Resisted loads").textContent,"Empty list");
+  assert.equal(field("run · Omit lifted in").textContent,"test");
+  assert.equal(field("exception · Friction override").textContent,"No");
+  assert.equal(screen.queryByLabelText("Behaviour for exception"),null);
+  for (const id of ["exception","mixed"]) assert.equal(screen.queryByText("Remove support choice "+id),null);
+  enter("Behaviour for mixed","locked");
+  await submit("Change support choice mixed");
+  assert.equal(sent.length,0);
+  enter("Behaviour for mixed","left_out");
+  await submit("Change support choice mixed");
+  assert.deepEqual(sent[0].changes,[{id:"entry-0",operation:"set_field",arguments:{
+    record:"support_choice",target:"mixed",values:{behaviour:"left_out"}
+  }}]);
+});
+
+test("a newer model arriving during confirmation cannot receive an old change",async()=>{
+  const {sent,publish}=trial(supports());
+  editCase("test");
+  click("Choose for several supports");
+  enter("Group behaviour","as_designed");
+  for (const id of ["s0","s1"]) {
+    enter("Apply to "+id,"Use group choice");
+    enter("Choice ID for "+id,"new-"+id);
+  }
+  click("Review support choices");
+  await act(async()=>{
+    click("Confirm support choices");
+    publish();
+  });
+  assert.equal(sent.length,0);
+  assert.equal(screen.queryByText("Confirm support choices"),null);
+  editCase("test");
+  assert.equal(field("Case support").value,"");
+});
+
+test("existing identities cannot be reused to add a choice and missing commands leave readings visible",async()=>{
+  const offered=new Map(catalogue);
+  offered.delete("set_field");
+  offered.delete("delete_support_choice");
+  const {sent}=trial([...supports(),row("support_choice","first",{
+    case:cell("run"),support:cell("s0"),behaviour:cell("left_out")
+  })],{offered});
+  editCase("run");
+  assert.equal(field("first · Behaviour").textContent,"left_out");
+  assert.equal(screen.queryByLabelText("Behaviour for first"),null);
+  assert.equal(screen.queryByText("Remove support choice first"),null);
+  enter("Case support","s2");
+  enter("Behaviour","as_designed");
+  for (const id of ["first","study","tip"]) {
+    enter("Support choice ID",id);
+    await submit("Add support choice");
+    assert.match(screen.getByRole("alert").textContent!,/unique ID/);
+    assert.equal(sent.length,0);
+  }
 });
 
 test("no defaults enter a partly authored test state",()=>{
