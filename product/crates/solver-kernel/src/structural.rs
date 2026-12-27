@@ -2050,7 +2050,6 @@ where
             if update.len() != n || update.iter().any(|v| !v.is_finite()) {
                 return Err(StructuralError::InvalidInput("refinement backend output"));
             }
-            attempts += 1;
             Some(update)
         } else {
             None
@@ -2062,7 +2061,7 @@ where
                 *v = checked_value(*v + d)?;
             }
         }
-        attempts += 1;
+        attempts += if extra.is_some() { 2 } else { 1 };
     }
 }
 #[derive(Debug, Clone)]

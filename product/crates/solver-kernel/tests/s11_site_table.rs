@@ -46,6 +46,10 @@ const SOURCES: &[Source] = &[
         text: include_str!("../src/structural.rs"),
     },
     Source {
+        name: "FK/structural/contact.rs",
+        text: include_str!("../src/structural/contact.rs"),
+    },
+    Source {
         name: "FK/structural/exact_boundary.rs",
         text: include_str!("../src/structural/exact_boundary.rs"),
     },
@@ -158,6 +162,10 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("FK/structural.rs", "evaluate_original_residual_bound", 3, "integer: product count; RV1-N1: KS3's legacy binary64 numerator `r = r + p` (option (c) Binary64 binding and rows with no nonzero prescribed coupling, whose only load operand is the one force value) and the same-sign denominator d; the numerator is exact on prescribed-coupled rows"),
     ("FK/structural.rs", "estimate_condition", 4, "exempt: condition-estimate probe norms and dot (section 4.3 limit 1); RV1-N1: a row 1-norm"),
     ("FK/structural.rs", "finish_checked_factor", 3, "exempt: max fold of residual ratios; integer refinement count; RV1-N1: the refinement update y = y + delta (a correction of the solution, not a load sum)"),
+    ("FK/structural/contact.rs", "add", 0, "exact sum of the two motion parts and the corrections"),
+    ("FK/structural/contact.rs", "relative", 0, "exact displacement differences and rotation products before rounding"),
+    ("FK/structural/contact.rs", "residual", 0, "one exact sum per equation for its force and member and spring actions"),
+    ("FK/structural/contact.rs", "from_terms", 0, "exact row and column sums and axial load resultant"),
     ("FK/structural.rs", "verify_negative_direction", 3, "integer: term count; RV1-N1: energy and magnitude sums of the witness direction (stiffness quadratic form)"),
     // KF2 (ROOT's KF2 checkpoint-0 ruling Q5: declared, additive).
     ("FK/structural.rs", "negative_pair_witness_counted", 6, "KF2: integer: visited-pair, evaluated-term and verification counts and the term count; energy and magnitude sums of a pair direction (stiffness quadratic form), as verify_negative_direction"),
