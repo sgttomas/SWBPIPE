@@ -185,6 +185,10 @@ const KERNEL: &[Source] = &[
         name: "nonlinear_integration/shared_dof.rs",
         text: include_str!("../../solver-kernel/src/nonlinear_integration/shared_dof.rs"),
     },
+    Source {
+        name: "FK/structural/contact.rs",
+        text: include_str!("../../solver-kernel/src/structural/contact.rs"),
+    },
 ];
 
 const RECOVERY: &[Source] = &[
@@ -231,6 +235,7 @@ const ALLOW_FORCE_MUTATION: &[(&str, &str, &str, &str)] = &[
     ("FK/lib.rs", "solve_dense", "rhs", "generic linear-algebra kernel (limit 1)"),
     ("FK/lib.rs", "solve_dense", "sum", "generic linear-algebra kernel (limit 1): back substitution"),
     ("FK/structural.rs", "finish_checked_factor", "y", "refinement update of the solution, bound from the prepared right-hand side (not a load sum)"),
+    ("FK/structural/contact.rs", "residual", "rhs", "one exact accumulator per equation, seeded from the ledger or its supplied force before subtracting the frame and spring actions"),
     ("nonlinear_integration/lib.rs", "add_applied_forces", "force", "T5's: E14 in-loop sliding-friction forces (S11 section 10 item 1)"),
 ];
 
@@ -381,7 +386,17 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     (
         "FK/structural.rs",
         "finish_checked_factor",
-        "read-only: length",
+        "read-only: dimensions and dispatch to the contact residual for refinement and reactions",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "residual",
+        "exact force minus the member and spring actions, rounded once per equation",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "from_terms",
+        "exact resultant over the eligible axial degrees of freedom, using ledger terms when supplied",
     ),
     (
         "FK/structural.rs",
@@ -437,6 +452,16 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
         "SA/structural_adapter.rs",
         "with_force_terms",
         "C3-detect binding",
+    ),
+    (
+        "SA/structural_adapter.rs",
+        "linear_balances",
+        "read-only: check the force dimensions and pass the assembled values and ledger to the axial balance",
+    ),
+    (
+        "nonlinear_integration/lib.rs",
+        "contact_balances",
+        "read-only: pass the fixed nodal loads to the axial balance for a one-way contact",
     ),
     (
         "SA/structural_adapter.rs",
