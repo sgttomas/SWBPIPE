@@ -44,6 +44,7 @@ pub enum Column {
     Station,
     Basis,
     Sign,
+    SignConvention,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -168,6 +169,10 @@ fn text_key<'a>(
         Column::Station => Field::Station,
         Column::Basis => Field::Method,
         Column::Sign => Field::Sign,
+        Column::SignConvention => {
+            let kind = kinds.get(row.text(Field::Kind)?)?;
+            return super::sign::reading(kind, row);
+        }
         Column::Quantity => return quantity(kinds, row).map(Cow::Borrowed),
         Column::SiUnit => return si_unit(kinds, row).map(Cow::Borrowed),
         Column::Value | Column::SourceValue => {

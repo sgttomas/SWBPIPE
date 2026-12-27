@@ -103,24 +103,27 @@ def saved(tmp_path):
     data = b'{"model":"trial"}'
     state = hashlib.sha256(data).hexdigest()
     (tmp_path / "Prepared model.json").write_bytes(data)
-    names = [f"column {i}" for i in range(11)]
+    original = [f"column {i}" for i in range(11)]
+    columns = [(name, name) for name in original] + [("sign_convention", "Sign convention")]
+    names = [label for _, label in columns]
     identity = dict(solve="held", state=state, revision=3)
     ids = [f"result:disp:{node}:u{axis}" for node in "ba" for axis in "yz"]
     rows = []
     for i, amount in enumerate((4, -3, 0, 0)):
         cells = ["disp", "place", "load_case:tip-load", "joint", "global", "axis", str(amount), "m", "raw", "kind", ids[i]]
-        rows.append(dict(ordinal=i, cells=cells, value=amount))
+        sign = f"Positive along model {'YZYZ'[i]}."
+        rows.append(dict(ordinal=i, cells=[*cells, sign], value=amount, sign=sign))
     with (tmp_path / "Selected displacements.csv").open("w", newline="", encoding="utf-8-sig") as stream:
         csv.writer(stream).writerows([["Solve", "held"], ["State", state], ["Revision", "3"], names,
                                       *(r["cells"] for r in rows)])
-    pages = [dict(identity=identity, offset=i, columns=list(zip(names, names)), total=4, rows=rows[i:i+2])
+    pages = [dict(identity=identity, offset=i, columns=columns.copy(), total=4, rows=rows[i:i+2])
              for i in (0, 2)]
     reply = dict(prepared=dict(canonical=data.decode(), sha256=state), pages=pages)
     assert bridge.compare_files(tmp_path, reply) == 4
     return reply
 
 
-@pytest.mark.parametrize("fault", ["hash", "model", "reorder", "later-cell", "heading", "missing", "sign", "offset"])
+@pytest.mark.parametrize("fault", ["hash", "model", "reorder", "later-cell", "heading", "missing", "sign", "convention", "offset"])
 def test_the_personal_file_comparison_rejects_drift(tmp_path, saved, fault):
     page = saved["pages"][1]
     if fault == "hash":
@@ -137,6 +140,14 @@ def test_the_personal_file_comparison_rejects_drift(tmp_path, saved, fault):
         page["rows"].pop()
     elif fault == "sign":
         saved["pages"][0]["rows"][1]["value"] = 3
+    elif fault == "convention":
+        # Why: The grid and file can agree while both give the wrong sense.
+        row = page["rows"][0]
+        path = tmp_path / "Selected displacements.csv"
+        altered = path.read_bytes().replace(row["sign"].encode(), b"Unsigned magnitude.")
+        path.write_bytes(altered)
+        for other in saved["pages"]:
+            other["rows"][0]["sign"] = other["rows"][0]["cells"][11] = "Unsigned magnitude."
     elif fault == "offset":
         page["offset"] = 1
     with pytest.raises(ValueError):

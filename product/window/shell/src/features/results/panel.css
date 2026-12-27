@@ -54,6 +54,12 @@
 .results-grid th[aria-sort] button { color: var(--accent-text); font-weight: var(--type-weight-semibold); }
 .results-grid th button span { color: var(--text-muted); }
 .results-grid td { border-top: 1px solid var(--border-hairline); white-space: pre; }
+.results-grid [data-column=sign_convention] {
+  min-width: min(42ch, 66vw);
+  max-width: 52ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .results-grid [data-column=value], .results-grid [data-column=source_value] {
   font-family: var(--font-mono); text-align: right;
 }

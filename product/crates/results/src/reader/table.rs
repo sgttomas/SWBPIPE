@@ -1,12 +1,13 @@
 //! One projection supplies both the displayed table and its native CSV stream.
 use super::{
-    frame::Field, query::axes_label, stored::Cells, Basis, Column, Combination, Held, Identity,
-    Kinds, Place, Published, Query, Row, Unit,
+    frame::Field, query::axes_label, sign, stored::Cells, Basis, Column, Combination, Held,
+    Identity, Kinds, Place, Published, Query, Row, Unit,
 };
 use open_pipe_stress_units::{
     canonical_unit, convert_for_dimension, unit_by_symbol, Dimension, UnitError,
 };
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::io::Write;
 
 /// A write completes before the next data row is requested.
@@ -20,7 +21,7 @@ pub enum DisplayUnits {
 }
 
 type Header = (Column, &'static str);
-const WIDTH: usize = 11;
+const WIDTH: usize = 12;
 
 fn headers(units: DisplayUnits) -> [Header; WIDTH] {
     use Column::*;
@@ -43,6 +44,7 @@ fn headers(units: DisplayUnits) -> [Header; WIDTH] {
         (SourceValue, "Entered source"),
         (Kind, "Kind"),
         (Id, "ID"),
+        (SignConvention, "Sign convention"),
     ]
 }
 
@@ -69,7 +71,7 @@ pub struct TablePage<'a> {
 pub struct ViewArray<'a> {
     pub identity: &'a Identity,
     pub quantity: &'a str,
-    pub sign: &'a str,
+    pub sign: Cow<'a, str>,
     pub place: Place,
     pub combine: Combination,
     pub entries: Vec<ViewEntry>,
@@ -198,7 +200,7 @@ impl Held {
         Ok(ViewArray {
             identity: &self.identity,
             quantity: &definition.label,
-            sign: &definition.sign,
+            sign: sign::group(basis.map_or("", |b| b.ref_type.as_str()), definition),
             place: definition.place,
             combine: definition.combine,
             entries,
@@ -232,6 +234,7 @@ impl Held {
             .as_ref()
             .map(|m| m.coordinate_system.as_str())
             .unwrap_or_default();
+        let sign = text_label(sign::reading(definition, &row)?.into_owned());
         Ok(TableRow {
             ordinal,
             cells: [
@@ -246,9 +249,10 @@ impl Held {
                 source,
                 text_label(row.kind),
                 text_label(row.id),
+                sign.clone(),
             ],
             value: row.value,
-            sign: definition.sign.clone(),
+            sign,
             sources: row.source_result_refs,
         })
     }

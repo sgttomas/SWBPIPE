@@ -148,7 +148,10 @@ fn a_stream_writes_the_ordered_selection_and_never_overwrites_the_choice() {
     let lines: Vec<_> = text.lines().skip(4).collect();
     assert_eq!(lines.len(), 56);
     for (index, line) in lines.iter().enumerate() {
-        assert!(line.ends_with(&format!("\"row-{}\"", 110 - 2 * index)));
+        assert!(line.ends_with(&format!(
+            "\"row-{}\",\"Positive along model Y.\"",
+            110 - 2 * index
+        )));
     }
     let error = plan.write(&table, &target, &HostIo).unwrap_err();
     assert_eq!((error.code, error.stage), ("FILE_EXISTS", "open"));
