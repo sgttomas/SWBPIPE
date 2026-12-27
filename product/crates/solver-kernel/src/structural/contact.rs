@@ -62,6 +62,15 @@ fn relative(element: &FrameElement, u: &[f64], low: &[f64]) -> Result<[f64; ELEM
 }
 
 impl ContactFrame<'_> {
+    // Why: Coupled translations can lose a small force even when a common shift is inadmissible.
+    pub(super) fn coupled_translations(&self) -> bool {
+        self.terms.iter().any(|term| {
+            let row = term.row % DOF_PER_NODE;
+            let col = term.col % DOF_PER_NODE;
+            term.value != 0.0 && row < 3 && col < 3 && row != col
+        })
+    }
+
     pub(super) fn motions(
         &self,
         free: &[usize],

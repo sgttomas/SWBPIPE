@@ -844,7 +844,7 @@ enum ContactCorrection {
 fn contact_balances(
     input: &NonlinearFrameSolveInput,
     terms: &[crate::structural::StiffnessContribution],
-) -> Vec<crate::structural::TranslationBalance> {
+) -> Option<Vec<crate::structural::TranslationBalance>> {
     use crate::structural::TranslationBalance;
     use NonlinearSupportBehavior::{Friction, LiftOff, OneWay};
 
@@ -856,13 +856,13 @@ fn contact_balances(
         || !input.base_prescribed.is_empty()
         || supports.iter().any(|s| matches!(s.behavior, Friction))
     {
-        return Vec::new();
+        return None;
     }
     let mut fixed = vec![false; input.force.len()];
     for &d in &input.base_restrained_dofs {
         fixed[d] = true;
     }
-    (0..3)
+    Some((0..3)
         .filter_map(|axis| {
             let on_axis = |d: usize| d % DOF_PER_NODE == axis;
             let mut contacts = supports
@@ -878,7 +878,7 @@ fn contact_balances(
             TranslationBalance::from_terms(axis, &fixed, terms, &input.force, None)
                 .filter(|balance| balance.dof == dof)
         })
-        .collect()
+        .collect())
 }
 
 fn solve_active_set_loop(
@@ -2882,7 +2882,7 @@ fn solve_iteration_with_sliding_friction_grouped(
         LoopSystem::Dense { assembly, .. } => &assembly.balances,
         LoopSystem::Pattern { assembly, .. } => &assembly.balances,
     };
-    for balance in balances {
+    for balance in balances.as_deref().unwrap_or_default() {
         let d = balance.dof;
         reactions[d] = balance.stiffness * linearized.displacements[d] - balance.load;
         validate_finite("contact reaction", reactions[d])?;

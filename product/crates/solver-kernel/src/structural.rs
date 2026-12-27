@@ -1886,7 +1886,13 @@ where
     let mut attempts = 0;
     // Why: Even a tiny motion can decide contact. Linear solves need the correction only for sensitive stiffness.
     let sensitive_stiffness = rcond < f64::EPSILON.sqrt();
-    let contact = prepared.contact().filter(|_| force_binding.binary64() || sensitive_stiffness);
+    let contact = prepared.contact().filter(|frame| {
+        if frame.balances.is_empty() {
+            sensitive_stiffness && frame.coupled_translations()
+        } else {
+            force_binding.binary64() || sensitive_stiffness
+        }
+    });
     let mut tail = contact.map(|_| vec![0.0; y.len()]);
     let mut prior = f64::INFINITY;
     loop {
