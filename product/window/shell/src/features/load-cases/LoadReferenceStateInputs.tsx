@@ -127,6 +127,7 @@ export function LoadReferenceStateInputs({records,loadCase}:Props) {
 }
 
 const behaviour = ["as_designed","locked","left_out"];
+const keepUnanswered = "Keep unanswered";
 const springFamilies = new Map([
   ["linear_spring","Linear spring"],
   ["spring_hanger","Spring hanger"],
@@ -163,13 +164,13 @@ function choiceCommands(offered:Props["offered"]) {
   const {fields,offer}=routes(offered,"support_choice");
   const edit=fields.get("behaviour");
   const modify=edit?.action==="modify" ? edit.command : undefined;
-  let create:string|undefined, remove:string|undefined;
+  let create:{command:string;unanswered:boolean}|undefined, remove:string|undefined;
   for (const [command,description] of offered) {
-    const operation=description.operation as {action:string;record?:string;fields?:string[]}|undefined;
+    const operation=description.operation as {action:string;record?:string;fields?:string[];unanswered?:string}|undefined;
     if (operation?.record!=="support_choice") continue;
     if (operation.action==="delete") remove=command;
     if (operation.action==="create" && ["case","support","behaviour"].every(field=>operation.fields?.includes(field))) {
-      create=command;
+      create={command,unanswered:operation.unanswered==="behaviour"};
     }
   }
   function options(choice?:TableRow) {
@@ -199,13 +200,16 @@ function planChoices({offered,records,project,loadCase}:Props, answers:Answer[])
   let position=records.length;
   return answers.map(answer=>{
     const {support,choice,id,value}=answer;
-    if (!behaviour.includes(value)) throw Error("Choose behaviour for "+support.id+".");
+    const keep=value===keepUnanswered && !choice && answers.length===1 && commands.create?.unanswered && spring(support);
+    if (!keep && !behaviour.includes(value)) throw Error("Choose behaviour for "+support.id+".");
     if (!choice) {
       if (!commands.create) throw Error("Cannot add a support choice.");
       if (!id.trim() || ids.has(id)) throw Error("Enter a unique ID for the support choice on "+support.id+".");
       ids.add(id);
-      return {answer,change:{operation:commands.create,arguments:{target:id,position:position++,
-        values:{case:loadCase.id,support:support.id,behaviour:value}}}};
+      const values={case:loadCase.id,support:support.id};
+      return {answer,change:{operation:commands.create.command,arguments:keep
+        ? {target:id,position:0,values,unanswered:"behaviour"}
+        : {target:id,position:position++,values:{...values,behaviour:value}}}};
     }
     if (choice.fields.behaviour?.entered?.value===value) throw Error("Already entered for "+support.id+".");
     if (heldOffer(choice) && value==="as_designed") {
@@ -219,9 +223,11 @@ function planChoices({offered,records,project,loadCase}:Props, answers:Answer[])
 
 function ReviewLine({title,loadCase,support,choice,value}:Pair & {title:string;loadCase:TableRow;value:string}) {
   const id=useId();
+  const description=value===keepUnanswered ? "Keep unanswered · As designed remains the default offer (not entered)" :
+    value ? label(value) : "Choose behaviour";
   return <div>
     <span id={id}>{title}</span>
-    <output aria-labelledby={id}>Case {identity(loadCase)} · {supportName(support)} · {value ? label(value) : "Choose behaviour"}
+    <output aria-labelledby={id}>Case {identity(loadCase)} · {supportName(support)} · {description}
       {choice?.fields.behaviour?.entered?.value===value ? " (already entered)" :
         heldOffer(choice) && value==="as_designed" && " (accept stored offer)"}</output>
   </div>;
@@ -295,7 +301,7 @@ function GroupChoices({pairs,...props}:Props & {pairs:Member[]}) {
   </>;
 }
 
-function AddChoice({available,...props}:Props & {available:TableRow[]}) {
+function AddChoice({available,unanswered,...props}:Props & {available:TableRow[];unanswered:boolean}) {
   const [target,setTarget]=useState("");
   const selected=available.find(row=>row.id===target);
   return <Commit label="Add support choice" build={data=>{
@@ -305,7 +311,8 @@ function AddChoice({available,...props}:Props & {available:TableRow[]}) {
     <Input name="choiceId" label="Support choice ID" required/>
     <Input name="support" label="Case support" options={available.map(row=>row.id)}
       onChoice={(_,next)=>setTarget(next)} required/>
-    {selected && <ParticipationFields key={selected.id} loadCase={props.loadCase} support={selected} options={behaviour}/>}
+    {selected && <ParticipationFields key={selected.id} loadCase={props.loadCase} support={selected}
+      options={unanswered && spring(selected) ? [...behaviour,keepUnanswered] : behaviour}/>}
   </Commit>;
 }
 
@@ -352,6 +359,7 @@ export function CaseSupportChoices(props:Props) {
           </Commit>}
       </article>;
     })}
-    {!group && available.length>0 && commands.create && <AddChoice {...props} available={available}/>}
+    {!group && available.length>0 && commands.create &&
+      <AddChoice {...props} available={available} unanswered={commands.create.unanswered}/>}
   </section>;
 }

@@ -55,6 +55,105 @@ function withoutChoiceActions(...actions:string[]) {
 
 const options=(title:string)=>[...screen.getByLabelText<HTMLSelectElement>(title).options].map(o=>o.value);
 
+const answers=["","as_designed","locked","left_out"];
+
+test("only explicit individual creation can keep a spring or hanger unanswered",async()=>{
+  const records=[...supports(),row("support","draft"),row("support_choice","other",{
+    case:cell("run"),support:cell("s0"),behaviour:cell("left_out")
+  })];
+  const {sent,publish}=trial(records,{selected:{kind:"support",id:"s0"}});
+  editCase("test");
+  assert.equal(field("Support choice ID").value,"");
+  assert.equal(field("Case support").value,"");
+  enter("Case support","draft");
+  assert.deepEqual(options("Behaviour"),answers);
+  for (const support of ["s0","s1","s2","s3","s4"]) {
+    enter("Case support",support);
+    assert.deepEqual(options("Behaviour"),[...answers,"Keep unanswered"]);
+    assert.equal(field("Behaviour").value,"");
+    enter("Behaviour","Keep unanswered");
+    assert.match(field("Choice to add").textContent!,new RegExp(
+      "^Case test · .*East \\("+support+"\\) · Node tip · Keep unanswered · As designed remains the default offer \\(not entered\\)$"));
+    enter("Support choice ID","other");
+    await submit("Add support choice");
+    assert.match(screen.getByRole("alert").textContent!,/unique ID/);
+    enter("Support choice ID","for-"+support);
+    const before=sent.length;
+    await submit("Add support choice");
+    assert.equal(sent.length,before+1);
+    assert.deepEqual(sent[before].expected,{model:4});
+    assert.equal(sent[before].changes.length,1);
+    assert.equal(sent[before].changes[0].operation,"create_support_choice");
+    assert.deepEqual(sent[before].changes[0].arguments,{
+      target:"for-"+support,position:0,values:{case:"test",support},unanswered:"behaviour"
+    });
+  }
+  publish([...records,row("support_choice","for-s4",{
+    case:cell("test"),support:cell("s4"),behaviour:{offered:"as_designed"}
+  })]);
+  editCase("test");
+  assert.deepEqual(options("Behaviour for for-s4"),answers);
+  click("Choose for several supports");
+  assert.deepEqual(options("Group behaviour"),answers);
+  for (const support of ["s0","s4"]) assert.deepEqual(options("Apply to "+support),["","Use group choice",...answers.slice(1)]);
+  assert.equal(sent.length,5);
+});
+
+test("an abandoned, retargeted or stale unanswered draft cannot create an association",async()=>{
+  const {sent,publish}=trial(supports());
+  editCase("test");
+  enter("Case support","s0");
+  enter("Behaviour","Keep unanswered");
+  await submit("Add support choice");
+  enter("Support choice ID","new");
+  enter("Case support","s1");
+  await submit("Add support choice");
+  assert.equal(field("Behaviour").value,"");
+  enter("Behaviour","Keep unanswered");
+  click("Choose for several supports");
+  click("Cancel group choices");
+  assert.equal(field("Case support").value,"");
+  assert.equal(field("Support choice ID").value,"");
+  enter("Case support","s2");
+  enter("Behaviour","Keep unanswered");
+  enter("Existing case","run");
+  assert.equal(field("Case support").value,"");
+  enter("Case support","s3");
+  enter("Support choice ID","last");
+  enter("Behaviour","Keep unanswered");
+  await act(async()=>{
+    click("Add support choice");
+    publish();
+  });
+  assert.equal(sent.length,0);
+  editCase("run");
+  assert.equal(field("Case support").value,"");
+});
+
+test("without the create marker the three answers and a stored offer remain available",async()=>{
+  const offered=structuredClone(catalogue);
+  const creation=[...offered.values()].find(({operation})=>{
+    const op=operation as {action?:string;record?:string}|undefined;
+    return op?.action==="create" && op.record==="support_choice";
+  })!.operation as {unanswered?:string};
+  assert.equal(creation.unanswered,"behaviour");
+  delete creation.unanswered;
+  const {sent}=trial(twoOffers(),{offered});
+  editCase("run");
+  enter("Case support","s2");
+  assert.deepEqual(options("Behaviour"),answers);
+  enter("Support choice ID","new");
+  enter("Behaviour","as_designed");
+  await submit("Add support choice");
+  assert.deepEqual(sent[0].changes[0].arguments,{
+    target:"new",position:twoOffers().length,values:{case:"run",support:"s2",behaviour:"as_designed"}
+  });
+  enter("Behaviour for for-s0","as_designed");
+  await submit("Change support choice for-s0");
+  assert.equal(sent[1].changes[0].operation,"use_offered_value");
+  assert.deepEqual(sent[1].changes[0].arguments,{target:"for-s0",field:"behaviour"});
+});
+
 test("cancelling group entry cannot revive an individual target behind a blank support field",async()=>{
   const {sent}=trial(supports());
   editCase("test");
