@@ -1,5 +1,4 @@
-// Run with --live FILE after the product-window check. Its scalar checks cannot
-// distinguish an absent property from an extra property set to null.
+// Why: The scalar window checks cannot rule out an extra entered property set to null.
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
