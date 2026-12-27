@@ -444,6 +444,7 @@ fn seismic_component_loads_on_an_entered_line_with_no_contract_match_the_whole_w
         for case in model["load_cases"].as_array_mut().unwrap() {
             case.as_object_mut().unwrap().remove("pressure_regions").unwrap();
         }
+        // Why: An allowance alone selects the whole wall. Only the W16 entered lines without one show that the mark is used.
         for pipe in model["pipe_segments"].as_array_mut().unwrap() {
             pipe["section"]["mechanical_wall"] = json!("nominal");
         }
