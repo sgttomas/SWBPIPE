@@ -395,19 +395,16 @@ fn oracle_case(id: &str, route: Route) -> Vec<Value> {
 }
 
 // ------------------------------------------------------------------ oracle and parity
-#[cfg(swbpipe_replay)]
 #[test]
 fn nozzle_movement_on_the_pressure_free_route() {
     oracle_case(MOTION, Route::Primitive);
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn thermal_alone_on_the_pressure_free_route() {
     oracle_case(THERMAL, Route::Primitive);
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn nozzle_movement_and_thermal_together_on_the_pressure_free_route() {
     oracle_case(BOTH, Route::Primitive);

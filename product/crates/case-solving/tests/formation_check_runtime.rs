@@ -402,15 +402,15 @@ fn run_pp_route_elbow(elbow: &PpRouteElbow) -> Vec<(String, MechanicsEnvelope, f
         for (entry, envelope) in both_entries(&value, mode) {
             let ctx = format!("{} {entry} {}", elbow.id, mode.as_str());
             let v = serde_json::to_value(&envelope).unwrap();
-            assert!(
-                v["results"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|r| r["entity_ref"] == "M1"
-                        && r["metadata"]["basis"] == "nominal_straight_beam_formula_on_arc_resultants"),
-                "{ctx}: M1 realized as an arc"
-            );
+            // Why: Each route says in its own place that a member was solved as an arc.
+            let arc = if cfg!(swbpipe_replay) {
+                v["results"].as_array().unwrap().iter().any(|r| r["entity_ref"] == "M1"
+                    && r["metadata"]["basis"] == "nominal_straight_beam_formula_on_arc_resultants")
+            } else {
+                v["contract_evidence"]["exact_cases"][0]["pipe_sections"].as_array().unwrap().iter()
+                    .any(|s| s["pipe_id"] == "M1" && s["member_kind"] == "realized_arc")
+            };
+            assert!(arc, "{ctx}: M1 realized as an arc");
             let actual = elbow.actual_ratio(&envelope);
             eprintln!("kd5 {ctx} actual={actual}");
             out.push((ctx, envelope, actual));
@@ -419,7 +419,6 @@ fn run_pp_route_elbow(elbow: &PpRouteElbow) -> Vec<(String, MechanicsEnvelope, f
     out
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn kd5_large_coordinate_pp_route_elbow_is_published_accurately_and_not_demoted() {
     // ROOT's control (RV5-B1): an ordinary large-coordinate elbow realized by
@@ -457,7 +456,6 @@ fn assert_published_accurately_and_not_demoted(elbow: &PpRouteElbow) {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn kd5_very_large_coordinate_pp_route_elbow_is_published_accurately_and_not_demoted() {
     // C2's UTM control at X = 5e6 m (T4-U1; the elbow of the ignored test
@@ -467,7 +465,6 @@ fn kd5_very_large_coordinate_pp_route_elbow_is_published_accurately_and_not_demo
     assert_published_accurately_and_not_demoted(&PP_UTM_5E6_OBJECTIVE);
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn kd5_utm_controls_at_5e6_and_7_3e6_are_published_accurately_and_not_demoted() {
     // T4-I6 B5.2: PP-UTM-7.3e6-φ10 is the 7.3e6 control, with the 5e6 φ = 2°
@@ -477,7 +474,6 @@ fn kd5_utm_controls_at_5e6_and_7_3e6_are_published_accurately_and_not_demoted() 
     assert_published_accurately_and_not_demoted(&PP_UTM_5E6_PHI2);
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn kd5_k1_stable_form_on_the_pp_route_at_utm_coordinates_is_not_demoted() {
     // K1 (T4-I6 round 01 item 4) through PP: the stable small-angle form at

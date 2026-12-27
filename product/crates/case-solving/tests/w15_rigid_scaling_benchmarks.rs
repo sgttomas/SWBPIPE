@@ -403,7 +403,6 @@ fn pf_materials(points: Option<Value>) -> Value {
     json!([material])
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn w15_t_series_element_thermal_load_on_material_named_and_interpolated_bases() {
     for id in ["W15-T-PF-MAT-S1_4", "W15-T-PF-MAT-S4"] {
@@ -428,7 +427,6 @@ fn w15_t_series_element_thermal_load_on_material_named_and_interpolated_bases() 
     });
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn w15_t_free_scaled_body_grows_freely() {
     run("W15-T-FREE-S1000000", Route::Preview, |_| Authoring { thermal_preview: Some(40.0), ..Default::default() });

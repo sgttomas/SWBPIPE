@@ -264,7 +264,6 @@ fn range_failure_on_a_nonlinear_model_is_not_force_scaled() {
 /// before any force scaling, and the document is the blocked one with zero
 /// rows. The model is `skew_restraints_references.rs`'s (a line stop along
 /// (3, 4, 0) at the tip of a 4 m member) with its tip load of 1e-307 N.
-#[cfg(swbpipe_replay)]
 #[test]
 fn range_failure_on_a_skew_model_is_refused_without_force_scaling() {
     let qv = |value: f64, unit: &str| json!({"value": value, "unit": unit});

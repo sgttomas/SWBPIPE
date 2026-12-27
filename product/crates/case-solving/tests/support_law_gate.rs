@@ -132,7 +132,6 @@ fn committed_nonlinear_documents_publish_untouched() {
 /// `h15c_zero_limit` (a coefficient of 5e-324 on an entered 0.25 N, sliding with
 /// zero force), a desktop fixture; kd5 `f1_mu0` (a coefficient of 0) is among
 /// `COMMITTED` above.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_slider_of_zero_capacity_on_a_bearing_normal_publishes() {
     let corpus: Value = serde_json::from_str(include_str!("../../../../fixtures/results/preview_physics_held_status_corpus.json")).unwrap();

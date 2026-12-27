@@ -329,7 +329,6 @@ fn pf_cases() -> Value {
     json!([force_case("W1", "global_y", -1000.0), force_case("W2", "global_y", -500.0), force_case("W3", "global_z", 250.0)])
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn v6_the_constant_effort_gate_reads_the_fixed_load_count() {
     let bound = 2f64.powi(-46);
@@ -390,7 +389,6 @@ fn v6_the_constant_effort_gate_reads_the_fixed_load_count() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn v6_the_modulus_gate_reads_every_reached_load_case() {
     let mut cases = pf_cases();
@@ -761,7 +759,6 @@ fn v7_cycles_are_refused_at_the_solve() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn v7_a_shared_id_resolves_to_the_load_case() {
     let shared = |name: &str| pf_cantilever(false, json!([force_case("S", "global_y", -1000.0), force_case("W2", "global_y", -500.0)]), json!([
@@ -812,7 +809,6 @@ fn v7_a_declared_operating_comparison_names_load_cases_only() {
 
 /// Sustained (a load case) plus an SRSS pairs every ordinary row on PF (r1 F4): it
 /// publishes the same rows as the flat sustained plus a load case, and misses none.
-#[cfg(swbpipe_replay)]
 #[test]
 fn v7_sustained_plus_srss_pairs_every_row() {
     let wire = pf_cantilever(false, pf_cases(), json!([
@@ -882,7 +878,6 @@ fn v7_evaluation_order_is_topological_and_a_function_of_the_document() {
 
 /// an unsigned result outside the binary64 range withholds the row as
 /// "load-case algebra refused"; the other rows publish.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_non_representable_unsigned_row_is_withheld_by_name() {
     let wire = pf_cantilever(false, pf_cases(), json!([terms("huge", "absolute_sum", &[("case", "W1", f64::MAX)])]));
@@ -1415,7 +1410,6 @@ fn pf_flat_documents_publish_no_derivation() {
 }
 
 // ------------------------------------------------------------------ V-10
-#[cfg(swbpipe_replay)]
 #[test]
 fn v10_the_fixed_load_count_chain_through_the_product() {
     let combinations = json!([

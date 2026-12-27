@@ -129,6 +129,12 @@ fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 /// The reader round trip: the product reader of the envelope's route accepts it.
+// Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
+fn read_back_replay(out: &MechanicsEnvelope, wire: &Value, label: &str) {
+    if cfg!(swbpipe_replay) {
+        read_back(out, "preview-physics", wire, label);
+    }
+}
 fn read_back(out: &MechanicsEnvelope, reader: &str, wire: &Value, label: &str) -> Value {
     let raw = serde_json::to_value(out).unwrap();
     assert_eq!(reader_verdict::validate(reader, &raw, Some(&wire["model"]), None), json!({"ok": true}), "{label}: {reader} reader");
@@ -273,7 +279,6 @@ fn node_balance(
     balanced(m, ms, &format!("{label} {case} {node} moment"));
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn frame_global_rows_are_the_rotation_of_the_local_rows_and_balance_every_node() {
     let wire = frame(vec![]);
@@ -310,7 +315,7 @@ fn frame_global_rows_are_the_rotation_of_the_local_rows_and_balance_every_node()
                 node_balance(&out, case, node_id, &incident, applied, &supports, &label);
             }
         }
-        read_back(&out, "preview-physics", &wire, &label);
+        read_back_replay(&out, &wire, &label);
     }
 }
 
@@ -352,7 +357,7 @@ fn bend_frame(exact_route: bool, pressure: Option<f64>) -> Value {
 
 #[test]
 fn bend_ends_balance_with_the_neighbouring_straight_members_on_both_routes() {
-    for (exact_route, reader) in [(false, "preview-physics"), (true, "pressure")] {
+    for exact_route in [false, true] {
         let wire = bend_frame(exact_route, None);
         for mode in MODES {
             let label = format!("bend exact={exact_route} {mode:?}");
@@ -370,9 +375,10 @@ fn bend_ends_balance_with_the_neighbouring_straight_members_on_both_routes() {
                 let (gf, _) = global(&out, "case:bend", "pipe:b-c", end, false);
                 assert!((dot(gf, tangent) - lf[0]).abs() <= 1e-12 * norm(lf).max(f64::MIN_POSITIVE), "{label} {end}: axial along the end tangent");
             }
-            // Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
-            if cfg!(swbpipe_replay) || exact_route {
-                read_back(&out, reader, &wire, &label);
+            if exact_route {
+                read_back(&out, "pressure", &wire, &label);
+            } else {
+                read_back_replay(&out, &wire, &label);
             }
         }
     }
@@ -445,7 +451,6 @@ fn pressurized_bend_rotates_its_wall_action_along_the_end_tangents() {
 }
 
 // ------------------------------------------------------------------ 4. PF combination
-#[cfg(swbpipe_replay)]
 #[test]
 fn combined_global_rows_are_the_factored_sum_of_the_case_rows() {
     let (a, b) = (1.5, -0.7);
@@ -466,7 +471,7 @@ fn combined_global_rows_are_the_factored_sum_of_the_case_rows() {
             assert!((row.value - expected).abs() <= 1e-9 * scale, "{label} {}: {} vs {expected}", row.id, row.value);
             assert_eq!(row.source_result_refs.len(), 2, "{}", row.id);
         }
-        read_back(&out, "preview-physics", &wire, &label);
+        read_back_replay(&out, &wire, &label);
     }
 }
 
@@ -492,7 +497,6 @@ fn w9_l_frame() -> Value {
         "combinations": []}, "materials": []})
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn w9_l_frame_end_rows_equal_the_frozen_reactions() {
     // Frozen W9-A support reactions (support on structure), exact q*pi from the
@@ -521,7 +525,7 @@ fn w9_l_frame_end_rows_equal_the_frozen_reactions() {
         }
         // The corner C carries no load and no support: the two end rows balance.
         node_balance(&out, "case:w9", "node:c", &[("pipe:a-c", "end_j"), ("pipe:c-d", "end_i")], ([0.0; 3], [0.0; 3]), &[], &label);
-        read_back(&out, "preview-physics", &wire, &label);
+        read_back_replay(&out, &wire, &label);
     }
 }
 
