@@ -271,6 +271,15 @@ Choices that define the product:
   Refuse an ambiguous tilt by action id when the offset along gravity
   needed to find the new moment is unknown. A translation needs no such
   offset.
+- A connected transform keeps ordinary local components, with the signs a
+  mirror requires, and turns the entered local Y with the member. Compare
+  each nonzero local force, distributed force, couple and eccentricity that
+  has a direction, and the bow of a defined bend, with the direction the
+  move requests. Use the solver’s axes and arc at the stored coordinates.
+  Allow at most one millionth of a radian of rounding in each direction, so
+  that short members far from the origin can still move. Refuse a larger
+  error, naming the action and member or the bend. A missing local Y gives
+  no transverse direction.
 - A transform turns straight pipes and the bends selected with them. The other
   kinds of component and the copy of a bend follow in DEL-05-04. A bend moves
   with its end, centre and tangent nodes, its ends, its directions and what is
@@ -310,6 +319,24 @@ Choices that define the product:
   tilts ambiguously. The first valid local Y gives earlier local components
   their direction and leaves them as entered. Ordinary loads keep their
   components. DEL-05-03 governs undo and redo of these corrections.
+- A straight component with two ends carries its centre of gravity with
+  its body, like the arm of an eccentric load. Leaving it behind or
+  guessing the roll changes the moment of its weight. Keep the offset
+  from the to-node in model axes. When an ordinary edit turns the chord,
+  including a reversal, keep the offset’s components in the frames defined
+  by the old local Y on both chords, using the solver’s axes as above.
+  A stretch does not scale it. Changing local Y alone does not turn it.
+  A shift that moves one shared node has the same effect as moving that
+  node alone. The refusal beside an unselected component on an in-place
+  rotation or mirror still holds. An expansion joint that turns with its
+  pipe turns only once.
+  Without a usable reference, only a zero or axial offset has a unique
+  result after a turn. Otherwise refuse the turn, name the component and
+  say how to give a usable local Y first. A complete offset supplied with
+  the turn takes its place without turning again. Refuse a partial
+  replacement or an incomplete offset on a turn and say to enter all
+  three values or edit separately. Infer no missing offset. A first
+  chord has no earlier direction to preserve.
 - This piece of work changes permissions. It removes the earlier engine's
   bar on the assistant writing k, SIFs and other component modifiers, and the
   acceptance marker and acceptance record, as REQ-004 states them. Under `AGENTS.md` ("Verification"), its author adds VER-008 as
@@ -327,7 +354,7 @@ Choices that define the product:
 - **VER-006** — Executable check (observes a value's mark across a sequence of changes): a value the assistant entered keeps the mark through another change, a further change by the assistant and the assistant's confirm. It loses the mark after the person changes it and, on a fresh value, after the person confirms it. After that confirm the value's origin equals its origin before, and the confirm's change record names the person as author. Repeat for library and proposed values, keeping the source on both confirmation calls and checking who made each.
 - **VER-007** — Executable check (observes identities before and after): for each operation on the list, the identity of every record it edits is unchanged by the edit.
 - **VER-008** — Executable check (observes, for each author, whether the change applied and the value of the field it writes, then the two documents compared): each operation on the list is applied once as the person and once as the assistant. Each application must apply, and the affected document must hold what the operation asked for: the value requested in the field an operation writes (for library apply, the library's value), the record present for an operation that adds one, and the record gone for an operation that deletes one. The writes of k, a SIF and another component modifier and its source are included, directly and through library apply. The two resulting documents must then be equal apart from author, actual origin, pending mark and the personal confirmation in VER-006.
-- **VER-009** — Executable check (observes Git history and the tree): `git log --follow` on each moved file reaches its path at `a47e75ffc9`. In the move commit, each file under `core/model_operations/operation_applier/` is a rename with no content change, or is left unchanged.
+- **VER-009** — Executable check (observes Git history and the tree): the check examines all merge parents and traces each moved file to its path at `a47e75ffc9`. In the move commit, each file under `core/model_operations/operation_applier/` is a rename with no content change, or is left unchanged.
 - **VER-010** — Executable check (observes MOD-09's exports, source tree and tests): no on-demand model check is exported, wrapped or tested in MOD-09, and none of the carried on-demand model-check files or implementations (`model_checks.rs`, `tests/model_checks.rs`, or any copy of them, even unreferenced or uncompiled) is present in MOD-09.
 - **VER-011** — Executable check (observes the call surface of IF-08): no call that applies or checks a model operation takes a model document. Check an equivalent second document with the stand-in operation, then the real pack when DEL-08-01 lands.
 - **VER-012** — Judgment by the reviewer of the pull request (an agent that did not write it): reads the diff against CLM-003 and names any act there assigned to another piece of work.
@@ -337,7 +364,7 @@ Choices that define the product:
 - **VER-016** — Executable check (observes MOD-09's build graph, its exports and its files): MOD-09 has no dependency on the report-standing crate, and none of REQ-011's result-reader exports, browser wrappers or tests is present.
 - **VER-017** — Executable check of IF-08 edits by both actors. Change two notes independently on equal values and rename each label type. Compare identities, references, notes, sources and existing marks, including a pending value without a note. The new changes carry their own author and request. Repeat through IF-09 at DEL-05-03.
 - **VER-018** — Executable check of original inputs and resulting records. Change up between signed axes with gravity and elevation-dependent loads and an unaffected fixed load. Compare the affected list and all coordinates. Leave imported and density/section-derived weights in conflict, then choose each independently and verify the source, units and gravity conversion. Check large values and factors across 2^53 and 1e80 against IF-02 bytes and hashes. Refuse an out-of-range integer token that would round into range without mutating the model. Exercise check-only, direct and batch application by each actor. With the model's pressure treatment given, create the cantilever case and declare no pressure regions through IF-08 as each actor. Check that leaving the choice unanswered does not make that declaration.
-- **VER-019** — Executable check of a split and a rotation in place by each actor. Split a 10 m straight pipe at 4 m with a 1 kN transverse point load at 7 m. Check exactly one load 3 m into segment two and a 7 kN·m moment about the root by force times distance. Rotate a connected loaded run about a fixed pivot, checking shared nodes, unselected incident pipe, attachments, load point, direction and moment against the requested transformation. A blanket attachment refusal as in `geometry_operations.rs:334–361,430` fails. Move either node of a pipe, change its local Y, reconnect it and reverse it by three reconnections, and move and aim a component, with explicit weights, offsets and couples in local and model axes. Compare the results with statics by hand and with a separate brute-force trial, by each actor, alone, in a batch and through undo and redo. Include nearly parallel local Y, mixed units and coordinates far from the origin. Check that each refusal caused by a weight names the action and pipe and changes nothing. A chord or local Y that is invalid for any pipe is refused by its own check first.
+- **VER-019** — Executable check of a split and a rotation in place by each actor. Split a 10 m straight pipe at 4 m with a 1 kN transverse point load at 7 m. Check exactly one load 3 m into segment two and a 7 kN·m moment about the root by force times distance. Rotate a connected loaded run about a fixed pivot, checking shared nodes, unselected incident pipe, attachments, load point, direction and moment against the requested transformation. A blanket attachment refusal as in `geometry_operations.rs:334–361,430` fails. Move either node of a pipe, change its local Y, reconnect it and reverse it by three reconnections, and move and aim a component, with explicit weights, offsets and couples in local and model axes. Compare the results with statics by hand and with a separate brute-force trial, by each actor, alone, in a batch and through undo and redo. Include nearly parallel local Y, mixed units and coordinates far from the origin. Check that each refusal caused by a weight names the action and pipe and changes nothing. A chord or local Y that is invalid for any pipe is refused by its own check first. Through both callers, move a valve’s end and reconnect it to turn the chord a quarter turn. Compare the generated force and moments with statics by hand. Check a reversal, a stretch, a change of local Y alone, axial and transverse offsets without local Y, and complete and partial replacements with a turn. Shift, rotate, mirror and copy loaded runs with both callers. Check both transverse axes, an expansion joint replacing a pipe, an eccentric force and a couple by statics, and both end tangents of an unloaded bend. Include a reversal, a skew error, errors just below and above one millionth of a radian and a valid near-parallel reference. Check the same invalid chord or local Y with and without a weight.
 
 ## Governing Values and Decisions — Axiology
 

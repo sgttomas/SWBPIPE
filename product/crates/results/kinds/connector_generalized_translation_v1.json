@@ -11,6 +11,7 @@
   "place": "connector",
   "section": "not_applicable",
   "sign": "Relative motion is positive along the named connector axis or by right-hand rotation about it.",
+  "negative": "possible",
   "combine": "signed_component",
   "example": {
     "id": "reading-1",

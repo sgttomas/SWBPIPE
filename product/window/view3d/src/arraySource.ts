@@ -40,7 +40,7 @@ export async function solvedView(host:ViewHost,wanted:Preview,revision:number):P
   return view;
 }
 
-function sameSolve(actual:SolveIdentity,view:SolvedView) {
+export function sameSolve(actual:SolveIdentity,view:SolveIdentity) {
   return actual.solve===view.solve && actual.revision===view.revision && actual.state===view.state;
 }
 

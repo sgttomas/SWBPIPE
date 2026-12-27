@@ -68,17 +68,21 @@ impl Document for Limit {
         target: &str,
         entries: &BTreeMap<String, Entry>,
     ) -> Result<(), String> {
-        if operation != "set_limit" || target != "item" {
-            return Err("Unknown test target".into());
-        }
-        self.entry = Some(entries["limit"].clone());
+        let field = match (operation, target) {
+            ("set_limit", "item") => "limit",
+            (_, "limit-1") if entries.contains_key("limit") => "limit",
+            (_, "rule_pack") if entries.contains_key("text") => "text",
+            _ => return Err("Unknown test target".into()),
+        };
+        self.entry = Some(entries[field].clone());
         Ok(())
     }
 
     fn validate(&self) -> Result<(), String> {
         self.checks.set(self.checks.get() + 1);
         if let Some(entry) = &self.entry {
-            if !matches!(&entry.value,Datum::Quantity(q)if q.value>0. && q.unit=="MPa") {
+            let positive = matches!(&entry.value,Datum::Quantity(q)if q.value>0. && q.unit=="MPa");
+            if !positive && !matches!(entry.value, Datum::Text(_)) {
                 return Err("Expected a positive limit in MPa".into());
             }
         }
@@ -504,7 +508,7 @@ fn shipped_operations_and_examples_match_the_package() {
                 assert!(!receipt.entries.is_empty());
             }
             for (key, entry) in &change[0].entries {
-                if op.name == "set_limit" {
+                if matches!(op.effect, Action::Other { .. }) {
                     assert_eq!(editor.other().entry.as_ref(), Some(entry));
                 } else {
                     let row = editor.model().get(&change[0].target).unwrap();

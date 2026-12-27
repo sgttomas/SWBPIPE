@@ -1,5 +1,5 @@
 //! Independent input records for the examples published by the installed list.
-use super::support::numeric_values;
+use super::support::{numeric_values, OperationNames};
 use super::{Client, packet, prepared::prepared};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -114,6 +114,10 @@ pub async fn exercise() -> BTreeSet<String> {
         .iter()
         .filter(|(_, item)| item.get("operation").is_some())
     {
+        if item["operation"]["action"] == "other" {
+            observed.insert(name.clone());
+            continue;
+        }
         let revision = app.current().0;
         let args = &item["example"];
         let call = packet(name, revision, args.clone());
@@ -172,6 +176,41 @@ pub async fn exercise() -> BTreeSet<String> {
         observed.insert(name.clone());
     }
     assert_eq!(observed, expected);
+    // Why: An edit of the open pack counts the pack's own revision and leaves the model as it is.
+    let model = app.current().0;
+    let of_pack = |name: &str, pack: u64, args: &Value| {
+        json!({"id":name,"request":"trial","expected":{"model":model,"pack":pack},"arguments":args})
+    };
+    let read = |session: &swbpipe_app::Session<'_, swbpipe_app::WorkingPack>| {
+        session.window("read_pack", &json!({"id":"read","request":"trial","arguments":{}}).to_string()).unwrap()
+    };
+    let slot = json!({"value_slots":[{"slot_id":"limit-1","quantity_intent":{"dimension":"stress","unit_ref":"MPa"}}]});
+    let begun = of_pack("begin", 1, &json!({"target":"rule_pack","values":{"text":slot.to_string()}})).to_string();
+    for session in [&app, &direct, &window] {
+        session.window(list.operation("write_rule_pack"), &begun).unwrap();
+    }
+    let mut pack = 2;
+    for (name, item) in list.iter().filter(|(_, item)| item["operation"]["action"] == "other") {
+        let before = read(&app);
+        client.refused(name, of_pack(name, pack - 1, &item["example"]));
+        let call = of_pack(name, pack, &item["example"]);
+        let actual = client.call(name, call.clone());
+        assert_eq!(actual, control.call(name, &call.to_string()).unwrap(), "{name}");
+        let local = window.window(name, &call.to_string()).unwrap();
+        assert_eq!((&actual["changes"][0]["author"], &local["changes"][0]["author"]), (&json!("assistant"), &json!("person")));
+        assert_eq!(read(&app), read(&direct), "{name}");
+        assert_eq!(read(&app)["document"]["content"], read(&window)["document"]["content"], "{name}");
+        assert_ne!(read(&app)["document"], before["document"], "{name}");
+        let rewind = of_pack("reset", pack + 1, &json!({}));
+        client.call("undo", rewind.clone());
+        control.call("undo", &rewind.to_string()).unwrap();
+        window.window("undo", &rewind.to_string()).unwrap();
+        pack += 2;
+        for session in [&app, &direct, &window] {
+            assert_eq!(read(session)["document"]["content"], before["document"]["content"], "{name}");
+            assert_eq!((session.current().0, session.current().1.stored()), (model, original.stored()), "{name}");
+        }
+    }
     assert!(observed.len() >= 62);
     bridge.close("editor replay complete").await.unwrap();
     control.end("done").unwrap();

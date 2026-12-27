@@ -215,9 +215,20 @@ pub(super) fn edit(
             BTreeMap::new()
         }
         ModelEdit::Modify(kind, values, remove) => {
-            super::fields::modify(data, target, kind, values, remove, author, &mut related)?
+            let written =
+                super::fields::modify(data, target, kind, values, remove, author, &mut related)?;
+            if kind == "node" {
+                super::transform::terminals::move_node(
+                    original,
+                    data,
+                    target,
+                    author,
+                    &mut related,
+                )?;
+            }
+            written
         }
-        ModelEdit::Reconnect(connection) => connection.reconnect(data, target, author)?,
+        ModelEdit::Reconnect(connection) => connection.reconnect(original, data, target, author)?,
         ModelEdit::Corner(corner, radius) => {
             corner.insert(data, target, author, &mut related, radius)?
         }

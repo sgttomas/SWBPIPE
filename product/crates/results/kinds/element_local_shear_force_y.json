@@ -11,6 +11,7 @@
   "place": "member",
   "section": "not_applicable",
   "sign": "Positive force along local Y on the member. At each end the node acts on the member. At a cut the j-side acts on the i-side. Local X points toward j.",
+  "negative": "possible",
   "combine": "signed_component",
   "station_sign": "j_side_action",
   "example": {

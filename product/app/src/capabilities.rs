@@ -9,6 +9,9 @@ use std::sync::Arc;
 use swbpipe_model_records::binary64::engineering::Canonical;
 use swbpipe_results::reader::Kinds;
 
+pub(crate) static OPERATIONS: &[u8] =
+    include_bytes!(concat!(env!("OUT_DIR"), "/operations.json"));
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Layer {
@@ -256,7 +259,6 @@ impl Capabilities {
         keys: impl IntoIterator<Item = std::borrow::Cow<'a, str>>,
         get: impl Fn(&str) -> Option<std::borrow::Cow<'a, [u8]>>,
     ) -> Result<Self, String> {
-        const OPERATIONS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/operations.json"));
         const KINDS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kinds.json"));
         let commands: Files = serde_json::from_slice(OPERATIONS).unwrap();
         let declarations: Files = serde_json::from_slice(KINDS).unwrap();

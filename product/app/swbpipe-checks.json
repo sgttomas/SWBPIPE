@@ -12,28 +12,8 @@
       "inputs": [
         "apps/desktop/src-tauri/**",
         "apps/desktop/src/features/model-file/**",
-        "product/window/shell/src/features/model-file/**",
         "execution/_Decomposition/EarlierVersionAccount.csv",
-        "product/app/**",
-        "product/crates/project-store/**",
-        "product/crates/solve-process/**",
-        "product/crates/assistant-tools/**",
-        "product/crates/assistant-host/**",
-        "product/checks/changeset.py",
-        "product/checks/departures.py",
-        "product/checks/hygiene.py",
-        "product/checks/lineage.py",
-        "product/checks/native_history.py",
-        "product/checks/structure.py",
-        "product/reference/__init__.py",
-        "product/reference/capture/__init__.py",
-        "product/reference/capture/instrument.py",
-        "product/reference/capture/python_suites.py",
-        "product/reference/capture/suites.py",
-        "product/reference/raw/__init__.py",
-        "product/reference/raw/reconcile.py",
-        "product/reference/raw/sources.py",
-        "product/runner/verification/history.py"
+        "product/**"
       ]
     },
     {

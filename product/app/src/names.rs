@@ -92,6 +92,12 @@ impl<'a> Names<'a> {
         names
     }
 
+    pub(crate) fn places<'r>(model: &'a Model, entities: impl Iterator<Item = &'r str>) -> Self {
+        let mut names = Self::default();
+        entities.for_each(|id| names.include(model, id));
+        names
+    }
+
     pub(crate) fn table(
         model: &'a Model,
         table: &Held,

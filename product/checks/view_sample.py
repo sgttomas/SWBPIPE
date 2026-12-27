@@ -111,7 +111,7 @@ def install(product, after):
     sample = dict(state=sha256(document).hexdigest(), rows=list(readings()))
     (app / "view-model.json").write_bytes(document)
     (app / "view-table.json").write_text(json.dumps(sample))
-    after(app / "src/session/supplied.rs", "impl Session<'_, ()> {", """
+    after(app / "src/session/supplied.rs", "impl<D: super::Document + super::Serialize> Session<'_, D> {", """
     pub(crate) fn supply_drawing(&self) -> Result<String, String> {
         let data = include_str!("../../view-table.json");
         self.install_sample(data, data.len())

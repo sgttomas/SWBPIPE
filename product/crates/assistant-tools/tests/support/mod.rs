@@ -26,7 +26,7 @@ pub fn desktop() -> Desktop {
     Session::open(
         list,
         blank(),
-        (),
+        swbpipe_app::WorkingPack::default(),
         Default::default(),
         SolveJobRegistry::native().unwrap(),
         Default::default(),

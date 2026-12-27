@@ -11,6 +11,7 @@
   "place": "case",
   "section": "not_applicable",
   "sign": "The code identifies the selected solver mode, with its numerical key given by the producing solve.",
+  "negative": "possible",
   "combine": "separate",
   "example": {
     "id": "reading-1",

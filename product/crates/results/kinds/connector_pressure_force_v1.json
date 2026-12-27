@@ -11,6 +11,7 @@
   "place": "connector",
   "section": "not_applicable",
   "sign": "Positive pressure thrust acts along the connector's local X axis. The force is pressure times effective area.",
+  "negative": "possible",
   "combine": "signed_component",
   "example": {
     "id": "reading-1",

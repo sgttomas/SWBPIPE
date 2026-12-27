@@ -72,9 +72,9 @@ mod solve_wait;
 pub use example::*;
 pub use solve_wait::wait_for_job;
 
-pub fn command(
-    session: &Session<'_, ()>,
-    who: Option<&Assistant<'_, ()>>,
+pub fn command<D: open_pipe_stress_operation_applier::editor::Document + serde::Serialize>(
+    session: &Session<'_, D>,
+    who: Option<&Assistant<'_, D>>,
     name: &str,
     input: &Value,
 ) -> Result<Value, String> {
@@ -85,9 +85,9 @@ pub fn command(
     }
 }
 
-pub fn apply(
-    session: &Session<'_, ()>,
-    who: Option<&Assistant<'_, ()>>,
+pub fn apply<D: open_pipe_stress_operation_applier::editor::Document + serde::Serialize>(
+    session: &Session<'_, D>,
+    who: Option<&Assistant<'_, D>>,
     step: Value,
     revision: u64,
 ) -> Result<Value, String> {

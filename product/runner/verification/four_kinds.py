@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from product.checks import hygiene
+from product.checks import changeset, hygiene
 from product.checks.changeset import commit, git
 from product.checks.lineage import BASELINE
 from product.reference.raw.sources import MODES
@@ -35,25 +35,27 @@ def condition_statements(path, data):
 
 def condition_split(root, head, source, solver, records):
     """Trace both outputs of the split that moved the shared records out of case solving."""
-    def changes(path):
-        log = git(root, "log", "--follow", "--find-renames=100%", "--diff-filter=ACDRT",
-                  "--format=%H", "--name-status", f"{BASELINE}..{head}", "--", path)
-        lines = [line for line in log.decode().splitlines() if line]
-        return list(zip(lines[::2], lines[1::2], strict=True))
-
-    # Why: Following the records alone would still pass if the solver were deleted and copied back.
-    shared, trace = changes(records), changes(solver)
-    require(len(shared) == 2, "broken history of " + records)
-    (move, _), first = shared
-    require(len(trace) == 3 and trace[0][1] == f"A\t{solver}" and trace[1:] == [(move, f"D\t{solver}"), first],
-            "broken history of the condition solver " + solver)
-    split = trace[0][0]
-    require(commit(root, split + "^") == move, "wrong record parent in condition solver history")
+    past = changeset.history(root, BASELINE, head)
+    first, move = route_history.follow(root, head, source, solver, records, past.first[source])
+    # Why: A merge editing the solver looks like an addition against any parent that lacks it.
+    added = {oid for _, oid in past.added.get(solver, ()) if oid != first
+             and all(changeset.status(past.steps[parent, oid], solver) == "A" for parent in past.parents[oid])}
+    require(len(added) <= 1, "broken history of the condition solver " + solver)
+    require(added, "missing extraction or wrong record parent in condition solver history " + solver)
+    split, = added
+    require(past.parents[split] == [move], "wrong record parent in condition solver history")
+    extracted_solver = changeset.history(root, split, head)
+    changeset.strict_moves(extracted_solver, split, head, (solver,), past.steps[move, split][solver].new)
     original = git(root, "show", f"{BASELINE}:{source}")
     require(git(root, "show", f"{move}:{records}") == original, "changed condition source before the split")
 
     extracted = route_history.helper_origins(root, move, split, solver, records)
-    retained = route_history.helper_origins(root, split, head, solver, solver)
+    # Why: At the split itself only lines already traced to the records can be their own retained witnesses.
+    if split == head:
+        retained = {line: line for line in extracted.values()}
+    else:
+        # Why: Backward blame can choose a parent with the original file but no extracted solver.
+        retained = route_history.helper_origins(root, split, head, solver, solver, reverse=True)
     direct = route_history.helper_origins(root, BASELINE, head, solver, source)
     surviving = {old: new for old, new in direct.items() if retained.get(extracted.get(old)) == new}
     # Why: A shared header or a statement kept in an unrelated function cannot establish the solver's origin.
@@ -70,16 +72,18 @@ def condition_split(root, head, source, solver, records):
 
 
 def history(root, head):
+    head = commit(root, head)
     git(root, "merge-base", "--is-ancestor", BASELINE, head)
     original = tree(root, BASELINE)
     conditions = "core/product_physics/src/operating_conditions.rs"
     first = SOLVER + "src/operating_conditions.rs"
     paths = {conditions: SECOND[first], "core/product_physics/src/skew.rs": SOLVER + "src/skew.rs",
              "core/solver/frame_kernel/src/restraint_basis.rs": "product/crates/solver-kernel/src/restraint_basis.rs"}
+    split = condition_split(root, head, conditions, first, paths[conditions])
     for source, target in paths.items():
-        moved = first if source == conditions else target
-        route_history.follow(root, head, source, moved, target, original[source][2])
-    return dict(files=paths, condition_split=condition_split(root, head, conditions, first, paths[conditions]))
+        if source != conditions:
+            route_history.follow(root, head, source, target, target, original[source][2])
+    return dict(files=paths, condition_split=split)
 
 
 def side(tool, transition_base):

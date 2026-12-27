@@ -1,0 +1,20 @@
+.work aside:has(.stress-ratio) { flex: 0 1 clamp(680px, 62vw, 1180px); }
+.stress-ratio { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); font-variant-numeric: tabular-nums; }
+.ratio-picker, .ratio-controls, .ratio-save { display: flex; align-items: center; gap: var(--space-4); }
+.ratio-save { justify-content: end; }
+.ratio-reading > span { color: var(--text-secondary); font-size: var(--type-size-chip); }
+.ratio-reading > output { font-weight: var(--type-weight-semibold); overflow-wrap: anywhere; }
+.ratio-summary { margin: 0; padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
+.ratio-grid { overflow: auto; min-height: 80px; max-height: 45vh; border: 1px solid var(--border-hairline); border-radius: var(--radius-card); }
+.ratio-grid table { border-spacing: 0; width: 100%; font-size: var(--type-size-chip); }
+.ratio-grid :is(th, td) { padding: var(--space-3) var(--space-4); text-align: start; }
+.ratio-grid th { position: sticky; top: 0; background: var(--surface-header); white-space: nowrap; }
+.ratio-grid td { border-top: 1px solid var(--border-hairline); vertical-align: top; }
+.ratio-grid :is([data-column=value], [data-column=limit]) { font-family: var(--font-mono); text-align: end; }
+.ratio-grid :is([data-kind=looks_wrong], [data-kind=exceeding]) [data-column=outcome] { font-weight: var(--type-weight-semibold); }
+.ratio-grid tr[aria-selected=true] td { background: var(--selection-band); }
+.ratio-grid tr:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+.ratio-detail { padding: var(--space-4); background: var(--surface-sunken); border-radius: var(--radius-card); }
+.ratio-cells { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
+.stress-ratio pre { overflow: auto; max-height: 30vh; }
+.ratio-controls { flex-wrap: wrap; overflow-wrap: anywhere; }

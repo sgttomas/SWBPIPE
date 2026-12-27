@@ -319,7 +319,7 @@ class FourKinds(unittest.TestCase):
             baseline = save("original")
             for old, new in [(source, solver), (old_skew, skew), (old_gate, gate)]:
                 git("mv", old, new)
-            save("carry the solver")
+            carry = save("carry the solver")
             git("mv", solver, records)
             move = save("move records intact")
             (root / records).write_text(fields)
@@ -332,15 +332,57 @@ class FourKinds(unittest.TestCase):
                 report = four_kinds.history(root, head)
                 self.assertEqual(report["files"], {source: records, old_skew: skew, old_gate: gate})
                 trace = report["condition_split"]
+                self.assertEqual(four_kinds.history(root, "HEAD"), report)
                 self.assertEqual((trace["move"], trace["split"]), (move, split))
                 self.assertEqual((trace["records"], trace["solver"]), (records, solver))
                 self.assertEqual(trace["statements"], {"judge": [[3, 4]], "lower": [[6, 7]],
                                                        "preview_operating_conditions": [[9, 10]]})
                 self.assertGreaterEqual(trace["lines"], len(functions))
+                at_split = four_kinds.history(root, split)["condition_split"]
+                self.assertEqual(at_split["statements"], {"judge": [[3, 2]], "lower": [[6, 5]],
+                                                         "preview_operating_conditions": [[9, 8]]})
+
+                def child(tree, *parents):
+                    args = [part for parent in parents for part in ("-p", parent)]
+                    return git("commit-tree", tree + "^{tree}", *args, "-m", "trial")
+
+                side = child(carry, carry)
+                merged = child(move, carry, side)
+                extracted = child(split, merged)
+                result = four_kinds.history(root, child(head, extracted))["condition_split"]
+                self.assertEqual((result["move"], result["split"]), (merged, extracted))
+                self.assertEqual(result["statements"], trace["statements"])
+                for wrong in (child(split, child(move, move)), child(split, move, side)):
+                    with self.assertRaisesRegex(ValueError, "record parent"):
+                        four_kinds.history(root, child(head, wrong))
+
+                # Why: Editing the extracted solver can look like an addition against a parent that lacks it.
+                (root / solver).write_text(adapted + "\n")
+                updated = save("edit the solver while merging")
+                for fork in (baseline, move):
+                    older = child(fork, fork)
+                    for parents in ((head, older), (older, head)):
+                        with self.subTest(fork=fork, parents=parents):
+                            result = four_kinds.history(root, child(updated, *parents))["condition_split"]
+                            self.assertEqual((result["move"], result["split"]), (move, split))
+                            self.assertEqual(result["statements"], trace["statements"])
+
+                (root / solver).unlink()
+                deleted = save("delete the extracted solver")
+                with self.assertRaisesRegex(ValueError, "history"):
+                    four_kinds.history(root, child(updated, deleted, child(move, move)))
+                git("switch", "-q", "--detach", head)
                 (root / solver).write_text(adapted.replace("fn lower()", "fn lower() { replace(); }\nfn unused()"))
                 replaced = save("keep the old statements outside the active function")
                 with self.assertRaisesRegex(ValueError, "history for lower"):
                     four_kinds.history(root, replaced)
+                with self.assertRaisesRegex(ValueError, "history for lower"):
+                    four_kinds.history(root, child(replaced, move))
+                (root / solver).write_text(adapted.replace("evaluate_lower_from_the_members_and_their_case", "replacement"))
+                dropped = save("drop the original statement")
+                for parents in ((dropped, move), (move, dropped)):
+                    with self.subTest(restored=parents), self.assertRaisesRegex(ValueError, "history for lower"):
+                        four_kinds.history(root, child(head, *parents))
                 for i, path in enumerate((solver, records, skew, gate)):
                     with self.subTest(path=path):
                         git("switch", "-qc", f"disconnected-{i}", head)

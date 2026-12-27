@@ -19,7 +19,7 @@ needs:
       moved with their history into the application core at `product/app/`,
       each reached by the history of a file in the new structure and moved,
       not written afresh (DEL-10-01: OUT-001, AC-017). This piece changes the
-      packaging files where DEL-10-01 put them, and `git log --follow` on each
+      packaging files where DEL-10-01 put them, and each file’s history
       must reach its path under `apps/desktop/src-tauri/` at `a47e75ffc9`
       (this piece's REQ-006, AC-007, VER-007).
   - from: DEL-10-01

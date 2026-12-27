@@ -60,6 +60,11 @@ function Credit({title,source}: {title:string; source:Source}) {
   </>;
 }
 
+// Why: Opening an editor reflows the inspector. WebKit can focus the new field outside its scroll area.
+function revealEditor(form: HTMLFormElement | null) {
+  form?.querySelector("input, select, textarea")?.scrollIntoView?.({block:"center",inline:"nearest"});
+}
+
 function SourceForm({row,field,command,remove,busy,send,cancel}: Pick<Props,"row"|"send"|"busy"> & {
   field:string; command:string; remove?:string; cancel:()=>void;
 }) {
@@ -71,7 +76,7 @@ function SourceForm({row,field,command,remove,busy,send,cancel}: Pick<Props,"row
       cancel();
     } catch (reason) { setFailure(String(reason)); }
   }
-  return <form className="record-edit" onSubmit={event => {
+  return <form ref={revealEditor} className="record-edit" onSubmit={event => {
     event.preventDefault();
     const text = String(new window.FormData(event.currentTarget).get("note"));
     if (!text.trim()) return setFailure("Enter a source note.");
@@ -116,7 +121,7 @@ function FieldForm({row,field,route,busy,send,cancel}: Pick<Props,"row"|"send"|"
       setFailure(String(reason));
     }
   }
-  return <form className="record-edit" onSubmit={event => {
+  return <form ref={revealEditor} className="record-edit" onSubmit={event => {
     event.preventDefault();
     const data = new window.FormData(event.currentTarget);
     void commit(() => fieldEdit(row,field,route,String(data.get("value")),String(data.get("unit") ?? "")));

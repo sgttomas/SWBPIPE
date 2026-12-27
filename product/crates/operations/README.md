@@ -215,6 +215,22 @@ value and every operation that edits, annotates or confirms it. Use
 separate keys for independent values. This prevents a later confirmation
 from attaching to an earlier or different value.
 
+A slot may also depend on the replacement that installed its document.
+Return the replacement's key from `Document::history_parent` for such
+edits. Editing one slot reads that key without writing it. Undo can
+therefore retain edits to other slots, but cannot transfer any of them
+to a different document that happens to use the same slot names. Each
+replacement starts a new chain of slot edits. Give a confirmation of
+the replacement itself a separate key with the replacement as its
+parent. This lets the person undo the confirmation while keeping
+later slot edits. A confirmation of a slot still uses that slot’s key.
+
+Use `Document::validate_change` for conditions that apply to a new edit
+or preview, such as refusing resubmission of unchanged text. Each step
+in a batch sees the result of the preceding step. Replaying a recorded
+edit still calls `write` and `validate` and checks its dependencies.
+A valid replacement can have the same text as the state left by undo.
+
 An incompatible dependency refuses the entire move. Resolve the named
 step first, then retry. The movement reports its caller separately from
 the original changes. Undo and redo preserve the attribution on each
@@ -408,6 +424,18 @@ redistribution status and optional notice. Recording a reference neither
 opens the pack nor establishes that its contents match. Removing it
 leaves the pack itself untouched.
 
+## The open rule pack
+
+`write_rule_pack` puts one JSON document in the place of the open pack.
+`set_rule_limit` changes the limit in one value slot. Both edit the pack
+and never the model, count the pack's own revision, and share undo with the
+edits of the model. A text that is no JSON object, or that names a member
+twice, is refused. An incomplete pack is kept, and evaluating it says what
+it lacks. An assistant edit stays marked until the person changes or
+confirms it. To confirm, use the same operation and target with only
+`{"confirm": true}` in `values`. This preserves the origin. Undo restores
+the mark.
+
 ## Fittings and intensification
 
 `insert_component_symbol` takes the element kind in `record`. Place a
@@ -550,19 +578,34 @@ and angle stay. Three moves that include a bend are refused:
 - A move of part of a pressure region, if a terminal is given only by its
   position, no other member of the region ends there and the move would leave it.
 
-Three known limits concern an end or a terminal that is given only by its
-position. The first two also apply when only straight pipes are moved.
+An end can name its node or element. The element can list the end, and a
+cap can name it as its closed end. For a position alone, the editor
+looks on the owning element first. If none of its nodes has a complete
+position, the editor looks on the members of the end’s pressure regions.
+A terminal at one node does not permit a join at another node in the
+same place. Name the node if the position leaves a choice between
+nodes that would move apart.
+Coincident nodes can move together even in different units.
 
-- **Mixed units.** After a line has been turned, an end in another length unit
-  than its node can differ from it by rounding. A later move then takes the two
-  for separate points. The end stays behind without a message, or a correct move
-  is refused.
-- **Two nodes at one place.** Where a loop ends at the position of its start, a
-  terminal of the last pipe can go along with the first pipe instead.
-- **A shift that leaves a bend out.** An end or terminal at the centre of that
-  bend, or at an unused node beside it, can stay behind.
+If an end has only some coordinates, the editor refuses to move a node
+that could carry it. Naming the node alone leaves the position incomplete.
+`set_field` cannot edit an end’s coordinates. For an end referenced only
+by a pressure region, use `create_end` with the intended node, element
+and kind. Replace the old end in the region’s ordered `terminals` list.
+Check the replacement before using `delete_end` on the unreferenced end.
 
-Naming the node of the end or terminal avoids the first two (#942).
+On a run transform or a direct node move, a matching position follows the
+node in the end’s own units. The editor converts the moved node’s coordinates
+once, with the same comparison as for reconnecting. Restating an axis in
+another unit leaves the matching end coordinate and its source intact.
+If the change of unit alone would create or break a match, the editor
+refuses the change.
+If an earlier edit separated the positions, their values alone cannot
+show which node the end used to follow.
+Check those ends and identify their nodes before moving the line again.
+If you shift both adjacent pipes and leave the bend out, its centre and
+an end at that centre can stay behind. A position at an unused node
+beside the bend also does not establish an attachment to a pipe end.
 
 The solver refuses a bend of 180° or more. At some angles the editor also
 refuses to turn a bend of exactly 180°, because its chord rounds longer than its
@@ -680,8 +723,15 @@ weight. The other sets the pipe's local y or ends, or moves a node it then ends
 on. A note or a confirmation ties nothing. Such steps go back
 and forward only in the order they were made. An undo or redo by itself that
 would change that order is refused, and so is a whole request. The message
-names the weight, the pipe and the steps to undo or redo first. Undo from the
+names the weight, the pipe and the steps to undo or redo first. When the
+bounded search cannot give a complete order, it names a pair and says which
+way to go. Undo obstructing steps from the newest back, then redo missing
+earlier steps in order. Only the directions needed are shown. Undo from the
 newest step is never refused for this reason.
+
+A change of units alone leaves the position unchanged when all three
+coordinates give exactly the same metres as the solver sees. History keeps
+the units, author and origin as entered. No joining tolerance applies.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains

@@ -10,15 +10,14 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-from . import assurance_run, changeset, verdict, workspace
+from tools.software_workflow.software_workflow_common import handle_stops
+from . import assurance_run, changeset, native_recording, verdict, workspace
 
 
 ROOT = Path(__file__).resolve().parents[2]
 EDITS = "native_replay_tests::every_operation_agrees_with_the_editor_only_at_the_held_revision"
 SERVICES = "every_installed_service_refuses_bad_arguments_and_accepts_its_control"
 PERSONAL = "every_file_and_setup_action_is_personal_and_never_dispatched_for_a_tool"
-TRACE = ["xcrun", "xctrace", "record", "--no-prompt", "--template", "File Activity",
-         "--instrument", "System Call Trace"]
 WRITABLE = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 DEVICES = {Path("/dev/dtracehelper"), Path("/dev/null")}
 
@@ -137,10 +136,13 @@ def launch(work, name, command):
     supplied = environment(home)
     trace = work / (name + ".trace")
     options = [part for key, value in supplied.items() for part in ("--env", key + "=" + value)]
-    result = subprocess.run([*TRACE, "--time-limit", "90s", "--output", trace, "--target-stdout", "-",
-                             *options, "--launch", "--", *command], cwd=home, check=True, timeout=140,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    return trace, home, result.stdout
+    args = ["--time-limit", "90s", "--target-stdout", "-", *options, "--launch", "--", *command]
+    log = work / (name + ".log")
+    with log.open("wb") as output, native_recording.record(
+            trace, args, cwd=home, stdout=output, stderr=subprocess.STDOUT) as recorder:
+        if recorder.wait(timeout=140):
+            raise subprocess.CalledProcessError(recorder.returncode, recorder.args)
+    return trace, home, log.read_text()
 
 
 def record_worker(waiting, parent):
@@ -152,18 +154,14 @@ def record_worker(waiting, parent):
     trace = waiting.with_suffix(".trace")
     with subprocess.Popen(["notifyutil", "-1", event], stdout=subprocess.DEVNULL) as notice:
         try:
-            with subprocess.Popen([*TRACE, "--time-limit", "30s", "--output", trace,
-                                   "--notify-tracing-started", event, "--attach", str(pid)]) as recorder:
-                try:
-                    notice.wait(timeout=14)
-                    if notice.returncode or recorder.poll() is not None:
-                        raise ValueError("Could not start the worker observation")
-                    waiting.with_suffix(".ready").touch(exist_ok=False)
-                    if recorder.wait(timeout=60):
-                        raise ValueError("Worker observation failed")
-                finally:
-                    if recorder.poll() is None:
-                        recorder.kill()
+            args = ["--time-limit", "30s", "--notify-tracing-started", event, "--attach", str(pid)]
+            with native_recording.record(trace, args) as recorder:
+                notice.wait(timeout=14)
+                if notice.returncode or recorder.poll() is not None:
+                    raise ValueError("Could not start the worker observation")
+                waiting.with_suffix(".ready").touch(exist_ok=False)
+                if recorder.wait(timeout=60):
+                    raise ValueError("Worker observation failed")
         finally:
             if notice.poll() is None:
                 notice.kill()
@@ -199,7 +197,29 @@ def observe_workers(work, commands, expected):
         read_trace(trace, home, pid=pid, worker=expected)
 
 
+def interrupted_recording(work):
+    folder = native_recording.user_temp()
+    event = "org.swbpipe.stop." + secrets.token_hex(16)
+    args = ["--time-limit", "15s", "--notify-tracing-started", event, "--launch", "--", "/bin/sleep", "10"]
+    with tempfile.NamedTemporaryFile(dir=folder, prefix="instruments", suffix=".ktrace") as other:
+        before = native_recording.recordings(folder)
+        with subprocess.Popen(["notifyutil", "-1", event], stdout=subprocess.DEVNULL) as notice:
+            try:
+                with native_recording.record(work / "interrupted.trace", args) as recorder:
+                    if notice.wait(timeout=14) or recorder.poll() is not None:
+                        raise ValueError("Could not interrupt an active recording")
+                    # Why: Leaving the active recording exercises the same stop as a failed check.
+            finally:
+                if notice.poll() is None:
+                    notice.kill()
+        if not os.path.samefile(other.name, other.fileno()):
+            raise ValueError("Another recording changed")
+        if remaining := native_recording.recordings(folder) - before:
+            raise ValueError(f"Raw recording left after interruption: {sorted(remaining)}")
+
+
 def observe(work, programs):
+    interrupted_recording(work)
     outside = work / "outside"
     trace, home, _ = launch(work, "control", ["/usr/bin/touch", outside])
     if not outside.is_file():
@@ -341,7 +361,7 @@ fn only_a_person_can_choose_the_destination() {
 
 def main():
     head = changeset.commit(ROOT, "HEAD")
-    with tempfile.TemporaryDirectory(prefix="swbpipe-files-") as folder:
+    with handle_stops(), tempfile.TemporaryDirectory(prefix="swbpipe-files-") as folder:
         work = Path(folder).resolve()
         source = work / "source"
         assurance_run.export(ROOT, head, source, native_inputs=True)

@@ -82,7 +82,9 @@ def test_members_and_locked_build(product):
     original = (product / "Cargo.lock").read_bytes()
     run(product, "cargo", "build", "--locked", "--workspace", fails=True)
     assert (product / "Cargo.lock").read_bytes() == original
-    run(product, "cargo", "generate-lockfile")
+    # Why: The first locked graph fetched the dependencies. Only local members and edges change here.
+    refresh = ("cargo", "metadata", "--offline", "--all-features", "--format-version=1")
+    workspace.query(product, *refresh)
     assert workspace.native_graph(product).keys() == before.keys() | {extra, "crates/native-probe"}
     lock = product / "Cargo.lock"
     original = lock.read_bytes()
@@ -91,7 +93,7 @@ def test_members_and_locked_build(product):
     with pytest.raises(subprocess.CalledProcessError):
         workspace.native_graph(product)
     assert lock.read_bytes() == original
-    run(product, "cargo", "generate-lockfile")
+    workspace.query(product, *refresh)
     assert workspace.native_graph(product)["crates/native-probe"] == {extra}
     cargo = ["cargo", "test", "--locked", "-p", "native-probe"]
     assert "native_probe ... ok" in run(product, *cargo)

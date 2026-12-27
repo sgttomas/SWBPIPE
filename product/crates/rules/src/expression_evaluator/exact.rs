@@ -17,9 +17,19 @@ const LARGEST_ROOT: u32 = 64;
 
 // Why: Counted, not timed, so that an expression is refused alike on every machine.
 thread_local!(static WORK: Cell<u64> = const { Cell::new(0) });
+thread_local!(static CONVERTED: Cell<bool> = const { Cell::new(false) });
 
 pub(super) fn begin_work() {
     WORK.set(0);
+    CONVERTED.set(false);
+}
+
+pub(super) fn note_conversion() {
+    CONVERTED.set(true);
+}
+
+pub(super) fn conversion_made() -> bool {
+    CONVERTED.get()
 }
 
 pub(super) fn work_done() -> u64 {
