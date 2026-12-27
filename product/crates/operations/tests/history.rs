@@ -8,8 +8,12 @@ mod example_model;
 mod opened_records;
 #[path = "../../model-records/tests/support/cantilever.rs"]
 pub mod beam;
+#[path = "history/load_splits.rs"]
+mod load_splits;
 #[path = "history/pressure.rs"]
 mod pressure;
+#[path = "history/split.rs"]
+mod split;
 
 use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model, Origin};
 use open_pipe_stress_operation_applier::editor::{

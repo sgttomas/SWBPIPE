@@ -2,7 +2,6 @@
 use super::{identical, states::States, History};
 use crate::editor::{
     creation::separation,
-    sources::Selected,
     transform::{same_centre, ArmFrame},
     Arguments, Call, Change, Document, Editor, Model, Origin, Record, RecordChange,
 };
@@ -11,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Input {
     call: Call,
-    selected: Option<Selected>,
+    pub(super) captured: super::Capture,
     imported: Option<Origin>,
     predecessors: Vec<String>,
     placed: Option<Placed>,
@@ -113,7 +112,7 @@ impl Input {
     pub(super) fn new(
         after: &Model,
         call: &Call,
-        selected: Option<Selected>,
+        captured: super::Capture,
         imported: Option<Origin>,
     ) -> Self {
         let placed = Placed::new(after, call);
@@ -128,7 +127,7 @@ impl Input {
         };
         Self {
             call,
-            selected,
+            captured,
             imported,
             predecessors,
             placed,
@@ -139,6 +138,7 @@ impl Input {
         &self,
         editor: &mut Editor<'_, D>,
         original: &Change,
+        only_splits: impl Fn(&str, &str) -> bool,
     ) -> Result<(), Refusal> {
         let mut call = self.call.clone();
         if let Some(position) = insertion(&mut call.arguments) {
@@ -150,12 +150,12 @@ impl Input {
                 .find_map(|id| rows.iter().position(|r| r.id == *id))
                 .map_or(0, |i| i + 1);
         }
-        let (result, _) = editor.step(
+        let (result, captured) = editor.step(
             original.author,
             &original.request,
             &call,
             self.imported.clone(),
-            self.selected.as_ref(),
+            self.captured.selected.as_ref(),
         )?;
         // Why: The same components point another way on a pipe that lies elsewhere.
         if result.relied != original.relied {
@@ -180,12 +180,16 @@ impl Input {
             });
             entered.collect::<Vec<_>>()
         });
-        if !identical(&result.entries, &original.entries)
+        let expansion = |id: &str, field: &str| {
+            matches!(call.arguments, Arguments::Split { .. }) && only_splits(id, field)
+        };
+        if captured.entries != self.captured.entries
+            || !identical(&result.entries, &original.entries)
             || new.len() != old.len()
             || !new
                 .into_iter()
                 .zip(old)
-                .all(|(new, old)| equivalent(old, new, &original.target))
+                .all(|(new, old)| equivalent(old, new, &original.target, expansion))
         {
             return Err(format!(
                 "The edit to {} depends on the selected work",
@@ -258,7 +262,22 @@ fn same_membership_change([a, b, c, d]: [Members; 4]) -> bool {
         && delta(b, a) == delta(d, c)
 }
 
-fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) -> bool {
+fn writes_list(change: &Change, id: &str, field: &str) -> bool {
+    change.records.iter().any(|row| {
+        let [before, after] = [&row.before, &row.after].map(|snapshot| {
+            let row = snapshot.as_ref().filter(|s| s.record.id == id)?;
+            row.record.fields.get(field)
+        });
+        before != after
+    })
+}
+
+fn equivalent(
+    original: &RecordChange,
+    replayed: &RecordChange,
+    target: &str,
+    expansion: impl Fn(&str, &str) -> bool,
+) -> bool {
     let before = original.before.as_ref().map(|s| &s.record);
     let after = original.after.as_ref().map(|s| &s.record);
     let prior = replayed.before.as_ref().map(|s| &s.record);
@@ -285,7 +304,13 @@ fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) ->
             return false;
         }
         match (old.kind.as_str(), field.as_str()) {
-            ("case", "loads" | "resisted_loads" | "pressure_regions") | ("line", "elements") => {}
+            ("case", "loads" | "resisted_loads" | "pressure_regions")
+            | ("line", "elements")
+            | ("pressure_region", "members") => {}
+            // Why: Only a split inserts each continuation beside its source on the load.
+            ("weight_load" | "temperature_load" | "pressure_load" | "seismic_load", "elements")
+            | ("wind_load", "elements" | "spans")
+                if expansion(&old.id, field) => {}
             _ => return false,
         }
         let states = [a, b, c, d];
@@ -308,6 +333,7 @@ impl<'a, D: Document> History<'a, D> {
         let now = self.applied();
         let first = (0..live.len()).find(|&i| live[i] != now[i]);
         let first = first.unwrap_or(live.len());
+        self.check_confirmations(live, first)?;
         if let Some(states) = &mut states {
             states.cut(first);
         }
@@ -339,17 +365,25 @@ impl<'a, D: Document> History<'a, D> {
                 continue;
             }
             replayed += 1;
-            let settled = |id: &str| {
-                let moved = (0..i).filter(|&j| live[j] != tx.ties.applied(j));
+            let moved = (0..i)
+                .filter(|&j| live[j] != tx.ties.applied(j))
+                .map(|j| &self.steps[j].transaction);
+            let settled = |id: &str| moved.clone().all(|earlier| !earlier.edits(id));
+            // Why: A cut can insert the same tail even after a direct edit reordered the list.
+            let only_splits = |id: &str, field: &str| {
                 moved
-                    .into_iter()
-                    .all(|j| !self.steps[j].transaction.edits(id))
+                    .clone()
+                    .flat_map(|tx| tx.inputs.iter().zip(&tx.changes))
+                    .all(|(input, edit)| {
+                        matches!(input.call.arguments, Arguments::Split { .. })
+                            || !writes_list(edit, id, field)
+                    })
             };
             for (input, change) in tx.inputs.iter().zip(&tx.changes) {
                 let noted = restated(change, result.model());
                 let expected = noted.filter(|_| settled(&change.target));
                 let expected = expected.as_ref().unwrap_or(change);
-                let done = input.apply(&mut result, expected);
+                let done = input.apply(&mut result, expected, only_splits);
                 done.map_err(|refusal| {
                     let (reason, turns) = match refusal {
                         Refusal::Reason(reason) => (reason, Vec::new()),

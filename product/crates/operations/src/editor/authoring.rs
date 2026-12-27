@@ -5,7 +5,14 @@ use open_pipe_stress_canonical_json::model::{
 };
 use std::collections::BTreeMap;
 
+#[derive(Default)]
+pub(super) struct Transfers {
+    pub copies: BTreeMap<String, String>,
+    pub replaced: Vec<(String, &'static str)>,
+}
+
 pub(super) struct Effect {
+    pub transfers: Transfers,
     pub entries: BTreeMap<String, Entry>,
     pub related: Vec<String>,
     pub corrected: Vec<String>,
@@ -132,6 +139,7 @@ pub(super) fn edit(
     author: Author,
     id: &str,
 ) -> Result<Effect, String> {
+    let mut transfers = Transfers::default();
     let mut related = Vec::new();
     let mut corrected = Vec::new();
     let entries = match edit {
@@ -232,13 +240,20 @@ pub(super) fn edit(
         ModelEdit::Corner(corner, radius) => {
             corner.insert(data, target, author, &mut related, radius)?
         }
-        ModelEdit::Split(plan) => plan.insert(original, data, target, author, &mut related)?,
+        ModelEdit::Split(plan) => {
+            plan.insert(original, data, target, author, &mut related, &mut transfers)?
+        }
         ModelEdit::Transform(run, motion) => {
-            let written = run.apply(original, data, target, author, &mut related, motion)?;
+            let written = run.apply(
+                original, data, target, author, &mut related, motion, &mut transfers,
+            )?;
             corrected = written.1;
             written.0
         }
         ModelEdit::Section(section, copy) => {
+            if let Some((local, _)) = copy {
+                transfers.copies.insert(section.into(), local.into());
+            }
             super::fields::section(data, target, section, copy, author, &mut related)?
         }
         ModelEdit::Set(kind, values) => {
@@ -276,6 +291,7 @@ pub(super) fn edit(
             // Why: The conversion basis describes the selected source, even when two sources have the same dimension.
             if row.text("bare_basis") != Some(basis) {
                 row.fields.remove("conversion_basis");
+                transfers.replaced.push((row.id.clone(), "conversion_basis"));
             }
             write_fields(row, &fields, author)
         }
@@ -321,6 +337,7 @@ pub(super) fn edit(
         }
     };
     Ok(Effect {
+        transfers,
         entries,
         related,
         corrected,
