@@ -165,7 +165,12 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("FK/structural/contact.rs", "add", 0, "exact sum of the two motion parts and the corrections"),
     ("FK/structural/contact.rs", "relative", 0, "exact displacement differences and rotation products before rounding"),
     ("FK/structural/contact.rs", "residual", 0, "one exact sum per equation for its force and member and spring actions"),
-    ("FK/structural/contact.rs", "from_terms", 0, "exact row and column sums and axial load resultant"),
+    ("FK/structural/contact.rs", "from_terms", 0, "dispatch the coupled translation balance to sum_axis"),
+    ("FK/structural/contact.rs", "sum_axis", 0, "exact row and column sums and axial load resultant"),
+    ("FK/structural/contact.rs", "incidence", 2, "integer count of members at the two end nodes"),
+    ("FK/structural/contact.rs", "rigid_part", 0, "add translation and rotation products to the exact motion sum"),
+    ("FK/structural/contact.rs", "passive_ends", 0, "test the exact nodal load and recover unloaded end motion with its low part"),
+    ("FK/structural/contact.rs", "interpolate_axial", 0, "exact sums of scaled compliances and interpolated displacements"),
     ("FK/structural.rs", "verify_negative_direction", 3, "integer: term count; RV1-N1: energy and magnitude sums of the witness direction (stiffness quadratic form)"),
     // KF2 (ROOT's KF2 checkpoint-0 ruling Q5: declared, additive).
     ("FK/structural.rs", "negative_pair_witness_counted", 6, "KF2: integer: visited-pair, evaluated-term and verification counts and the term count; energy and magnitude sums of a pair direction (stiffness quadratic form), as verify_negative_direction"),

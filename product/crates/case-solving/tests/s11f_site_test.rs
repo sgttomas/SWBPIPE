@@ -395,8 +395,18 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     ),
     (
         "FK/structural/contact.rs",
-        "from_terms",
+        "sum_axis",
         "exact resultant over the eligible axial degrees of freedom, using ledger terms when supplied",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "interpolate_axial",
+        "read-only: find unloaded axial freedoms from the supplied force and exact ledger before interpolating",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "passive_ends",
+        "read-only: distinguish driven tip freedoms from passive motion using the force and any ledger terms",
     ),
     (
         "FK/structural.rs",
