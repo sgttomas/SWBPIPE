@@ -45,6 +45,35 @@ function editCase(id:string) {
   enter("Existing case",id);
 }
 
+function withoutChoiceActions(...actions:string[]) {
+  return new Map([...catalogue].filter(([,description])=>{
+    const op=description.operation as {action:string;record?:string;records?:Record<string,string[]>}|undefined;
+    return !op || !actions.includes(op.action) || !(op.record==="support_choice" ||
+      op.records?.support_choice?.includes("behaviour") || op.action==="offer");
+  }));
+}
+
+const options=(title:string)=>[...screen.getByLabelText<HTMLSelectElement>(title).options].map(o=>o.value);
+
+test("cancelling group entry cannot revive an individual target behind a blank support field",async()=>{
+  const {sent}=trial(supports());
+  editCase("test");
+  enter("Support choice ID","original");
+  enter("Case support","s0");
+  enter("Behaviour","locked");
+  click("Choose for several supports");
+  click("Cancel group choices");
+  assert.equal(field("Support choice ID").value,"");
+  assert.equal(field("Case support").value,"");
+  assert.ok(!screen.queryByLabelText("Behaviour"));
+  assert.ok(!screen.queryByLabelText("Choice to add"));
+  enter("Case support","s0");
+  assert.equal(field("Behaviour").value,"");
+  enter("Support choice ID","new");
+  await submit("Add support choice");
+  assert.equal(sent.length,0);
+});
+
 test("changing the support discards the first behaviour before a hydrostatic case can be edited",async()=>{
   const records=supports();
   const {sent}=trial(records,{selected:{kind:"support",id:"s0"}});
@@ -85,8 +114,13 @@ test("the case shows each unanswered spring and hanger apart from stored answers
     assert.equal(field(id+" · Case behaviour").textContent,"Default offer · As designed (not entered)");
   }
   assert.equal(field("s4 · Case behaviour").textContent,"Stored default · As designed (not entered)");
-  assert.equal(field("s3 · Case behaviour").textContent,"Entered · As designed");
+  assert.equal(field("s3 · Case behaviour").textContent,"Pending · Entered · As designed");
   assert.equal(field("active · Behaviour source").textContent,"Pending · Entered · assistant");
+  enter("Behaviour for active","as_designed");
+  assert.match(field("Change to active").textContent!,/As designed \(already entered\)$/);
+  await submit("Change support choice active");
+  assert.equal(sent.length,0);
+  assert.equal(field("s3 · Case behaviour").textContent,"Pending · Entered · As designed");
   assert.equal(field("Behaviour for offer").value,"");
   assert.deepEqual([...screen.getByLabelText<HTMLSelectElement>("Case support").options].map(o=>o.value),
     ["","s0","s1","s2"]);
@@ -218,9 +252,7 @@ test("a newer model arriving during confirmation cannot receive an old change",a
 });
 
 test("existing identities cannot be reused to add a choice and missing commands leave readings visible",async()=>{
-  const offered=new Map(catalogue);
-  offered.delete("set_field");
-  offered.delete("delete_support_choice");
+  const offered=withoutChoiceActions("modify","delete");
   const {sent}=trial([...supports(),row("support_choice","first",{
     case:cell("run"),support:cell("s0"),behaviour:cell("left_out")
   })],{offered});
@@ -236,6 +268,47 @@ test("existing identities cannot be reused to add a choice and missing commands 
     assert.match(screen.getByRole("alert").textContent!,/unique ID/);
     assert.equal(sent.length,0);
   }
+});
+
+function twoOffers() {
+  return [...supports(),...["s0","s1"].map(id=>row("support_choice","for-"+id,{
+    case:cell("run"),support:cell(id),behaviour:{offered:"as_designed"}
+  }))];
+}
+
+test("stored offers can be used without allowing creation or ordinary edits",async()=>{
+  const {sent}=trial(twoOffers(),{offered:withoutChoiceActions("create","modify")});
+  editCase("run");
+  assert.equal(screen.queryByLabelText("Case support"),null);
+  assert.deepEqual(options("Behaviour for for-s0"),["","as_designed"]);
+  enter("Behaviour for for-s0","as_designed");
+  await submit("Change support choice for-s0");
+  assert.deepEqual(sent[0].changes,[{id:"entry-0",operation:"use_offered_value",arguments:{
+    target:"for-s0",field:"behaviour"
+  }}]);
+  click("Choose for several supports");
+  assert.deepEqual(options("Group behaviour"),["","as_designed"]);
+  enter("Group behaviour","as_designed");
+  assert.deepEqual(options("Apply to s1"),["","Use group choice","as_designed"]);
+  assert.equal(screen.queryByLabelText("Apply to s2"),null);
+});
+
+test("a missing offer command leaves explicit alternatives on that record and fresh answers on other supports",async()=>{
+  const {sent}=trial(twoOffers(),{offered:withoutChoiceActions("offer")});
+  editCase("run");
+  assert.deepEqual(options("Behaviour for for-s0"),["","locked","left_out"]);
+  enter("Behaviour for for-s0","locked");
+  await submit("Change support choice for-s0");
+  assert.deepEqual(sent[0].changes,[{id:"entry-0",operation:"set_field",arguments:{
+    record:"support_choice",target:"for-s0",values:{behaviour:"locked"}
+  }}]);
+  click("Choose for several supports");
+  enter("Group behaviour","locked");
+  enter("Apply to s1","Use group choice");
+  enter("Group behaviour","as_designed");
+  assert.equal(field("Apply to s1").value,"");
+  assert.deepEqual(options("Apply to s1"),["","locked","left_out"]);
+  assert.ok(options("Apply to s2").includes("Use group choice"));
 });
 
 test("no defaults enter a partly authored test state",()=>{

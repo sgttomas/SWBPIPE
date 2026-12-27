@@ -159,30 +159,52 @@ function heldOffer(choice?:TableRow) {
   return choice?.fields.behaviour?.offered==="as_designed";
 }
 
+function choiceCommands(offered:Props["offered"]) {
+  const {fields,offer}=routes(offered,"support_choice");
+  const edit=fields.get("behaviour");
+  const modify=edit?.action==="modify" ? edit.command : undefined;
+  let create:string|undefined, remove:string|undefined;
+  for (const [command,description] of offered) {
+    const operation=description.operation as {action:string;record?:string;fields?:string[]}|undefined;
+    if (operation?.record!=="support_choice") continue;
+    if (operation.action==="delete") remove=command;
+    if (operation.action==="create" && ["case","support","behaviour"].every(field=>operation.fields?.includes(field))) {
+      create=command;
+    }
+  }
+  function options(choice?:TableRow) {
+    if (!choice) return create ? behaviour : [];
+    if (!modify && choice.fields.behaviour?.entered?.value==="as_designed") return [];
+    return behaviour.filter(value=>heldOffer(choice) && value==="as_designed" ? offer : modify);
+  }
+  return {create,remove,modify,offer,options};
+}
+
 function CaseBehaviour({support,choice}:Pair) {
   const id=useId();
-  const value=choice?.fields.behaviour?.entered?.value;
+  const entered=choice?.fields.behaviour?.entered;
+  const value=entered?.value;
   const offer=heldOffer(choice) ? "Stored default" : "Default offer";
   return <li>
     <span id={id}>{support.id} · Case behaviour</span>
     <small>{supportName(support)}</small>
-    <output aria-labelledby={id}>{typeof value==="string" ? "Entered · "+label(value) :
+    <output aria-labelledby={id}>{entered?.source.pending && <strong>Pending · </strong>}{typeof value==="string" ? "Entered · "+label(value) :
       offer+" · As designed (not entered)"}</output>
   </li>;
 }
 
 function planChoices({offered,records,project,loadCase}:Props, answers:Answer[]):Plan[] {
   const ids=new Set([project.id,...records.map(row=>row.id)]);
-  const commands=routes(offered,"support_choice");
-  const edit=commands.fields.get("behaviour");
+  const commands=choiceCommands(offered);
   let position=records.length;
   return answers.map(answer=>{
     const {support,choice,id,value}=answer;
     if (!behaviour.includes(value)) throw Error("Choose behaviour for "+support.id+".");
     if (!choice) {
+      if (!commands.create) throw Error("Cannot add a support choice.");
       if (!id.trim() || ids.has(id)) throw Error("Enter a unique ID for the support choice on "+support.id+".");
       ids.add(id);
-      return {answer,change:{operation:"create_support_choice",arguments:{target:id,position:position++,
+      return {answer,change:{operation:commands.create,arguments:{target:id,position:position++,
         values:{case:loadCase.id,support:support.id,behaviour:value}}}};
     }
     if (choice.fields.behaviour?.entered?.value===value) throw Error("Already entered for "+support.id+".");
@@ -190,8 +212,8 @@ function planChoices({offered,records,project,loadCase}:Props, answers:Answer[])
       if (!commands.offer) throw Error("Cannot accept the stored offer for "+support.id+".");
       return {answer,change:{operation:commands.offer,arguments:{target:id,field:"behaviour"}}};
     }
-    if (edit?.action!=="modify") throw Error("Cannot change behaviour for "+support.id+".");
-    return {answer,change:{operation:edit.command,arguments:{record:"support_choice",target:id,values:{behaviour:value}}}};
+    if (!commands.modify) throw Error("Cannot change behaviour for "+support.id+".");
+    return {answer,change:{operation:commands.modify,arguments:{record:"support_choice",target:id,values:{behaviour:value}}}};
   });
 }
 
@@ -200,16 +222,18 @@ function ReviewLine({title,loadCase,support,choice,value}:Pair & {title:string;l
   return <div>
     <span id={id}>{title}</span>
     <output aria-labelledby={id}>Case {identity(loadCase)} · {supportName(support)} · {value ? label(value) : "Choose behaviour"}
-      {heldOffer(choice) && value==="as_designed" && " (accept stored offer)"}</output>
+      {choice?.fields.behaviour?.entered?.value===value ? " (already entered)" :
+        heldOffer(choice) && value==="as_designed" && " (accept stored offer)"}</output>
   </div>;
 }
 
-function ParticipationFields({loadCase,support,choice}: Pair & {loadCase:TableRow}) {
+function ParticipationFields({loadCase,support,choice,options}: Pair & {loadCase:TableRow;options:string[]}) {
   const [value,setValue]=useState("");
   return <>
-    <Input name="behaviour" label={choice ? "Behaviour for "+choice.id : "Behaviour"} options={behaviour}
+    <Input name="behaviour" label={choice ? "Behaviour for "+choice.id : "Behaviour"} options={options}
       onChoice={(_,next)=>setValue(next)} required/>
-    {spring(support) && <small>As designed is the default offer. Select it explicitly to enter it.</small>}
+    {spring(support) && options.includes("as_designed") &&
+      <small>As designed is the default offer. Select it explicitly to enter it.</small>}
     <ReviewLine title={choice ? "Change to "+choice.id : "Choice to add"}
       loadCase={loadCase} support={support} choice={choice} value={value}/>
   </>;
@@ -217,19 +241,24 @@ function ParticipationFields({loadCase,support,choice}: Pair & {loadCase:TableRo
 
 const groupChoice="Use group choice";
 
-function GroupMember({support,choice,index}:Pair & {index:number}) {
+type Member = Pair & {options:string[]};
+
+function GroupMember({support,choice,index,options,group}:Member & {index:number;group:string}) {
   const [included,setIncluded]=useState(false);
+  const canUseGroup=options.length===behaviour.length || options.includes(group);
   return <fieldset>
     <legend>{supportName(support)}</legend>
-    <Input name={"pick"+index} label={"Apply to "+support.id} options={[groupChoice,...behaviour]}
+    <Input name={"pick"+index} label={"Apply to "+support.id} options={canUseGroup ? [groupChoice,...options] : options}
       onChoice={(_,value)=>setIncluded(!!value)}/>
     {included && !choice && <Input name={"id"+index} label={"Choice ID for "+support.id} required/>}
   </fieldset>;
 }
 
-function GroupChoices({pairs,...props}:Props & {pairs:Pair[]}) {
+function GroupChoices({pairs,...props}:Props & {pairs:Member[]}) {
   const [review,setReview]=useState<Plan[]>();
   const [failure,setFailure]=useState("");
+  const [common,setCommon]=useState("");
+  const options=behaviour.filter(value=>pairs.some(pair=>pair.options.includes(value)));
   function prepare(data:FormData) {
     const group=text(data,"group");
     const answers=pairs.flatMap(({support,choice},i)=>{
@@ -248,9 +277,10 @@ function GroupChoices({pairs,...props}:Props & {pairs:Pair[]}) {
       catch (error) {setReview(undefined);setFailure(String(error));}
     }}>
       <p>For each support, use the group choice or choose an override. Leave it blank to keep it unchanged.</p>
-      <Input name="group" label="Group behaviour" options={behaviour} required/>
-      <small>As designed is the default offer. Confirming it accepts the stored offer where one exists.</small>
-      {pairs.map((pair,i)=><GroupMember key={pair.support.id} {...pair} index={i}/>)}
+      <Input name="group" label="Group behaviour" options={options} onChoice={(_,value)=>setCommon(value)} required/>
+      {options.includes("as_designed") &&
+        <small>As designed is the default offer. Confirming it accepts the stored offer where one exists.</small>}
+      {pairs.map((pair,i)=><GroupMember key={pair.support.id} {...pair} index={i} group={common}/>)}
       {failure && <p role="alert">{failure}</p>}
       <button type="submit">Review support choices</button>
     </form>
@@ -261,9 +291,22 @@ function GroupChoices({pairs,...props}:Props & {pairs:Pair[]}) {
   </>;
 }
 
+function AddChoice({available,...props}:Props & {available:TableRow[]}) {
+  const [target,setTarget]=useState("");
+  const selected=available.find(row=>row.id===target);
+  return <Commit label="Add support choice" build={data=>{
+    if (!selected || text(data,"support")!==selected.id) throw Error("Choose a support for this case.");
+    return planChoices(props,[{support:selected,id:text(data,"choiceId"),value:text(data,"behaviour")}])[0].change;
+  }}>
+    <Input name="choiceId" label="Support choice ID" required/>
+    <Input name="support" label="Case support" options={available.map(row=>row.id)}
+      onChoice={(_,next)=>setTarget(next)} required/>
+    {selected && <ParticipationFields key={selected.id} loadCase={props.loadCase} support={selected} options={behaviour}/>}
+  </Commit>;
+}
+
 export function CaseSupportChoices(props:Props) {
   const {records,loadCase,offered}=props;
-  const [target,setTarget]=useState("");
   const [group,setGroup]=useState(false);
   const choices=records.filter(row=>row.kind==="support_choice" && row.fields.case?.entered?.value===loadCase.id);
   const assigned=new Map(choices.map(row=>[row.fields.support?.entered?.value,row]));
@@ -273,11 +316,9 @@ export function CaseSupportChoices(props:Props) {
   // Why: Keep draft records with no family editable without calling them springs or offering a default.
   const eligible=(row:TableRow)=>!row.fields.family?.entered || spring(row);
   const available=supports.filter(row=>!assigned.has(row.id) && eligible(row));
-  const selected=available.find(row=>row.id===target);
-  const commands=routes(offered,"support_choice");
-  const editable=(choice:TableRow)=>commands.fields.get("behaviour")?.action==="modify" &&
-    (!heldOffer(choice) || !!commands.offer);
-  const pairs=springs.filter(({choice})=>choice ? editable(choice) : offered.has("create_support_choice"));
+  const commands=choiceCommands(offered);
+  const {remove}=commands;
+  const pairs=springs.map(pair=>({...pair,options:commands.options(pair.choice)})).filter(pair=>pair.options.length);
   return <section aria-label="Case support choices">
     {springs.length>0 ? <>
       <h4>Springs and hangers in case {identity(loadCase)}</h4>
@@ -290,30 +331,23 @@ export function CaseSupportChoices(props:Props) {
     {choices.map(row=>{
       const ref=row.fields.support?.entered?.value;
       const support=typeof ref==="string" ? byId.get(ref) : undefined;
+      const options=commands.options(row);
       return <article key={row.id}>
         <h4>Support choice {row.id}</h4>
         <Current row={row}/>
-        {!group && support && eligible(support) && editable(row) &&
+        {!group && support && eligible(support) && options.length>0 &&
           <Commit label={"Change support choice "+row.id} build={data=>planChoices(props,[
             {support,choice:row,id:row.id,value:text(data,"behaviour")}
           ])[0].change}>
-            <ParticipationFields loadCase={loadCase} support={support} choice={row}/>
+            <ParticipationFields loadCase={loadCase} support={support} choice={row} options={options}/>
           </Commit>}
         {row.fields.friction_override ? <small>Removing this record would also remove its friction override.</small> :
-          !group && offered.has("delete_support_choice") && <Commit label={"Remove support choice "+row.id}
-            build={()=>({operation:"delete_support_choice",arguments:{target:row.id}})}>
+          !group && remove && <Commit label={"Remove support choice "+row.id}
+            build={()=>({operation:remove,arguments:{target:row.id}})}>
             <small>Remove the whole choice for case {identity(loadCase)} · {support ? supportName(support) : "Support not entered"}.</small>
           </Commit>}
       </article>;
     })}
-    {!group && available.length>0 && offered.has("create_support_choice") && <Commit label="Add support choice" build={data=>{
-      if (!selected || text(data,"support")!==selected.id) throw Error("Choose a support for this case.");
-      return planChoices(props,[{support:selected,id:text(data,"choiceId"),value:text(data,"behaviour")}])[0].change;
-    }}>
-      <Input name="choiceId" label="Support choice ID" required/>
-      <Input name="support" label="Case support" options={available.map(row=>row.id)}
-        onChoice={(_,next)=>setTarget(next)} required/>
-      {selected && <ParticipationFields key={selected.id} loadCase={loadCase} support={selected}/>}
-    </Commit>}
+    {!group && available.length>0 && commands.create && <AddChoice {...props} available={available}/>}
   </section>;
 }
