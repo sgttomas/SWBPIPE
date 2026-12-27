@@ -290,7 +290,31 @@ impl<'a> Motion<'a> {
             return Ok(());
         }
         let [x, y, z] = lengths;
-        let (transform, before, unit) = if x.unit == y.unit && x.unit == z.unit {
+        let (transform, before, unit) = if let Transform::Mirror { normal, .. } = self.movement {
+            // Why: A fixed coordinate in a different unit must not force a round trip through metres.
+            let raw = &self.description["origin"];
+            let mut active = (0..3).filter(|&i| normal[i] != 0.);
+            let first = lengths[active.next().unwrap()].unit.as_str();
+            let unit = if active.all(|i| lengths[i].unit == first) {
+                first
+            } else {
+                "m"
+            };
+            let mut origin = [0.; 3];
+            let mut point = [0.; 3];
+            for (i, q) in lengths.iter().enumerate() {
+                if normal[i] != 0. {
+                    point[i] = in_units(q.value, &q.unit, unit, Dimension::Length)?;
+                    origin[i] = in_units(
+                        raw[keys[i]].as_f64().unwrap(),
+                        raw["unit"].as_str().unwrap(),
+                        unit,
+                        Dimension::Length,
+                    )?;
+                }
+            }
+            (Transform::Mirror { normal, origin }, point, unit)
+        } else if x.unit == y.unit && x.unit == z.unit {
             (
                 Transform::parse(self.description, &x.unit).map_err(|e| e.message)?,
                 lengths.map(|q| q.value),

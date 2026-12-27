@@ -1156,3 +1156,6 @@ fn a_join_uses_the_pivot_scale_only_for_a_rotation() {
         assert!(refused(&before, &step).is_some());
     }
 }
+
+#[path = "component_transforms/mirror_copy.rs"]
+mod mirror_copy;
