@@ -11,9 +11,27 @@ NUMBER = r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?"
 ROW = re.compile(r"(Residual|Work)Row \{ ([^{}]+) \}")
 FIELD = re.compile(r"(\w+): (" + NUMBER + r")(?=, )")
 NEAREST = re.compile(r"residual ratio (" + NUMBER + r") of (" + NUMBER + r") allowed, at node:[12]:[UR][XYZ]")
-WORK_DOF = re.compile(r"observed_governing_global_dof=Some\((?:[6-9]|1[0-7])\)")
+WORK_DOF = re.compile(r"observed_governing_global_dof=Some\(([6-9]|1[0-7])\)")
 STEPS = re.compile(r"(refinement_attempts: |Refinement steps: )(\d+)")
 EXTREMA = ("value_lower_pa", "value_upper_pa", "global_upper_bound_pa", "certified_gap_pa")
+
+
+def gap_residuals(readings):
+    """A short report omits row residuals. Its work still needs a possible governing equation."""
+    force, moment, work = (readings["result:nonlinear-support:free-dof-" + name + "-residual"]
+                           for name in ("force", "moment", "work"))
+    require(all(isfinite(r["value"]) and r["value"] >= 0 for r in (force, moment, work)),
+            "invalid absolute residual")
+    match = WORK_DOF.search(work["metadata"]["basis"])
+    require(match, "missing governing work equation")
+    node, dof = divmod(int(match[1]), 6)
+    component = ("ux", "uy", "uz", "rx", "ry", "rz")[dof]
+    motion = abs(readings[f"result:disp:node-{node}:{component}"]["value"])
+    # Why: Published millimetres round once, so bound the motion outward before converting back to metres.
+    if dof < 3:
+        motion = nextafter(nextafter(motion, inf) / 1000, inf)
+    maximum = force if dof < 3 else moment
+    require(work["value"] <= nextafter(motion * maximum["value"], inf), "impossible residual work")
 
 
 def integrity(message, readings):
@@ -25,6 +43,7 @@ def integrity(message, readings):
     if "residual ratio " in message:
         pairs = NEAREST.findall(message)
         require(len(pairs) == 2 and all(0 <= float(r) <= float(t) for r, t in pairs), "invalid gap residuals")
+        gap_residuals(readings)
         return NEAREST.sub("limiting equation", message)
     rows, work = [], []
 
@@ -126,8 +145,7 @@ def inspect(request, mode, env):
         shares(request, sharing["message"], readings)
 
 
-# Consume string tokens whole so that numbers and quotes in a diagnostic
-# cannot be mistaken for result values. Keep the spelling of all other bytes.
+# Why: Digits in diagnostic strings must never consume the next numerical result.
 TOKEN = re.compile(rb'"(?:[^"\\]++|\\.)*+"|' + NUMBER.encode())
 
 
@@ -144,7 +162,7 @@ def fields(doc):
 
 def signature(raw, *, original=False, across_modes=False):
     """Leave only byte changes justified by the independent checks out of the digest."""
-    # Walk the actual wire order, including nested metadata before a value.
+    # Why: Nested metadata can precede the value on the wire.
     doc = json.loads(raw)
     env = doc[1]["Ok"] if isinstance(doc, list) else doc
     numeric = set()
@@ -161,8 +179,7 @@ def signature(raw, *, original=False, across_modes=False):
             if across_modes:
                 numeric.add((id(row), "value"))
         elif kind != overhang.STATE and not kind.startswith("nonlinear_support_active_set_"):
-            # Rigid restraint and out-of-plane nodal fields cannot be
-            # affected by the correction to this planar frame.
+            # Why: Axial and planar flexure cannot move the clamp or excite out-of-plane nodal motion.
             if (row.get("entity_ref") != "node:0"
                     and kind not in ("global_nodal_displacement_z", "global_nodal_rotation_x",
                                      "global_nodal_rotation_y")):
@@ -178,8 +195,7 @@ def signature(raw, *, original=False, across_modes=False):
         message = finding["message"]
         if finding["id"] == "diagnostic:numerical-integrity:case:c":
             fixed = integrity(message, rows)
-            # On these contacts the first solve corrects the represented
-            # equations, the second refines its homogeneous increment.
+            # Why: One correction balances the frame, the second refines its homogeneous increment.
             require([n for _, n in STEPS.findall(fixed)] == (["0"] if original else ["2"]),
                     "wrong contact refinement count")
             fixed = STEPS.sub(r"\1#", fixed)

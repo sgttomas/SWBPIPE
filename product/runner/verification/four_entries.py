@@ -176,7 +176,7 @@ def examine(pair, calls, builds, entries, transition, crossing=False, contact=No
             eligible, observations = contact
             checked = contact_change.trial(row, request, mode, (base, head), before, after, eligible)
             if key in eligible and not declared:
-                # The value replay is checked above by route_replay.check.
+                # Why: The existing replay loop covers the original value calls but omits these typed calls.
                 require(("value", original) in uses, label + " missing original value replay")
                 old = previous.call("typed", data, mode)
                 require(old and old == historical.call("typed", data, mode), label + " changed typed replay")

@@ -983,8 +983,7 @@ class Overhang(unittest.TestCase):
         body = next(r["request"] for r in inventory() if r["id"].startswith("12e94d189567"))
         rows, states = overhang.statics(body)
         self.assertEqual(states, {"support:s": 1})
-        # An axial pull at the tip acts below the local tangent and gives
-        # a negative couple. The stub's local y is the global z direction.
+        # Why: The tip pull acts below the local tangent and gives a negative couple about local y.
         dx, dy = 10.049029033784546 - 10, 0.009805806756909202
         couple = 0.0001 * dx - 0.001 * dy
         self.assertLess(couple, 0)
@@ -998,7 +997,7 @@ class Overhang(unittest.TestCase):
         self.assertAlmostEqual(stress[1], couple / 2 * 0.25 / moment_of_inertia, delta=1e-16)
 
     def reading(self):
-        # Generate only physical rows, in their public units, from statics.
+        # Why: The test must not depend on a stored product reply.
         targets, states = overhang.statics(self.tie)
         rows = []
         case = dict(ref_type="load_case", ref_id="case:c")
@@ -1165,3 +1164,20 @@ class ContactCorrection(unittest.TestCase):
                 missing["other", "dense_scrutiny", entry] = lost
                 with self.assertRaisesRegex(ValueError, entry + " missing"):
                     contact_change.account(groups, groups, missing)
+
+    def test_short_report_cannot_hide_negative_maxima_or_impossible_work(self):
+        prefix = "result:nonlinear-support:free-dof-"
+        readings = {prefix + name + "-residual": dict(value=amount) for name, amount in
+                    (("force", 4.), ("moment", 2.), ("work", 0.012))}
+        work = readings[prefix + "work-residual"]
+        work["metadata"] = dict(basis="observed_governing_global_dof=Some(13)")
+        readings["result:disp:node-2:uy"] = dict(value=-3.)
+        message = "residual ratio 1e-15 of 1e-13 allowed, at node:2:UY. " * 2
+        contact_bytes.integrity(message, readings)
+        for name in ("force", "moment", "work"):
+            with patch.dict(readings[prefix + name + "-residual"], value=-1.), self.assertRaisesRegex(ValueError, "absolute"):
+                contact_bytes.integrity(message, readings)
+        with patch.dict(work, value=0.013), self.assertRaisesRegex(ValueError, "impossible"):
+            contact_bytes.integrity(message, readings)
+        with patch.dict(work, metadata=dict(basis="")), self.assertRaisesRegex(ValueError, "governing"):
+            contact_bytes.integrity(message, readings)
