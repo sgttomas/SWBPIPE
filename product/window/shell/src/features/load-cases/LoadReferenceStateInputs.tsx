@@ -129,7 +129,7 @@ export function LoadReferenceStateInputs({records,loadCase}:Props) {
 const behaviour = ["as_designed","locked","left_out"];
 const springFamilies = new Map([
   ["linear_spring","Linear spring"],
-  ["spring_hanger","Variable spring hanger"],
+  ["spring_hanger","Spring hanger"],
   ["variable_spring_hanger","Variable spring hanger"],
   ["constant_effort_support","Constant-effort hanger"]
 ]);
@@ -255,16 +255,18 @@ function GroupMember({support,choice,index,options,group}:Member & {index:number
 }
 
 function GroupChoices({pairs,...props}:Props & {pairs:Member[]}) {
+  const summary=useId();
   const [review,setReview]=useState<Plan[]>();
   const [failure,setFailure]=useState("");
   const [common,setCommon]=useState("");
   const options=behaviour.filter(value=>pairs.some(pair=>pair.options.includes(value)));
   function prepare(data:FormData) {
-    const group=text(data,"group");
+    const group=String(data.get("group") ?? "");
     const answers=pairs.flatMap(({support,choice},i)=>{
       const pick=data.get("pick"+i);
       if (!pick) return [];
-      const id=choice?.id ?? text(data,"id"+i);
+      if (pick===groupChoice && !group) throw Error("Choose the group behaviour for "+support.id+".");
+      const id=choice?.id ?? String(data.get("id"+i) ?? "");
       return [{support,choice,id,value:pick===groupChoice ? group : String(pick)}];
     });
     if (answers.length<2) throw Error("Choose at least two supports for the group.");
@@ -276,14 +278,16 @@ function GroupChoices({pairs,...props}:Props & {pairs:Member[]}) {
       try {setReview(prepare(new window.FormData(event.currentTarget)));}
       catch (error) {setReview(undefined);setFailure(String(error));}
     }}>
-      <p>For each support, use the group choice or choose an override. Leave it blank to keep it unchanged.</p>
-      <Input name="group" label="Group behaviour" options={options} onChoice={(_,value)=>setCommon(value)} required/>
+      <p>Choose a behaviour for each selected support or use the group choice. Leave a support blank to keep it unchanged.</p>
+      <Input name="group" label="Group behaviour" options={options} onChoice={(_,value)=>setCommon(value)}/>
       {options.includes("as_designed") &&
         <small>As designed is the default offer. Confirming it accepts the stored offer where one exists.</small>}
       {pairs.map((pair,i)=><GroupMember key={pair.support.id} {...pair} index={i} group={common}/>)}
       {failure && <p role="alert">{failure}</p>}
       <button type="submit">Review support choices</button>
     </form>
+    <span id={summary}>Group review</span>
+    <output aria-labelledby={summary}>{review ? review.length+" changes" : "Review required"}</output>
     {review && <Commit label="Confirm support choices" build={()=>review.map(item=>item.change)}>
       {review.map(({answer})=><ReviewLine key={answer.support.id} loadCase={props.loadCase} {...answer}
         title={(answer.choice ? "Change choice " : "Add choice ")+answer.id}/>)}
