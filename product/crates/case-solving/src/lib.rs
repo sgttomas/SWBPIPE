@@ -183,6 +183,7 @@ mod combination_certificate;
 mod combination_plan;
 #[cfg(any(test, swbpipe_replay))]
 mod difference_basis;
+mod bend_warnings;
 mod bend_pressure;
 mod integrity_message;
 mod u4b_rows;
@@ -2347,6 +2348,7 @@ fn run_linear_static_preview_observed_inner(
         // RT-A3 increment 1: the branch connections' model-level diagnostics.
         let arc_pipes = built.curved_bend_elements.iter().map(|bend| bend.pipe_id.as_str()).collect::<HashSet<_>>();
         u4b_rows::branch_model_diagnostics(&model, &arc_pipes, &mut diagnostics);
+        bend_warnings::append(&model, built, &mut diagnostics);
     }
     if pressure_runtime::is_exact(&model) {
         withhold_certified_summaries(&mut load_case_solves, &mut diagnostics);
