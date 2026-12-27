@@ -1912,6 +1912,7 @@ where
             }
             if attempts > 0 && frame.balances.is_empty() {
                 held = frame.interpolate_axial(equations, &mut u, &mut low)?;
+                frame.passive_ends(system.force, system.free_dofs, &mut u, &mut low)?;
             }
             Some(frame.motions(system.free_dofs, &mut u, &mut low)?)
         } else {

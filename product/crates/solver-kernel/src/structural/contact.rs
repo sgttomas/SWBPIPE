@@ -7,7 +7,7 @@ use super::{
     checked_value, sum_range, ExactAccumulator, StiffnessContribution, StructuralError, TranslationBalance,
 };
 use crate::load_ledger::AssembledForce;
-use crate::{element_dof_map, FrameElement, DOF_PER_NODE, ELEMENT_DOF};
+use crate::{element_dof_map, FrameElement, FrameNode, DOF_PER_NODE, ELEMENT_DOF};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ContactFrame<'a> {
@@ -32,29 +32,37 @@ pub(super) fn add(high: &mut f64, low: &mut f64, changes: &[f64]) -> Result<(), 
     Ok(())
 }
 
+// Why: Expanding both products keeps rounding of the moment arm out of the deformation.
+fn rigid_part(
+    sum: &mut ExactAccumulator,
+    root: FrameNode,
+    tip: FrameNode,
+    axis: usize,
+    part: &[f64],
+    sense: f64,
+) -> Result<(), StructuralError> {
+    let i = root.index * DOF_PER_NODE;
+    sum.add(sense * part[i + axis]).map_err(sum_range)?;
+    if axis < 3 {
+        let a = (axis + 1) % 3;
+        let b = (axis + 2) % 3;
+        for (point, sign) in [(tip, sense), (root, -sense)] {
+            sum.add_product(sign * part[i + 3 + a], point.coordinates[b]).map_err(sum_range)?;
+            sum.add_product(-sign * part[i + 3 + b], point.coordinates[a]).map_err(sum_range)?;
+        }
+    }
+    Ok(())
+}
+
 // Why: Subtract the translation and rotation of end i before rounding so only deformation remains at j.
 fn relative(element: &FrameElement, u: &[f64], low: &[f64]) -> Result<[f64; ELEMENT_DOF], StructuralError> {
-    let i = element.node_i.index * DOF_PER_NODE;
     let j = element.node_j.index * DOF_PER_NODE;
     let mut motion = [0.0; ELEMENT_DOF];
     for axis in 0..DOF_PER_NODE {
         let mut delta = ExactAccumulator::new();
         for part in [u, low] {
             delta.add(part[j + axis]).map_err(sum_range)?;
-            delta.add(-part[i + axis]).map_err(sum_range)?;
-            if axis < 3 {
-                let a = (axis + 1) % 3;
-                let b = (axis + 2) % 3;
-                // Why: Expanding both products keeps rounding of the moment arm out of the deformation.
-                for (point, sign) in [(element.node_j, -1.0), (element.node_i, 1.0)] {
-                    delta
-                        .add_product(sign * part[i + 3 + a], point.coordinates[b])
-                        .map_err(sum_range)?;
-                    delta
-                        .add_product(-sign * part[i + 3 + b], point.coordinates[a])
-                        .map_err(sum_range)?;
-                }
-            }
+            rigid_part(&mut delta, element.node_i, element.node_j, axis, part, -1.0)?;
         }
         motion[DOF_PER_NODE + axis] = delta.round().map_err(sum_range)?;
     }
@@ -62,6 +70,108 @@ fn relative(element: &FrameElement, u: &[f64], low: &[f64]) -> Result<[f64; ELEM
 }
 
 impl ContactFrame<'_> {
+    fn incidence(&self, dimension: usize) -> Vec<usize> {
+        let mut incident = vec![0; dimension / DOF_PER_NODE];
+        for element in self.elements {
+            incident[element.node_i.index] += 1;
+            incident[element.node_j.index] += 1;
+        }
+        incident
+    }
+
+    // Why: A free tip adds no restraint in a bending plane in which it carries no load.
+    pub(super) fn passive_ends(
+        &self,
+        force: &[f64],
+        free: &[usize],
+        u: &mut [f64],
+        low: &mut [f64],
+    ) -> Result<(), StructuralError> {
+        let mut mobile = vec![false; u.len()];
+        let mut driven = vec![false; u.len()];
+        for &d in free {
+            mobile[d] = true;
+            driven[d] = force[d] != 0.0;
+            if let Some(ledger) = self.ledger {
+                let mut load = ExactAccumulator::new();
+                ledger.accumulate_dof(d, &mut load, false).map_err(sum_range)?;
+                driven[d] |= !load.is_zero();
+            }
+        }
+        let incident = self.incidence(u.len());
+        let mut grounded = vec![false; u.len()];
+        for &(d, _) in self.springs {
+            grounded[d] = true;
+        }
+        let mut edges = Vec::new();
+        let mut passive = Vec::new();
+        let blocks = self.terms.chunks_exact(ELEMENT_DOF * ELEMENT_DOF);
+        for (e, terms) in self.elements.iter().zip(blocks) {
+            let mut omitted = [false; ELEMENT_DOF];
+            if let Some((tip, root)) = [(e.node_i, e.node_j), (e.node_j, e.node_i)]
+                .into_iter().find(|(tip, root)| incident[tip.index] == 1 && incident[root.index] > 1)
+            {
+                let map = element_dof_map(e.node_i.index, e.node_j.index);
+                let pairs: Vec<_> = terms.iter().enumerate()
+                    .filter(|(_, t)| t.value != 0.0)
+                    .map(|(i, _)| [i / ELEMENT_DOF, i % ELEMENT_DOF])
+                    .collect();
+                // Why: A tip can carry thrust while remaining free in bending and torsion.
+                for block in crate::rigid_body::objective_sub_bodies(ELEMENT_DOF, &pairs)? {
+                    let at_tip = |i: usize| map[i] / DOF_PER_NODE == tip.index;
+                    let ends = block.iter().copied().filter(|&i| at_tip(i));
+                    if ends.clone().next().is_none() || ends.clone().any(|i| {
+                        let d = map[i];
+                        !mobile[d] || driven[d] || grounded[d]
+                    }) {
+                        continue;
+                    }
+                    for i in ends {
+                        passive.push((tip, root, map[i] % DOF_PER_NODE));
+                    }
+                    for i in block {
+                        omitted[i] = true;
+                    }
+                }
+            }
+            for (i, term) in terms.iter().enumerate() {
+                if omitted[i / ELEMENT_DOF] || term.value == 0.0 || !mobile[term.row] {
+                    continue;
+                }
+                if mobile[term.col] {
+                    edges.push([term.row, term.col]);
+                } else if u[term.col] != 0.0 {
+                    driven[term.row] = true;
+                }
+            }
+        }
+        if passive.is_empty() {
+            return Ok(());
+        }
+        // Why: After static condensation, positive definiteness makes the unloaded block's null motion unique.
+        for block in crate::rigid_body::objective_sub_bodies(u.len(), &edges)? {
+            if block.iter().all(|&d| !driven[d]) {
+                for i in block {
+                    if mobile[i] {
+                        u[i] = 0.0;
+                        low[i] = 0.0;
+                    }
+                }
+            }
+        }
+        for (tip, root, axis) in passive {
+            let j = tip.index * DOF_PER_NODE + axis;
+            let mut sum = ExactAccumulator::new();
+            for part in [&*u, &*low] {
+                rigid_part(&mut sum, root, tip, axis, part, 1.0)?;
+            }
+            u[j] = checked_value(sum.round().map_err(sum_range)?)?;
+            sum.add(-u[j]).map_err(sum_range)?;
+            low[j] = checked_value(sum.round().map_err(sum_range)?)?;
+        }
+        Ok(())
+    }
+
     // Why: An unloaded axial run carries constant force. Subtracting separate nearly equal updates can lose that relation.
     pub(super) fn interpolate_axial<R: super::Represented + ?Sized>(
         &self,
@@ -184,11 +294,7 @@ impl ContactFrame<'_> {
 
     // Why: A tip takes the motion of its joint through translation and rotation, even on an axis-aligned arm.
     pub(super) fn coupled_overhang(&self, free: &[usize], dimension: usize) -> bool {
-        let mut incident = vec![0; dimension / DOF_PER_NODE];
-        for element in self.elements {
-            incident[element.node_i.index] += 1;
-            incident[element.node_j.index] += 1;
-        }
+        let incident = self.incidence(dimension);
         let mut moving = vec![false; dimension];
         for &d in free {
             moving[d] = true;
