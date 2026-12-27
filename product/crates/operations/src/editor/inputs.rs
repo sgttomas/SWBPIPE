@@ -2,7 +2,10 @@
 //! assignment uniqueness and units before these checks see the candidate.
 use super::creation::{check_quantity, missing, normalized, required, Range};
 use crate::pressure_authoring;
-use open_pipe_stress_canonical_json::model::{Model, Record};
+use open_pipe_stress_canonical_json::model::{
+    definition::{Offer, MODEL},
+    Datum, Model, Record,
+};
 use open_pipe_stress_units::Dimension;
 use std::collections::BTreeSet;
 
@@ -31,10 +34,37 @@ pub(super) fn material_point(row: &Record) -> Result<(), String> {
     )
 }
 
+pub(super) fn offers_behaviour(kind: &str, field: &str) -> bool {
+    kind == "support_choice"
+        && field == "behaviour"
+        && MODEL.types[&MODEL.records[kind].fields[field]].offer == Some(Offer::AsDesigned)
+}
+
+// Why: The support may have changed since the offer was stored, even in this batch.
+pub(super) fn behaviour_offer(model: &Model, row: &Record) -> Result<Datum, String> {
+    required(row, "case")?;
+    let support = required(row, "support")?;
+    match model.get(support).and_then(|s| s.text("family")) {
+        Some(
+            "linear_spring"
+            | "spring_hanger"
+            | "variable_spring_hanger"
+            | "constant_effort_support",
+        ) => Ok(Datum::Text("as_designed".into())),
+        _ => Err(format!(
+            "No spring or hanger behaviour offered for {support}"
+        )),
+    }
+}
+
 pub(super) fn support_choice(row: &Record) -> Result<(), String> {
     required(row, "case")?;
     required(row, "support")?;
-    required(row, "behaviour").map(drop)
+    // IF-02 has checked that a present field holds an entry or a valid offer.
+    row.fields
+        .get("behaviour")
+        .ok_or_else(|| missing(row, "behaviour"))
+        .map(drop)
 }
 
 fn terminal<'a>(row: &'a Record, members: &[String]) -> Result<&'a str, String> {
