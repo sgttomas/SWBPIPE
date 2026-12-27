@@ -836,10 +836,11 @@ impl SparseAssemblyEvidence {
                 }
             }
         }
-        Some((0..3).filter_map(|axis| {
+        let balances = (0..3).filter_map(|axis| {
             let balance = structural::TranslationBalance::from_terms(axis, &fixed, &self.contributions, force.values(), Some(force))?;
             guided.iter().all(|&d| d % DOF_PER_NODE != axis || d == balance.dof).then_some(balance)
-        }).collect())
+        }).collect();
+        structural::TranslationBalance::for_frame(balances, &self.formation.frames, &fixed)
     }
 
     pub fn qualified_passive_family(&self) -> bool {

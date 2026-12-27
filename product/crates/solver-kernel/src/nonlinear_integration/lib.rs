@@ -862,7 +862,7 @@ fn contact_balances(
     for &d in &input.base_restrained_dofs {
         fixed[d] = true;
     }
-    Some((0..3)
+    let balances = (0..3)
         .filter_map(|axis| {
             let on_axis = |d: usize| d % DOF_PER_NODE == axis;
             let mut contacts = supports
@@ -878,7 +878,8 @@ fn contact_balances(
             TranslationBalance::from_terms(axis, &fixed, terms, &input.force, None)
                 .filter(|balance| balance.dof == dof)
         })
-        .collect())
+        .collect();
+    TranslationBalance::for_frame(balances, &input.elements, &fixed)
 }
 
 fn solve_active_set_loop(

@@ -180,6 +180,26 @@ impl ContactFrame<'_> {
 }
 
 impl TranslationBalance {
+    /// An empty list allows relative refinement without a common shift.
+    /// Without a fixed base, sensitivity may come from a ground spring alone.
+    pub(crate) fn for_frame(
+        balances: Vec<Self>,
+        elements: &[FrameElement],
+        fixed: &[bool],
+    ) -> Option<Vec<Self>> {
+        if !balances.is_empty() {
+            return Some(balances);
+        }
+        let links: Vec<_> = elements.iter().map(|e| [e.node_i.index, e.node_j.index]).collect();
+        let bodies = crate::rigid_body::objective_sub_bodies(fixed.len() / DOF_PER_NODE, &links).ok()?;
+        let clamped = |&node: &usize| {
+            let offset = node * DOF_PER_NODE;
+            fixed[offset..offset + DOF_PER_NODE].iter().all(|&held| held)
+        };
+        bodies.iter().all(|nodes| nodes.iter().any(clamped)).then_some(balances)
+    }
+
+
     // Why: A common translation z changes just coordinate d if Kz = k e_d and z'K = k e_d' on the non-base block.
     pub(crate) fn from_terms(
         axis: usize,
@@ -303,5 +323,22 @@ mod tests {
         assert!(!coupled(&[span(b, c)], &free));
         assert!(!coupled(&[span(a, b), span(b, c), span(c, d)], &free));
         assert!(!coupled(&[span(a, b), span(b, c)], &free[..DOF_PER_NODE]));
+    }
+
+    #[test]
+    fn a_clamp_on_a_separate_body_cannot_stabilize_a_spring_base() {
+        let section = FrameSection::new(200e9, 80e9, 0.01, 1e-5, 1e-5, 2e-5).unwrap();
+        let node = |n| FrameNode::new(n, [n as f64, 0., 0.]).unwrap();
+        let span = |i, j| FrameElement::new(node(i), node(j), section, [0., 0., 1.]).unwrap();
+        let elements = [span(0, 1), span(1, 2), span(3, 4)];
+        let mut fixed = [false; 5 * DOF_PER_NODE];
+        fixed[..DOF_PER_NODE].fill(true);
+        fixed[3 * DOF_PER_NODE..4 * DOF_PER_NODE].fill(true);
+        assert!(TranslationBalance::for_frame(vec![], &elements, &fixed).is_some());
+        for dof in 0..DOF_PER_NODE {
+            fixed[dof] = false;
+            assert!(TranslationBalance::for_frame(vec![], &elements, &fixed).is_none());
+            fixed[dof] = true;
+        }
     }
 }
