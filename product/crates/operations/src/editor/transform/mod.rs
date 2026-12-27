@@ -224,6 +224,10 @@ impl Run {
             self.joined(model, &next, &movement)?;
             return Err(reason);
         }
+        // Why: The join redirects references to an existing node without copying any entries onto it.
+        if let Some(join) = &self.join {
+            copies.remove(&join.source);
+        }
         transfers.copies = copies;
         Ok((entries, corrected))
     }
