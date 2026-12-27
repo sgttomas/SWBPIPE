@@ -207,9 +207,8 @@ function planChoices({offered,records,project,loadCase}:Props, answers:Answer[])
       if (!id.trim() || ids.has(id)) throw Error("Enter a unique ID for the support choice on "+support.id+".");
       ids.add(id);
       const values={case:loadCase.id,support:support.id};
-      return {answer,change:{operation:commands.create.command,arguments:keep
-        ? {target:id,position:0,values,unanswered:"behaviour"}
-        : {target:id,position:position++,values:{...values,behaviour:value}}}};
+      const input=keep ? {values,unanswered:"behaviour"} : {values:{...values,behaviour:value}};
+      return {answer,change:{operation:commands.create.command,arguments:{target:id,position:position++,...input}}};
     }
     if (choice.fields.behaviour?.entered?.value===value) throw Error("Already entered for "+support.id+".");
     if (heldOffer(choice) && value==="as_designed") {

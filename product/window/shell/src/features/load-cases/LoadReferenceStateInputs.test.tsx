@@ -67,7 +67,12 @@ test("only explicit individual creation can keep a spring or hanger unanswered",
   assert.equal(field("Case support").value,"");
   enter("Case support","draft");
   assert.deepEqual(options("Behaviour"),answers);
-  for (const support of ["s0","s1","s2","s3","s4"]) {
+  enter("Support choice ID","for-draft");
+  injectUnansweredOption("Behaviour");
+  await submit("Add support choice");
+  assert.equal(sent.length,0);
+  assert.match(screen.getByRole("alert").textContent!,/Choose behaviour for draft/);
+  for (const [index,support] of ["s0","s1","s2","s3","s4"].entries()) {
     enter("Case support",support);
     assert.deepEqual(options("Behaviour"),[...answers,"Keep unanswered"]);
     assert.equal(field("Behaviour").value,"");
@@ -78,14 +83,14 @@ test("only explicit individual creation can keep a spring or hanger unanswered",
     await submit("Add support choice");
     assert.match(screen.getByRole("alert").textContent!,/unique ID/);
     enter("Support choice ID","for-"+support);
-    const before=sent.length;
+    assert.equal(sent.length,index);
     await submit("Add support choice");
-    assert.equal(sent.length,before+1);
-    assert.deepEqual(sent[before].expected,{model:4});
-    assert.equal(sent[before].changes.length,1);
-    assert.equal(sent[before].changes[0].operation,"create_support_choice");
-    assert.deepEqual(sent[before].changes[0].arguments,{
-      target:"for-"+support,position:0,values:{case:"test",support},unanswered:"behaviour"
+    assert.equal(sent.length,index+1);
+    assert.deepEqual(sent[index].expected,{model:4});
+    assert.equal(sent[index].changes.length,1);
+    assert.equal(sent[index].changes[0].operation,"create_support_choice");
+    assert.deepEqual(sent[index].changes[0].arguments,{
+      target:"for-"+support,position:records.length,values:{case:"test",support},unanswered:"behaviour"
     });
   }
   publish([...records,row("support_choice","for-s4",{
@@ -130,6 +135,30 @@ test("an abandoned, retargeted or stale unanswered draft cannot create an associ
   assert.equal(field("Case support").value,"");
 });
 
+function injectUnansweredOption(label:string) {
+  const select=screen.getByLabelText<HTMLSelectElement>(label);
+  select.add(new window.Option("Keep unanswered","Keep unanswered"));
+  select.value="Keep unanswered";
+}
+
+test("a submitted unanswered value cannot clear a stored choice or enter a group",async()=>{
+  const {sent}=trial(twoOffers());
+  editCase("run");
+  injectUnansweredOption("Behaviour for for-s0");
+  await submit("Change support choice for-s0");
+  assert.equal(sent.length,0);
+  assert.match(screen.getByRole("alert").textContent!,/Choose behaviour for s0/);
+  click("Choose for several supports");
+  enter("Apply to s0","locked");
+  enter("Apply to s2","left_out");
+  enter("Choice ID for s2","next");
+  injectUnansweredOption("Apply to s2");
+  click("Review support choices");
+  assert.ok(!screen.queryByText("Confirm support choices"));
+  assert.match(screen.getByRole("alert").textContent!,/Choose behaviour for s2/);
+  assert.equal(sent.length,0);
+});
+
 test("without the create marker the three answers and a stored offer remain available",async()=>{
   const offered=structuredClone(catalogue);
   const creation=[...offered.values()].find(({operation})=>{
@@ -143,6 +172,10 @@ test("without the create marker the three answers and a stored offer remain avai
   enter("Case support","s2");
   assert.deepEqual(options("Behaviour"),answers);
   enter("Support choice ID","new");
+  injectUnansweredOption("Behaviour");
+  await submit("Add support choice");
+  assert.equal(sent.length,0);
+  assert.match(screen.getByRole("alert").textContent!,/Choose behaviour for s2/);
   enter("Behaviour","as_designed");
   await submit("Add support choice");
   assert.deepEqual(sent[0].changes[0].arguments,{

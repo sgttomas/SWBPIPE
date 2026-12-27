@@ -8,16 +8,21 @@ const entered = (value,source=person)=>({value,source});
 
 function keep(document,id,support) {
   const next=structuredClone(document);
-  next.records.unshift({kind:"support_choice",id,source:person,fields:{
+  next.records.push({kind:"support_choice",id,source:person,fields:{
     case:{entered:entered("case-a")},support:{entered:entered(support)},behaviour:{offered:"as_designed"}
   }});
   return next;
 }
 
-function answer(document,index,value,source=person) {
+function answer(document,id,value,source=person) {
   const next=structuredClone(document);
-  next.records[index].fields.behaviour.entered=entered(value,source);
+  next.records.find(row=>row.id===id).fields.behaviour.entered=entered(value,source);
   return next;
+}
+
+function checkUndo(prior,undone) {
+  assert.deepEqual(undone.document,prior.document,"undone offer");
+  assert.equal(undone.state,prior.state,"undone state");
 }
 
 function actions(results) {
@@ -37,30 +42,41 @@ function check(actions) {
   const prior=models.get("before-accept").state;
   assert.match(prior,/^[a-f0-9]{64}$/);
   const proposal=prior+":choice-a.behaviour";
-  const accepted=answer(draft,0,"as_designed",{...person,origin:{kind:"proposed",proposal}});
-  const locked=answer(draft,0,"locked");
+  const accepted=answer(draft,"choice-a","as_designed",{...person,origin:{kind:"proposed",proposal}});
+  const locked=answer(draft,"choice-a","locked");
   const short=keep(locked,"for-short","short");
   const variable=keep(short,"for-variable","variable");
   const constant=keep(variable,"for-constant","constant");
-  const group=answer(answer(constant,0,"locked"),1,"left_out");
+  const group=answer(answer(constant,"for-constant","locked"),"for-variable","left_out");
   const expected={before,reviewed:before,kept:draft,"after-reopen":draft,removed:before,restored:draft,
     "before-accept":draft,accepted,reverted:draft,reaccepted:accepted,"before-direct":draft,locked,
     "kept-short":short,"kept-variable":variable,"kept-constant":constant,"group-model":group};
   assert.deepEqual(readings.map(row=>row.id),Object.keys(expected));
+  checkUndo(models.get("before-accept"),models.get("reverted"));
   for (const [id,document] of Object.entries(expected)) {
     assert.deepEqual(models.get(id).document,document,id);
   }
 }
 
-test("the expected unanswered choice has no entered property and leaves earlier records in order",()=>{
+test("undo must restore the same offered-only field, record order and state",()=>{
   const other={id:"sibling",fields:{behaviour:{entered:entered("left_out")}}};
   const before={records:[other]};
   const draft=keep(before,"choice-a","spring-a");
-  const locked=answer(draft,0,"locked");
-  assert.deepEqual(draft.records[0].fields.behaviour,{offered:"as_designed"});
-  assert.deepEqual(draft.records.slice(1),[other]);
-  assert.deepEqual(locked.records[0].fields.behaviour,{offered:"as_designed",entered:entered("locked")});
+  const prior={document:draft,state:"held"};
+  assert.deepEqual(draft.records[1].fields.behaviour,{offered:"as_designed"});
+  assert.deepEqual(draft.records.slice(0,1),[other]);
   assert.deepEqual(before.records,[other]);
+  checkUndo(prior,structuredClone(prior));
+  for (const change of [
+    reading=>{reading.document.records.reverse();},
+    reading=>{reading.document.records[1].fields.behaviour.entered=null;},
+    reading=>{reading.document=answer(draft,"choice-a","as_designed");},
+    reading=>{reading.state="other";}
+  ]) {
+    const changed=structuredClone(prior);
+    change(changed);
+    assert.throws(()=>checkUndo(prior,changed),/undone/);
+  }
 });
 
 if (process.argv[2]==="--live") {
@@ -68,9 +84,9 @@ if (process.argv[2]==="--live") {
     const results=actions(JSON.parse(readFileSync(process.argv[3],"utf8")));
     check(results);
     for (const change of [
-      rows=>{rows[0].fields.behaviour.entered=null;},
-      rows=>{rows[0].fields.behaviour.entered=entered("as_designed");},
-      rows=>{rows.at(-1).fields.behaviour.entered.source.pending=false;}
+      rows=>{rows.at(-1).fields.behaviour.entered=null;},
+      rows=>{rows.at(-1).fields.behaviour.entered=entered("as_designed");},
+      rows=>{rows.find(row=>row.id==="other").fields.behaviour.entered.source.pending=false;}
     ]) {
       const trial=structuredClone(results);
       change(trial.find(row=>row.id==="after-reopen").tool.result.document.records);
