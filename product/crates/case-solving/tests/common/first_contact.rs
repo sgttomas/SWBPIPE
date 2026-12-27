@@ -367,3 +367,149 @@ fn releasing_the_seat_does_not_add_rotation_or_moment() {
         });
     }
 }
+
+// Why: No support at C acts in Y. The Y cut stays exact even if the X restraint takes most of the load.
+fn tip_shear(out: &MechanicsEnvelope, at: &str) {
+    for (end, expected) in [("end_i", -1600.), ("end_j", 1600.)] {
+        let row = out.results.iter().find(|r| {
+            r.entity_ref == "BC" && r.kind == "element_global_end_force_v1"
+                && r.metadata.as_ref().is_some_and(|m| m.component == "Fy" && m.location == end)
+        }).unwrap();
+        assert_eq!(row.unit, "N");
+        assert!((row.value - expected).abs() <= 1e-4 + 1e-6 * 1600., "{at} {end} Fy {}", row.value);
+    }
+}
+
+fn seat(out: &MechanicsEnvelope, at: &str, id: &str, active: bool, expected: f64) {
+    let state = result(out, id, "nonlinear_support_active_set_state_code", None, "state_code", at);
+    assert_eq!(state, if active { 1. } else { 0. }, "{at} {id}");
+    for force in [
+        result(out, id, "nonlinear_support_final_reaction", None, "N", at),
+        result(out, id, "support_reaction_component_v2", Some("Fx"), "N", at),
+    ] {
+        assert!((force - expected).abs() <= 1e-4 + 1e-6 * expected.abs(), "{at} {id} got {force}, expected {expected}");
+    }
+}
+
+#[test]
+fn subdividing_the_feed_span_preserves_the_axial_load_path() {
+    for fx in [-0.00016, 0.00016] {
+        for initial in [None, Some("active"), Some("inactive")] {
+            let mut doc = request(fx, 1600., initial.unwrap_or("inactive"), Form::Original);
+            let model = &mut doc["model"];
+            model["supports"].as_array_mut().unwrap().truncate(if initial.is_some() { 2 } else { 1 });
+            let nodes = model["nodes"].as_array_mut().unwrap();
+            let mut mid = nodes[0].clone();
+            mid["id"] = json!("M");
+            mid["position"]["x"] = json!(4.);
+            nodes.insert(1, mid);
+            let pipes = model["pipe_segments"].as_array_mut().unwrap();
+            pipes.insert(0, pipes[0].clone());
+            pipes[0]["id"] = json!("AM");
+            pipes[0]["to"] = json!("M");
+            pipes[1]["id"] = json!("MB");
+            pipes[1]["from"] = json!("M");
+            solve(&doc, &format!("split Fx={fx} {initial:?}"), |out, at| {
+                tip_shear(out, at);
+                let carried = if initial.is_some() { fx.max(0.) } else { fx };
+                if initial.is_some() {
+                    seat(out, at, "rest", fx < 0., carried - fx);
+                }
+                let root = result(out, "root", "support_reaction_component_v2", Some("Fx"), "N", at);
+                assert!((root + carried).abs() < 1e-4, "{at} root {root}");
+                for (node, length) in [("M", 4.), ("B", 10.)] {
+                    let ux = result(out, node, "global_nodal_displacement_x", None, "mm", at);
+                    let extension = 1000. * carried * length / (200e9 * std::f64::consts::PI * 0.01 * 0.11);
+                    assert!((ux - extension).abs() <= 1e-9, "{at} {node} got {ux}, expected {extension}");
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn small_inclinations_can_reverse_contact_under_the_same_push() {
+    use std::f64::consts::PI;
+    for rise in [-1e-5_f64, -1e-11, -1e-13, 1e-13, 1e-11, 1e-5] {
+        let fx = -0.00016;
+        let mut doc = request(fx, 1600., "inactive", Form::Original);
+        doc["model"]["supports"].as_array_mut().unwrap().pop();
+        doc["model"]["nodes"][0]["position"]["y"] = json!(rise);
+        // Why: Project the axial stretch and transverse deflection of AB onto X, including the tip couple.
+        let length = 10_f64.hypot(rise);
+        let axial = length / (200e9 * PI * 0.01 * 0.11);
+        let ei = 200e9 * PI * (0.12_f64.powi(4) - 0.1_f64.powi(4)) / 64.;
+        let lateral = length.powi(3) / (3. * ei);
+        let (c, s) = (10. / length, rise / length);
+        let compliance = c * c * axial + s * s * lateral;
+        let free = fx * compliance + 1600. * s * (c * (lateral - axial) + 0.05 * length.powi(2) / (2. * ei));
+        solve(&doc, &format!("root height={rise}"), |out, at| {
+            tip_shear(out, at);
+            seat(out, at, "rest", free < 0., (-free / compliance).max(0.));
+            let ux = result(out, "B", "global_nodal_displacement_x", None, "mm", at);
+            assert!((ux - 1000. * free.max(0.)).abs() <= 1e-9, "{at} B ux {ux}");
+        });
+    }
+}
+
+#[test]
+fn the_tip_guide_or_spring_carries_a_real_horizontal_force() {
+    use std::f64::consts::PI;
+    let ea = 200e9 * PI * 0.01 * 0.11;
+    let ei = 200e9 * PI * (0.12_f64.powi(4) - 0.1_f64.powi(4)) / 64.;
+    let arm_ea = 200e9 * PI * 0.05 * 0.45;
+    let arm_ei = 200e9 * PI * (0.5_f64.powi(4) - 0.4_f64.powi(4)) / 64.;
+    let (x, y) = (0.05_f64, 0.01);
+    let length = x.hypot(y);
+    // Why: A unit X force stretches AB, bends it through lever y, and stretches and bends BC.
+    let compliance = 10. / ea + y * y * 10. / ei + x * x / (length * arm_ea) + y * y * length / (3. * arm_ei);
+    for (fx, k) in [(-0.00016, None), (0.00016, Some(1e12)), (-0.00016, Some(1e7)), (0.00016, Some(1e3))] {
+        let free = fx * 10. / ea - y * 1600. * (50. + x * 10.) / ei
+            + x * y * 1600. * (1. / (length * arm_ea) - length / (3. * arm_ei));
+        let reaction = -free / (compliance + k.map_or(0., |rate| 1. / rate));
+        for initial in [None, Some("active"), Some("inactive")] {
+            let mut doc = request(fx, 1600., initial.unwrap_or("inactive"), Form::Original);
+            let supports = doc["model"]["supports"].as_array_mut().unwrap();
+            supports.truncate(if initial.is_some() { 2 } else { 1 });
+            let mut tip = json!({"id":"tip","node":"C","family":"guide","restraints":["UX"],"provenance":"invented"});
+            if let Some(rate) = k {
+                tip["family"] = json!("spring");
+                tip["stiffness"] = json!({"dof":"UX","value":{"value":rate,"unit":"N/m"}});
+            }
+            supports.push(tip);
+            solve(&doc, &format!("tip {k:?} {initial:?}"), |out, at| {
+                end_actions(out, at, false, false, fx + reaction, reaction, 0.);
+                let force = result(out, "tip", "support_reaction_component_v2", Some("Fx"), "N", at);
+                assert!((force - reaction).abs() <= 1e-4 + 1e-6 * reaction.abs(), "{at} tip {force}");
+                if initial.is_some() {
+                    seat(out, at, "rest", false, 0.);
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn a_gap_or_a_second_rest_has_its_own_contact_state() {
+    for fx in [-0.00016, 0.00016] {
+        let mut doc = request(fx, 1600., "inactive", Form::Original);
+        doc["model"]["supports"][2]["nonlinear"]["gap"]["value"] = json!(1e-12);
+        doc["model"]["supports"].as_array_mut().unwrap().remove(1);
+        solve(&doc, &format!("stop Fx={fx}"), |out, at| {
+            let limit = 200e9 * std::f64::consts::PI * 0.01 * 0.11 / 10. * 1e-12;
+            seat(out, at, "gap", fx > limit, fx.min(limit) - fx);
+            end_actions(out, at, false, false, fx.min(limit), 0., 0.);
+        });
+        let mut doc = request(fx, 1600., "inactive", Form::Original);
+        let supports = &mut doc["model"]["supports"];
+        supports[2] = supports[1].clone();
+        supports[2]["id"] = json!("other");
+        supports[2]["node"] = json!("C");
+        supports[2]["nonlinear"]["active_when"] = json!("negative_reaction");
+        solve(&doc, &format!("two rests Fx={fx}"), |out, at| {
+            seat(out, at, "rest", fx < 0., (-fx).max(0.));
+            seat(out, at, "other", false, 0.);
+            end_actions(out, at, false, false, fx.max(0.), 0., 0.);
+        });
+    }
+}
