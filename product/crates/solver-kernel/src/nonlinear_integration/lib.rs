@@ -389,6 +389,7 @@ pub struct NonlinearFrameSolveResult {
 /// The nested output snapshot has no receipt, preventing recursive issuance.
 #[derive(Debug, Clone, PartialEq)]
 struct ProductCompletion {
+    relative_motions: Option<Vec<[f64; ELEMENT_DOF]>>,
     input: NonlinearFrameSolveInput,
     springs: Vec<(usize, f64)>,
     mode: LinearSolveMode,
@@ -400,6 +401,11 @@ struct ProductCompletion {
 }
 
 impl NonlinearFrameSolveResult {
+    /// Member movements relative to the rigid motion of end i, in input frame order.
+    pub fn relative_frame_motions(&self) -> Option<&[[f64; ELEMENT_DOF]]> {
+        self.completion.as_ref()?.relative_motions.as_deref()
+    }
+
     pub fn strict_gap_unqualified_reason(&self) -> Option<&str> {
         self.iterations
             .iter()
@@ -842,7 +848,6 @@ fn contact_balances(
     input: &NonlinearFrameSolveInput,
     terms: &[crate::structural::StiffnessContribution],
 ) -> Vec<crate::structural::TranslationBalance> {
-    use crate::exact_sum::exact_rounded_sum;
     use crate::structural::TranslationBalance;
     use NonlinearSupportBehavior::{Friction, LiftOff, OneWay};
 
@@ -850,6 +855,8 @@ fn contact_balances(
     // motion at the base restraints.
     let supports = &input.nonlinear_supports;
     if !input.ground_motion.is_empty()
+        || !input.connectors.is_empty()
+        || !input.curved_bend_elements.is_empty()
         || !input.base_prescribed.is_empty()
         || supports.iter().any(|s| matches!(s.behavior, Friction))
     {
@@ -872,53 +879,8 @@ fn contact_balances(
                 return None;
             }
             let dof = node_dof_index(rest.node_index, rest.dof);
-            // z translates the non-base rows along this axis together. Require both
-            // z'K = k e_d' and Kz = k e_d on the non-base block. Then a common
-            // translation corrects that equation alone, even for a skew member.
-            let mut columns = vec![Vec::new(); input.force.len()];
-            let mut rows = vec![Vec::new(); input.force.len()];
-            let mut coupled = false;
-            for term in terms {
-                if term.value == 0.0 || fixed[term.row] || fixed[term.col] {
-                    continue;
-                }
-                if on_axis(term.row) {
-                    coupled |= term.row == dof && !on_axis(term.col);
-                    columns[term.col].push(term.value);
-                }
-                if on_axis(term.col) {
-                    rows[term.row].push(term.value);
-                }
-            }
-            // Only a coupled contact row can suffer this cancellation of
-            // transverse terms. Keep the original arithmetic elsewhere.
-            if !coupled {
-                return None;
-            }
-            let stiffness = exact_rounded_sum(columns[dof].iter().copied()).ok()?;
-            if stiffness <= 0.0 {
-                return None;
-            }
-            for (d, (row, col)) in rows.into_iter().zip(columns).enumerate() {
-                let expected = if d == dof { stiffness } else { 0.0 };
-                if exact_rounded_sum(row).ok()? != expected
-                    || exact_rounded_sum(col).ok()? != expected
-                {
-                    return None;
-                }
-            }
-            let load = exact_rounded_sum(
-                (axis..input.force.len())
-                    .step_by(DOF_PER_NODE)
-                    .filter(|&d| !fixed[d])
-                    .map(|d| input.force[d]),
-            )
-            .ok()?;
-            Some(TranslationBalance {
-                dof,
-                stiffness,
-                load,
-            })
+            TranslationBalance::from_terms(axis, &fixed, terms, &input.force, None)
+                .filter(|balance| balance.dof == dof)
         })
         .collect()
 }
@@ -1713,6 +1675,7 @@ fn complete_iteration(
         let mut final_force = ctx.input.force.clone();
         add_applied_forces(&mut final_force, &last.applied_sliding_friction_forces);
         result.completion = Some(Box::new(ProductCompletion {
+            relative_motions: linearized.relative_motions,
             input: ctx.input.clone(),
             springs: ctx.springs.to_vec(),
             mode: ctx.linear_solve_mode,
@@ -2440,6 +2403,7 @@ struct BoundaryState {
 
 #[derive(Debug, Clone, PartialEq)]
 struct LinearizedSolve {
+    relative_motions: Option<Vec<[f64; ELEMENT_DOF]>>,
     product_equilibrium: product_equilibrium::ProductEquilibriumReport,
     structural_report: StructuralReport,
     displacements: DenseVector,
@@ -2926,11 +2890,7 @@ fn solve_iteration_with_sliding_friction_grouped(
     };
     for balance in balances {
         let d = balance.dof;
-        reactions[d] = if boundary.dofs.contains(&d) {
-            balance.stiffness.mul_add(linearized.displacements[d], -balance.load)
-        } else {
-            0.0
-        };
+        reactions[d] = balance.stiffness * linearized.displacements[d] - balance.load;
         validate_finite("contact reaction", reactions[d])?;
     }
 
@@ -4117,6 +4077,7 @@ fn solve_linearized_pattern_evidence(
 
     validate_finite("free DOF work residual", max_abs_free_dof_work_residual)?;
     Ok(LinearizedSolve {
+        relative_motions: checked.relative_motions,
         product_equilibrium,
         structural_report: checked.report,
         displacements,
@@ -4302,6 +4263,7 @@ fn solve_linearized_system_evidence(
 
     validate_finite("free DOF work residual", max_abs_free_dof_work_residual)?;
     Ok(LinearizedSolve {
+        relative_motions: checked.relative_motions,
         product_equilibrium,
         structural_report: checked.report,
         displacements,

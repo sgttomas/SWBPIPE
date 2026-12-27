@@ -231,3 +231,118 @@ fn an_inclined_first_span_keeps_the_transverse_contribution_to_ux() {
         assert!((ux - expected_mm).abs() <= 1e-6 * expected_mm, "{at} got {ux}, expected {expected_mm}");
     });
 }
+
+// Compare both ends, including the zero axial load on BC and the nonzero
+// axial force and moment that must survive an eccentric tip load.
+fn end_actions(out: &MechanicsEnvelope, at: &str, rotated: bool, reversed: bool, pull: f64, tip: f64, couple: f64) {
+    let transverse = 1600.;
+    let at_b = couple + 0.05 * transverse - 0.01 * tip;
+    let at_a = at_b + 10. * transverse;
+    let axes = if rotated { ["Fy", "Fz", "Mx"] } else { ["Fx", "Fy", "Mz"] };
+    let (b, c) = if reversed { ("end_j", "end_i") } else { ("end_i", "end_j") };
+    for (pipe, end, expected) in [
+        ("AB", "end_i", [-pull, -transverse, -at_a]),
+        ("AB", "end_j", [pull, transverse, at_b]),
+        ("BC", b, [-tip, -transverse, -at_b]),
+        ("BC", c, [tip, transverse, couple]),
+    ] {
+        for (component, target) in axes.into_iter().zip(expected) {
+            let (kind, unit, peak) = if component.starts_with('F') {
+                ("element_global_end_force_v1", "N", transverse)
+            } else {
+                ("element_global_end_moment_v1", "N*m", at_a.abs())
+            };
+            let r = out
+                .results
+                .iter()
+                .find(|r| {
+                    r.entity_ref == pipe
+                        && r.kind == kind
+                        && r.metadata.as_ref().is_some_and(|m| m.component == component && m.location == end)
+                })
+                .unwrap();
+            assert_eq!(r.unit, unit);
+            let allowance = 1e-4 + (1e-6 * target.abs()).max(1e-8 * peak);
+            assert!(
+                (r.value - target).abs() <= allowance,
+                "{at} {pipe} {end} {component} got {}, expected {target}",
+                r.value
+            );
+        }
+    }
+    for (component, target, unit) in [(axes[0], -pull, "N"), (axes[1], -transverse, "N"), (axes[2], -at_a, "N*m")] {
+        let got = result(out, "root", "support_reaction_component_v2", Some(component), unit, at);
+        assert!(
+            (got - target).abs() <= 1e-4 + 1e-6 * target.abs(),
+            "{at} root {component} got {got}, expected {target}"
+        );
+    }
+}
+
+#[test]
+fn small_relative_motion_recovers_both_end_actions_in_either_orientation() {
+    for (fx, tip, couple) in [(0.00016, 0., 0.), (-0.00016, 0., 0.), (0.00016, 25., 37.), (-0.00016, -25., -37.)] {
+        for (rotated, reversed) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut doc = request(fx, 1600., "inactive", Form::Declared);
+            let model = &mut doc["model"];
+            if rotated {
+                // A cyclic permutation is a proper rotation. The arm and all
+                // polar and axial vectors rotate together from XY to YZ.
+                for node in model["nodes"].as_array_mut().unwrap() {
+                    let p = &mut node["position"];
+                    *p = json!({"x":p["z"],"y":p["x"],"z":p["y"]});
+                }
+                for pipe in model["pipe_segments"].as_array_mut().unwrap() {
+                    pipe["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+                }
+                for support in &mut model["supports"].as_array_mut().unwrap()[1..] {
+                    support["nonlinear"]["dof"] = json!("UY");
+                }
+            }
+            if reversed {
+                model["pipe_segments"][1]["from"] = json!("C");
+                model["pipe_segments"][1]["to"] = json!("B");
+            }
+            let loads = model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap();
+            let (along, across, axis) =
+                if rotated { ("global_y", "global_z", "rotation_x") } else { ("global_x", "global_y", "rotation_z") };
+            loads[0]["direction"] = json!(across);
+            loads[1]["direction"] = json!(along);
+            if tip != 0. {
+                let mut force = loads[0].clone();
+                force["id"] = json!("tip-axial");
+                force["direction"] = json!(along);
+                force["magnitude"]["value"] = json!(tip);
+                loads.push(force);
+                loads.push(json!({"id":"tip-moment","category":"concentrated_moment","dimension":"moment",
+                    "direction":axis,"magnitude":{"value":couple,"unit":"N*m"},"target":{"type":"node","node":"C"},"provenance":"invented"}));
+            }
+            let label = format!("Fx={fx} tip={tip} rotated={rotated} reversed={reversed}");
+            solve(&doc, &label, |out, at| {
+                let rest = result(out, "rest", "nonlinear_support_active_set_state_code", None, "state_code", at);
+                assert_eq!(rest, if fx + tip < 0. { 1. } else { 0. }, "{at}");
+                end_actions(out, at, rotated, reversed, (fx + tip).max(0.), tip, couple);
+            });
+        }
+    }
+}
+
+#[test]
+fn a_rigid_guide_and_an_unrestrained_tip_recover_the_same_overhang_load() {
+    for guided in [false, true] {
+        let mut doc = request(-0.00016, 1600., "inactive", Form::Original);
+        let supports = doc["model"]["supports"].as_array_mut().unwrap();
+        supports.truncate(1);
+        if guided {
+            supports
+                .push(json!({"id":"guide","node":"B","family":"guide","restraints":["UX"],"provenance":"invented"}));
+        }
+        solve(&doc, &format!("guided={guided}"), |out, at| {
+            end_actions(out, at, false, false, if guided { 0. } else { -0.00016 }, 0., 0.);
+            if guided {
+                let force = result(out, "guide", "support_reaction_component_v2", Some("Fx"), "N", at);
+                assert!((force - 0.00016).abs() < 1e-4, "{at} guide load {force}");
+            }
+        });
+    }
+}

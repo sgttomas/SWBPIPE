@@ -253,6 +253,8 @@ pub(crate) fn solve(
         None => (basis.lift(&checked.displacements).map_err(lift_error)?, None),
     };
     Ok(PreviewLinearSolve {
+        relative_motions: None,
+        relative_reactions: None,
         solution: physical_free(basis).iter().map(|&i| u[i]).collect(),
         structural_report: checked.report,
         load_fidelity: checked.load_fidelity,

@@ -14,6 +14,8 @@ pub mod retained_api {
     pub use super::retained::work::{WorkFault, WorkTotal};
 }
 mod sparse;
+mod contact;
+pub(crate) use contact::ContactFrame;
 
 use crate::measurement::{off, Step};
 
@@ -368,6 +370,10 @@ pub struct StructuralReport {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct StructuralSolution {
+    /// Global member displacements after removal of the rigid motion of each first end.
+    pub relative_motions: Option<Vec<[f64; crate::ELEMENT_DOF]>>,
+    /// Linear reaction vector evaluated with those same movements and the original ledger.
+    pub relative_reactions: Option<Vec<f64>>,
     pub displacements: Vec<f64>,
     pub report: StructuralReport,
     /// Load-fidelity audit findings (S11); `None` when nothing is flagged or
@@ -393,7 +399,7 @@ pub(crate) struct TranslationBalance {
 #[derive(Debug)]
 pub struct PreparedSystem<'s> {
     pub(crate) refine_once: bool,
-    pub(crate) balances: Vec<TranslationBalance>,
+    pub(crate) contact: Option<ContactFrame<'s>>,
     source: &'s StructuralSystem<'s>,
     force_binding: ForceBinding<'s>,
     /// K-D5: present only for a `FormationCheckedSystem`.
@@ -534,7 +540,7 @@ impl Represented for StructuralSystem<'_> {
 }
 /// K1: what the completion reads from a prepared system, dense or sparse.
 trait PreparedGate {
-    fn balances(&self) -> &[TranslationBalance];
+    fn contact(&self) -> Option<ContactFrame<'_>>;
     fn refine_once(&self) -> bool { false }
     /// The right-hand side and the scale exponents both have `n` entries (and,
     /// for dense, the matrix is n by n).
@@ -555,7 +561,7 @@ trait PreparedGate {
     fn gate_symmetry(&self) -> (bool, f64, Option<String>);
 }
 impl PreparedGate for PreparedSystem<'_> {
-    fn balances(&self) -> &[TranslationBalance] { &self.balances }
+    fn contact(&self) -> Option<ContactFrame<'_>> { self.contact }
     fn refine_once(&self) -> bool { self.refine_once }
     fn gate_shape_matches(&self, n: usize) -> bool {
         self.matrix.len() == n && self.rhs.len() == n && self.scale_exponents.len() == n
@@ -1544,7 +1550,7 @@ fn prepare_bound<'s>(
         audit_contributions(system, &exponents, &rhs)?;
     Ok(PreparedSystem {
         refine_once: false,
-        balances: Vec::new(),
+        contact: None,
         source: system,
         force_binding,
         formation: None,
@@ -1879,6 +1885,8 @@ where
         return Err(StructuralError::InvalidInput("structural backend output"));
     }
     let mut attempts = 0;
+    let contact = prepared.contact();
+    let mut tail = contact.map(|_| vec![0.0; y.len()]);
     let mut prior = f64::INFINITY;
     loop {
         let mut u = vec![0.0; system.force.len()];
@@ -1888,27 +1896,25 @@ where
         for (r, &i) in system.free_dofs.iter().enumerate() {
             u[i] = radix_scale(y[r], scale_exponents[r])?;
         }
-        // Apply the same rigid translation to the free rows in this direction
-        // before checking the original equations and intended member actions.
-        for balance in prepared.balances() {
-            let d = balance.dof;
-            if system.free_dofs.contains(&d) {
-                let target = checked_quotient(balance.load, balance.stiffness)?;
-                let shift = checked_value(target - u[d])?;
-                for &i in system.free_dofs {
-                    if i % crate::DOF_PER_NODE == d % crate::DOF_PER_NODE {
-                        u[i] = checked_value(u[i] + shift)?;
-                    }
-                }
-                u[d] = target;
+        let mut low = Vec::new();
+        let relative_motions = if let (Some(frame), Some(tail)) = (contact, &tail) {
+            low.resize(u.len(), 0.0);
+            for (r, &i) in system.free_dofs.iter().enumerate() {
+                low[i] = radix_scale(tail[r], scale_exponents[r])?;
             }
-        }
+            Some(frame.motions(system.free_dofs, &mut u, &mut low)?)
+        } else {
+            None
+        };
         let residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
         let worst = residual
             .iter()
             .map(|r| r.guarded_ratio / r.target)
             .fold(0.0, f64::max);
-        if (attempts > 0 || !prepared.refine_once()) && residual.iter().all(|r| r.passed) {
+        // An absolute row can pass while a small member strain is lost.
+        // Charge the correction to this factor's existing refinement budget.
+        let refine_once = prepared.refine_once() || contact.is_some();
+        if (attempts > 0 || !refine_once) && residual.iter().all(|r| r.passed) {
             let intended = audit_intended_action(equations, &u)?;
             if intended.iter().any(|r| !r.passed) && !off(Step::Refusals) {
                 return Err(unresolved(
@@ -1947,7 +1953,15 @@ where
             };
             let (symmetry_projection_performed, maximum_scaled_skew, symmetry_basis) =
                 prepared.gate_symmetry();
+            let relative_reactions = match (contact, &relative_motions) {
+                (Some(frame), Some(motions)) if frame.ledger.is_some() => Some(
+                    frame.residual(system.force, &u, &low, motions)?.into_iter().map(|v| -v).collect()
+                ),
+                _ => None,
+            };
             return Ok(StructuralSolution {
+                relative_reactions,
+                relative_motions,
                 displacements: u,
                 load_fidelity: load_fidelity.clone(),
                 formation_check: formation_check.clone(),
@@ -1986,18 +2000,31 @@ where
         }
         prior = worst;
         let mut correction = Vec::new();
-        for (i, row) in residual.iter().enumerate() {
-            correction.push(radix_scale(
-                -row.normalized_residual,
-                row.row_scale_exponent + scale_exponents[i],
-            )?);
+        if let (Some(frame), Some(motions), Some(tail)) = (contact, &relative_motions, &mut tail) {
+            let rhs = frame.residual(system.force, &u, &low, motions)?;
+            for (r, &i) in system.free_dofs.iter().enumerate() {
+                correction.push(radix_scale(rhs[i], scale_exponents[r])?);
+                y[r] = radix_scale(u[i], -scale_exponents[r])?;
+                tail[r] = radix_scale(low[i], -scale_exponents[r])?;
+            }
+        } else {
+            for (i, row) in residual.iter().enumerate() {
+                correction.push(radix_scale(
+                    -row.normalized_residual,
+                    row.row_scale_exponent + scale_exponents[i],
+                )?);
+            }
         }
         let delta = solve(&correction)?;
         if delta.len() != n || delta.iter().any(|v| !v.is_finite()) {
             return Err(StructuralError::InvalidInput("refinement backend output"));
         }
-        for (v, d) in y.iter_mut().zip(delta) {
-            *v = checked_value(*v + d)?;
+        for (i, (v, d)) in y.iter_mut().zip(delta).enumerate() {
+            if let Some(tail) = &mut tail {
+                contact::add(v, &mut tail[i], &[d])?;
+            } else {
+                *v = checked_value(*v + d)?;
+            }
         }
         attempts += 1;
     }

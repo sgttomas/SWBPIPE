@@ -1178,6 +1178,8 @@ fn force_scaling_attempt(
         .filter(|dof| !prescribed.iter().any(|&(boundary, _)| boundary == *dof))
         .collect::<Vec<_>>();
     let solve = PreviewLinearSolve {
+        relative_motions: None,
+        relative_reactions: None,
         structural_report: solution.report.clone(),
         load_fidelity: solution.load_fidelity.clone(),
         formation_check: solution.formation_check.clone(),
@@ -4825,7 +4827,14 @@ fn solve_prepared_load_case(
             // F1b (§4.7 step 5): at b != 0 the restrained reactions are K2b's
             // checked `force_scaled_reactions`, each unscaled once.
             (Some(publication), _) => publication.reaction_values(displacements.len()),
-            (None, Some(formed)) => restrained_reactions(formed, &displacements, &force),
+            (None, Some(formed)) => {
+                let original = restrained_reactions(formed, &displacements, &force);
+                // Preserve the ordinary nonfinite refusal on the original rows.
+                match linear_solve.as_ref().and_then(|s| s.relative_reactions.as_ref()) {
+                    Some(refined) if original.iter().all(|v| v.is_finite()) => refined.clone(),
+                    _ => original,
+                }
+            }
             // A deferred basis publishes only through W2 (the case returned
             // otherwise), so this is unreachable; NaN is refused below.
             (None, None) => vec![f64::NAN; displacements.len()],
@@ -5037,6 +5046,8 @@ fn solve_prepared_load_case(
     let mut unavailable_mill_members = Vec::new();
     let has_mill = built.exact_sections.values().any(|g| g.secondary() == Some(pressure_exact::SectionBasis::Mill));
     let mut pipe_stress_extrema = Vec::new();
+    let relative_motions = selected_nonlinear.as_ref().and_then(|s| s.relative_frame_motions())
+        .or_else(|| linear_solve.as_ref()?.relative_motions.as_deref());
     let mut unavailable_stress_maximum_members = Vec::new();
     let mut unavailable_reduced_maximum_members = Vec::new();
     let mut withheld_summaries = Vec::new();
@@ -5121,7 +5132,10 @@ fn solve_prepared_load_case(
             // admission leaves no load term to add at scale (A2.5).
             let local_forces = match &w2_publication {
                 Some(publication) => publication.end_actions[pipe_index].map(|action| action.value),
-                None => match pipe.recover_local_forces_from_global_model(&displacements) {
+                None => match relative_motions.map_or_else(
+                    || pipe.recover_local_forces_from_global_model(&displacements),
+                    |motions| pipe.recover_local_forces(&motions[pipe_index]),
+                ) {
                     Ok(local) => local.local_forces,
                     Err(error) => {
                         diagnostics.push(diag(
@@ -6784,6 +6798,8 @@ fn product_preview_policy_support_classes(supports: &[NonlinearSupport]) -> Vec<
 
 #[derive(Debug, Clone)]
 struct PreviewLinearSolve {
+    relative_motions: Option<Vec<[f64; ELEMENT_DOF]>>,
+    relative_reactions: Option<Vec<f64>>,
     structural_report: StructuralReport,
     /// S11 section 6: the kernel's load-fidelity findings (a detected loss is
     /// Sensitive, never a refusal); `None` when nothing is flagged.
@@ -6838,6 +6854,14 @@ fn solve_preview_reduced_system(
         &springs,
     )?
     .with_frame_members(&frame_member_identities(built));
+    // Only the selected ordinary frame needs refinement. Keep the
+    // separate rigid component scaling and historical replay intact.
+    let assembly = if !built.exact_sections.is_empty() && built.scaled_members.is_empty()
+        && built.nonlinear_supports.is_empty() {
+        assembly.with_translation_refinement()
+    } else {
+        assembly
+    };
     let free = (0..global_force.len())
         .filter(|i| !restrained_dofs.contains(i))
         .collect::<Vec<_>>();
@@ -6864,6 +6888,8 @@ fn solve_preview_reduced_system(
         built.nonlinear_supports.is_empty(),
     )?;
     Ok(PreviewLinearSolve {
+        relative_motions: checked.relative_motions,
+        relative_reactions: checked.relative_reactions,
         solution: free.iter().map(|&i| checked.displacements[i]).collect(),
         structural_report: checked.report,
         load_fidelity: checked.load_fidelity,
