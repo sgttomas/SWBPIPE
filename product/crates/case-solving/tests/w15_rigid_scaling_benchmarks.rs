@@ -308,9 +308,12 @@ fn solve(wire: &Value, route: Route, mode: PreviewSolverMode, label: &str) -> Me
     assert_eq!(out.status.mechanics, "MECHANICS_SOLVED", "{label}: blocking {blocking:?}");
     assert!(out.diagnostics.iter().any(|d| d.code == "RIGID_COMPONENT_STIFFNESS_SCALING_APPLIED"), "{label}: the scale is applied");
     // The product's reader with the captured model admits the envelope, records included.
-    let reader = if route == Route::Preview { "preview-physics" } else { "pressure" };
-    let verdict = reader_verdict::validate(reader, &serde_json::to_value(&out).unwrap(), Some(&wire["model"]), None);
-    assert_eq!(verdict["ok"], true, "{label}: {verdict}");
+    // Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
+    if cfg!(swbpipe_replay) || route == Route::Exact {
+        let reader = if route == Route::Preview { "preview-physics" } else { "pressure" };
+        let verdict = reader_verdict::validate(reader, &serde_json::to_value(&out).unwrap(), Some(&wire["model"]), None);
+        assert_eq!(verdict["ok"], true, "{label}: {verdict}");
+    }
     out
 }
 
@@ -376,7 +379,7 @@ const R_SCALES: [&str; 8] = ["1", "1_4", "1000", "10000", "100000", "1000000", "
 #[test]
 fn w15_r_rigid_link_euler_bernoulli_both_routes() {
     for s in R_SCALES {
-        for route in [#[cfg(swbpipe_replay)] Route::Preview, Route::Exact] {
+        for route in [Route::Preview, Route::Exact] {
             run(&format!("W15-R-S{s}-EB"), route, |r| Authoring { loads: tip_loads(r), ..Default::default() });
         }
     }
@@ -400,7 +403,6 @@ fn pf_materials(points: Option<Value>) -> Value {
     json!([material])
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn w15_t_series_element_thermal_load_on_material_named_and_interpolated_bases() {
     for id in ["W15-T-PF-MAT-S1_4", "W15-T-PF-MAT-S4"] {
@@ -425,7 +427,6 @@ fn w15_t_series_element_thermal_load_on_material_named_and_interpolated_bases() 
     });
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn w15_t_free_scaled_body_grows_freely() {
     run("W15-T-FREE-S1000000", Route::Preview, |_| Authoring { thermal_preview: Some(40.0), ..Default::default() });

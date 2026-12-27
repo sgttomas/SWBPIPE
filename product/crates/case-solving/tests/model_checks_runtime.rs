@@ -376,7 +376,6 @@ fn the_solve_input_checks_agree_with_the_solve() {
 /// Issue 530: the solve solves the model whose skewed stop supplies the sixth
 /// ground constraint, and the checks no longer block it; with only the skewed
 /// stop both refuse with the same finding.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_skewed_restraint_counts_in_the_checks_as_in_the_solve() {
     let anchor_five = json!({"id": "anchor_A", "node": "A", "family": "anchor", "restraints": ["UY", "UZ", "RX", "RY", "RZ"], "provenance": "checks"});

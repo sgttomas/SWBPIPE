@@ -377,6 +377,9 @@ const DOCUMENTS: [Document; 5] = [
 /// Solve every reference document on `route` and `model` in `mode`: product
 /// case id -> (reference id, envelope).
 fn solve_all(route: Route, model: Model, mode: PreviewSolverMode) -> Vec<(String, Value, &'static Document)> {
+    solve_edited(route, model, mode, |_| {})
+}
+fn solve_edited(route: Route, model: Model, mode: PreviewSolverMode, edit: fn(&mut Value)) -> Vec<(String, Value, &'static Document)> {
     let mut solved_cases = Vec::new();
     for doc in &DOCUMENTS {
         if doc.cant_only && model == Model::Fixed {
@@ -384,7 +387,8 @@ fn solve_all(route: Route, model: Model, mode: PreviewSolverMode) -> Vec<(String
         }
         let ids: Vec<String> = doc.names.iter().map(|n| format!("SCW-{}-{}-{n}", model_tag(model), route_tag(route))).collect();
         let cases = ids.iter().map(|id| case_of(reference(id), &format!("case:{id}"))).collect();
-        let wire = document(route, model, doc.components, cases);
+        let mut wire = document(route, model, doc.components, cases);
+        edit(&mut wire);
         let out = solved(&wire, mode, &format!("{:?}", doc.names));
         for id in ids {
             solved_cases.push((id, out.clone(), doc));
@@ -407,7 +411,7 @@ fn solve_all(route: Route, model: Model, mode: PreviewSolverMode) -> Vec<(String
 fn every_seismic_reference_case_is_reproduced() {
     let mut worst = 0usize;
     let mut compared = std::collections::BTreeSet::new();
-    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
+    for route in [Route::Pf, Route::Ex] {
         for model in [Model::Cant, Model::Fixed] {
             for mode in MODES {
                 for (id, out, _) in solve_all(route, model, mode) {
@@ -425,13 +429,39 @@ fn every_seismic_reference_case_is_reproduced() {
     assert!(worst > 0);
     let package: std::collections::BTreeSet<String> = refs()["cases"].as_array().unwrap().iter()
         .filter(|c| c["role"] == "reference" && c["load_kind"] == "seismic")
-        .filter(|c| cfg!(swbpipe_replay) || c["route"] == "EX")
         .map(|c| c["id"].as_str().unwrap().to_string()).collect();
-    #[cfg(not(swbpipe_replay))]
-    assert_eq!(compared.len(), 16);
-    #[cfg(swbpipe_replay)]
     assert_eq!(compared.len(), 32);
     assert_eq!(compared, package, "every seismic reference case of the package is compared");
+}
+
+// Why: The window marks a milled wall nominal. With its allowance entered, the line has the masses of the EX references.
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn seismic_component_loads_on_an_entered_line_with_no_contract_match_the_whole_wall_references() {
+    let enter = |wire: &mut Value| {
+        let model = wire["model"].as_object_mut().unwrap();
+        model.remove("pressure_contract").unwrap();
+        for case in model["load_cases"].as_array_mut().unwrap() {
+            case.as_object_mut().unwrap().remove("pressure_regions").unwrap();
+        }
+        // Why: An allowance alone selects the whole wall. Only the W16 entered lines without one show that the mark is used.
+        for pipe in model["pipe_segments"].as_array_mut().unwrap() {
+            pipe["section"]["mechanical_wall"] = json!("nominal");
+        }
+    };
+    let mut compared = std::collections::BTreeSet::new();
+    for model in [Model::Cant, Model::Fixed] {
+        for mode in MODES {
+            for (id, out, _) in solve_edited(Route::Ex, model, mode, enter) {
+                let r = reference(&id);
+                let (n, failures) = measure(&out, r, &format!("case:{id}"));
+                assert_eq!(n, r["rows"].as_array().unwrap().len(), "{id}: every row is compared");
+                assert!(failures.is_empty(), "{id} {}: {}", mode.as_str(), failures.join("\n"));
+                compared.insert(id);
+            }
+        }
+    }
+    assert_eq!(compared.len(), 16);
 }
 
 /// Each labelled control is a wrong rule, and the product must disagree
@@ -476,7 +506,7 @@ fn the_product_disagrees_with_every_control() {
 /// zero), not a member load.
 #[test]
 fn a_zero_g_factor_keeps_the_component_replacement() {
-    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
+    for route in [Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-Y", route_tag(route));
         let mut case = case_of(reference(&id), "case:zero-x");
         case["equivalent_static"]["seismic"]["g_factor_x"] = qv(0.0, "1");
@@ -546,7 +576,7 @@ fn a_mapping_conflict_is_refused_by_name() {
 /// fallback, and the same missing density blocks the case by name.
 #[test]
 fn a_replaced_member_s_mass_is_not_read_and_a_fallback_member_s_is() {
-    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
+    for route in [Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-XYZ", route_tag(route));
         let without_density = |components: Components| {
             let mut wire = document(route, Model::Cant, components, vec![case_of(reference(&id), "case:s")]);
@@ -1394,7 +1424,7 @@ fn an_override_supplies_no_gravity_for_the_comparison() {
 #[test]
 fn the_case_s_own_component_weights_take_precedence_over_the_document_s() {
     let valve_ids = |loads: &[Value]| loads.iter().filter(|l| is_component_weight(l)).map(|l| json!(l["id"])).collect::<Vec<_>>();
-    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
+    for route in [Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-XYZ-G10", route_tag(route));
         let case_id = format!("case:{id}");
         let alone = document(route, Model::Cant, ONE_MAPPED, vec![case_of(reference(&id), &case_id)]);

@@ -346,7 +346,6 @@ fn a_test_condition_on_the_pressure_free_route_is_refused_by_name() {
         "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", "load case `L1` is a hydrostatic test on a document without a pressure contract");
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn every_direction_code_refuses_at_the_solve() {
     let direct = |id: &str, direction: Value| mutated(|d| support_mut(d, id)["direction"] = direction);

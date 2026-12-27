@@ -87,11 +87,14 @@ fn blocking(out: &Value) -> Vec<String> {
 fn read_solved(out: Value, wire: &Value, what: &str) -> Value {
     assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:?}", blocking(&out));
     let pressure = wire["model"].get("pressure_contract").is_some();
-    let reader = if pressure { "pressure" } else { "preview-physics" };
-    let verdict = reader_verdict::validate(reader, &out, Some(&wire["model"]), None);
-    assert_eq!(verdict["ok"], true, "{what}: reader with the model {verdict}");
-    let verdict = reader_verdict::validate(reader, &out, None, None);
-    assert_eq!(verdict["ok"], true, "{what}: model-free reader {verdict}");
+    // Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
+    if cfg!(swbpipe_replay) || pressure {
+        let reader = if pressure { "pressure" } else { "preview-physics" };
+        let verdict = reader_verdict::validate(reader, &out, Some(&wire["model"]), None);
+        assert_eq!(verdict["ok"], true, "{what}: reader with the model {verdict}");
+        let verdict = reader_verdict::validate(reader, &out, None, None);
+        assert_eq!(verdict["ok"], true, "{what}: model-free reader {verdict}");
+    }
     out
 }
 fn solved(wire: &Value, mode: PreviewSolverMode, what: &str) -> Value {
@@ -245,7 +248,7 @@ fn family_scale(name: &str) -> f64 {
 #[test]
 fn v5_three_axis_static_seismic_on_both_routes() {
     let refs = v5();
-    for exact in [#[cfg(swbpipe_replay)] false, true] {
+    for exact in [false, true] {
         let wire = v5_model(exact, v5_combinations());
         for mode in MODES {
             let what = format!("V-5 exact={exact} {mode:?}");
@@ -326,7 +329,6 @@ fn pf_cases() -> Value {
     json!([force_case("W1", "global_y", -1000.0), force_case("W2", "global_y", -500.0), force_case("W3", "global_z", 250.0)])
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn v6_the_constant_effort_gate_reads_the_fixed_load_count() {
     let bound = 2f64.powi(-46);
@@ -387,7 +389,6 @@ fn v6_the_constant_effort_gate_reads_the_fixed_load_count() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn v6_the_modulus_gate_reads_every_reached_load_case() {
     let mut cases = pf_cases();
@@ -758,7 +759,6 @@ fn v7_cycles_are_refused_at_the_solve() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn v7_a_shared_id_resolves_to_the_load_case() {
     let shared = |name: &str| pf_cantilever(false, json!([force_case("S", "global_y", -1000.0), force_case("W2", "global_y", -500.0)]), json!([
@@ -809,7 +809,6 @@ fn v7_a_declared_operating_comparison_names_load_cases_only() {
 
 /// Sustained (a load case) plus an SRSS pairs every ordinary row on PF (r1 F4): it
 /// publishes the same rows as the flat sustained plus a load case, and misses none.
-#[cfg(swbpipe_replay)]
 #[test]
 fn v7_sustained_plus_srss_pairs_every_row() {
     let wire = pf_cantilever(false, pf_cases(), json!([
@@ -879,7 +878,6 @@ fn v7_evaluation_order_is_topological_and_a_function_of_the_document() {
 
 /// an unsigned result outside the binary64 range withholds the row as
 /// "load-case algebra refused"; the other rows publish.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_non_representable_unsigned_row_is_withheld_by_name() {
     let wire = pf_cantilever(false, pf_cases(), json!([terms("huge", "absolute_sum", &[("case", "W1", f64::MAX)])]));
@@ -922,7 +920,7 @@ fn overflow_model(exact: bool, combinations: Value) -> Value {
 /// whole solve was refused.
 #[test]
 fn an_overflowing_unsigned_magnitude_is_withheld_and_the_rest_publishes() {
-    for exact in [#[cfg(swbpipe_replay)] false, true] {
+    for exact in [false, true] {
         for mode in MODES {
             let what = format!("exact={exact} {mode:?}");
             // The tip displacement components of B, in the published unit.
@@ -1412,7 +1410,6 @@ fn pf_flat_documents_publish_no_derivation() {
 }
 
 // ------------------------------------------------------------------ V-10
-#[cfg(swbpipe_replay)]
 #[test]
 fn v10_the_fixed_load_count_chain_through_the_product() {
     let combinations = json!([

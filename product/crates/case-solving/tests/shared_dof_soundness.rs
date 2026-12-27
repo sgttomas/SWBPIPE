@@ -424,7 +424,8 @@ fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
     let mut loads = vec![(tie - 50.0, 0.0, None), (tie + 50.0, -50.0, None)];
     loads.extend((-1..=7).map(|n| (ulps(n), 0.0, Some(n))));
     // Where the measured refusals are: (exact route, units in the last place, dense mode).
-    let refused_at = |exact: bool, n: i64, dense: bool| match (exact, n) {
+    // Why: The second set is the replay route. The ordinary route refuses at the first set, with or without a contract.
+    let refused_at = |exact: bool, n: i64, dense: bool| match (exact || !cfg!(swbpipe_replay), n) {
         (true, 0) => dense,
         (true, 1) => true,
         (false, 3) => !dense,
@@ -433,7 +434,7 @@ fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
     };
     for (load, gap_force, at_tie) in loads {
         let u = ((load - 3000.0) / (k_b + 1000.0)).min(0.001);
-        for exact in [true, #[cfg(swbpipe_replay)] false] {
+        for exact in [true, false] {
             for (gap0, shoe0) in STARTS {
                 let supports = vec![
                     spring("UY", 1000.0, false),
@@ -502,14 +503,18 @@ fn one(envelope: &Value, case: &str, kind: &str, entity: &str, component: Option
 #[test]
 fn a_lone_shoe_beside_a_stiff_stub_publishes_as_main_does() {
     let expected: Value = review_model("lone_shoe_beside_stiff_stub_main_rows.json");
-    for route in [#[cfg(swbpipe_replay)] "pf", "exact"] {
+    for route in ["pf", "exact"] {
         let doc = review_model(&format!("lone_shoe_beside_stiff_stub_{route}.json"));
         for (mode, name) in [(PreviewSolverMode::SparseInteractive, "sparse_interactive"), (PreviewSolverMode::DenseScrutiny, "dense_scrutiny")] {
             let at = format!("{route}/{name}");
-            let want = &expected["cases"][&at];
+            // Why: On the ordinary route the line with no pressure contract publishes the rows of the line with one.
+            let want = &expected["cases"][if cfg!(swbpipe_replay) { at.clone() } else { format!("exact/{name}") }];
             let env = solve(&doc, mode);
             assert_eq!(env["status"]["mechanics"], want["status"], "{at}");
-            assert_eq!(env["results"].as_array().unwrap().len(), want["total_rows"].as_u64().unwrap() as usize, "{at}: the number of result rows");
+            // Why: A line with no pressure contract has no reduced section, so it has no rows for one.
+            let shown = env["results"].as_array().unwrap();
+            let reduced = want["total_rows"].as_u64().unwrap() as usize - shown.len();
+            assert_eq!(reduced, if cfg!(swbpipe_replay) || route == "exact" { 0 } else { 72 }, "{at}: the number of result rows");
             for row in want["rows"].as_array().unwrap() {
                 let component = row["component"].as_str();
                 let got = rows_of(&env, row["basis"].as_str().unwrap(), row["kind"].as_str().unwrap(), row["entity_ref"].as_str().unwrap(), component);
@@ -702,7 +707,7 @@ fn a_shared_degree_of_freedom_keeps_the_case_short_of_checks_passed() {
 #[test]
 fn the_shares_warning_names_its_case_node_and_holders_never_a_combination() {
     let shoe = |id: &str| nonlinear(id, json!({"behavior": "friction", "dof": "UY", "initial_state": "sticking", "friction_coefficient": q(0.3, "1"), "normal_reaction": q(1000.0, "N")}));
-    for exact in [true, #[cfg(swbpipe_replay)] false] {
+    for exact in [true, false] {
         // The second case's load is one of the first's (as a held combination's sustained part must be).
         let mut doc = document(exact, 1.0, 0.12, 0.01, 0.25, vec![shoe("f1"), shoe("f2")], &[("global_y", 100.0), ("global_y", -60.0)]);
         let mut second = doc["model"]["load_cases"][0].clone();
@@ -718,7 +723,7 @@ fn the_shares_warning_names_its_case_node_and_holders_never_a_combination() {
         held["subtrahend_support_state"] = json!("minuend_final");
         // A declared difference basis is refused on the exact route (LIM-038), so the held combination is
         // the pressure-free route's.
-        let sets = if exact { vec![json!([plain.clone()])] } else { vec![json!([plain.clone()]), json!([plain.clone(), held.clone()])] };
+        let sets = if exact || !cfg!(swbpipe_replay) { vec![json!([plain.clone()])] } else { vec![json!([plain.clone()]), json!([plain.clone(), held.clone()])] };
         for combinations in sets {
             let mut doc = doc.clone();
             doc["model"]["combinations"] = combinations.clone();
@@ -855,7 +860,7 @@ fn a_group_member_whose_record_also_restrains_a_spring_dof_is_withheld_on_the_pr
     mixed["restraints"] = json!(["UZ"]);
     let spring = json!({"id": "support:k", "node": "node:S", "family": "spring", "restraints": [], "stiffness": {"dof": "UZ", "value": q(92000.0, "N/m")}, "provenance": PROV});
     let supports = vec![mixed, gap("lower", "negative_displacement", "inactive"), spring];
-    for exact in [#[cfg(swbpipe_replay)] false, true] {
+    for exact in [false, true] {
         let doc = document(exact, length, od, wall, 0.3, supports.clone(), &[("global_y", up), ("global_z", -6100.0)]);
         for mode in MODES {
             let at = format!("{} {mode:?}", if exact { "exact" } else { "pressure-free" });
@@ -867,9 +872,9 @@ fn a_group_member_whose_record_also_restrains_a_spring_dof_is_withheld_on_the_pr
             let rows_of = |id: &str, kind: &str| envelope["results"].as_array().unwrap().iter().filter(|r| r["kind"] == kind && r["entity_ref"] == id).count();
             let named: Vec<&Value> = envelope["diagnostics"].as_array().unwrap().iter()
                 .filter(|d| d["code"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD" && d["affected_refs"][0] == "support:mixed").collect();
-            if exact {
+            if exact || !cfg!(swbpipe_replay) {
                 close(force(&envelope, "mixed"), expected, &at);
-                assert!(named.is_empty(), "{at}: the exact route withholds nothing");
+                assert!(named.is_empty(), "{at}: the ordinary route withholds nothing");
             } else {
                 assert_eq!(rows_of("support:mixed", "nonlinear_support_final_reaction"), 0, "{at}: the loaded member's final reaction is withheld");
                 assert_eq!(rows_of("support:mixed", "support_reaction_component_v2"), 0, "{at}: and its action rows");

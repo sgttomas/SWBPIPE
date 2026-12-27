@@ -215,7 +215,7 @@ fn solved(wire: &Value, route: Route, mode: PreviewSolverMode, what: &str) -> Va
     assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: not solved; blocking {:?}", blocking(&out));
     assert!(blocking(&out).is_empty(), "{what}: blocking {:?}", blocking(&out));
     if route == Route::Preview {
-        assert_eq!(out["producer"]["semantic_contract_id"], PF_SEMANTICS, "{what}");
+        assert_eq!(out["producer"]["semantic_contract_id"], if cfg!(swbpipe_replay) { PF_SEMANTICS } else { EX_SEMANTICS }, "{what}");
     }
     out
 }
@@ -307,7 +307,9 @@ fn observed(out: &Value, case_id: &str, r: &Value) -> f64 {
             // PF publishes one stress row per station (its single section);
             // EX one per station and named basis.
             let basis = match r["section_basis"].as_str().unwrap() {
-                "preview_section" => None,
+                "preview_section" if cfg!(swbpipe_replay) => None,
+                // Why: These references use the wall less its mill tolerance, which the ordinary route names the mill section.
+                "preview_section" => Some("section_basis=mill_section".to_string()),
                 b => Some(format!("section_basis={b}")),
             };
             let row = find(out, case_id, &format!("element_local_{component}"), entity, component, Some(location), basis.as_deref());
@@ -369,7 +371,6 @@ fn every_reference_case_matches_its_closed_form_on_its_route() {
     for reference in refs()["cases"].as_array().unwrap() {
         let id = reference["id"].as_str().unwrap();
         let (route, wire) = reference_request(reference);
-        if !cfg!(swbpipe_replay) && route == Route::Preview { continue; }
         for mode in MODES {
             let what = format!("{id} {}", mode.as_str());
             let out = solved(&wire, route, mode, &what);
@@ -379,7 +380,14 @@ fn every_reference_case_matches_its_closed_form_on_its_route() {
             match route {
                 Route::Preview => {
                     worst_pf = worst_pf.max(rel);
-                    assert!(out["contract_evidence"].get("exact_cases").is_none() || out["contract_evidence"]["exact_cases"].as_array().unwrap().is_empty());
+                    if cfg!(swbpipe_replay) {
+                        assert!(out["contract_evidence"].get("exact_cases").is_none() || out["contract_evidence"]["exact_cases"].as_array().unwrap().is_empty());
+                    } else {
+                        // Why: The reference states the wall that its values are for. The rows compared must be for that same wall.
+                        let bore = exact_case(&out, CASE)["pipe_sections"][0]["mill_section"]["ri_m"].as_f64().unwrap();
+                        let stated = rational(&refs()["derived"]["preview_inner_radius_m"]);
+                        assert!((bore - stated).abs() <= RELATIVE * stated, "{what}: {bore} vs {stated}");
+                    }
                 }
                 Route::Exact => {
                     worst_ex = worst_ex.max(rel);
@@ -409,45 +417,31 @@ fn every_reference_case_matches_its_closed_form_on_its_route() {
 #[test]
 fn route_specific_seismic_mass_and_equal_wind_loads() {
     let ex_wire = reference_request(&case_ref("W16C-SEISMIC-EX-EB")).1;
-    #[cfg(swbpipe_replay)]
     let pf_wire = reference_request(&case_ref("W16C-SEISMIC-PF")).1;
-    #[cfg(swbpipe_replay)]
     let fy = |out: &Value| find(out, CASE, "support_reaction_component_v2", "support:a", "Fy", None, None)["value"].as_f64().unwrap();
-    #[cfg(swbpipe_replay)]
     let expected = -derived("mass_difference_ex_minus_pf_kg_per_m") * input("/seismic/g_factor_y") * input("/seismic/gravity_acceleration_m_per_s2") * length();
     for mode in MODES {
         let ex = solved(&ex_wire, Route::Exact, mode, "seismic EX");
-        #[cfg(not(swbpipe_replay))]
         compare(&ex, &case_ref("W16C-SEISMIC-EX-EB"), CASE, "seismic EX", every);
-        #[cfg(swbpipe_replay)]
-        {
-            let pf = solved(&pf_wire, Route::Preview, mode, "seismic PF");
-            let difference = fy(&ex) - fy(&pf);
-            let relative = ((difference - expected) / expected).abs();
-            println!("W16C PF/EX seismic support-force difference {}: observed {difference:.12e} N, expected {expected:.12e} N, relative {relative:.3e}", mode.as_str());
-            assert!(relative <= 1.0e-6, "the PF/EX difference must be the documented mass difference: {difference} vs {expected}");
-            assert!((fy(&ex) - fy(&pf)).abs() > 0.0, "the routes' masses differ");
-        }
+        let pf = solved(&pf_wire, Route::Preview, mode, "seismic PF");
+        let difference = fy(&ex) - fy(&pf);
+        let relative = ((difference - expected) / expected).abs();
+        println!("W16C PF/EX seismic support-force difference {}: observed {difference:.12e} N, expected {expected:.12e} N, relative {relative:.3e}", mode.as_str());
+        assert!(relative <= 1.0e-6, "the PF/EX difference must be the documented mass difference: {difference} vs {expected}");
+        assert!((fy(&ex) - fy(&pf)).abs() > 0.0, "the routes' masses differ");
     }
     for (ex_id, pf_id) in [("W16C-WIND-FULL-EX-EB", "W16C-WIND-FULL-PF"), ("W16C-WIND-PARTIAL-EX-EB", "W16C-WIND-PARTIAL-PF")] {
         let ex_wire = reference_request(&case_ref(ex_id)).1;
-        #[cfg(swbpipe_replay)]
         let pf_wire = reference_request(&case_ref(pf_id)).1;
         for mode in MODES {
             let ex = solved(&ex_wire, Route::Exact, mode, ex_id);
-            #[cfg(not(swbpipe_replay))]
-            {
-                compare(&ex, &case_ref(ex_id), CASE, ex_id, every);
-                compare(&ex, &case_ref(pf_id), CASE, ex_id, |r| r["quantity"] == "support_reaction");
-            }
-            #[cfg(swbpipe_replay)]
-            {
-                let pf = solved(&pf_wire, Route::Preview, mode, pf_id);
-                for component in ["Fz", "My"] {
-                    let (e, p) = (find(&ex, CASE, "support_reaction_component_v2", "support:a", component, None, None)["value"].as_f64().unwrap(),
-                        find(&pf, CASE, "support_reaction_component_v2", "support:a", component, None, None)["value"].as_f64().unwrap());
-                    assert!(((e - p) / p).abs() <= 1.0e-12, "{ex_id} {component}: EX {e} PF {p}");
-                }
+            compare(&ex, &case_ref(ex_id), CASE, ex_id, every);
+            compare(&ex, &case_ref(pf_id), CASE, ex_id, |r| r["quantity"] == "support_reaction");
+            let pf = solved(&pf_wire, Route::Preview, mode, pf_id);
+            for component in ["Fz", "My"] {
+                let (e, p) = (find(&ex, CASE, "support_reaction_component_v2", "support:a", component, None, None)["value"].as_f64().unwrap(),
+                    find(&pf, CASE, "support_reaction_component_v2", "support:a", component, None, None)["value"].as_f64().unwrap());
+                assert!(((e - p) / p).abs() <= 1.0e-12, "{ex_id} {component}: EX {e} PF {p}");
             }
         }
     }
@@ -486,6 +480,138 @@ fn timoshenko_partial_span_wind_matches_the_reference() {
         let out = solved(&wire, Route::Exact, mode, "Timoshenko exposed_spans [0, 1]");
         checks_passed(&out, "Timoshenko [0, 1]");
         compare(&out, &reference, CASE, "Timoshenko exposed_spans [0, 1]", every);
+    }
+}
+
+// Why: Replay refuses shear flexibility with partial wind.
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn partial_wind_with_shear_on_an_older_milled_wall_matches_beam_theory() {
+    let (od, l, e, g) = (input("/section/outside_diameter_m"), length(), input("/material/elastic_modulus_Pa"), input("/material/shear_modulus_Pa_preview_route"));
+    // Why: Older input with no wall mark and no allowance uses the wall less its mill tolerance. W16T uses all of it.
+    let wall = input("/section/wall_thickness_m") - input("/section/mill_tolerance_m");
+    let (ro, ri) = (od / 2.0, od / 2.0 - wall);
+    let area = std::f64::consts::PI * (ro.powi(2) - ri.powi(2));
+    let inertia = std::f64::consts::PI * (ro.powi(4) - ri.powi(4)) / 4.0;
+    // Why: Shear factor of an annulus by strain energy, for a bore ratio m and Poisson's ratio nu.
+    let (m, nu) = (ri / ro, e / (2.0 * g) - 1.0);
+    let factor = 6.0 * (1.0 + nu).powi(2) * (1.0 + m * m).powi(2)
+        / ((7.0 + 14.0 * nu + 8.0 * nu * nu) * (1.0 + m * m).powi(2) + 4.0 * m * m * (5.0 + 10.0 * nu + 4.0 * nu * nu));
+    // Why: The wind acts on the pipe and its insulation.
+    let w = input("/wind/pressure_Pa") * input("/wind/shape_factor") * (od + 2.0 * input("/section/insulation_thickness_m"));
+    for (a, b) in [(0.0, 0.5), (0.2, 0.7), (0.5, 1.0)] {
+        let force = w * l * (b - a);
+        let moment = w * l * l * (b * b - a * a) / 2.0;
+        // Why: A force dF at x moves the free end by dF x^2 (3 L - x) / (6 E I) in bending and by dF x / (k G A) in shear.
+        let bending = w * l.powi(4) * (4.0 * (b.powi(3) - a.powi(3)) - (b.powi(4) - a.powi(4))) / (24.0 * e * inertia);
+        let shear = moment / (factor * g * area);
+        assert!(shear > 1.0e6 * RELATIVE * (bending + shear), "[{a}, {b}]: leaving out shear must fail this test");
+        let turn = w * l.powi(3) * (b.powi(3) - a.powi(3)) / (6.0 * e * inertia);
+        let mut wire = cantilever(Route::Preview, TIMOSHENKO, vec![case(CASE, Some(wind(&[], vec![("pipe:a-b", a, b)])), vec![])]);
+        wire["model"]["model_settings"] = json!({"shear_model": TIMOSHENKO});
+        for mode in MODES {
+            let what = format!("older milled wall, wind on [{a}, {b}], {}", mode.as_str());
+            let out = solved(&wire, Route::Preview, mode, &what);
+            checks_passed(&out, &what);
+            let row = |id: &str| {
+                let found: Vec<&Value> = rows(&out).iter().filter(|r| r["id"] == id && r["basis_ref"]["ref_id"] == CASE).collect();
+                assert_eq!(found.len(), 1, "{what}: {id}");
+                found[0]
+            };
+            let reaction = |component: &str| find(&out, CASE, "support_reaction_component_v2", "support:a", component, None, None);
+            for (name, row, unit, expected) in [
+                ("end movement", row("result:disp:node-b:uz"), "mm", 1000.0 * (bending + shear)),
+                ("end rotation", row("result:disp:node-b:ry"), "rad", -turn),
+                ("support force", reaction("Fz"), "N", -force),
+                ("support moment", reaction("My"), "N*m", moment),
+            ] {
+                assert_eq!(row["unit"], unit, "{what}: {name}");
+                let got = row["value"].as_f64().unwrap();
+                assert!((got - expected).abs() <= RELATIVE * expected.abs(), "{what}: {name} {got}, expected {expected}");
+            }
+        }
+    }
+}
+
+// Why: The window marks a milled wall nominal. The whole wall then carries the loads, with or without a contract.
+#[cfg(not(swbpipe_replay))]
+fn entered(shear_model: &str, generation: Value, allowance: bool) -> Value {
+    let mut wire = cantilever(Route::Preview, shear_model, vec![case(CASE, Some(generation), vec![])]);
+    let model = &mut wire["model"];
+    model["model_settings"] = json!({"shear_model": shear_model});
+    let section = &mut model["pipe_segments"][0]["section"];
+    section["mechanical_wall"] = json!("nominal");
+    if allowance {
+        section["corrosion_allowance"] = qv(input("/section/corrosion_allowance_m_exact_route"), "m");
+    }
+    wire
+}
+
+#[cfg(not(swbpipe_replay))]
+fn compare_entered(generation: &Value, reference: &Value, allowance: bool, rows_expected: usize) {
+    // Why: The W16T magnitudes and maxima follow from the components, which are compared.
+    let component = |r: &Value| ["support_reaction", "nodal_motion", "section_action", "section_stress"].contains(&r["quantity"].as_str().unwrap());
+    let wire = entered(reference["shear_model"].as_str().unwrap(), generation.clone(), allowance);
+    for mode in MODES {
+        let what = format!("entered line {} allowance {allowance} {}", reference["id"], mode.as_str());
+        let out = solved(&wire, Route::Preview, mode, &what);
+        checks_passed(&out, &what);
+        assert_eq!(exact_case(&out, CASE)["pipe_sections"][0]["stiffness_basis"], if allowance { Value::Null } else { json!("nominal_section") }, "{what}");
+        // Why: The reduced section needs an entered allowance.
+        let (n, _, _) = compare(&out, reference, CASE, &what, |r| component(r) && (allowance || r["section_basis"] != "reduced_section"));
+        assert_eq!(n, rows_expected, "{what}");
+    }
+}
+
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn wind_on_an_entered_line_with_no_contract_matches_the_whole_wall_references() {
+    let w16t: Value = serde_json::from_str(W16T_REFERENCES).unwrap();
+    let partial = ["W16T-CANT-INTERIOR", "W16T-CANT-PROXIMAL", "W16T-CANT-DISTAL", "W16T-CANT-NEARFULL", "W16T-CANT-INTERIOR-EB"];
+    let mut compared: Vec<(Value, Value)> = w16t["cases"].as_array().unwrap().iter().filter(|c| partial.contains(&c["id"].as_str().unwrap()))
+        .map(|c| {
+            let span = &c["request"]["marks"]["pipe:a-b"][0];
+            (c.clone(), wind(&[], vec![("pipe:a-b", rational(&span[0]), rational(&span[1]))]))
+        }).collect();
+    assert_eq!(compared.len(), partial.len());
+    for id in ["W16C-WIND-FULL-EX-EB", "W16C-WIND-FULL-EX-TIMOSHENKO", "W16C-WIND-PARTIAL-EX-EB"] {
+        let reference = case_ref(id);
+        let generation = reference_request(&reference).1["model"]["load_cases"][0]["equivalent_static"].clone();
+        compared.push((reference, generation));
+    }
+    for (reference, generation) in &compared {
+        compare_entered(generation, reference, false, 53);
+        compare_entered(generation, reference, true, 58);
+    }
+}
+
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn seismic_load_on_an_entered_line_with_no_contract_matches_the_whole_wall_references() {
+    let i = |name: &str| input(&format!("/section/{name}"));
+    let (ro, wall) = (i("outside_diameter_m") / 2.0, i("wall_thickness_m"));
+    let annulus = |outer: f64, inner: f64| std::f64::consts::PI * (outer * outer - inner * inner);
+    // Why: The metal has the whole wall. The bore holds what the mill tolerance and any entered allowance take from it.
+    let mass = |allowance: f64| i("material_density_kg_per_m3") * annulus(ro, ro - wall)
+        + i("contents_density_kg_per_m3") * annulus(ro - wall + i("mill_tolerance_m") + allowance, 0.0)
+        + i("insulation_density_kg_per_m3") * annulus(ro + i("insulation_thickness_m"), ro);
+    let with_allowance = mass(i("corrosion_allowance_m_exact_route"));
+    let stated = derived("mass_per_length_exact_route_kg_per_m");
+    assert!((with_allowance - stated).abs() <= RELATIVE * stated, "{with_allowance} vs {stated}");
+    let ratio = mass(0.0) / with_allowance;
+    assert!(1.0 - ratio > 1.0e6 * RELATIVE, "the allowance must change the mass by far more than the tolerance");
+    for id in ["W16C-SEISMIC-EX-EB", "W16C-SEISMIC-EX-TIMOSHENKO"] {
+        let reference = case_ref(id);
+        compare_entered(&seismic(), &reference, true, 58);
+        // Why: Every answer is proportional to the mass per length, and without an allowance only the contents differ.
+        let mut lighter = reference.clone();
+        for r in lighter["rows"].as_array_mut().unwrap() {
+            r["value"] = json!(value(r) * ratio);
+        }
+        for scale in lighter["zero_scales"].as_object_mut().unwrap().values_mut() {
+            scale["value"] = json!(value(scale) * ratio);
+        }
+        compare_entered(&seismic(), &lighter, false, 53);
     }
 }
 
@@ -600,7 +726,7 @@ fn replaced_spans_are_skipped_by_seismic_and_refused_for_wind() {
 /// generate per member; the support and tip match the one-pipe reference.
 #[test]
 fn shared_sections_generate_per_member() {
-    for (route, id) in [(Route::Exact, "W16C-SEISMIC-EX-EB"), #[cfg(swbpipe_replay)] (Route::Preview, "W16C-SEISMIC-PF")] {
+    for (route, id) in [(Route::Exact, "W16C-SEISMIC-EX-EB"), (Route::Preview, "W16C-SEISMIC-PF")] {
         let reference = case_ref(id);
         let mut first = pipe("pipe:a-m", "node:a", "node:m", route);
         let mut second = pipe("pipe:m-b", "node:m", "node:b", route);
@@ -648,7 +774,6 @@ fn non_si_inputs_match_the_si_references() {
     for id in ["W16C-SEISMIC-EX-EB", "W16C-SEISMIC-PF", "W16C-WIND-PARTIAL-EX-EB", "W16C-WIND-FULL-PF"] {
         let reference = case_ref(id);
         let (route, mut wire) = reference_request(&reference);
-        if !cfg!(swbpipe_replay) && route == Route::Preview { continue; }
         convert(&mut wire);
         for mode in MODES {
             let out = solved(&wire, route, mode, &format!("{id} non-SI"));
@@ -666,7 +791,6 @@ fn authored_and_generated_loads_mix() {
     for id in ["W16C-SEISMIC-EX-EB", "W16C-SEISMIC-PF"] {
         let reference = case_ref(id);
         let route = if reference["route"] == "EX" { Route::Exact } else { Route::Preview };
-        if !cfg!(swbpipe_replay) && route == Route::Preview { continue; }
         let wire = cantilever(route, EULER_BERNOULLI, vec![case(CASE, Some(seismic()), vec![distributed("load:authored", "pipe:a-b", "global_y", w)])]);
         for mode in MODES {
             let out = solved(&wire, route, mode, "mixed");
@@ -706,7 +830,6 @@ fn certified_source_controls() {
     for id in ["W16C-SEISMIC-EX-EB", "W16C-SEISMIC-PF"] {
         let reference = case_ref(id);
         let route = if reference["route"] == "EX" { Route::Exact } else { Route::Preview };
-        if !cfg!(swbpipe_replay) && route == Route::Preview { continue; }
         let wire = cantilever(route, EULER_BERNOULLI, vec![case(CASE, Some(seismic()), vec![distributed(&lookalike, "pipe:a-b", "global_y", w)])]);
         for mode in MODES {
             let out = solved(&wire, route, mode, "lookalike");
@@ -722,7 +845,7 @@ fn certified_source_controls() {
     }
     // The exact collision.
     let collision = format!("{CASE}:generated:seismic:global-y:element-0");
-    for route in [Route::Exact, #[cfg(swbpipe_replay)] Route::Preview] {
+    for route in [Route::Exact, Route::Preview] {
         let wire = cantilever(route, EULER_BERNOULLI, vec![case(CASE, Some(seismic()), vec![distributed(&collision, "pipe:a-b", "global_y", w)])]);
         let found = refused(&wire, "EQUIVALENT_STATIC_GENERATED_ID_COLLISION", "collision");
         assert!(found[0]["affected_refs"].as_array().unwrap().contains(&json!(collision)));
@@ -1026,7 +1149,7 @@ fn generated_identities_are_refused_document_wide() {
         }
     };
     // A stored primitive of another case, which generates nothing.
-    for route in [Route::Exact, #[cfg(swbpipe_replay)] Route::Preview] {
+    for route in [Route::Exact, Route::Preview] {
         let wire = cantilever(route, EULER_BERNOULLI, vec![case(CASE, Some(seismic()), vec![]),
             case(OTHER, None, vec![distributed(&generated, "pipe:a-b", "global_z", 250.0)])]);
         let found = refused(&wire, "EQUIVALENT_STATIC_GENERATED_ID_COLLISION", &format!("{route:?} stored in another case"));
@@ -1042,29 +1165,26 @@ fn generated_identities_are_refused_document_wide() {
             expect(&found, &[CASE, OTHER], &generated, "load-state twin");
         }
     }
-    #[cfg(swbpipe_replay)]
-    {
-        // Why: The added weight in the other case must collide with this element’s generated seismic load.
-        let pipe_id = "generated:seismic:global-y:element-0";
-        let generating = format!("load:condition-added-weight:{}:{OTHER}:{}", OTHER.len(), pipe_id.len());
-        let lowered_id = format!("{generating}:{pipe_id}");
-        let mut lowered = cantilever(Route::Preview, EULER_BERNOULLI, vec![case(&generating, Some(seismic()), vec![]), case(OTHER, None, vec![])]);
-        let model = &mut lowered["model"];
-        let renamed = serde_json::to_string(&*model).unwrap().replace("\"pipe:a-b\"", &format!("\"{pipe_id}\""));
-        *model = serde_json::from_str(&renamed).unwrap();
-        model["pipe_segments"][0]["condition_set_ref"] = json!("cs");
-        model["condition_sets"] = json!([{"id": "cs", "provenance": PROV, "installation_temperature": qv(20.0, "degC"),
-            "conditions": [{"key": "OPE1", "temperature": qv(20.0, "degC")}], "added_weight": {"magnitude": qv(-1.0, "N/m"), "direction": "global_z"}}]);
-        model["load_cases"][1]["condition_use"] = json!({"added_weight": true});
-        let mut unused = lowered.clone();
-        unused["model"]["load_cases"][1].as_object_mut().unwrap().remove("condition_use");
-        for mode in MODES {
-            solved(&unused, Route::Preview, mode, "without the added weight, nothing collides");
-        }
-        let found = refused(&lowered, "EQUIVALENT_STATIC_GENERATED_ID_COLLISION", "added by lowering to another case");
-        assert_eq!(found.len(), 1, "{found:?}");
-        expect(&found, &[&generating, OTHER], &lowered_id, "added by lowering");
+    // Why: The added weight in the other case must collide with this element’s generated seismic load.
+    let pipe_id = "generated:seismic:global-y:element-0";
+    let generating = format!("load:condition-added-weight:{}:{OTHER}:{}", OTHER.len(), pipe_id.len());
+    let lowered_id = format!("{generating}:{pipe_id}");
+    let mut lowered = cantilever(Route::Preview, EULER_BERNOULLI, vec![case(&generating, Some(seismic()), vec![]), case(OTHER, None, vec![])]);
+    let model = &mut lowered["model"];
+    let renamed = serde_json::to_string(&*model).unwrap().replace("\"pipe:a-b\"", &format!("\"{pipe_id}\""));
+    *model = serde_json::from_str(&renamed).unwrap();
+    model["pipe_segments"][0]["condition_set_ref"] = json!("cs");
+    model["condition_sets"] = json!([{"id": "cs", "provenance": PROV, "installation_temperature": qv(20.0, "degC"),
+        "conditions": [{"key": "OPE1", "temperature": qv(20.0, "degC")}], "added_weight": {"magnitude": qv(-1.0, "N/m"), "direction": "global_z"}}]);
+    model["load_cases"][1]["condition_use"] = json!({"added_weight": true});
+    let mut unused = lowered.clone();
+    unused["model"]["load_cases"][1].as_object_mut().unwrap().remove("condition_use");
+    for mode in MODES {
+        solved(&unused, Route::Preview, mode, "without the added weight, nothing collides");
     }
+    let found = refused(&lowered, "EQUIVALENT_STATIC_GENERATED_ID_COLLISION", "added by lowering to another case");
+    assert_eq!(found.len(), 1, "{found:?}");
+    expect(&found, &[&generating, OTHER], &lowered_id, "added by lowering");
     // Two generating cases whose generated identities coincide: a component
     // identity carries its component's id, so case B's item for component
     // `valve:c:generated:...` equals case X's item for `valve:d` when X is B's
@@ -1076,7 +1196,6 @@ fn generated_identities_are_refused_document_wide() {
     for ((b, head), (route, x_first)) in [("case:b", "valve:c"), ("case:b:generated", "valve:c:generated")].into_iter().flat_map(|names| {
         [(Route::Exact, false), (Route::Exact, true), (Route::Preview, false), (Route::Preview, true)].map(|order| (names, order))
     }) {
-        if !cfg!(swbpipe_replay) && route == Route::Preview { continue; }
         let name2 = "valve:d";
         let name = format!("{head}:generated:seismic:global-y:component:{}:{name2}", name2.len());
         let x = format!("{b}:generated:seismic:global-y:component:{}:{head}", name.len());
