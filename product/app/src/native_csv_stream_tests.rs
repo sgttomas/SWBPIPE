@@ -293,3 +293,140 @@ fn the_persons_plan_alone_survives_other_reads_and_refusals() {
     assert!(Arc::ptr_eq(&saved, &preview.selected(&last_key).unwrap()));
     assert!(preview.selected(&selection).is_err());
 }
+
+#[test]
+fn stress_combinations_keep_their_sign_on_nominal_mill_and_reduced_sections() {
+    use crate::publication;
+    use swbpipe_case_solving::{PreviewSolverMode, run_linear_static_preview_value_with_mode};
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/results/skew_along_direction_combinations_preview.json");
+    let fixture: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let catalogue = crate::Capabilities::installed().unwrap().kinds;
+    for exact in [true, false] {
+        for secondary in ["mill_section", "reduced_section"] {
+            let mut input = fixture["request"].clone();
+            let model = &mut input["model"];
+            model["nodes"][1]["position"]["x"] = json!(1.0);
+            model["supports"].as_array_mut().unwrap().truncate(1);
+            let section = &mut model["pipe_segments"][0]["section"];
+            section["mill_tolerance"] = json!({"unit":"m","value":0.001});
+            if secondary == "reduced_section" {
+                section["corrosion_allowance"] = json!({"unit":"m","value":0.002});
+            }
+            if exact {
+                model["pressure_contract"] = json!({"version":"3.0.0","mode":"exact_pressure_v3","shear_model":"euler_bernoulli"});
+                let material = &mut model["materials"][0];
+                material.as_object_mut().unwrap().remove("shear_modulus");
+                material["constitutive_basis"] = json!("homogeneous_isotropic_E_nu_v1");
+                material["poisson_ratio"] = json!({"unit":"1","value":0.25});
+                for case in model["load_cases"].as_array_mut().unwrap() {
+                    case["pressure_regions"] = json!([]);
+                }
+            }
+            let mut solved = run_linear_static_preview_value_with_mode(
+                input,
+                PreviewSolverMode::SparseInteractive,
+            )
+            .unwrap();
+            assert_eq!(
+                solved.status.mechanics, "MECHANICS_SOLVED",
+                "{:?}",
+                solved.diagnostics
+            );
+            let kind = "element_local_axial_normal_stress";
+            let mut unknown = solved
+                .results
+                .iter()
+                .find(|r| {
+                    r.kind == kind && r.basis_ref.as_ref().is_some_and(|b| b.ref_id == "C_SIGNED")
+                })
+                .unwrap()
+                .clone();
+            unknown.id = "unknown-section".into();
+            unknown.metadata.as_mut().unwrap().basis =
+                "recovered_from_local_element_stiffness; section_basis=unknown_section".into();
+            solved.results.push(unknown);
+            let frame =
+                publication::receive(publication::encode(solved, usize::MAX).unwrap()).unwrap();
+            let identity = Identity {
+                solve: "cantilever".into(),
+                state: secondary.into(),
+                revision: 1,
+            };
+            let held = Held::new(identity, frame, catalogue.clone()).unwrap();
+            let query: Query =
+                serde_json::from_value(json!({"offset":0,"limit":1000,"filter":{"kinds":[kind]}}))
+                    .unwrap();
+            let raw = held.page(&query).unwrap();
+            let table = held.table(&query, DisplayUnits::Si).unwrap();
+            let mut csv = Vec::new();
+            assert_eq!(
+                held.write_csv(&query, DisplayUnits::Si, &mut csv).unwrap(),
+                raw.total
+            );
+            let csv = String::from_utf8(csv).unwrap();
+            let lines = csv.lines().skip(4).collect::<Vec<_>>();
+            assert_eq!(lines.len(), raw.total);
+            let mut seen = std::collections::BTreeSet::new();
+            let mut rejected_unknown = false;
+            for (index, item) in raw.rows.iter().enumerate() {
+                let row = &item.row;
+                let shown = &table.rows[index];
+                let sign = &shown.sign;
+                assert_eq!(shown.ordinal, item.ordinal);
+                assert_eq!(shown.value, row.value);
+                assert!(lines[index].ends_with(&format!("\"{}\",\"{sign}\"", row.id)));
+                if row.id == "unknown-section" {
+                    assert!(sign.contains("unclear") && !sign.contains("tension"));
+                    rejected_unknown = true;
+                    continue;
+                }
+                let basis = row.basis_ref.as_ref().unwrap();
+                if basis.ref_type != "combination" {
+                    continue;
+                }
+                let section = row
+                    .metadata
+                    .as_ref()
+                    .unwrap()
+                    .basis
+                    .split_once("; section_basis=")
+                    .unwrap()
+                    .1;
+                assert!(section == "nominal_section" || section == secondary);
+                let op = basis.ref_id.as_str();
+                seen.insert((op, section));
+                let expected = match op {
+                    "C_SIGNED" => "Linear combination",
+                    "C_DIFF" => "Difference",
+                    "C_ENV" => "Envelope. Maximum",
+                    "C_SRSS" => "SRSS",
+                    "C_ABS" => "Absolute sum",
+                    _ => panic!("unexpected operation {op}"),
+                };
+                assert!(
+                    sign.contains(expected),
+                    "{op} {section} exact={exact}: {sign}"
+                );
+                let unsigned = matches!(op, "C_SRSS" | "C_ABS");
+                assert_eq!(
+                    sign.contains("Positive normal stress is tension"),
+                    !unsigned
+                );
+                if unsigned {
+                    assert!(sign.contains("no direction"));
+                }
+            }
+            assert!(rejected_unknown);
+            for op in ["C_SIGNED", "C_DIFF", "C_ENV", "C_SRSS", "C_ABS"] {
+                for section in ["nominal_section", secondary] {
+                    assert!(
+                        seen.contains(&(op, section)),
+                        "{op} {section} exact={exact}: {seen:?}"
+                    );
+                }
+            }
+        }
+    }
+}

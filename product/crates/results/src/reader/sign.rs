@@ -51,7 +51,7 @@ fn operation(basis: &str, method: &str, sign: &str, section: Section) -> Option<
         _ if section != Section::NotApplicable
             && matches!(
                 method.split_once("; section_basis="),
-                Some((recovery, "nominal_section" | "reduced_section"))
+                Some((recovery, "nominal_section" | "mill_section" | "reduced_section"))
                     if !recovery.trim().is_empty() && !recovery.starts_with("explicit_user_")
             ) =>
         {
