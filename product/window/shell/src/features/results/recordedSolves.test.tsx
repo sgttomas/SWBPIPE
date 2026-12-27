@@ -10,7 +10,8 @@ async function results(reply: () => unknown) {
   const panel = () => <ResultsPanel session={started.session} snapshot={started.session.snapshot()} close={() => {}}/>;
   const view = render(panel());
   const asked = () => started.calls.filter(call => call.name === "read_project_history");
-  await waitFor(() => assert.equal(document.querySelector('[aria-busy="true"]'), null));
+  // Why: Comparing the element itself prints the whole page tree on every early poll and can use up the wait.
+  await waitFor(() => assert.ok(!document.querySelector('[aria-busy="true"]')));
   return {...started, asked, again:() => view.rerender(panel())};
 }
 
