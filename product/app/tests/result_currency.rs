@@ -453,7 +453,9 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
     let mut unavailable = Vec::new();
     let mut unproved = Vec::new();
     let mut linked_solves = 0;
-    let trials = editor.operations().flat_map(|op| {
+    // Why: An edit of the open pack leaves the model and its solve current. tests/evaluate_rules.rs holds that.
+    let of_the_model = || editor.operations().filter(|op| !matches!(op.effect, Action::Other { .. }));
+    let trials = of_the_model().flat_map(|op| {
         let name = op.name.as_str();
         let mut trials = Vec::new();
         if let Some((initial, reason, linked)) = prerequisites(op, &solved, &draft) {
@@ -605,7 +607,7 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
     assert_eq!(linked_solves, 4);
     assert_eq!(
         solved_count + 2 * (unavailable.len() + unproved.len()),
-        2 * editor.operations().count()
+        2 * of_the_model().count()
     );
     assert!(
         unavailable.len() <= 8,

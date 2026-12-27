@@ -19,7 +19,7 @@ export type ViewProps = Readonly<{
   revision:number;
   previews:readonly Preview[];
   selected?:SelectionKey;
-  // Why: A fresh object requests navigation even when the key repeats.
+  // Why: Except for a units refresh, a fresh object requests navigation even when the key repeats.
   locate?:Locate;
   onReturnToModel?:()=>void;
   onSelect:(place:SelectionKey)=>void;

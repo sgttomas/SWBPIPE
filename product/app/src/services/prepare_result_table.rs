@@ -7,6 +7,7 @@ use std::sync::Arc;
 mod native_result_download;
 #[path = "../native_csv_stream.rs"]
 mod stream;
+pub(super) use {native_result_download::SaveAdmission, stream::save_new};
 
 #[derive(Default)]
 pub(crate) struct Tables {

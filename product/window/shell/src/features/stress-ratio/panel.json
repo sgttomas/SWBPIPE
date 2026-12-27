@@ -1,0 +1,6 @@
+{
+  "id": "stress-ratio",
+  "title": "Stress and ratio table",
+  "example": "Write a rule pack and solve, then read which places are within or exceeding your own limits.",
+  "entry": "StressRatioTablePanel.tsx"
+}

@@ -24,7 +24,7 @@ fn edit(kind: &str, id: &str, values: Value) -> Value {
 }
 
 fn delete(kind: &str, id: &str) -> Value {
-    let mut step = call("delete_component", id);
+    let mut step = call(&catalogue().operation("delete_component").unwrap().name, id);
     step["arguments"]["record"] = json!(kind);
     step
 }
@@ -745,6 +745,20 @@ fn a_rigid_member_keeps_its_station_and_a_changing_chord_must_fit_the_bend() {
         );
         assert_entered(&editor, &station, actor);
         let turn = edit("node", "end", json!({"x":q(0.,"m"),"y":q(2.,"m")}));
+        // Why: The station has a place, but the transverse centre of gravity needs a roll.
+        let reason = reject(&mut editor, actor, &turn);
+        assert!(
+            reason.contains("valve") && reason.contains("local y"),
+            "{reason}"
+        );
+        let aim = edit(
+            "valve",
+            "valve",
+            json!({
+                "local_y_x":q(0.,"1"),"local_y_y":q(0.,"1"),"local_y_z":q(1.,"1")
+            }),
+        );
+        apply(&mut editor, actor, &aim);
         apply(&mut editor, actor, &turn);
         assert_entered(&editor, &station, actor);
         let rotate_bend = edit("node", "bend-end", json!({"x":q(0.,"m"),"y":q(6.,"m")}));

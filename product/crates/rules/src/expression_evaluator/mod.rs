@@ -15,11 +15,13 @@ use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
 
+use serde::Serialize;
+
 pub use open_pipe_stress_units::Dimension;
 
 mod exact;
 mod unit;
-use exact::{begin_work, work_done, Real, Refusal};
+use exact::{begin_work, conversion_made, work_done, Real, Refusal};
 pub use unit::{Measure, Power, Unit, UnitRefusal};
 
 /// The version of the language this evaluator implements. Version 1.1.0 adds powers
@@ -377,6 +379,8 @@ pub struct EvaluationResult {
     pub value: Option<EvaluationValue>,
     pub statuses: Vec<AnalysisStatus>,
     pub source_variable_ids: Vec<String>,
+    /// Whether quantities of different units met on the way to the value.
+    pub converted: bool,
     pub findings: Vec<EvaluationFinding>,
 }
 
@@ -420,7 +424,7 @@ pub fn evaluate(input: &EvaluationInput) -> EvaluationResult {
     let mut source_variable_ids = Vec::new();
     if let Some(finding) = beyond_size(&input.expression) {
         findings.push(finding);
-        return EvaluationResult { value: None, statuses, source_variable_ids, findings };
+        return EvaluationResult { value: None, statuses, source_variable_ids, converted: false, findings };
     }
     begin_work();
     let value = eval_part(
@@ -430,6 +434,8 @@ pub fn evaluate(input: &EvaluationInput) -> EvaluationResult {
         &mut source_variable_ids,
         &mut findings,
     );
+
+    let converted = conversion_made();
 
     if let Some(EvaluationValue::Quantity(own)) = &value {
         let settled = own.settles();
@@ -457,6 +463,7 @@ pub fn evaluate(input: &EvaluationInput) -> EvaluationResult {
         value: if findings.is_empty() { value } else { None },
         statuses,
         source_variable_ids,
+        converted,
         findings,
     }
 }
@@ -1421,19 +1428,60 @@ fn multiply(
     computed(Ok(left.number().times(right.number())), unit, "multiply", NON_FINITE_PRODUCT, findings)
 }
 
+// Why: One list gives each reason with the words every table, file, reply and report shows.
+macro_rules! reasons_for_no_ratio {
+    ($($name:ident = $words:literal),+ $(,)?) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum NoRatio { $($name),+ }
+
+        impl NoRatio {
+            pub const ALL: &[Self] = &[$(Self::$name),+];
+
+            pub fn words(self) -> &'static str {
+                match self { $(Self::$name => $words),+ }
+            }
+        }
+    };
+}
+
+reasons_for_no_ratio! {
+    Condition = "the rule is a condition",
+    TemperatureReading = "a temperature on a scale",
+    ZeroLimit = "limit of zero",
+    NegativeLimit = "negative limit",
+    NegativeValueUpperLimit = "negative value, upper limit",
+    NegativeValueLowerLimit = "negative value, lower limit",
+    ZeroValueLowerLimit = "value of zero, lower limit",
+    NoOneNumber = "no one number can be given for it",
+}
+
+impl fmt::Display for NoRatio {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "No ratio: {}", self.words())
+    }
+}
+
 /// How much of its limit a value takes up, above 1 past it: the value over an upper limit,
-/// or a lower limit over the value. `None` where that would mean nothing, for a limit that
-/// is not above zero, a value below zero, a value of zero under a lower limit, a reading on
-/// a temperature scale, or a share that binary64 has no one number for.
-pub fn share_of_limit(value: &Measure, limit: &Measure, upper: bool) -> Option<f64> {
-    let limit_above_zero = limit.number().sign() == Some(Ordering::Greater);
-    let value_sign = value.number().sign()?;
-    let formed = limit_above_zero && (value_sign.is_gt() || (upper && value_sign.is_eq()));
+/// or a lower limit over the value. Where that would mean nothing, the reason.
+pub fn share_of_limit(value: &Measure, limit: &Measure, upper: bool) -> Result<f64, NoRatio> {
+    if value.unit().is_absolute_temperature() || limit.unit().is_absolute_temperature() {
+        return Err(NoRatio::TemperatureReading);
+    }
+    match (limit.number().sign(), value.number().sign()) {
+        (Some(Ordering::Equal), _) => Err(NoRatio::ZeroLimit),
+        (Some(Ordering::Less), _) => Err(NoRatio::NegativeLimit),
+        // Why: A value whose sign cannot be told is withheld before it is judged.
+        (None, _) | (_, None) => Err(NoRatio::NoOneNumber),
+        (_, Some(Ordering::Less)) if upper => Err(NoRatio::NegativeValueUpperLimit),
+        (_, Some(Ordering::Less)) => Err(NoRatio::NegativeValueLowerLimit),
+        (_, Some(Ordering::Equal)) if !upper => Err(NoRatio::ZeroValueLowerLimit),
+        _ => Ok(()),
+    }?;
     let (top, bottom) = if upper { (value, limit) } else { (limit, value) };
-    let share = formed.then(|| divide(top.clone(), bottom.clone(), &mut Vec::new())).flatten()?;
-    match share {
-        EvaluationValue::Quantity(share) if share.unit().is_number() && share.settles() => Some(share.value()),
-        _ => None,
+    match divide(top.clone(), bottom.clone(), &mut Vec::new()) {
+        Some(EvaluationValue::Quantity(share)) if share.unit().is_number() && share.settles() => Ok(share.value()),
+        _ => Err(NoRatio::NoOneNumber),
     }
 }
 
@@ -3668,5 +3716,14 @@ mod tests {
             assert_eq!(result.value, None);
             assert_eq!(result.source_variable_ids, vec!["x"]);
         }
+    }
+
+    // Why: So a value that is judged always has a sign, and its ratio or the lack of one follows.
+    #[test]
+    fn a_value_too_near_zero_to_tell_its_sign_is_withheld() {
+        let root = |value: f64| Expression::Root { degree: 2, operand: Box::new(ratio_literal(value)) };
+        let sum = || binary(BinaryOperator::Add, root(2.0), root(3.0));
+        let result = evaluate(&input(binary(BinaryOperator::Subtract, sum(), sum()), Vec::new()));
+        assert_eq!((result.value, result.findings[0].code), (None, FindingCode::OrderNotEstablished));
     }
 }

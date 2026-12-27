@@ -1,10 +1,12 @@
 //! Count the steps that a refused undo replays before it names a way or stops.
 use super::*;
-use crate::editor::{Catalogue, Editor, Model, Travel};
+use crate::editor::{Catalogue, Editor, Model, RequestScope, Travel};
 use open_pipe_stress_canonical_json::model::Author;
 use serde_json::json;
 use std::path::Path;
 
+#[path = "../../../../tests/support/advice.rs"]
+mod advice;
 #[path = "../../../../../model-records/tests/support/cantilever.rs"]
 mod beam;
 #[path = "../../../../tests/support/weights.rs"]
@@ -81,4 +83,88 @@ fn a_refusal_replays_at_most_thirty_steps_or_about_two_undos() {
             undo(&mut history, latest).unwrap();
         }
     }
+}
+
+struct Draw(u64);
+impl Draw {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 33) as usize % n
+    }
+}
+
+// Why: One seed always gives the same history, so each piece of advice starts from an equal copy.
+fn wandered(list: &Catalogue, seed: u64) -> History<'_, ()> {
+    let draw = &mut Draw(seed);
+    let mut history = history(list, 0, 0);
+    for n in 0..14 {
+        let steps = history.steps.len();
+        if n > 5 && draw.below(2) == 0 {
+            let step = 1 + draw.below(steps) as u64;
+            let act = match draw.below(6) {
+                0..=2 => Travel::UndoRequest(step),
+                3 => Travel::RedoStep(step),
+                _ => Travel::UndoStep(step),
+            };
+            let _ = history.travel(Author::Person, "go", act);
+            continue;
+        }
+        let set = |id: &str, z: usize| {
+            json!({"id":id,"operation":"set_field","arguments":{"target":id,"record":"node",
+            "values":{"z":{"value":z,"unit":"m"}}}})
+        };
+        let [pipe, node] = [["AB", "BC"], ["A", "C"]].map(|names| names[draw.below(2)]);
+        let edit = match draw.below(4) {
+            0 => set(["A", "B"][draw.below(2)], 1 + draw.below(6)),
+            1 => json!({"id":"W","operation":"create_primitive_load","arguments":{
+                "target":format!("W{n}"),"position":0,"record":"distributed_load","case":"case",
+                "values":{"element":pipe,"axes":"local","is_weight":true,
+                "z":{"value":-5,"unit":"N/m"}}}}),
+            _ => json!({"id":"name","operation":"rename_node","arguments":{
+                "target":node,"values":{"name":format!("N{n}")}}}),
+        };
+        let session = "trial".into();
+        let sequence = 1 + draw.below(3) as u64;
+        let scope = RequestScope { session, sequence };
+        history
+            .apply_assistant(scope, "ask", &edit.to_string())
+            .unwrap();
+    }
+    history
+}
+
+#[test]
+fn the_sure_way_back_to_an_entry_always_works() {
+    let list = catalogue();
+    let [mut single, mut whole, mut far] = [0; 3];
+    for seed in 1..=60 {
+        let first = wandered(&list, seed);
+        let undone = (0..first.steps.len()).filter(|&i| !first.steps[i].applied);
+        let groups = first.redo.iter().filter(|g| g.steps.len() > 1);
+        let groups = groups.map(|g| g.steps.clone());
+        for selected in undone.map(|i| vec![i]).chain(groups) {
+            let mut h = wandered(&list, seed);
+            let reason = format!("Refused. {}", h.sure(&selected, true));
+            let acts = advice::sure(&reason, &h).unwrap();
+            far += usize::from(acts.len() > 4);
+            for act in acts {
+                h.travel(Author::Person, "advice", act)
+                    .unwrap_or_else(|e| panic!("{seed} {selected:?} {reason}: {e}"));
+            }
+            let done = selected.iter().all(|&i| h.steps[i].applied);
+            assert!(done, "{seed} {selected:?} {reason}");
+            *(if selected.len() > 1 {
+                &mut whole
+            } else {
+                &mut single
+            }) += 1;
+        }
+    }
+    assert!(
+        single > 60 && whole > 10 && far > 30,
+        "{single} {whole} {far}"
+    );
 }

@@ -13,21 +13,29 @@
 //! moves nothing. These edits read the chord from the coordinates in metres, as the solver does.
 use super::motion::{map_vector, measured, named, Motion, Point, AXIS_ROUNDOFF};
 use super::{Ids, Values};
-use crate::editor::{component::is_component, creation, write_fields};
+use crate::editor::{authoring::Effect, component::is_component, creation, write_fields};
 use crate::geometry_operations::{add, convert, cross, dot, scale, sub};
 use crate::load_state_authoring::explicit_weight;
 use crate::pipe_reconnect::kernel_axes;
-use open_pipe_stress_canonical_json::model::{Author, Draft, Model, Quantity, Record};
+use open_pipe_stress_canonical_json::model::{
+    same_after_conversion, Author, Draft, Model, Quantity, Record,
+};
 use open_pipe_stress_units::Dimension;
 use std::collections::{BTreeMap, BTreeSet};
+
+const CENTRE: [&str; 3] = [
+    "centre_of_gravity_x",
+    "centre_of_gravity_y",
+    "centre_of_gravity_z",
+];
 
 type Frame = [Point; 3];
 type Ends = [[Quantity; 3]; 2];
 
 // Why: At 1e7 m a double coordinate can turn a 0.2 m pipe by 1e-8 rad. Such a move must still work.
-const STORED_TURN: f64 = 1e-6;
+pub(super) const STORED_TURN: f64 = 1e-6;
 
-fn unit(v: Point) -> Option<Point> {
+pub(super) fn unit(v: Point) -> Option<Point> {
     let largest = v.iter().fold(0_f64, |m, x| m.max(x.abs()));
     if largest == 0. {
         return None;
@@ -64,7 +72,7 @@ fn around(axis: Point) -> Frame {
     frame(axis, std::array::from_fn(|i| f64::from(i == smallest))).unwrap()
 }
 
-fn global(axes: Frame, v: Point) -> Point {
+pub(super) fn global(axes: Frame, v: Point) -> Point {
     std::array::from_fn(|i| (0..3).map(|j| axes[j][i] * v[j]).sum())
 }
 
@@ -431,7 +439,86 @@ fn span([from, to]: &Ends) -> Result<Point, String> {
     Ok(chord)
 }
 
-fn located<'r>(find: impl Fn(&str) -> Option<&'r Record>, member: &'r Record) -> &'r Record {
+fn same_length(a: &Quantity, b: &Quantity) -> bool {
+    if a.unit == b.unit {
+        return a.value == b.value;
+    }
+    let metres = |q: &Quantity| {
+        convert(q.value, &q.unit, "m", Dimension::Length)
+            .ok()
+            .filter(|x| *x != 0. || q.value == 0.)
+    };
+    metres(a)
+        .zip(metres(b))
+        .is_some_and(|(x, y)| same_after_conversion(x, y))
+}
+
+pub(in crate::editor) fn same_centre(a: &Record, b: &Record) -> bool {
+    CENTRE
+        .iter()
+        .all(|key| match (a.quantity(key), b.quantity(key)) {
+            (Some(x), Some(y)) => same_length(x, y),
+            (None, None) => true,
+            _ => false,
+        })
+}
+
+// Why: Subtracting distant coordinates loses precision on that coordinate alone.
+struct Difference {
+    value: Point,
+    error: Point,
+}
+
+impl Difference {
+    fn between(start: &[Quantity; 3], end: &[Quantity; 3], movement: bool) -> Result<Self, String> {
+        let mut value = [0.; 3];
+        let mut error = [0.; 3];
+        for i in 0..3 {
+            let a = &start[i];
+            let b = &end[i];
+            if a == b || movement && same_length(a, b) {
+                continue;
+            }
+            let metres = |q: &Quantity| {
+                convert(q.value, &q.unit, "m", Dimension::Length).map_err(|e| e.message)
+            };
+            let (x, y) = (metres(a)?, metres(b)?);
+            value[i] = creation::separation(a, b, "m")?;
+            // Why: In a shared unit the subtraction precedes conversion. Otherwise both inputs round again.
+            let uncertainty = |v: f64| v.abs() * f64::EPSILON;
+            error[i] = (uncertainty(x) + uncertainty(y)) * if a.unit == b.unit { 0.5 } else { 1.5 };
+        }
+        Ok(Self { value, error })
+    }
+
+    fn along(&self, other: &Self) -> bool {
+        if other.value == [0.; 3] {
+            return true;
+        }
+        // Why: An entered displacement across an exactly level chord is evidence even far from the origin.
+        if (0..3).any(|i| (self.value[i] == 0.) != (other.value[i] == 0.)) {
+            return false;
+        }
+        // Why: Scale before taking cross products to keep very small or large lengths in range.
+        let scaled = |v: &Self| {
+            let size = v.value.iter().fold(0_f64, |m, x| m.max(x.abs()));
+            (v.value.map(|x| x / size), v.error.map(|x| x / size))
+        };
+        let (a, da) = scaled(self);
+        let (b, db) = scaled(other);
+        let error = |i: usize, j: usize| da[i] * b[j].abs() + db[j] * a[i].abs();
+        [(0, 1), (1, 2), (2, 0)].into_iter().all(|(i, j)| {
+            let (p, q) = (a[i] * b[j], a[j] * b[i]);
+            same_after_conversion(p, q)
+                || (p.signum() == q.signum() && (p - q).abs() <= error(i, j) + error(j, i))
+        })
+    }
+}
+
+pub(super) fn located<'r>(
+    find: impl Fn(&str) -> Option<&'r Record>,
+    member: &'r Record,
+) -> &'r Record {
     let own = ["from_node", "to_node"]
         .iter()
         .all(|key| member.text(key).is_some());
@@ -439,7 +526,7 @@ fn located<'r>(find: impl Fn(&str) -> Option<&'r Record>, member: &'r Record) ->
     replaced.filter(|_| !own).unwrap_or(member)
 }
 
-fn reference(member: &Record) -> Option<Point> {
+pub(super) fn reference(member: &Record) -> Option<Point> {
     let [Some(x), Some(y), Some(z)] =
         ["local_y_x", "local_y_y", "local_y_z"].map(|key| member.quantity(key))
     else {
@@ -576,6 +663,139 @@ pub(super) fn attached(motion: &Motion, model: &Model, row: &Record) -> Result<V
     setting.rewrite(model, row)
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::editor) struct ArmFrame {
+    ends: Ends,
+    y: Option<Point>,
+}
+
+impl ArmFrame {
+    pub(in crate::editor) fn capture(model: &Model, member: &Record) -> Option<Self> {
+        if !is_component(&member.kind)
+            || matches!(
+                member.kind.as_str(),
+                "bend" | "branch" | "tee" | "olet" | "cap"
+            )
+        {
+            return None;
+        }
+        let find = |id: &str| model.get(id);
+        Some(Self {
+            ends: ends(find, located(find, member)).ok()?,
+            y: reference(member),
+        })
+    }
+
+    pub(in crate::editor) fn would_turn(&self, entered: &Record, replayed: &Model) -> bool {
+        if !CENTRE
+            .iter()
+            .any(|key| entered.quantity(key).is_some_and(|q| q.value != 0.))
+        {
+            return false;
+        }
+        let next = replayed
+            .get(&entered.id)
+            .and_then(|r| Self::capture(replayed, r));
+        let Some(next) = next else {
+            return true;
+        };
+        !self
+            .carry(entered, &next.ends, None, 0)
+            .is_ok_and(|values| values.is_empty())
+    }
+
+    fn carry(
+        &self,
+        row: &Record,
+        after: &Ends,
+        shift: Option<Point>,
+        supplied: usize,
+    ) -> Result<Values, String> {
+        let mut changes = Values::new();
+        let before = &self.ends;
+        if before == after && shift.is_none() {
+            return Ok(changes);
+        }
+        let chord = span(before)?;
+        let requested = match shift {
+            Some(delta) => add(chord, delta),
+            None => span(after)?,
+        };
+        let Some((axis, next)) = unit(chord).zip(unit(requested)) else {
+            return Err(format!(
+                "{} needs a chord to turn its centre of gravity",
+                row.id
+            ));
+        };
+        let original = Difference::between(&before[0], &before[1], false)?;
+        let change = if let Some(value) = shift {
+            Difference {
+                value,
+                error: [0.; 3],
+            }
+        } else {
+            let a = Difference::between(&before[0], &after[0], true)?;
+            let b = Difference::between(&before[1], &after[1], true)?;
+            let (value, error) = (sub(b.value, a.value), add(a.error, b.error));
+            // Why: Equal movements differ by rounding in the coordinates and as much again in subtracting them.
+            let real =
+                |i: usize| a.value[i] == 0. || b.value[i] == 0. || value[i].abs() > 2. * error[i];
+            Difference {
+                value: std::array::from_fn(|i| if real(i) { value[i] } else { 0. }),
+                error,
+            }
+        };
+        if dot(axis, next) > 0. && original.along(&change) {
+            return Ok(changes);
+        }
+        if supplied != 0 || CENTRE.iter().any(|key| row.entered(key).is_none()) {
+            return Err(format!(
+                "Give all three coordinates of the centre of gravity on {} or edit it separately from the turn",
+                row.id
+            ));
+        }
+        map_vector(
+            row,
+            &mut changes,
+            "centre_of_gravity",
+            Dimension::Length,
+            |v| {
+                if v == [0.; 3] {
+                    return Ok(v);
+                }
+                // Why: A distance along the chord is independent of the unknown roll about it.
+                if original.along(&Difference {
+                    value: v,
+                    error: [0.; 3],
+                }) {
+                    return Ok(scale(next, dot(v, axis)));
+                }
+                // Why: A nearly parallel old local Y can amplify even a tiny true turn.
+                let frames = self
+                    .y
+                    .and_then(|y| frame(chord, y).zip(frame(requested, y)));
+                let Some((before, after)) = frames else {
+                    return Err(format!(
+                        "Cannot turn the centre of gravity on {}. First give a local y across both \
+                         chords to define the roll, or give all three coordinates with the new connection",
+                        row.id
+                    ));
+                };
+                let moved = global(after, within(before, v));
+                // Why: A small new component can carry the entire moment about one axis.
+                Ok(std::array::from_fn(|i| {
+                    if (0..3).all(|j| before[j][i] == after[j][i]) {
+                        v[i]
+                    } else {
+                        moved[i]
+                    }
+                }))
+            },
+        )?;
+        Ok(changes)
+    }
+}
+
 enum Course<'r> {
     Entered,
     Run(&'r Motion<'r>, &'r Ids),
@@ -606,6 +826,38 @@ impl<'r, F: Fn(&str) -> Option<&'r Record>> Edit<'r, F> {
             [false, false] => after,
         };
         Ok([before, requested, after])
+    }
+
+    fn centre(&self, row: &'r Record, supplied: usize) -> Result<Values, String> {
+        if supplied == CENTRE.len() || !CENTRE.iter().any(|key| row.entered(key).is_some()) {
+            return Ok(Values::new());
+        }
+        let Some(old) = self.model.get(&row.id) else {
+            return Ok(Values::new());
+        };
+        // Why: Giving an unfinished member its first chord does not turn an existing one.
+        let Some(original) = ArmFrame::capture(self.model, old) else {
+            return Ok(Values::new());
+        };
+        let after = ends(&self.find, located(&self.find, row)).map_err(|reason| {
+            format!(
+                "Cannot locate the centre of gravity on {}: {reason}",
+                row.id
+            )
+        })?;
+        // Why: A shift specifies the displacement directly. Subtracting the landed points can erase it.
+        let shift = if let Course::Run(motion, selected) = &self.course {
+            let from = located(|id| self.model.get(id), old);
+            let moved = |key| from.text(key).is_some_and(|id| selected.contains(id));
+            match (moved("from_node"), moved("to_node")) {
+                (true, false) => Some(scale(motion.displacement(&original.ends[0])?, -1.)),
+                (false, true) => Some(motion.displacement(&original.ends[1])?),
+                _ => return Ok(Values::new()),
+            }
+        } else {
+            None
+        };
+        original.carry(row, &after, shift, supplied)
     }
 
     fn settle(&self, row: &Record) -> Result<Values, String> {
@@ -708,7 +960,11 @@ pub(super) fn neighbours(
     let mut corrections = Vec::new();
     for (index, row) in data.records.iter().enumerate() {
         if !selected.contains(&row.id) {
-            let changes = edit.settle(row)?;
+            let changes = if motion.translated() && is_component(&row.kind) {
+                edit.centre(row, 0)?
+            } else {
+                edit.settle(row)?
+            };
             if !changes.is_empty() {
                 corrections.push((index, changes));
             }
@@ -717,7 +973,9 @@ pub(super) fn neighbours(
     let mut corrected = Vec::new();
     for (index, changes) in corrections {
         write_fields(&mut data.records[index], &changes, author);
-        corrected.push(data.records[index].id.clone());
+        if explicit_weight(&data.records[index]) {
+            corrected.push(data.records[index].id.clone());
+        }
     }
     Ok(corrected)
 }
@@ -758,7 +1016,8 @@ pub(in crate::editor) fn settle(
     before: &Model,
     next: Model,
     author: Author,
-    corrected: &mut Vec<String>,
+    target: &str,
+    effect: &mut Effect,
 ) -> Result<Model, String> {
     let edit = Edit {
         model: before,
@@ -768,11 +1027,19 @@ pub(in crate::editor) fn settle(
     let mut corrections = Vec::new();
     for (index, row) in next.records().records.iter().enumerate() {
         // Why: A weight entered by this edit already describes the new frame.
-        if before.get(&row.id).is_some_and(explicit_weight) {
-            let changes = edit.settle(row)?;
-            if !changes.is_empty() {
-                corrections.push((index, changes));
-            }
+        let changes = if before.get(&row.id).is_some_and(explicit_weight) {
+            edit.settle(row)?
+        } else if is_component(&row.kind) {
+            let supplied = CENTRE
+                .iter()
+                .filter(|key| row.id == target && effect.entries.contains_key(**key))
+                .count();
+            edit.centre(row, supplied)?
+        } else {
+            continue;
+        };
+        if !changes.is_empty() {
+            corrections.push((index, changes));
         }
     }
     if corrections.is_empty() {
@@ -781,31 +1048,57 @@ pub(in crate::editor) fn settle(
     let mut data = next.records().clone();
     for (index, changes) in corrections {
         write_fields(&mut data.records[index], &changes, author);
-        corrected.push(data.records[index].id.clone());
+        let row = &data.records[index];
+        if explicit_weight(row) {
+            effect.corrected.push(row.id.clone());
+        } else if row.id != target && !effect.related.contains(&row.id) {
+            effect.related.push(row.id.clone());
+        }
     }
     before
         .changed(data)
         .map_err(|issues| issues[0].message.clone())
 }
 
-type Aim = ([Option<String>; 2], Option<Ends>, Option<Point>);
+#[derive(Debug, Clone, PartialEq)]
+enum Position {
+    Metres(Point),
+    Unresolved([Option<Quantity>; 3]),
+}
+
+// Why: Weight history follows the solver's exact metre coordinates. An unavailable position is not a common value.
+fn position(node: &Record) -> Position {
+    match creation::position(node) {
+        Ok(point) => Position::Metres(point),
+        Err(_) => Position::Unresolved(["x", "y", "z"].map(|key| node.quantity(key).cloned())),
+    }
+}
+
+type Aim = ([Option<String>; 2], [Option<Position>; 2], Option<Point>);
 
 fn aim(model: &Model, member: &Record) -> Aim {
     let find = |id: &str| model.get(id);
     let own = located(find, member);
     let nodes = ["from_node", "to_node"].map(|key| own.text(key).map(String::from));
-    (nodes, ends(find, own).ok(), reference(member))
+    let places = nodes
+        .each_ref()
+        .map(|id| id.as_deref().and_then(find).map(position));
+    (nodes, places, reference(member))
 }
 
 // Why: A move may turn nothing yet. The next turn starts from it, and a pipe can join the node later.
 pub(in crate::editor) fn turned(before: &Model, after: &Model) -> BTreeSet<String> {
-    let place = |row: &Record| ["x", "y", "z"].map(|key| row.quantity(key).cloned());
     let turned = after.records().records.iter().filter(|row| {
         let Some(old) = before.get(&row.id) else {
             return false;
         };
         match row.kind.as_str() {
-            "node" => place(old) != place(row),
+            "node" => {
+                ["x", "y", "z"]
+                    .iter()
+                    .any(|key| old.quantity(key) != row.quantity(key))
+                    && position(old) != position(row)
+            }
             kind if kind == "pipe" || is_component(kind) => aim(before, old) != aim(after, row),
             _ => false,
         }

@@ -85,7 +85,8 @@ pub struct ViewEntry {
     pub si_shown: Option<String>,
 }
 
-fn rounded(value: f64) -> String {
+/// A number as every table shows it, to six significant digits.
+pub fn rounded(value: f64) -> String {
     let scientific = format!("{value:.5e}");
     let (_, exponent) = scientific.split_once('e').unwrap();
     let power: i32 = exponent.parse().unwrap();
@@ -96,7 +97,8 @@ fn rounded(value: f64) -> String {
     }
 }
 
-fn text_label(mut label: String) -> String {
+/// A label no spreadsheet takes for a formula.
+pub fn text_label(mut label: String) -> String {
     // Why: A spreadsheet can interpret a label as a formula. Quote a literal leading apostrophe too.
     let content = label.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     if label.starts_with(['\'', '\t', '\n', '\r'])
@@ -107,7 +109,8 @@ fn text_label(mut label: String) -> String {
     label
 }
 
-fn write_line(
+/// One line of a CSV file, with every cell quoted.
+pub fn write_line(
     output: &mut impl Write,
     fields: impl IntoIterator<Item = impl AsRef<str>>,
 ) -> Result<(), String> {

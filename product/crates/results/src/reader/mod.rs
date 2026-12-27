@@ -14,12 +14,12 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub use frame::{Builder, Frame};
-pub use kinds::{Combination, Declaration, Kinds, Place, Section, StationSign, Unit};
+pub use kinds::{Combination, Declaration, Kinds, Negative, Place, Section, StationSign, Unit};
 pub use member::{MemberBasis, MemberSpan, StationSide};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
 pub use stored::{Counts, Rows, TextSize, Wanted};
 pub use warnings::Warnings;
-pub use table::{DisplayUnits, TablePage, TableRow, ViewArray, ViewEntry, CSV_ROWS_PER_CHUNK};
+pub use table::{rounded, text_label, write_line, DisplayUnits, TablePage, TableRow, ViewArray, ViewEntry, CSV_ROWS_PER_CHUNK};
 
 pub use crate::{Reference as Basis, ResultMetadata as Metadata};
 

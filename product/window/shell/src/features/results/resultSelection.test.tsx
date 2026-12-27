@@ -36,6 +36,68 @@ example("a linked reading follows display units without changing its ordinal or 
   }
 });
 
+for (const [action, expected] of [
+  ["stored","switching back to Stored keeps the next SI update linked"],
+  ["sort","sorting still refreshes the linked row"],
+  ["filter","filtering out the row retires its label"],
+  ["return","returning to the model keeps the reading closed"],
+]) {
+  example("while an earlier SI reading is pending, "+expected,async()=>{
+    const {props,session}=await linkedTable(false);
+    const snapshot={...props.snapshot,view:{...props.snapshot.view!,revision:3},
+      runs:props.snapshot.runs.map(run=>({...run,outcome:{...run.outcome!,current:false}}))};
+    let reads=0;
+    let release!:()=>void;
+    const held=new Promise<void>(resolve=>{release=resolve;});
+    const live={...session,snapshot:()=>snapshot,async send(name:string,text:string){
+      if (name==="read_view_array" && ++reads===2) await held;
+      const result=await session.send(name,text);
+      if (name==="prepare_result_table" && JSON.parse(text).query.filter.text==="absent") {
+        return {...result as object,total:0,rows:[]};
+      }
+      return result;
+    }};
+    function Window() {
+      const nav=useModelSelection(live,snapshot);
+      return <>
+        <button onClick={nav.returnToModel}>Return to model</button>
+        <output aria-label="Linked value">{nav.request?.reading?.value ?? "none"}</output>
+        <ResultsPanel {...props} session={live} snapshot={snapshot} selected={nav.selected} onLocateResult={nav.locate}/>
+      </>;
+    }
+    render(<Window/>);
+    const change=async(label:string,value:string)=>{
+      fireEvent.change(screen.getByLabelText(label),{target:{value}});
+      await ready();
+    };
+    const linked=()=>screen.getByLabelText("Linked value").textContent;
+    fireEvent.click(within(await ready()).getAllByRole("row")[1]);
+    await waitFor(()=>assert.equal(linked(),"-2.37505 mm"));
+    await change("Display units","si");
+    await waitFor(()=>assert.equal(reads,2));
+    assert.equal(screen.getByLabelText("Shown value").textContent,"-0.00237505 m");
+    if (action==="stored") await change("Display units","stored");
+    if (action==="sort") fireEvent.click(screen.getByLabelText("Sort by Entity"));
+    if (action==="filter") await change("Search results","absent");
+    if (action==="return") fireEvent.click(screen.getByText("Return to model"));
+    await ready();
+    await act(async()=>release());
+    if (action==="stored") {
+      assert.equal(linked(),"-2.37505 mm");
+      await change("Display units","si");
+    }
+    if (action==="return" || action==="filter") {
+      assert.equal(linked(),"none");
+      if (action==="filter") await change("Search results","");
+      await change("Display units","stored");
+      assert.equal(linked(),"none");
+    } else {
+      await waitFor(()=>assert.equal(linked(),"-0.00237505 m"));
+      assert.ok(reads>=3);
+    }
+  });
+}
+
 example("a model-only flexibility reading selects its bend without inventing a case",async()=>{
   const kind="curved_bend_macro_element_review";
   const entity="component:4:pipe";

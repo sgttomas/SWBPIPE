@@ -12,12 +12,16 @@ struct Cantilever {
     rows: Vec<Row>,
 }
 
-impl Session<'_, ()> {
+impl<D: super::Document + super::Serialize> Session<'_, D> {
     pub(crate) fn supply_cantilever(&self) -> Result<String, String> {
         self.install_sample(SAMPLE, SAMPLE.len())
     }
 
     fn install_sample(&self, data: &str, limit: usize) -> Result<String, String> {
+        self.install_table(data, limit, r#"{"source":"supplied"}"#)
+    }
+
+    fn install_table(&self, data: &str, limit: usize, context: &str) -> Result<String, String> {
         let sample: Cantilever = serde_json::from_str(data).map_err(|error| error.to_string())?;
         let mut open = self.state();
         if open.revision != 1
@@ -29,7 +33,7 @@ impl Session<'_, ()> {
             );
         }
         let mut frame =
-            Builder::with_context(sample.rows.len(), limit, r#"{"source":"supplied"}"#.into())?;
+            Builder::with_context(sample.rows.len(), limit, context.into())?;
         for row in sample.rows {
             frame.push(row)?;
         }
@@ -49,6 +53,28 @@ impl Session<'_, ()> {
         drop(open);
         self.0.jobs.notify_supplied(report);
         Ok(id)
+    }
+}
+
+impl crate::Desktop {
+    /// A vector length cannot be negative. Only the isolated rule trial gets this
+    /// inconsistent row, on the same fixed model as the reader trial.
+    pub fn native_smoke_impossible_magnitude() -> Result<(Self, String), String> {
+        use serde_json::{Value, json};
+        static LIST: std::sync::OnceLock<Result<crate::Capabilities, String>> = std::sync::OnceLock::new();
+        let list = LIST.get_or_init(crate::Capabilities::installed).as_ref().map_err(Clone::clone)?;
+        let model = crate::Model::open(include_str!("../../tests/fixtures/supplied-model.json"))
+            .map_err(|errors| format!("{errors:?}"))?;
+        let session = Self::open(list, model, Default::default(), Default::default(),
+            crate::SolveJobRegistry::native()?, Default::default())?;
+        let mut sample: Value = serde_json::from_str(SAMPLE).map_err(|e| e.to_string())?;
+        sample["rows"] = json!([{
+            "id":"impossible-length", "entity_ref":"b", "kind":"displacement_magnitude",
+            "value":-5., "unit":"mm", "basis_ref":{"ref_type":"load_case","ref_id":"tip-load"}
+        }]);
+        let table = sample.to_string();
+        let job = session.install_table(&table, SAMPLE.len(), r#"{"source":"impossible magnitude trial","diagnostics":[]}"#)?;
+        Ok((session, job))
     }
 }
 

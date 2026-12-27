@@ -53,7 +53,7 @@ impl Services {
         Session::open(
             Box::leak(Box::new(list)),
             blank(),
-            (),
+            swbpipe_app::WorkingPack::default(),
             Default::default(),
             SolveJobRegistry::native()?,
             bindings,
