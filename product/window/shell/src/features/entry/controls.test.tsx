@@ -20,27 +20,33 @@ test("mixed geometry previews distinguish answers, held defaults and personal co
   const confirmed = {...assistant,pending:false,confirmation:{by:"person",change:"choice"}};
   const pair = {case:"hot",support:"spring",name:"Hot spring",behaviour:offered};
   const direct = {...record,fields:{...fields,behaviour:entered(offered)}};
-  const field = {field:"behaviour"};
+  const field = {target:"choice",field:"behaviour"};
+  const confirm = {id:"choice",operation:"confirm_value",arguments:field};
   const held = "Default offered · As designed";
   const cases = [
-    {operation:"delete_support_choice",args:{},before:record,after:null,
+    {change:{id:"choice",operation:"delete_support_choice",arguments:{target:"choice"}},
+      before:record,after:null,
       answer:"Not entered → —",offer:held+" → —"},
-    {operation:"use_offered_value",args:field,before:record,after:applied(source),
+    {change:{id:"choice",operation:"use_offered_value",arguments:field},
+      before:record,after:applied(source),
       answer:"Not entered → As designed (from proposal)",offer:held},
-    {operation:"set_field",args:{record:"support_choice",values:{behaviour:"locked"}},before:record,after:locked(source),
+    {change:{id:"choice",operation:"set_field",
+      arguments:{target:"choice",record:"support_choice",values:{behaviour:"locked"}}},
+      before:record,after:locked(source),
       answer:"Not entered → Locked (Entered)",offer:held},
-    {operation:"create_support_choice",args:{position:0,values:pair},before:null,after:direct,
+    {change:{id:"choice",operation:"create_support_choice",arguments:{target:"choice",position:0,values:pair}},
+      before:null,after:direct,
       answer:"— → As designed (Entered)",offer:null},
-    {operation:"confirm_value",args:field,before:locked(assistant),after:locked(confirmed),
+    {change:confirm,before:locked(assistant),after:locked(confirmed),
       answer:"Pending · Locked (Entered by assistant) → Locked (Entered by assistant, confirmed by person)",offer:held},
-    {operation:"confirm_value",args:field,before:applied(assistant),after:applied(confirmed),
+    {change:confirm,before:applied(assistant),after:applied(confirmed),
       answer:"Pending · As designed (assistant applied proposal) → As designed (assistant applied proposal, confirmed by person)",offer:held},
   ];
   const reconnect = {id:"join",operation:"reconnect_pipe_run",arguments:{target:"leg-in",
     connection:{end:"to",previous:"turn",node:"bend-end"}}};
   const pipe = (node:string) => ({record:{kind:"pipe",id:"leg-in",source,fields:{to_node:entered(node)}}});
-  for (const {operation,args,before,after,answer,offer} of cases) {
-    const change = {id:"choice",operation,arguments:{target:"choice",...args}};
+  for (const {change,before,after,answer,offer} of cases) {
+    const {operation} = change;
     const {session,calls} = await trial(Object.fromEntries(["apply_changes","check_changes",reconnect.operation,operation]
       .map(name=>[name,catalogue.get(name)!])),()=>({model:1,changes:[
         {operation:reconnect.operation,target:"leg-in",records:[{before:pipe("turn"),after:pipe("bend-end")}]},
