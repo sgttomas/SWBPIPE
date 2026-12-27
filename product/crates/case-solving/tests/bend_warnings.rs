@@ -126,18 +126,19 @@ fn two_bends_in_a_row_are_judged_by_their_tangents_and_named_once() {
     check("the second bend turned over", &broken, &[(["first", "T1-T2", "T2", "T2-T3"], 90.0), (["second", "T2-T3", "T3", "T3-B"], 90.0)]);
 }
 
+fn beside(offset: Option<f64>) -> Value {
+    let mut reducer = json!({"id": "reducer", "label": "reducer", "kind": "reducer", "node": "T2", "provenance": "invented",
+        "geometry": {"rigid_pipe_ref": "body"}, "mechanics_interface": {"solver_consumption": "mechanics_geometry_only", "rule_check_consumption": "user_rule_pack_inputs_only"}});
+    if let Some(offset) = offset {
+        reducer["geometry"]["eccentric_offset"] = json!({"x": offset, "y": 0.0, "z": 0.0, "unit": "m"});
+    }
+    line(&[("A", [0.0; 3]), ("T1", [4.5, 0.0, 0.0]), ("T2", [5.0, 0.5, 0.0]), ("R", [5.025, 0.7, 0.0]), ("B", [5.025, 6.0, 0.0])],
+        vec![pipe("A-T1", "A", "T1", [0.0, 1.0, 0.0]), pipe("T1-T2", "T1", "T2", [1.0, -1.0, 0.0]), pipe("body", "T2", "R", [1.0, 0.0, 0.0]), pipe("R-B", "R", "B", [1.0, 0.0, 0.0])],
+        &["A", "B"], vec![bend("bend", "T1-T2", "T2"), reducer], "R")
+}
+
 #[test]
 fn an_eccentric_reducer_beside_a_bend_is_not_a_kink() {
-    let beside = |offset: Option<f64>| {
-        let mut reducer = json!({"id": "reducer", "label": "reducer", "kind": "reducer", "node": "T2", "provenance": "invented",
-            "geometry": {"rigid_pipe_ref": "body"}, "mechanics_interface": {"solver_consumption": "mechanics_geometry_only", "rule_check_consumption": "user_rule_pack_inputs_only"}});
-        if let Some(offset) = offset {
-            reducer["geometry"]["eccentric_offset"] = json!({"x": offset, "y": 0.0, "z": 0.0, "unit": "m"});
-        }
-        line(&[("A", [0.0; 3]), ("T1", [4.5, 0.0, 0.0]), ("T2", [5.0, 0.5, 0.0]), ("R", [5.025, 0.7, 0.0]), ("B", [5.025, 6.0, 0.0])],
-            vec![pipe("A-T1", "A", "T1", [0.0, 1.0, 0.0]), pipe("T1-T2", "T1", "T2", [1.0, -1.0, 0.0]), pipe("body", "T2", "R", [1.0, 0.0, 0.0]), pipe("R-B", "R", "B", [1.0, 0.0, 0.0])],
-            &["A", "B"], vec![bend("bend", "T1-T2", "T2"), reducer], "R")
-    };
     check("the slant is the entered offset", &beside(Some(0.025)), &[]);
     check("no offset is entered", &beside(None), &[(["bend", "T1-T2", "T2", "body"], (0.025_f64 / 0.2).atan().to_degrees())]);
 }
@@ -177,5 +178,98 @@ fn a_bend_on_a_straight_chord_is_named_when_it_has_no_usable_stress_factor() {
                 assert_eq!(intensified, stresses, "{consumption} {factor:?} {mode:?}");
             }
         }
+    }
+}
+
+#[test]
+fn an_unread_offset_cannot_change_the_bend_warning() {
+    for x in [5.025, 5.2] {
+        let mut line = beside(None);
+        line["model"]["nodes"][3]["position"]["x"] = json!(x);
+        line["model"]["components"][1]["mechanics_interface"]["solver_consumption"] = json!("not_solver_consumed");
+        for plain in [line.clone(), with_contract(line)] {
+            check("body direction", &plain, &[(["bend", "T1-T2", "T2", "body"], ((x - 5.0_f64) / 0.2).atan().to_degrees())]);
+            for mode in MODES {
+                let solve = |wire| serde_json::to_value(run_linear_static_preview_value_with_mode(wire, mode).unwrap()).unwrap();
+                let expected = solve(plain.clone());
+                for offset in [0.025, 0.5] {
+                    let mut marked = plain.clone();
+                    marked["model"]["components"][1]["geometry"]["eccentric_offset"] = json!({"x": offset, "y": 0.0, "z": 0.0, "unit": "m"});
+                    assert!(solve(marked) == expected, "unread {offset} changed the reply at {x} in {mode:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn consumed_reducer_offsets_still_require_agreement() {
+    for form in [(|w| w) as fn(Value) -> Value, with_contract] {
+        check("realized", &form(beside(Some(0.025))), &[]);
+        for mode in MODES {
+            let out = serde_json::to_value(run_linear_static_preview_value_with_mode(form(beside(Some(0.5))), mode).unwrap()).unwrap();
+            assert!(out["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "RIGID_COMPONENT_ECCENTRIC_OFFSET_MISMATCH"), "{}", out["diagnostics"]);
+        }
+    }
+}
+
+#[test]
+fn typed_nonfinite_factors_are_not_reported_as_finite_values() {
+    use open_pipe_stress_product_physics::{LinearStaticPreviewRequest, run_linear_static_preview_with_mode};
+    let mut wire = one_bend(0.0);
+    wire["model"]["components"][0]["mechanics_interface"]["solver_consumption"] = json!("mechanics_geometry_only");
+    wire["model"]["components"][0]["modifiers"]["sif_user_value"] = qv(1.5, "none");
+    for input in [wire.clone(), with_contract(wire)] {
+        for factor in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            let mut request: LinearStaticPreviewRequest = serde_json::from_value(input.clone()).unwrap();
+            request.model.components[0].modifiers.as_mut().unwrap().sif_user_value.as_mut().unwrap().value = factor;
+            for mode in MODES {
+                let out = run_linear_static_preview_with_mode(request.clone(), mode);
+                let note = out.diagnostics.iter().find(|d| d.code == "COMPONENT_INTENSIFICATION_SIF_NOT_SUPPLIED").unwrap();
+                assert!(note.message.starts_with("bend bend has a non-finite stress intensification factor, which is not used."), "{}", note.message);
+                assert!(!out.results.iter().any(|r| r.kind == "component_equal_factor_intensified_bending_stress_v1"));
+            }
+        }
+    }
+}
+
+fn tee_mapping(header: &str, side: &str) -> Value {
+    json!({"id":"tee", "kind":"tee", "node":"T1", "provenance":"invented",
+        "geometry":{"branch_header_pipe_ref":header,"branch_branch_pipe_ref":side,
+            "branch_run_size":qv(0.1683,"m"),"branch_header_size":qv(0.1683,"m"),
+            "branch_connection_angle":qv(FRAC_PI_2,"rad"),"branch_connection_type":"tee",
+            "branch_reinforcement_reference":"invented","branch_geometry_source_reference":"invented"},
+        "modifiers":{"branch_header_sif_user_value":qv(1.5,"none"),"branch_branch_sif_user_value":qv(1.6,"none"),
+            "flexibility_factor_user_value":qv(1.0,"none"),"source_reference":"invented"},
+        "mechanics_interface":{"solver_consumption":"mechanics_geometry_only","rule_check_consumption":"user_rule_pack_inputs_only"}})
+}
+
+#[test]
+fn a_kink_in_the_header_does_not_turn_a_side_branch_into_a_run() {
+    let mut wire = one_bend(0.0);
+    let m = &mut wire["model"];
+    m["nodes"][0]["position"] = json!({"x":4.5,"y":3.0*0.002_f64.tan(),"z":-3.0});
+    m["nodes"].as_array_mut().unwrap().push(json!({"id":"C","position":{"x":4.5,"y":0.0,"z":2.0},"provenance":"invented"}));
+    m["pipe_segments"].as_array_mut().unwrap().push(pipe("T1-C","T1","C",[0.0,1.0,0.0]));
+    let mut anchor=m["supports"][0].clone();
+    anchor["id"]=json!("anchor-C");
+    anchor["node"]=json!("C");
+    m["supports"].as_array_mut().unwrap().push(anchor);
+    for form in [(|w| w) as fn(Value) -> Value, with_contract] {
+        let mut declared = form(wire.clone());
+        declared["model"]["components"].as_array_mut().unwrap().push(tee_mapping("A-T1","T1-T2"));
+        check("mapped branch", &declared, &[]);
+        check("unmarked branch", &form(wire.clone()), &[]);
+        let mut ambiguous = form(wire.clone());
+        ambiguous["model"]["nodes"][0]["position"] = json!({"x":4.5,"y":3.0,"z":0.0});
+        ambiguous["model"]["pipe_segments"][0]["y_reference"] = json!({"x":1.0,"y":0.0,"z":0.0});
+        check("three mutually perpendicular legs", &ambiguous, &[]);
+        // Why: The declared side now leaves a kink in the run even though the other pair is straighter.
+        declared["model"]["components"][1] = tee_mapping("A-T1","T1-C");
+        check("mapped run", &declared, &[(["bend","T1-T2","T1","A-T1"], 90.0)]);
+        declared["model"]["components"][1]["mechanics_interface"]["solver_consumption"] = json!("not_solver_consumed");
+        check("ignored mapping", &declared, &[]);
+        declared["model"]["components"][1] = tee_mapping("T2-B","T1-C");
+        check("nonincident header", &declared, &[]);
     }
 }

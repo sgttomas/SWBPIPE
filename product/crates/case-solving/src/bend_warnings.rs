@@ -15,9 +15,10 @@ fn name_missing_factors(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>)
         if user_sif(entered).is_some() {
             continue;
         }
-        // Why: A factor of zero would mean that bending causes no stress, so nobody can mean it, and it is not used.
+        // Why: The calculation uses only a positive finite factor. Distinguish a rejected entry from an absent one.
         let reason = match entered {
             None => "has no stress intensification factor".to_string(),
+            Some(factor) if !factor.value.is_finite() => "has a non-finite stress intensification factor, which is not used".to_string(),
             Some(factor) => format!("has a stress intensification factor of {}, which is not above zero and is not used", scalar_string(factor.value)),
         };
         diagnostics.push(diag(
@@ -33,6 +34,7 @@ fn name_missing_factors(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>)
 fn name_kinks(model: &PreviewModel, built: &BuiltModel, diagnostics: &mut Vec<Diagnostic>) {
     // Why: An eccentric reducer is drawn at a slant between two parallel centre lines, so its own direction says nothing.
     let slanted: HashSet<&str> = model.components.iter()
+        .filter(|c| c.kind == "reducer" && rigid_component::offset_is_read(c))
         .filter(|c| rigid_component::eccentric_offset(c).is_some_and(|o| [o.x, o.y, o.z] != [0.0; 3]))
         .filter_map(rigid_component::mapped_pipe_ref).collect();
     let arcs: HashMap<&str, [[f64; 3]; 2]> = built.curved_bend_elements.iter()
@@ -45,15 +47,11 @@ fn name_kinks(model: &PreviewModel, built: &BuiltModel, diagnostics: &mut Vec<Di
             let others: Vec<(&str, [f64; 3])> = model.pipe_segments.iter()
                 .filter(|pipe| pipe.id != bend.pipe_id && (pipe.from == node.id || pipe.to == node.id))
                 .filter_map(|pipe| Some((pipe.id.as_str(), leaving(pipe, &node.id, model, built, &arcs)?))).collect();
-            // Why: At a tee the bend can be the branch. The two other pipes are then in line with each other.
-            let branch = others.iter().enumerate().any(|(i, (_, a))| {
-                others[i + 1..].iter().any(|(_, b)| turn(*a, *b).is_some_and(|angle| angle <= TANGENCY_TOLERANCE_RAD))
-            });
-            if branch || others.iter().any(|(pipe, _)| slanted.contains(pipe)) {
+            let Some((pipe, direction)) = continuation(model, &node.id, &bend.pipe_id, away, &others) else { continue };
+            if slanted.contains(pipe) {
                 continue;
             }
-            let nearest = others.iter().filter_map(|(pipe, out)| Some((turn(away, *out)?, *pipe))).min_by(|a, b| a.0.total_cmp(&b.0));
-            let Some((angle, pipe)) = nearest.filter(|(angle, _)| *angle > TANGENCY_TOLERANCE_RAD) else { continue };
+            let Some(angle) = turn(away, direction).filter(|angle| *angle > TANGENCY_TOLERANCE_RAD) else { continue };
             let mut pair = [bend.pipe_id.as_str(), pipe];
             pair.sort_unstable();
             if !named.insert((node.id.as_str(), pair)) {
@@ -68,6 +66,39 @@ fn name_kinks(model: &PreviewModel, built: &BuiltModel, diagnostics: &mut Vec<Di
                 vec![bend.component_id.clone(), bend.pipe_id.clone(), node.id.clone(), pipe.to_string()],
             ));
         }
+    }
+}
+
+type Leg<'a> = (&'a str, [f64; 3]);
+
+fn continuation<'a>(model: &PreviewModel, node: &str, bend: &str, away: [f64; 3], others: &[Leg<'a>]) -> Option<Leg<'a>> {
+    let [first, second] = others else {
+        return if let [only] = others { Some(*only) } else { None };
+    };
+    let incident = [bend, first.0, second.0];
+    let mut sides = model.components.iter()
+        .filter(|c| c.node == node && is_branch_component(c) && component_associations::solver_consumption(c) == "mechanics_geometry_only")
+        .filter_map(|c| {
+            let g = c.geometry.as_ref()?;
+            let (header, side) = (g.branch_header_pipe_ref.as_deref()?, g.branch_branch_pipe_ref.as_deref()?);
+            (side != header && incident.contains(&header) && incident.contains(&side)).then_some(side)
+        });
+    if let Some(side) = sides.next() {
+        if bend == side || sides.any(|other| other != side) {
+            return None;
+        }
+        return others.iter().copied().find(|leg| leg.0 != side);
+    }
+    // Why: With no declared roles, only a uniquely straighter pair identifies a run.
+    let other_run = turn(first.1, second.1)?;
+    let a = turn(away, first.1)?;
+    let b = turn(away, second.1)?;
+    if a + TANGENCY_TOLERANCE_RAD < b.min(other_run) {
+        Some(*first)
+    } else if b + TANGENCY_TOLERANCE_RAD < a.min(other_run) {
+        Some(*second)
+    } else {
+        None
     }
 }
 

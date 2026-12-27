@@ -79,8 +79,8 @@ fn with_contract(wire: &Value) -> Value {
     }
     wire
 }
-fn read(out: &Value, wire: &Value) -> Value {
-    open_pipe_stress_result_export::reader_verdict::validate("pressure", out, Some(&wire["model"]), None)
+fn validate(out: &Value, model: Option<&Value>) -> Value {
+    open_pipe_stress_result_export::reader_verdict::validate("pressure", out, model, None)
 }
 fn notes<'a>(out: &'a Value, code: &str) -> Vec<&'a Value> {
     out["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == code).collect()
@@ -128,6 +128,8 @@ fn nothing_is_said_when_the_states_agree() {
     for wire in [resting, sliding] {
         for mode in MODES {
             let out = solve(&wire, mode);
+            let checked = verify(&with_contract(&wire), mode);
+            assert!(notes(&checked, STATES).is_empty());
             assert_eq!((notes(&out, STATES).len(), notes(&out, CHECKS).len()), (0, 0), "{mode:?}: {}", out["diagnostics"]);
         }
     }
@@ -148,19 +150,43 @@ fn a_combination_names_each_case_whose_checks_did_not_pass() {
     }
 }
 
-#[test]
-fn the_sum_beside_a_bend_with_a_factor_says_that_it_leaves_out_the_intensified_stress() {
+fn chord(factor: Value) -> Value {
     let bend = |factor: Value| json!([{"id": "bend", "label": "bend", "kind": "bend", "node": "M", "provenance": "invented",
         "geometry": {"bend_pipe_ref": "AM", "bend_radius": q(0.5, "m"), "bend_angle": q(std::f64::consts::FRAC_PI_2, "rad"), "bend_plane_orientation": "global_xy", "bend_geometry_source_reference": "invented"},
         "modifiers": factor, "mechanics_interface": {"solver_consumption": "mechanics_geometry_only", "rule_check_consumption": "user_rule_pack_inputs_only"}}]);
-    for (factor, expected) in [(json!({"sif_user_value": q(1.5, "none"), "source_reference": "invented"}), 1), (json!({"source_reference": "invented"}), 0)] {
-        let wire = line(json!([node("A", 0.0, 0.0), node("M", 2.0, 0.0), node("B", 2.0, 2.0)]), json!([pipe("AM", "A", "M"), pipe("MB", "M", "B")]),
-            json!([anchor("A"), anchor("B")]), bend(factor), vec![case("one", "M", "global_z", -1000.0), case("two", "M", "global_x", 500.0)],
-            json!([{"id": "sum", "basis": "mechanics", "terms": [{"load_case": "one", "factor": 1.0}, {"load_case": "two", "factor": 1.0}], "provenance": "invented"}]));
-        for wire in [wire.clone(), with_contract(&wire)] {
-            for mode in MODES {
-                assert_eq!(notes(&solve(&wire, mode), INTENSIFIED).len(), expected, "{mode:?}");
-            }
+    line(json!([node("A", 0.0, 0.0), node("M", 2.0, 0.0), node("B", 2.0, 2.0)]), json!([pipe("AM", "A", "M"), pipe("MB", "M", "B")]),
+        json!([anchor("A"), anchor("B")]), bend(factor), vec![case("one", "M", "global_z", -1000.0), case("two", "M", "global_x", 500.0)],
+        json!([{"id": "sum", "basis": "mechanics", "terms": [{"load_case": "one", "factor": 1.0}, {"load_case": "two", "factor": 1.0}], "provenance": "invented"}]))
+}
+
+fn intensified_chord() -> Value {
+    chord(json!({"sif_user_value": q(1.5, "none"), "source_reference": "invented"}))
+}
+
+#[test]
+fn the_chord_notice_and_uncombined_case_values_survive_the_table_reader() {
+    let wire = intensified_chord();
+    let plain = chord(json!({"source_reference": "invented"}));
+    for mode in MODES {
+        for input in [&wire, &with_contract(&wire)] {
+            let out = solve(input, mode);
+            assert_eq!(notes(&out, INTENSIFIED).len(), 1);
+            check_chord_table(&out);
+        }
+        for input in [&plain, &with_contract(&plain)] {
+            assert!(notes(&solve(input, mode), INTENSIFIED).is_empty());
+        }
+    }
+}
+
+#[test]
+fn the_legacy_pressure_reader_still_refuses_the_derived_direct_rows() {
+    let wire = with_contract(&intensified_chord());
+    for mode in MODES {
+        let out = solve(&wire, mode);
+        for model in [None, Some(&wire["model"])] {
+            let verdict = validate(&out, model);
+            assert_eq!(verdict["error"]["code"], "SOURCE_PHYSICS_DERIVED_ROWS_UNSUPPORTED", "{verdict}");
         }
     }
 }
@@ -172,15 +198,196 @@ fn the_old_reader_takes_the_notices_and_refuses_a_missing_or_false_one() {
         let wire = with_contract(&supported(support, cases(force), every_kind("operating", "weight")));
         for mode in MODES {
             let out = solve(&wire, mode);
-            assert_eq!(read(&out, &wire), json!({"ok": true}), "{mode:?} {code}");
-            let at = out["diagnostics"].as_array().unwrap().iter().position(|d| d["code"] == code).unwrap();
-            let mut missing = out.clone();
-            missing["diagnostics"].as_array_mut().unwrap().remove(at);
-            let mut renamed = out.clone();
-            renamed["diagnostics"][at]["affected_refs"][1] = json!("anchor-A");
-            for forged in [missing, renamed] {
-                assert_ne!(read(&forged, &wire), json!({"ok": true}), "{mode:?} {code}");
+            for model in [None, Some(&wire["model"])] {
+                assert_eq!(validate(&out, model), json!({"ok": true}), "{mode:?} {code}");
+                let at = out["diagnostics"].as_array().unwrap().iter().position(|d| d["code"] == code).unwrap();
+                let mut missing = out.clone();
+                missing["diagnostics"].as_array_mut().unwrap().remove(at);
+                let refuse = |source: &Value| {
+                    let verdict = validate(source, model);
+                    assert_ne!(verdict["ok"], true, "{mode:?} {code} model={} accepted {}", model.is_some(), source["diagnostics"][at]);
+                };
+                refuse(&missing);
+                for (field, value) in [
+                    ("affected_refs", json!(["difference", "anchor-A"])), ("source", json!("elsewhere")),
+                    ("severity", json!("blocking")), ("id", json!("wrong")), ("code", json!("wrong")),
+                    ("message", json!("All checks passed. The states agree.")), ("message", json!("")),
+                    ("message", Value::Null), ("message", json!(4)),
+                ] {
+                    let mut forged = out.clone();
+                    forged["diagnostics"][at][field] = value;
+                    refuse(&forged);
+                }
             }
         }
+    }
+}
+
+// Why: The app reads the frame even when the evidence verifier refuses derived direct rows.
+fn check_chord_table(out: &Value) {
+    use open_pipe_stress_result_export::reader::{Basis, Builder, Filter, Frame, Held, Identity, Kinds, Query};
+    use std::path::Path;
+    let kind = "component_equal_factor_intensified_bending_stress_v1";
+    let rows = out["results"].as_array().unwrap();
+    let context = json!({"model_ref":out["model_ref"],"status":out["status"],"diagnostics":out["diagnostics"]});
+    let mut builder = Builder::with_context(rows.len(), usize::MAX, context.to_string()).unwrap();
+    for row in rows {
+        builder.push(serde_json::from_value(row.clone()).unwrap()).unwrap();
+    }
+    let key = Identity { solve: out["run_id"].as_str().unwrap().into(), state: out["model_ref"].as_str().unwrap().into(), revision: 1 };
+    let kinds = Kinds::discover(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../results/kinds")).unwrap();
+    let held = Held::new(key, Frame::open(builder.finish().unwrap()).unwrap(), kinds.into()).unwrap();
+    let saved: Value = serde_json::from_str(&held.context().unwrap()).unwrap();
+    assert_eq!(notes(&saved, INTENSIFIED), notes(out, INTENSIFIED));
+    assert_eq!(notes(&saved, INTENSIFIED)[0]["severity"], "info");
+    let sum = Basis::new("combination", "sum");
+    let warnings = held.warnings(std::slice::from_ref(&sum)).unwrap();
+    assert!(!warnings.of(&sum).any(|code| code == INTENSIFIED));
+    assert_eq!(notes(&saved, INTENSIFIED)[0]["affected_refs"], json!(["sum"]));
+    for offset in (0..rows.len()).step_by(100) {
+        let page = held.page(&Query { filter: Filter::default(), sort: None, offset, limit: 100, locate: None }).unwrap();
+        assert_eq!(page.rows.len(), 100.min(rows.len()-offset));
+        for (i, entry) in page.rows.iter().enumerate() {
+            assert_eq!(serde_json::to_value(&entry.row).unwrap(), rows[offset+i]);
+        }
+    }
+    for case in ["one", "two"] {
+        let array = held.array(&Basis::new("load_case", case), kind).unwrap();
+        assert!(!array.entries.is_empty());
+        for entry in array.entries {
+            assert!(!entry.row.source_result_refs.is_empty());
+            assert_eq!(serde_json::to_value(&entry.row).unwrap(), rows[entry.ordinal]);
+        }
+    }
+    assert!(rows.iter().any(|r| r["basis_ref"]["ref_id"] == "sum"));
+    assert!(held.array(&Basis::new("combination", "sum"), kind).unwrap().entries.is_empty());
+}
+
+fn verify(wire: &Value, mode: PreviewSolverMode) -> Value {
+    let out = solve(wire, mode);
+    for model in [None, Some(&wire["model"])] {
+        let verdict = validate(&out, model);
+        assert_eq!(verdict["ok"], true, "{mode:?} {verdict}");
+    }
+    out
+}
+
+fn difference() -> Value {
+    json!([{"id":"difference","basis":"result_state_subtraction","minuend_id":"operating","subtrahend_id":"weight","terms":[],"provenance":"invented"}])
+}
+
+#[test]
+fn swapping_a_rest_and_zero_gap_requires_the_same_contact_words() {
+    let mut zero = gap();
+    zero["gap"] = q(0.0, "m");
+    zero["initial_state"] = json!("active");
+    for mode in MODES {
+        for contract in [false, true] {
+            let pair = |first: Value, mut second: Value| {
+                let mut cases = vec![case("operating","B","global_y",1000.0), case("weight","B","global_y",-1000.0)];
+                for (i, c) in cases.iter_mut().enumerate() {
+                    let z = case(&format!("z{i}"),"B","global_z",if i == 0 { 500.0 } else { -500.0 });
+                    c["primitive_loads"].as_array_mut().unwrap().push(z["primitive_loads"][0].clone());
+                }
+                let mut line = supported(first, cases, difference());
+                second["dof"] = json!("UZ");
+                line["model"]["supports"].as_array_mut().unwrap().push(json!({"id":"side","node":"B","family":"nonlinear","restraints":[],"nonlinear":second,"provenance":"invented"}));
+                if contract { verify(&with_contract(&line),mode) } else { solve(&line,mode) }
+            };
+            let a = pair(rest(),zero.clone());
+            let b = pair(zero.clone(),rest());
+            assert!(a == b, "swapping the laws changed the reply in {mode:?}");
+            let note = notes(&a, STATES)[0];
+            assert_eq!(note["affected_refs"], json!(["difference","shoe","side"]));
+            let text = note["message"].as_str().unwrap();
+            for name in ["shoe","side"] {
+                assert!(text.contains(&format!("{name} is out of contact in operating and in contact in weight")), "{text}");
+            }
+            assert_eq!(text.matches("In contact means").count(), 1);
+        }
+    }
+}
+
+#[test]
+fn three_friction_states_use_the_ground_and_the_canonical_axis() {
+    let mut sliding = friction();
+    sliding["dof"] = json!("Ux");
+    let mut positive = case("forward","B","global_x",-100.0);
+    positive["primitive_loads"].as_array_mut().unwrap().push(json!({"id":"ground","category":"imposed_displacement",
+        "target":{"type":"support","support":"shoe","dof":"UX"},"direction":"UX","magnitude":q(-0.001,"m"),
+        "dimension":"displacement","provenance":"invented"}));
+    let line = supported(sliding,vec![positive,case("back","B","global_x",-1000.0),case("still","B","global_x",100.0)],
+        json!([{"id":"all","basis":"absolute_sum","terms":[{"load_case":"forward","factor":1.0},{"load_case":"still","factor":1.0},{"load_case":"back","factor":1.0}],"provenance":"invented"}]));
+    for mode in MODES {
+        let mut fixed = line.clone();
+        fixed["model"]["load_cases"][0] = case("forward","B","global_x",1000.0);
+        let ordinary = verify(&with_contract(&fixed),mode);
+        // Why: The pressure verifier rejects this ground motion before reaching the combinations.
+        let out = solve(&with_contract(&line),mode);
+        let displacement = |kind: &str| out["results"].as_array().unwrap().iter().find(|r| r["kind"]==kind && r["basis_ref"]["ref_id"]=="forward").unwrap()["value"].as_f64().unwrap();
+        assert!(displacement("nonlinear_support_final_displacement") < 0.0 && displacement("nonlinear_support_final_relative_displacement") > 0.0);
+        assert_eq!(notes(&ordinary, STATES), notes(&out, STATES));
+        let text = notes(&out,STATES)[0]["message"].as_str().unwrap();
+        assert!(text.contains("sliding toward +UX in forward, holding in still, and sliding toward -UX in back"), "{text}");
+    }
+}
+
+#[test]
+fn clipped_cases_follow_the_expression_and_keep_all_failed_references() {
+    let mut cases = vec![case("up","B","global_y",500.0)];
+    cases.extend((0..10).map(|i| case(&format!("c{i}"),"B","global_y",-1000.0)));
+    let ids = ["c7","c3","c9","c2","c5","c6","c8","c4","c1","c0","up"];
+    let terms = ids.map(|id| json!({"load_case":id,"factor":1.0}));
+    let line = supported(gap(),cases,json!([
+        {"id":"all","basis":"absolute_sum","terms":terms,"provenance":"invented"},
+        {"id":"max","basis":"range_envelope","operand_ids":ids,"mode":"max","terms":[],"provenance":"invented"}]));
+    let mut sorted = ids;
+    sorted.sort_unstable();
+    for mode in MODES {
+        let out = verify(&with_contract(&line),mode);
+        for (id, order) in [("all",ids),("max",sorted)] {
+            let find = |code| notes(&out,code).into_iter().find(|n| n["affected_refs"][0]==id).unwrap();
+            assert_eq!(find(CHECKS)["affected_refs"],json!(std::iter::once(id).chain(order).collect::<Vec<_>>()));
+            assert!(find(CHECKS)["message"].as_str().unwrap().contains("and 3 more."));
+            assert!(find(STATES)["message"].as_str().unwrap().contains(&format!("closed in {} and 2 more",order[..8].join(", "))));
+            let record = out["contract_evidence"]["exact_combinations"].as_array().unwrap().iter().find(|r| r["combination_id"]==id).unwrap();
+            for case in &order[8..10] {
+                assert!(record["operands"].as_array().unwrap().iter().any(|r| r["load_case_id"]==*case));
+                assert!(out["results"].as_array().unwrap().iter().any(|r| r["entity_ref"]=="shoe" && r["kind"]=="nonlinear_support_active_set_state_code" && r["basis_ref"]["ref_id"]==*case && r["value"]==1.0));
+            }
+        }
+    }
+}
+
+#[test]
+fn clipped_supports_remain_in_the_references_in_name_order() {
+    let mut line = supported(rest(), vec![case("operating","B","global_y",500.0),case("weight","B","global_y",-1000.0)], difference());
+    let m = &mut line["model"];
+    m["supports"][1]["id"] = json!("shoe0");
+    for index in 1..10 {
+        let next = format!("B{index}");
+        let last = m["nodes"][index]["id"].as_str().unwrap();
+        let span = pipe(&format!("span{index}"),last,&next);
+        m["nodes"].as_array_mut().unwrap().push(node(&next, (index+1) as f64, 0.0));
+        m["pipe_segments"].as_array_mut().unwrap().push(span);
+        let mut shoe = m["supports"][1].clone();
+        shoe["node"] = json!(next);
+        shoe["id"] = json!(format!("shoe{index}"));
+        m["supports"].as_array_mut().unwrap().push(shoe);
+        for c in m["load_cases"].as_array_mut().unwrap() {
+            let mut load = c["primitive_loads"][0].clone();
+            load["target"]["node"] = json!(next);
+            load["id"] = json!(format!("load{index}-{}",c["id"].as_str().unwrap()));
+            c["primitive_loads"].as_array_mut().unwrap().push(load);
+        }
+    }
+    m["supports"].as_array_mut().unwrap().reverse();
+    for mode in MODES {
+        let out = verify(&with_contract(&line),mode);
+        let message = notes(&out,STATES)[0];
+        let names: Vec<_> = std::iter::once("difference".to_string()).chain((0..10).map(|i| format!("shoe{i}"))).collect();
+        assert_eq!(message["affected_refs"], json!(names));
+        let text = message["message"].as_str().unwrap();
+        assert!(text.contains("shoe7") && text.contains("and 2 more.") && !text.contains("shoe8") && !text.contains("shoe9"));
     }
 }
