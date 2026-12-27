@@ -8,6 +8,7 @@ code_paths:
   - product/reference/engineering/restraints/**
   - product/reference/engineering/snubber/**
   - product/reference/engineering/README.md
+  - product/reference/supports/**
 checks:
   - product/reference/engineering/check.py
   - product/reference/engineering/swbpipe-checks.json
@@ -17,6 +18,9 @@ checks:
   - product/reference/engineering/sizing/generate.py
   - product/reference/engineering/restraints/generate.py
   - product/reference/engineering/snubber/generate.py
+  - product/reference/supports/generate.py
+  - product/reference/supports/swbpipe-checks.json
+  - product/reference/supports/test_supports.py
 needs:
   - from: doc:docs/PRD.md#CON-02
     condition: >-

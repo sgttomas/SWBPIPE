@@ -78,9 +78,8 @@ const ROW_WITHHELD: &str = "LOAD_COMBINATION_ROW_WITHHELD";
 const SUBTRACTION_SIGN: &str = "positive value follows explicit user result-state subtraction (minuend minus subtrahend) of matching source result sign conventions; a signed difference of solved states, not an equilibrium state";
 const SECTION_SEPARATOR: &str = "; section_basis=";
 
-/// The pressure-2 table's `signed_linear` kinds (its `combination_policy.linear_state_kinds`;
-/// pinned to the table's `combination_algebra` by this module's test).
-pub(crate) const SIGNED_LINEAR_KINDS: [&str; 40] = [
+// Why: A kind left out here is dropped from every combination without a word. The declared kinds are the source.
+pub(crate) const SIGNED_LINEAR_KINDS: [&str; 41] = [
     "global_nodal_displacement_x",
     "global_nodal_displacement_y",
     "global_nodal_displacement_z",
@@ -122,12 +121,14 @@ pub(crate) const SIGNED_LINEAR_KINDS: [&str; 40] = [
     "connector_tie_rod_force_v1",
     // DEL-04-11 REQ-014: a variable spring hanger's applied cold load.
     "variable_spring_hanger_applied_load",
+    SUPPORT_ALONG,
 ];
 /// The pressure-2 table's `recomputed_from_combined` kinds.
 pub(crate) const RECOMPUTED_KINDS: [&str; 3] =
     ["displacement_magnitude", "support_reaction_force_magnitude_v2", "support_reaction_moment_magnitude_v2"];
 const TIE_ROD_KIND: &str = "connector_tie_rod_force_v1";
 const SUPPORT_COMPONENT: &str = "support_reaction_component_v2";
+const SUPPORT_ALONG: &str = crate::skew::SUPPORT_ALONG_DIRECTION_KIND;
 const SUPPORT_FORCE: &str = "support_reaction_force_magnitude_v2";
 const SUPPORT_MOMENT: &str = "support_reaction_moment_magnitude_v2";
 const SUPPORT_COMPONENTS: [&str; 6] = ["Fx", "Fy", "Fz", "Mx", "My", "Mz"];
@@ -217,7 +218,7 @@ fn recomputed(kind: &str) -> bool {
     RECOMPUTED_KINDS.contains(&kind)
 }
 fn support_kind(kind: &str) -> bool {
-    matches!(kind, SUPPORT_COMPONENT | SUPPORT_FORCE | SUPPORT_MOMENT)
+    matches!(kind, SUPPORT_COMPONENT | SUPPORT_ALONG | SUPPORT_FORCE | SUPPORT_MOMENT)
 }
 
 /// One operand value of a combined row: an operand's row (a load case's, or a
@@ -848,6 +849,17 @@ fn build<'r>(combination: &PreviewCombination, expression: &CombinationExpressio
                 let evidence = json!({"result_id": row.id, "sources": operands.iter().zip(&sources).map(|(target, s)| row_source(target, &s.id)).collect::<Vec<_>>()});
                 out.push((row, evidence));
             }
+            // Why: Only an inclined support has this row, so a support without one in any operand withholds nothing.
+            let along: Vec<Option<&ResultItem>> = (0..operands.len()).map(|i| find(i, SUPPORT_ALONG, "along_direction")).collect();
+            if along.iter().any(Option::is_some) {
+                let sources: Vec<&ResultItem> = along.into_iter().collect::<Option<_>>().ok_or(SUPPORT_SOURCE_MISSING)?;
+                let values: Vec<f64> = sources.iter().map(|s| s.value).collect();
+                let value = expression.evaluate_values(&values, LoadDimension::Force).ok_or(ALGEBRA_REFUSED)?;
+                let key = Key::of(sources[0]).ok_or(SUPPORT_SOURCE_MISSING)?;
+                let row = combined_row_with(combination, expression, oq1, sources[0], &key, value, sources.iter().map(|s| s.id.clone()).collect());
+                let evidence = json!({"result_id": row.id, "sources": operands.iter().zip(&sources).map(|(target, s)| row_source(target, &s.id)).collect::<Vec<_>>()});
+                out.push((row, evidence));
+            }
             for (kind, component, slots) in [(SUPPORT_FORCE, "force_magnitude", 0..3), (SUPPORT_MOMENT, "moment_magnitude", 3..6)] {
                 let sources: Vec<&ResultItem> = (0..operands.len()).filter_map(|i| find(i, kind, component)).collect();
                 let template = *sources.first().ok_or(SUPPORT_SOURCE_MISSING)?;
@@ -1093,6 +1105,68 @@ pub(crate) fn state_operand_standing(records: &mut [Value], quality: &NumericalQ
 mod tests {
     use super::*;
 
+    #[test]
+    fn every_kind_declared_to_combine_is_listed_and_no_other() {
+        use open_pipe_stress_result_export::reader::{Combination, Kinds};
+        let kinds = Kinds::discover(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../results/kinds")).unwrap();
+        let sorted = |mut names: Vec<&str>| { names.sort_unstable(); names.join(" ") };
+        let declared = |combine: Combination| sorted(kinds.declarations().filter(|d| d.combine == combine).map(|d| d.kind.as_str()).collect());
+        let listed = |names: &[&'static str]| sorted(names.to_vec());
+        assert_eq!(declared(Combination::SignedComponent), listed(&SIGNED_LINEAR_KINDS));
+        assert_eq!(declared(Combination::Magnitude), listed(&RECOMPUTED_KINDS));
+    }
+
+    #[test]
+    fn every_listed_kind_is_published_except_the_force_in_a_tie_rod() {
+        for kind in SIGNED_LINEAR_KINDS.into_iter().filter(|kind| !support_kind(kind)) {
+            let both = [in_case("case:a", "a", row(kind, "item", "end_i", "part", 3.0)), in_case("case:b", "b", row(kind, "item", "end_i", "part", 4.0))];
+            let built = build_of(mechanics(&[("case:a", 1.0), ("case:b", 2.0)]), &both, &[]);
+            if kind == TIE_ROD_KIND {
+                // Why: Its row names the joint and not the rod, so the rods of two cases cannot be paired.
+                assert!(built.rows.is_empty(), "{kind}");
+                assert_eq!(built.withheld_evidence, [json!({"name": "a", "reason": TIE_ROD_ROW})]);
+            } else {
+                assert_eq!(built.rows.iter().map(|r| (r.kind.as_str(), r.value)).collect::<Vec<_>>(), [(kind, 11.0)]);
+                assert!(built.withheld_evidence.is_empty(), "{kind}");
+            }
+        }
+    }
+
+    fn support_rows(case: &str, components: [f64; 3], along: Option<f64>) -> Vec<ResultItem> {
+        let force = components.iter().map(|c| c * c).sum::<f64>().sqrt();
+        let mut rows: Vec<_> = SUPPORT_COMPONENTS.iter().zip(components.into_iter().chain([0.0; 3]))
+            .map(|(component, value)| (SUPPORT_COMPONENT, *component, value)).collect();
+        rows.extend([(SUPPORT_FORCE, "force_magnitude", force), (SUPPORT_MOMENT, "moment_magnitude", 0.0)]);
+        rows.extend(along.map(|value| (SUPPORT_ALONG, "along_direction", value)));
+        rows.into_iter().map(|(kind, component, value)| {
+            let mut published = row(kind, "support:s", "node", component, value);
+            published.unit = if component.starts_with('M') || component.starts_with("moment") { "N*m" } else { "N" }.into();
+            in_case(case, &format!("{case}:{component}"), published)
+        }).collect()
+    }
+
+    #[test]
+    fn a_support_whose_force_along_it_cannot_be_combined_is_withheld_whole_by_name() {
+        let absolute = json!({"id": "comb:1", "basis": "absolute_sum", "terms": [{"load_case": "case:a", "factor": 1.0}, {"load_case": "case:b", "factor": 1.0}]});
+        let complete = support_rows("case:a", [3.0, 4.0, 0.0], Some(5.0));
+        let of = |second: Vec<ResultItem>, combination: Value| build_of(combination, &[complete.clone(), second].concat(), &[]);
+        let both = of(support_rows("case:b", [6.0, 8.0, 0.0], Some(10.0)), absolute.clone());
+        assert!(both.withheld.is_empty());
+        assert_eq!(both.rows.iter().find(|r| r.kind == SUPPORT_ALONG).unwrap().value, 15.0);
+        assert_eq!(both.rows.len(), 9);
+        let missing = support_rows("case:b", [6.0, 8.0, 0.0], None);
+        let overflowing = support_rows("case:b", [1.2e308, 1.2e308, 0.0], Some(f64::MAX));
+        for (second, combination, reason) in [
+            (missing.clone(), absolute.clone(), SUPPORT_SOURCE_MISSING),
+            (missing, mechanics(&[("case:a", 1.0), ("case:b", 1.0)]), SUPPORT_SOURCE_MISSING),
+            (overflowing, json!({"id": "comb:1", "basis": "absolute_sum", "terms": [{"load_case": "case:a", "factor": 1.0}, {"load_case": "case:b", "factor": 1.4}]}), ALGEBRA_REFUSED),
+        ] {
+            let built = of(second, combination);
+            assert!(built.rows.is_empty(), "{reason}");
+            assert_eq!(built.withheld_evidence, [json!({"name": "support-action:9:support:s", "reason": reason})]);
+        }
+    }
+
     /// The kind classes are the pressure-2 table's `combination_algebra`, and its
     /// combination policy states the same linear and recomputed kinds.
     #[test]
@@ -1108,11 +1182,14 @@ mod tests {
             assert_eq!(class == "signed_linear", signed(kind), "{kind}");
             assert_eq!(class == "recomputed_from_combined", recomputed(kind), "{kind}");
         }
-        assert!(SIGNED_LINEAR_KINDS.iter().chain(&RECOMPUTED_KINDS).all(|k| by_kind.contains_key(k)));
+        // Why: The table was recorded before the ordinary route solved inclined supports, so it lacks their force.
+        let recorded: Vec<&str> = SIGNED_LINEAR_KINDS.into_iter().filter(|kind| *kind != SUPPORT_ALONG).collect();
+        assert!(!by_kind.contains_key(SUPPORT_ALONG));
+        assert!(recorded.iter().chain(&RECOMPUTED_KINDS).all(|k| by_kind.contains_key(k)));
         let policy = &table["combination_policy"];
         assert_eq!(policy["policy_id"], "PRESSURE-2-COMBINATION-v2");
         let listed = |key: &str| policy[key].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect::<Vec<_>>();
-        assert_eq!(listed("linear_state_kinds"), SIGNED_LINEAR_KINDS.to_vec());
+        assert_eq!(listed("linear_state_kinds"), recorded);
         assert_eq!(listed("recomputed_magnitude_kinds"), RECOMPUTED_KINDS.to_vec());
         let codes = |key: &str| policy[key].as_array().unwrap().iter().map(|g| g["code"].as_str().unwrap()).collect::<Vec<_>>();
         // RT-A4 (absolute-sum-srss §10.2): `gate_reason`'s order. The operand gate comes first; then,

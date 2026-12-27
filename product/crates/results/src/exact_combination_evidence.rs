@@ -92,6 +92,7 @@ const NONLINEAR: &str = "NONLINEAR_COMBINATION_REQUIRES_SOLVE";
 const STATE_CODE: &str = "nonlinear_support_active_set_state_code";
 const TIE_ROD_KIND: &str = "connector_tie_rod_force_v1";
 const SUPPORT_COMPONENT: &str = "support_reaction_component_v2";
+const SUPPORT_ALONG: &str = crate::along_direction_evidence::KIND;
 const SUPPORT_FORCE: &str = "support_reaction_force_magnitude_v2";
 const SUPPORT_MOMENT: &str = "support_reaction_moment_magnitude_v2";
 const SUPPORT_COMPONENTS: [&str; 6] = ["Fx", "Fy", "Fz", "Mx", "My", "Mz"];
@@ -1010,7 +1011,7 @@ fn derive(combination: &str, expression: &Expression<'_>, oq1: bool, operands: &
         Operand::Combination(_) => None,
     }).collect();
     let mut built = Built::default();
-    let support_kind = |kind: &str| matches!(kind, SUPPORT_COMPONENT | SUPPORT_FORCE | SUPPORT_MOMENT);
+    let support_kind = |kind: &str| matches!(kind, SUPPORT_COMPONENT | SUPPORT_ALONG | SUPPORT_FORCE | SUPPORT_MOMENT);
     let is_recomputed = |kind: &str| recomputed.contains(&kind);
 
     let mut order: Vec<(Key, &Value)> = Vec::new();
@@ -1187,6 +1188,18 @@ fn derive(combination: &str, expression: &Expression<'_>, oq1: bool, operands: &
                 let refs: Vec<String> = sources.iter().map(|s| s["id"].as_str().unwrap_or_default().to_string()).collect();
                 let row = combined_row(combination, expression, oq1, sources[0], &key, value, refs.clone());
                 component_ids.push(row["id"].as_str().unwrap_or_default().to_string());
+                let evidence = json!({"result_id": row["id"], "sources": operands.iter().zip(&refs).map(|(operand, id)| row_source(operand, id)).collect::<Vec<_>>()});
+                out.push((row, evidence));
+            }
+            // Why: Only an inclined support has this row, and the recorded policy does not list its kind.
+            let along: Vec<Option<&Value>> = (0..operands.len()).map(|i| find(i, SUPPORT_ALONG, "along_direction")).collect();
+            if along.iter().any(Option::is_some) {
+                let sources: Vec<&Value> = along.into_iter().collect::<Option<_>>().ok_or(SUPPORT_SOURCE_MISSING)?;
+                let values: Vec<f64> = sources.iter().map(|s| s["value"].as_f64()).collect::<Option<_>>().ok_or(SUPPORT_SOURCE_MISSING)?;
+                let value = expression.evaluate(&values).ok_or(ALGEBRA_REFUSED)?;
+                let key = Key::of(sources[0]).ok_or(SUPPORT_SOURCE_MISSING)?;
+                let refs: Vec<String> = sources.iter().map(|s| s["id"].as_str().unwrap_or_default().to_string()).collect();
+                let row = combined_row(combination, expression, oq1, sources[0], &key, value, refs.clone());
                 let evidence = json!({"result_id": row["id"], "sources": operands.iter().zip(&refs).map(|(operand, id)| row_source(operand, id)).collect::<Vec<_>>()});
                 out.push((row, evidence));
             }

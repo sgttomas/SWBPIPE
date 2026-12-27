@@ -18,7 +18,7 @@ use std::collections::HashSet;
 #[path = "common/iteration_cap_chain.rs"]
 mod iteration_cap_chain;
 
-const PREVIEW: &str = "openpipestress.result_semantics/0.3.0/preview-physics-2";
+const CONTRACT: &str = if cfg!(swbpipe_replay) { "openpipestress.result_semantics/0.3.0/preview-physics-2" } else { "openpipestress.result_semantics/0.3.0/pressure-3" };
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const SQRT1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
@@ -138,7 +138,7 @@ fn cantilever(extra_supports: Vec<Value>, cases: Value, combinations: Value) -> 
 fn solve(wire: &Value, mode: PreviewSolverMode) -> Value {
     let envelope = run_linear_static_preview_value_with_mode(wire.clone(), mode).expect("captured entry");
     let v = serde_json::to_value(envelope).unwrap();
-    assert_eq!(v["producer"]["semantic_contract_id"], PREVIEW);
+    assert_eq!(v["producer"]["semantic_contract_id"], CONTRACT);
     v
 }
 fn solved(wire: &Value, mode: PreviewSolverMode) -> Value {
@@ -197,9 +197,7 @@ fn intensified(v: &Value, component: &str, location: &str, case: &str) -> Vec<f6
         .collect()
 }
 fn intensified_for(v: &Value, pipe: &str, location: &str, case: &str) -> Vec<f64> {
-    let ids: HashSet<String> = v["contract_evidence"]["preview_cases"]
-        .as_array()
-        .unwrap()
+    let ids: HashSet<String> = evidence_cases(v)
         .iter()
         .filter(|c| c["load_case_id"] == case)
         .flat_map(|c| c["intensified_measures"].as_array().unwrap().clone())
@@ -208,6 +206,20 @@ fn intensified_for(v: &Value, pipe: &str, location: &str, case: &str) -> Vec<f64
         .collect();
     results(v).iter().filter(|r| ids.contains(r["id"].as_str().unwrap())).map(|r| num(&r["value"])).collect()
 }
+// Why: Each route files the same evidence under its own names.
+fn evidence_cases(v: &Value) -> &Vec<Value> {
+    v["contract_evidence"][if cfg!(swbpipe_replay) { "preview_cases" } else { "exact_cases" }].as_array().unwrap()
+}
+fn stress_headline(v: &Value) -> &Value {
+    &v["summary"][if cfg!(swbpipe_replay) { "max_open_formula_stress" } else { "max_open_formula_stress_nominal_section" }]
+}
+fn gates(v: &Value) -> Vec<Value> {
+    if cfg!(swbpipe_replay) {
+        return v["contract_evidence"]["combination_gates"].as_array().unwrap().clone();
+    }
+    let records = v["contract_evidence"]["exact_combinations"].as_array().into_iter().flatten();
+    records.map(|r| json!({"combination_id": r["combination_id"], "withheld": r["gate"]["withheld"], "reason": r["gate"]["reason"]})).collect()
+}
 fn codes(v: &Value) -> Vec<&str> {
     v["diagnostics"].as_array().unwrap().iter().map(|d| d["code"].as_str().unwrap()).collect()
 }
@@ -215,7 +227,7 @@ fn diag<'a>(v: &'a Value, code: &str) -> Vec<&'a Value> {
     v["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == code).collect()
 }
 fn gate(v: &Value, combination: &str) -> Value {
-    v["contract_evidence"]["combination_gates"].as_array().unwrap().iter().find(|g| g["combination_id"] == combination).unwrap().clone()
+    gates(v).into_iter().find(|g| g["combination_id"] == combination).unwrap()
 }
 fn combination_rows<'a>(v: &'a Value, combination: &str) -> Vec<&'a Value> {
     results(v).iter().filter(|r| basis(r) == ("combination", combination)).collect()
@@ -236,8 +248,8 @@ fn assert_contract(v: &Value) {
             assert!(!r.starts_with("result:") || ids.contains(r), "dangling ref {r} in {}", d["id"]);
         }
     }
-    for key in ["max_displacement", "max_open_formula_stress"] {
-        if let Some(r) = v["summary"][key]["result_ref"].as_str() {
+    for headline in [&v["summary"]["max_displacement"], stress_headline(v)] {
+        if let Some(r) = headline["result_ref"].as_str() {
             assert!(ids.contains(r), "dangling summary ref {r}");
         }
     }
@@ -246,20 +258,24 @@ fn assert_contract(v: &Value) {
     // a nonlinear model's admitted combinations add `combination_operands`.
     // `combination_certificate`
     // accompanies every solved document's combinations, a member of its own.
-    assert_eq!(evidence.get("combination_certificate").is_some(), !evidence["combination_gates"].as_array().unwrap().is_empty());
-    let keys: HashSet<&str> = evidence.as_object().unwrap().keys().map(String::as_str).filter(|k| *k != "combination_certificate").collect();
-    let nonlinear = results(v).iter().any(|r| r["kind"] == "nonlinear_support_active_set_state_code");
-    let admitted = evidence["combination_gates"].as_array().unwrap().iter().any(|g| g["withheld"] == false);
-    if nonlinear && admitted {
-        assert_eq!(keys, HashSet::from(["preview_cases", "combination_gates", "combination_operands"]));
-    } else {
-        assert_eq!(keys, HashSet::from(["preview_cases", "combination_gates"]));
+    assert_eq!(evidence.get("combination_certificate").is_some(), !gates(v).is_empty());
+    if cfg!(swbpipe_replay) {
+        let keys: HashSet<&str> = evidence.as_object().unwrap().keys().map(String::as_str).filter(|k| *k != "combination_certificate").collect();
+        let nonlinear = results(v).iter().any(|r| r["kind"] == "nonlinear_support_active_set_state_code");
+        let admitted = evidence["combination_gates"].as_array().unwrap().iter().any(|g| g["withheld"] == false);
+        if nonlinear && admitted {
+            assert_eq!(keys, HashSet::from(["preview_cases", "combination_gates", "combination_operands"]));
+        } else {
+            assert_eq!(keys, HashSet::from(["preview_cases", "combination_gates"]));
+        }
     }
-    let cases = evidence["preview_cases"].as_array().unwrap();
+    let cases = evidence_cases(v);
     let mut all_complete = true;
     for c in cases {
-        let keys: HashSet<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(keys, HashSet::from(["load_case_id", "pipe_stress_extrema", "stress_maximum_coverage", "support_attribution", "intensified_measures"]));
+        if cfg!(swbpipe_replay) {
+            let keys: HashSet<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
+            assert_eq!(keys, HashSet::from(["load_case_id", "pipe_stress_extrema", "stress_maximum_coverage", "support_attribution", "intensified_measures"]));
+        }
         let case = c["load_case_id"].as_str().unwrap();
         let members: HashSet<&str> = results(v)
             .iter()
@@ -282,29 +298,39 @@ fn assert_contract(v: &Value) {
             }
             assert!(covered.insert(e["pipe_id"].as_str().unwrap()));
         }
-        let cov = &c["stress_maximum_coverage"];
-        for key in ["unavailable_pipe_ids", "outside_domain_pipe_ids"] {
-            for p in cov[key].as_array().unwrap() {
-                assert!(covered.insert(p.as_str().unwrap()));
-            }
+        let cov = c["stress_maximum_coverage"].as_array().map_or(&c["stress_maximum_coverage"], |all| all.iter().find(|entry| entry["section_basis"] == "nominal_section").unwrap());
+        let left_out: Vec<&Value> = ["unavailable_pipe_ids", "outside_domain_pipe_ids"].iter().flat_map(|key| cov[key].as_array().into_iter().flatten()).collect();
+        assert!(cov["unavailable_pipe_ids"].is_array() && (!cfg!(swbpipe_replay) || cov["outside_domain_pipe_ids"].is_array()));
+        for p in &left_out {
+            assert!(covered.insert(p.as_str().unwrap()));
         }
         assert_eq!(covered, members, "coverage partitions members in {case}");
         let complete = cov["complete"].as_bool().unwrap();
-        assert_eq!(complete, cov["unavailable_pipe_ids"].as_array().unwrap().is_empty() && cov["outside_domain_pipe_ids"].as_array().unwrap().is_empty());
+        assert_eq!(complete, left_out.is_empty());
         all_complete &= complete;
         let att = &c["support_attribution"];
-        for s in att["attributed_support_ids"].as_array().unwrap() {
-            let s = s.as_str().unwrap();
+        // Why: The ordinary route withholds no support, so every support with a row has its whole action.
+        let attributed: HashSet<&str> = if cfg!(swbpipe_replay) {
+            att["attributed_support_ids"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect()
+        } else {
+            results(v).iter().filter(|r| r["kind"] == "support_reaction_component_v2" && basis(r) == ("load_case", case)).map(|r| r["entity_ref"].as_str().unwrap()).collect()
+        };
+        for s in attributed {
             let a = case_action(v, s, case);
             close(magnitude(v, s, "force", "load_case", case), a[0].hypot(a[1]).hypot(a[2]), 1e-300, "force magnitude");
             close(magnitude(v, s, "moment", "load_case", case), a[3].hypot(a[4]).hypot(a[5]), 1e-300, "moment magnitude");
         }
-        for w in att["withheld"].as_array().unwrap() {
+        assert_eq!(att["withheld"].is_array(), cfg!(swbpipe_replay));
+        for w in att["withheld"].as_array().into_iter().flatten() {
             let s = w["support_id"].as_str().unwrap();
             assert!(!results(v).iter().any(|r| r["entity_ref"] == s && basis(r) == ("load_case", case) && r["kind"].as_str().unwrap().starts_with("support_reaction_")), "withheld {s} has rows");
         }
-        for m in c["intensified_measures"].as_array().unwrap() {
+        for m in c["intensified_measures"].as_array().into_iter().flatten() {
             let row = results(v).iter().find(|r| r["id"] == m["result_id"]).expect("intensified row");
+            // Why: Only replay repeats the moments in its evidence. The references hold the values on both routes.
+            if !cfg!(swbpipe_replay) {
+                continue;
+            }
             // Certified case stress is formed at p before publication. The
             // independently supplied action identity stays within the existing
             // 1e-9 criterion; it need not equal a binary64 recomputation.
@@ -313,7 +339,7 @@ fn assert_contract(v: &Value) {
         }
     }
     let has_max = results(v).iter().any(|r| r["kind"] == "pipe_elastic_normal_stress_maximum_v2");
-    assert_eq!(v["summary"]["max_open_formula_stress"].is_null(), !(all_complete && has_max && !cases.is_empty()), "headline presence");
+    assert_eq!(stress_headline(v).is_null(), !(all_complete && has_max && !cases.is_empty()), "headline presence");
     for r in results(v).iter().filter(|r| r["basis_ref"]["ref_type"] == "combination") {
         assert_ne!(r["kind"], "pipe_elastic_normal_stress_maximum_v2");
         assert_ne!(r["kind"], "component_equal_factor_intensified_bending_stress_v1");
@@ -322,7 +348,6 @@ fn assert_contract(v: &Value) {
 }
 
 // ------------------------------------------------------------------ M14 / M33
-#[cfg(swbpipe_replay)]
 #[test]
 fn m33_headline_is_all_case_maximum_with_first_case_control() {
     let refs = refs();
@@ -340,7 +365,7 @@ fn m33_headline_is_all_case_maximum_with_first_case_control() {
             close(maximum(&v, "pipe:a-b", "case:A").unwrap(), num(&g["case_A_max_Pa"]), 0.0, "case A max");
             close(maximum(&v, "pipe:a-b", "case:B").unwrap(), num(&g["case_B_max_Pa"]), 0.0, "case B max");
             close(maximum(&v, "pipe:a-b", "case:A").unwrap(), num(&refs["REF-M14-A"]["circular_normal_max_Pa"]), 0.0, "REF-M14-A");
-            let h = &v["summary"]["max_open_formula_stress"];
+            let h = stress_headline(&v);
             close(num(&h["value"]), num(&g["headline_Pa"]), 0.0, "stress headline");
             assert_eq!(h["unit"], "Pa");
             assert_eq!(h["location_ref"], "pipe:a-b");
@@ -354,7 +379,6 @@ fn m33_headline_is_all_case_maximum_with_first_case_control() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn m14_s1_rotated_and_pure_torque() {
     let refs = refs();
@@ -376,7 +400,6 @@ fn m14_s1_rotated_and_pure_torque() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn m14_x1_enclosure_and_partial_restraint_rows() {
     let refs = refs();
@@ -392,7 +415,7 @@ fn m14_x1_enclosure_and_partial_restraint_rows() {
     );
     for mode in MODES {
         let v = solved(&wire, mode);
-        let e = &v["contract_evidence"]["preview_cases"][0]["pipe_stress_extrema"][0];
+        let e = &evidence_cases(&v)[0]["pipe_stress_extrema"][0];
         let star = num(&x1["circular_normal_max_Pa"]);
         assert!(num(&e["value_lower_pa"]) <= star * (1.0 + 1e-9) && star * (1.0 - 1e-9) <= num(&e["value_upper_pa"]), "enclosure contains f*");
         close(maximum(&v, "pipe:x1", "case:x1").unwrap(), star, 0.0, "X1 maximum");
@@ -403,7 +426,6 @@ fn m14_x1_enclosure_and_partial_restraint_rows() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn m14_thermal_axial_force_enters_the_maximum() {
     let th = r2()["REF-M14-TH"].clone();
@@ -425,7 +447,6 @@ fn m14_thermal_axial_force_enters_the_maximum() {
 }
 
 // ------------------------------------------------------------------ M05
-#[cfg(swbpipe_replay)]
 #[test]
 fn m05_pure_torque_publishes_the_moment() {
     let refs = refs();
@@ -455,7 +476,6 @@ fn r1_loads(q: &dyn Fn([f64; 3]) -> [f64; 3], tip: &str, pipe: &str, force_scale
     json!(loads)
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn m05_r1_rotated_translated_and_unit_variants() {
     let refs = refs();
@@ -530,7 +550,6 @@ fn m05_r1_rotated_translated_and_unit_variants() {
     close6(case_action(&v, "support:a", "case:r1"), &e, scale, scale, "mm/kN");
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn m05_springs_guides_and_gap_attribution() {
     let r = r2();
@@ -935,7 +954,6 @@ fn m08_marker_intensified_measure_matches_references_and_never_combines() {
     assert_eq!(v["summary"]["component_stress_modifier_count"], json!(0));
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn m08_headline_tie_rule() {
     let m08 = refs()["REF-M08-L"].clone();
@@ -943,7 +961,7 @@ fn m08_headline_tie_rule() {
         let v = solved(&l_model(sif(Some(1.08)), json!([case("case:up", json!([force("up", "node:c", "global_z", 1000.0)]))]), json!([])), mode);
         let ab = maximum(&v, "pipe:a-b", "case:up").unwrap();
         let bc = maximum(&v, "pipe:b-c", "case:up").unwrap();
-        let h = &v["summary"]["max_open_formula_stress"];
+        let h = stress_headline(&v);
         close(num(&h["value"]), num(&m08["headline_Pa"]), 0.0, "M08 headline");
         if ab.to_bits() == bc.to_bits() {
             assert_eq!(h["location_ref"], "pipe:a-b", "identity tie-break");
@@ -955,7 +973,6 @@ fn m08_headline_tie_rule() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn m08_branch_intensified_sides_and_coverage() {
     let it = r2()["REF-I-T"].clone();
@@ -1079,7 +1096,6 @@ fn b1_arc_signed_rows_frames_and_arc_maximum() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn b2_indeterminate_arc_resultants_depend_on_k() {
     let b2 = r2()["REF-B2"].clone();
@@ -1133,7 +1149,6 @@ fn b2_indeterminate_arc_resultants_depend_on_k() {
 }
 
 // ------------------------------------------------------------------ ties, review and completeness
-#[cfg(swbpipe_replay)]
 #[test]
 fn m33_displacement_tie_rule() {
     let tie = r2()["REF-M33-TIE"].clone();
@@ -1165,7 +1180,6 @@ fn m33_displacement_tie_rule() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn high_displacement_review_uses_the_all_case_headline() {
     // A long slender cantilever: case 1 is small, case 2 exceeds the 5 mm review value.
@@ -1189,7 +1203,6 @@ fn high_displacement_review_uses_the_all_case_headline() {
 /// prescribed boundary. Moving the cantilever's only anchor is a rigid-body motion: the
 /// support actions and member forces are the force-only case's, and every node moves by
 /// the anchor's translation (exactly, up to the 1e-9 criterion).
-#[cfg(swbpipe_replay)]
 #[test]
 fn imposed_displacement_on_a_support_solves_on_the_pressure_free_route() {
     let load = json!({"id":"load:imp","category":"imposed_displacement","target":{"type":"support","support":"support:a","dof":"UY"},

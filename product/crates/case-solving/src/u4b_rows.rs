@@ -813,6 +813,31 @@ pub(crate) fn branch_model_diagnostics(model: &PreviewModel, arc_pipes: &HashSet
     }
 }
 
+// Why: A badly joined tee only warns, so the warning must name each entered factor that the published stresses use.
+pub(crate) fn name_factors_in_use(
+    components: &[crate::PreviewComponent],
+    evidence: Option<&serde_json::Value>,
+    diagnostics: &mut [Diagnostic],
+) {
+    let cases = evidence.and_then(|e| e["exact_cases"].as_array()).into_iter().flatten();
+    let records: Vec<_> = cases.filter_map(|case| case["intensified_measures"].as_array()).flatten().collect();
+    for warning in diagnostics.iter_mut().filter(|d| d.code == "BRANCH_TOPOLOGY_INVALID") {
+        let Some(tee) = components.iter().find(|c| warning.affected_refs.first() == Some(&c.id)) else { continue };
+        let mut sides: Vec<String> = Vec::new();
+        for (role, side) in [("branch_header", "header"), ("branch_branch", "branch")] {
+            for record in records.iter().filter(|r| r["component_id"] == tee.id.as_str() && r["factor_role"] == role) {
+                let named = format!("{side} SIF to {}", record["pipe_id"].as_str().unwrap_or_default());
+                if !sides.contains(&named) {
+                    sides.push(named);
+                }
+            }
+        }
+        if !sides.is_empty() {
+            warning.message.push_str(&format!("; its branch stress factors are still applied ({})", sides.join(", ")));
+        }
+    }
+}
+
 /// RT-A3 increment 1b: the member index finds the row the full scan finds.
 #[cfg(test)]
 mod lookup_tests {

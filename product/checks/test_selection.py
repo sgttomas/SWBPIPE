@@ -725,6 +725,7 @@ def test_numerical_declaration_cannot_hide_a_missing_supplier_or_replace_the_com
     "product/reference/core/product_physics/tests/fixtures/pressure_reference/SOURCE_ODWALL_EXPECTATIONS.json",
     "product/reference/fixtures/results/invented/tp_phys_015_section_property_stress_evidence_envelope.json",
     "product/reference/validation/references/t4_i9/arc_load_references.txt",
+    "product/reference/supports/motion.json",
 ])
 def test_shared_inputs_keep_the_full_plan_after_numerical_registration(path, numerical_project):
     _, locations, reader, other = numerical_project

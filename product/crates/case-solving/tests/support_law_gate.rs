@@ -107,8 +107,6 @@ fn committed_nonlinear_documents_publish_untouched() {
             exact += 1;
         } else if file.contains("/w16_nonlinear_motion/") {
             moving += 1;
-        } else if !cfg!(swbpipe_replay) {
-            continue;
         }
         for mode in MODES {
             let envelope = solve(&document, mode);
@@ -125,9 +123,6 @@ fn committed_nonlinear_documents_publish_untouched() {
     }
     assert_eq!(exact, 13);
     assert_eq!(moving, 22);
-    #[cfg(not(swbpipe_replay))]
-    assert_eq!(published, 2 * (exact + moving) - REFUSED_BEFORE_THE_GATE.len());
-    #[cfg(swbpipe_replay)]
     assert_eq!(published, 2 * COMMITTED.len() - REFUSED_BEFORE_THE_GATE.len());
 }
 
@@ -137,7 +132,6 @@ fn committed_nonlinear_documents_publish_untouched() {
 /// `h15c_zero_limit` (a coefficient of 5e-324 on an entered 0.25 N, sliding with
 /// zero force), a desktop fixture; kd5 `f1_mu0` (a coefficient of 0) is among
 /// `COMMITTED` above.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_slider_of_zero_capacity_on_a_bearing_normal_publishes() {
     let corpus: Value = serde_json::from_str(include_str!("../../../../fixtures/results/preview_physics_held_status_corpus.json")).unwrap();

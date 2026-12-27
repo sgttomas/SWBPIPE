@@ -69,7 +69,7 @@ mod corrected_displacement_tests;
 #[cfg(test)]
 mod op1a_seed_tests;
 #[cfg(test)]
-mod w16_nonlinear_motion_tests;
+mod w16_nonlinear_motion_tests; #[cfg(test)] mod ordinary_support_tests;
 #[cfg(test)]
 mod rt_a3_s6_tests; #[cfg(all(test, not(debug_assertions)))] mod sparse_loop_memory_tests; // DEL-04-07 REQ-008 part 1: the sparse loop's heap on the product's own input (release test builds only), on this line so that no line moves.
 
@@ -2614,6 +2614,7 @@ fn run_linear_static_preview_observed_inner(
     if let Some(records) = envelope.contract_evidence.as_mut().and_then(|e| e.get_mut("exact_combinations")).and_then(serde_json::Value::as_array_mut) {
         exact_combinations::state_operand_standing(records, &envelope.numerical_quality);
     }
+    u4b_rows::name_factors_in_use(&model.record.components, envelope.contract_evidence.as_ref(), &mut envelope.diagnostics);
     #[cfg(any(test, swbpipe_replay))]
     if let (Some(rendered), Some(basis)) = (&preview, preview_basis) {
         envelope.formulation_basis = basis;
