@@ -60,7 +60,7 @@ pub(super) fn behaviour_offer(model: &Model, row: &Record) -> Result<Datum, Stri
 pub(super) fn support_choice(row: &Record) -> Result<(), String> {
     required(row, "case")?;
     required(row, "support")?;
-    // IF-02 has checked that a present field holds an entry or a valid offer.
+    // Why: IF-02 rejects an empty field, so a stored offer can stand alone until someone answers.
     row.fields
         .get("behaviour")
         .ok_or_else(|| missing(row, "behaviour"))
