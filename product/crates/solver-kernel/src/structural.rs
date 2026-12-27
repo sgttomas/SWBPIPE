@@ -372,7 +372,7 @@ pub struct StructuralReport {
 pub struct StructuralSolution {
     /// Global member displacements after removal of the rigid motion of each first end.
     pub relative_motions: Option<Vec<[f64; crate::ELEMENT_DOF]>>,
-    /// Linear reaction vector evaluated with those same movements and the original ledger.
+    /// Reactions from those same movements and the original applied loads.
     pub relative_reactions: Option<Vec<f64>>,
     pub displacements: Vec<f64>,
     pub report: StructuralReport,
@@ -1885,7 +1885,11 @@ where
         return Err(StructuralError::InvalidInput("structural backend output"));
     }
     let mut attempts = 0;
-    let contact = prepared.contact();
+    // A contact decision can depend on the sign of even a tiny movement.
+    // Without a contact the correction serves the existing sensitive
+    // stiffness class only. Selection is independent of publication checks.
+    let sensitive_stiffness = rcond < f64::EPSILON.sqrt();
+    let contact = prepared.contact().filter(|_| force_binding.binary64() || sensitive_stiffness);
     let mut tail = contact.map(|_| vec![0.0; y.len()]);
     let mut prior = f64::INFINITY;
     loop {
@@ -1935,7 +1939,7 @@ where
                 },
                 None => None,
             };
-            let ordinary_sensitive = rcond < f64::EPSILON.sqrt() || load_fidelity.is_some();
+            let ordinary_sensitive = sensitive_stiffness || load_fidelity.is_some();
             // K-D5 (D1 §4.3.1): a case that would publish Passed is demoted to
             // Sensitive when the formation check's estimate exceeds the
             // criterion or the check cannot re-form it. Values never change.
@@ -1954,7 +1958,7 @@ where
             let (symmetry_projection_performed, maximum_scaled_skew, symmetry_basis) =
                 prepared.gate_symmetry();
             let relative_reactions = match (contact, &relative_motions) {
-                (Some(frame), Some(motions)) if frame.ledger.is_some() => Some(
+                (Some(frame), Some(motions)) => Some(
                     frame.residual(system.force, &u, &low, motions)?.into_iter().map(|v| -v).collect()
                 ),
                 _ => None,
@@ -2000,12 +2004,16 @@ where
         }
         prior = worst;
         let mut correction = Vec::new();
+        let mut refine_increment = None;
         if let (Some(frame), Some(motions), Some(tail)) = (contact, &relative_motions, &mut tail) {
             let rhs = frame.residual(system.force, &u, &low, motions)?;
             for (r, &i) in system.free_dofs.iter().enumerate() {
                 correction.push(radix_scale(rhs[i], scale_exponents[r])?);
                 y[r] = radix_scale(u[i], -scale_exponents[r])?;
                 tail[r] = radix_scale(low[i], -scale_exponents[r])?;
+            }
+            if attempts == 0 {
+                refine_increment = Some((frame, rhs));
             }
         } else {
             for (i, row) in residual.iter().enumerate() {
@@ -2019,9 +2027,26 @@ where
         if delta.len() != n || delta.iter().any(|v| !v.is_finite()) {
             return Err(StructuralError::InvalidInput("refinement backend output"));
         }
+        // A short, stiff member can lose precision in the correction itself.
+        // Refine the first increment on the same factor, charging both solves
+        // to the existing cap. The last attempt remains available as before.
+        let extra = if let Some((frame, rhs)) = refine_increment {
+            let remainder = frame.increment_residual(&rhs, system.free_dofs, &delta, scale_exponents)?;
+            for (r, &i) in system.free_dofs.iter().enumerate() {
+                correction[r] = radix_scale(remainder[i], scale_exponents[r])?;
+            }
+            let update = solve(&correction)?;
+            if update.len() != n || update.iter().any(|v| !v.is_finite()) {
+                return Err(StructuralError::InvalidInput("refinement backend output"));
+            }
+            attempts += 1;
+            Some(update)
+        } else {
+            None
+        };
         for (i, (v, d)) in y.iter_mut().zip(delta).enumerate() {
             if let Some(tail) = &mut tail {
-                contact::add(v, &mut tail[i], &[d])?;
+                contact::add(v, &mut tail[i], &[d, extra.as_ref().map_or(0.0, |z| z[i])])?;
             } else {
                 *v = checked_value(*v + d)?;
             }

@@ -346,3 +346,32 @@ fn a_rigid_guide_and_an_unrestrained_tip_recover_the_same_overhang_load() {
         });
     }
 }
+
+// The two equilibrium positions of the short, nearly solid arm differ
+// only by the axial stretch of AB. No applied moment arm has changed.
+#[test]
+fn releasing_the_seat_does_not_add_rotation_or_moment() {
+    for form in [Form::Original, Form::Declared] {
+        let mut doc = request(1000., 100., "active", form);
+        let model = &mut doc["model"];
+        model["supports"].as_array_mut().unwrap().pop();
+        let dx = 0.009488369010721408 / 1.04_f64.sqrt();
+        model["nodes"][2]["position"] = json!({"x":10.+dx,"y":0.2*dx,"z":0.});
+        model["pipe_segments"][1]["section"]["wall_thickness"]["value"] = json!(0.249);
+        model["pipe_segments"][1]["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+        model["load_cases"][0]["primitive_loads"][1]["target"]["node"] = json!("C");
+        solve(&doc, &format!("{form:?} short arm"), |out, at| {
+            let extension_mm = 1000. * 1000. * 10. / (200e9 * std::f64::consts::PI * 0.01 * 0.11);
+            for (axis, unit, expected, allowance) in [
+                ("translation", "mm", extension_mm, 1e-9 + 1e-6 * extension_mm),
+                ("rotation", "rad", 0., 1e-12),
+                ("force_reaction", "N", 1000., 1e-4 + 1e-3),
+                ("moment_reaction", "N*m", 0., 1e-4),
+            ] {
+                let kind = format!("nonlinear_support_observed_max_{axis}_delta");
+                let got = result(out, "nonlinear_supports", &kind, None, unit, at);
+                assert!((got - expected).abs() <= allowance, "{at} {axis} got {got}, expected {expected}");
+            }
+        });
+    }
+}

@@ -92,8 +92,32 @@ impl ContactFrame<'_> {
             .collect()
     }
 
+    /// The equation for the correction has a residual as its load and zero
+    /// movement at every prescribed coordinate. Neither the original loads
+    /// nor the absolute translation targets apply to this increment.
+    pub(super) fn increment_residual(
+        &self,
+        rhs: &[f64],
+        free: &[usize],
+        delta: &[f64],
+        scale_exponents: &[i32],
+    ) -> Result<Vec<f64>, StructuralError> {
+        let mut increment = vec![0.0; rhs.len()];
+        for (r, &i) in free.iter().enumerate() {
+            increment[i] = super::radix_scale(delta[r], scale_exponents[r])?;
+        }
+        let mut zero = vec![0.0; rhs.len()];
+        let homogeneous = Self {
+            ledger: None,
+            balances: &[],
+            ..*self
+        };
+        let motions = homogeneous.motions(free, &mut increment, &mut zero)?;
+        homogeneous.residual(rhs, &increment, &zero, &motions)
+    }
+
     /// F minus the sum of the individual elastic actions. Reuse this
-    /// balance for the linear support reactions with the opposite sign.
+    /// balance for the support reactions with the opposite sign.
     pub(super) fn residual(
         &self,
         force: &[f64],
