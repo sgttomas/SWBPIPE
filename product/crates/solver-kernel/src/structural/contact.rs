@@ -217,6 +217,13 @@ impl TranslationBalance {
             }
         }
         let (dof, stiffness) = independent?;
+        // The overhang exchanges its resultant through a member into a
+        // restrained translation. A ground spring alone can give the same
+        // row sum without that load path. It contributes only a diagonal.
+        let to_base = terms.iter().filter(|t| t.row == dof && fixed[t.col] && on_axis(t.col));
+        if exact_rounded_sum(to_base.map(|t| t.value)).ok()? == 0.0 {
+            return None;
+        }
         let mut load = ExactAccumulator::new();
         for d in (axis..force.len()).step_by(DOF_PER_NODE).filter(|&d| !fixed[d]) {
             match ledger {
@@ -230,5 +237,34 @@ impl TranslationBalance {
             stiffness,
             load: load.round().ok()?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::open_pipe_stress_nonlinear_integration::structural_adapter::AssemblyEvidence;
+    use crate::{FrameNode, FrameSection, UX};
+
+    #[test]
+    fn a_ground_spring_is_not_an_axial_member_feeding_an_overhang() {
+        // The skew member and the resultant stiffness at B are identical.
+        // Only the member AB transmits that resultant to the fixed base.
+        let section = FrameSection::new(200e9, 80e9, 0.01, 1e-5, 1e-5, 2e-5).unwrap();
+        let a = FrameNode::new(0, [-10., 0., 0.]).unwrap();
+        let b = FrameNode::new(1, [0., 0., 0.]).unwrap();
+        let c = FrameNode::new(2, [3., 4., 0.]).unwrap();
+        let span = |i, j| FrameElement::new(i, j, section, [0., 0., 1.]).unwrap();
+        let mut fixed = [false; 3 * DOF_PER_NODE];
+        fixed[..DOF_PER_NODE].fill(true);
+        let mut load = [0.; 3 * DOF_PER_NODE];
+        load[2 * DOF_PER_NODE + UX] = 25.;
+        let balance = |elements: &[FrameElement], springs: &[(usize, f64)]| {
+            let assembly = AssemblyEvidence::new(3, elements, &[], &[], springs).unwrap();
+            TranslationBalance::from_terms(UX, &fixed, &assembly.contributions, &load, None)
+        };
+        let member = balance(&[span(a, b), span(b, c)], &[]).unwrap();
+        assert_eq!((member.dof, member.load), (DOF_PER_NODE + UX, 25.));
+        assert!(balance(&[span(b, c)], &[(member.dof, member.stiffness)]).is_none());
     }
 }
