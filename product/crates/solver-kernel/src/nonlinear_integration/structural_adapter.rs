@@ -821,9 +821,7 @@ impl SparseAssemblyEvidence {
         {
             return Vec::new();
         }
-        // Leave invalid input to the structural preparation. A rigidly
-        // clamped node is the fixed base. A guide can carry a resultant
-        // only when there is no other restraint sharing that direction.
+        // Why: A guide can carry the resultant only when no other restraint shares that direction.
         let mut fixed = vec![false; force.len()];
         for &(d, _) in prescribed {
             fixed[d] = true;

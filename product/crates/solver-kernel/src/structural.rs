@@ -387,8 +387,7 @@ pub struct StructuralSolution {
     pub member_bound: Option<MemberBoundInputs>,
 }
 
-/// A force balance independent of all other free coordinates. Its correction
-/// is a common translation, so it leaves internal relative movements intact.
+// Why: A common translation corrects one independent balance without changing relative member motion.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct TranslationBalance {
     pub dof: usize,
@@ -1885,9 +1884,7 @@ where
         return Err(StructuralError::InvalidInput("structural backend output"));
     }
     let mut attempts = 0;
-    // A contact decision can depend on the sign of even a tiny movement.
-    // Without a contact the correction serves the existing sensitive
-    // stiffness class only. Selection is independent of publication checks.
+    // Why: Even a tiny motion can decide contact. Linear solves need the correction only for sensitive stiffness.
     let sensitive_stiffness = rcond < f64::EPSILON.sqrt();
     let contact = prepared.contact().filter(|_| force_binding.binary64() || sensitive_stiffness);
     let mut tail = contact.map(|_| vec![0.0; y.len()]);
@@ -1915,8 +1912,7 @@ where
             .iter()
             .map(|r| r.guarded_ratio / r.target)
             .fold(0.0, f64::max);
-        // An absolute row can pass while a small member strain is lost.
-        // Charge the correction to this factor's existing refinement budget.
+        // Why: An absolute row can pass while a small member strain is lost.
         let refine_once = prepared.refine_once() || contact.is_some();
         if (attempts > 0 || !refine_once) && residual.iter().all(|r| r.passed) {
             let intended = audit_intended_action(equations, &u)?;
@@ -2027,9 +2023,7 @@ where
         if delta.len() != n || delta.iter().any(|v| !v.is_finite()) {
             return Err(StructuralError::InvalidInput("refinement backend output"));
         }
-        // A short, stiff member can lose precision in the correction itself.
-        // Refine the first increment on the same factor, charging both solves
-        // to the existing cap. The last attempt remains available as before.
+        // Why: A short stiff member can lose precision in the increment itself. Both solves count toward the existing cap.
         let extra = if let Some((frame, rhs)) = refine_increment {
             let remainder = frame.increment_residual(&rhs, system.free_dofs, &delta, scale_exponents)?;
             for (r, &i) in system.free_dofs.iter().enumerate() {

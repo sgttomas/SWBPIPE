@@ -840,10 +840,7 @@ enum ContactCorrection {
     Translation,
 }
 
-/// The resultant of the parallel translations can determine one contact
-/// independently of every other free coordinate. Add stiffness contributions
-/// before multiplying by motion: the large internal forces of a stiff member
-/// then cancel without rounding away the much smaller applied force.
+// Why: Summing the stiffness terms before multiplying by motion cancels internal forces without losing a small load.
 fn contact_balances(
     input: &NonlinearFrameSolveInput,
     terms: &[crate::structural::StiffnessContribution],
@@ -851,8 +848,7 @@ fn contact_balances(
     use crate::structural::TranslationBalance;
     use NonlinearSupportBehavior::{Friction, LiftOff, OneWay};
 
-    // The resultant must use one fixed load through the iteration and zero
-    // motion at the base restraints.
+    // Why: The resultant assumes fixed loads throughout the iteration and zero motion at the base.
     let supports = &input.nonlinear_supports;
     if !input.ground_motion.is_empty()
         || !input.connectors.is_empty()
@@ -2880,9 +2876,7 @@ fn solve_iteration_with_sliding_friction_grouped(
     add_applied_forces(&mut final_force, &applied_forces);
     let linearized =
         system.solve_iterate(&final_force, boundary, linear_solve_mode, Role::Final, &mut shared)?;
-    // Keep each original free-row residual in the linear solve. The force on
-    // the contact comes from the same resultant as its translation, with no
-    // support force on a released row.
+    // Why: The contact force follows the same balance as its motion. The original free row still measures equilibrium.
     let mut reactions = reported_reactions(&linearized.reactions, &applied_forces)?;
     let balances = match system {
         LoopSystem::Dense { assembly, .. } => &assembly.balances,

@@ -1,4 +1,4 @@
-//! First contact under a small axial force beside a much larger transverse load (#962).
+//! First contact under a small axial force beside a much larger transverse load.
 
 use open_pipe_stress_product_physics::{
     run_linear_static_preview_value_with_mode, run_linear_static_preview_with_mode, MechanicsEnvelope,
@@ -86,10 +86,7 @@ fn result(out: &MechanicsEnvelope, id: &str, kind: &str, component: Option<&str>
 
 fn check(out: &MechanicsEnvelope, fx: f64, gap: Option<f64>, at: &str) {
     let row = |id, kind, unit| result(out, id, kind, None, unit, at);
-    // On a cut through AB only the sum of the X forces on B and C acts
-    // axially. The pull extends AB until the positive stop is reached.
-    // Under compression the rest takes the entire push. At zero either label
-    // describes the same point, with zero displacement and zero reaction.
+    // Why: The sum of the two axial loads stretches AB up to the stop. At zero load either seat label is admissible.
     let area = std::f64::consts::PI * 0.01 * (0.12 - 0.01);
     let stiffness = 200e9 * area / 10.;
     let pull = fx.max(0.).min(gap.unwrap_or(f64::INFINITY) * stiffness);
@@ -187,8 +184,7 @@ fn opposite_axial_forces_at_the_two_nodes_and_a_closing_gap() {
     solve(&doc, "closed gap", |out, at| check(out, 4000., Some(0.00001), at));
 }
 
-// On release the root takes all the transverse load and its moment about A.
-// The axial load at B is on the centreline and has no moment about A.
+// Why: The axial load at B acts on the centreline, so only the transverse force contributes to the root moment.
 #[test]
 fn released_root_shear_and_moment_balance_the_transverse_load() {
     for form in [Form::Original, Form::Declared] {
@@ -197,7 +193,7 @@ fn released_root_shear_and_moment_balance_the_transverse_load() {
             solve(&doc, &format!("{form:?} {initial}"), |out, at| {
                 for (component, unit, expected) in [("Fy", "N", -1600.0_f64), ("Mz", "N*m", -1600.0 * 10.05)] {
                     let got = result(out, "root", "support_reaction_component_v2", Some(component), unit, at);
-                    // Each is the largest of its kind in this comparison (CON-02).
+                    // Why: Each compared root action is the largest of its kind.
                     assert!(
                         (got - expected).abs() <= 1e-4 + 1e-6 * expected.abs(),
                         "{at} {component} got {got}, expected {expected}"
@@ -215,8 +211,7 @@ fn an_inclined_first_span_keeps_the_transverse_contribution_to_ux() {
     nodes[0]["position"]["y"] = json!(1.);
     nodes[2]["position"] = json!({"x":12.,"y":0.4,"z":0.});
 
-    // AB has tangent (10,-1)/L and normal (1,10)/L. Resolve the tip
-    // force and its 200 N m couple at B, then project the motion back onto X.
+    // Why: Resolve the tip force and its 200 N m couple along AB with tangent (10,−1)/L and normal (1,10)/L.
     let length = 101_f64.sqrt();
     let area = std::f64::consts::PI * 0.01 * 0.11;
     let inertia = std::f64::consts::PI * (0.12_f64.powi(4) - 0.1_f64.powi(4)) / 64.;
@@ -232,8 +227,7 @@ fn an_inclined_first_span_keeps_the_transverse_contribution_to_ux() {
     });
 }
 
-// Compare both ends, including the zero axial load on BC and the nonzero
-// axial force and moment that must survive an eccentric tip load.
+// Why: An eccentric tip load distinguishes recovered end actions from an assumed zero axial force.
 fn end_actions(out: &MechanicsEnvelope, at: &str, rotated: bool, reversed: bool, pull: f64, tip: f64, couple: f64) {
     let transverse = 1600.;
     let at_b = couple + 0.05 * transverse - 0.01 * tip;
@@ -286,8 +280,7 @@ fn small_relative_motion_recovers_both_end_actions_in_either_orientation() {
             let mut doc = request(fx, 1600., "inactive", Form::Declared);
             let model = &mut doc["model"];
             if rotated {
-                // A cyclic permutation is a proper rotation. The arm and all
-                // polar and axial vectors rotate together from XY to YZ.
+                // Why: A cyclic permutation rotates the force and couple together without reflection.
                 for node in model["nodes"].as_array_mut().unwrap() {
                     let p = &mut node["position"];
                     *p = json!({"x":p["z"],"y":p["x"],"z":p["y"]});
@@ -347,8 +340,7 @@ fn a_rigid_guide_and_an_unrestrained_tip_recover_the_same_overhang_load() {
     }
 }
 
-// The two equilibrium positions of the short, nearly solid arm differ
-// only by the axial stretch of AB. No applied moment arm has changed.
+// Why: The moment arms stay fixed when the seat releases. Only the axial stretch of AB changes.
 #[test]
 fn releasing_the_seat_does_not_add_rotation_or_moment() {
     for form in [Form::Original, Form::Declared] {

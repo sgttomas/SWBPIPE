@@ -4829,7 +4829,7 @@ fn solve_prepared_load_case(
             (Some(publication), _) => publication.reaction_values(displacements.len()),
             (None, Some(formed)) => {
                 let original = restrained_reactions(formed, &displacements, &force);
-                // Preserve the ordinary nonfinite refusal on the original rows.
+                // Why: A refined reaction must not hide a nonfinite original row.
                 match linear_solve.as_ref().and_then(|s| s.relative_reactions.as_ref()) {
                     Some(refined) if original.iter().all(|v| v.is_finite()) => refined.clone(),
                     _ => original,
@@ -6854,8 +6854,7 @@ fn solve_preview_reduced_system(
         &springs,
     )?
     .with_frame_members(&frame_member_identities(built));
-    // Only the selected ordinary frame needs refinement. Keep the
-    // separate rigid component scaling and historical replay intact.
+    // Why: Only ordinary unscaled frames use the correction. Rigid component scaling and replay have separate paths.
     let assembly = if !built.exact_sections.is_empty() && built.scaled_members.is_empty()
         && built.nonlinear_supports.is_empty() {
         assembly.with_translation_refinement()

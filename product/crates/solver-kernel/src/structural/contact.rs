@@ -18,8 +18,7 @@ pub(crate) struct ContactFrame<'a> {
     pub terms: &'a [StiffnessContribution],
 }
 
-/// Preserve the part of the update below the spacing of the absolute
-/// displacement until the relative member movement has been formed.
+// Why: A correction smaller than the spacing at the absolute motion can still dominate the relative movement.
 pub(super) fn add(high: &mut f64, low: &mut f64, changes: &[f64]) -> Result<(), StructuralError> {
     let mut sum = ExactAccumulator::new();
     sum.add(*high).map_err(sum_range)?;
@@ -33,9 +32,7 @@ pub(super) fn add(high: &mut f64, low: &mut f64, changes: &[f64]) -> Result<(), 
     Ok(())
 }
 
-/// Express both ends relative to the rigid motion of end i, still in global
-/// axes. At j this leaves (u_j - u_i) - theta_i cross (x_j - x_i), and
-/// theta_j - theta_i. Round only after subtracting the rigid motion.
+// Why: Subtract the translation and rotation of end i before rounding so only deformation remains at j.
 fn relative(element: &FrameElement, u: &[f64], low: &[f64]) -> Result<[f64; ELEMENT_DOF], StructuralError> {
     let i = element.node_i.index * DOF_PER_NODE;
     let j = element.node_j.index * DOF_PER_NODE;
@@ -48,8 +45,7 @@ fn relative(element: &FrameElement, u: &[f64], low: &[f64]) -> Result<[f64; ELEM
             if axis < 3 {
                 let a = (axis + 1) % 3;
                 let b = (axis + 2) % 3;
-                // Expand the arm in the products so a coordinate difference
-                // rounded at a large offset cannot leak into the deformation.
+                // Why: Expanding both products keeps rounding of the moment arm out of the deformation.
                 for (point, sign) in [(element.node_j, -1.0), (element.node_i, 1.0)] {
                     delta
                         .add_product(sign * part[i + 3 + a], point.coordinates[b])
@@ -72,8 +68,7 @@ impl ContactFrame<'_> {
         u: &mut [f64],
         low: &mut [f64],
     ) -> Result<Vec<[f64; ELEMENT_DOF]>, StructuralError> {
-        // Change the common translation without changing a member's
-        // relative motion. A held seat already has its prescribed value.
+        // Why: A common shift preserves relative movement. A held seat already has its prescribed value.
         for balance in self.balances {
             let d = balance.dof;
             if free.contains(&d) {
@@ -92,9 +87,7 @@ impl ContactFrame<'_> {
             .collect()
     }
 
-    /// The equation for the correction has a residual as its load and zero
-    /// movement at every prescribed coordinate. Neither the original loads
-    /// nor the absolute translation targets apply to this increment.
+    // Why: The increment is driven by the residual, with zero prescribed motion and no absolute translation target.
     pub(super) fn increment_residual(
         &self,
         rhs: &[f64],
@@ -116,8 +109,7 @@ impl ContactFrame<'_> {
         homogeneous.residual(rhs, &increment, &zero, &motions)
     }
 
-    /// F minus the sum of the individual elastic actions. Reuse this
-    /// balance for the support reactions with the opposite sign.
+    // Why: The negative of the residual gives the reaction with the same displacement and load basis.
     pub(super) fn residual(
         &self,
         force: &[f64],
@@ -133,8 +125,7 @@ impl ContactFrame<'_> {
             }
             .map_err(sum_range)?;
         }
-        // AssemblyEvidence records the full matrix in element order, then
-        // one diagonal term per spring. There are no connector or arc blocks.
+        // Why: The assembly stores each complete frame matrix followed by one diagonal term per spring.
         let mut terms = self.terms.iter();
         for (element, motion) in self.elements.iter().zip(motions) {
             let map = element_dof_map(element.node_i.index, element.node_j.index);
@@ -164,9 +155,7 @@ impl ContactFrame<'_> {
 }
 
 impl TranslationBalance {
-    // z translates all rows along one axis together except the fixed base.
-    // Require both z'K = k e_d' and Kz = k e_d on the non-base block. Then a
-    // common translation corrects that equation alone, even for a skew member.
+    // Why: A common translation z changes just coordinate d if Kz = k e_d and z'K = k e_d' on the non-base block.
     pub(crate) fn from_terms(
         axis: usize,
         fixed: &[bool],
@@ -176,8 +165,7 @@ impl TranslationBalance {
     ) -> Option<Self> {
         use crate::exact_sum::exact_rounded_sum;
         let on_axis = |d: usize| d % DOF_PER_NODE == axis;
-        // The lost terms couple different translations. A bending moment
-        // coupling alone does not call for the extra correction.
+        // Why: Only coupling between translations can cause this loss of transverse force.
         let transverse = |col: usize| col % DOF_PER_NODE < 3 && !on_axis(col);
         if !terms
             .iter()
@@ -217,9 +205,7 @@ impl TranslationBalance {
             }
         }
         let (dof, stiffness) = independent?;
-        // The overhang exchanges its resultant through a member into a
-        // restrained translation. A ground spring alone can give the same
-        // row sum without that load path. It contributes only a diagonal.
+        // Why: An external spring can give the same diagonal without transmitting a force through a member to the base.
         let to_base = terms.iter().filter(|t| t.row == dof && fixed[t.col] && on_axis(t.col));
         if exact_rounded_sum(to_base.map(|t| t.value)).ok()? == 0.0 {
             return None;
@@ -248,8 +234,7 @@ mod tests {
 
     #[test]
     fn a_ground_spring_is_not_an_axial_member_feeding_an_overhang() {
-        // The skew member and the resultant stiffness at B are identical.
-        // Only the member AB transmits that resultant to the fixed base.
+        // Why: Matching the spring stiffness to AB isolates the difference in the load path.
         let section = FrameSection::new(200e9, 80e9, 0.01, 1e-5, 1e-5, 2e-5).unwrap();
         let a = FrameNode::new(0, [-10., 0., 0.]).unwrap();
         let b = FrameNode::new(1, [0., 0., 0.]).unwrap();
