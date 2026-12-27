@@ -107,8 +107,21 @@ takes empty arguments and the expected model revision. Saving the project
 includes every recorded solve and leaves unsaved pack edits alone.
 `save_model` writes only the model and refuses the open project's file,
 including another name for the same file. Any unsaved solves still need
-a project save. Opening another file asks before discarding unsaved work on the
-model or its solves.
+a project save. A save during a solve does not wait for it.
+
+Opening another project or model asks first when it would lose unsaved
+model changes, recorded solves that are not saved or a solve that is
+still running. The question names what is lost. `close_guard::Loss` owns
+its words. Keeping the open work leaves a running solve to finish. The
+open rule pack stays in either case. If the model is edited or a solve
+starts or finishes during the file choice, the command is refused and
+says which. Every refused open leaves the open work unchanged.
+
+The window shows the file name, a cancelled choice and an unconfirmed
+folder sync for all four file commands. After opening a project it says
+how many recorded solves the file holds. It cannot show them until the
+history panel arrives. The app keeps no backup of a file it replaces
+until DEL-06-02 adds one. An open rule pack is not part of a project.
 
 Each completed solve enters the project with its original model before
 the session announces the outcome. This includes a completed worker

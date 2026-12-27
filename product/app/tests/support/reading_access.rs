@@ -251,7 +251,7 @@ fn stream(data: &Held, query: &Query, expected: usize) {
     }
 }
 
-// Why: Recording must decode each row once to fingerprint the names and once to write it, and hold at most a page.
+// Why: Recording decodes each row to fingerprint names, then to write it. At most a page waits to be handed on.
 fn recorded(events: &[Read], count: usize) -> Result<(), String> {
     let (mut rows, mut numbers, mut held, mut handed) = (0, 0, 0, 0);
     let mut fields: BTreeMap<(usize, usize), usize> = BTreeMap::new();
@@ -272,7 +272,7 @@ fn recorded(events: &[Read], count: usize) -> Result<(), String> {
             Read::Field(i, key) => *fields.entry((i, key)).or_default() += 1,
         }
         if held > MAX_PAGE_ROWS {
-            return Err(format!("held {held} rows"));
+            return Err(format!("{held} rows not yet handed on"));
         }
         if rows == count && held == 0 && handed != count {
             return Err("incomplete first pass".into());
@@ -286,7 +286,7 @@ fn recorded(events: &[Read], count: usize) -> Result<(), String> {
             "{rows} rows, {numbers} numbers, {handed} handed on for {count}"
         ));
     }
-    // Why: Names are measured once before the grant and decoded in each pass. The case summary lists the kinds once.
+    // Why: Names are measured before the grant and decoded in each pass. Warnings also search every row id, field 0.
     let most = |key| if key == 0 { 4 } else { 3 };
     if let Some(((i, key), n)) = fields.into_iter().find(|((_, key), n)| *n > most(*key)) {
         return Err(format!("field {key} of row {i} read {n} times"));
@@ -355,6 +355,7 @@ fn one_worker_frame_supplies_limited_reads_and_a_bounded_stream() {
     let result = session.solved(&id, revision).unwrap();
     result.check_storage();
     check_recording(observed::events(), count);
+    let recorded = observed::samples();
     let kinds =
         swbpipe_results::reader::Kinds::discover(&root().join("../crates/results/kinds")).unwrap();
     result
@@ -373,7 +374,7 @@ fn one_worker_frame_supplies_limited_reads_and_a_bounded_stream() {
         })
         .unwrap();
     result.check_storage();
-    assert!(observed::samples() > count);
+    assert!(observed::samples() - recorded > count);
     observed::end();
     println!(
         "Observed one worker frame, {count} rows, {} arrays and streams of {global} and {count} rows",

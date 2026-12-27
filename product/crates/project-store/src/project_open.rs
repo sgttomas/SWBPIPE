@@ -28,6 +28,9 @@ pub enum ProjectError {
     Invalid(Vec<DocumentDiagnostic>),
     /// The file is a database, but not a SWBPIPE project.
     Foreign,
+    Empty,
+    /// The file starts like neither a project nor a model.
+    Unknown,
     Newer {
         found: i32,
     },
@@ -68,6 +71,12 @@ impl fmt::Display for ProjectError {
                 Ok(())
             }
             Self::Foreign => write!(out, "This file is not a SWBPIPE project."),
+            Self::Empty => write!(out, "This file is empty."),
+            Self::Unknown => write!(
+                out,
+                "SWBPIPE does not recognise this file. It is not a project or a model, or its \
+                 beginning is damaged."
+            ),
             Self::Newer { found } => write!(
                 out,
                 "A newer SWBPIPE wrote this project (format {found}). This one reads format {}. \
@@ -124,10 +133,12 @@ impl From<rusqlite::Error> for ProjectError {
         use rusqlite::ErrorCode::{DatabaseCorrupt, DiskFull, NotADatabase};
         match &error {
             rusqlite::Error::SqliteFailure(failure, _) if failure.code == DatabaseCorrupt => {
-                Self::Damaged(error.to_string())
+                // Why: The library's own words can carry the internal address of the file.
+                Self::Damaged("Part of it cannot be read.".into())
             }
+            // Why: Only a file that starts as a database gets this far.
             rusqlite::Error::SqliteFailure(failure, _) if failure.code == NotADatabase => {
-                Self::Foreign
+                Self::Damaged("Its description of itself cannot be read.".into())
             }
             rusqlite::Error::SqliteFailure(failure, _) if failure.code == DiskFull => {
                 Self::Read(io::ErrorKind::StorageFull.into())
@@ -498,6 +509,8 @@ pub struct OpenedProject {
     pub file: ProjectFile,
     /// What the project once held and no longer does, in words for the person.
     pub missing: Vec<String>,
+    /// The recorded solves the file still holds.
+    pub solves: u64,
 }
 
 const DATABASE: &[u8; 16] = b"SQLite format 3\0";
@@ -505,7 +518,16 @@ const DATABASE: &[u8; 16] = b"SQLite format 3\0";
 fn plain(path: &Path) -> Result<(), ProjectError> {
     let mut header = [0; 20];
     let mut file = fs::File::open(path).map_err(ProjectError::Read)?;
-    file.read_exact(&mut header).map_err(ProjectError::Read)?;
+    file.read_exact(&mut header)
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::UnexpectedEof => ProjectError::Damaged("It ends too soon.".into()),
+            _ => ProjectError::Read(error),
+        })?;
+    if !header[18..].iter().all(|mode| [1, 2].contains(mode)) {
+        return Err(ProjectError::Damaged(
+            "Its description of itself cannot be read.".into(),
+        ));
+    }
     // Why: Merely opening a file in write-ahead mode makes SQLite create two others beside it.
     if header[18..] != [1, 1] {
         return Err(ProjectError::Refused(
@@ -539,10 +561,18 @@ fn weigh(path: &Path) -> Result<Option<Weight>, ProjectError> {
     loop {
         let count = file.read(&mut buffer).map_err(ProjectError::Read)?;
         if count == 0 {
-            return Ok(Some(weight));
+            return if start {
+                Err(ProjectError::Empty)
+            } else {
+                Ok(Some(weight))
+            };
         }
         if start && buffer[..count].starts_with(DATABASE) {
             return Ok(None);
+        }
+        // Why: Every model is one JSON object, however it is spaced.
+        if start && buffer[..count].trim_ascii_start().first() != Some(&b'{') {
+            return Err(ProjectError::Unknown);
         }
         start = false;
         weight.add(&buffer[..count]);
@@ -610,11 +640,17 @@ impl Project {
             return Self::from_model_file(Origin::open(path).map_err(ProjectError::Read)?);
         }
         let (project, model, file, missing) = Self::open_database(path, memory)?;
+        let solves = project.lock().link.query_row(
+            "SELECT count(*) FROM saved.solve",
+            [],
+            |row| row.get(0),
+        )?;
         Ok(OpenedProject {
             project,
             model,
             file,
             missing,
+            solves,
         })
     }
 
@@ -648,6 +684,7 @@ impl Project {
             model: opened.model,
             file,
             missing: Vec::new(),
+            solves: 0,
         })
     }
 

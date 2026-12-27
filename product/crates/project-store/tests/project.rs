@@ -407,6 +407,41 @@ fn newer_older_foreign_and_damaged_files_are_refused_by_name_and_left_alone() {
     }
 }
 
+#[test]
+fn a_file_is_called_damaged_only_when_it_is_recognised_as_a_project() {
+    let folder = Folder::new();
+    let (project, _, model) = filled();
+    let path = folder.file("sound.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap();
+    let recorded = project.history(&free()).unwrap();
+    let solves: usize = recorded.iter().map(|state| state.solves.len()).sum();
+    assert!(solves > 1);
+    assert_eq!(opened.solves, solves as u64);
+    let bytes = fs::read(&path).unwrap();
+    let refusal = |contents: &[u8]| {
+        let path = folder.file("other");
+        fs::write(&path, contents).unwrap();
+        Project::open(&path, &free()).map(drop).unwrap_err()
+    };
+    assert!(matches!(refusal(b""), ProjectError::Empty));
+    // Why: A project whose beginning is gone looks like any other unknown file, so the words allow for both.
+    for unknown in [&b"notes"[..], b" \n", b"[]", &bytes[1..], b"\xff\xfe{"] {
+        let refusal = refusal(unknown);
+        assert!(matches!(refusal, ProjectError::Unknown), "{refusal}");
+        assert!(refusal.to_string().contains("or its beginning is damaged"));
+    }
+    let mut mode = bytes.clone();
+    mode[18] = 9;
+    for damaged in [&bytes[..17], &bytes[..bytes.len() / 2], &mode] {
+        let refusal = refusal(damaged);
+        assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+        assert!(!refusal.to_string().contains("file:"), "{refusal}");
+    }
+    fs::write(&path, format!("\n  {}", model.stored())).unwrap();
+    assert_eq!(Project::open(&path, &free()).unwrap().solves, 0);
+}
+
 const WATCHED: &str = "SWBPIPE_TRIAL_WATCHED";
 
 #[test]

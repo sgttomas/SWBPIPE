@@ -8,7 +8,7 @@ const REPLACE: DocumentFile = DocumentFile::Replace(
         filter: "Document",
         extension: "json",
         warning: "Replace sample?",
-        message: "The unsaved sample will be discarded.",
+        act: "Reading a sample",
         unavailable: "Use the window",
     },
     |path, _| {
@@ -31,10 +31,10 @@ fn replace<D: Document + Serialize>(
         REPLACE,
         Some(revision),
         Some(&|prompt| {
-            let Prompt::Open { unsaved, .. } = prompt else {
+            let Prompt::Open { loss, .. } = prompt else {
                 panic!("Expected a source")
             };
-            assert_eq!(unsaved, dirty);
+            assert_eq!(loss.any(), dirty);
             Ok(Some("chosen.json".into()))
         }),
     )
@@ -500,7 +500,7 @@ fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomi
                     resume.send(()).unwrap();
                     assert_eq!(
                         saving.join().unwrap().unwrap_err(),
-                        "The unsaved work changed while choosing a file"
+                        "A solve finished while you were choosing a file. Choose it again."
                     );
                 });
                 assert!(!path.exists());
@@ -538,5 +538,90 @@ fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomi
         assert!(project.history(&jobs).unwrap().is_empty());
         assert!(session.solved(id, 2).is_err());
         assert!(!session.unsaved().contains_key(&Work::Solve(id.into())));
+    }
+}
+
+#[test]
+fn a_running_solve_is_named_before_it_is_lost_and_keeping_the_work_lets_it_finish() {
+    let list = Capabilities::installed().unwrap();
+    for (name, act) in [
+        ("open_project", "Opening another project"),
+        ("open_model", "Opening another model"),
+    ] {
+        let (submit, waiting) = mpsc::channel();
+        let spawn: SpawnFn = Arc::new(move |job| {
+            submit.send(job).unwrap();
+            Ok(())
+        });
+        let jobs = SolveJobRegistry::with_hooks(
+            MemoryPool::new(ScriptedHost::normal()),
+            Arc::new(Reply),
+            spawn,
+        );
+        let session = build(&list, jobs);
+        let events = session.subscribe();
+        let ask = |revision: u64, answer: &dyn Fn(Option<String>) -> services::Choice| {
+            let input = request(json!({}), revision).to_string();
+            session.window_with_dialog(name, &input, &|prompt| {
+                let Prompt::Open { dialog, loss } = prompt else {
+                    panic!("Expected a source")
+                };
+                assert_eq!(dialog.act, act);
+                answer(loss.sentence(dialog.act))
+            })
+        };
+        let keep = |named: Option<&str>| {
+            let answer = ask(2, &|question| {
+                assert_eq!(question, named.map(|n| format!("{act} will discard {n}.")));
+                Ok(None)
+            });
+            assert_eq!(answer.unwrap(), Value::Null);
+        };
+        keep(Some("unsaved model changes"));
+        let id = solve(&session);
+        keep(Some("unsaved model changes and a solve that is still running"));
+        assert!(session.saved(&Work::Model, session.unsaved()[&Work::Model]));
+        keep(Some("a solve that is still running"));
+        assert!(!session.0.jobs.status(&id).unwrap().cancellation_requested);
+
+        let unchanged = |reason: String, what: &str| {
+            assert_eq!(
+                reason,
+                format!("{what} while you were choosing a file. Choose it again.\nThe open work is unchanged.")
+            );
+            assert_eq!(session.current().0, 2);
+        };
+        // Why: The person agreed to lose one solve and was never asked about the other.
+        let second = std::cell::RefCell::new(String::new());
+        let started = ask(2, &|_| {
+            *second.borrow_mut() = solve(&session);
+            Ok(Some("unread".into()))
+        });
+        unchanged(started.unwrap_err(), "A solve started");
+        keep(Some("solves that are still running"));
+        let finished = ask(2, &|_| {
+            waiting.recv().unwrap()();
+            Ok(Some("unread".into()))
+        });
+        unchanged(finished.unwrap_err(), "A solve finished");
+        keep(Some("a recorded solve that is not saved and a solve that is still running"));
+        waiting.recv().unwrap()();
+        for job in [&id, &*second.borrow()] {
+            assert_eq!(session.0.jobs.status(job).unwrap().state, "completed");
+            assert!(session.solved(job, 2).is_ok());
+        }
+        keep(Some("recorded solves that are not saved"));
+
+        let stopped = session.window("solve", &packet(json!({"mode":MODE}))).unwrap();
+        let token = stopped["backend_cancellation_token"].as_str().unwrap();
+        let stopped = stopped["job_id"].as_str().unwrap();
+        assert!(session.0.jobs.cancel(stopped, token).unwrap().accepted);
+        // Why: Stopping a solve already says that its result is not wanted.
+        keep(Some("recorded solves that are not saved"));
+        for (work, version) in session.unsaved() {
+            session.saved(&work, version);
+        }
+        keep(None);
+        assert!(events.try_iter().all(|event| event["event"] != "preview_discarded"));
     }
 }

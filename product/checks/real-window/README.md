@@ -168,7 +168,10 @@ choose a fresh destination and `{"reopen": "Study 2.json"}` to select
 that saved file later in the same scenario, including after restart.
 For a `Save CSV` click use `{"csv": "Tip SI.csv"}` and read `CSV save`.
 Only that click may choose a CSV file. A CSV cannot be opened as a model.
-Each name starts with a letter or digit and ends in `.json` or `.csv`.
+Use `{"cancel": true}` to close the file panel without choosing. Use
+`{"keep": true}` to answer the question about lost work with Keep editing.
+Each name starts with a letter or digit and ends in `.json`, `.csv` or
+`.swbpipe`.
 Use ASCII letters, digits, spaces, hyphens and underscores in the stem.
 
 The runner checks each choice path inside the scenario's private Downloads
@@ -177,6 +180,17 @@ capitalization, and rejects stale queue entries, unconsumed answers, links,
 empty files and missing output. The independent reader checks the fixture
 name and bytes, refuses the empty digest and compares each reopen with
 the recorded save.
+
+Opening a file can ask a question first. Give the step `asks` with the
+exact question, or `null` when nothing may be asked. `keep` requires it.
+Without `asks` the question is recorded and not compared. macOS draws the
+real question outside the application, so these steps answer it through
+the test hook and never press its buttons.
+
+To act while a solve runs, give a plain `Solve` click `"starts": true`.
+A later step in the same launch can wait for that solve with
+`"ended": "<start step ID>"`. Its own result must then be complete,
+available and current. A solve that is discarded has no such step.
 
 For a CSV step the complete selection must fit on the displayed page.
 The driver reads the columns and cells before the click. After exit the

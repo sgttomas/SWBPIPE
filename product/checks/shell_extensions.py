@@ -1,4 +1,5 @@
 """Exercise the panel and surface inputs in the real product window."""
+from copy import deepcopy
 from hashlib import sha256
 from importlib import import_module
 from itertools import batched
@@ -258,14 +259,17 @@ inventory::submit! {
         self.assertIn(window, names)
         direct = {path.stem for path in services.glob("*.json") if not json.loads(path.read_bytes())["arguments"]}
         actions = []
-        groups = list(batched(sorted(names - {"solve"}), 3))
+        # Why: A saved project can be opened only after the step that saves it.
+        groups = list(batched(sorted(names - {"solve"}, key=lambda name: (name == "open_project", name)), 3))
         for group in groups:
             if actions:
                 actions.append({"restart": "quit"})
             for name in group:
                 actions.append(read("expand-" + name, {"list": "regions"}, OPEN, click="Commands"))
                 choice = {"open_model": {"fixture": "cantilever-properties.json"},
-                          "save_model": {"save": "Command trial.json"}}.get(name)
+                          "save_model": {"save": "Command trial.json"},
+                          "save_project": {"save": "Command trial.swbpipe"},
+                          "open_project": {"reopen": "Command trial.swbpipe"}}.get(name)
                 actions.append(read("choose-" + name, {"list": "regions"}, OPEN, click=caption(name),
                                     **({"choose": choice} if choice else {})))
                 if name in {"undo", "redo", "preview_conditions"}:
@@ -294,7 +298,7 @@ inventory::submit! {
                 invoked.append(name)
                 if name == "read_model":
                     reads.append(revision)
-                if name == "open_model":
+                if name in {"open_model", "open_project"}:
                     revision += 1
                     invoked.extend(surfaces)
                     reads.extend([revision, revision])
@@ -359,6 +363,56 @@ inventory::submit! {
         self.assertEqual(restored["launches"][0]["identity"]["native_calls"],
                          ["read_capabilities", "read_model", "read_capabilities", window])
         self.assertEqual(self.base, shell_inputs(self.product))
+
+
+class RunningSolve(WindowTrial):
+    """A solve long enough to be running while the person answers the question about it."""
+
+    def setup_chain(self, pipes):
+        document = json.loads((self.original / "DEL-06-01/project-file.json").read_bytes())
+        changes = document["setup"]
+        node, = (row for row in changes if row["id"] == "b")
+        element, = (row for row in changes if row["id"] == "element")
+        for i in range(pipes):
+            place = deepcopy(node)
+            place["id"] = place["arguments"]["target"] = f"n{i}"
+            place["arguments"]["values"]["x"]["value"] = 2 + (i + 1) * 0.5
+            pipe = deepcopy(element)
+            pipe["id"] = pipe["arguments"]["target"] = f"e{i}"
+            pipe["arguments"]["values"].update(from_node=f"n{i - 1}" if i else "b", to_node=f"n{i}")
+            changes.extend([place, pipe])
+        return changes
+
+    def test_opening_asks_before_a_running_solve_is_lost(self):
+        def lost(kind, *names):
+            return f"Opening another {kind} will discard {' and '.join(names)}."
+
+        def command(name, label, expect, **choice):
+            return [read("menu-" + name, "Revision", "2", click="Commands"),
+                    read(name, "Commands", expect, click=label, **choice)]
+
+        running = "a solve that is still running"
+        kept = "1 recorded solve is kept in this project. This version cannot show it yet."
+        actions = [
+            *command("save", "Save project", "Saved project, revision 2 ·\nBefore.swbpipe", choose={"save": "Before.swbpipe"}),
+            read("first", "Revision", "2", click="Solve", starts=True),
+            *command("keep-project", "Open project", "Open cancelled", choose={"keep": True}, asks=lost("project", running)),
+            *command("keep-model", "Open model", "Open cancelled", choose={"keep": True}, asks=lost("model", running)),
+            read("finished", "Revision", "2", ended="first"),
+            read("panels", "Revision", "2", click="Panels"),
+            read("results", "Table status", "Current revision", click="Results"),
+            *command("save-result", "Save project", "Saved project, revision 2 ·\nAfter.swbpipe",
+                     choose={"save": "After.swbpipe"}),
+            read("second", "Revision", "2", click="Solve", starts=True),
+            read("menu-discard", "Revision", "2", click="Commands"),
+            read("discard", "Commands", "Opened project, revision 3 ·\nAfter.swbpipe\n" + kept, click="Open project",
+                 choose={"reopen": "After.swbpipe"}, asks=lost("project", running)),
+            read("panels-after", "Revision", "3", click="Panels"),
+            read("no-live-result", "Recorded solves", kept, click="Results"),
+        ]
+        data = self.drive(self.target, actions, setup=self.setup_chain(500))
+        end, = (row["ended"] for row in data["launches"][0]["actions"] if row.get("ended"))
+        self.assertEqual((end["state"], end["available"], end["current"]), ("completed", True, True))
 
 
 class Surfaces(WindowTrial):

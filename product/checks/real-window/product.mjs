@@ -56,11 +56,14 @@ export function productFailures(plan, report, pid) {
   let changed;
   let latest, previous, held;
   let sequence = 0;
+  const started = new Map();
   for (const [index, step] of plan.steps.entries()) {
     const reply = report?.steps?.[index];
     const choice = step.choice;
     const wanted = choice && {kind: choice.kind, name: choice.name, remaining: 0};
-    if (!isDeepStrictEqual(reply?.choice, wanted)) reasons.push("PRODUCT-CHOICE: missing or wrong choice for " + step.id);
+    const {question, ...taken} = reply?.choice ?? {};
+    if (!isDeepStrictEqual(reply?.choice && taken, wanted) || (choice && question !== null && typeof question !== "string")
+        || (choice && step.asks !== undefined && question !== step.asks)) reasons.push("PRODUCT-CHOICE: missing or wrong choice for " + step.id);
     if (choice?.kind === "csv" ? !reply?.table?.rows?.length || !reply.table.columns?.length : reply?.table !== undefined) {
       reasons.push("PRODUCT-TABLE: missing or unexpected displayed results for " + step.id);
     }
@@ -72,6 +75,15 @@ export function productFailures(plan, report, pid) {
         sequence = reply.tool.key.sequence;
         if (reply.tool.events.length) changed = reply.tool.after.revision;
       }
+    }
+    if (step.starts ? !reply?.started?.job || started.has(reply.started.job) : reply?.started !== undefined) {
+      reasons.push("PRODUCT-SOLVE: missing or unexpected start for " + step.id);
+    } else if (step.starts) {
+      started.set(reply.started.job, step.id);
+    }
+    if (step.ended ? started.get(reply?.ended?.job) !== step.ended || reply.ended.state !== "completed"
+        || reply.ended.available !== true || reply.ended.current !== true : reply?.ended !== undefined) {
+      reasons.push("PRODUCT-SOLVE: the running solve did not finish for " + step.id);
     }
     if (step.holdOutcome) {
       const pending = reply?.held;
@@ -154,11 +166,22 @@ export function challenge(plan, report, pid) {
       if (!productFailures(plan, trial, pid).length) throw Error("Falsified evidence passed for " + step.id);
     };
     if (step.holdOutcome) reject(entry => { delete entry.held; });
+    if (step.starts) reject(entry => { delete entry.started; });
+    if (step.ended) {
+      reject(entry => { entry.ended.job += "-other"; });
+      reject(entry => { entry.ended.state = "cancelled"; });
+      reject(entry => { entry.ended.available = false; });
+      reject(entry => { entry.ended.current = false; });
+    }
     if (step.choice) {
       if (step.choice.kind === "csv") reject(entry => { delete entry.table; });
       reject(entry => { delete entry.choice; });
       reject(entry => { entry.choice.remaining = 1; });
       reject(entry => { entry.choice.name += ".other"; });
+      if (step.asks !== undefined) {
+        reject(entry => { entry.choice.question = step.asks === null ? "Lose it?" : null; });
+        reject(entry => { entry.choice.question += " Or not."; });
+      }
       reject(entry => { entry.choice.kind = step.choice.kind === "save" ? "reopen" : "save"; });
     }
     if (step.call) {

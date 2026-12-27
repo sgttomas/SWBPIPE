@@ -1,5 +1,5 @@
 //! Compiled additions to the native session. A module and its declaration have the same stem.
-use crate::{Argument, Handler, Layer, Service, command_ingress::Request};
+use crate::{Argument, Handler, Layer, Service, close_guard::Loss, command_ingress::Request};
 use serde_json::Value;
 use std::{
     any::{Any, TypeId},
@@ -76,14 +76,14 @@ pub(crate) struct SourceDialog {
     pub filter: &'static str,
     pub extension: &'static str,
     pub warning: &'static str,
-    pub message: &'static str,
+    pub act: &'static str,
     pub unavailable: &'static str,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Prompt {
     Save(Dialog),
-    Open { dialog: SourceDialog, unsaved: bool },
+    Open { dialog: SourceDialog, loss: Loss },
 }
 
 pub(crate) type Picker<'a> = dyn Fn(Prompt) -> Choice + 'a;

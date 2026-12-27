@@ -846,6 +846,13 @@ impl SolveJobRegistry {
         }
     }
 
+    // Why: A solve the person has stopped is no loss, even while its worker is still ending.
+    pub(crate) fn unfinished(&self) -> std::collections::BTreeSet<String> {
+        self.table().records.iter()
+            .filter(|(_, row)| !row.state.terminal() && !row.cancellation_requested)
+            .map(|(id, _)| id.clone()).collect()
+    }
+
     pub(crate) fn known(&self, job_id: &str) -> bool {
         self.table().records.contains_key(job_id)
     }

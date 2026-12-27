@@ -1,6 +1,6 @@
 {
   "name": "open_project",
-  "description": "Open a project file in this window with its model, saved states and recorded solves.",
+  "description": "Open a project file in this window. Its recorded solves stay in the project, but this version cannot show them yet.",
   "handler": "replace_document",
   "layers": ["window"],
   "arguments": {}

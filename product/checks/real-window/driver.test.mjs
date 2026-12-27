@@ -594,8 +594,21 @@ test("check the queue before the click and after its asynchronous file work sett
     });
     assert.equal(report.completed, mode === "consumed");
     assert.deepEqual(events, mode === "stale" ? ["check"] : ["check", choice.path, "click", "settled", "check"]);
-    if (mode === "consumed") assert.deepEqual(report.steps[0].choice, {kind:choice.kind, name:choice.name, remaining:0});
+    if (mode === "consumed") assert.deepEqual(report.steps[0].choice, {kind:choice.kind, name:choice.name, remaining:0, question:null});
     else assert.match(report.steps[0].error, mode === "stale" ? /previous file choice/ : /did not use/);
+  }
+});
+
+test("a declined file choice sends no path, and the question asked is reported word for word", async () => {
+  const lost = "Opening another project will discard a solve that is still running.";
+  for (const [kind, sent] of [["cancel", {keep:false}], ["keep", {keep:true}]]) {
+    const choice = {kind, name:null};
+    const { report, calls } = await drive(plan([{id:"open", click:"Add one", choice, read:"Count"}]), page(), command =>
+      command === "native_smoke_question" ? lost : 0);
+    assert.equal(report.completed, true, report.steps[0].error);
+    const chosen = calls.filter(([name]) => name === "native_smoke_choose").map(([, args]) => args);
+    assert.equal(JSON.stringify(chosen), JSON.stringify([sent]));
+    assert.deepEqual(report.steps[0].choice, {kind, name:null, remaining:0, question:lost});
   }
 });
 

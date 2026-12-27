@@ -130,6 +130,7 @@ use register as install_commands;
 fn install_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     let driver: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = ::tauri::generate_handler![
         native_smoke::native_smoke_choose,
+        native_smoke::native_smoke_question,
         native_smoke::native_smoke_delivery,
         native_smoke::native_smoke_clear_choices,
         native_smoke::native_smoke_plan,

@@ -10,9 +10,20 @@ use std::{
 };
 use tauri::{webview::PageLoadEvent, AppHandle, Builder, Manager, Runtime};
 
+/// What a scripted person does with one file command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answer {
+    File(PathBuf),
+    /// Close the file panel without choosing.
+    Cancel,
+    /// Answer the question about lost work with Keep editing.
+    Keep,
+}
+
 #[derive(Default)]
 pub struct SmokeState {
-    chosen: Mutex<VecDeque<PathBuf>>,
+    chosen: Mutex<VecDeque<Answer>>,
+    asked: Mutex<Option<String>>,
     driver_started: Mutex<bool>,
     delivery: Mutex<Delivery>,
 }
@@ -125,7 +136,7 @@ fn strict_stop(answer_queued: bool, mode: Option<&str>) -> bool {
 /// The path the next chooser returns, if the driver named one: the one decision every chooser of the app makes
 /// before its native dialog (model document open and save, handoff and report package, the report's canonical HTML,
 /// MBF import and export, and the backup folder), through [`chooser_answer`]. `chooser` names the chooser in the strict stop's log line.
-pub fn take_chosen_path<R: Runtime>(app: &AppHandle<R>, chooser: &str) -> Option<PathBuf> {
+pub fn take_chosen_path<R: Runtime>(app: &AppHandle<R>, chooser: &str) -> Option<Answer> {
     let state = app.try_state::<SmokeState>();
     chooser_answer(state.as_deref(), chooser)
 }
@@ -143,7 +154,7 @@ pub fn take_chosen_path<R: Runtime>(app: &AppHandle<R>, chooser: &str) -> Option
 ///
 /// Ending the app logs which chooser was reached and why, never the answer's path, and exits STRICT_CHOOSER_EXIT.
 /// With strict chooser mode off, a queued answer is taken wherever it points.
-fn chooser_answer(state: Option<&SmokeState>, chooser: &str) -> Option<PathBuf> {
+fn chooser_answer(state: Option<&SmokeState>, chooser: &str) -> Option<Answer> {
     let mut taken = None;
     if let Some(state) = state {
         if let Ok(mut chosen) = state.chosen.lock() {
@@ -154,7 +165,7 @@ fn chooser_answer(state: Option<&SmokeState>, chooser: &str) -> Option<PathBuf> 
     if strict_stop(taken.is_some(), mode.as_deref()) {
         strict_end(chooser, "was asked with no answer queued");
     }
-    if let Some(answer) = &taken {
+    if let Some(Answer::File(answer)) = &taken {
         if mode.as_deref() == Some(STRICT_CHOOSER_VALUE)
             && !inside_home(answer, std::env::var_os("HOME").as_deref(), std::env::var_os("CFFIXED_USER_HOME").as_deref())
         {
@@ -162,6 +173,29 @@ fn chooser_answer(state: Option<&SmokeState>, chooser: &str) -> Option<PathBuf> 
         }
     }
     taken
+}
+
+/// Follow one scripted answer through the question, when there is one, and the file panel.
+pub fn scripted_choice<R: Runtime>(
+    app: &AppHandle<R>,
+    answer: Answer,
+    question: Option<String>,
+) -> Result<Option<PathBuf>, String> {
+    let asked = question.is_some();
+    *app.state::<SmokeState>().asked.lock().unwrap() = question;
+    match (answer, asked) {
+        (Answer::Keep, true) => Ok(None),
+        (Answer::Keep, false) => Err("Nothing was asked before the file panel".into()),
+        (_, true) if native_smoke_plan()?["discard"] != true => Ok(None),
+        (Answer::Cancel, _) => Ok(None),
+        (Answer::File(path), _) => Ok(Some(path)),
+    }
+}
+
+/// The question the last scripted file command asked, taken once.
+#[tauri::command]
+pub fn native_smoke_question(app: AppHandle) -> Option<String> {
+    app.state::<SmokeState>().asked.lock().unwrap().take()
 }
 
 /// Ends the app in strict chooser mode, naming the chooser and the reason (never a path).
@@ -425,10 +459,11 @@ mod strict_chooser_tests {
         }
         let state = SmokeState::default();
         if let Some(answer) = std::env::var_os(ANSWER_ENV) {
-            state.chosen.lock().unwrap().push_back(answer.into());
+            state.chosen.lock().unwrap().push_back(super::Answer::File(answer.into()));
         }
         match chooser_answer(Some(&state), "test-chooser") {
-            Some(path) => println!("taken {}", path.display()),
+            Some(super::Answer::File(path)) => println!("taken {}", path.display()),
+            Some(other) => println!("{other:?}"),
             None => println!("dialog"),
         }
     }
@@ -438,7 +473,7 @@ fn a_queued_result_destination_is_taken_once_before_the_dialog() {
     use tauri::test::{mock_builder, mock_context, noop_assets};
     let state = SmokeState::default();
     let destination = PathBuf::from(std::env::var_os("HOME").unwrap()).join("selected.csv");
-    state.chosen.lock().unwrap().push_back(destination.clone());
+    state.chosen.lock().unwrap().push_back(Answer::File(destination.clone()));
     let app = mock_builder()
         .manage(state)
         .build(mock_context(noop_assets()))
@@ -452,12 +487,18 @@ fn a_queued_result_destination_is_taken_once_before_the_dialog() {
 }
 
 #[tauri::command]
-pub fn native_smoke_choose(app: AppHandle, path: String) -> Result<(), String> {
+pub fn native_smoke_choose(app: AppHandle, path: Option<String>, keep: Option<bool>) -> Result<(), String> {
+    let answer = match (path, keep) {
+        (Some(path), None) => Answer::File(path.into()),
+        (None, Some(true)) => Answer::Keep,
+        (None, Some(false)) => Answer::Cancel,
+        _ => return Err("Expected a path, or whether to keep the open work".into()),
+    };
     app.state::<SmokeState>()
         .chosen
         .lock()
         .map_err(|_| "native smoke state poisoned".to_string())?
-        .push_back(PathBuf::from(path));
+        .push_back(answer);
     Ok(())
 }
 
@@ -798,11 +839,12 @@ fn queued_model_files_respect_the_discard_answer() {
     if let Some(expected) = std::env::var_os(MARKER) {
         let app = mock_builder().manage(SmokeState::default()).build(mock_context(noop_assets())).unwrap();
         let list = crate::Capabilities::installed().unwrap();
-        let choose = |unsaved: Option<bool>| {
+        let choose = |unsaved: Option<usize>| {
             let name = if unsaved.is_some() { "open_model" } else { "save_model" };
             match list.implementations[name].implementation {
                 Implementation::Document(DocumentFile::Replace(dialog, _)) =>
-                    crate::command_webview::source(app.handle(), dialog, unsaved.unwrap()),
+                    crate::command_webview::source(app.handle(), dialog,
+                        crate::close_guard::Loss::of(&Default::default(), unsaved.unwrap())),
                 Implementation::Document(DocumentFile::Persist(dialog, _)) =>
                     crate::command_webview::choose(app.handle(), dialog, |_| panic!("unplanned destination")),
                 _ => panic!("missing document handler"),
@@ -814,10 +856,10 @@ fn queued_model_files_respect_the_discard_answer() {
         }
         let state = app.state::<SmokeState>();
         let path = std::env::temp_dir().join("queued model.json");
-        for choice in [None, Some(false), Some(true)] {
-            state.chosen.lock().unwrap().push_back(path.clone());
+        for choice in [None, Some(0), Some(1)] {
+            state.chosen.lock().unwrap().push_back(Answer::File(path.clone()));
             let chosen=choose(choice);
-            if choice == Some(true) {
+            if choice == Some(1) {
                 if expected == "missing" {
                     assert_eq!(chosen.unwrap_err(),"SWBPIPE_NATIVE_SMOKE_PLAN unset");
                 } else {
@@ -827,6 +869,14 @@ fn queued_model_files_respect_the_discard_answer() {
                 assert_eq!(chosen.unwrap(),Some(path.clone()));
             }
             assert!(state.chosen.lock().unwrap().is_empty());
+            let asked = state.asked.lock().unwrap().take();
+            assert_eq!(asked.as_deref(), (choice == Some(1))
+                .then_some("Opening another model will discard a solve that is still running."));
+        }
+        for (answer, running, expected) in [(Answer::Cancel, 0, Ok(None)), (Answer::Keep, 1, Ok(None)),
+            (Answer::Keep, 0, Err("Nothing was asked before the file panel".to_string()))] {
+            state.chosen.lock().unwrap().push_back(answer);
+            assert_eq!(choose(Some(running)), expected);
         }
         println!("Confirmed queued model choices");
         return;

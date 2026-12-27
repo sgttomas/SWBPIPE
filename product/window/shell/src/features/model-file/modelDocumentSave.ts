@@ -1,9 +1,13 @@
 import type { DirectCommand } from "../../panels.js";
 import type { Session, Snapshot } from "../../session.js";
 import { diagnosticList } from "./diagnosticList.js";
-import { confirmed, type Identity, type Receipt } from "./storedDocumentExport.js";
+import { recordedText } from "./recordedSolves.js";
+import { confirmed, confirmedProject, type ProjectIdentity, type ProjectReceipt, type Receipt } from "./storedDocumentExport.js";
 
-type Confirmation = {summary: string; revision: number; file: Identity; uncertain?: boolean};
+type Confirmation = {
+  summary: string; revision: number; file: ProjectIdentity; uncertain?: boolean;
+  project?: {solves: number; missing: readonly string[]};
+};
 type FileNote = Confirmation | {summary: string; file?: never};
 type View = NonNullable<Snapshot["view"]>;
 const durability = new Set<Receipt["durability"]>(["synced", "uncertain"]);
@@ -30,6 +34,27 @@ function validate(view: View, opening: boolean, raw: unknown): FileNote {
   return {summary:"Saved revision " + reply.revision, revision:reply.revision, file, uncertain:reply.durability === "uncertain"};
 }
 
+function validateProject(view: View, opening: boolean, raw: unknown): FileNote {
+  const reply = raw as ProjectReceipt | null;
+  if (reply === null) return {summary:opening ? "Open cancelled" : "Save cancelled"};
+  const file = confirmedProject(reply, opening);
+  const {revision, missing = [], solves = 0, durability:sync} = reply;
+  if (opening) {
+    if (revision !== view.revision + 1) throw Error("The opened revision is out of date");
+    if (!Number.isSafeInteger(reply.solves) || solves < 0 || !Array.isArray(reply.missing) ||
+        !missing.every(line => typeof line === "string" && line.trim())) {
+      throw Error("The open receipt does not describe this project's history");
+    }
+    return {summary:"Opened project, revision " + revision, revision, file, project:{solves, missing}};
+  }
+  if (revision !== view.revision || file.state !== view.state ||
+      typeof reply.replaced !== "boolean" || !durability.has(sync)) {
+    throw Error("The save receipt does not confirm this project");
+  }
+  return {summary:"Saved project, revision " + revision, revision, file, uncertain:sync === "uncertain",
+    project:{solves:0, missing:[]}};
+}
+
 const waitingForModel = "Waiting for the opened model.";
 
 export function fileUpdate(last: Confirmation, {view}: Snapshot) {
@@ -37,11 +62,13 @@ export function fileUpdate(last: Confirmation, {view}: Snapshot) {
   let note: string | undefined;
   if (!view || view.revision < last.revision) note = waitingForModel;
   else if (view.revision > last.revision) {
-    note = "Revision " + view.revision + (same ? " has the same contents as this file." : " differs from this file.");
+    note = "Revision " + view.revision + (!same ? " differs from this file."
+      : last.project ? " has the same model as this file." : " has the same contents as this file.");
   }
   const warnings = [];
   if (view?.revision === last.revision && !same) warnings.push("The model shown does not match the file for this revision.");
   if (last.uncertain) warnings.push("Saved. The folder sync is unconfirmed.");
+  if (last.project) warnings.push(...last.project.missing);
   return {note, warning:warnings.join(" ") || undefined};
 }
 
@@ -61,13 +88,13 @@ function actions() {
       listeners.add(notify);
       return () => { listeners.delete(notify); };
     },
-    begin(view: View, opening: boolean) {
+    begin(view: View, opening: boolean, kind = "model") {
       if (current.pending) return "A file choice is already in progress.";
       const {last} = current;
       if (last && view.revision < last.revision) return waitingForModel;
       notice?.abort();
       notice = new AbortController();
-      publish({pending:opening ? "Opening model…" : "Saving revision " + view.revision + "…"});
+      publish({pending:opening ? "Opening " + kind + "…" : "Saving revision " + view.revision + "…"});
       return {
         until: notice.signal,
         finish(note: FileNote) {
@@ -93,19 +120,23 @@ export function fileActions(read: Read) {
   return result;
 }
 
-export function fileCommand(opening: boolean): DirectCommand {
+export function fileCommand(opening: boolean, project = false): DirectCommand {
   return read => {
     const view = read().view;
     if (!view) throw Error("Waiting for the native model.");
-    const action = fileActions(read).begin(view, opening);
+    const action = fileActions(read).begin(view, opening, project ? "project" : "model");
     if (typeof action === "string") throw Error(action);
     return {
       complete(reply) {
-        const result = validate(view, opening, reply);
+        const result = (project ? validateProject : validate)(view, opening, reply);
         action.finish(result);
         const notice = {message:result.summary, until:action.until};
         if (!result.file) return notice;
-        return {...notice, detail:result.file.name, update:(snapshot: Snapshot) => fileUpdate(result, snapshot)};
+        const solves = result.project?.solves;
+        return {...notice, detail:result.file.name, update:(snapshot: Snapshot) => {
+          const update = fileUpdate(result, snapshot);
+          return {...update, note:update.note ?? (solves ? recordedText(solves) : undefined)};
+        }};
       },
       fail: action.fail,
     };

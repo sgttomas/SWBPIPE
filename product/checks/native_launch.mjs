@@ -14,13 +14,13 @@ assert.ok(["native-smoke", "engine", "default"].includes(mode));
 const program = readFileSync(binary);
 const symbols = execFileSync("nm", ["-j", binary], { maxBuffer: 128 * 1024 * 1024 });
 if (mode === "default") {
-  for (const marker of ["SWBPIPE_NATIVE_SMOKE_", "native_smoke", "take_chosen_path"]) {
+  for (const marker of ["SWBPIPE_NATIVE_SMOKE_", "native_smoke", "take_chosen_path", "scripted_choice", "native_smoke_question"]) {
     assert.ok(!program.includes(marker) && !symbols.includes(marker), "Test hook in default binary: " + marker);
   }
   process.exit(0);
 }
 assert.ok(!program.includes("native_smoke_assistant"), "Retired assistant connection in the test application");
-for (const marker of ["SWBPIPE_NATIVE_SMOKE_DRIVER", "native_smoke_tool", "native_smoke_finish", "native_smoke_supplied"]) {
+for (const marker of ["SWBPIPE_NATIVE_SMOKE_DRIVER", "native_smoke_tool", "native_smoke_finish", "native_smoke_supplied", "native_smoke_question"]) {
   assert.ok(program.includes(marker), "Test hook missing: " + marker);
 }
 const operations = realpathSync(new URL("../crates/operations/declarations", import.meta.url));

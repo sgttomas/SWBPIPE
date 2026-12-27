@@ -1,7 +1,32 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { Panel, PanelProps } from "../../panels.js";
+import { recordedCount, recordedText } from "../model-file/recordedSolves.js";
 import { NativeResultsPanel } from "./NativeResultsPanel.js";
 import registration from "./panel.json" with { type: "json" };
+
+// Why: Without this a person who opens a project would take its recorded results for lost.
+function NoPreview({session, snapshot}: Pick<PanelProps, "session" | "snapshot">) {
+  const label = useId();
+  const offered = session.offered.has("read_project_history");
+  const revision = snapshot.view?.revision;
+  const [found, setFound] = useState<{revision?: number; solves?: number; failure?: string}>();
+  useEffect(() => {
+    if (!offered || revision === undefined) return;
+    let obsolete = false;
+    session.send("read_project_history", "{}", {model:revision}).then(
+      reply => ({revision, solves:recordedCount(reply)}),
+    ).catch(reason => ({revision, failure:String(reason)})).then(next => { if (!obsolete) setFound(next); });
+    return () => { obsolete = true; };
+  }, [session, offered, revision]);
+  return <div aria-busy={offered && revision !== undefined && found?.revision !== revision}>
+    {!!found?.solves && <div className="results-kept">
+      <strong id={label}>Recorded solves</strong>
+      <output aria-labelledby={label}>{recordedText(found.solves)}</output>
+    </div>}
+    {found?.failure && <p role="alert" className="issue">The recorded solves could not be read. {found.failure}</p>}
+    <p>Run Solve to see results for this model.</p>
+  </div>;
+}
 
 export function ResultsPanel({ session, snapshot, initialSolve, selected: record, onLocateResult }: PanelProps) {
   const [choice, choose] = useState(initialSolve);
@@ -15,7 +40,7 @@ export function ResultsPanel({ session, snapshot, initialSolve, selected: record
   if (!available) return <p>Result tables are unavailable.</p>;
   if (!completed.length) {
     if (snapshot.runs.some(run => !run.outcome)) return <p role="status">Waiting for a solve to finish.</p>;
-    return <p>Run Solve to see results for this model.</p>;
+    return <NoPreview session={session} snapshot={snapshot} />;
   }
   return <div className="results-workspace">
     <label className="result-picker">Solve

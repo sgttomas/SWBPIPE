@@ -30,6 +30,51 @@ pub enum Work {
     Solve(String),
 }
 
+// Why: Every question about losing the open work must describe the same loss in the same words.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Loss {
+    model: bool,
+    solves: usize,
+    running: usize,
+}
+
+impl Loss {
+    pub(crate) fn of(unsaved: &BTreeMap<Work, u64>, running: usize) -> Self {
+        Self {
+            model: unsaved.contains_key(&Work::Model),
+            solves: unsaved
+                .keys()
+                .filter(|work| matches!(work, Work::Solve(_)))
+                .count(),
+            running,
+        }
+    }
+
+    pub(crate) fn any(self) -> bool {
+        self != Self::default()
+    }
+
+    pub(crate) fn sentence(self, act: &str) -> Option<String> {
+        let names: Vec<_> = [
+            (self.model, "unsaved model changes"),
+            (self.solves == 1, "a recorded solve that is not saved"),
+            (self.solves > 1, "recorded solves that are not saved"),
+            (self.running == 1, "a solve that is still running"),
+            (self.running > 1, "solves that are still running"),
+        ]
+        .into_iter()
+        .filter_map(|(lost, name)| lost.then_some(name))
+        .collect();
+        let (last, rest) = names.split_last()?;
+        let named = if rest.is_empty() {
+            (*last).to_owned()
+        } else {
+            format!("{} and {last}", rest.join(", "))
+        };
+        Some(format!("{act} will discard {named}."))
+    }
+}
+
 #[derive(Debug)]
 struct Pending {
     request_id: u64,
@@ -245,4 +290,34 @@ fn saving_one_document_with_a_question_open_invalidates_the_answer_for_the_other
     };
     assert_ne!(next, request_id);
     assert_eq!(guard.resolve(next, attempt, true), Some(CloseKind::Quit));
+}
+
+#[test]
+fn a_question_names_exactly_what_would_be_lost() {
+    let solve = |n: u64| (Work::Solve(format!("S{n}")), n);
+    let model = (Work::Model, 9);
+    let pack = (Work::Pack, 8);
+    for (work, running, named) in [
+        (vec![], 0, None),
+        // Why: A rule pack stays open, so replacing the model does not lose it.
+        (vec![pack.clone()], 0, None),
+        (vec![model.clone()], 0, Some("unsaved model changes")),
+        (vec![solve(1)], 0, Some("a recorded solve that is not saved")),
+        (vec![solve(1), solve(2)], 0, Some("recorded solves that are not saved")),
+        (vec![pack.clone()], 1, Some("a solve that is still running")),
+        (vec![], 2, Some("solves that are still running")),
+        (vec![model.clone()], 1, Some("unsaved model changes and a solve that is still running")),
+        (
+            vec![model, pack, solve(1)],
+            1,
+            Some("unsaved model changes, a recorded solve that is not saved and a solve that is still running"),
+        ),
+    ] {
+        let loss = Loss::of(&work.into_iter().collect(), running);
+        assert_eq!(loss.any(), named.is_some());
+        assert_eq!(
+            loss.sentence("Opening another project"),
+            named.map(|named| format!("Opening another project will discard {named}."))
+        );
+    }
 }

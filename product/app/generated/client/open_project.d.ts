@@ -1,6 +1,6 @@
-// Why: Verify the exact declaration by SHA-256 0d70a212bd2a7af9da68664582cf4c16054e4cafadb656f24f193062174afd4f
+// Why: Verify the exact declaration by SHA-256 f9999c0b2b1992ae00530d8c6a41be88774f3c9b03afd23bf9992941ac88f51c
 declare namespace SWBPIPE {
   interface WindowCapabilities {
-    readonly "open_project": {"arguments": {},"description": "Open a project file in this window with its model, saved states and recorded solves.","layers": ["window"]};
+    readonly "open_project": {"arguments": {},"description": "Open a project file in this window. Its recorded solves stay in the project, but this version cannot show them yet.","layers": ["window"]};
   }
 }

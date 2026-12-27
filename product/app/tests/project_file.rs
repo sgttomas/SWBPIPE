@@ -537,3 +537,77 @@ fn selecting_a_record_stays_responsive_through_rack_recording() {
         }
     }
 }
+
+#[test]
+fn every_refused_open_says_what_is_wrong_and_that_the_open_work_is_unchanged() {
+    let list = catalogue();
+    let folder = Folder::new();
+    let s = start(&list, properties());
+    command(&s, None, "apply_changes", &construction()).unwrap();
+    let (id, events) = submit(&s, None);
+    completed(&s, &id, &events);
+    let sound = folder.0.join("Sound.swbpipe");
+    file(&s, SAVE, &sound).unwrap();
+    let bytes = fs::read(&sound).unwrap();
+    apply(&s, None, change_force(-850.), 2).unwrap();
+    let work = || (s.current().0, s.current().1.state_id(), s.unsaved(), history(&s));
+    let before = work();
+    let changed = |at: std::ops::Range<usize>| {
+        let mut copy = bytes.clone();
+        copy[at].iter_mut().for_each(|byte| *byte ^= 0x5a);
+        copy
+    };
+    let unknown = "SWBPIPE does not recognise this file. It is not a project or a model, or its \
+                   beginning is damaged.";
+    let damaged = "The project file is damaged and could not be opened. ";
+    let model = "The model file is damaged or incomplete and could not be opened.\n";
+    for (name, contents, reason) in [
+        ("empty", vec![], "This file is empty."),
+        ("text", b"notes of mine\n".to_vec(), unknown),
+        ("beginning", changed(0..16), unknown),
+        ("description", changed(16..100), damaged),
+        ("middle", changed(bytes.len() / 2..bytes.len() / 2 + 4096), damaged),
+        ("short", bytes[..17].to_vec(), damaged),
+        ("cut", bytes[..bytes.len() / 2].to_vec(), damaged),
+        ("unfinished", b" \n{\"records\": [".to_vec(), model),
+    ] {
+        let path = folder.0.join(name);
+        fs::write(&path, contents).unwrap();
+        for action in [OPEN, "open_model"] {
+            let refusal = file(&s, action, &path).unwrap_err();
+            assert!(refusal.starts_with(reason), "{name}: {refusal}");
+            assert!(refusal.ends_with("\nThe open work is unchanged."), "{name}: {refusal}");
+            assert!(!refusal.contains(&*folder.0.to_string_lossy()), "{name}: {refusal}");
+            assert_eq!(work(), before, "{name}");
+        }
+    }
+    let refusal = file(&s, "open_model", &sound).unwrap_err();
+    assert_eq!(
+        refusal,
+        "Use Open project to open this project file.\nThe open work is unchanged."
+    );
+    assert_eq!(work(), before);
+    let opened = file(&s, OPEN, &sound).unwrap();
+    assert_eq!((&opened["solves"], &opened["missing"]), (&json!(1), &json!([])));
+    let plain = folder.0.join("Model.json");
+    file(&s, "save_model", &plain).unwrap();
+    assert_eq!(file(&s, OPEN, &plain).unwrap()["solves"], 0);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_folder_that_cannot_be_synced_gives_a_saved_project_marked_uncertain() {
+    use std::os::unix::fs::PermissionsExt;
+    let list = catalogue();
+    let folder = Folder::new();
+    let s = start(&list, properties());
+    let path = folder.0.join("Drop box.swbpipe");
+    let allow = |mode| fs::set_permissions(&folder.0, fs::Permissions::from_mode(mode)).unwrap();
+    // Why: A folder that takes files but cannot be read cannot be opened for the final sync.
+    allow(0o300);
+    let saved = file(&s, SAVE, &path);
+    allow(0o700);
+    assert_eq!(saved.unwrap()["durability"], "uncertain");
+    assert_eq!(file(&s, OPEN, &path).unwrap()["file"]["state"], s.current().1.state_id());
+    assert_eq!(file(&s, SAVE, &path).unwrap()["durability"], "synced");
+}

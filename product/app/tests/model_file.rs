@@ -337,7 +337,7 @@ mod choices {
             assert!(
                 result
                     .unwrap_err()
-                    .contains("Expected the current model revision 2")
+                    .contains("The model was edited while you were choosing a file.")
             );
             assert_eq!(s.current().0, 2);
             assert!(s.current().1.get("pull").is_some());
@@ -346,10 +346,12 @@ mod choices {
                 s.acknowledged(Work::Model).unwrap();
                 Ok(Some(dir.file()))
             });
-            assert_eq!(
-                result.unwrap_err(),
-                "The unsaved work changed while choosing a file"
-            );
+            let mut reason =
+                "The model was edited while you were choosing a file. Choose it again.".to_owned();
+            if name == OPEN {
+                reason.push_str("\nThe open work is unchanged.");
+            }
+            assert_eq!(result.unwrap_err(), reason);
             assert!(s.unsaved().contains_key(&Work::Model));
             assert_eq!(s.current().1.stored(), before);
             assert_eq!(

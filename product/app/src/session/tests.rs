@@ -1348,7 +1348,7 @@ fn opening_cannot_partly_reset_the_session_on_revision_exhaustion_or_pack_refusa
         let args = request(json!({}), revision).to_string();
         assert_eq!(
             s.window_with_dialog("open_model", &args, &|choice| {
-                assert!(matches!(choice, services::Prompt::Open { unsaved: false, .. }));
+                assert!(matches!(choice, services::Prompt::Open { loss, .. } if !loss.any()));
                 Ok(Some(file.clone()))
             })
             .unwrap_err(),
