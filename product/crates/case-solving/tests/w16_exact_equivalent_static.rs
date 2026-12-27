@@ -483,6 +483,56 @@ fn timoshenko_partial_span_wind_matches_the_reference() {
     }
 }
 
+// Why: Replay refuses shear flexibility with partial wind.
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn partial_wind_with_shear_on_a_line_with_no_contract_matches_beam_theory() {
+    let (od, l, e, g) = (input("/section/outside_diameter_m"), length(), input("/material/elastic_modulus_Pa"), input("/material/shear_modulus_Pa_preview_route"));
+    // Why: The W16T references are for the whole entered wall. Without a contract the line has that less the mill tolerance.
+    let wall = input("/section/wall_thickness_m") - input("/section/mill_tolerance_m");
+    let (ro, ri) = (od / 2.0, od / 2.0 - wall);
+    let area = std::f64::consts::PI * (ro.powi(2) - ri.powi(2));
+    let inertia = std::f64::consts::PI * (ro.powi(4) - ri.powi(4)) / 4.0;
+    // Why: Shear factor of an annulus by strain energy, for a bore ratio m and Poisson's ratio nu.
+    let (m, nu) = (ri / ro, e / (2.0 * g) - 1.0);
+    let factor = 6.0 * (1.0 + nu).powi(2) * (1.0 + m * m).powi(2)
+        / ((7.0 + 14.0 * nu + 8.0 * nu * nu) * (1.0 + m * m).powi(2) + 4.0 * m * m * (5.0 + 10.0 * nu + 4.0 * nu * nu));
+    // Why: The wind acts on the pipe and its insulation.
+    let w = input("/wind/pressure_Pa") * input("/wind/shape_factor") * (od + 2.0 * input("/section/insulation_thickness_m"));
+    for (a, b) in [(0.0, 0.5), (0.2, 0.7), (0.5, 1.0)] {
+        let force = w * l * (b - a);
+        let moment = w * l * l * (b * b - a * a) / 2.0;
+        // Why: A force dF at x moves the free end by dF x^2 (3 L - x) / (6 E I) in bending and by dF x / (k G A) in shear.
+        let bending = w * l.powi(4) * (4.0 * (b.powi(3) - a.powi(3)) - (b.powi(4) - a.powi(4))) / (24.0 * e * inertia);
+        let shear = moment / (factor * g * area);
+        assert!(shear > 1.0e6 * RELATIVE * (bending + shear), "[{a}, {b}]: leaving out shear must fail this test");
+        let turn = w * l.powi(3) * (b.powi(3) - a.powi(3)) / (6.0 * e * inertia);
+        let mut wire = cantilever(Route::Preview, TIMOSHENKO, vec![case(CASE, Some(wind(&[], vec![("pipe:a-b", a, b)])), vec![])]);
+        wire["model"]["model_settings"] = json!({"shear_model": TIMOSHENKO});
+        for mode in MODES {
+            let what = format!("no contract, wind on [{a}, {b}], {}", mode.as_str());
+            let out = solved(&wire, Route::Preview, mode, &what);
+            checks_passed(&out, &what);
+            let row = |id: &str| {
+                let found: Vec<&Value> = rows(&out).iter().filter(|r| r["id"] == id && r["basis_ref"]["ref_id"] == CASE).collect();
+                assert_eq!(found.len(), 1, "{what}: {id}");
+                found[0]
+            };
+            let reaction = |component: &str| find(&out, CASE, "support_reaction_component_v2", "support:a", component, None, None);
+            for (name, row, unit, expected) in [
+                ("end movement", row("result:disp:node-b:uz"), "mm", 1000.0 * (bending + shear)),
+                ("end rotation", row("result:disp:node-b:ry"), "rad", -turn),
+                ("support force", reaction("Fz"), "N", -force),
+                ("support moment", reaction("My"), "N*m", moment),
+            ] {
+                assert_eq!(row["unit"], unit, "{what}: {name}");
+                let got = row["value"].as_f64().unwrap();
+                assert!((got - expected).abs() <= RELATIVE * expected.abs(), "{what}: {name} {got}, expected {expected}");
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------ arcs
 fn arc_document(generation: Value) -> Value {
     let sketches: Value = serde_json::from_str(ARC_SKETCHES).unwrap();
