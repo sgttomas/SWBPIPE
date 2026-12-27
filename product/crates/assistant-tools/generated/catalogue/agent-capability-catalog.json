@@ -5811,7 +5811,8 @@
                 "type": "string"
               },
               "unanswered": {
-                "const": "behaviour"
+                "const": "behaviour",
+                "type": "string"
               },
               "values": {
                 "properties": {

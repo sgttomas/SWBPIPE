@@ -7,6 +7,22 @@ import pytest
 from product.checks import tool_access as access
 
 
+def test_unanswered_support_choice_is_probed_as_a_text_argument():
+    operation = json.loads((access.CRATES / "operations/declarations/create_support_choice.json").read_bytes())
+    catalogue = json.loads((access.CRATES / "assistant-tools/generated/catalogue/agent-capability-catalog.json").read_bytes())
+    tools = catalogue["tools"]
+    if hasattr(access, "expanded"):
+        tools = access.expanded(tools)
+    tool, = [entry for entry in tools if entry["name"] == operation["name"]]
+    sample = operation["example"]
+    assert "unanswered" not in sample
+    text = "invented-text"
+    probes = list(access.requests(tool["inputSchema"], sample, text))
+    assert sum(call.get("arguments") == dict(sample, unanswered=text) for call in probes) == 1
+    marker = tool["inputSchema"]["properties"]["arguments"]["properties"]["unanswered"]
+    assert marker == {"type": "string", "const": "behaviour"}
+
+
 def test_each_text_slot_is_exercised_alone_including_optional_fields_and_actual_arrays():
     key = "Closed study.json"
     schema = {"type": "object", "$defs": {"reference": {"type": "string"}}, "properties": {
