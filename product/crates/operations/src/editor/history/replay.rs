@@ -285,7 +285,7 @@ fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) ->
             return false;
         }
         match (old.kind.as_str(), field.as_str()) {
-            ("case", "loads" | "resisted_loads") | ("line", "elements") => {}
+            ("case", "loads" | "resisted_loads" | "pressure_regions") | ("line", "elements") => {}
             _ => return false,
         }
         let states = [a, b, c, d];
