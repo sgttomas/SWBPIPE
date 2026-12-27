@@ -61,16 +61,26 @@ const Option = memo(function Option({item, active, reachable, onSelect}: {
   const {row, name, pending} = item;
   const {kind, id, source} = row;
   const origin = label(source.origin.kind);
+  const behaviour = kind === "support_choice" ? row.fields.behaviour : undefined;
+  const answer = behaviour?.entered;
+  const value = answer && label(shown(answer.value));
+  const credit = answer && (answer.source.origin.kind === "proposed" ? "from proposal" : label(answer.source.origin.kind));
   return <button type="button" aria-label={"Select " + label(kind).toLowerCase() + " " + id} data-record-kind={kind} data-record-id={id}
     tabIndex={reachable ? 0 : -1} aria-pressed={active} onClick={() => onSelect({kind,id})}
     title={[name,id,origin].join(" · ")}>
     <span className="record-title">{name}</span><small>{origin}</small>
     {name !== id && <small className="record-id">{id}</small>}
     {item.quantities.length > 0 && <small className="record-quantities">{item.quantities.join(" · ")}</small>}
+    {kind === "support_choice" && !answer?.source.pending && <small className="record-quantities">
+      Behaviour · {answer ? value + " (" + credit + ")" : "Not entered"}
+    </small>}
     {source.pending && <span className="record-pending">Pending · Assistant record</span>}
     {pending.map(({field,text,origin}) => <span key={field} className="record-pending">
-      <span>Pending · {text}</span><span>{origin}</span>
+      <span>Pending · {field === "behaviour" && value ? "Behaviour " + value : text}</span><span>{origin}</span>
     </span>)}
+    {behaviour?.offered !== undefined && <small className="record-quantities">
+      Default offered · {label(shown(behaviour.offered))}
+    </small>}
   </button>;
 });
 

@@ -62,6 +62,15 @@ export function Current({row, fields, prefix=""}: {row?: TableRow; fields?: read
   </dl>;
 }
 
+function previewBehaviour(row?: TableRow) {
+  const {entered,offered} = row?.fields.behaviour ?? {};
+  const offer = offered === undefined ? undefined : describe(shown(offered));
+  if (!entered) return {answer:row ? "Not entered" : "—",offer};
+  const {pending,origin} = entered.source;
+  const credit = origin.kind === "proposed" ? "from proposal" : describe(origin.kind);
+  return {answer:(pending ? "Pending · " : "") + describe(shown(entered.value)) + " (" + credit + ")",offer};
+}
+
 export function PreviewDetails({preview}: {preview: Preview}) {
   const id = useId();
   return <section className="entry-preview" aria-label="Geometry preview">
@@ -77,6 +86,15 @@ export function PreviewDetails({preview}: {preview: Preview}) {
         return <div key={position}>
           <b>{!next ? "Remove" : !old ? "Create" : "Change"} · {next?.id ?? old?.id}</b>
           {fields.map(key => {
+            if (kind === "support_choice" && key === "behaviour") {
+              const from = previewBehaviour(old), to = previewBehaviour(next);
+              return <div key={key}>
+                <div>Behaviour · {from.answer} → {to.answer}</div>
+                {(from.offer || to.offer) && <div>
+                  Default offered · {from.offer ?? "—"}{from.offer !== to.offer && " → " + (to.offer ?? "—")}
+                </div>}
+              </div>;
+            }
             const prior = old?.fields[key]?.entered, value = next?.fields[key]?.entered;
             return <div key={key}>{fieldLabel(kind,key)} · {prior ? shown(prior.value) : "—"} → {value ? shown(value.value) : "—"}</div>;
           })}

@@ -1,9 +1,10 @@
 import "./testDom.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {fireEvent,render,screen} from "@testing-library/react";
+import {fireEvent,render,screen,within} from "@testing-library/react";
 import {EngineeringTable} from "./EngineeringTable.js";
-import {row} from "./trial.js";
+import type {TableRow} from "./tableState.js";
+import {row,source} from "./trial.js";
 
 test("a record appears only in its own group, loads can be seen together or by kind",()=>{
   const kinds = ["bend","valve","support","material","section","line","imposed_motion","point_load",
@@ -32,4 +33,40 @@ test("each unconfirmed value shows its own origin on the record before selection
   assert.match(button.textContent!,/Pending · Radius 120 mmLibrary/);
   assert.match(button.textContent!,/Pending · Angle 45 degProposed/);
   mounted.unmount();
+});
+
+test("a named support choice shows its answer and held default apart from the record origin",()=>{
+  const entered = (value:string,from=source) => ({entered:{value,source:from}});
+  const fields = {name:entered("Hot spring"),case:entered("hot"),support:entered("spring")};
+  const offered = "as_designed";
+  const proposed = {...source,origin:{kind:"proposed",proposal:"P"}};
+  const assistant = {author:"assistant",pending:true,origin:{kind:"entered_by_assistant"}};
+  const select:unknown[] = [];
+  const table = (extra:TableRow["fields"]) => <EngineeringTable
+    rows={[row("support_choice","choice",{...fields,...extra}),row("case","hot")]}
+    onSelect={key=>select.push(key)}/>;
+  const view = render(table({}));
+  const choice = view.getByRole("button",{name:"Select support choice choice"});
+  assert.equal(choice.title,"Hot spring · choice · Entered");
+  assert.match(choice.textContent!,/Behaviour · Not entered/);
+  assert.doesNotMatch(choice.textContent!,/default/i);
+  assert.doesNotMatch(view.getByRole("button",{name:"Select case hot"}).textContent!,/Behaviour/);
+  view.rerender(table({behaviour:{offered}}));
+  assert.match(choice.textContent!,/Behaviour · Not entered/);
+  assert.match(choice.textContent!,/Default offered · As designed/);
+  view.rerender(table({behaviour:entered("left_out")}));
+  assert.match(choice.textContent!,/Behaviour · Left out \(Entered\)/);
+  assert.doesNotMatch(choice.textContent!,/default/i);
+  view.rerender(table({behaviour:{offered,...entered(offered,proposed)}}));
+  assert.match(choice.textContent!,/Behaviour · As designed \(from proposal\)/);
+  assert.match(choice.textContent!,/Default offered · As designed/);
+  view.rerender(table({behaviour:{offered,...entered("locked",assistant)}}));
+  const pending = within(choice.getElementsByClassName("record-pending")[0] as HTMLElement);
+  pending.getByText("Pending · Behaviour Locked");
+  pending.getByText("Entered by assistant");
+  assert.match(choice.textContent!,/Default offered · As designed/);
+  assert.doesNotMatch(choice.textContent!,/Not entered|as_designed|Locked.*Locked/);
+  fireEvent.click(choice);
+  assert.deepEqual(select,[{kind:"support_choice",id:"choice"}]);
+  view.unmount();
 });
