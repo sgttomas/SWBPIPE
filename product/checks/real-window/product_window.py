@@ -335,6 +335,17 @@ def needs_engine(actions):
     return any(step.get("call", {}).get("via") == "engine" for step in actions)
 
 
+def verify_run(raw: bytes, built, product: Path):
+    result = json.loads(raw)
+    count = verify(result, built, product / "checks/real-window/steps")
+    # Why: A skipped reader or a comparison of another run must not pass on exit status alone.
+    receipt = subprocess.check_output(["node", "window/shell/test/verified-window.mjs", "--verified"],
+                                      input=raw, cwd=product)
+    if receipt != sha256(raw).hexdigest().encode("ascii"):
+        raise ValueError("Missing or wrong shell comparison for this window run")
+    return result, count
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path)
@@ -355,8 +366,7 @@ def main() -> None:
         built = {"head": head, "invocation": invocation, "app": str(app), "sha256": sha256(app.read_bytes()).hexdigest()}
         command = ["node", "checks/real-window/product-check.mjs", head, invocation, str(work / "results.json")]
         subprocess.run(command, input=json.dumps(built), cwd=product, text=True, check=True)
-        result = json.loads((work / "results.json").read_bytes())
-        count = verify(result, built, steps)
+        result, count = verify_run((work / "results.json").read_bytes(), built, product)
         subprocess.run(["node", "checks/real-window/minimum-frame.mjs", str(work)],
                        input=json.dumps(built), cwd=product, text=True, check=True)
         if args.results:

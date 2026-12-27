@@ -31,7 +31,11 @@ function actions(results) {
   const launches=results.launches.filter(entry=>entry.file===file);
   assert.equal(launches.length,1);
   assert.deepEqual(launches[0].failures,[]);
-  return launches[0].actions;
+  const actions=launches[0].actions;
+  const steps=results.steps.filter(step=>step.file===file);
+  assert.deepEqual(steps.map(step=>step.id),actions.map(action=>action.id));
+  assert.ok(steps.every(step=>step.status==="passed" && step.falsified==="failed"));
+  return actions;
 }
 
 function check(actions) {
@@ -56,9 +60,41 @@ function check(actions) {
   for (const [id,document] of Object.entries(expected)) {
     assert.deepEqual(models.get(id).document,document,id);
   }
+  return readings.length;
 }
 
-test("undo must restore the same offered-only field, record order and state",()=>{
+export function verifyUnansweredWindow(results) {
+  const actual=actions(results);
+  const count=check(actual);
+  function reject(step,id,change) {
+    const trial=structuredClone(actual);
+    const document=trial.find(row=>row.id===step).tool.result.document;
+    const record=id==="project" ? document.project : document.records.find(row=>row.id===id);
+    change(record);
+    assert.throws(()=>check(trial),error=>error instanceof assert.AssertionError &&
+      error.message.includes(step==="reverted" ? "undone offer" : step),step+" "+id);
+  }
+  const silent=row=>{row.fields.behaviour.entered=entered("as_designed");};
+  const extraNull=row=>{row.fields.behaviour.entered=null;};
+  reject("after-reopen","choice-a",extraNull);
+  reject("after-reopen","choice-a",silent);
+  reject("after-reopen","other",row=>{row.fields.behaviour.entered.source.pending=false;});
+  reject("kept-short","for-short",silent);
+  reject("kept-short","for-short",extraNull);
+  reject("reverted","choice-a",silent);
+  reject("reaccepted","choice-a",row=>{row.fields.behaviour.entered.source.origin.proposal="wrong";});
+  reject("group-model","project",row=>{row.fields.notes={entered:entered("unexpected")};});
+  reject("group-model","tip",row=>{row.fields.x.entered.value.value=17;});
+  reject("group-model","for-short",extraNull);
+  for (const id of ["for-variable","choice-a","sibling"]) {
+    reject("group-model",id,row=>{row.fields.behaviour.entered.source.author="assistant";});
+    reject("group-model",id,row=>{row.fields.behaviour.entered.source.origin.kind="proposed";});
+    reject("group-model",id,row=>{row.fields.behaviour.entered.source.pending=true;});
+  }
+  return count;
+}
+
+if (import.meta.main) test("undo must restore the same offered-only field, record order and state",()=>{
   const other={id:"sibling",fields:{behaviour:{entered:entered("left_out")}}};
   const before={records:[other]};
   const draft=keep(before,"choice-a","spring-a");
@@ -79,18 +115,8 @@ test("undo must restore the same offered-only field, record order and state",()=
   }
 });
 
-if (process.argv[2]==="--live") {
+if (import.meta.main && process.argv[2]==="--live") {
   test("the actual native model changes only by the reviewed associations and answers",()=>{
-    const results=actions(JSON.parse(readFileSync(process.argv[3],"utf8")));
-    check(results);
-    for (const change of [
-      rows=>{rows.at(-1).fields.behaviour.entered=null;},
-      rows=>{rows.at(-1).fields.behaviour.entered=entered("as_designed");},
-      rows=>{rows.find(row=>row.id==="other").fields.behaviour.entered.source.pending=false;}
-    ]) {
-      const trial=structuredClone(results);
-      change(trial.find(row=>row.id==="after-reopen").tool.result.document.records);
-      assert.throws(()=>check(trial),/after-reopen/);
-    }
+    assert.equal(verifyUnansweredWindow(JSON.parse(readFileSync(process.argv[3],"utf8"))),16);
   });
 }
