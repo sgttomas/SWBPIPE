@@ -661,3 +661,108 @@ fn every_inclined_case_on_the_new_section_solves_to_its_reference_or_is_refused_
     }
     assert_eq!((solved.len(), refused.len()), (16, 9), "{solved:?} {refused:?}");
 }
+
+#[cfg(not(swbpipe_replay))]
+fn combined_document(records: &[Record], load: [f64; 3]) -> Value {
+    let line = |factors: [f64; 2]| json!([{"load_case": CASE, "factor": factors[0]}, {"load_case": "case:b", "factor": factors[1]}]);
+    let mut doc = document(records, load);
+    let mut cases = vec![doc["model"]["load_cases"][0].clone()];
+    for (id, direction, value) in [("case:b", "global_y", 700.0), ("case:z", "global_z", 100.0)] {
+        let mut case = cases[0].clone();
+        case["id"] = json!(id);
+        let load = &mut case["primitive_loads"][0];
+        (load["id"], load["direction"], load["magnitude"]) = (json!(format!("load:{id}")), json!(direction), qv(value, "N"));
+        cases.push(case);
+    }
+    doc["model"]["load_cases"] = json!(cases);
+    doc["model"]["combinations"] = json!([
+        {"id": "C_SUM", "basis": "mechanics", "terms": line([1.5, -2.0]), "provenance": PROV},
+        {"id": "C_ABS", "basis": "absolute_sum", "terms": line([1.5, -2.0]), "provenance": PROV},
+        {"id": "C_SRSS", "basis": "srss", "terms": line([1.5, -2.0]), "provenance": PROV},
+        {"id": "C_MAX", "basis": "range_envelope", "operand_ids": [CASE, "case:b"], "mode": "max", "provenance": PROV},
+        {"id": "C_MIN", "basis": "range_envelope", "operand_ids": [CASE, "case:b"], "mode": "min", "provenance": PROV},
+        {"id": "C_DIFF", "basis": "result_state_subtraction", "minuend_id": CASE, "subtrahend_id": "case:b", "provenance": PROV},
+        {"id": "C_NESTED", "basis": "mechanics", "terms": [{"combination": "C_SUM", "factor": 2.0}, {"load_case": CASE, "factor": 1.0}], "provenance": PROV},
+    ]);
+    doc
+}
+
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn a_combined_force_along_an_inclined_support_follows_its_cases() {
+    // Why: The solve is linear, so +700 N gives -700/1024 of the exact reference for -1024 N.
+    let second = -700.0 / 1024.0;
+    for (name, records) in s_k1_cases().into_iter().filter(|(name, _)| ["P_R1_stop", "P_R1_stop_negative", "P_RS_stop_and_spring"].contains(name)) {
+        let reference = product_case(name);
+        let doc = combined_document(&records, load_of(&reference));
+        for mode in MODES {
+            let out = run(&doc, mode);
+            assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{:?}", blocking(&out));
+            assert!(!codes(&out).iter().any(|c| c.starts_with("LOAD_COMBINATION_")), "{:?}", codes(&out));
+            for record in &records {
+                let id = record.id;
+                let a = b64(&reference["expect"]["records"][id]["along_direction"]);
+                let b = second * a;
+                let of = |basis: &str, kind: &str, component: &str| -> Value {
+                    let found: Vec<&Value> = rows(&out).iter().filter(|r| r["kind"] == kind && r["entity_ref"] == id
+                        && r["basis_ref"]["ref_id"] == basis && r["metadata"]["component"] == component).collect();
+                    assert_eq!(found.len(), 1, "{name} {mode:?} {basis} {id} {component}");
+                    found[0].clone()
+                };
+                let along = |basis: &str| of(basis, ALONG, "along_direction");
+                let d = record.direction.unwrap();
+                let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                let resolved = |basis: &str| (0..3).map(|k| d[k] / length * of(basis, "support_reaction_component_v2", ["Fx", "Fy", "Fz"][k])["value"].as_f64().unwrap()).sum::<f64>();
+                for (basis, expected, unsigned) in [
+                    ("C_SUM", 1.5 * a - 2.0 * b, false), ("C_DIFF", a - b, false), ("C_NESTED", 4.0 * a - 4.0 * b, false),
+                    ("C_ABS", (1.5 * a).abs() + (2.0 * b).abs(), true), ("C_SRSS", (1.5 * a).hypot(2.0 * b), true),
+                    ("C_MAX", a.max(b), false), ("C_MIN", a.min(b), false),
+                ] {
+                    let what = format!("{name} {mode:?} {basis} {id}");
+                    let row = along(basis);
+                    let value = row["value"].as_f64().unwrap();
+                    close(value, expected, a.abs(), &what);
+                    let sign = row["metadata"]["sign_convention"].as_str().unwrap();
+                    assert_eq!(sign.starts_with("unsigned value"), unsigned, "{what}: {sign}");
+                    assert_eq!(row["metadata"]["sign_convention"], of(basis, "support_reaction_component_v2", "Fx")["metadata"]["sign_convention"], "{what}");
+                    if matches!(basis, "C_SUM" | "C_DIFF" | "C_NESTED") {
+                        close(resolved(basis), value, a.abs(), &format!("{what}: resolved from Fx, Fy and Fz"));
+                    } else if unsigned && name == "P_R1_stop_negative" {
+                        close(resolved(basis), -value, a.abs(), &format!("{what}: unsigned parts do not resolve"));
+                    }
+                }
+                if name != "P_RS_stop_and_spring" {
+                    assert_eq!(along("case:z")["value"].as_f64().unwrap().abs(), 0.0, "{name}: a load across the stop leaves it idle");
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn the_old_reader_forms_the_combined_force_along_an_inclined_support_itself() {
+    let mut doc = combined_document(&[stop("stop_B", [3.0, 4.0, 0.0])], [0.0, -1024.0, 0.0]);
+    let model = &mut doc["model"];
+    model["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
+    model["materials"][0]["poisson_ratio"] = qv(0.25, "1");
+    model["materials"][0]["constitutive_basis"] = json!("homogeneous_isotropic_E_nu_v1");
+    model["pipe_segments"][0]["section"]["corrosion_allowance"] = qv(0.0, "m");
+    for case in model["load_cases"].as_array_mut().unwrap() {
+        case["pressure_regions"] = json!([]);
+    }
+    for mode in MODES {
+        let out = run(&doc, mode);
+        let read = |envelope: &Value| open_pipe_stress_result_export::reader_verdict::validate("pressure", envelope, Some(&doc["model"]), None);
+        assert_eq!(read(&out), json!({"ok": true}), "{mode:?}");
+        let at = rows(&out).iter().position(|r| r["kind"] == ALONG && r["basis_ref"]["ref_id"] == "C_SUM").unwrap();
+        for factor in [-1.0, 2.0] {
+            let mut forged = out.clone();
+            forged["results"][at]["value"] = json!(factor * out["results"][at]["value"].as_f64().unwrap());
+            assert_eq!(read(&forged)["error"]["code"], "SOURCE_PHYSICS_COMBINATION_ROW", "{mode:?} {factor}");
+        }
+        let mut missing = out.clone();
+        missing["results"].as_array_mut().unwrap().remove(at);
+        assert_eq!(read(&missing)["error"]["code"], "SOURCE_PHYSICS_COMBINATION_ROW_EVIDENCE", "{mode:?}");
+    }
+}
