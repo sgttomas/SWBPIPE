@@ -73,13 +73,20 @@ fn operation(basis: &str, method: &str, sign: &str) -> Option<Operation> {
 fn envelope(sign: &str, kind: &Declaration) -> String {
     let selection = match sign
         .strip_prefix("value is the ")
-        .and_then(|s| s.split_once(" mode-selected"))
+        .and_then(|s| s.split_once(" mode-selected source result"))
     {
         Some(("max", _)) => "Maximum",
         Some(("min", _)) => "Minimum",
         Some(("max_abs", _)) => "Largest absolute value",
         Some(("min_abs", _)) => "Smallest absolute value",
-        _ => "Selected value",
+        _ => {
+            let sense = if kind.negative == Negative::Never {
+                kind.sign.as_str()
+            } else {
+                "Do not infer a direction."
+            };
+            return format!("Envelope. The selection method is unclear. {sense} Do not infer a simultaneous load or shape.");
+        }
     };
     format!(
         "Envelope. {selection} for this row, keeping the source sign. Different sources can govern each row. Do not infer a simultaneous load or shape. {}",

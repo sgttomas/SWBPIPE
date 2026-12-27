@@ -323,3 +323,20 @@ fn an_envelope_can_select_a_negative_minimum_by_value_or_by_magnitude() {
         assert!(shown.rows[0].sign.contains(label));
     }
 }
+
+#[test]
+fn an_envelope_without_a_known_selection_does_not_assign_a_direction() {
+    let mut rows = [660, 661, 666].map(|i| skew()[i].clone());
+    rows[0].metadata.as_mut().unwrap().sign_convention = "unsigned value from an envelope".into();
+    rows[1].basis_ref = Some(Basis::new("envelope", "A"));
+    rows[1].metadata = None;
+    rows[2].metadata.as_mut().unwrap().sign_convention.clear();
+    let data = table(rows.into(), ("old", "stored", 1));
+    let shown = data.table(&page(), DisplayUnits::Stored).unwrap();
+    for row in &shown.rows {
+        assert!(!row.sign.contains("Positive force"), "{}", row.sign);
+        assert!(row.sign.contains("Envelope") && row.sign.contains("unclear"));
+        assert!(row.sign.contains("simultaneous"));
+    }
+    assert!(shown.rows[2].sign.contains("Unsigned magnitude"));
+}
