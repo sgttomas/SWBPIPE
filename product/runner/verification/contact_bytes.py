@@ -4,7 +4,7 @@ import json
 from math import inf, isfinite, ldexp, nextafter
 import re
 
-from . import overhang, restated
+from . import gap_arm, overhang, restated
 from .expected.population import require
 
 NUMBER = r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?"
@@ -199,6 +199,18 @@ def inspect(request, mode, env):
     maxima(env, readings)
     finding, = [d for d in env["diagnostics"] if d["id"] == "diagnostic:numerical-integrity:case:c"]
     integrity(finding["message"], readings)
+    if gap_arm.candidate(request["model"]):
+        require(env["numerical_quality"]["status"] == "unresolved"
+                and finding["code"] == "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED"
+                and "inspection only" in finding["message"], "missing gap qualification")
+        # Why: The root couple dominates at A. On the arm the only bending is due to the tip force about B.
+        case, = env["contract_evidence"]["exact_cases"]
+        require(all(item["station_fraction"] == 0 for item in case["pipe_stress_extrema"]),
+                "wrong short-arm peak station")
+        work = readings["result:nonlinear-support:free-dof-work-residual"]
+        dof, = WORK_DOF.findall(work["metadata"]["basis"])
+        closed, _, _ = overhang.engagement(request["model"])
+        require(int(dof) in (7, 11, 12, 13, 17) or (not closed and dof == "6"), "work on a fixed or unloaded equation")
     if any(s["id"] == "support:hold" for s in request["model"]["supports"]):
         sharing, = [d for d in env["diagnostics"] if d["code"] == "NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED"]
         shares(request, sharing["message"], readings)
