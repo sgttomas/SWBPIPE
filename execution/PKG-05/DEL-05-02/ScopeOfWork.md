@@ -282,21 +282,27 @@ Choices that define the product:
   no transverse direction.
 - A transform moves or copies the selected pipes and components together.
   Each selected component turns with its connections, directions, offsets,
-  centre of gravity and attachments. A selected expansion joint carries
-  the pipe it replaces. DEL-05-04 states how copies take their identities
-  and when a copy can share an end node. A bend moves with its end, centre
-  and tangent nodes, its ends, its directions and what is attached to it.
-  Refuse a move that would put a kink between a selected bend and a pipe
-  left out where the two were in line, by the limit that inserting a bend
-  uses, and name both. Refuse a move that would leave an end or a terminal
-  of the bend behind. Where the two already met at an angle, a larger angle is
-  not reported, because a receipt has no place for a warning yet.
+  centre of gravity and attachments. A selected expansion joint carries the
+  pipe it replaces. A copy gives each selected member and node a distinct
+  new identity, except at an explicitly joined end. To join one end, name
+  its source node and the existing target node in both the join and the
+  identity map. The source must belong to just one selected member, counting
+  an expansion joint and the pipe it replaces as one. The target stays where
+  it is. Its position must match the transformed source within DEL-05-04
+  REQ-002, exactly when no rotation or unit conversion is involved.
+  Coincidence alone never joins nodes. A bend moves with its end, centre and
+  tangent nodes, its ends, its directions and what is attached to it. Refuse
+  a move that would put a kink between a selected bend and a pipe left out
+  where the two were in line, by the limit that inserting a bend uses, and
+  name both. Refuse a move that would leave an end or a terminal of a
+  selected component behind. Where the two already met at an angle, a larger
+  angle is not reported, because a receipt has no place for a warning yet.
 - Refuse an in-place rotation or mirror where a selected pipe or component
-  meets a component that is left out, or where the turn would move a node
-  or an end of one, whatever the component holds, and name it. An unselected
+  meets a component that is left out, or where the turn would move a node or
+  an end of one, whatever the component holds, and name it. An unselected
   expansion joint may turn with the pipe that it replaces only if the two
-  name two nodes and no end, and neither is in a pressure region. A shift
-  is not refused for this reason, nor is a copy of the pipes alone.
+  name two nodes and no end, and neither is in a pressure region. A shift or
+  a copy is not refused for this reason.
 - Every other edit that changes a pipe's chord or local Y keeps the explicit
   weights on it by one rule. The force stays fixed in model axes. When the
   chord turns, an offset and the arm of a stored couple turn with the pipe.
