@@ -55,32 +55,36 @@ function Cell({editor,row,field,route,cancel}: {
   </form>;
 }
 
+function pendingMark({field,text,origin}: Entry["pending"][number]) {
+  return <span key={field} className="record-pending">
+    <span>Pending · {text}</span><span>{origin}</span>
+  </span>;
+}
+
 const Option = memo(function Option({item, active, reachable, onSelect}: {
   item: Entry; active: boolean; reachable: boolean; onSelect: Props["onSelect"];
 }) {
-  const {row, name, pending} = item;
+  const {row, name, pending, choice} = item;
   const {kind, id, source} = row;
   const origin = label(source.origin.kind);
-  const behaviour = kind === "support_choice" ? row.fields.behaviour : undefined;
-  const answer = behaviour?.entered;
-  const value = answer && label(shown(answer.value));
-  const credit = answer && (answer.source.origin.kind === "proposed" ? "from proposal" : label(answer.source.origin.kind));
+  const pendingAnswer = choice && pending.find(mark=>mark.field === "behaviour");
+  const description = useId();
+  const nameId = choice ? description+"-name" : undefined;
+  const originId = choice ? description+"-origin" : undefined;
   return <button type="button" aria-label={"Select " + label(kind).toLowerCase() + " " + id} data-record-kind={kind} data-record-id={id}
+    aria-describedby={choice ? [nameId,originId,description].join(" ") : undefined}
     tabIndex={reachable ? 0 : -1} aria-pressed={active} onClick={() => onSelect({kind,id})}
     title={[name,id,origin].join(" · ")}>
-    <span className="record-title">{name}</span><small>{origin}</small>
+    <span className="record-title" id={nameId}>{name}</span><small id={originId}>{origin}</small>
     {name !== id && <small className="record-id">{id}</small>}
     {item.quantities.length > 0 && <small className="record-quantities">{item.quantities.join(" · ")}</small>}
-    {kind === "support_choice" && !answer?.source.pending && <small className="record-quantities">
-      Behaviour · {answer ? value + " (" + credit + ")" : "Not entered"}
+    {choice && <small className="record-quantities" id={description}>
+      {choice.pair && <span>{choice.pair}<br/></span>}
+      {pendingAnswer ? pendingMark(pendingAnswer) : <span>{choice.answer}</span>}
+      {choice.offer && <span>{!pendingAnswer && <br/>}{choice.offer}</span>}
     </small>}
     {source.pending && <span className="record-pending">Pending · Assistant record</span>}
-    {pending.map(({field,text,origin}) => <span key={field} className="record-pending">
-      <span>Pending · {field === "behaviour" && value ? "Behaviour " + value : text}</span><span>{origin}</span>
-    </span>)}
-    {behaviour?.offered !== undefined && <small className="record-quantities">
-      Default offered · {label(shown(behaviour.offered))}
-    </small>}
+    {pending.map(mark=>mark !== pendingAnswer && pendingMark(mark))}
   </button>;
 });
 

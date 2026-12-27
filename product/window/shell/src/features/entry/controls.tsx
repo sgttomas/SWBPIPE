@@ -66,9 +66,11 @@ function previewBehaviour(row?: TableRow) {
   const {entered,offered} = row?.fields.behaviour ?? {};
   const offer = offered === undefined ? undefined : describe(shown(offered));
   if (!entered) return {answer:row ? "Not entered" : "—",offer};
-  const {pending,origin} = entered.source;
-  const credit = origin.kind === "proposed" ? "from proposal" : describe(origin.kind);
-  return {answer:(pending ? "Pending · " : "") + describe(shown(entered.value)) + " (" + credit + ")",offer};
+  const {pending,origin,author,confirmation} = entered.source;
+  const credit = origin.kind === "proposed" ?
+    (author === "assistant" ? "assistant applied proposal" : "from proposal") : describe(origin.kind);
+  const confirmed = confirmation ? ", confirmed by " + confirmation.by : "";
+  return {answer:(pending ? "Pending · " : "") + describe(shown(entered.value)) + " (" + credit + confirmed + ")",offer};
 }
 
 export function PreviewDetails({preview}: {preview: Preview}) {

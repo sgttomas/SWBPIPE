@@ -6,43 +6,61 @@ import {Commands} from "../../Commands.js";
 import {trial} from "../../test/session.js";
 import {catalogue} from "./catalogue.js";
 
-test("mixed geometry previews distinguish removing a held default from entering it",async()=>{
+test("mixed geometry previews distinguish answers, held defaults and personal confirmation",async()=>{
   const source = {author:"person",pending:false,origin:{kind:"entered"}};
   const entered = (value:string) => ({entered:{value,source}});
   const offered = "as_designed";
   const fields = {name:entered("Hot spring"),case:entered("hot"),support:entered("spring"),behaviour:{offered}};
   const record = {kind:"support_choice",id:"choice",source,fields};
-  const behaviour = {offered,entered:{value:offered,source:{...source,origin:{kind:"proposed",proposal:"P"}}}};
-  const applied = {...record,fields:{...fields,behaviour}};
+  const assistant = {origin:{kind:"entered_by_assistant"},author:"assistant",pending:true};
+  const applied = (from:typeof source) => ({...record,fields:{...fields,behaviour:{offered,
+    entered:{value:offered,source:{...from,origin:{kind:"proposed",proposal:"P"}}}}}});
+  const locked = (from:typeof source) => ({...record,fields:{...fields,
+    behaviour:{offered,entered:{value:"locked",source:from}}}});
+  const confirmed = {...assistant,pending:false,confirmation:{by:"person",change:"choice"}};
+  const pair = {case:"hot",support:"spring",name:"Hot spring",behaviour:offered};
+  const direct = {...record,fields:{...fields,behaviour:entered(offered)}};
+  const field = {field:"behaviour"};
+  const held = "Default offered · As designed";
+  const cases = [
+    {operation:"delete_support_choice",args:{},before:record,after:null,
+      answer:"Not entered → —",offer:held+" → —"},
+    {operation:"use_offered_value",args:field,before:record,after:applied(source),
+      answer:"Not entered → As designed (from proposal)",offer:held},
+    {operation:"set_field",args:{record:"support_choice",values:{behaviour:"locked"}},before:record,after:locked(source),
+      answer:"Not entered → Locked (Entered)",offer:held},
+    {operation:"create_support_choice",args:{position:0,values:pair},before:null,after:direct,
+      answer:"— → As designed (Entered)",offer:null},
+    {operation:"confirm_value",args:field,before:locked(assistant),after:locked(confirmed),
+      answer:"Pending · Locked (Entered by assistant) → Locked (Entered by assistant, confirmed by person)",offer:held},
+    {operation:"confirm_value",args:field,before:applied(assistant),after:applied(confirmed),
+      answer:"Pending · As designed (assistant applied proposal) → As designed (assistant applied proposal, confirmed by person)",offer:held},
+  ];
   const reconnect = {id:"join",operation:"reconnect_pipe_run",arguments:{target:"leg-in",
     connection:{end:"to",previous:"turn",node:"bend-end"}}};
   const pipe = (node:string) => ({record:{kind:"pipe",id:"leg-in",source,fields:{to_node:entered(node)}}});
-  for (const remove of [true,false]) {
-    const operation = remove ? "delete_support_choice" : "use_offered_value";
-    const change = {id:"choice",operation,arguments:remove ? {target:"choice"} : {target:"choice",field:"behaviour"}};
+  for (const {operation,args,before,after,answer,offer} of cases) {
+    const change = {id:"choice",operation,arguments:{target:"choice",...args}};
     const {session,calls} = await trial(Object.fromEntries(["apply_changes","check_changes",reconnect.operation,operation]
       .map(name=>[name,catalogue.get(name)!])),()=>({model:1,changes:[
         {operation:reconnect.operation,target:"leg-in",records:[{before:pipe("turn"),after:pipe("bend-end")}]},
-        {operation,target:"choice",records:[{before:{record},after:remove ? null : {record:applied}}]},
+        {operation,target:"choice",records:[{before:before && {record:before},after:after && {record:after}}]},
       ]}));
+    const start = calls.length;
     const view = render(<Commands session={session} directCommands={new Map()}/>);
     fireEvent.click(view.getByRole("button",{name:"Commands"}));
     fireEvent.click(view.getByRole("menuitem",{name:"Apply changes"}));
     const batch = {changes:[reconnect,change]};
     fireEvent.change(view.getByLabelText("Arguments (JSON)"),{target:{value:JSON.stringify(batch)}});
     await act(async()=>{fireEvent.click(view.getByText("Run"));});
-    assert.equal(calls.at(-1)?.name,"check_changes");
+    assert.deepEqual(calls.slice(start).map(call=>call.name),["check_changes"]);
     assert.deepEqual(JSON.parse(calls.at(-1)!.source).arguments,batch);
     const preview = view.getByRole("region",{name:"Geometry preview"});
     assert.match(preview.textContent!,/To node · turn → bend-end/);
     assert.doesNotMatch(preview.textContent!,/as_designed|Behaviour · — → —/);
-    if (remove) {
-      view.getByText("Behaviour · Not entered → —");
-      view.getByText("Default offered · As designed → —");
-    } else {
-      view.getByText("Behaviour · Not entered → As designed (from proposal)");
-      view.getByText("Default offered · As designed");
-    }
+    view.getByText("Behaviour · "+answer);
+    assert.equal(view.queryByText(/^Default offered/)?.textContent ?? null,offer);
+    view.getByRole("button",{name:"Commit change"});
     view.unmount();
     session.close();
   }
