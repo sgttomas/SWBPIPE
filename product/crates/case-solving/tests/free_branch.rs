@@ -132,9 +132,9 @@ fn free_branch_follows_the_joint_even_when_carrying_thrust() {
 
 #[test]
 fn the_unloaded_extension_beyond_the_clamp_does_not_move_the_line() {
-    let check = |out: &MechanicsEnvelope| {
+    let check = |length: f64| move |out: &MechanicsEnvelope| {
         close(out, "result:disp:T2:uz", "mm", -6.160276385455903, 1e-9);
-        close(out, "result:disp:C:ux", "mm", 3.635956951823251, 1e-9);
+        close(out, "result:disp:C:ux", "mm", length * 3.635956951823251 / 2., 1e-9);
         close(out, "result:disp:E:ux", "mm", 0., 1e-9);
         close(out, "result:element-global-end:DE:end_j:fx", "N", 0., 1e-6);
         close(
@@ -145,10 +145,15 @@ fn the_unloaded_extension_beyond_the_clamp_does_not_move_the_line() {
             1e-6,
         );
     };
-    exercise(branch(true, None), &[SparseInteractive, DenseScrutiny], check);
+    for gap in [None, Some("T1"), Some("C"), Some("D")] {
+        let mut doc = branch(true, gap);
+        doc["model"]["nodes"][4]["position"]["z"] = json!(0.005);
+        exercise(doc, &[SparseInteractive, DenseScrutiny], check(0.005));
+    }
+    exercise(branch(true, None), &[SparseInteractive, DenseScrutiny], check(2.));
     // Why: The preliminary dense solve with a gap stops before contact refinement on this extension.
     for gap in ["C", "D", "E"] {
-        exercise(branch(true, Some(gap)), &[SparseInteractive], check);
+        exercise(branch(true, Some(gap)), &[SparseInteractive], check(2.));
     }
 }
 
