@@ -546,6 +546,10 @@ pub(crate) fn arc_maximum(
     measure: ArcStressMeasure,
     witnesses: &[(f64, f64)],
 ) -> Result<CertifiedArcStressMaximum, String> {
+    if crate::off(crate::Step::CertifiedPublication) {
+        // Why: Only a certificate supplies this peak. The station quantities remain available.
+        return Err("arc_maximum_unavailable_without_certificate".into());
+    }
     if operands.end_forces.len() < 2 * DOF_PER_NODE {
         return Err("arc_maximum_end_forces_missing".into());
     }

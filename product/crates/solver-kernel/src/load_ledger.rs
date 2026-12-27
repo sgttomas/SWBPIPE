@@ -216,8 +216,15 @@ impl LoadLedger {
     }
 
     fn attach(&mut self, formation: Formation, operand_bound: f64, self_equilibrated: bool) {
+        #[cfg(swbpipe_measure)]
+        if crate::measurement::plain_loads() {
+            return;
+        }
         if let Some(record) = self.closures.last_mut() {
             record.formed = true;
+        }
+        if crate::measurement::off(crate::measurement::Step::Guard) {
+            return;
         }
         if let Some(slot) = self.formations.last_mut() {
             *slot = Some(FormationRecord {
@@ -263,6 +270,11 @@ impl LoadLedger {
                 evidence.underflowed_dofs.push(dof);
             }
             values.push(value);
+        }
+        #[cfg(swbpipe_measure)]
+        if crate::measurement::plain_loads() {
+            assert!(self.loads.is_empty() && self.formations.iter().all(Option::is_none));
+            assert!(self.closures.iter().all(|record| !record.formed && record.manifest.is_none()));
         }
         Ok(AssembledForce {
             values,

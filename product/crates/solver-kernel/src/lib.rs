@@ -7,6 +7,7 @@ pub mod connector;
 pub mod tie_rod;
 pub mod exact_sum;
 pub mod load_ledger;
+pub mod measurement;
 pub mod structural;
 pub mod rigid_body;
 pub mod shear;

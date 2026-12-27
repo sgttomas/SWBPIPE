@@ -187,6 +187,7 @@ mod bend_pressure;
 mod integrity_message;
 mod u4b_rows;
 mod joint;
+use open_pipe_stress_frame_kernel::measurement::{off, Step};
 use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
 mod pressure_runtime;
 mod component_associations;
@@ -745,7 +746,7 @@ fn formation_check_evidence_line(model: &PreviewModel, check: &FormationCheck) -
 /// preview route selects no source blocks (W1 retains its cases); only the exact
 /// route's composite (pressure-source-1) attempts retained-source recovery.
 fn source_eligible(captured: bool, exact: bool, nonlinear: bool, combinations: bool) -> bool {
-    captured && exact && !nonlinear && !combinations
+    captured && exact && !nonlinear && !combinations && !off(Step::SourceRecovery)
 }
 
 /// S11-G revision 2.2 G-3 (T21): a retained-source response of a case whose
@@ -2650,7 +2651,9 @@ fn run_linear_static_preview_observed_inner(
     // RT-A3 §4 (DEL-05-02 Work `combination-certificate.md`): each combination's
     // derived groups with their stated bounds; only on a document with a combination.
     let case_ids: Vec<&str> = model.record.load_cases.iter().map(|case| case.id.as_str()).collect();
-    combination_certificate::publish(&model.record.combinations, &case_ids, &mut envelope, &certificate_operands);
+    if !off(Step::Evidence) {
+        combination_certificate::publish(&model.record.combinations, &case_ids, &mut envelope, &certificate_operands);
+    }
     envelope.diagnostics.append(&mut unused_conditions);
     envelope
 }
@@ -3584,6 +3587,7 @@ fn add_connector_reference_loads(
     for (connector, record) in built.connectors.iter().zip(&built.connector_records) {
         let formed = connector.reference_load().and_then(|load| {
             Ok(match load {
+                Some(load) if off(Step::Guard) => Some((load.values, [0.0; 12])),
                 Some(load) => Some((load.values, connector_reference_load_bound(connector)?)),
                 None => None,
             })
@@ -3996,13 +4000,15 @@ fn solve_prepared_load_case(
     // records once, before the solve; its finding gates retained-source
     // routing and demotes the published verdict (never a refusal).
     let formation_bodies = formation_bodies(built);
-    let load_row_finding = formation_guard::load_row_finding(
-        &force,
-        &formation_bodies,
-        restrained_dofs,
-        |dof| integrity_dof_label(model, dof),
-        &load_case.id,
-    );
+    let load_row_finding = if off(Step::Guard) { None } else {
+        formation_guard::load_row_finding(
+            &force,
+            &formation_bodies,
+            restrained_dofs,
+            |dof| integrity_dof_label(model, dof),
+            &load_case.id,
+        )
+    };
 
     // F1b: the basis's formed values (none when its range refusal was
     // deferred, ROOT Q2).
@@ -4455,7 +4461,7 @@ fn solve_prepared_load_case(
             load_case,
             solver_mode,
             spring_entries,
-            load_row_finding.is_none(),
+            load_row_finding.is_none() && !off(Step::ConfirmedState),
             &mut role,
         ) {
             Some((solve, nonlinear, qualification, staged)) => {
@@ -4577,7 +4583,7 @@ fn solve_prepared_load_case(
     }
     let correction = linear_bound
         .or(confirmed_candidate.map(|state| &state.member_bound))
-        .filter(|_| displacements.iter().all(|value| value.is_finite()))
+        .filter(|_| !off(Step::CertifiedPublication) && displacements.iter().all(|value| value.is_finite()))
         .map(|bound| corrected_nodal_displacements(&displacements, bound));
     let correction_failure = match &correction {
         Some(Err(failure)) => Some(failure.clone()),
@@ -4585,6 +4591,11 @@ fn solve_prepared_load_case(
     };
     let member_bound = linear_bound.filter(|_| correction_failure.is_none());
     let confirmed = confirmed_candidate.filter(|_| correction_failure.is_none());
+    // Why: Confirmation can still run, but its staged reactions and evidence share the publication switch.
+    let publication_off = confirmed.is_some() && off(Step::CertifiedPublication);
+    let confirmed = confirmed.filter(|_| !publication_off);
+    let publication_reason = "certified publication is switched off for measurement";
+    let nonlinear_sentence = if publication_off { Some(publication_reason.to_string()) } else { nonlinear_sentence };
     // DEL-04-07 *Published displacement*: the case's single publication-basis
     // decision. Everything that depends on the confirmation follows `confirmed`
     // from here, and nothing on its basis was committed before: the staged
@@ -4616,6 +4627,7 @@ fn solve_prepared_load_case(
         if let case_role::CaseRole::Held(request) = &mut role {
             let reason = match &correction_failure {
                 Some(failure) => displacement_correction_failed(model, failure),
+                None if publication_off => publication_reason.to_string(),
                 None => "the case's integrity verdict after the publication guards is not NUMERICAL_INTEGRITY_CHECKS_PASSED".to_string(),
             };
             request.withdraw_established(&reason);
@@ -4678,6 +4690,7 @@ fn solve_prepared_load_case(
         _ => None,
     };
     let member_bound = member_bound.or(confirmed.map(|state| &state.member_bound));
+    let member_bound = member_bound.filter(|_| !off(Step::CertifiedPublication));
     // U4a's test-only demotion exercises pressure-2's ordinary binary64
     // publication, which cannot naturally admit nonlinear supports yet.
     #[cfg(test)]
@@ -4703,6 +4716,12 @@ fn solve_prepared_load_case(
     let certified_source = member_bound.map(|_| certified_publication::source(built, certified_force, spring_entries));
     let mut recovery_records = Vec::new();
     require_finite_mechanics(displacements.iter().copied())?;
+    #[cfg(swbpipe_measure)]
+    if std::env::var_os("SWBPIPE_WIND_TRACE").is_some() {
+        for (name, values) in [("force", force.values()), ("ordinary", displacements.as_slice())] {
+            eprintln!("{name} {:?}", values.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+        }
+    }
     let published_displacements = correction
         .and_then(Result::ok)
         .filter(|_| member_bound.is_some())
@@ -6012,7 +6031,7 @@ fn solve_prepared_load_case(
     // RT-A3 §4 (DEL-05-02 Work `combination-certificate.md`): an operand's groups exist
     // exactly when its member bound was formed.
     // RT-A5: never on the held path (`role.held()`).
-    let certificate_operand = (!held && !model.combinations.is_empty() && member_bound.is_some())
+    let certificate_operand = (!held && !off(Step::Evidence) && !model.combinations.is_empty() && member_bound.is_some())
         .then(|| combination_certificate::operand(&recovery_records, &formation_bodies));
     require_finite_mechanics(results.iter().map(|row| row.value))?;
     let pressure_assembly_evidence = exact_pressure.as_ref().map(|p| p.assembly_evidence.clone());
@@ -6590,7 +6609,7 @@ fn append_nonlinear_support_loop_results(
             };
             emit_dependent_rows(results, &solve.reactions);
             let staged = match &confirmation {
-                Some(Confirmation::Established(state)) => {
+                Some(Confirmation::Established(state)) if !off(Step::CertifiedPublication) => {
                     let mut certified = solve.reactions.clone();
                     for row in state.supports.values().chain(state.derived_normals.values()) {
                         certified[row.global_dof] = row.row.published;
@@ -11663,6 +11682,14 @@ fn exact_straight_summary_extrema(
             ),
         });
     }
+    if off(Step::PeakSearch) {
+        // Why: The existing search selects the station using interval bounds, even on point inputs.
+        return Err("straight maximum unavailable without the bounded search".into());
+    }
+    if off(Step::CertifiedPublication) {
+        return open_pipe_stress_stress_recovery::elastic_extrema::bound_piecewise_elastic_maximum(&spans)
+            .map_err(|error| format!("{error:?}"));
+    }
     certified_publication::fallback_circular_maximum(&spans,end_forces,loads,length,section,pressure_state)
 }
 
@@ -11762,6 +11789,10 @@ fn add_uniform_element_loads(
         ) {
             continue;
         }
+        #[cfg(swbpipe_measure)]
+        if std::env::var_os("SWBPIPE_WIND_TRACE").is_some() {
+            eprintln!("intensity {:016x}", load.magnitude.value.to_bits());
+        }
         let intensity_primitive = certified_loads::intensity(model, load, load_case_id);
         // S11-G section 3.2: an equivalent-static generated intensity carries
         // gamma_4 of operand formation (a same-sign product chain). The origin
@@ -11823,6 +11854,12 @@ fn add_uniform_element_loads(
                     // T4-U1b (R-1): certified arc terms; any failed precondition
                     // keeps CannotBound (S11-G SF-2), which demotes the case.
                     let dof_map = element_dof_map(bend.node_i, bend.node_j);
+                    if off(Step::Guard) && off(Step::CertifiedPublication) && off(Step::ConfirmedState) {
+                        for (dof, value) in dof_map.into_iter().zip(equivalent) {
+                            ledger.push_formed(&load.load_id, dof, value, Formation::CannotBound, 0.0, false);
+                        }
+                        continue;
+                    }
                     match certify_curved_uniform_load(&curved_formation_of(bend), intensity) {
                         Ok(certified) => {
                             for (local_dof, &global_dof) in dof_map.iter().enumerate() {

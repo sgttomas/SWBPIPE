@@ -223,7 +223,7 @@ def operand_records():
     return records
 
 
-def held_case(record, actual, rows):
+def held_case(record, actual, rows, *, difference=None):
     """Require numerical CON-01 coverage of every contributing solved row."""
     require(record["rcond"] >= 1.5e-8 and compare_recorded(record, actual).passed,
             f"{record['case']}: combination operand outside its recorded comparison")
@@ -231,7 +231,7 @@ def held_case(record, actual, rows):
     require({row["id"] for row in rows.values()} <= held, "unrecorded combination operand")
 
 
-def differences(item, obs, pairs):
+def differences(item, obs, pairs, *, check_case=held_case):
     """Check the signed inputs to EQ-4 directly against the solved cases before combining them."""
     key = item["id"]
     model = item["request"]["model"]
@@ -245,7 +245,7 @@ def differences(item, obs, pairs):
         for name in inputs:
             readings(key, name, False, obs.cases[name])
             rows = signed(obs, name, False, difference=cid)
-            held_case(operand_records()[key, name], observed[name], rows)
+            check_case(operand_records()[key, name], observed[name], rows, difference=cid)
             operands.append(rows)
         if cid == "combination:RS-EXP":
             continue
@@ -275,10 +275,10 @@ def equations(item, refs):
     return functions, pairs
 
 
-def combo(item, envs, refs):
+def combo(item, envs, refs, *, check_case=held_case):
     functions, pairs = equations(item, refs)
     for obs in envs:
-        differences(item, obs, pairs)
+        differences(item, obs, pairs, check_case=check_case)
     for cid, inputs in functions:
         for env in envs:
             readings(item["id"], cid, True, env.cases[cid])

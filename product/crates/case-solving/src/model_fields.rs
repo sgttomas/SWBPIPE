@@ -883,3 +883,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "nested_record_tests.rs"]
+mod nested_record_tests;

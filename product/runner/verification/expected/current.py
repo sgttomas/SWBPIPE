@@ -27,7 +27,35 @@ def evaluate(expected, actual):
     return Current(compare_expected(expected, actual))
 
 
+def use(measurement):
+    """The share of its allowance that a difference takes. More than 1 is a miss."""
+    if not measurement.error:
+        return Fraction(0)
+    # Why: Nothing may differ under an allowance of zero, so no share describes the difference.
+    return measurement.error / measurement.allowance if measurement.allowance else None
+
+
+def largest(measurements):
+    """The measurement that takes most of its allowance, as the report states it."""
+    if not measurements:
+        return None
+    shares = [use(m) for m in measurements]
+    at = max(range(len(shares)), key=lambda i: (shares[i] is None, shares[i] or 0))
+    m, share = measurements[at], shares[at]
+    return dict(result=m.result, rule=m.rule, criterion=m.criterion, error=str(m.error), limit=str(m.allowance),
+                share=None if share is None else str(share))
+
+
+def rank(row):
+    return row["share"] is None, Fraction(row["share"] or 0)
+
+
 class CurrentReport(Report):
+    def __init__(self):
+        super().__init__()
+        self.uses = {}
+        self.referrals = []
+
     def absent(self, source, request, case, values, observation):
         self.unpublished.append(
             dict(
@@ -50,7 +78,7 @@ class CurrentReport(Report):
         reading = assessment.head
         for problem in reading.issues:
             destination = self.omissions if problem.endswith(" missing") else self.issues
-            destination.append(dict(**address, entry=entry, reason=problem))
+            destination.append(dict(**address, entry=entry, combination=combination, reason=problem))
         count = len(reading.measurements)
         require(
             len({(m.result, m.criterion) for m in reading.measurements}) == count,
@@ -84,12 +112,19 @@ class CurrentReport(Report):
             facts["formation"] = expected["formation"]
             facts["operands"] = expected["operands"]
         self.cases.append(facts)
+        self.hold_use(entry, address, reading.measurements)
         rows = {r["id"]: r for r in expected["values"]}
         for option in expected.get("readings", []):
             if option["states"] == actual["states"]:
                 rows.update((r["id"], r) for r in option["values"])
                 break
+        if reading.issues:
+            facts["missing_predicates"] = [key for key, row in rows.items()
+                                           if callable(row.get("criterion")) and key + " missing" in reading.issues]
         for m in reading.measurements:
+            if m.rule == "CON-02" and m.error * 10 > m.allowance:
+                self.referrals.append(dict(**address, entry=entry, combination=combination,
+                                           observed=m.actual, **largest([m])))
             if m.passed:
                 continue
             row = rows[m.result]
@@ -113,6 +148,17 @@ class CurrentReport(Report):
             )
         return assessment
 
+    def hold_use(self, entry, address, measurements):
+        """Keep each reference's largest share, with the case that takes it."""
+        found = largest(measurements)
+        if found is None:
+            return
+        held = self.uses.get(address["reference"])
+        count = len(measurements) + (held["measurements"] if held else 0)
+        if held is None or rank(found) > rank(held):
+            held = dict(request=address["request"], case=address["case"], entry=entry, **found)
+        self.uses[address["reference"]] = dict(held, measurements=count)
+
     def result(self):
         passed = (
             bool(self.cases)
@@ -126,6 +172,8 @@ class CurrentReport(Report):
             measurements=dict(self.counts),
             cases=self.cases,
             misses=self.misses,
+            largest_use=self.uses,
+            above_tenth=self.referrals,
             coverage_gaps=self.gaps,
             unpublished=self.unpublished,
             issues=self.issues,

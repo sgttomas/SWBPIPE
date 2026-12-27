@@ -291,6 +291,35 @@ class CurrentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate comparison"):
             current.compare("model", target, observed)
 
+    def test_each_reference_keeps_its_largest_use_of_the_rule(self):
+        report = CurrentReport()
+        # Why: Neither the last case nor the largest difference decides, but the share of its own allowance.
+        for request, target, answer in (("A", 10.0, 10.0001), ("B", 1e6, 1e6 + 0.5), ("C", 10.0, 10.00001)):
+            report.compare("model", reading(request, target), reading(request, answer))
+        other = dict(reading("D", 10.0), reference="exact")
+        report.compare("model", other, deepcopy(other))
+        uses = report.result()["largest_use"]
+        self.assertEqual({k: (v["request"], v["measurements"]) for k, v in uses.items()}, {"invented": ("A", 3), "exact": ("D", 1)})
+        held = uses["invented"]
+        # Why: CON-02 allows a force 1e-4 N and a millionth of itself, so 1e-4 N of 1.1e-4 N is used.
+        self.assertEqual(Fraction(held["share"]), Fraction(10, 11))
+        self.assertEqual(uses["exact"]["share"], "0")
+
+        self.assertEqual([r["request"] for r in report.result()["above_tenth"]], ["A", "B"])
+
+    def test_a_difference_under_a_zero_allowance_ranks_above_every_share(self):
+        report = CurrentReport()
+        for name, value in (("exact", 0.), ("different", 1.)):
+            target = reading(name, 0.)
+            target["values"][0].update(kind="linear_stiffness", unit="N/m")
+            actual = deepcopy(target)
+            actual["values"][0]["value"] = value
+            report.compare("model", target, actual)
+        largest = report.result()["largest_use"]["invented"]
+        self.assertEqual(largest["request"], "different")
+        self.assertIsNone(largest["share"])
+        self.assertEqual([r["request"] for r in report.result()["above_tenth"]], ["different"])
+
     def test_joint_states_omissions_and_unpublished(self):
         expected = reading("A", 10.0)
         for mutation in (dict(states={}), dict(values=[]), dict(solved=False)):

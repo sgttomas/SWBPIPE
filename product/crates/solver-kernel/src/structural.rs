@@ -15,6 +15,8 @@ pub mod retained_api {
 }
 mod sparse;
 
+use crate::measurement::{off, Step};
+
 // T4-U5b: `TieRod::reference_load`'s bound, from K-D5's own enclosure.
 pub(crate) use formation_check::tie_rod_reference_load_bounds;
 pub use formation_check::{
@@ -966,7 +968,7 @@ impl<'g> ElementAbsorption<'g> {
         if index + 1 < self.end {
             return Ok(());
         }
-        if self.candidates > 0 && self.absorbed_candidates == self.candidates {
+        if self.candidates > 0 && self.absorbed_candidates == self.candidates && !off(Step::Refusals) {
             return Err(unresolved(
                 "positive diagonal contribution absorbed by assembly; stabilization unresolved",
                 self.first,
@@ -1850,7 +1852,7 @@ where
     let rcond = condition.0;
     let (relative_perturbation, load_perturbation) = prepared.gate_assembly();
     let amplification = (relative_perturbation + load_perturbation) / rcond;
-    if !amplification.is_finite() || amplification >= 1.0 {
+    if (!amplification.is_finite() || amplification >= 1.0) && !off(Step::Refusals) {
         return Err(unresolved(
             "assembly perturbation amplification unresolved",
             None,
@@ -1879,7 +1881,7 @@ where
             .fold(0.0, f64::max);
         if (attempts > 0 || !prepared.refine_once()) && residual.iter().all(|r| r.passed) {
             let intended = audit_intended_action(equations, &u)?;
-            if intended.iter().any(|r| !r.passed) {
+            if intended.iter().any(|r| !r.passed) && !off(Step::Refusals) {
                 return Err(unresolved(
                     "contribution-preserved intended free action failed",
                     None,
@@ -1903,7 +1905,7 @@ where
             // Sensitive when the formation check's estimate exceeds the
             // criterion or the check cannot re-form it. Values never change.
             let (formation_check,member_bound) = match prepared.gate_formation() {
-                Some(source) if !ordinary_sensitive => equations.formation_check(
+                Some(source) if !ordinary_sensitive && !off(Step::CertifiedPublication) => equations.formation_check(
                     source,
                     force_binding.assembled(),
                     condition,

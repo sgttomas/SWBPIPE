@@ -37,6 +37,20 @@ checks:
   - product/runner/verification/engineering/published.py
   - product/runner/verification/engineering/uniform.py
   - product/runner/verification/engineering/test_engineering.py
+  - product/runner/verification/measurement.py
+  - product/runner/verification/measurement_controls.py
+  - product/runner/verification/measurement_inventory.py
+  - product/runner/verification/measurement_references.py
+  - product/runner/verification/measurement_readers.py
+  - product/runner/verification/measurement_report.py
+  - product/runner/verification/d4_removal.py
+  - product/runner/verification/d4_compare.py
+  - product/runner/verification/support_states.py
+  - product/runner/verification/test_measurement.py
+  - product/runner/verification/test_d4_removal.py
+  - product/runner/verification/test_support_states.py
+  - product/runner/verification/expected/current.py
+  - product/runner/verification/expected/test_current.py
   - product/runner/verification/numerical.py
   - product/runner/swbpipe-checks.json
 needs:

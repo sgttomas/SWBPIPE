@@ -3064,6 +3064,8 @@ pub(crate) fn tie_rod_reference_load_bounds(
     r: &TieRod,
     values: &[f64; ELEMENT_DOF],
 ) -> Result<[f64; ELEMENT_DOF], crate::FrameKernelError> {
+    #[cfg(swbpipe_measure)]
+    assert!(!crate::measurement::off(crate::measurement::Step::Guard), "load bound reached during guard trial");
     const U128: f64 = f64::from_bits(895_u64 << 52); // 2^-128
     let range = |_| crate::FrameKernelError::NumericalRange {
         name: "tie rod reference load bound",

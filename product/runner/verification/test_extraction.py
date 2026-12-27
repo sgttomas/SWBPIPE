@@ -234,47 +234,6 @@ class OwnershipTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete rules"):
             record_move.vocabulary(detached, lambda file: earlier(file).replace(b"has_blocking", b"removed"), {library, rules})
 
-    def test_each_pressure_free_reader_and_its_tests_remain_tracked(self):
-        from dataclasses import replace
-        from . import record_move
-
-        root = numerical.prepare.ROOT
-        prior, actual = (record_move.departures.parse(record_move.structure.source(root, rev))
-                         for rev in (record_move.BEFORE, "HEAD"))
-        key = "D-4", "DEL-03-02"
-        row = actual[key]
-        def read(path):
-            return record_move.changeset.git(root, "show", f"HEAD:{path}")
-
-        record_move.readers(prior, actual, read)
-        for leaf in ("joint.rs", "validation.rs"):
-            def removed(path):
-                source = read(path)
-                return source.replace(b"disclose_pipe_annotations", b"missing") if path.endswith("/" + leaf) else source
-            with self.subTest(removed=leaf), self.assertRaisesRegex(ValueError, "annotation disclosure"):
-                record_move.readers(prior, actual, removed)
-        motion = record_move.SOLVER + "src/imposed_motion.rs"
-        marker = motion, "item:validate_primitives"
-        missing = replace(row, shared=row.shared - {marker})
-        with self.assertRaisesRegex(ValueError, "motion validation"):
-            record_move.readers(prior, {**actual, key: missing}, read)
-        for site in (b"fn validate_primitives(", b"validate_primitives(model, &mut found)"):
-            def broken(path):
-                return read(path).replace(site, site.replace(b"validate_primitives", b"removed")) if path == motion else read(path)
-            with self.subTest(site=site), self.assertRaisesRegex(ValueError, "motion validation"):
-                record_move.readers(prior, actual, broken)
-        settings = {item for item in row.shared if item[0].endswith("/records/model_settings.rs")}
-        self.assertEqual(len(settings), 11)
-        for item in settings:
-            missing = replace(row, shared=row.shared - {item})
-            with self.subTest(item=item), self.assertRaisesRegex(ValueError, "pressure-free reader"):
-                record_move.readers(prior, {**actual, key: missing}, read)
-        for leaf in ("resolution.rs", "resolution_tests.rs"):
-            file = record_move.SOLVER + "src/operating_conditions/" + leaf
-            self.assertIn(file, row.whole)
-            with self.assertRaisesRegex(ValueError, "pressure-free reader"):
-                record_move.readers(prior, {**actual, key: replace(row, paths=row.paths - {file})}, read)
-
     def test_the_ownership_scan_reads_git_blobs_even_with_a_dirty_checkout(self):
         from tempfile import TemporaryDirectory
         from . import record_move

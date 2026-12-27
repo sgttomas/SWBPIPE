@@ -10,6 +10,81 @@ python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.t
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
+## Measuring the certifying machinery before removal
+
+Use a fresh directory outside the repository in `WORK` and a clean checkout.
+The following commands build the ordinary caller and its historical replay,
+then a separate test caller and replay with the same site switches. Only
+the latter pair reads `SWBPIPE_OFF`. The driver sets it for each solve.
+
+```sh
+export WORK
+python3 -B - <<'PYTHON'
+import os
+from pathlib import Path
+from product.runner.verification import prepare
+w = Path(os.environ["WORK"]).resolve()
+prepare.compile_runner(prepare.ROOT, w / "product", jobs=3)
+prepare.compile_measure(prepare.ROOT, w / "switched", jobs=3)
+PYTHON
+python3 -B -m product.runner.verification.measurement "$WORK/product/release" "$WORK/switched/release" "$WORK/requests.jsonl" --workers 3
+python3 -B -m product.runner.verification.measurement_references "$WORK/switched/release" "$WORK/on.json" --off ""
+python3 -B -m product.runner.verification.measurement_references "$WORK/switched/release" "$WORK/off.json" --off abcdegp
+python3 -B -m product.runner.verification.measurement_report "$WORK/on.json" "$WORK/off.json" "$WORK/requests.jsonl"
+```
+
+The request scan first checks that each enabled result and admission reply
+matches the ordinary build byte for byte, including on historical inputs.
+It records differences for each step alone, the guard diagnostic alone and all five with that diagnostic.
+The sparse cases in the record are compared to that record with no releases.
+Dense results, undeclared cases and combinations have separate observations.
+For a split run, supply `--part 0/3`, `--part 1/3` and `--part 2/3` separately
+and give the last command all three files. The report rejects a missing
+or duplicate request, route or mode. It requires sparse product results
+for every recorded request. Replay cannot satisfy that obligation. The
+seven held inputs in both modes retain their derivations or the explicit
+absence on the no-derivation control. Repeated row identifiers are
+distinguished by basis and occurrence. The paired command checks each
+loss inventory against the producer and compares omitted numeric fields
+separately from location predicates. It also checks each failed reference
+system operand against the corresponding recorded case and subtraction.
+
+Step (a) suppresses the combination certificate. The membrane range module
+already runs only in tests. The separate diagnostic `g` suppresses the load
+formation finding and its inputs at their origin. An earlier combined trial
+changed published values on the three-member variant of RF-CANCEL-UDL-W1e8
+with the 2e-6 N tip force (97e26f7dc8aa). This control has no independent
+packet. A load finding changes the publication bound and can influence source
+selection. Keep that predicate and its inputs through (a) for DEL-03-12.
+Move topology's use of the guard's bodies first, before any later deletion.
+Use `abcdegp` for the fully disabled comparison. The `p` switch withholds
+the straight circular maximum and its station and headline. The P-15
+search ranks and prunes stations using intervals even on ordinary point
+coefficients. The `abcdeg` diagnostic keeps this search active to isolate
+the additional coefficient bounds supplied by X-02. Its peak values,
+locations and headlines remain diagnostic only. DEL-03-08 measures these
+values at first availability without certification. The report requires
+the same switched programs throughout, distinct ordinary programs, and
+all trials in each slice. Earlier and diagnostic-only results cannot stand
+in for the fully disabled comparison.
+Step (b) prevents a source recovery attempt. Step (c) disables formation
+checking and certified publication, including arc peaks that have no ordinary
+replacement. End and station readings remain due. Step (d) disables confirmation,
+including on a held solve, and the exact gap comparison before it can change
+the iteration. Step (e) provisionally tests three refusals during solution.
+The original checks at `a47e75ffc9` in `core/solver/frame_kernel/src/structural.rs`
+reject an absorbed positive diagonal (968), unresolved assembly amplification
+(1851) and a failed intended free action (1880). This trial assigns no gate
+for removal. Admission, singularity, equilibrium, the ordinary refinement
+and the condition estimate stay active.
+
+The reference run retains the comparison's unresolved quantities, issues,
+misses and individual uses above a tenth. Its exit status concerns coverage.
+Always read both inventories and the measured disagreements before considering
+a removal. A failed or partial run cannot establish coverage. Keep the
+pre-removal observations for the later comparisons outside Git. A value
+first available later needs its own measurement and referral then.
+
 ## Restored inputs on the exact route
 
 Use the merged isolation change as the base for the first comparison. On
@@ -166,6 +241,40 @@ changes must preserve the established product replies in both modes.
 A-1 controls that now solve also check convergence, the imposed displacement
 or rotation and the response of a cantilever loaded at midspan. Agreement
 at the boundary gives no evidence of a strictly positive contact margin.
+
+## Checking the removal of D-4
+
+Three commands check the change that closes D-4. Use committed revisions.
+`MEASURED` is the revision of the measurement on main, `BASE` still has D-4
+and `HEAD` closes it. Check out `BASE` before you build for the first. It repeats
+the fourteen held trials there, before anything is removed, and needs the
+request files of the measurement.
+
+```sh
+export WORK
+python3 -B - <<'PYTHON'
+import os
+from pathlib import Path
+from product.runner.verification import prepare
+prepare.compile_runner(prepare.ROOT, Path(os.environ["WORK"]).resolve() / "base", jobs=3)
+PYTHON
+python3 -B -m product.runner.verification.held "$WORK/base" "$WORK/requests.jsonl"
+python3 -B -m product.runner.verification.d4_removal --measured "$MEASURED" --base "$BASE" --head "$HEAD"
+python3 -B -m product.runner.verification.d4_compare --base "$BASE" --head "$HEAD"
+```
+
+`d4_removal` reads Git only. It searches every tracked file for replay code
+that moved or was copied, and it fails if a new definition anywhere takes a
+name that a removed file used. It does not see a side branch that removed
+only named items before the measurement and kept every whole file.
+`d4_compare` exports and builds each revision itself and compares every
+reply of the value and typed entries byte for byte.
+
+The removal change itself deletes `test_d4_removal.py`, which imports
+`held.py`, and `test_the_correction_of_d4_releases_only_its_own_entries`,
+which fails once D-4 closes. After the removal has merged, delete
+`d4_removal.py`, `d4_compare.py` and the D-4 correction in
+`product/checks/departures.py`.
 
 ## One solve route at DEL-03-11
 

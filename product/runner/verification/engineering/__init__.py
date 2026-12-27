@@ -137,7 +137,7 @@ def publication(data, pkg, key, case, envelope, formed):
     return rows.group, count
 
 
-def observe(build, binary, data, requests, mode, head):
+def observe(build, binary, data, requests, mode, head, *, read=publication):
     results, stopped, solved = {}, {}, {}
     for pkg, key, request in requests:
         for entry in ("value", "typed"):
@@ -162,7 +162,7 @@ def observe(build, binary, data, requests, mode, head):
     stopped["span", "Timoshenko", "kernel"] = [(formed["Timoshenko"]["refusal"], ())]
     for (pkg, key, entry), (request, env) in solved.items():
         case = request["model"]["load_cases"][0]["id"]
-        rows, count = publication(data, pkg, key, case, env, formed)
+        rows, count = read(data, pkg, key, case, env, formed)
         results[pkg, key, entry] = case, rows, count
     for pkg, key, request in loading.requests(data, formed):
         for entry in ("value", "typed"):

@@ -59,6 +59,9 @@
         "product.runner.verification.test_observers",
         "product.runner.verification.test_extraction",
         "product.runner.verification.test_numbers",
+        "product.runner.verification.test_measurement",
+        "product.runner.verification.test_d4_removal",
+        "product.runner.verification.test_support_states",
         "product.runner.verification.test_straight",
         "product.runner.verification.test_worker",
         "product.runner.verification.test_bindings",
@@ -73,6 +76,9 @@
         "product.runner.verification.expected.test_current"
       ],
       "inputs": [
+        "fixtures/results/combination_certificate_corpus.json",
+        "fixtures/results/pressure_connected_mechanics_sparse.json",
+        "fixtures/results/preview_physics_held_status_corpus.json",
         "tools/software_workflow/numerical_outputs.py",
         "product/runner/**",
         "product/Cargo.toml",

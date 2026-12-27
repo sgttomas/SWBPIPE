@@ -408,7 +408,7 @@ def tee(c, ref, case, model):
             raise ValueError(q)
 
 
-def bind(package, observations, tests):
+def bind(package, observations, tests, *, observe=Compare):
     ref = reference(package)
     index = FAMILIES.index(package)
     objects = [
@@ -435,13 +435,13 @@ def bind(package, observations, tests):
         label = case.get("label", case.get("id"))
         shear = model["pressure_contract"]["shear_model"]
         expected.remove((label, shear))
-        job = Compare(package, label, item, envs, "case:pressure")
+        job = observe(package, label, item, envs, "case:pressure")
         (reducer_a, reducer_b, tee)[index](job, ref, case, model)
         yield job
     require(not expected, package, expected)
 
 
-def additional(pkg, observations, tests):
+def additional(pkg, observations, tests, *, observe=Compare):
     ref = reference(pkg)
     by_name = {r.get("label", r.get("id")): r for r in ref["cases"]}
     for item, *envs in observations:
@@ -499,7 +499,7 @@ def additional(pkg, observations, tests):
             and "absent_and_unread_offsets_admit_the_same_actual_geometry_with_identical_numbers" in origins
         ):
             (case,) = [c for c in ref["cases"] if model_match(pkg, ref, c, model)]
-            obs = Compare(pkg, case["label"] + "/offset", item, envs, "case:pressure")
+            obs = observe(pkg, case["label"] + "/offset", item, envs, "case:pressure")
             reducer_b(obs, ref, case, model)
         elif (
             pkg == FAMILIES[2]

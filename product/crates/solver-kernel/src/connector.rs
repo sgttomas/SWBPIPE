@@ -522,7 +522,11 @@ impl ObjectiveConnector {
         }
         Ok(Some(ConnectorReferenceLoad {
             values,
-            bounds: connector_reference_load_bound(self)?,
+            bounds: if crate::measurement::off(crate::measurement::Step::Guard) {
+                [0.0; ELEMENT_DOF]
+            } else {
+                connector_reference_load_bound(self)?
+            },
         }))
     }
 
@@ -622,6 +626,8 @@ impl ObjectiveConnector {
 pub fn connector_reference_load_bound(
     connector: &ObjectiveConnector,
 ) -> Result<[f64; ELEMENT_DOF], FrameKernelError> {
+    #[cfg(swbpipe_measure)]
+    assert!(!crate::measurement::off(crate::measurement::Step::Guard), "load bound reached during guard trial");
     let b = connector.b();
     let k = connector.k;
     let mut g_op = [0.0; 6];
