@@ -10,6 +10,8 @@ mod opened_records;
 pub mod beam;
 #[path = "history/pressure.rs"]
 mod pressure;
+#[path = "history/split.rs"]
+mod split;
 
 use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model, Origin};
 use open_pipe_stress_operation_applier::editor::{
