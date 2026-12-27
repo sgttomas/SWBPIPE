@@ -6338,6 +6338,8 @@ fn append_nonlinear_support_loop_results(
         && load_case.primitive_loads.iter().any(imposed_motion::is_support_target)
     {
         open_pipe_stress_nonlinear_integration::solve_dense_moving_contact_assembled(&input, force, &springs)
+    } else if pressure_runtime::is_exact(model) {
+        open_pipe_stress_nonlinear_integration::solve_contact_assembled(&input, force, solver_mode.nonlinear_mode(), &springs)
     } else {
         solve_active_set_frame_with_mode_and_springs_assembled(&input, force, solver_mode.nonlinear_mode(), &springs)
     };

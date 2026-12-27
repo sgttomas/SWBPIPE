@@ -27,6 +27,7 @@ use open_pipe_stress_sparse_direct::structural::{factor_sparse_structural_ldlt, 
 
 #[derive(Debug, Clone)]
 pub struct AssemblyEvidence {
+    pub(super) balances: Vec<structural::TranslationBalance>,
     pub(super) refine_on_repeat: bool,
     pub contributions: Vec<StiffnessContribution>,
     /// Each element's exclusive end offset in `contributions`, from the
@@ -122,6 +123,7 @@ impl AssemblyEvidence {
         )?;
         Ok(Self {
             refine_on_repeat: false,
+            balances: Vec::new(),
             contributions: parts.contributions,
             contribution_groups: parts.groups,
             absolute_roundoff: parts.store.absolute_roundoff,
@@ -445,6 +447,7 @@ impl AssemblyEvidence {
         };
         let mut prepared = structural::prepare_structural_binary64(&system)?;
         prepared.refine_once = self.refine_on_repeat;
+        prepared.balances.clone_from(&self.balances);
         solve_prepared(prepared, mode)
     }
 
@@ -660,6 +663,7 @@ impl ConfirmationContext<'_> {
 /// and run today's dense Cholesky path, bit for bit.
 #[derive(Debug, Clone)]
 pub struct SparseAssemblyEvidence {
+    pub(super) balances: Vec<structural::TranslationBalance>,
     contributions: Vec<StiffnessContribution>,
     /// As `AssemblyEvidence::contribution_groups`.
     contribution_groups: Vec<usize>,
@@ -734,6 +738,7 @@ impl SparseAssemblyEvidence {
             },
         )?;
         Ok(Self {
+            balances: Vec::new(),
             contributions: parts.contributions,
             contribution_groups: parts.groups,
             pattern: parts.store.pattern,
@@ -949,7 +954,8 @@ impl SparseAssemblyEvidence {
             Some(self.sparse_symmetry(&symmetry_basis)),
         )
         .with_contribution_groups(&self.contribution_groups);
-        let prepared = structural::prepare_sparse_structural_binary64(&system)?;
+        let mut prepared = structural::prepare_sparse_structural_binary64(&system)?;
+        prepared.balances.clone_from(&self.balances);
         if let Some(factor) = shared.as_ref() {
             #[cfg(test)]
             SHARED_FACTOR_COUNTS.with(|c| c.set((c.get().0, c.get().1 + 1)));

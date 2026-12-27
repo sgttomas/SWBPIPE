@@ -380,9 +380,20 @@ pub struct StructuralSolution {
     /// Attempt exponents and LambdaSigma keep their basis through W2 publication.
     pub member_bound: Option<MemberBoundInputs>,
 }
+
+/// A force balance independent of all other free coordinates. Its correction
+/// is a common translation, so it leaves internal relative movements intact.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TranslationBalance {
+    pub dof: usize,
+    pub stiffness: f64,
+    pub load: f64,
+}
+
 #[derive(Debug)]
 pub struct PreparedSystem<'s> {
     pub(crate) refine_once: bool,
+    pub(crate) balances: Vec<TranslationBalance>,
     source: &'s StructuralSystem<'s>,
     force_binding: ForceBinding<'s>,
     /// K-D5: present only for a `FormationCheckedSystem`.
@@ -523,6 +534,7 @@ impl Represented for StructuralSystem<'_> {
 }
 /// K1: what the completion reads from a prepared system, dense or sparse.
 trait PreparedGate {
+    fn balances(&self) -> &[TranslationBalance];
     fn refine_once(&self) -> bool { false }
     /// The right-hand side and the scale exponents both have `n` entries (and,
     /// for dense, the matrix is n by n).
@@ -543,6 +555,7 @@ trait PreparedGate {
     fn gate_symmetry(&self) -> (bool, f64, Option<String>);
 }
 impl PreparedGate for PreparedSystem<'_> {
+    fn balances(&self) -> &[TranslationBalance] { &self.balances }
     fn refine_once(&self) -> bool { self.refine_once }
     fn gate_shape_matches(&self, n: usize) -> bool {
         self.matrix.len() == n && self.rhs.len() == n && self.scale_exponents.len() == n
@@ -1531,6 +1544,7 @@ fn prepare_bound<'s>(
         audit_contributions(system, &exponents, &rhs)?;
     Ok(PreparedSystem {
         refine_once: false,
+        balances: Vec::new(),
         source: system,
         force_binding,
         formation: None,
@@ -1873,6 +1887,21 @@ where
         }
         for (r, &i) in system.free_dofs.iter().enumerate() {
             u[i] = radix_scale(y[r], scale_exponents[r])?;
+        }
+        // Apply the same rigid translation to the free rows in this direction
+        // before checking the original equations and intended member actions.
+        for balance in prepared.balances() {
+            let d = balance.dof;
+            if system.free_dofs.contains(&d) {
+                let target = checked_quotient(balance.load, balance.stiffness)?;
+                let shift = checked_value(target - u[d])?;
+                for &i in system.free_dofs {
+                    if i % crate::DOF_PER_NODE == d % crate::DOF_PER_NODE {
+                        u[i] = checked_value(u[i] + shift)?;
+                    }
+                }
+                u[d] = target;
+            }
         }
         let residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
         let worst = residual

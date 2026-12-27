@@ -735,7 +735,19 @@ pub fn solve_dense_moving_contact_assembled(
     springs: &[(usize, f64)],
 ) -> Result<NonlinearFrameSolveResult, NonlinearIntegrationError> {
     require_assembled_force(input, force)?;
-    solve_active_set_loop(input, LinearSolveMode::DenseScrutiny, springs, true)
+    solve_active_set_loop(input, LinearSolveMode::DenseScrutiny, springs, ContactCorrection::RepeatedMotion)
+}
+
+/// Use the ordinary contact iteration with the independent translational
+/// equilibrium retained when the member equations admit it.
+pub fn solve_contact_assembled(
+    input: &NonlinearFrameSolveInput,
+    force: &AssembledForce,
+    mode: LinearSolveMode,
+    springs: &[(usize, f64)],
+) -> Result<NonlinearFrameSolveResult, NonlinearIntegrationError> {
+    require_assembled_force(input, force)?;
+    solve_active_set_loop(input, mode, springs, ContactCorrection::Translation)
 }
 
 fn require_assembled_force(
@@ -764,7 +776,7 @@ pub fn solve_active_set_frame_with_mode_and_springs(
     linear_solve_mode: LinearSolveMode,
     springs: &[(usize, f64)],
 ) -> Result<NonlinearFrameSolveResult, NonlinearIntegrationError> {
-    let result = solve_active_set_loop(input, linear_solve_mode, springs, false);
+    let result = solve_active_set_loop(input, linear_solve_mode, springs, ContactCorrection::None);
     #[cfg(test)]
     shadow_pattern_loop_check(input, linear_solve_mode, springs, &result);
     result
@@ -788,7 +800,7 @@ fn shadow_pattern_loop_check(
         return;
     }
     LOOP_REPRESENTATION_OVERRIDE.with(|cell| cell.set(Some(LoopRepresentation::Dense)));
-    let reference = solve_active_set_loop(input, linear_solve_mode, springs, false);
+    let reference = solve_active_set_loop(input, linear_solve_mode, springs, ContactCorrection::None);
     LOOP_REPRESENTATION_OVERRIDE.with(|cell| cell.set(None));
     SHADOW_CHECKS.with(|cell| cell.set(cell.get() + 1));
     let strip = |result: &Result<NonlinearFrameSolveResult, NonlinearIntegrationError>| {
@@ -816,11 +828,106 @@ thread_local! {
     static SHADOW_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+enum ContactCorrection {
+    None,
+    RepeatedMotion,
+    Translation,
+}
+
+/// The resultant of the parallel translations can determine one contact
+/// independently of every other free coordinate. Add stiffness contributions
+/// before multiplying by motion: the large internal forces of a stiff member
+/// then cancel without rounding away the much smaller applied force.
+fn contact_balances(
+    input: &NonlinearFrameSolveInput,
+    terms: &[crate::structural::StiffnessContribution],
+) -> Vec<crate::structural::TranslationBalance> {
+    use crate::exact_sum::exact_rounded_sum;
+    use crate::structural::TranslationBalance;
+    use NonlinearSupportBehavior::{Friction, LiftOff, OneWay};
+
+    // The resultant must use one fixed load through the iteration and zero
+    // motion at the base restraints.
+    let supports = &input.nonlinear_supports;
+    if !input.ground_motion.is_empty()
+        || !input.base_prescribed.is_empty()
+        || supports.iter().any(|s| matches!(s.behavior, Friction))
+    {
+        return Vec::new();
+    }
+    let mut fixed = vec![false; input.force.len()];
+    for &d in &input.base_restrained_dofs {
+        fixed[d] = true;
+    }
+    (0..3)
+        .filter_map(|axis| {
+            let on_axis = |d: usize| d % DOF_PER_NODE == axis;
+            let mut contacts = supports
+                .iter()
+                .filter(|s| on_axis(node_dof_index(s.node_index, s.dof)));
+            let rest = contacts
+                .clone()
+                .find(|s| matches!(s.behavior, OneWay { .. } | LiftOff { .. }))?;
+            if contacts.any(|s| s.node_index != rest.node_index) {
+                return None;
+            }
+            let dof = node_dof_index(rest.node_index, rest.dof);
+            // z translates the non-base rows along this axis together. Require both
+            // z'K = k e_d' and Kz = k e_d on the non-base block. Then a common
+            // translation corrects that equation alone, even for a skew member.
+            let mut columns = vec![Vec::new(); input.force.len()];
+            let mut rows = vec![Vec::new(); input.force.len()];
+            let mut coupled = false;
+            for term in terms {
+                if term.value == 0.0 || fixed[term.row] || fixed[term.col] {
+                    continue;
+                }
+                if on_axis(term.row) {
+                    coupled |= term.row == dof && !on_axis(term.col);
+                    columns[term.col].push(term.value);
+                }
+                if on_axis(term.col) {
+                    rows[term.row].push(term.value);
+                }
+            }
+            // Only a coupled contact row can suffer this cancellation of
+            // transverse terms. Keep the original arithmetic elsewhere.
+            if !coupled {
+                return None;
+            }
+            let stiffness = exact_rounded_sum(columns[dof].iter().copied()).ok()?;
+            if stiffness <= 0.0 {
+                return None;
+            }
+            for (d, (row, col)) in rows.into_iter().zip(columns).enumerate() {
+                let expected = if d == dof { stiffness } else { 0.0 };
+                if exact_rounded_sum(row).ok()? != expected
+                    || exact_rounded_sum(col).ok()? != expected
+                {
+                    return None;
+                }
+            }
+            let load = exact_rounded_sum(
+                (axis..input.force.len())
+                    .step_by(DOF_PER_NODE)
+                    .filter(|&d| !fixed[d])
+                    .map(|d| input.force[d]),
+            )
+            .ok()?;
+            Some(TranslationBalance {
+                dof,
+                stiffness,
+                load,
+            })
+        })
+        .collect()
+}
+
 fn solve_active_set_loop(
     input: &NonlinearFrameSolveInput,
     linear_solve_mode: LinearSolveMode,
     springs: &[(usize, f64)],
-    refine_repeated_motion: bool,
+    correction: ContactCorrection,
 ) -> Result<NonlinearFrameSolveResult, NonlinearIntegrationError> {
     // §8.30 correction 2: in both modes, before the first n^2 allocation and
     // ahead of `validate_input`, whose DOF count is unchecked arithmetic: an
@@ -834,6 +941,12 @@ fn solve_active_set_loop(
     validate_input(input)?;
 
     let mut system = LoopSystem::assemble(input, springs, loop_representation(linear_solve_mode))?;
+    if matches!(correction, ContactCorrection::Translation) {
+        match &mut system {
+            LoopSystem::Dense { assembly, .. } => assembly.balances = contact_balances(input, &assembly.contributions),
+            LoopSystem::Pattern { assembly, .. } => assembly.balances = contact_balances(input, assembly.contributions()),
+        }
+    }
     let gap_views = system.gap_views(input);
     let exact_gap_remaining_work = structural_adapter::GAP_RUN_WORK_LIMIT;
     let current_states = normalized_initial_states(input)?;
@@ -864,7 +977,7 @@ fn solve_active_set_loop(
     };
 
     // Why: With friction, gaps or shared DOFs, the boundary alone does not identify an iteration.
-    let mut correction_available = refine_repeated_motion
+    let mut correction_available = matches!(correction, ContactCorrection::RepeatedMotion)
         && loop_state.groups.is_empty()
         && (input.base_prescribed.iter().any(|(_, v)| *v != 0.0)
             || input.ground_motion.iter().any(|(_, v)| *v != 0.0))
@@ -2803,7 +2916,23 @@ fn solve_iteration_with_sliding_friction_grouped(
     add_applied_forces(&mut final_force, &applied_forces);
     let linearized =
         system.solve_iterate(&final_force, boundary, linear_solve_mode, Role::Final, &mut shared)?;
-    let reactions = reported_reactions(&linearized.reactions, &applied_forces)?;
+    // Keep each original free-row residual in the linear solve. The force on
+    // the contact comes from the same resultant as its translation, with no
+    // support force on a released row.
+    let mut reactions = reported_reactions(&linearized.reactions, &applied_forces)?;
+    let balances = match system {
+        LoopSystem::Dense { assembly, .. } => &assembly.balances,
+        LoopSystem::Pattern { assembly, .. } => &assembly.balances,
+    };
+    for balance in balances {
+        let d = balance.dof;
+        reactions[d] = if boundary.dofs.contains(&d) {
+            balance.stiffness.mul_add(linearized.displacements[d], -balance.load)
+        } else {
+            0.0
+        };
+        validate_finite("contact reaction", reactions[d])?;
+    }
 
     let mut derived_branch_admissibility = HashMap::new();
     for candidate_index in &derived_candidates {
