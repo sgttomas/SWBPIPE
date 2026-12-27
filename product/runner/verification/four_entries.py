@@ -6,7 +6,7 @@ import json
 
 from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
-from . import readiness, replay, restated, restored_controls, route_bindings, route_inventory, route_replay
+from . import notice_transition, replay, restated, restored_controls, route_bindings, route_inventory, route_replay
 from .expected import accounting
 from .expected.combination.difference import form
 from .expected.current import evaluate
@@ -99,7 +99,7 @@ def check_typed_refusal(label, model, answer, reasons):
             and reasons and reasons <= stopped, f"{label} expected refusal {sorted(reasons)}, got {sorted(stopped)}")
 
 
-def typed_controls(wire, base, head, transition):
+def typed_controls(wire, base, head, transition, crossing=False):
     """Score the typed solver even when the same input cannot enter through JSON."""
     refs = {v["name"]: v for v in skew.read(skew.NAME)["product"]["cases"]}
     refusals = typed_refusals()
@@ -115,7 +115,9 @@ def typed_controls(wire, base, head, transition):
             old = base.call("typed", data, mode)
             new = head.call("typed", data, mode)
             previous, current = json.loads(old), json.loads(new)
-            if not (transition and key in route_bindings.controls()):
+            if crossing and key[:12] in notice_transition.TYPED:
+                replay.same(notice_transition.expected(key, request, old), new, label + " bend notice")
+            elif not (transition and key in route_bindings.controls()):
                 verify_bytes(label, request, old, new)
             else:
                 require(previous["status"]["mechanics"] == "MODEL_INCOMPLETE" and not previous["results"]
@@ -166,21 +168,31 @@ def examine(pair, calls, builds, entries, transition, crossing=False):
         if declared and ("value", original) in calls.get(key, ()):
             route_replay.exact(answer, label)
             counts["exact_value_calls"] += 1
-        required = crossing and key in readiness.INPUTS
+        required = crossing and key[:12] in notice_transition.BOTH
+        if crossing and row.get("reason") == "runner refusal":
+            replay.same(before, head.call("value", data, mode), label + " value refusal")
+            replay.same(previous.call("typed", data, mode), historical.call("typed", data, mode), label + " replay typed")
         if required:
-            require(exact, label + " missing readiness solve")
+            require(exact, label + " missing base solve")
         if not (exact or selected):
             continue
         after = head.call("value", data, mode)
         if exact:
             route_replay.exact(answer, label)
-            expected = before
             if required:
-                expected = readiness.expected(key, request, before)
+                replay.same(notice_transition.expected(key, request, before), after, label + " value notices")
                 old = base.call("typed", data, mode)
-                verify_bytes(label + " typed", request, readiness.expected(key, request, old), head.call("typed", data, mode))
-                replay.same(previous.call("typed", data, mode), historical.call("typed", data, mode), label + " replay typed")
-            verify_bytes(label, request, expected, after)
+                replay.same(notice_transition.expected(key, request, old), head.call("typed", data, mode),
+                            label + " typed notices")
+                if declared:
+                    for entry in ("value", "typed"):
+                        prior = previous.call(entry, data, mode)
+                        replay.same(notice_transition.expected(key, request, prior), historical.call(entry, data, mode),
+                                    label + " declared replay " + entry)
+                else:
+                    replay.same(previous.call("typed", data, mode), historical.call("typed", data, mode), label + " replay typed")
+            else:
+                verify_bytes(label, request, before, after)
             solved[mode] = sha256(before).hexdigest()
         if selected:
             check, env = admission(after)
@@ -229,8 +241,9 @@ def compare(tools, population, transition, crossing=False):
     base, head, previous, historical = builds = (*map(ProductBuild, builds[:2]), *builds[2:])
     counts, wire, calls = route_replay.prepare(base, head, historical, previous)
     if crossing:
-        require(not transition, "readiness cannot change the original restoration")
-        readiness.population(wire, MODES.values())
+        require(not transition, "notices cannot change the original restoration")
+        notice_transition.population(wire, MODES.values())
+        notice_transition.nonfinite(base, head)
     entries = {key: row for key, row in population["outside_con01"].items() if row["deferred"]}
     observed, successful = {}, {}
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -254,6 +267,6 @@ def compare(tools, population, transition, crossing=False):
     else:
         require(entries.keys() <= successful.keys(), "base lost a restored solve")
     return dict(requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
-                typed_controls=typed_controls(wire, base, head, transition),
+                typed_controls=typed_controls(wire, base, head, transition, crossing),
                 preserved=len(successful), mode_pairs=sum(map(len, successful.values())),
                 trial_differences=population["trial_differences"], by_kind=population["by_kind"])

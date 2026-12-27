@@ -177,23 +177,30 @@ base's reply: the warnings last among the findings, the source recovery
 receipt's hashes taken again, and nothing else changed. Remove the
 module once the base gives the warning.
 
-For the four-part change only, `readiness.py` derives the required
-ordinary replies for five captured inputs. The resolved base must be
-`03be675472fe795ee529f539fb00121e7754cca3` and the candidate must contain
-`3b07af85b89ef7c72a85bc9d427bc48ecbfb31a5` on the new side of the
-comparison. Check both modes even if the replies appear unchanged.
-The malformed tee's solved warning names the factors used in the base's
-case stresses. For the other four inputs form 2, 2, 10 and 1 additional
-inclined reactions from the signed case rows and the declared operands.
-Require their placement, source records and counts as uncovered rows.
-Every other byte stays fixed. These five additional typed comparisons
-leave the original call census and historical replay comparisons intact.
+The bend and combination notices have one introducing comparison.
+The resolved base must be `5e2298865e984ffe473848c7bb40bb4114dbc600`
+and the new side must contain `8eddc8e819f62f709322fc578c27c8962135e607`.
+This includes the corresponding push to main. On any later base the
+ordinary byte comparison applies again. After the crossing remove
+`notice_transition.py`, the `NoticeTransition` controls, the crossing
+argument and calls in `four_entries.py`, `four_kinds.py` and `numerical.py`,
+and these paragraphs together.
 
-Once this crossing lands, the new base disables the derivation. Remove
-`readiness.py`, the `Readiness` tests, the crossing argument and calls in
-`numerical.py`, `four_kinds.py` and `four_entries.py`, and these paragraphs
-together. The original restoration and the comparison across D-4
-removal never use this derivation.
+The input digest pins 42 requests and three additional typed solves.
+Both modes must give the additions in both ordinary entries wherever
+they solve. The replay build also takes the exact route on 19 declared
+requests. Check those against their own base replies. Preserve the
+undeclared historical replies, value refusals, nonfinite controls and
+actual typed digests. The original entry census remains separate.
+
+Derive turns from the entered chord, bow, radius and adjoining legs.
+Two consecutive rational bounds on the arctangent must give the same
+rounded angle. Form the combination notices from the input graph and
+base case states, relative slip and quality. Of 125 declarations, 91
+form and 24 are withheld at the ordinary gates. The other ten are
+declared differences withheld by name before combination forming.
+All prior diagnostics keep their order and every other byte stays fixed.
+This comparison changes no recorded value, reference or D-4 requirement.
 
 Two archived requests use the same V-2 propped cantilever. Request
 `e5fd1709c1ab` declares the operating-minus-sustained differences.
