@@ -914,3 +914,103 @@ fn the_joint_replacing_a_pipe_has_its_own_local_load_frame() {
         }
     }
 }
+
+#[test]
+fn choosing_the_joint_itself_moves_its_replaced_span_and_copies_the_frame_once() {
+    use open_pipe_stress_operation_applier::editor::{History, Travel};
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let mut tie = rod();
+        for key in ["offset_i_z", "offset_j_z"] {
+            tie["arguments"]["values"][key] = q(0.25, "m");
+        }
+        apply(
+            &mut editor,
+            actor,
+            &json!([frame(), tie, span(), placed_joint()]),
+        );
+        let before = editor.model().clone();
+        for include_span in [false, true] {
+            for copying in [false, true] {
+                let mut call = run_transform("mirror");
+                call["arguments"]["target"] = json!("joint");
+                let run = &mut call["arguments"]["run"];
+                run["pipes"] = if include_span {
+                    json!(["joint", "span"])
+                } else {
+                    json!(["joint"])
+                };
+                if copying {
+                    run["mode"] = json!("copy");
+                    run["identities"] = json!({"joint":"copy","origin":"A","end":"B"});
+                    if include_span {
+                        run["identities"]["span"] = json!("second");
+                    }
+                }
+                let mut h = History::new(Editor::new(&list, before.clone(), ()).unwrap());
+                h.apply(actor, "turn", &call.to_string()).unwrap();
+                let after = h.model().clone();
+                let joint = after.get(if copying { "copy" } else { "joint" }).unwrap();
+                let span = joint.text("replaces_span").unwrap();
+                let expected = match (copying, include_span) {
+                    (false, _) => "span",
+                    (true, true) => "second",
+                    (true, false) => "copy:span",
+                };
+                assert_eq!(span, expected);
+                assert_eq!(
+                    after.get(span).unwrap().text("to_node"),
+                    joint.text("to_node")
+                );
+                assert_eq!(
+                    after
+                        .get(joint.text("to_node").unwrap())
+                        .unwrap()
+                        .quantity("x")
+                        .unwrap()
+                        .value,
+                    -2000.
+                );
+                for key in ["end_i_axes", "end_j_axes", "joint_axes"] {
+                    let frame = after.get(joint.text(key).unwrap()).unwrap();
+                    for (entry, value) in [("xx", -1.), ("yy", 1.), ("zz", -1.)] {
+                        assert_eq!(frame.quantity(entry).unwrap().value, value);
+                    }
+                }
+                for (key, value) in [
+                    ("work_tx_ry", -11.25),
+                    ("work_ty_tz", -6.125),
+                    ("work_tx_rz", -12.5),
+                    ("end_i_offset_z", -50.),
+                    ("end_j_offset_z", -50.),
+                ] {
+                    assert_eq!(joint.quantity(key).unwrap().value, value);
+                }
+                let rods = joint.list("rods").unwrap();
+                assert_eq!(rods.len(), 1);
+                let rod = after.get(&rods[0]).unwrap();
+                for key in ["offset_i_z", "offset_j_z"] {
+                    assert_eq!(rod.quantity(key).unwrap().value, -0.25);
+                }
+                if copying {
+                    for id in [
+                        "span",
+                        "joint",
+                        "origin",
+                        "end",
+                        "local",
+                        "rod",
+                        "spare-frame",
+                    ] {
+                        assert_eq!(after.get(id), before.get(id));
+                    }
+                }
+                h.travel(actor, "back", Travel::Undo).unwrap();
+                assert_eq!(h.model().stored(), before.stored());
+                h.travel(actor, "again", Travel::Redo).unwrap();
+                assert_eq!(h.model().stored(), after.stored());
+            }
+        }
+    }
+}

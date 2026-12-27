@@ -16,12 +16,16 @@ pub(super) fn check(
         return Ok(());
     }
     let rows = &model.records().records;
-    let pipes: Vec<_> = run.pipes.iter().filter_map(|id| model.get(id)).collect();
+    let pipes = run.members(model);
     let mut turned = reached(model, &pipes);
     // Why: A whole region requires its terminals to turn even if another component claims one.
     for region in rows.iter().filter(|row| row.kind == "pressure_region") {
         let members = region.list("members").unwrap_or_default();
-        if !members.is_empty() && members.iter().all(|id| run.pipes.contains(id)) {
+        if !members.is_empty()
+            && members
+                .iter()
+                .all(|id| pipes.iter().any(|row| row.id == *id))
+        {
             for id in region.list("terminals").unwrap_or_default() {
                 let end = model.get(id).unwrap();
                 if !motion.values(model, end)?.is_empty() {
@@ -87,8 +91,8 @@ pub(super) fn check(
             "as they were"
         };
         reasons.push(format!(
-            "{act} these pipes in place would leave {} {stayed}. Only pipes and bends that \
-             you select can turn yet, and an expansion joint only with the pipe that it replaces.",
+            "{act} these pipes in place would leave {} {stayed}. Select the components too. \
+             An unselected expansion joint can turn only with the pipe that it replaces.",
             left.join(", ")
         ));
     }

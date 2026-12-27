@@ -23,15 +23,24 @@ pub(super) fn check(
     if motion.still() {
         return Ok(());
     }
-    let chosen = |id: &str| run.pipes.iter().any(|name| name == id);
+    let selected = run.members(before);
+    let chosen = |id: &str| selected.iter().any(|row| row.id == id);
     let rows = &before.records().records;
-    let parts = || rows.iter().filter(|row| chosen(&row.id));
-    let keys = ["from_node", "to_node", "centre", "tangent"];
-    let moved: BTreeSet<_> = parts()
+
+    let keys = [
+        "from_node",
+        "to_node",
+        "centre",
+        "tangent",
+        "branch_node",
+        "run_node",
+    ];
+    let moved: BTreeSet<_> = selected
+        .iter()
         .flat_map(|row| keys.iter().filter_map(|key| row.text(key)))
         .collect();
-    let selected: Vec<_> = parts().collect();
-    let Some(bend) = selected.iter().copied().find(|row| row.kind == "bend") else {
+
+    let Some(component) = selected.iter().copied().find(|row| row.kind != "pipe") else {
         return Ok(());
     };
     for part in selected.iter().filter(|row| row.kind == "bend") {
@@ -45,10 +54,13 @@ pub(super) fn check(
     for end in rows.iter().filter(|row| row.kind == "end") {
         let id = end.id.as_str();
         let linked = alone.contains(&id);
-        let owns =
-            |part: &&&Record| end.text("element") == Some(&part.id) || lists(part, "ends", id);
+        let owns = |part: &&&Record| {
+            end.text("element") == Some(&part.id)
+                || lists(part, "ends", id)
+                || part.text("closed_end") == Some(id)
+        };
         let owner = selected.iter().find(owns).copied();
-        let Some(part) = owner.or(linked.then_some(bend)) else {
+        let Some(part) = owner.or(linked.then_some(component)) else {
             continue;
         };
         if let Some(node) = end.text("node") {

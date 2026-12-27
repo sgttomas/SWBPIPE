@@ -28,7 +28,7 @@ it("applies one split directly and enters no unasked label or note",async () => 
 it("requires every explicit copy identity in the human transform form",async () => {
   const {calls} = trial(undefined,{...props(),selected:{kind:"pipe",id:"pipe:H"}});
   enter("Geometry tool","translate");
-  await click("Use selected pipe or bend");
+  await click("Use selected pipe or component");
   enter("Transform mode","copy");
   enter("Geometry coordinate system","global");
   for (const [field,value] of [["X","2"],["Y","1"],["Z","0"],["length unit","m"]]) enter("Geometry "+field,value);
@@ -86,9 +86,9 @@ const offered = (label:string) => [...(screen.getByLabelText(label) as HTMLSelec
 it("turns a line together with its bend in one change",async () => {
   const {calls} = trial(undefined,{...props(bent()),selected:{kind:"bend",id:"elbow"}});
   enter("Geometry tool","rotate");
-  assert.deepEqual(offered("Add source pipe or bend"),["pipe:P","pipe:Q","elbow"]);
-  await click("Use selected pipe or bend");
-  enter("Add source pipe or bend","pipe:P");
+  assert.deepEqual(offered("Add source pipe or component"),["pipe:P","pipe:Q","elbow","valve"]);
+  await click("Use selected pipe or component");
+  enter("Add source pipe or component","pipe:P");
   enter("Transform mode","in_place");
   enter("Geometry coordinate system","global");
   for (const [field,value] of [["X","0"],["Y","0"],["Z","0"],["length unit","m"]]) enter("Geometry "+field,value);
@@ -102,22 +102,68 @@ it("turns a line together with its bend in one change",async () => {
     run:{mode:"in_place",pipes:["elbow","pipe:P"],transform:{kind:"rotate",origin:{x:0,y:0,z:0,unit:"m"},
       axis:{x:0,y:0,z:1},angle:{value:90,unit:"deg"}}}});
 });
-it("says that a copy cannot include a bend and offers no bend to split or reconnect",async () => {
+it("copies a bend and valve together but only offers pipes to split or reconnect",async () => {
   const {calls} = trial(undefined,{...props(bent()),selected:{kind:"bend",id:"elbow"}});
   enter("Geometry tool","translate");
-  await click("Use selected pipe or bend");
+  await click("Use selected pipe or component");
   enter("Transform mode","copy");
-  assert.match(document.querySelector("#geometry-draft-reason")!.textContent!,/A copy cannot include a bend yet. Remove elbow from the run./);
-  assert.deepEqual(offered("Add source pipe"),["pipe:P","pipe:Q"]);
-  assert.equal(screen.queryByLabelText("Copied entity identities"),null);
+  assert.deepEqual(offered("Add source pipe or component"),["pipe:P","pipe:Q","valve"]);
+  enter("Add source pipe or component","valve");
+  enter("Geometry coordinate system","global");
+  for (const [field,value] of [["X","2"],["Y","1"],["Z","0"],["length unit","m"]]) enter("Geometry "+field,value);
   await click("Transform run");
   assert.equal(calls.length,0);
-  await click("Remove elbow from run");
-  enter("Add source pipe","pipe:P");
-  assert.ok(screen.getByLabelText("Copied pipe pipe:P ID"));
+  enter("Copied bend elbow ID","new bend");
+  enter("Copied valve valve ID","new valve");
+  enter("Copied valve valve label","Isolation");
+  for (const id of ["B","C","D"]) enter("Copied node node:"+id+" ID",id+"2");
+  await click("Transform run");
+  assert.deepEqual(calls[0].changes,[
+    {id:"entry-0",operation:"transform_pipe_run",arguments:{target:"elbow",run:{mode:"copy",pipes:["elbow","valve"],
+      transform:{kind:"translate",translation:{x:2,y:1,z:0,unit:"m"}},
+      identities:{"node:B":"B2","node:C":"C2","node:D":"D2",elbow:"new bend",valve:"new valve"}}}},
+    {id:"entry-1",operation:"set_field",arguments:{target:"new valve",record:"valve",values:{name:"Isolation"}}}
+  ]);
   for (const action of ["split","reconnect"]) {
     enter("Geometry tool",action);
     assert.deepEqual(offered("Source pipe run"),["pipe:P","pipe:Q"]);
     assert.equal((screen.getByRole("button",{name:"Use selected pipe"}) as HTMLButtonElement).disabled,true);
+  }
+});
+
+it("joins only the named copy end and leaves the existing node label alone",async () => {
+  const {calls}=trial(undefined,{...props(bent()),selected:{kind:"valve",id:"valve"}});
+  enter("Geometry tool","translate");
+  await click("Use selected pipe or component");
+  enter("Transform mode","copy");
+  enter("Geometry coordinate system","global");
+  for (const [field,value] of [["X","5"],["Y","-5"],["Z","0"],["length unit","ft"]]) enter("Geometry "+field,value);
+  enter("Copied node node:C label","For a new node only");
+  enter("Join copied end (optional)","node:C");
+  enter("Join to existing node","node:D");
+  assert.equal(screen.queryByLabelText("Copied node node:C ID"),null);
+  enter("Copied node node:D ID","D2");
+  enter("Copied valve valve ID","V2");
+  await click("Transform run");
+  assert.equal(calls[0].changes.length,1);
+  assert.deepEqual(calls[0].changes[0].arguments.run,{
+    mode:"copy",pipes:["valve"],transform:{kind:"translate",translation:{x:5,y:-5,z:0,unit:"ft"}},
+    identities:{valve:"V2","node:C":"node:D","node:D":"D2"},join:{source:"node:C",target:"node:D"}
+  });
+});
+
+it("takes branch, bend, replacement and end-only connections once in a copy",async () => {
+  const records=[...reconnectModel(),row("branch","T",{from_node:"node:A",to_node:"node:B",run_node:"node:C",branch_node:"node:D"}),
+    row("cap","cap",{closed_end:"port"}),row("end","port",{node:"node:C"}),
+    row("expansion_joint","joint",{replaces_span:"pipe:P"}),
+    row("bend","bend",{from_node:"node:A",to_node:"node:B",centre:"node:C",tangent:"node:D"})];
+  trial(undefined,props(records));
+  enter("Geometry tool","mirror");
+  enter("Transform mode","copy");
+  for (const [member,nodes] of [["cap",["C"]],["joint",["A","B"]],["T",["A","B","C","D"]],["bend",["A","B","C","D"]]] as const) {
+    enter("Add source pipe or component",member);
+    const inputs=screen.getAllByLabelText(/^Copied node .* ID$/);
+    assert.deepEqual(inputs.map(i=>i.getAttribute("aria-label")),nodes.map(id=>"Copied node node:"+id+" ID"));
+    await click("Remove "+member+" from run");
   }
 });

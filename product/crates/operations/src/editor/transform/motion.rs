@@ -466,7 +466,12 @@ impl<'a> Motion<'a> {
         };
         let local = row.text("axes") == Some("local");
         let groups: &[(&str, Dimension, bool, bool)] = match row.kind.as_str() {
-            "pipe" | "expansion_joint" | "bend" => {
+            kind if kind == "pipe" || crate::editor::component::is_component(kind) => {
+                if row.kind != "pipe" && !self.still() {
+                    for key in ["offset", "centre_of_gravity", "eccentric_offset"] {
+                        crate::editor::component::vector(row, key, false)?;
+                    }
+                }
                 if let Some(axis) = row.text("added_weight_axis") {
                     let (rotated, _) = self.named_axis(axis)?;
                     if rotated != axis {
@@ -489,11 +494,13 @@ impl<'a> Motion<'a> {
                 &[
                     ("local_y", Dimensionless, false, false),
                     ("offset", Length, false, false),
+                    ("eccentric_offset", Length, false, false),
                     ("centre_of_gravity", Length, false, false),
                 ]
             }
             "support" => {
-                self.support(row, &mut changes)?;
+                self.support(row, &mut changes)
+                    .map_err(|reason| format!("Support {}: {reason}", row.id))?;
                 &[("direction", Dimensionless, false, false)]
             }
             "point_load" | "occasional_load" => &[

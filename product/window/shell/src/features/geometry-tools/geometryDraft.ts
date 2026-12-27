@@ -17,6 +17,8 @@ export type GeometryDraft = {
   angle: { value: string; unit: string };
   copyNodes: CopyIdentity[];
   copyPipes: CopyIdentity[];
+  joinSource: string;
+  joinTarget: string;
   /** Reconnect (W-10): which end of the one source pipe moves. */
   reconnectEnd: "" | "from" | "to";
   /** Reconnect: an existing target node, unless `toNewPoint`. */
@@ -35,27 +37,62 @@ export const emptyGeometryDraft = (): GeometryDraft => ({
   action: "", pipeRefs: [], mode: "", coordinateSystem: "", fraction: "",
   newNode: emptyIdentity(), newPipe: emptyIdentity(),
   vector: { x: "", y: "", z: "", unit: "" }, direction: { x: "", y: "", z: "" }, angle: { value: "", unit: "" },
-  copyNodes: [], copyPipes: [],
+  copyNodes: [], copyPipes: [], joinSource: "", joinTarget: "",
   reconnectEnd: "", targetNode: "", toNewPoint: false, pointUnit: "", newPoint: { x: "", y: "", z: "" },
   yReference: { x: "", y: "", z: "" }, deleteOrphan: false
 });
 function identity(value: NewIdentity, label: string): NewIdentity {
   return { id: text(value.id, `${label} ID`), label: value.label, provenance: value.provenance };
 }
-/** Translate, rotate and mirror also move the bends of a line. Split and reconnect take straight pipes only. */
+const members = ["pipe","bend","tee","branch","reducer","valve","flange","expansion_joint","rigid","olet","instrument","cap","unclassified"];
 export const sourceKinds = (action: GeometryDraft["action"]) =>
-  ["translate", "rotate", "mirror"].includes(action) ? ["pipe", "bend"] : ["pipe"];
-/** A copy cannot include a bend yet, so only an in-place transform offers one. */
-export const offeredKinds = ({action,mode}: Pick<GeometryDraft,"action" | "mode">) =>
-  mode === "copy" ? ["pipe"] : sourceKinds(action);
+  ["translate", "rotate", "mirror"].includes(action) ? members : ["pipe"];
+
+// Why: The same node can be named by several branches, a replaced pipe and a component end.
+function copyNodes(model: Records, pipes: Records) {
+  const list = (row: Records[number], key: string): readonly string[] => {
+    const ids = row.fields[key]?.entered?.value;
+    return Array.isArray(ids) ? ids : [];
+  };
+  const replaced = new Set(pipes.map(row => field(row,"replaces_span")).filter(Boolean));
+  const parts = new Set(pipes.filter(row => row.kind !== "pipe" && row.kind !== "bend").map(row => row.id));
+  const names = new Set(pipes.map(row => row.id));
+  for (const id of replaced) { parts.add(id); names.add(id); }
+  const connections = ["from_node","to_node","branch_node","run_node","centre","tangent"];
+  const rows = [...pipes, ...model.filter(row => replaced.has(row.id))];
+  const nodes = new Set(rows.flatMap(row => connections.map(key => field(row,key))).filter(Boolean));
+  if (!parts.size) return [...nodes].sort();
+  const ends = new Set<string>();
+  const owned = new Set<string>();
+  const terminals = new Set<string>();
+  for (const row of model) {
+    for (const id of [field(row,"closed_end"), ...list(row,"ends")]) {
+      if (!id) continue;
+      owned.add(id);
+      if (parts.has(row.id)) ends.add(id);
+    }
+    const region = list(row,"members");
+    if (region.some(id => parts.has(id)) && region.every(id => names.has(id))) {
+      for (const id of list(row,"terminals")) terminals.add(id);
+    }
+  }
+  for (const end of model.filter(row => row.kind === "end")) {
+    const owner = field(end,"element");
+    const node = field(end,"node");
+    if (node && (ends.has(end.id) || parts.has(owner) || (!owner && !owned.has(end.id) && terminals.has(end.id)))) nodes.add(node);
+  }
+  return [...nodes].sort();
+}
 export function selectedGeometry(model: Records, refs: string[], kinds = ["pipe"]) {
   if (!refs.length || new Set(refs).size !== refs.length) throw new Error("Select one or more distinct pipe runs.");
   const pipes = refs.map(ref => {
     const matches = model.filter(p => kinds.includes(p.kind) && p.id === ref);
-    if (matches.length !== 1) throw new Error(`${kinds.length > 1 ? "Pipe or bend" : "Pipe"} ${ref} no longer resolves uniquely.`);
+    if (matches.length !== 1) throw new Error(`${kinds.length > 1 ? "Pipe or component" : "Pipe"} ${ref} no longer resolves uniquely.`);
     return matches[0];
   }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  const ids = [...new Set(pipes.flatMap(p => [field(p,"from_node"), field(p,"to_node")]))].sort();
+  const ids = kinds.length === 1
+    ? [...new Set(pipes.flatMap(p => [field(p,"from_node"),field(p,"to_node")]))].sort()
+    : copyNodes(model, pipes);
   const nodes = ids.map(id => {
     const matches = model.filter(n => n.kind === "node" && n.id === id);
     if (matches.length !== 1) throw new Error(`Endpoint ${id} no longer resolves uniquely.`);
@@ -125,8 +162,6 @@ export function geometryPayload(model: Records, draft: GeometryDraft): Record<st
   }
   if (!["translate", "rotate", "mirror"].includes(draft.action)) throw new Error("Choose a geometry tool.");
   if (!["copy", "in_place"].includes(draft.mode)) throw new Error("Choose copy or in-place mode explicitly.");
-  const bend = selected.pipe_segments.find(p => p.kind === "bend");
-  if (draft.mode === "copy" && bend) throw new Error(`A copy cannot include a bend yet. Remove ${bend.id} from the run.`);
   if (draft.coordinateSystem !== "global") throw new Error("Confirm the global coordinate system.");
   const vector = { x: numeric(draft.vector.x), y: numeric(draft.vector.y), z: numeric(draft.vector.z), unit: text(draft.vector.unit, "Length unit") };
   let transform: Record<string, unknown> = { kind: "translate", translation: vector };
@@ -143,8 +178,14 @@ export function geometryPayload(model: Records, draft: GeometryDraft): Record<st
       if (rows.length !== expected.length || expected.some(id => rows.filter(r => r.source_ref === id).length !== 1)) throw new Error(`${label} needs an explicit mapping for every source.`);
       return expected.map(id => ({ source_ref: id, ...identity(rows.find(r => r.source_ref === id)!, `${label} ${id}`) }));
     };
+    const nodes = draft.copyNodes.map(row => row.source_ref === draft.joinSource ? {...row,id:draft.joinTarget} : row);
+    if (draft.joinSource) {
+      if (!nodes.some(row => row.source_ref === draft.joinSource) ||
+          !model.some(row => row.kind === "node" && row.id === draft.joinTarget)) throw Error("Choose the existing node to join.");
+      payload.join = {source:draft.joinSource,target:draft.joinTarget};
+    }
     payload.identities = Object.fromEntries([
-      ...map(draft.copyNodes, selected.nodes.map(n => n.id), "Copied node"),
+      ...map(nodes, selected.nodes.map(n => n.id), "Copied node"),
       ...map(draft.copyPipes, selected.pipe_segments.map(p => p.id), "Copied pipe"),
     ].map(row => [row.source_ref,row.id]));
   }
@@ -162,8 +203,13 @@ export function buildGeometryBatch(model: Records, draft: GeometryDraft): Change
   } else {
     operations.push({operation:"transform_pipe_run",arguments:{target,run:payload}});
     if (draft.mode === "copy") {
-      for (const node of draft.copyNodes) describeIdentity(operations,"node",node);
-      for (const pipe of draft.copyPipes) describeIdentity(operations,"pipe",pipe);
+      for (const node of draft.copyNodes) {
+        if (node.source_ref !== draft.joinSource) describeIdentity(operations,"node",node);
+      }
+      for (const member of draft.copyPipes) {
+        const kind = model.find(row => row.id === member.source_ref)!.kind;
+        describeIdentity(operations,kind,member);
+      }
     }
   }
   return operations;

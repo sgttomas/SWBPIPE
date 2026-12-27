@@ -4,6 +4,7 @@ mod beside;
 mod joined;
 mod motion;
 mod ordinary;
+mod selection;
 pub(super) mod terminals;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
@@ -37,17 +38,19 @@ pub struct Run {
     pub transform: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identities: Option<Names>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join: Option<selection::Join>,
 }
 
 impl Run {
     pub(super) fn check(&self, target: &str) -> Result<Motion<'_>, String> {
         if self.pipes.first().map(String::as_str) != Some(target) {
-            return Err("The target must be the first pipe in the selection".into());
+            return Err("The target must be the first pipe or component in the selection".into());
         }
         let mut seen = BTreeSet::new();
         for id in &self.pipes {
             if !identified(id) || !seen.insert(id) {
-                return Err(format!("Blank, padded or repeated pipe {id}"));
+                return Err(format!("Blank, padded or repeated pipe or component {id}"));
             }
         }
         if (self.mode == RunMode::Copy) != self.identities.is_some() {
@@ -66,35 +69,6 @@ impl Run {
         Motion::resolve(&self.transform)
     }
 
-    fn selection(&self, model: &Model) -> Result<Ids, String> {
-        let mut names = Ids::new();
-        for id in &self.pipes {
-            let pipe = model
-                .get(id)
-                .filter(|r| ["pipe", "bend"].contains(&r.kind.as_str()))
-                .ok_or_else(|| format!("Unknown pipe or bend {id}"))?;
-            if pipe.kind == "bend" && self.mode == RunMode::Copy {
-                return Err(format!("A copy cannot include bend {id} yet"));
-            }
-            component::check_span(model, pipe)?;
-            names.insert(id.clone());
-            for key in ["centre", "tangent"] {
-                names.extend(pipe.text(key).map(String::from));
-            }
-            for key in ["from_node", "to_node"] {
-                names.insert(pipe.text(key).unwrap().into());
-            }
-        }
-        if let Some(map) = &self.identities {
-            if !map.keys().eq(names.iter()) {
-                return Err(
-                    "The copy map must name each selected pipe and endpoint exactly once".into(),
-                );
-            }
-        }
-        Ok(names)
-    }
-
     pub(super) fn apply(
         &self,
         model: &Model,
@@ -107,7 +81,10 @@ impl Run {
         let mut selected = self.selection(model)?;
         let mut copies = self.identities.clone().unwrap_or_default();
         let mut used = data.identities();
-        for name in copies.values() {
+        for (old, name) in &copies {
+            if self.join.as_ref().is_some_and(|join| *old == join.source) {
+                continue;
+            }
             if !used.insert(name.clone()) {
                 return Err(format!("Copy identity {name} is already in use"));
             }
@@ -187,7 +164,9 @@ impl Run {
                         super::split::continuation(row, id, author)
                     };
                     write_part(&mut next, changes, author);
-                    added.push(next);
+                    if !self.reuse(model, &next)? {
+                        added.push(next);
+                    }
                     if let Some(kept) = retained.remove(&row.id) {
                         write_part(row, kept, author);
                     }
@@ -223,7 +202,7 @@ impl Run {
             let weights = rows.filter(|r| explicit_weight(r) && !copies.contains_key(&r.id));
             corrected.extend(weights.map(|r| r.id.clone()));
         }
-        self.stations(model, data, author)?;
+        self.stations(model, data, author, &copies)?;
         for row in &data.records {
             if row.id != target && model.get(&row.id) != Some(row) {
                 related.push(row.id.clone());
@@ -245,12 +224,20 @@ impl Run {
         Ok((entries, corrected))
     }
 
-    fn stations(&self, before: &Model, data: &mut Draft, author: Author) -> Result<(), String> {
+    fn stations(
+        &self,
+        before: &Model,
+        data: &mut Draft,
+        author: Author,
+        copies: &Names,
+    ) -> Result<(), String> {
         let updated: BTreeMap<_, _> = data.records.iter().map(|r| (r.id.as_str(), r)).collect();
         let mut members = BTreeMap::new();
-        for id in &self.pipes {
-            let name = self.identities.as_ref().map_or(id, |map| &map[id]);
-            members.insert(name.as_str(), before.get(id).unwrap());
+        for row in self.members(before) {
+            if matches!(row.kind.as_str(), "pipe" | "bend") {
+                let name = copies.get(&row.id).unwrap_or(&row.id);
+                members.insert(name.as_str(), row);
+            }
         }
         // Why: A joint spans the pipe that it replaces, so a load at its far end follows the same length.
         let joints = data.records.iter().filter_map(|row| {
@@ -386,7 +373,13 @@ impl Run {
         for id in &self.pipes {
             let name = self.identities.as_ref().map_or(id, |map| &map[id]);
             let span = model.get(name).unwrap();
-            component::check_span(model, span)?;
+            selection::span(model, span)?;
+            if let Some(id) = span.text("replaces_span") {
+                selection::span(model, model.get(id).unwrap())?;
+                if span.text("from_node").is_some() && span.text("to_node").is_some() {
+                    super::joint::check(model, span)?;
+                }
+            }
             for item in &model.records().records {
                 if item.text("replaces_span") == Some(name)
                     && item.text("from_node").is_some()
