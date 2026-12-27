@@ -16,12 +16,20 @@ export async function prepareTable(session: Session, job: Job, view: View): Prom
     throw Error("The result page is incomplete");
   }
   const columns = new Set(page.columns.map(([key]) => key));
+  const sign = page.columns.findIndex(([key]) => key === "sign_convention");
   const required = ["quantity", "entity", "case", "station", "frame", "component",
-    "value", "source_value", "kind", "id", units === "si" ? "si_unit" : "unit"];
+    "value", "source_value", "kind", "id", "sign_convention", units === "si" ? "si_unit" : "unit"];
   if (columns.size !== page.columns.length || required.some(key => !columns.has(key))
+    || page.columns[sign][1] !== "Sign convention"
+    || page.columns.filter(([,title]) => title === "Sign convention").length !== 1
     || columns.has(units === "si" ? "unit" : "si_unit")) {
     throw Error("Missing or repeated result columns");
   }
   requireRows(page);
+  for (const row of page.rows) {
+    if (typeof row.sign !== "string" || !row.sign.trim() || row.cells[sign]?.replace(/^'/, "") !== row.sign) {
+      throw Error("Incomplete result row");
+    }
+  }
   return page;
 }

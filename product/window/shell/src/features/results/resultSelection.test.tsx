@@ -101,8 +101,8 @@ for (const [action, expected] of [
 example("a model-only flexibility reading selects its bend without inventing a case",async()=>{
   const kind="curved_bend_macro_element_review";
   const entity="component:4:pipe";
-  const detail={...row(67),value:5,cells:["Flexibility",entity,"unstated","pipe","local","flexibility",
-    "5.00000","unitless","5 unitless",kind,"bend-reading"]};
+  const detail={...row(67),sign:"Flexibility factor.",value:5,cells:["Flexibility",entity,"unstated","pipe","local","flexibility",
+    "5.00000","unitless","5 unitless",kind,"bend-reading","Flexibility factor."]};
   const {props}=await client(()=>page({rows:[detail]}));
   const session={...props.session,offered:new Map([...props.session.offered,["read_view_array",service("Read")]]),
     send:async(name:string,text:string)=>{
@@ -123,8 +123,8 @@ example("a model-only flexibility reading selects its bend without inventing a c
 example("a solver component cannot lead to another member at the same published station",async()=>{
   const kind="component_equal_factor_intensified_bending_stress_v1";
   const entity="component:5:elbow";
-  const detail={...row(17),cells:["Stress",entity,"load_case:A","end_j","local","bending","11.0000",
-    "MPa","11 MPa",kind,"end-reading"]};
+  const detail={...row(17),sign:"Unsigned bending stress.",cells:["Stress",entity,"load_case:A","end_j","local","bending","11.0000",
+    "MPa","11 MPa",kind,"end-reading","Unsigned bending stress."]};
   const names=(member:string)=>({[entity]:{kind:"bend",member}});
   const table={...page({rows:[detail]}),names:names("elbow")};
   const {session}=await client();
@@ -143,10 +143,10 @@ for (const mixed of [false,true]) {
   example("a bend input stays selected through drawing feedback and unit changes on a "+(mixed?"mixed":"filtered")+" page",async()=>{
     const kind="curved_bend_macro_element_review";
     const entity="component:4:pipe";
-    const bend={...row(67),value:5,cells:["Flexibility",entity,"unstated","pipe","local","flexibility",
-      "5.00000","unitless","5 unitless",kind,"bend-reading"]};
-    const stress={...row(66),value:42,cells:["Stress","pipe","load_case:A","end_i","local","axial",
-      "42.0000","MPa","42 MPa","element_local_axial_normal_stress","stress-reading"]};
+    const bend={...row(67),sign:"Flexibility factor.",value:5,cells:["Flexibility",entity,"unstated","pipe","local","flexibility",
+      "5.00000","unitless","5 unitless",kind,"bend-reading","Flexibility factor."]};
+    const stress={...row(66),sign:"Positive normal stress is tension.",value:42,cells:["Stress","pipe","load_case:A","end_i","local","axial",
+      "42.0000","MPa","42 MPa","element_local_axial_normal_stress","stress-reading","Positive normal stress is tension."]};
     const rows=mixed ? [stress,bend] : [bend];
     const names={[entity]:{kind:"bend",member:"pipe"}};
     const {props}=await client((_,args)=>{

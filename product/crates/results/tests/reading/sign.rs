@@ -49,7 +49,7 @@ fn the_table_does_not_give_an_unsigned_reaction_a_direction() {
     assert_eq!(shown.rows[458].cells[6], "0.00000");
     unsigned(sign(458), "Absolute sum");
 
-    // The along-direction component and the magnitude share a value and raw sign.
+    // Why: The along-direction component and the magnitude share a value and raw sign.
     assert_eq!(rows[352].value, rows[353].value);
     assert_eq!(
         rows[352].metadata.as_ref().unwrap().sign_convention,
@@ -67,13 +67,22 @@ fn the_table_does_not_give_an_unsigned_reaction_a_direction() {
         assert!(sign(i).contains("Unsigned") && sign(i).contains("unstated"));
     }
     unsigned(sign(371), "Absolute sum");
+    for i in [463, 573] {
+        assert!(sign(i).contains("on the pipe at its attachment"));
+        assert!(sign(i).contains("separate magnitudes"));
+    }
 
-    // The envelope selects its own value for each component and for the magnitude.
+    // Why: The envelope selects its own value for each component and for the magnitude.
     assert_eq!(shown.rows[660].cells[6], "-510.745");
     assert_eq!(shown.rows[661].cells[6], "2.05484");
     assert_eq!(shown.rows[666].cells[6], "766.121");
     for i in [660, 661, 666] {
-        assert!(sign(i).contains("Maximum") && sign(i).contains("source sign"));
+        assert!(sign(i).contains("Maximum"));
+        if i == 666 {
+            assert!(!sign(i).contains("keeping the source sign"));
+        } else {
+            assert!(sign(i).contains("source sign"));
+        }
         assert!(sign(i).contains("Different sources") && sign(i).contains("simultaneous"));
         assert_eq!(shown.rows[i].sources, rows[i].source_result_refs);
     }
@@ -200,7 +209,7 @@ fn every_signed_kind_keeps_its_case_convention_but_can_report_an_unsigned_combin
             let mut row = kind.example.clone();
             row.basis_ref = Some(Basis::new("combination", "Example"));
             let mut meta = skew()[i].metadata.clone().unwrap();
-            // A combined stress retains its section, including on an unsigned route.
+            // Why: A combined stress retains its section, including on an unsigned route.
             if kind.section != Section::NotApplicable {
                 meta.basis = "recovery; section_basis=nominal_section".into();
             }
@@ -339,4 +348,236 @@ fn an_envelope_without_a_known_selection_does_not_assign_a_direction() {
         assert!(row.sign.contains("simultaneous"));
     }
     assert!(shown.rows[2].sign.contains("Unsigned magnitude"));
+}
+
+#[test]
+fn an_envelope_can_select_an_unsigned_source_without_recovering_direction() {
+    // Why: The envelope publishes the mode and candidate links, but no winner or operand methods.
+    for (source, mode) in [(456, "max_abs"), (566, "max_abs"), (566, "max")] {
+        let mut rows = [31, source, 660].map(|i| skew()[i].clone());
+        for (i, item) in rows.iter_mut().enumerate() {
+            item.id = format!("r{i}");
+            item.basis_ref.as_mut().unwrap().ref_id = i.to_string();
+        }
+        let [case, operand, envelope] = &mut rows;
+        envelope.entity_ref = case.entity_ref.clone();
+        envelope.source_result_refs = vec![case.id.clone(), operand.id.clone()];
+        assert!(operand.value > case.value && case.value.unwrap() > 0.);
+        envelope.value = operand.value;
+        let meta = envelope.metadata.as_mut().unwrap();
+        meta.sign_convention = meta
+            .sign_convention
+            .replace("max mode-selected", &format!("{mode} mode-selected"));
+        let data = table(rows.to_vec(), ("nested", "original", 1));
+        let mut request = page();
+        request.filter.ids = vec![rows[2].id.clone()];
+        let shown = data.table(&request, DisplayUnits::Stored).unwrap();
+        let item = &shown.rows[0];
+        assert_eq!(item.value, rows[1].value);
+        assert_eq!(item.sources, rows[2].source_result_refs);
+        assert!(
+            item.sign.contains("unsigned") && item.sign.contains("no direction"),
+            "{}",
+            item.sign
+        );
+        assert!(item.sign.contains("only to signed") && item.sign.contains("simultaneous"));
+        let mut output = Vec::new();
+        data.write_csv(&request, DisplayUnits::Stored, &mut output)
+            .unwrap();
+        assert!(String::from_utf8(output)
+            .unwrap()
+            .ends_with(&format!("\"{}\"\r\n", item.sign)));
+    }
+}
+
+#[test]
+fn held_operands_keep_the_solved_sign_and_are_distinct_from_the_difference() {
+    let trial = fixture("preview_physics_held_status_corpus.json");
+    let rows: Vec<Row> = trial["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|d| d["document"]["results"].as_array().unwrap())
+        .filter(|r| r["metadata"]["basis"] == "held_status_operand")
+        .map(|r| serde_json::from_value(r.clone()).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 792);
+    let data = table(rows.clone(), ("held", "original", 1));
+    let shown = data.table(&page(), DisplayUnits::Stored).unwrap();
+    assert_eq!(shown.rows.len(), rows.len());
+    let mut csv = Vec::new();
+    data.write_csv(&page(), DisplayUnits::Stored, &mut csv)
+        .unwrap();
+    let saved = String::from_utf8(csv).unwrap();
+    let mut lines = saved.lines().skip(4);
+    for (item, original) in shown.rows.iter().zip(&rows) {
+        let declaration = data.kinds().get(&original.kind).unwrap();
+        assert!(item.sign.contains(&declaration.sign), "{}", item.sign);
+        assert!(item.sign.contains("subtrahend") && item.sign.contains("minuend"));
+        assert!(!item.sign.contains("unclear") && !item.sign.contains("simultaneous"));
+        assert_eq!(item.cells[11], item.sign);
+        assert!(lines
+            .next()
+            .unwrap()
+            .ends_with(&format!("\"{}\"", item.sign)));
+        assert_eq!(item.value, original.value);
+    }
+}
+
+#[test]
+fn combined_magnitudes_state_what_was_combined() {
+    let rows = [336, 793, 371, 463, 481, 573, 666].map(|i| skew()[i].clone());
+    let data = table(rows.into(), ("magnitudes", "original", 1));
+    let shown = data.table(&page(), DisplayUnits::Stored).unwrap();
+    for row in &shown.rows[..6] {
+        assert!(
+            row.sign.contains("norm of the combined components"),
+            "{}",
+            row.sign
+        );
+    }
+    assert!(!shown.rows[6]
+        .sign
+        .contains("norm of the combined components"));
+    assert!(shown.rows[6].sign.contains("Envelope"));
+}
+
+#[test]
+fn search_uses_the_published_sign_even_when_the_table_explains_it_differently() {
+    let data = table(
+        [31, 456, 566].map(|i| skew()[i].clone()).into(),
+        ("search", "original", 1),
+    );
+    let mut query = page();
+    query.filter.text = "  UnSIGNED Value  ".into();
+    assert_eq!(ordinals(&data, &query), [1, 2]);
+    query.filter.text = "positive global force".into();
+    assert_eq!(ordinals(&data, &query), [0]);
+    query.filter.text = "Positive force follows".into();
+    assert!(ordinals(&data, &query).is_empty());
+}
+
+#[test]
+fn borrowed_keys_follow_the_complete_displayed_text_and_keep_tie_order() {
+    let data = table(skew().to_vec(), ("beam", "original", 1));
+    let published = data.table(&page(), DisplayUnits::Stored).unwrap();
+    for direction in [Direction::Ascending, Direction::Descending] {
+        let mut expected: Vec<_> = published.rows.iter().collect();
+        expected.sort_by(|a, b| match direction {
+            Direction::Ascending => a.cells[11].cmp(&b.cells[11]),
+            Direction::Descending => b.cells[11].cmp(&a.cells[11]),
+        });
+        let query = Query {
+            sort: Some(Sort {
+                column: Column::SignConvention,
+                direction,
+            }),
+            ..page()
+        };
+        assert_eq!(
+            ordinals(&data, &query),
+            expected.iter().map(|r| r.ordinal).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn unrecognised_sources_cannot_borrow_a_direction_from_case_or_operation_text() {
+    let mut rows = Vec::new();
+    for i in [346, 660, 786] {
+        for method in [
+            "",
+            "explicit_user_future_unsigned",
+            "recovered_from_open_mechanics_stress_components; section_basis=nominal_section",
+        ] {
+            let mut row = skew()[i].clone();
+            row.metadata.as_mut().unwrap().basis = method.into();
+            rows.push(row);
+        }
+    }
+    for ty in ["response_spectrum", ""] {
+        let mut row = skew()[456].clone();
+        row.basis_ref = Some(Basis::new(ty, "A"));
+        rows.push(row);
+    }
+    let mut case = skew()[31].clone();
+    case.metadata.as_mut().unwrap().basis.clear();
+    rows.push(case);
+    let data = table(rows.clone(), ("unknown", "original", 1));
+    let shown = data.table(&page(), DisplayUnits::Stored).unwrap();
+    for group in data.quantities().unwrap() {
+        let basis = group.basis.unwrap();
+        if matches!(basis.ref_type.as_str(), "response_spectrum" | "") {
+            assert!(group.sign.contains("unclear"));
+            assert_eq!(
+                group.sign,
+                data.view_array(&basis, group.kind).unwrap().sign
+            );
+        }
+    }
+    for row in &shown.rows[..rows.len() - 1] {
+        assert!(
+            row.sign.contains("unclear") && !row.sign.contains("Positive force"),
+            "{}",
+            row.sign
+        );
+    }
+    assert_eq!(
+        shown.rows.last().unwrap().sign,
+        data.kinds().get(&rows[0].kind).unwrap().sign
+    );
+    assert_eq!(
+        data.page(&page())
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|entry| entry.row)
+            .collect::<Vec<_>>(),
+        rows
+    );
+}
+
+#[test]
+fn spreadsheet_quoting_does_not_change_the_physical_convention() {
+    for raw in [
+        "+X along pipe axis.",
+        "-X on pipe.",
+        "=sign",
+        "@axis",
+        "'quoted",
+    ] {
+        let mut def =
+            serde_json::to_value(kinds().get("support_reaction_component_v2").unwrap()).unwrap();
+        def["sign"] = raw.into();
+        let catalogue = Kinds::from_resources([def.to_string()]).unwrap();
+        let source = skew()[31].clone();
+        let mut b = Builder::new(1).unwrap();
+        b.push(source.clone()).unwrap();
+        let data = Held::new(
+            Identity {
+                solve: "custom".into(),
+                state: "original".into(),
+                revision: 1,
+            },
+            Frame::open(b.finish().unwrap()).unwrap(),
+            catalogue.into(),
+        )
+        .unwrap();
+        let shown = data.table(&page(), DisplayUnits::Stored).unwrap();
+        assert_eq!(shown.rows[0].sign, raw);
+        assert_eq!(shown.rows[0].cells[11], format!("'{raw}"));
+        assert_eq!(data.quantities().unwrap()[0].sign, raw);
+        assert_eq!(
+            data.view_array(source.basis_ref.as_ref().unwrap(), &source.kind)
+                .unwrap()
+                .sign,
+            raw
+        );
+        let mut bytes = Vec::new();
+        data.write_csv(&page(), DisplayUnits::Stored, &mut bytes)
+            .unwrap();
+        assert!(String::from_utf8(bytes)
+            .unwrap()
+            .ends_with(&format!("\"'{raw}\"\r\n")));
+    }
 }

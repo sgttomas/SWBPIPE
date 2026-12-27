@@ -235,7 +235,7 @@ impl Held {
             place: declaration.place,
             axes: &declaration.axes,
             section: declaration.section,
-            sign: sign::group(basis.map_or("", |(ty, _)| ty), declaration),
+            sign: sign::group(basis.map(|(ty, _)| ty), declaration),
             combine: declaration.combine,
             count,
         })

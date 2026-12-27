@@ -31,14 +31,15 @@ example("equal readings keep their own sign in the grid and selection when sorte
   const statements = ["Positive along model Y.", "Absolute sum. Unsigned value with no direction."];
   const rows = statements.map((sign, i) => {
     const item = row(i);
-    const cells = [...item.cells, sign];
+    const cells = [...item.cells];
+    cells[11] = sign;
     cells[2] = i ? "combination:B" : "load_case:A";
     cells[6] = "2.37505";
     cells[8] = "2.375046 mm";
     return { ...item, value: 2.375046, cells, sign };
   });
   const {props, calls} = await client((_, {query}) => page({
-    total: 2, columns: [...page().columns, ["sign_convention", "Sign convention"]],
+    total: 2,
     rows: query.sort ? [...rows].reverse() : rows,
   }));
   render(<ResultsPanel {...props}/>);

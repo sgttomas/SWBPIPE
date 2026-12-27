@@ -200,7 +200,7 @@ impl Held {
         Ok(ViewArray {
             identity: &self.identity,
             quantity: &definition.label,
-            sign: sign::group(basis.map_or("", |b| b.ref_type.as_str()), definition),
+            sign: sign::group(basis.map(|b| b.ref_type.as_str()), definition),
             place: definition.place,
             combine: definition.combine,
             entries,
@@ -234,7 +234,7 @@ impl Held {
             .as_ref()
             .map(|m| m.coordinate_system.as_str())
             .unwrap_or_default();
-        let sign = text_label(sign::reading(definition, &row)?.into_owned());
+        let sign = sign::reading(definition, &row)?.text();
         Ok(TableRow {
             ordinal,
             cells: [
@@ -249,7 +249,7 @@ impl Held {
                 source,
                 text_label(row.kind),
                 text_label(row.id),
-                sign.clone(),
+                text_label(sign.clone()),
             ],
             value: row.value,
             sign,

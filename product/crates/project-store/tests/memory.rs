@@ -1411,3 +1411,90 @@ fn listing_many_cases_or_long_ones_asks_for_what_it_holds() {
     let long = "n".repeat(100_000);
     solve("long cases", 60, &|n| format!("{long}{n}"), 1);
 }
+
+#[test]
+fn sign_order_stays_within_the_stored_grant_for_long_combination_statements() {
+    use swbpipe_results::reader::{Builder, DisplayUnits, Frame, Held, Identity, Kinds};
+
+    let _alone = alone();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../fixtures/results/skew_along_direction_combinations_preview.json");
+    let mut fixture: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let sample: Row = serde_json::from_value(fixture["envelope"]["results"][295].take()).unwrap();
+    assert_eq!(sample.kind, "element_local_bending_moment_y");
+    assert_eq!(
+        sample.metadata.as_ref().unwrap().basis,
+        "explicit_user_linear_combination"
+    );
+    let model = Model::from_records(support::complete()).unwrap();
+    for (name, count) in [("shipped", 70_000), ("extension", 20_000)] {
+        let mut row = sample.clone();
+        let mut catalogue = kinds();
+        if name == "extension" {
+            let mut declaration = serde_json::to_value(catalogue.get(&row.kind).unwrap()).unwrap();
+            row.kind = "trial_long_sign".into();
+            declaration["kind"] = row.kind.clone().into();
+            declaration["example"]["kind"] = row.kind.clone().into();
+            declaration["sign"] = "A positive moment follows local Y. ".repeat(18).into();
+            assert_eq!(declaration["sign"].as_str().unwrap().len(), 630);
+            catalogue = Kinds::from_resources([declaration.to_string()])
+                .unwrap()
+                .into();
+        }
+        let project = Project::new().unwrap();
+        let state = project.record_state(&model, &free()).unwrap();
+        let mut frame = Builder::with_context(count, usize::MAX, CONTEXT.into()).unwrap();
+        for i in 0..count {
+            row.id = format!("moment:{i}");
+            frame.push(row.clone()).unwrap();
+        }
+        let solved = Held::new(
+            Identity {
+                solve: name.into(),
+                state: state.clone(),
+                revision: 3,
+            },
+            Frame::open(frame.finish().unwrap()).unwrap(),
+            catalogue.clone(),
+        )
+        .unwrap();
+        assert_eq!(solved.text_size().unwrap().keys, count * 128);
+        project
+            .record_solve(
+                NewSolve {
+                    state: &state,
+                    model: &model,
+                    table: &solved,
+                    mode: "sparse_interactive",
+                    solver: Solver::Person,
+                    build: "0.0.0",
+                    cases: cases(),
+                },
+                &free(),
+            )
+            .unwrap();
+        drop(solved);
+        project.verify(name, &free()).unwrap();
+        let stored = project.table(name).unwrap();
+        let price = stored.price(&Need::Search(1)).unwrap();
+        let pool = Pool::of(price);
+        let sorted = query(Some(Column::SignConvention), 1);
+        let before = NOW.load(Ordering::SeqCst);
+        let (result, measured) = peak(|| {
+            stored.read(catalogue.clone(), 3, Need::Search(1), &pool, |held| {
+                let page = held.table(&sorted, DisplayUnits::Stored)?;
+                assert_eq!(page.total, count);
+                assert_eq!(page.rows[0].ordinal, 0);
+                assert!(page.rows[0].sign.contains(&catalogue.get(&row.kind)?.sign));
+                Ok(())
+            })
+        });
+        let rust = MOST.load(Ordering::SeqCst) - before;
+        result.unwrap();
+        println!("{name} {count} rows took {price}, Rust peak {rust}, including SQLite {measured}");
+        assert_eq!(pool.most(), price);
+        assert!(measured <= price, "{name} held {measured} of {price}");
+        assert_eq!(pool.now(), 0);
+    }
+}

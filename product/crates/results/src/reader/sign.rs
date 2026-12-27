@@ -1,17 +1,20 @@
 //! A declaration describes a case. A combination can change what a sign means.
-use super::{frame::Field, stored::Cells, Combination, Declaration, Negative};
+use super::{frame::Field, stored::Cells, Combination, Declaration, Negative, Section};
 use std::borrow::Cow;
+use std::cmp::Ordering;
 
-fn derived(basis: &str, kind: &Declaration) -> bool {
-    matches!(basis, "combination" | "envelope")
+fn derived(basis: Option<&str>, kind: &Declaration) -> bool {
+    !matches!(basis, None | Some("load_case"))
         && !matches!(kind.combine, Combination::Separate | Combination::State)
 }
 
-// Why: The inventory knows only the basis and kind. The drawing checks the same
-// statement against it and reads the individual conventions from the entries.
-pub(super) fn group<'a>(basis: &str, kind: &'a Declaration) -> Cow<'a, str> {
+// Why: The drawing and inventory must agree without the inventory reading individual rows.
+pub(super) fn group<'a>(basis: Option<&str>, kind: &'a Declaration) -> Cow<'a, str> {
     if !derived(basis, kind) {
         return Cow::Borrowed(&kind.sign);
+    }
+    if !matches!(basis, Some("combination" | "envelope")) {
+        return Cow::Borrowed(UNCLEAR);
     }
     if kind.negative == Negative::Never {
         return Cow::Owned(format!(
@@ -25,6 +28,9 @@ pub(super) fn group<'a>(basis: &str, kind: &'a Declaration) -> Cow<'a, str> {
     ))
 }
 
+const UNCLEAR: &str =
+    "The sign convention is unclear. Do not infer direction or a simultaneous load or shape.";
+
 #[derive(Clone, Copy, PartialEq)]
 enum Operation {
     AbsoluteSum,
@@ -34,7 +40,7 @@ enum Operation {
     Envelope,
 }
 
-fn operation(basis: &str, method: &str, sign: &str) -> Option<Operation> {
+fn operation(basis: &str, method: &str, sign: &str, section: Section) -> Option<Operation> {
     use Operation::*;
     let stated = match method {
         "explicit_user_absolute_sum" => Some(AbsoluteSum),
@@ -42,10 +48,18 @@ fn operation(basis: &str, method: &str, sign: &str) -> Option<Operation> {
         "explicit_user_linear_combination" => Some(Linear),
         "explicit_user_result_state_subtraction" => Some(Difference),
         "explicit_user_range_envelope" => Some(Envelope),
-        _ => None,
+        _ if section != Section::NotApplicable
+            && matches!(
+                method.split_once("; section_basis="),
+                Some((recovery, "nominal_section" | "reduced_section"))
+                    if !recovery.trim().is_empty() && !recovery.starts_with("explicit_user_")
+            ) =>
+        {
+            None
+        }
+        _ => return None,
     };
-    // Why: Stress rows keep their recovery and section basis. The producer's
-    // sign convention still identifies the operation on those rows.
+    // Why: Stress rows can retain the recovery and section basis while their sign states the operation.
     let recorded = if sign.starts_with("unsigned value: the absolute sum") {
         Some(AbsoluteSum)
     } else if sign.starts_with("unsigned value: the square root of the sum of squares") {
@@ -70,44 +84,85 @@ fn operation(basis: &str, method: &str, sign: &str) -> Option<Operation> {
     method
 }
 
-fn envelope(sign: &str, kind: &Declaration) -> String {
+// Why: The stored sort allowance cannot cover a copy of every displayed statement.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Statement<'a>([&'a str; 3]);
+
+impl Statement<'_> {
+    pub(super) fn text(self) -> String {
+        self.0.concat()
+    }
+
+    pub(super) fn compare(&self, other: &Self) -> Ordering {
+        if self.0 == other.0 {
+            return Ordering::Equal;
+        }
+        // Why: Different splits of the same statement must compare equal.
+        let bytes = |parts: Self| parts.0.into_iter().flat_map(str::bytes);
+        bytes(*self).cmp(bytes(*other))
+    }
+}
+
+fn envelope<'a>(sign: &str, kind: &'a Declaration) -> Statement<'a> {
     let selection = match sign
         .strip_prefix("value is the ")
         .and_then(|s| s.split_once(" mode-selected source result"))
     {
-        Some(("max", _)) => "Maximum",
-        Some(("min", _)) => "Minimum",
-        Some(("max_abs", _)) => "Largest absolute value",
-        Some(("min_abs", _)) => "Smallest absolute value",
+        Some(("max", _)) => "Envelope. Maximum",
+        Some(("min", _)) => "Envelope. Minimum",
+        Some(("max_abs", _)) => "Envelope. Largest absolute value",
+        Some(("min_abs", _)) => "Envelope. Smallest absolute value",
         _ => {
             let sense = if kind.negative == Negative::Never {
                 kind.sign.as_str()
             } else {
                 "Do not infer a direction."
             };
-            return format!("Envelope. The selection method is unclear. {sense} Do not infer a simultaneous load or shape.");
+            return Statement([
+                "Envelope. The selection method is unclear. ",
+                sense,
+                " Do not infer a simultaneous load or shape.",
+            ]);
         }
     };
-    format!(
-        "Envelope. {selection} for this row, keeping the source sign. Different sources can govern each row. Do not infer a simultaneous load or shape. {}",
-        kind.sign
-    )
+    // Why: Source links name candidates without identifying the winner or its sign convention.
+    let meaning = if kind.negative == Negative::Never {
+        " selected independently for this row. Different sources can govern each row. Do not infer a simultaneous load or shape. "
+    } else {
+        " for this row, keeping the source sign. Different sources can govern each row. An unsigned source has no direction. Do not infer a simultaneous load or shape. This convention applies only to signed sources. "
+    };
+    Statement([selection, meaning, &kind.sign])
 }
 
-pub(super) fn reading<'a>(
+pub(super) fn reading<'a, 'r>(
     kind: &'a Declaration,
-    row: impl Cells<'a>,
-) -> Result<Cow<'a, str>, String> {
+    row: impl Cells<'r>,
+) -> Result<Statement<'a>, String> {
     use Operation::*;
-    let basis = row.text(Field::BasisType)?;
+    let basis = row.optional_text(Field::BasisType)?;
+    let convention = &kind.sign;
     if !derived(basis, kind) {
-        return Ok(Cow::Borrowed(&kind.sign));
+        return Ok(Statement([convention, "", ""]));
     }
+    let Some(basis @ ("combination" | "envelope")) = basis else {
+        return Ok(Statement([UNCLEAR, "", ""]));
+    };
     let sign = row.text(Field::Sign)?;
-    let description = match operation(basis, row.text(Field::Method)?, sign) {
-        Some(AbsoluteSum) => return Ok(Cow::Borrowed("Absolute sum. Unsigned value with no direction. The components do not establish a simultaneous load or displaced shape.")),
-        Some(Srss) => return Ok(Cow::Borrowed("Square root of the sum of squares (SRSS). Unsigned value with no direction. The components do not establish a simultaneous load or displaced shape.")),
-        Some(Envelope) => return Ok(Cow::Owned(envelope(sign,kind))),
+    let method = row.text(Field::Method)?;
+    if basis == "combination"
+        && method == "held_status_operand"
+        && sign.contains("held-status operand of ")
+    {
+        return Ok(Statement([
+            "Held operand. The subtrahend loads were solved with supports held at the minuend's final status. ",
+            convention, ""
+        ]));
+    }
+    let op = operation(basis, method, sign, kind.section);
+    let description = match op {
+        Some(AbsoluteSum) => "Absolute sum.",
+        Some(Srss) => "Square root of the sum of squares (SRSS).",
+        Some(Envelope) => return Ok(envelope(sign,kind)),
         Some(Difference) if sign.contains("at the operating support status") =>
             "Operating minus sustained difference with supports held at operating status. The held reactions may be inadmissible. This does not establish equilibrium.",
         Some(Difference) if sign.contains("operating minus sustained") =>
@@ -116,18 +171,27 @@ pub(super) fn reading<'a>(
         Some(Linear) if sign.contains("a solved state plus derived differences or bounds") =>
             "Linear combination of a solved state with differences or bounds. This does not establish equilibrium.",
         Some(Linear) => "Linear combination of factored values.",
-        None if kind.negative == Negative::Never => return Ok(Cow::Owned(format!(
-            "{} The operation is unstated or unclear. Do not infer a simultaneous load or shape.", kind.sign
-        ))),
-        None => return Ok(Cow::Borrowed("The combination's sign convention is unclear. Do not infer direction or a simultaneous load or shape.")),
+        None if basis == "envelope" => return Ok(envelope("",kind)),
+        None if kind.negative == Negative::Never => return Ok(Statement([
+            convention, " The operation is unstated or unclear. Do not infer a simultaneous load or shape.", ""
+        ])),
+        None => return Ok(Statement([UNCLEAR, "", ""])),
     };
-    if kind.negative == Negative::Never {
-        return Ok(Cow::Owned(format!("{description} {}", kind.sign)));
+    if matches!(op, Some(AbsoluteSum | Srss)) {
+        let (sense, detail) = if kind.combine == Combination::Magnitude {
+            (" The value is the norm of the combined components. Unsigned value with no direction. The components do not establish a simultaneous load or displaced shape. ", convention.as_str())
+        } else {
+            (" Unsigned value with no direction. The components do not establish a simultaneous load or displaced shape.", "")
+        };
+        return Ok(Statement([description, sense, detail]));
     }
-    // Why: A sum with an SRSS operand can carry the same outer convention
-    // as a sum of cases. Source links alone cannot establish their methods.
-    Ok(Cow::Owned(format!(
-        "{description} Unsigned inputs cannot establish a direction or a simultaneous load or shape. This convention applies to signed inputs only. {}",
-        kind.sign
-    )))
+    // Why: A sum with an SRSS operand can carry the same outer convention as a sum of cases.
+    let meaning = if kind.combine == Combination::Magnitude {
+        " The value is the norm of the combined components. "
+    } else if kind.negative == Negative::Never {
+        " "
+    } else {
+        " Unsigned inputs cannot establish a direction or a simultaneous load or shape. This convention applies to signed inputs only. "
+    };
+    Ok(Statement([description, meaning, convention]))
 }
