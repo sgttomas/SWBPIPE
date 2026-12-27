@@ -1904,13 +1904,14 @@ where
             u[i] = radix_scale(y[r], scale_exponents[r])?;
         }
         let mut low = Vec::new();
+        let mut held = Vec::new();
         let relative_motions = if let (Some(frame), Some(tail)) = (contact, &tail) {
             low.resize(u.len(), 0.0);
             for (r, &i) in system.free_dofs.iter().enumerate() {
                 low[i] = radix_scale(tail[r], scale_exponents[r])?;
             }
             if attempts > 0 && frame.balances.is_empty() {
-                frame.interpolate_axial(equations, &mut u, &mut low)?;
+                held = frame.interpolate_axial(equations, &mut u, &mut low)?;
             }
             Some(frame.motions(system.free_dofs, &mut u, &mut low)?)
         } else {
@@ -1963,9 +1964,15 @@ where
             let (symmetry_projection_performed, maximum_scaled_skew, symmetry_basis) =
                 prepared.gate_symmetry();
             let relative_reactions = match (contact, &relative_motions) {
-                (Some(frame), Some(motions)) => Some(
-                    frame.residual(system.force, &u, &low, motions)?.into_iter().map(|v| -v).collect()
-                ),
+                (Some(frame), Some(motions)) => {
+                    let mut reactions: Vec<_> = frame.residual(system.force, &u, &low, motions)?
+                        .into_iter().map(|v| -v).collect();
+                    for balance in held {
+                        let d = balance.dof;
+                        reactions[d] = checked_value(checked_product(balance.stiffness, u[d])? - balance.load)?;
+                    }
+                    Some(reactions)
+                }
                 _ => None,
             };
             return Ok(StructuralSolution {

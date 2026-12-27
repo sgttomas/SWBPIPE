@@ -68,8 +68,9 @@ impl ContactFrame<'_> {
         equations: &R,
         u: &mut [f64],
         low: &mut [f64],
-    ) -> Result<(), StructuralError> {
+    ) -> Result<Vec<TranslationBalance>, StructuralError> {
         let system = equations.view();
+        let mut held = Vec::new();
         let mut links = vec![None; u.len()];
         for &i in system.free_dofs {
             let axis = i % DOF_PER_NODE;
@@ -99,10 +100,18 @@ impl ContactFrame<'_> {
         for &(i, _) in self.springs {
             links[i] = None;
         }
-        for &(base, position) in system.prescribed {
-            if position != 0.0 {
-                continue;
-            }
+        let mut fixed = vec![false; u.len()];
+        for &(i, value) in system.prescribed {
+            fixed[i] = value == 0.0;
+        }
+        // Why: Trace an axial run from its fixed base even when the held end comes first in the model.
+        let clamped = |i: usize| {
+            let start = i - i % DOF_PER_NODE;
+            fixed[start..start + DOF_PER_NODE].iter().all(|&v| v)
+        };
+        let mut bases: Vec<_> = system.prescribed.iter().filter_map(|&(i, _)| fixed[i].then_some(i)).collect();
+        bases.sort_by_key(|&i| !clamped(i));
+        for base in bases {
             for (first, _) in equations.row(base).filter(|&(j, k)| j != base && k != 0.0) {
                 let Some(pair) = links[first] else { continue };
                 let Some((_, k)) = pair.iter().find(|&&(j, _)| j == base) else { continue };
@@ -122,6 +131,21 @@ impl ContactFrame<'_> {
                     *stiffness = sum.round().map_err(sum_range)?;
                 }
                 let (_, total) = path.pop().expect("the run includes its end");
+                // Why: At an unloaded subdivision the base thrust also acts at the far end of the series.
+                if self.ledger.is_none() && clamped(base) {
+                    if let Some(load) = self.run_resultant(system.force, system.prescribed, base, first, *k, end) {
+                        let balance = TranslationBalance {
+                            dof: end,
+                            stiffness: super::checked_quotient(scale, total)?,
+                            load,
+                        };
+                        if system.free_dofs.contains(&end) {
+                            balance.shift(system.free_dofs, u, low)?;
+                        } else {
+                            held.push(balance);
+                        }
+                    }
+                }
                 for (i, part) in path {
                     let fraction = super::checked_quotient(part, total)?;
                     let mut value = ExactAccumulator::new();
@@ -133,7 +157,29 @@ impl ContactFrame<'_> {
                 }
             }
         }
-        Ok(())
+        Ok(held)
+    }
+
+    fn run_resultant(
+        &self,
+        force: &[f64],
+        prescribed: &[(usize, f64)],
+        base: usize,
+        first: usize,
+        stiffness: f64,
+        end: usize,
+    ) -> Option<f64> {
+        let axis = base % DOF_PER_NODE;
+        if prescribed.iter().any(|&(i, _)| i % DOF_PER_NODE == axis && i != base && i != end)
+            || self.springs.iter().any(|&(i, _)| i % DOF_PER_NODE == axis)
+        {
+            return None;
+        }
+        let mut fixed = vec![false; force.len()];
+        let start = base - axis;
+        fixed[start..start + DOF_PER_NODE].fill(true);
+        let cut = TranslationBalance::sum_axis(axis, &fixed, self.terms, force, None, false)?;
+        (cut.dof == first && cut.stiffness == stiffness).then_some(cut.load)
     }
 
     // Why: A tip takes the motion of its joint through translation and rotation, even on an axis-aligned arm.
@@ -171,13 +217,7 @@ impl ContactFrame<'_> {
         for balance in self.balances {
             let d = balance.dof;
             if free.contains(&d) {
-                let target = super::checked_quotient(balance.load, balance.stiffness)?;
-                let shift = [target, -u[d], -low[d]];
-                for &i in free {
-                    if i % DOF_PER_NODE == d % DOF_PER_NODE {
-                        add(&mut u[i], &mut low[i], &shift)?;
-                    }
-                }
+                balance.shift(free, u, low)?;
             }
         }
         self.elements
@@ -254,6 +294,17 @@ impl ContactFrame<'_> {
 }
 
 impl TranslationBalance {
+    fn shift(&self, free: &[usize], u: &mut [f64], low: &mut [f64]) -> Result<(), StructuralError> {
+        let target = super::checked_quotient(self.load, self.stiffness)?;
+        let shift = [target, -u[self.dof], -low[self.dof]];
+        for &i in free {
+            if i % DOF_PER_NODE == self.dof % DOF_PER_NODE {
+                add(&mut u[i], &mut low[i], &shift)?;
+            }
+        }
+        Ok(())
+    }
+
     // Why: Without a fixed base, sensitivity may come from a ground spring alone.
     pub(crate) fn for_frame(
         balances: Vec<Self>,
@@ -280,11 +331,22 @@ impl TranslationBalance {
         force: &[f64],
         ledger: Option<&AssembledForce>,
     ) -> Option<Self> {
+        Self::sum_axis(axis, fixed, terms, force, ledger, true)
+    }
+
+    fn sum_axis(
+        axis: usize,
+        fixed: &[bool],
+        terms: &[StiffnessContribution],
+        force: &[f64],
+        ledger: Option<&AssembledForce>,
+        require_coupling: bool,
+    ) -> Option<Self> {
         use crate::exact_sum::exact_rounded_sum;
         let on_axis = |d: usize| d % DOF_PER_NODE == axis;
         // Why: This independent shift addresses coupling between translations. Rotation can still need relative motion.
         let transverse = |col: usize| col % DOF_PER_NODE < 3 && !on_axis(col);
-        if !terms
+        if require_coupling && !terms
             .iter()
             .any(|t| t.value != 0.0 && on_axis(t.row) && transverse(t.col) && !fixed[t.row] && !fixed[t.col])
         {
@@ -315,7 +377,7 @@ impl TranslationBalance {
                 return None;
             }
             if k != 0.0 {
-                if independent.is_some() || k < 0.0 || !on_axis(d) || !coupled[d] {
+                if independent.is_some() || k < 0.0 || !on_axis(d) || (require_coupling && !coupled[d]) {
                     return None;
                 }
                 independent = Some((d, k));

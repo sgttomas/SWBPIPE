@@ -620,3 +620,69 @@ fn a_loaded_intermediate_node_has_its_own_extension() {
         tip_shear(out, at);
     });
 }
+
+#[test]
+fn an_open_gap_beside_the_rest_preserves_the_zero_load_and_both_real_load_senses() {
+    for sign in [-1., 1.] {
+        for fx in [0., 1e-12, -1e-12] {
+            for initial in ["active", "inactive"] {
+                let mut doc = request(fx, 1600., initial, Form::Original);
+                let model = &mut doc["model"];
+                split_feed(model, &[("M", 4.)]);
+                model["pipe_segments"][2]["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+                if sign < 0. {
+                    model["supports"][1]["nonlinear"]["active_when"] = json!("negative_reaction");
+                    model["supports"][2]["nonlinear"]["closes_when"] = json!("negative_displacement");
+                }
+                solve(&doc, &format!("split signed gap {sign} {fx} {initial}"), |out, at| {
+                    tip_shear(out, at);
+                    seat(out, at, "gap", false, 0.);
+                    let state = result(out, "rest", "nonlinear_support_active_set_state_code", None, "state_code", at);
+                    let held = if fx == 0. { state == 1. } else { sign * fx < 0. };
+                    let expected = if held { -fx } else { 0. };
+                    seat(out, at, "rest", held, expected);
+                    let force = result(out, "rest", "nonlinear_support_final_reaction", None, "N", at);
+                    assert_eq!(force, expected, "{at}");
+                    let stroke = result(out, "rest", "nonlinear_support_final_displacement", None, "mm", at);
+                    let extension = 1000. * (fx + force) * 10. / (200e9 * std::f64::consts::PI * 0.01 * 0.11);
+                    assert!((stroke - extension).abs() <= 1e-6 * extension.abs(), "{at} stroke {stroke}");
+                });
+            }
+        }
+    }
+}
+
+#[test]
+fn alternating_sections_at_first_contact_keep_the_sparse_solution_and_dense_pivot_screen() {
+    for initial in ["inactive", "active"] {
+        let mut doc = request(0., 1600., initial, Form::Original);
+        let model = &mut doc["model"];
+        model["nodes"][2]["position"] = json!({"x":10.,"y":0.005,"z":0.});
+        model["pipe_segments"][1]["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+        split_feed(model, &[("M", 2.), ("N", 7.)]);
+        let middle = &mut model["pipe_segments"][1]["section"];
+        middle["outside_diameter"]["value"] = json!(0.145);
+        middle["wall_thickness"]["value"] = json!(0.012);
+        for mode in [SparseInteractive, DenseScrutiny] {
+            let value = run_linear_static_preview_value_with_mode(doc.clone(), mode).unwrap();
+            let typed = run_linear_static_preview_with_mode(serde_json::from_value(doc.clone()).unwrap(), mode);
+            for (entry, out) in [("value", value), ("typed", typed)] {
+                let at = &format!("alternating {initial} {mode:?} {entry}");
+                if mode == DenseScrutiny {
+                    assert_eq!(out.status.mechanics, "MODEL_INCOMPLETE", "{at}");
+                    assert!(out.results.is_empty(), "{at}");
+                    assert!(out.diagnostics.iter().any(|d| d.code == "NUMERICAL_INTEGRITY_UNRESOLVED"
+                        && d.message.contains("nonpositive or cancellation-unresolved structural pivot")), "{at}");
+                    continue;
+                }
+                assert_eq!(out.status.mechanics, "MECHANICS_SOLVED", "{at} {:?}", out.diagnostics);
+                tip_shear(&out, at);
+                seat(&out, at, "gap", false, 0.);
+                let state = result(&out, "rest", "nonlinear_support_active_set_state_code", None, "state_code", at);
+                seat(&out, at, "rest", state == 1., 0.);
+                let stroke = result(&out, "rest", "nonlinear_support_final_displacement", None, "mm", at);
+                assert!(stroke.abs() <= 1e-9, "{at} stroke {stroke}");
+            }
+        }
+    }
+}
