@@ -10,7 +10,7 @@ from product.checks.changeset import commit, git
 from product.checks.lineage import BASELINE
 from product.reference.raw.sources import MODES
 from . import condition_trials, four_direct, four_entries, prepare, refusal_trials, route_history, route_inventory
-from . import restored_controls, route_bindings
+from . import readiness, restored_controls, route_bindings
 from .expected.combination.check import NL, OP
 from .expected.population import require
 from .history import SECOND, SOLVER, tree
@@ -94,12 +94,12 @@ def side(tool, transition_base):
                 direct=four_direct.check(tool))
 
 
-def start(pool, root, tools, head):
+def start(pool, root, tools, base, head):
     transition = not route_bindings.restored(tools[0].root)
     population = route_inventory.report()
     paths = history(root, head)
     return dict(history=paths, transition=transition,
-                trials=pool.submit(four_entries.compare, tools, population, transition),
+                trials=pool.submit(four_entries.compare, tools, population, transition, readiness.crossing(root, base, head)),
                 base=pool.submit(side, tools[0], transition), head=pool.submit(side, tools[1], False))
 
 

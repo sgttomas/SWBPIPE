@@ -177,6 +177,24 @@ base's reply: the warnings last among the findings, the source recovery
 receipt's hashes taken again, and nothing else changed. Remove the
 module once the base gives the warning.
 
+For the four-part change only, `readiness.py` derives the required
+ordinary replies for five captured inputs. The resolved base must be
+`03be675472fe795ee529f539fb00121e7754cca3` and the candidate must contain
+`3b07af85b89ef7c72a85bc9d427bc48ecbfb31a5` on the new side of the
+comparison. Check both modes even if the replies appear unchanged.
+The malformed tee's solved warning names the factors used in the base's
+case stresses. For the other four inputs form 2, 2, 10 and 1 additional
+inclined reactions from the signed case rows and the declared operands.
+Require their placement, source records and counts as uncovered rows.
+Every other byte stays fixed. These five additional typed comparisons
+leave the original call census and historical replay comparisons intact.
+
+Once this crossing lands, the new base disables the derivation. Remove
+`readiness.py`, the `Readiness` tests, the crossing argument and calls in
+`numerical.py`, `four_kinds.py` and `four_entries.py`, and these paragraphs
+together. The original restoration and the comparison across D-4
+removal never use this derivation.
+
 Two archived requests use the same V-2 propped cantilever. Request
 `e5fd1709c1ab` declares the operating-minus-sustained differences.
 `781982eb3184` uses ordinary subtraction and a range envelope. The latter

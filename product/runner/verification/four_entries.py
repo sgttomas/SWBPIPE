@@ -6,7 +6,7 @@ import json
 
 from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
-from . import replay, restated, restored_controls, route_bindings, route_inventory, route_replay
+from . import readiness, replay, restated, restored_controls, route_bindings, route_inventory, route_replay
 from .expected import accounting
 from .expected.combination.difference import form
 from .expected.current import evaluate
@@ -141,7 +141,7 @@ def typed_controls(wire, base, head, transition):
     return trials
 
 
-def examine(pair, calls, builds, entries, transition):
+def examine(pair, calls, builds, entries, transition, crossing=False):
     row, request = pair
     key = row["id"]
     data = encode(request)
@@ -166,12 +166,21 @@ def examine(pair, calls, builds, entries, transition):
         if declared and ("value", original) in calls.get(key, ()):
             route_replay.exact(answer, label)
             counts["exact_value_calls"] += 1
+        required = crossing and key in readiness.INPUTS
+        if required:
+            require(exact, label + " missing readiness solve")
         if not (exact or selected):
             continue
         after = head.call("value", data, mode)
         if exact:
             route_replay.exact(answer, label)
-            verify_bytes(label, request, before, after)
+            expected = before
+            if required:
+                expected = readiness.expected(key, request, before)
+                old = base.call("typed", data, mode)
+                verify_bytes(label + " typed", request, readiness.expected(key, request, old), head.call("typed", data, mode))
+                replay.same(previous.call("typed", data, mode), historical.call("typed", data, mode), label + " replay typed")
+            verify_bytes(label, request, expected, after)
             solved[mode] = sha256(before).hexdigest()
         if selected:
             check, env = admission(after)
@@ -215,14 +224,17 @@ def coverage(entries):
     return totals
 
 
-def compare(tools, population, transition):
+def compare(tools, population, transition, crossing=False):
     builds = tuple(replay.Build(t.root, t.bin, False) for t in (*tools, *map(route_bindings.driver, tools)))
     base, head, previous, historical = builds = (*map(ProductBuild, builds[:2]), *builds[2:])
     counts, wire, calls = route_replay.prepare(base, head, historical, previous)
+    if crossing:
+        require(not transition, "readiness cannot change the original restoration")
+        readiness.population(wire, MODES.values())
     entries = {key: row for key, row in population["outside_con01"].items() if row["deferred"]}
     observed, successful = {}, {}
     with ThreadPoolExecutor(max_workers=3) as pool:
-        for key, uses, solved, trial in pool.map(lambda pair: examine(pair, calls, builds, entries, transition), wire):
+        for key, uses, solved, trial in pool.map(lambda pair: examine(pair, calls, builds, entries, transition, crossing), wire):
             counts.update(uses)
             if solved:
                 successful[key] = solved

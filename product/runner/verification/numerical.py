@@ -230,7 +230,7 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
         require(restored or four_report is None, "head lacks the four-kind comparison")
         slots = 2 + int(read_results) + (3 if restored else 0)
         with ProcessPoolExecutor(max_workers=slots, mp_context=ctx, max_tasks_per_child=1, initializer=enforce) as pool:
-            extra = four_kinds.start(pool, root, tools, new) if restored else None
+            extra = four_kinds.start(pool, root, tools, old, new) if restored else None
             checks = start_checks(compiler, pool, root, folder, new, tools, prepared,
                                   through_worker=through_worker, read_results=read_results, records_move=records_move,
                                   clean_only=clean_reports is not None)
