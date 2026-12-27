@@ -6,7 +6,8 @@ import json
 
 from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
-from . import contact_change, readiness, replay, restated, restored_controls, route_bindings, route_inventory, route_replay
+from . import contact_change, gap_arm, readiness, replay, restated, restored_controls
+from . import route_bindings, route_inventory, route_replay
 from .expected import accounting
 from .expected.combination.difference import form
 from .expected.current import evaluate
@@ -173,9 +174,9 @@ def examine(pair, calls, builds, entries, transition, crossing=False, contact=No
             continue
         after = head.call("value", data, mode)
         if contact is not None:
-            eligible, observations = contact
-            checked = contact_change.trial(row, request, mode, (base, head), before, after, eligible)
-            if key in eligible and not declared:
+            eligible, retained, observations = contact
+            checked = contact_change.trial(row, request, mode, (base, head), before, after, eligible, retained)
+            if not declared and (key in eligible or (retained is not None and key in retained)):
                 # Why: The existing replay loop covers the original value calls but omits these typed calls.
                 require(("value", original) in uses, label + " missing original value replay")
                 old = previous.call("typed", data, mode)
@@ -235,7 +236,7 @@ def coverage(entries):
     return totals
 
 
-def compare(tools, population, transition, crossing=False, repair=False):
+def compare(tools, population, transition, crossing=False, repair=False, gap=False):
     builds = tuple(replay.Build(t.root, t.bin, False) for t in (*tools, *map(route_bindings.driver, tools)))
     base, head, previous, historical = builds = (*map(ProductBuild, builds[:2]), *builds[2:])
     counts, wire, calls = route_replay.prepare(base, head, historical, previous)
@@ -244,13 +245,20 @@ def compare(tools, population, transition, crossing=False, repair=False):
         readiness.population(wire, MODES.values())
     entries = {key: row for key, row in population["outside_con01"].items() if row["deferred"]}
     observed, successful, observations = {}, {}, {}
-    if repair:
-        require(not transition and not crossing, "contact correction overlaps another change")
+    if repair or gap:
+        require(not transition and not crossing and not (repair and gap), "contact correction overlaps another change")
         groups, eligible = contact_change.population(wire)
+        retained = None
+        if gap:
+            retained, eligible = eligible, gap_arm.population(wire)
+            require(retained.isdisjoint(eligible), "overlapping contact corrections")
+        overhangs = eligible | (retained or set())
+        replay_keys = {row["id"] for row, request in wire if row["id"] in overhangs
+                       and "pressure_contract" not in request["model"]}
 
     def compare_input(pair):
         results = {}
-        contact = (eligible, results) if repair else None
+        contact = (eligible, retained, results) if repair or gap else None
         return examine(pair, calls, builds, entries, transition, crossing, contact), results
 
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -275,8 +283,10 @@ def compare(tools, population, transition, crossing=False, repair=False):
     else:
         require(entries.keys() <= successful.keys(), "base lost a restored solve")
     extra = {}
-    if repair:
-        report = contact_change.account(groups, eligible, observations)
+    if repair or gap:
+        report = contact_change.account(groups, eligible, observations, retained)
+        require(report["typed_replay"].keys() == {f"{key} {mode} typed" for key in replay_keys for mode in MODES.values()},
+                "wrong historical overhang replay calls")
         report["nonfinite"] = contact_change.nonfinite((base, head))
         extra["contact_correction"] = report
     return dict(**extra, requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
