@@ -1106,16 +1106,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_kind_declared_a_signed_component_is_combined_and_no_other() {
-        let kinds = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../results/kinds");
-        let mut declared: Vec<String> = std::fs::read_dir(kinds).unwrap().filter_map(|file| {
-            let kind: Value = serde_json::from_slice(&std::fs::read(file.unwrap().path()).unwrap()).unwrap();
-            (kind["combine"] == "signed_component").then(|| kind["kind"].as_str().unwrap().to_string())
-        }).collect();
-        declared.sort_unstable();
-        let mut combined = SIGNED_LINEAR_KINDS.to_vec();
-        combined.sort_unstable();
-        assert_eq!(declared, combined);
+    fn every_kind_declared_to_combine_is_listed_and_no_other() {
+        use open_pipe_stress_result_export::reader::{Combination, Kinds};
+        let kinds = Kinds::discover(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../results/kinds")).unwrap();
+        let sorted = |mut names: Vec<&str>| { names.sort_unstable(); names.join(" ") };
+        let declared = |combine: Combination| sorted(kinds.declarations().filter(|d| d.combine == combine).map(|d| d.kind.as_str()).collect());
+        let listed = |names: &[&'static str]| sorted(names.to_vec());
+        assert_eq!(declared(Combination::SignedComponent), listed(&SIGNED_LINEAR_KINDS));
+        assert_eq!(declared(Combination::Magnitude), listed(&RECOMPUTED_KINDS));
+    }
+
+    #[test]
+    fn every_listed_kind_is_published_except_the_force_in_a_tie_rod() {
+        for kind in SIGNED_LINEAR_KINDS.into_iter().filter(|kind| !support_kind(kind)) {
+            let both = [in_case("case:a", "a", row(kind, "item", "end_i", "part", 3.0)), in_case("case:b", "b", row(kind, "item", "end_i", "part", 4.0))];
+            let built = build_of(mechanics(&[("case:a", 1.0), ("case:b", 2.0)]), &both, &[]);
+            if kind == TIE_ROD_KIND {
+                // Why: Its row names the joint and not the rod, so the rods of two cases cannot be paired.
+                assert!(built.rows.is_empty(), "{kind}");
+                assert_eq!(built.withheld_evidence, [json!({"name": "a", "reason": TIE_ROD_ROW})]);
+            } else {
+                assert_eq!(built.rows.iter().map(|r| (r.kind.as_str(), r.value)).collect::<Vec<_>>(), [(kind, 11.0)]);
+                assert!(built.withheld_evidence.is_empty(), "{kind}");
+            }
+        }
     }
 
     fn support_rows(case: &str, components: [f64; 3], along: Option<f64>) -> Vec<ResultItem> {
