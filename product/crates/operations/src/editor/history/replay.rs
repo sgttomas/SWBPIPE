@@ -310,6 +310,7 @@ impl<'a, D: Document> History<'a, D> {
         let now = self.applied();
         let first = (0..live.len()).find(|&i| live[i] != now[i]);
         let first = first.unwrap_or(live.len());
+        self.check_confirmations(live, first)?;
         if let Some(states) = &mut states {
             states.cut(first);
         }

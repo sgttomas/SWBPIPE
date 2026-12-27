@@ -1,4 +1,5 @@
 //! Applied editor transactions and selective undo on the native side.
+mod confirmations;
 mod replay;
 mod states;
 mod ties;
