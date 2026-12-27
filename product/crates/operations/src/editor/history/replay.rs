@@ -307,8 +307,7 @@ fn equivalent(
             ("case", "loads" | "resisted_loads" | "pressure_regions")
             | ("line", "elements")
             | ("pressure_region", "members") => {}
-            // Why: A split inserts each continuation beside its source. A direct choice
-            // or a transform can instead replace or partition the same list.
+            // Why: Only a split inserts each continuation beside its source on the load.
             ("weight_load" | "temperature_load" | "pressure_load" | "seismic_load", "elements")
             | ("wind_load", "elements" | "spans")
                 if expansion(&old.id, field) => {}
@@ -369,8 +368,7 @@ impl<'a, D: Document> History<'a, D> {
                 .filter(|&j| live[j] != tx.ties.applied(j))
                 .map(|j| &self.steps[j].transaction);
             let settled = |id: &str| moved.clone().all(|earlier| !earlier.edits(id));
-            // Why: A cut after an explicit list edit can insert the same tail in
-            // either list. Check the earlier writers too, including every call in a batch.
+            // Why: A cut can insert the same tail even after a direct edit reordered the list.
             let only_splits = |id: &str, field: &str| {
                 moved
                     .clone()
