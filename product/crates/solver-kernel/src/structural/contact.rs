@@ -1,4 +1,4 @@
-//! Refinement for a contact whose translation is fixed by a force resultant.
+//! Relative frame refinement, with a common translation only where equilibrium determines it.
 //! Use the original frame contributions and the selected factor. In particular,
 //! summing a small diagonal into a stiff neighbour must not lose it again when
 //! computing the correction.
@@ -62,18 +62,28 @@ fn relative(element: &FrameElement, u: &[f64], low: &[f64]) -> Result<[f64; ELEM
 }
 
 impl ContactFrame<'_> {
-    // Why: A rigid rotation also couples the two ends of a member aligned with a global axis.
-    pub(super) fn coupled_motion(&self, free: &[usize], dimension: usize) -> bool {
+    // Why: A tip takes the motion of its joint through translation and rotation, even on an axis-aligned arm.
+    pub(super) fn coupled_overhang(&self, free: &[usize], dimension: usize) -> bool {
+        let mut incident = vec![0; dimension / DOF_PER_NODE];
+        for element in self.elements {
+            incident[element.node_i.index] += 1;
+            incident[element.node_j.index] += 1;
+        }
         let mut moving = vec![false; dimension];
         for &d in free {
             moving[d] = true;
         }
         self.terms.iter().any(|term| {
-            let row = term.row % DOF_PER_NODE;
-            let col = term.col % DOF_PER_NODE;
-            term.value != 0.0 && moving[term.row] && moving[term.col]
-                && term.row / DOF_PER_NODE != term.col / DOF_PER_NODE
-                && row < 3 && row != col
+            let tip = term.row / DOF_PER_NODE;
+            let joint = term.col / DOF_PER_NODE;
+            let axis = term.row % DOF_PER_NODE;
+            term.value != 0.0
+                && incident[tip] == 1
+                && incident[joint] > 1
+                && moving[term.row]
+                && moving[term.col]
+                && axis < 3
+                && axis != term.col % DOF_PER_NODE
         })
     }
 
@@ -266,5 +276,32 @@ mod tests {
         let member = balance(&[span(a, b), span(b, c)], &[]).unwrap();
         assert_eq!((member.dof, member.load), (DOF_PER_NODE + UX, 25.));
         assert!(balance(&[span(b, c)], &[(member.dof, member.stiffness)]).is_none());
+    }
+
+    #[test]
+    fn relative_refinement_needs_a_moving_tip_and_an_adjacent_span() {
+        let section = FrameSection::new(200e9, 80e9, 0.01, 1e-5, 1e-5, 2e-5).unwrap();
+        let node = |n, x, y| FrameNode::new(n, [x, y, 0.]).unwrap();
+        let a = node(0, 0., 0.);
+        let b = node(1, 3., 0.);
+        let c = node(2, 3., 0.005);
+        let d = node(3, 6., 0.005);
+        let span = |i, j| FrameElement::new(i, j, section, [0., 0., 1.]).unwrap();
+        let free = (DOF_PER_NODE..3 * DOF_PER_NODE).collect::<Vec<_>>();
+        let coupled = |elements: &[FrameElement], free: &[usize]| {
+            let assembly = AssemblyEvidence::new(4, elements, &[], &[], &[]).unwrap();
+            ContactFrame {
+                elements,
+                terms: &assembly.contributions,
+                balances: &[],
+                springs: &[],
+                ledger: None,
+            }.coupled_overhang(free, 4 * DOF_PER_NODE)
+        };
+        assert!(coupled(&[span(a, b), span(b, c)], &free));
+        assert!(coupled(&[span(c, b), span(b, a)], &free));
+        assert!(!coupled(&[span(b, c)], &free));
+        assert!(!coupled(&[span(a, b), span(b, c), span(c, d)], &free));
+        assert!(!coupled(&[span(a, b), span(b, c)], &free[..DOF_PER_NODE]));
     }
 }

@@ -1888,7 +1888,7 @@ where
     let sensitive_stiffness = rcond < f64::EPSILON.sqrt();
     let contact = prepared.contact().filter(|frame| {
         if frame.balances.is_empty() {
-            sensitive_stiffness && frame.coupled_motion(system.free_dofs, system.force.len())
+            sensitive_stiffness && frame.coupled_overhang(system.free_dofs, system.force.len())
         } else {
             force_binding.binary64() || sensitive_stiffness
         }
