@@ -254,10 +254,25 @@ fn encloses_root(p: f64, b: f64, sign: i64, square: &str) -> bool {
 /// The check is exact (rational containment); no tolerance is supplied.
 #[test]
 fn the_products_k_d5_bounds_contain_the_exact_references() {
+    let refs: Value = serde_json::from_str(REFERENCES).unwrap();
+    bounds_contain(&refs["product"], |_| ());
+}
+
+#[test]
+fn the_products_k_d5_bounds_contain_the_ordinary_references() {
+    let refs: Value = serde_json::from_str(include_str!("../../../reference/supports/skew.json")).unwrap();
+    bounds_contain(&refs, |wire| {
+        for pipe in wire["model"]["pipe_segments"].as_array_mut().unwrap() {
+            pipe["section"] = json!({"outside_diameter": qv(0.213, "m"), "wall_thickness": qv(0.0287, "m")});
+        }
+        crate::ordinary_support_tests::declare_no_pressure(wire);
+    });
+}
+
+fn bounds_contain(product: &Value, edit: impl Fn(&mut Value)) {
     use crate::{PreviewSolverMode, LinearStaticPreviewRequest};
     use open_pipe_stress_frame_kernel::structural::certify_displacement;
-    let refs: Value = serde_json::from_str(REFERENCES).unwrap();
-    let case_of = |name: &str| refs["product"]["cases"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap().clone();
+    let case_of = |name: &str| product["cases"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap().clone();
     let tiny = 2.0_f64.powi(-600);
     let cases: [(&str, Vec<(&str, &str, &str, [f64; 3])>); 5] = [
         ("P_R1_stop", vec![("stop_B", "line_stop", "UY", [3.0, 4.0, 0.0])]),
@@ -276,6 +291,7 @@ fn the_products_k_d5_bounds_contain_the_exact_references() {
         wire["model"]["load_cases"][0]["primitive_loads"] = json!(["global_x", "global_y", "global_z"].iter().zip(&load).filter(|(_, v)| **v != 0.0)
             .map(|(direction, v)| json!({"id": format!("load:{direction}"), "category": "concentrated_force", "target": {"type": "node", "node": "B"},
                 "direction": direction, "magnitude": qv(*v, "N"), "dimension": "force", "provenance": PROV})).collect::<Vec<_>>());
+        edit(&mut wire);
         for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
             KD5_RECOVERY_PROBE.with(|probe| *probe.borrow_mut() = Some(Vec::new()));
             crate::skew::LIFT_PROBE.with(|probe| *probe.borrow_mut() = Some(Vec::new()));

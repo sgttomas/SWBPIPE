@@ -174,8 +174,7 @@ fn the_references_are_the_frozen_bytes_and_every_cross_check_agrees() {
 }
 
 /// The actual normalized section leaves and moduli the generator was given.
-fn leaves_match(request: &serde_json::Value) {
-    let doc = references();
+pub(super) fn leaves_match(request: &serde_json::Value, doc: &serde_json::Value) {
     let mut model: PreviewModel = serde_json::from_value(request["model"].clone()).unwrap();
     let mut materials = model.materials.clone();
     let mut diagnostics = Vec::new();
@@ -206,7 +205,7 @@ fn row<'a>(output: &'a MechanicsEnvelope, kind: &str, entity: &str) -> &'a Resul
 /// Nodal displacement rows (mm, rad) against the exact displacements: 1e-9
 /// relative, an exact zero against 1e-9 of the case's largest magnitude of
 /// its family.
-fn displacements_match(output: &MechanicsEnvelope, exact: &serde_json::Value, at: &str) -> f64 {
+pub(super) fn displacements_match(output: &MechanicsEnvelope, exact: &serde_json::Value, at: &str) -> f64 {
     let mut scale = [0.0_f64; 2];
     for components in exact.as_object().unwrap().values() {
         for (k, pair) in components.as_array().unwrap().iter().enumerate() {
@@ -409,7 +408,7 @@ fn r_a_references_bind_and_match_in_both_modes() {
     for request in &R_A {
         let (wire, oracle) = bound_request(request);
         assert_eq!(oracle["part"], "R-a");
-        leaves_match(&wire);
+        leaves_match(&wire, &references());
         assert_eq!(oracle["cases"].as_object().unwrap().len(), request.expected.len(), "{}", request.name);
         for &(case, expect) in request.expected {
             for mode in MODES {
@@ -424,11 +423,14 @@ fn r_a_references_bind_and_match_in_both_modes() {
 /// influence system that carries g_n, and a Stage A that omits the motion).
 #[test]
 fn a3_kills_the_motion_mutants() {
+    let (wire, oracle) = bound_request(&R_A[2]);
+    a3_kills(&wire, &oracle, &references()["a3_reduced_closed_form"]);
+}
+
+pub(super) fn a3_kills(wire: &serde_json::Value, oracle: &serde_json::Value, closed: &serde_json::Value) {
     let request = &R_A[2];
-    let (wire, oracle) = bound_request(request);
-    let closed = &references()["a3_reduced_closed_form"];
     for mode in MODES {
-        let (output, records) = run_case(request, &wire, &oracle, "load:SLIDE", Passed, mode);
+        let (output, records) = run_case(request, wire, oracle, "load:SLIDE", Passed, mode);
         let phi = row(&output, "nonlinear_support_final_reaction", "support:NL-F").value;
         let record = records.iter().find(|r| r.member == "support:NL-F").unwrap();
         let bound = record.groups.iter().find(|g| g.kind == "support_force").unwrap().bound.clone().unwrap();
@@ -668,7 +670,7 @@ fn r_b_references_bind_and_match_in_both_modes() {
     for request in &R_B {
         let (wire, oracle) = bound_request(request);
         assert_eq!(oracle["part"], "R-b");
-        leaves_match(&wire);
+        leaves_match(&wire, &references());
         assert_eq!(oracle["cases"].as_object().unwrap().len(), request.expected.len(), "{}", request.name);
         for &(case, expect) in request.expected {
             for mode in MODES {
@@ -797,7 +799,7 @@ fn r_d_references_bind_and_match_in_both_modes() {
     for request in &R_D {
         let (wire, oracle) = bound_request(request);
         assert_eq!(oracle["part"], "R-d");
-        leaves_match(&wire);
+        leaves_match(&wire, &references());
         assert_eq!(oracle["cases"].as_object().unwrap().len(), request.expected.len(), "{}", request.name);
         for &(case, expect) in request.expected {
             for mode in MODES {
@@ -992,7 +994,7 @@ pub(super) const R_C: [Request; 12] = [
     Request { name: "d2_twin", text: include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/d2_twin.json"), expected: D2 },
 ];
 
-fn spring_ids(wire: &serde_json::Value) -> Vec<String> {
+pub(super) fn spring_ids(wire: &serde_json::Value) -> Vec<String> {
     wire["model"]["supports"]
         .as_array()
         .unwrap()
@@ -1015,7 +1017,7 @@ fn component(output: &MechanicsEnvelope, support: &str, index: usize) -> f64 {
 
 /// Each spring's six published components within their certified family
 /// bound of the exact -k·(u - g); returns the largest relative error.
-fn spring_actions_match(
+pub(super) fn spring_actions_match(
     output: &MechanicsEnvelope,
     records: &[formation_guard::RecoveryRecord],
     state: &serde_json::Value,
@@ -1033,7 +1035,8 @@ fn spring_actions_match(
         let record = supports.iter().find(|s| &s["id"] == support).unwrap();
         let shared = supports.iter().any(|other| other["id"] != record["id"] && other["node"] == record["node"]
             && other["family"] != "spring" && other["restraints"].as_array().unwrap().contains(&record["restraints"][0]));
-        if shared {
+        // Why: Only the replay route withholds them. A model that declares its contract takes the ordinary route.
+        if shared && wire["model"]["pressure_contract"].is_null() {
             assert!(!output.results.iter().any(|r| r.kind == "support_reaction_component_v2" && &r.entity_ref == support), "{at}: {support} withheld");
             continue;
         }
@@ -1061,7 +1064,7 @@ fn r_c_references_bind_and_match_in_both_modes() {
     for request in &R_C {
         let (wire, oracle) = bound_request(request);
         assert_eq!(oracle["part"], "R-c");
-        leaves_match(&wire);
+        leaves_match(&wire, &references());
         assert_eq!(oracle["cases"].as_object().unwrap().len(), request.expected.len(), "{}", request.name);
         let springs = spring_ids(&wire);
         assert!(!springs.is_empty());

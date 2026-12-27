@@ -1,0 +1,4418 @@
+{
+ "cases": [
+  {
+   "expect": {
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.5795889ea549ep+7",
+        "exact": "-517687727310706367925825312915456/3013455531566973143808921266243"
+       },
+       {
+        "binary64": "0x1.8d78d275c8e76p+9",
+        "exact": "2395528161243638675359234959412224/3013455531566973143808921266243"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.8d78d275c8e76p+10",
+        "exact": "4791056322487277350718469918824448/3013455531566973143808921266243"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.8d78d275c8e76p+10",
+        "exact": "4791056322487277350718469918824448/3013455531566973143808921266243"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "spring_B": {
+      "along_direction": {
+       "binary64": "0x1.1e51f1d989bd9p+8",
+       "exact": "862812878851177279876375521525760/3013455531566973143808921266243"
+      },
+      "global_force": [
+       {
+        "binary64": "0x1.5795889ea549ep+7",
+        "exact": "517687727310706367925825312915456/3013455531566973143808921266243"
+       },
+       {
+        "binary64": "0x1.ca1cb628dc628p+7",
+        "exact": "690250303080941823901100417220608/3013455531566973143808921266243"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_spring"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.0274a3c08b492p-22",
+      "exact": "3626777458843887524118528/15067277657834865719044606331215"
+     },
+     {
+      "binary64": "-0x1.6616e42ea0471p-12",
+      "exact": "-5145485598249789729481424896/15067277657834865719044606331215"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_S1_spring",
+   "note": "skew spring k_s along (3,4,0)",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "spring_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.5795889ea549ep+7",
+        "exact": "-517687727310706367925825312915456/3013455531566973143808921266243"
+       },
+       {
+        "binary64": "0x1.8d78d275c8e76p+9",
+        "exact": "2395528161243638675359234959412224/3013455531566973143808921266243"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.8d78d275c8e76p+10",
+        "exact": "4791056322487277350718469918824448/3013455531566973143808921266243"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.8d78d275c8e76p+10",
+        "exact": "4791056322487277350718469918824448/3013455531566973143808921266243"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "spring_B": {
+      "along_direction": {
+       "binary64": "0x1.1e51f1d989bd9p+8",
+       "exact": "862812878851177279876375521525760/3013455531566973143808921266243"
+      },
+      "global_force": [
+       {
+        "binary64": "0x1.5795889ea549ep+7",
+        "exact": "517687727310706367925825312915456/3013455531566973143808921266243"
+       },
+       {
+        "binary64": "0x1.ca1cb628dc628p+7",
+        "exact": "690250303080941823901100417220608/3013455531566973143808921266243"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_spring"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.0274a3c08b492p-22",
+      "exact": "3626777458843887524118528/15067277657834865719044606331215"
+     },
+     {
+      "binary64": "-0x1.6616e42ea0471p-12",
+      "exact": "-5145485598249789729481424896/15067277657834865719044606331215"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_S1_spring_scaled_2m600",
+   "note": "P_S1_spring with d scaled by 2^-600: bit-for-bit identical outputs",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "spring_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p-599",
+       "exact": "3/4149515568880992958512407863691161151012446232242436899995657329690652811412908146399707048947103794288197886611300789182395151075411775307886874834113963687061181803401509523685376"
+      },
+      {
+       "binary64": "0x1.0000000000000p-598",
+       "exact": "1/1037378892220248239628101965922790287753111558060609224998914332422663202853227036599926762236775948572049471652825197295598787768852943826971718708528490921765295450850377380921344"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.60fde51a6b17cp+9",
+        "exact": "639859692943303680/906337958100601"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.60fde51a6b17cp+10",
+        "exact": "1279719385886607360/906337958100601"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.60fde51a6b17cp+10",
+        "exact": "1279719385886607360/906337958100601"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "spring_1": {
+      "along_direction": {
+       "binary64": "0x1.fcd389450fb3fp+7",
+       "exact": "1152921504606846976/4531689790503005"
+      },
+      "global_force": [
+       {
+        "binary64": "0x1.314bb8c3096bfp+7",
+        "exact": "3458764513820540928/22658448952515025"
+       },
+       {
+        "binary64": "0x1.970fa1040c8ffp+7",
+        "exact": "4611686018427387904/22658448952515025"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_spring"
+     },
+     "spring_2": {
+      "along_direction": {
+       "binary64": "0x1.7d9ea6f3cbc6fp+7",
+       "exact": "864691128455135232/4531689790503005"
+      },
+      "global_force": [
+       {
+        "binary64": "-0x1.314bb8c3096bfp+7",
+        "exact": "-3458764513820540928/22658448952515025"
+       },
+       {
+        "binary64": "0x1.c9f195248e21fp+6",
+        "exact": "2594073385365405696/22658448952515025"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_spring"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "-0x1.3e0435cb29d07p-12",
+      "exact": "-274877906944/906337958100601"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_S2_spring_pair",
+   "note": "the pair's exact block equals axis springs k_s on UX and UY: u equals the axis twin's exact u",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "spring_1": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    },
+    "spring_2": {
+     "direction": [
+      {
+       "binary64": "-0x1.0000000000000p+2",
+       "exact": "-4/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.60fde51a6b17cp+9",
+        "exact": "639859692943303680/906337958100601"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.60fde51a6b17cp+10",
+        "exact": "1279719385886607360/906337958100601"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.60fde51a6b17cp+10",
+        "exact": "1279719385886607360/906337958100601"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "spring_ux": {
+      "along_direction": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "global_force": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_spring"
+     },
+     "spring_uy": {
+      "along_direction": {
+       "binary64": "0x1.3e0435cb29d07p+8",
+       "exact": "288230376151711744/906337958100601"
+      },
+      "global_force": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.3e0435cb29d07p+8",
+        "exact": "288230376151711744/906337958100601"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_spring"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "-0x1.3e0435cb29d07p-12",
+      "exact": "-274877906944/906337958100601"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_S2_axis_twin",
+   "note": "today's axis springs: the twin of P_S2_spring_pair",
+   "slice": "today",
+   "supports_at_B": {
+    "spring_ux": {
+     "direction": [
+      {
+       "binary64": "0x1.0000000000000p+0",
+       "exact": "1/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    },
+    "spring_uy": {
+     "direction": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+0",
+       "exact": "1/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x1.0000000000000p+0",
+       "-0x1.8000000000000p-1",
+       "0x0.0p+0"
+      ],
+      [
+       "0x0.0p+0",
+       "0x0.0p+0",
+       "0x1.0000000000000p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y",
+      "z"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": [
+       "z"
+      ]
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.ff0ff87c0dd92p+9",
+      "exact": "627778993549274513408/614190176754465293"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau_b": "0x0.0p+0"
+     },
+     "w": [
+      "0x1.8000000000000p-1",
+      "0x1.0000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.7f4bfa5d0a62ep+9",
+        "exact": "-470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+0",
+        "exact": "1151747447297946624/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.3f69fb4d88a7bp+10",
+       "exact": "784723741936593141760/614190176754465293"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.7f4bfa5d0a62ep+9",
+        "exact": "470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.ff0ff87c0dd92p+9",
+        "exact": "627778993549274513408/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.20542f0fbc4bep-20",
+      "exact": "3298534883328/3070950883772326465"
+     },
+     {
+      "binary64": "-0x1.b07e46979a71dp-21",
+      "exact": "-2473901162496/3070950883772326465"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_R1_stop",
+   "note": "skew rigid stop along (3,4,0)",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x1.0000000000000p+0",
+       "-0x1.8000000000000p-1",
+       "0x0.0p+0"
+      ],
+      [
+       "0x0.0p+0",
+       "0x0.0p+0",
+       "0x1.0000000000000p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y",
+      "z"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": [
+       "z"
+      ]
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.ff0ff87c0dd92p+9",
+      "exact": "627778993549274513408/614190176754465293"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau_b": "0x0.0p+0"
+     },
+     "w": [
+      "0x1.8000000000000p-1",
+      "0x1.0000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.7f4bfa5d0a62ep+9",
+        "exact": "-470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+0",
+        "exact": "1151747447297946624/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.3f69fb4d88a7bp+10",
+       "exact": "784723741936593141760/614190176754465293"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.7f4bfa5d0a62ep+9",
+        "exact": "470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.ff0ff87c0dd92p+9",
+        "exact": "627778993549274513408/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.20542f0fbc4bep-20",
+      "exact": "3298534883328/3070950883772326465"
+     },
+     {
+      "binary64": "-0x1.b07e46979a71dp-21",
+      "exact": "-2473901162496/3070950883772326465"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_R1_stop_scaled_2p600",
+   "note": "bit-for-bit identical to P_R1_stop",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+601",
+       "exact": "12448546706642978875537223591073483453037338696727310699986971989071958434238724439199121146841311382864593659833902367547185453226235325923660624502341891061183545410204528571056128/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+602",
+       "exact": "16598062275523971834049631454764644604049784928969747599982629318762611245651632585598828195788415177152791546445203156729580604301647101231547499336455854748244727213606038094741504/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x1.0000000000000p+0",
+       "-0x1.8000000000000p-1",
+       "0x0.0p+0"
+      ],
+      [
+       "0x0.0p+0",
+       "0x0.0p+0",
+       "0x1.0000000000000p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y",
+      "z"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": [
+       "z"
+      ]
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.ff0ff87c0dd92p+9",
+      "exact": "627778993549274513408/614190176754465293"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau_b": "0x0.0p+0"
+     },
+     "w": [
+      "0x1.8000000000000p-1",
+      "0x1.0000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.7f4bfa5d0a62ep+9",
+        "exact": "-470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+0",
+        "exact": "1151747447297946624/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.3f69fb4d88a7bp+10",
+       "exact": "784723741936593141760/614190176754465293"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.7f4bfa5d0a62ep+9",
+        "exact": "470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.ff0ff87c0dd92p+9",
+        "exact": "627778993549274513408/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.20542f0fbc4bep-20",
+      "exact": "3298534883328/3070950883772326465"
+     },
+     {
+      "binary64": "-0x1.b07e46979a71dp-21",
+      "exact": "-2473901162496/3070950883772326465"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_R1_stop_scaled_2m600",
+   "note": "bit-for-bit identical to P_R1_stop",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p-599",
+       "exact": "3/4149515568880992958512407863691161151012446232242436899995657329690652811412908146399707048947103794288197886611300789182395151075411775307886874834113963687061181803401509523685376"
+      },
+      {
+       "binary64": "0x1.0000000000000p-598",
+       "exact": "1/1037378892220248239628101965922790287753111558060609224998914332422663202853227036599926762236775948572049471652825197295598787768852943826971718708528490921765295450850377380921344"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x1.8000000000000p+0",
+       "-0x1.2000000000000p+0",
+       "0x0.0p+0"
+      ],
+      [
+       "0x0.0p+0",
+       "0x0.0p+0",
+       "0x1.8000000000000p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y",
+      "z"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": [
+       "z"
+      ]
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.54b55052b3e61p+9",
+      "exact": "1255557987098549026816/1842570530263395879"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.c200000000000p+1",
+      "exact": "225/64"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.c200000000000p+1",
+      "exact": "225/64"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau_b": "0x0.0p+0"
+     },
+     "w": [
+      "0x1.2000000000000p+0",
+      "0x1.8000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.7f4bfa5d0a62ep+9",
+        "exact": "-470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+0",
+        "exact": "1151747447297946624/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.3f69fb4d88a7bp+10",
+       "exact": "784723741936593141760/614190176754465293"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.7f4bfa5d0a62ep+9",
+        "exact": "470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.ff0ff87c0dd92p+9",
+        "exact": "627778993549274513408/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.20542f0fbc4bep-20",
+      "exact": "3298534883328/3070950883772326465"
+     },
+     {
+      "binary64": "-0x1.b07e46979a71dp-21",
+      "exact": "-2473901162496/3070950883772326465"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_R1_stop_times_3",
+   "note": "the same exact system as P_R1_stop (positive factor 3); binary64 outputs may differ by rounding",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.2000000000000p+3",
+       "exact": "9/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+3",
+       "exact": "12/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "-0x1.0000000000000p+0",
+       "0x1.8000000000000p-1",
+       "0x0.0p+0"
+      ],
+      [
+       "0x0.0p+0",
+       "0x0.0p+0",
+       "-0x1.0000000000000p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y",
+      "z"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": [
+       "z"
+      ]
+     },
+     "mu_per_unit_w": {
+      "binary64": "-0x1.ff0ff87c0dd92p+9",
+      "exact": "-627778993549274513408/614190176754465293"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau_b": "0x0.0p+0"
+     },
+     "w": [
+      "-0x1.8000000000000p-1",
+      "-0x1.0000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.7f4bfa5d0a62ep+9",
+        "exact": "-470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+0",
+        "exact": "1151747447297946624/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "-0x1.3f69fb4d88a7bp+10",
+       "exact": "-784723741936593141760/614190176754465293"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.7f4bfa5d0a62ep+9",
+        "exact": "470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.ff0ff87c0dd92p+9",
+        "exact": "627778993549274513408/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.20542f0fbc4bep-20",
+      "exact": "3298534883328/3070950883772326465"
+     },
+     {
+      "binary64": "-0x1.b07e46979a71dp-21",
+      "exact": "-2473901162496/3070950883772326465"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_R1_stop_negative",
+   "note": "the same u and global force as P_R1_stop; the along-direction scalar negated",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "-0x1.8000000000000p+1",
+       "exact": "-3/1"
+      },
+      {
+       "binary64": "-0x1.0000000000000p+2",
+       "exact": "-4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x1.8000000000000p+0",
+       "-0x1.0000000000000p-1",
+       "0x0.0p+0"
+      ],
+      [
+       "0x0.0p+0",
+       "0x0.0p+0",
+       "0x1.8000000000000p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y",
+      "z"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": [
+       "z"
+      ]
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.5535ad92138e2p+9",
+      "exact": "78472374193659314176/114991424417335799"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.4000000000000p+1",
+      "exact": "5/2"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.4000000000000p+1",
+      "exact": "5/2"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau_b": "0x0.0p+0"
+     },
+     "w": [
+      "0x1.0000000000000p-1",
+      "0x1.8000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.5535ad92138e2p+8",
+        "exact": "-39236187096829657088/114991424417335799"
+       },
+       {
+        "binary64": "0x1.7bdd2715567c0p-2",
+        "exact": "42657312862886912/114991424417335799"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.7bdd2715567c0p-1",
+        "exact": "85314625725773824/114991424417335799"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.7bdd2715567c0p-1",
+        "exact": "85314625725773824/114991424417335799"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.0dbffbdd811d4p+10",
+       "sign": 1,
+       "square": "15394783778974220746772694037796686397440/13223027689527851800544721126968401"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.5535ad92138e2p+8",
+        "exact": "39236187096829657088/114991424417335799"
+       },
+       {
+        "binary64": "0x1.ffd0845b1d553p+9",
+        "exact": "117708561290488971264/114991424417335799"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.00ab63d808fc1p-21",
+      "exact": "274877906944/574957122086678995"
+     },
+     {
+      "binary64": "-0x1.5639da7561502p-23",
+      "exact": "-274877906944/1724871366260036985"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_R3_stop_plane_13",
+   "note": "irrational along-direction scalar",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.0000000000000p+0",
+       "exact": "1/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x1.0000000000000p+0",
+       "-0x1.8000000000000p-1",
+       "0x0.0p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": "i32::MIN"
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.ff0ff87c0dd92p+9",
+      "exact": "627778993549274513408/614190176754465293"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau_b": "0x0.0p+0"
+     },
+     "w": [
+      "0x1.8000000000000p-1",
+      "0x1.0000000000000p+0",
+      "0x1.4000000000000p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.7f4bfa5d0a62ep+9",
+        "exact": "-470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+0",
+        "exact": "1151747447297946624/614190176754465293"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "guide_uz_B": {
+      "components": [
+       {
+        "binary64": "-0x1.3f69fb4d88a7bp+10",
+        "exact": "-784723741936593141760/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e00f07e44dbaap+1",
+        "exact": "2303494894595893248/614190176754465293"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.c3b83790647fep+10",
+       "sign": 1,
+       "square": "1231582702317937659741815523023734911795200/377229573221681318756341014341575849"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.7f4bfa5d0a62ep+9",
+        "exact": "470834245161955885056/614190176754465293"
+       },
+       {
+        "binary64": "0x1.ff0ff87c0dd92p+9",
+        "exact": "627778993549274513408/614190176754465293"
+       },
+       {
+        "binary64": "0x1.3f69fb4d88a7bp+10",
+        "exact": "784723741936593141760/614190176754465293"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.20542f0fbc4bep-20",
+      "exact": "3298534883328/3070950883772326465"
+     },
+     {
+      "binary64": "-0x1.b07e46979a71dp-21",
+      "exact": "-2473901162496/3070950883772326465"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_R4_guide_plus_stop",
+   "note": "UZ rigid record plus stop (3,4,5): reduced to 3u_x + 4u_y = 0 on F = {x, y}",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "guide_uz_B": {
+     "axis": "Z",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x1.4000000000000p+2",
+       "exact": "5/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [],
+     "free_axes": [
+      "y"
+     ],
+     "lifted_remainder_exponent": {
+      "x": "i32::MIN",
+      "y": "i32::MIN",
+      "z": "i32::MIN"
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.0000000000000p+10",
+      "exact": "1024/1"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.0000000000000p+0",
+      "exact": "1/1"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.0000000000000p+0",
+      "exact": "1/1"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau_b": "0x0.0p+0"
+     },
+     "w": [
+      "0x1.8000000000000p-1",
+      "0x1.0000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.4000000000000p+10",
+       "exact": "1280/1"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.8000000000000p+9",
+        "exact": "768/1"
+       },
+       {
+        "binary64": "0x1.0000000000000p+10",
+        "exact": "1024/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     },
+     "ux_B": {
+      "components": [
+       {
+        "binary64": "-0x1.8000000000000p+9",
+        "exact": "-768/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "uz_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_R4_full_fix",
+   "note": "the node's translations fixed; attribution unique",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "ux_B": {
+     "axis": "X",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "uz_B": {
+     "axis": "Z",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [],
+     "free_axes": [
+      "y"
+     ],
+     "lifted_remainder_exponent": {
+      "x": "i32::MIN",
+      "y": "i32::MIN",
+      "z": "i32::MIN"
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.0000000000000p+10",
+      "exact": "1024/1"
+     },
+     "n_F_exact": {
+      "binary64": "0x0.0p+0",
+      "exact": "1/17218479456385750618067377696052635483579924745448689921733236816400740691241745619397484537236046173286370919031961587788584927290816661024991609882728717344659503471655990880884679896520055123906467064419056526231345685268240569209892573766037966584735183775739433978714578587782701380797240772477647874555986712746271362892227516205318914435913511141036261376"
+     },
+     "n_F_rounds_to_zero": true,
+     "n_w": {
+      "binary64": "0x1.0000000000000p+0",
+      "exact": "1/1"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 600,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau_b": "0x0.0p+0"
+     },
+     "w": [
+      "0x1.0000000000000p+600",
+      "0x1.0000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.0000000000000p+610",
+       "sign": 1,
+       "square": "18054884314459144840090618635016088304830303169883605483371350527994223071059504654605336746116824352199929672794858153877003228718895371150941602324392147518393683512295152293914534107173413321605347608540276616049559533275830623099832315429297026849555280062829752723664617957262833883070847540241522097710418323304634240616080360032508486023552445858223238809649152/1"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.0000000000000p+610",
+        "exact": "4249103942534136789516705652419749018636744941816255385595553105603228478886817941913300018121834285351114635889972008122772634701221657915276159830132698815550650166683145752253825024/1"
+       },
+       {
+        "binary64": "0x1.0000000000000p+10",
+        "exact": "1024/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     },
+     "ux_B": {
+      "components": [
+       {
+        "binary64": "-0x1.0000000000000p+610",
+        "exact": "-4249103942534136789516705652419749018636744941816255385595553105603228478886817941913300018121834285351114635889972008122772634701221657915276159830132698815550650166683145752253825024/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "uz_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_R4_tiny_restricted_direction",
+   "note": "review P1-1's regression at product level: the node fixed, d_F = (2^-600); attribution must rescale d_F exactly",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.0000000000000p+0",
+       "exact": "1/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p-600",
+       "exact": "1/4149515568880992958512407863691161151012446232242436899995657329690652811412908146399707048947103794288197886611300789182395151075411775307886874834113963687061181803401509523685376"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "ux_B": {
+     "axis": "X",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "uz_B": {
+     "axis": "Z",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "code": "SUPPORT_CONSTRAINT_REDUNDANT"
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_R4_redundant",
+   "note": "redundant: SUPPORT_CONSTRAINT_REDUNDANT",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "ux_B": {
+     "axis": "X",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "uy_B": {
+     "axis": "Y",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x1.0000000000000p+0",
+       "-0x1.8000000000000p-1",
+       "0x0.0p+0"
+      ],
+      [
+       "0x0.0p+0",
+       "0x0.0p+0",
+       "0x1.0000000000000p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y",
+      "z"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": [
+       "z"
+      ]
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.fef1d1aa79c78p+9",
+      "exact": "12634161580499005772574387293407674368/12363533585195113071501715484780957"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau_b": "0x0.0p+0"
+     },
+     "w": [
+      "0x1.8000000000000p-1",
+      "0x1.0000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.7f355d3fdb55ap+9",
+        "exact": "-9475621185374254329430790470055755776/12363533585195113071501715484780957"
+       },
+       {
+        "binary64": "0x1.dff2b5561bb7ap+0",
+        "exact": "23179117967647289420649507787797504/12363533585195113071501715484780957"
+       },
+       {
+        "binary64": "-0x1.42351e771c5dbp-2",
+        "exact": "-3890257030856964296959806960304128/12363533585195113071501715484780957"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.42351e771c5dbp-1",
+        "exact": "7780514061713928593919613920608256/12363533585195113071501715484780957"
+       },
+       {
+        "binary64": "0x1.dff2b5561bb7ap+1",
+        "exact": "46358235935294578841299015575595008/12363533585195113071501715484780957"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.42351e771c5dbp-1",
+        "exact": "7780514061713928593919613920608256/12363533585195113071501715484780957"
+       },
+       {
+        "binary64": "0x1.dff2b5561bb7ap+1",
+        "exact": "46358235935294578841299015575595008/12363533585195113071501715484780957"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "spring_B": {
+      "along_direction": {
+       "binary64": "0x1.92c26614e3752p-2",
+       "exact": "4862821288571205371199758700380160/12363533585195113071501715484780957"
+      },
+      "global_force": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.e34fadb2aa8c8p-3",
+        "exact": "2917692773142723222719855220228096/12363533585195113071501715484780957"
+       },
+       {
+        "binary64": "0x1.42351e771c5dbp-2",
+        "exact": "3890257030856964296959806960304128/12363533585195113071501715484780957"
+       }
+      ],
+      "kind": "skew_spring"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.3f57230a8c1cbp+10",
+       "exact": "15792701975623757215717984116759592960/12363533585195113071501715484780957"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.7f355d3fdb55ap+9",
+        "exact": "9475621185374254329430790470055755776/12363533585195113071501715484780957"
+       },
+       {
+        "binary64": "0x1.fef1d1aa79c78p+9",
+        "exact": "12634161580499005772574387293407674368/12363533585195113071501715484780957"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.20432c4b29114p-20",
+      "exact": "66383589006801274944972914688/61817667925975565357508577423904785"
+     },
+     {
+      "binary64": "-0x1.b064c270bd99dp-21",
+      "exact": "-49787691755100956208729686016/61817667925975565357508577423904785"
+     },
+     {
+      "binary64": "0x1.2248481e0028cp-23",
+      "exact": "8356095265176316855569088512/61817667925975565357508577423904785"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_RS_stop_and_spring",
+   "note": "a skew stop and a skew spring at B",
+   "slice": "S-K1",
+   "supports_at_B": {
+    "spring_B": {
+     "direction": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      }
+     ],
+     "stiffness": {
+      "binary64": "0x1.0000000000000p+20",
+      "exact": "1048576/1"
+     }
+    },
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "byte_identical_twin": "the same document with the record's restraint UY and no direction",
+   "expect": {
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "components": [
+       {
+        "binary64": "0x1.0000000000000p+10",
+        "exact": "1024/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_AX_axis_y_direction",
+   "note": "a line_stop with token UX and direction (0,2,0) lowers to UY: byte-identical to a plain UY line_stop",
+   "slice": "today",
+   "supports_at_B": {
+    "stop_B": {
+     "axis": "Y",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "byte_identical_twin": "the same document without direction",
+   "expect": {
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "components": [
+       {
+        "binary64": "-0x1.0000000000000p+10",
+        "exact": "-1024/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x1.0000000000000p+10",
+     "exact": "1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_AX_axis_neg_x_direction",
+   "note": "a line_stop with token UX and direction (-1,0,0): byte-identical to a plain UX line_stop (no along-direction row)",
+   "slice": "today",
+   "supports_at_B": {
+    "stop_B": {
+     "axis": "X",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.7ee7014adaeeep+9",
+        "exact": "-7533347922591294160896/9837165608369961797"
+       },
+       {
+        "binary64": "0x1.df90915053e32p+0",
+        "exact": "18427959156767145984/9837165608369961797"
+       },
+       {
+        "binary64": "-0x1.67ac6cfc3eea6p+0",
+        "exact": "-13820969367575359488/9837165608369961797"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.67ac6cfc3eea6p+1",
+        "exact": "27641938735150718976/9837165608369961797"
+       },
+       {
+        "binary64": "0x1.df90915053e32p+1",
+        "exact": "36855918313534291968/9837165608369961797"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.67ac6cfc3eea6p+1",
+        "exact": "27641938735150718976/9837165608369961797"
+       },
+       {
+        "binary64": "0x1.df90915053e32p+1",
+        "exact": "36855918313534291968/9837165608369961797"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_1": {
+      "along_direction": {
+       "binary64": "0x1.3f15d6690bc71p+10",
+       "exact": "12555579870985490268160/9837165608369961797"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.7ee7014adaeeep+9",
+        "exact": "7533347922591294160896/9837165608369961797"
+       },
+       {
+        "binary64": "0x1.fe89570e793e7p+9",
+        "exact": "10044463896788392214528/9837165608369961797"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     },
+     "stop_2": {
+      "along_direction": {
+       "binary64": "0x1.c197883b4ea4fp+0",
+       "exact": "17276211709469199360/9837165608369961797"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.0dc151bd2f2fcp+0",
+        "exact": "10365727025681519616/9837165608369961797"
+       },
+       {
+        "binary64": "0x1.67ac6cfc3eea6p+0",
+        "exact": "13820969367575359488/9837165608369961797"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.20083a837d9d6p-20",
+      "exact": "52776558133248/49185828041849808985"
+     },
+     {
+      "binary64": "-0x1.b00c57c53c6c1p-21",
+      "exact": "-39582418599936/49185828041849808985"
+     },
+     {
+      "binary64": "0x1.440941d3ed511p-21",
+      "exact": "29686813949952/49185828041849808985"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_K2_two_stops_3d",
+   "note": "two stops at B",
+   "s_k1_refusal": "SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED",
+   "slice": "S-K2",
+   "supports_at_B": {
+    "stop_1": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "stop_2": {
+     "direction": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.0000000000000p+10",
+        "exact": "1024/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "-0x1.0000000000000p+11",
+        "exact": "-2048/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "-0x1.0000000000000p+11",
+        "exact": "-2048/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_1": {
+      "along_direction": {
+       "binary64": "0x1.999999999999ap+9",
+       "exact": "4096/5"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.eb851eb851eb8p+8",
+        "exact": "12288/25"
+       },
+       {
+        "binary64": "0x1.47ae147ae147bp+9",
+        "exact": "16384/25"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     },
+     "stop_2": {
+      "along_direction": {
+       "binary64": "0x1.3333333333333p+9",
+       "exact": "3072/5"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "-0x1.eb851eb851eb8p+8",
+        "exact": "-12288/25"
+       },
+       {
+        "binary64": "0x1.70a3d70a3d70ap+8",
+        "exact": "9216/25"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "-0x1.cd450cc1b5ac7p-12",
+      "exact": "-274877906944/624862981389945"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    }
+   ],
+   "name": "P_K2_orthogonal_pair",
+   "note": "two orthogonal stops: the xy translations fixed",
+   "s_k1_refusal": "SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED",
+   "slice": "S-K2",
+   "supports_at_B": {
+    "stop_1": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "stop_2": {
+     "direction": [
+      {
+       "binary64": "-0x1.0000000000000p+2",
+       "exact": "-4/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_1": {
+      "along_direction": {
+       "binary64": "-0x1.4000000000000p+60",
+       "exact": "-1441151880758558720/1"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "-0x1.8000000000000p+59",
+        "exact": "-864691128455135232/1"
+       },
+       {
+        "binary64": "-0x1.0000000000000p+60",
+        "exact": "-1152921504606846976/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     },
+     "stop_2": {
+      "along_direction": {
+       "binary64": "0x1.4000000000003p+60",
+       "sign": 1,
+       "square": "2076918743413933412595439966511693824/1"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "0x1.8000000000000p+59",
+        "exact": "864691128455135232/1"
+       },
+       {
+        "binary64": "0x1.0000000000004p+60",
+        "exact": "1152921504606848000/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_K2_near_parallel",
+   "note": "exact rank 2 with multipliers of order 2^48 P",
+   "s_k1_refusal": "SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED",
+   "slice": "S-K2",
+   "supports_at_B": {
+    "stop_1": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "stop_2": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000004p+2",
+       "exact": "1125899906842625/281474976710656"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "code": "SUPPORT_CONSTRAINT_REDUNDANT"
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_K2_parallel",
+   "note": "redundant",
+   "s_k1_refusal": "SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED",
+   "slice": "S-K2",
+   "supports_at_B": {
+    "stop_1": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    },
+    "stop_2": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+2",
+       "exact": "6/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+3",
+       "exact": "8/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x1.0000000000000p+0",
+       "-0x1.8000000000000p-1",
+       "0x0.0p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": "i32::MIN"
+     },
+     "mu_per_unit_w": {
+      "binary64": "-0x1.c58e0af184441p+10",
+      "exact": "-299111117711307808089344303527/164870420167805490962628608"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "-0x1.4000000000000p-10",
+       "exact": "-5/4096"
+      },
+      {
+       "binary64": "0x1.0000000000000p-10",
+       "exact": "1/1024"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "-0x1.4000000000000p-10",
+       "exact": "-5/4096"
+      },
+      "tau_b": "-0x1.4000000000000p-10"
+     },
+     "w": [
+      "0x1.8000000000000p-1",
+      "0x1.0000000000000p+0",
+      "0x1.4000000000000p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "0x1.542a883523331p+10",
+        "exact": "897333353133923424268032910581/659481680671221963850514432"
+       },
+       {
+        "binary64": "0x1.62c70578c2220p+11",
+        "exact": "467938427963140630835075998119/164870420167805490962628608"
+       },
+       {
+        "binary64": "-0x1.1c27a004ff3c8p+11",
+        "exact": "-624862981389945/274877906944"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.1c27a004ff3c8p+12",
+        "exact": "624862981389945/137438953472"
+       },
+       {
+        "binary64": "0x1.62c70578c2220p+12",
+        "exact": "467938427963140630835075998119/82435210083902745481314304"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "guide_uz_B": {
+      "components": [
+       {
+        "binary64": "0x1.1bd0336df8f38p+12",
+        "exact": "766646935657686470873899110193445/168827310251832822745731694592"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x1.1c27a004ff3c8p+12",
+        "exact": "624862981389945/137438953472"
+       },
+       {
+        "binary64": "0x1.62c70578c2220p+12",
+        "exact": "467938427963140630835075998119/82435210083902745481314304"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "-0x1.90e3bf8c8ed58p+11",
+       "sign": -1,
+       "square": "2236686518462695888070240467499087118103412055118117615993225/217458043570469788598305988857276411468557415520141312"
+      },
+      "d_dot_u_exact": "0/1",
+      "global_force": [
+       {
+        "binary64": "-0x1.542a883523331p+10",
+        "exact": "-897333353133923424268032910581/659481680671221963850514432"
+       },
+       {
+        "binary64": "-0x1.c58e0af184441p+10",
+        "exact": "-299111117711307808089344303527/164870420167805490962628608"
+       },
+       {
+        "binary64": "-0x1.1b78c6d6f2aa9p+11",
+        "exact": "-1495555588556539040446721517635/659481680671221963850514432"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "-0x1.ffc4de176feb3p-20",
+      "exact": "-5995245000321303/3144653704982862300160"
+     },
+     {
+      "binary64": "-0x1.3fa00b165b9b0p-10",
+      "exact": "-3744328291958171/3070950883772326465"
+     },
+     {
+      "binary64": "0x1.0000000000000p-10",
+      "exact": "1/1024"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_K3_moving_guide_plus_stop",
+   "note": "UZ moved by h = 2^-10 m: 3u_x + 4u_y = -5h",
+   "s_k1_refusal": "SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED",
+   "slice": "S-K3",
+   "supports_at_B": {
+    "guide_uz_B": {
+     "axis": "Z",
+     "movement": {
+      "binary64": "0x1.0000000000000p-10",
+      "exact": "1/1024"
+     }
+    },
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x1.4000000000000p+2",
+       "exact": "5/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x1.0000000000000p+0",
+       "-0x1.8000000000000p-1",
+       "0x0.0p+0"
+      ],
+      [
+       "0x0.0p+0",
+       "0x0.0p+0",
+       "0x1.0000000000000p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y",
+      "z"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": [
+       "z"
+      ]
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.9b6667653b235p+11",
+      "exact": "135655386722540814732003428027/41217605041951372740657152"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p-10",
+       "exact": "1/1024"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x1.0000000000000p-10",
+       "exact": "1/1024"
+      },
+      "tau_b": "0x1.0000000000000p-10"
+     },
+     "w": [
+      "0x1.8000000000000p-1",
+      "0x1.0000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.348ccd8bec5a8p+11",
+        "exact": "-406966160167622444196010284081/164870420167805490962628608"
+       },
+       {
+        "binary64": "-0x1.1b6667653b235p+11",
+        "exact": "-93448559159582609045570504379/41217605041951372740657152"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "-0x1.1b6667653b235p+12",
+        "exact": "-93448559159582609045570504379/20608802520975686370328576"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "-0x1.1b6667653b235p+12",
+        "exact": "-93448559159582609045570504379/20608802520975686370328576"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.0120009f44f61p+12",
+       "exact": "678276933612704073660017140135/164870420167805490962628608"
+      },
+      "d_dot_u_exact": "1/256",
+      "global_force": [
+       {
+        "binary64": "0x1.348ccd8bec5a8p+11",
+        "exact": "406966160167622444196010284081/164870420167805490962628608"
+       },
+       {
+        "binary64": "0x1.9b6667653b235p+11",
+        "exact": "135655386722540814732003428027/41217605041951372740657152"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.d0341ccabca25p-19",
+      "exact": "2719013874301803/786163426245715575040"
+     },
+     {
+      "binary64": "0x1.fea3d8ea67f28p-11",
+      "exact": "2991009611474044/3070950883772326465"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_K3_stop_ground_meaning_A",
+   "note": "meaning A: the stop's ground moves by h e_y: d^T u = 4h",
+   "s_k1_refusal": "IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED",
+   "slice": "S-K3",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x1.0000000000000p-8",
+      "exact": "1/256"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x1.0000000000000p+0",
+       "-0x1.8000000000000p-1",
+       "0x0.0p+0"
+      ],
+      [
+       "0x0.0p+0",
+       "0x0.0p+0",
+       "0x1.0000000000000p+0"
+      ]
+     ],
+     "free_axes": [
+      "x",
+      "y",
+      "z"
+     ],
+     "lifted_remainder_exponent": {
+      "x": [
+       "x"
+      ],
+      "y": [
+       "x"
+      ],
+      "z": [
+       "z"
+      ]
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.e24f01b6c90eap+11",
+      "exact": "636147398512548933041053491623/164870420167805490962628608"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.9000000000000p+0",
+      "exact": "25/16"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x1.4000000000000p-10",
+       "exact": "5/4096"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x1.4000000000000p-10",
+       "exact": "5/4096"
+      },
+      "tau_b": "0x1.4000000000000p-10"
+     },
+     "w": [
+      "0x1.8000000000000p-1",
+      "0x1.0000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "-0x1.69bb414916cafp+11",
+        "exact": "-1908442195537646799123160474869/659481680671221963850514432"
+       },
+       {
+        "binary64": "-0x1.624f01b6c90eap+11",
+        "exact": "-467320088260716110295321797031/164870420167805490962628608"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "-0x1.624f01b6c90eap+12",
+        "exact": "-467320088260716110295321797031/82435210083902745481314304"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "-0x1.624f01b6c90eap+12",
+        "exact": "-467320088260716110295321797031/82435210083902745481314304"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.2d7161123da92p+12",
+       "exact": "3180736992562744665205267458115/659481680671221963850514432"
+      },
+      "d_dot_u_exact": "5/1024",
+      "global_force": [
+       {
+        "binary64": "0x1.69bb414916cafp+11",
+        "exact": "1908442195537646799123160474869/659481680671221963850514432"
+       },
+       {
+        "binary64": "0x1.e24f01b6c90eap+11",
+        "exact": "636147398512548933041053491623/164870420167805490962628608"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x1.101b4f0dba20cp-18",
+      "exact": "12750644441377047/3144653704982862300160"
+     },
+     {
+      "binary64": "0x1.3f33eb84b5b46p-10",
+      "exact": "3739380489633179/3070950883772326465"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_K3_stop_ground_meaning_B",
+   "note": "meaning B: the stop's ground moves by h along +d/|d|: d^T u = 5h",
+   "s_k1_refusal": "IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED",
+   "slice": "S-K3",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x1.4000000000000p-8",
+      "exact": "5/1024"
+     }
+    }
+   }
+  },
+  {
+   "expect": {
+    "attribution": {
+     "Q_on_F_columns_from_w": [
+      [
+       "0x0.0p+0",
+       "0x0.0p+0",
+       "0x1.0000000000000p+0"
+      ]
+     ],
+     "free_axes": [
+      "y",
+      "z"
+     ],
+     "lifted_remainder_exponent": {
+      "x": "i32::MIN",
+      "y": "i32::MIN",
+      "z": [
+       "z"
+      ]
+     },
+     "mu_per_unit_w": {
+      "binary64": "0x1.551db803bf6d6p+11",
+      "exact": "3000488851012459/1099511627776"
+     },
+     "n_F_exact": {
+      "binary64": "0x1.0000000000000p+0",
+      "exact": "1/1"
+     },
+     "n_F_rounds_to_zero": false,
+     "n_w": {
+      "binary64": "0x1.0000000000000p+0",
+      "exact": "1/1"
+     },
+     "particular_solution_u0": [
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      {
+       "binary64": "0x1.8000000000000p-11",
+       "exact": "3/4096"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "pivot_on_F": "y",
+     "restricted_scale_exponent": 0,
+     "tau": {
+      "error_abs_upper_binary64": "0x0.0p+0",
+      "error_tau_minus_tau_b": {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      },
+      "tau": {
+       "binary64": "0x1.8000000000000p-11",
+       "exact": "3/4096"
+      },
+      "tau_b": "0x1.8000000000000p-11"
+     },
+     "w": [
+      "0x1.8000000000000p-1",
+      "0x1.0000000000000p+0",
+      "0x0.0p+0"
+     ]
+    },
+    "records": {
+     "anchor_A": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "-0x1.aa3b70077edacp+10",
+        "exact": "-1874588944169835/1099511627776"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "-0x1.aa3b70077edacp+11",
+        "exact": "-1874588944169835/549755813888"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "rot_B": {
+      "components": [
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       },
+       {
+        "binary64": "-0x1.aa3b70077edacp+11",
+        "exact": "-1874588944169835/549755813888"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     },
+     "stop_B": {
+      "along_direction": {
+       "binary64": "0x1.aa652604af48cp+11",
+       "exact": "15002444255062295/4398046511104"
+      },
+      "d_dot_u_exact": "3/1024",
+      "global_force": [
+       {
+        "binary64": "0x1.ffac94059f241p+10",
+        "exact": "9001466553037377/4398046511104"
+       },
+       {
+        "binary64": "0x1.551db803bf6d6p+11",
+        "exact": "3000488851012459/1099511627776"
+       },
+       {
+        "binary64": "0x0.0p+0",
+        "exact": "0/1"
+       }
+      ],
+      "kind": "skew_stop"
+     },
+     "ux_B": {
+      "components": [
+       {
+        "binary64": "-0x1.ffac94059f241p+10",
+        "exact": "-9001466553037377/4398046511104"
+       }
+      ],
+      "kind": "rigid_axis_rows"
+     }
+    },
+    "u_B_translations": [
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     },
+     {
+      "binary64": "0x1.8000000000000p-11",
+      "exact": "3/4096"
+     },
+     {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    ]
+   },
+   "load_at_B": [
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    },
+    {
+     "binary64": "-0x1.0000000000000p+10",
+     "exact": "-1024/1"
+    },
+    {
+     "binary64": "0x0.0p+0",
+     "exact": "0/1"
+    }
+   ],
+   "name": "P_K3_A_ground_x_with_ux_held",
+   "note": "meaning A with UX held at B: Delta = h e_x gives d^T u = 3h; Delta is not a particular solution",
+   "s_k1_refusal": "IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED",
+   "slice": "S-K3",
+   "supports_at_B": {
+    "stop_B": {
+     "direction": [
+      {
+       "binary64": "0x1.8000000000000p+1",
+       "exact": "3/1"
+      },
+      {
+       "binary64": "0x1.0000000000000p+2",
+       "exact": "4/1"
+      },
+      {
+       "binary64": "0x0.0p+0",
+       "exact": "0/1"
+      }
+     ],
+     "movement": {
+      "binary64": "0x1.8000000000000p-9",
+      "exact": "3/1024"
+     }
+    },
+    "ux_B": {
+     "axis": "X",
+     "movement": {
+      "binary64": "0x0.0p+0",
+      "exact": "0/1"
+     }
+    }
+   }
+  }
+ ],
+ "spec": {
+  "condensed_tip_stiffness": {
+   "k_axial_EA_over_L": {
+    "binary64": "0x1.5451d62d2c8f8p+29",
+    "exact": "748370878159135/1048576"
+   },
+   "k_transverse_12EI_over_L3": {
+    "binary64": "0x1.1c27a004ff3c8p+21",
+    "exact": "624862981389945/268435456"
+   }
+  },
+  "leaves": {
+   "A_m2": "0x1.1041782423a60p-6",
+   "I_m4": "0x1.2f19333887b80p-14",
+   "J_m4": "0x1.2f19333887b80p-13"
+  },
+  "load_magnitude_P_N": {
+   "binary64": "0x1.0000000000000p+10",
+   "exact": "1024/1"
+  },
+  "material": {
+   "E_Pa": {
+    "binary64": "0x1.4000000000000p+37",
+    "exact": "171798691840/1"
+   },
+   "G_Pa": {
+    "binary64": "0x1.0000000000000p+36",
+    "exact": "68719476736/1"
+   }
+  },
+  "member": "one straight Euler-Bernoulli member A-B (model_settings shear_model euler_bernoulli)",
+  "nodes": {
+   "A": [
+    0,
+    0,
+    0
+   ],
+   "B": [
+    4,
+    0,
+    0
+   ]
+  },
+  "records": "A: anchor (all six DOFs). B: one rigid record restraining RX, RY and RZ (`rot_B`), plus each case's records at B. Load: a concentrated nodal force at B.",
+  "section": "OD 0.213 m, wall 0.0287 m; the leaves below are the binary64 values the product forms from them, which the product-side consumer checks bit for bit",
+  "skew_spring_stiffness_N_per_m": {
+   "binary64": "0x1.0000000000000p+20",
+   "exact": "1048576/1"
+  },
+  "units": "N, m, rad"
+ }
+}

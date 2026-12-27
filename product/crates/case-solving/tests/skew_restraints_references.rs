@@ -13,6 +13,10 @@ use open_pipe_stress_product_physics::{
 };
 use serde_json::{json, Value};
 
+#[cfg(not(swbpipe_replay))]
+#[path = "common/declared_no_pressure.rs"]
+mod declared_no_pressure;
+
 const REFERENCES: &str = include_str!("../../../reference/validation/references/skew_restraints/references.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const PROV: &str = "skew_restraints invented benchmark input; not library, component, material-catalog or code data";
@@ -185,6 +189,18 @@ fn load_of(case: &Value) -> [f64; 3] {
     [b64(&l[0]), b64(&l[1]), b64(&l[2])]
 }
 
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn the_declared_form_of_the_bound_test_solves_as_the_undeclared_one() {
+    for (name, records) in s_k1_cases().into_iter().filter(|(name, _)| !name.ends_with("2p600")) {
+        let mut doc = document(&records, load_of(&product_case(name)));
+        doc["model"]["pipe_segments"][0]["section"] = json!({"outside_diameter": qv(0.213, "m"), "wall_thickness": qv(0.0287, "m")});
+        for mode in MODES {
+            assert!(declared_no_pressure::same_results_and_solved(name, &doc, mode), "{name} {mode:?}: no result");
+        }
+    }
+}
+
 #[test]
 fn s_k1_product_cases_match_references_in_both_modes() {
     for (name, records) in s_k1_cases() {
@@ -212,40 +228,50 @@ fn s_k1_product_cases_match_references_in_both_modes() {
                 scale = scale.max(u[k].abs());
                 close(observed, u[k], scale, &format!("{what}: u_B,{axis}"));
             }
-            for (id, record) in expect["records"].as_object().unwrap() {
-                match record["kind"].as_str().unwrap() {
-                    "skew_stop" | "skew_spring" => {
-                        let g: Vec<f64> = record["global_force"].as_array().unwrap().iter().map(b64).collect();
-                        for (k, c) in ["Fx", "Fy", "Fz"].iter().enumerate() {
-                            let observed = row(&out, "support_reaction_component_v2", id, Some(c))
-                                .unwrap_or_else(|| panic!("{what}: {id} {c}"))["value"].as_f64().unwrap();
-                            close(observed, g[k], reaction_scale, &format!("{what}: {id} {c}"));
-                        }
-                        let along = row(&out, ALONG, id, Some("along_direction")).unwrap_or_else(|| panic!("{what}: {id} along"));
-                        close(along["value"].as_f64().unwrap(), b64(&record["along_direction"]), reaction_scale, &format!("{what}: {id} along"));
-                        assert_eq!(along["unit"], "N");
-                        assert_eq!(along["metadata"]["coordinate_system"], "support_direction");
-                        assert_eq!(along["metadata"]["sign_convention"], "support_on_pipe_positive_along_authored_direction");
-                    }
-                    "rigid_axis_rows" => {
-                        let components = record["components"].as_array().unwrap();
-                        let names: &[&str] = match id.as_str() {
-                            "anchor_A" => &["Fx", "Fy", "Fz", "Mx", "My", "Mz"],
-                            "rot_B" => &["Mx", "My", "Mz"],
-                            "guide_uz_B" | "uz_B" => &["Fz"],
-                            "ux_B" => &["Fx"],
-                            other => panic!("{what}: axis record {other}"),
-                        };
-                        for (value, c) in components.iter().zip(names) {
-                            let observed = row(&out, "support_reaction_component_v2", id, Some(c))
-                                .unwrap_or_else(|| panic!("{what}: {id} {c}"))["value"].as_f64().unwrap();
-                            close(observed, b64(value), reaction_scale, &format!("{what}: {id} {c}"));
-                        }
-                        assert!(row(&out, ALONG, id, None).is_none(), "{what}: no along row for an axis record");
-                    }
-                    other => panic!("{what}: kind {other}"),
+            records_match(&out, expect, reaction_scale, &what);
+        }
+    }
+}
+
+fn records_match(out: &Value, expect: &Value, scale: f64, what: &str) {
+    for (id, record) in expect["records"].as_object().unwrap() {
+        match record["kind"].as_str().unwrap() {
+            "skew_stop" | "skew_spring" => {
+                let g: Vec<f64> = record["global_force"].as_array().unwrap().iter().map(b64).collect();
+                for (k, c) in ["Fx", "Fy", "Fz"].iter().enumerate() {
+                    let observed = row(out, "support_reaction_component_v2", id, Some(c))
+                        .unwrap_or_else(|| panic!("{what}: {id} {c}"))["value"].as_f64().unwrap();
+                    close(observed, g[k], scale, &format!("{what}: {id} {c}"));
                 }
+                if matches!(id.as_str(), "spring_ux" | "spring_uy") {
+                    assert!(row(out, ALONG, id, None).is_none(), "{what}: no along row for a spring along an axis");
+                    continue;
+                }
+                let along = row(out, ALONG, id, Some("along_direction")).unwrap_or_else(|| panic!("{what}: {id} along"));
+                close(along["value"].as_f64().unwrap(), b64(&record["along_direction"]), scale, &format!("{what}: {id} along"));
+                assert_eq!(along["unit"], "N");
+                assert_eq!(along["metadata"]["coordinate_system"], "support_direction");
+                assert_eq!(along["metadata"]["sign_convention"], "support_on_pipe_positive_along_authored_direction");
             }
+            "rigid_axis_rows" => {
+                let components = record["components"].as_array().unwrap();
+                let names: &[&str] = match id.as_str() {
+                    "anchor_A" => &["Fx", "Fy", "Fz", "Mx", "My", "Mz"],
+                    "rot_B" => &["Mx", "My", "Mz"],
+                    "guide_uz_B" | "uz_B" => &["Fz"],
+                    "ux_B" => &["Fx"],
+                    "stop_B" if what.starts_with("P_AX_axis_y") => &["Fy"],
+                    "stop_B" => &["Fx"],
+                    other => panic!("{what}: axis record {other}"),
+                };
+                for (value, c) in components.iter().zip(names) {
+                    let observed = row(out, "support_reaction_component_v2", id, Some(c))
+                        .unwrap_or_else(|| panic!("{what}: {id} {c}"))["value"].as_f64().unwrap();
+                    close(observed, b64(value), scale, &format!("{what}: {id} {c}"));
+                }
+                assert!(row(out, ALONG, id, None).is_none(), "{what}: no along row for an axis record");
+            }
+            other => panic!("{what}: kind {other}"),
         }
     }
 }
@@ -579,4 +605,59 @@ fn a_transformed_load_outside_binary64_is_refused_on_the_numerically_unresolved_
         assert!(!message.contains("invalid input:") && !message.contains("InvalidInput"), "{mode:?}: {message}");
         assert!(rows(&out).iter().all(|r| r["basis_ref"]["ref_id"] != CASE), "{mode:?}: no partial rows for the case");
     }
+}
+
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn every_inclined_case_on_the_new_section_solves_to_its_reference_or_is_refused_by_name() {
+    let refs: Value = serde_json::from_str(include_str!("../../../reference/supports/skew.json")).unwrap();
+    let (mut solved, mut refused) = (Vec::new(), Vec::new());
+    for case in refs["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let mut doc = document(&[], load_of(case));
+        let model = &mut doc["model"];
+        model["pipe_segments"][0]["section"] = json!({"outside_diameter": qv(0.213, "m"), "wall_thickness": qv(0.0287, "m")});
+        for (id, given) in case["supports_at_B"].as_object().unwrap() {
+            let token = given["axis"].as_str().map_or("UY".to_string(), |axis| format!("U{axis}"));
+            let spring = !given["stiffness"].is_null();
+            let mut support = json!({"id": id, "node": "B", "family": if spring { "spring" } else { "line_stop" }, "restraints": [token], "provenance": PROV});
+            if let Some(d) = given["direction"].as_array() {
+                support["direction"] = json!({"x": b64(&d[0]), "y": b64(&d[1]), "z": b64(&d[2])});
+            }
+            if spring {
+                support["stiffness"] = json!({"dof": token, "value": qv(b64(&given["stiffness"]), "N/m")});
+            } else if b64(&given["movement"]) != 0.0 {
+                model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap().push(json!({"id": format!("motion:{id}"), "category": "imposed_displacement",
+                    "target": {"type": "support", "support": id, "dof": token}, "direction": token, "magnitude": qv(b64(&given["movement"]), "m"),
+                    "dimension": "displacement", "provenance": PROV}));
+            }
+            model["supports"].as_array_mut().unwrap().push(support);
+        }
+        let expect = &case["expect"];
+        let refusal = case["s_k1_refusal"].as_str().or(expect["code"].as_str());
+        for mode in MODES {
+            let what = format!("{name} {mode:?}");
+            if let Some(code) = refusal {
+                let out = run(&doc, mode);
+                assert!(codes(&out).iter().any(|c| c == code), "{what}: expected {code}, got {:?}", codes(&out));
+                assert!(rows(&out).is_empty(), "{what}: a refusal publishes nothing");
+                continue;
+            }
+            for out in entries(&doc, mode, !name.ends_with("2p600")) {
+                assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:?}", blocking(&out));
+                let u: Vec<f64> = expect["u_B_translations"].as_array().unwrap().iter().map(b64).collect();
+                let scale = u.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+                for (axis, expected) in ["x", "y", "z"].iter().zip(&u) {
+                    let observed = row(&out, &format!("global_nodal_displacement_{axis}"), "B", None).unwrap()["value"].as_f64().unwrap() / 1000.0;
+                    close(observed, *expected, scale, &format!("{what}: u_{axis}"));
+                }
+                let force = expect["records"].as_object().unwrap().values()
+                    .flat_map(|r| r.get("global_force").or_else(|| r.get("components")).and_then(Value::as_array).cloned().unwrap_or_default())
+                    .map(|v| b64(&v).abs()).fold(0.0_f64, f64::max);
+                records_match(&out, expect, force, &what);
+            }
+        }
+        if refusal.is_some() { refused.push(name) } else { solved.push(name) }
+    }
+    assert_eq!((solved.len(), refused.len()), (16, 9), "{solved:?} {refused:?}");
 }
