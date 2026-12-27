@@ -6,7 +6,8 @@ use std::{
 };
 use swbpipe_case_solving::{PreviewSolverMode, solve_straight_model};
 use swbpipe_results::reader::{
-    Basis, CSV_ROWS_PER_CHUNK, Column, Direction, DisplayUnits, Filter, Held, Query, Sort,
+    Basis, CSV_ROWS_PER_CHUNK, Column, Direction, DisplayUnits, Filter, Held, MAX_PAGE_ROWS, Query,
+    Sort,
     observed::{self, Read},
 };
 
@@ -250,6 +251,80 @@ fn stream(data: &Held, query: &Query, expected: usize) {
     }
 }
 
+// Why: Recording must decode each row once to fingerprint the names and once to write it, and hold at most a page.
+fn recorded(events: &[Read], count: usize) -> Result<(), String> {
+    let (mut rows, mut numbers, mut held, mut handed) = (0, 0, 0, 0);
+    let mut fields: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+    for event in events {
+        match *event {
+            Read::Row(i) if rows < 2 * count && i == rows % count => {
+                rows += 1;
+                held += 1;
+            }
+            Read::Row(i) => return Err(format!("row {i} read as number {rows}")),
+            Read::Number(i) if numbers < rows && i == numbers % count => numbers += 1,
+            Read::Number(i) => return Err(format!("number {i} read apart from its row")),
+            Read::Written if held > 0 => {
+                held -= 1;
+                handed += 1;
+            }
+            Read::Written => return Err("handed on before it was read".into()),
+            Read::Field(i, key) => *fields.entry((i, key)).or_default() += 1,
+        }
+        if held > MAX_PAGE_ROWS {
+            return Err(format!("held {held} rows"));
+        }
+        if rows == count && held == 0 && handed != count {
+            return Err("incomplete first pass".into());
+        }
+        if rows > count && handed < count {
+            return Err("passes overlap".into());
+        }
+    }
+    if (rows, numbers, handed) != (2 * count, 2 * count, 2 * count) {
+        return Err(format!(
+            "{rows} rows, {numbers} numbers, {handed} handed on for {count}"
+        ));
+    }
+    // Why: Names are measured once before the grant and decoded in each pass. The case summary lists the kinds once.
+    let most = |key| if key == 0 { 4 } else { 3 };
+    if let Some(((i, key), n)) = fields.into_iter().find(|((_, key), n)| *n > most(*key)) {
+        return Err(format!("field {key} of row {i} read {n} times"));
+    }
+    Ok(())
+}
+
+fn check_recording(events: Vec<Read>, count: usize) {
+    assert!(
+        count > 2 * MAX_PAGE_ROWS,
+        "too few rows to show a bounded pass"
+    );
+    recorded(&events, count).unwrap();
+    let decoded = |r: &Read| matches!(r, Read::Row(_) | Read::Number(_) | Read::Written);
+    let pass: Vec<_> = events.iter().copied().filter(decoded).collect();
+    let mut third = events.clone();
+    third.extend(&pass[..pass.len() / 2]);
+    let mut early = vec![Read::Row(0)];
+    early.extend(&events);
+    let mut lone = events.clone();
+    lone.push(Read::Number(count / 2));
+    let mut whole: Vec<_> = pass
+        .iter()
+        .copied()
+        .filter(|r| !matches!(r, Read::Written))
+        .collect();
+    whole.extend(vec![Read::Written; 2 * count]);
+    let once: Vec<_> = pass[..pass.len() / 2].to_vec();
+    let again: Vec<_> = events
+        .iter()
+        .copied()
+        .chain(events.iter().copied().filter(|r| !decoded(r)))
+        .collect();
+    for wrong in [third, early, lone, whole, once, again, Vec::new()] {
+        assert!(recorded(&wrong, count).is_err());
+    }
+}
+
 #[test]
 fn one_worker_frame_supplies_limited_reads_and_a_bounded_stream() {
     let catalog = catalogue();
@@ -279,7 +354,7 @@ fn one_worker_frame_supplies_limited_reads_and_a_bounded_stream() {
     let id = solve(&session, revision);
     let result = session.solved(&id, revision).unwrap();
     result.check_storage();
-    assert!(observed::events().is_empty());
+    check_recording(observed::events(), count);
     let kinds =
         swbpipe_results::reader::Kinds::discover(&root().join("../crates/results/kinds")).unwrap();
     result
