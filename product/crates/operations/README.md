@@ -561,7 +561,10 @@ keeps the connection, including a pipe outside the selection. The editor
 checks the stored spans and the stations on those neighbours. A load at
 the far end stays there even if the stored length changes by a rounding
 step. Supports and nodal actions follow their nodes. An attached terminal
-can identify its node directly or give its position.
+can identify its node directly or give its position. When moving only
+straight pipes in place, an end that names an independent node outside
+the run stays with that node. When copying, name the extra node in the
+map so the new end has its own connection.
 
 List the pipes and components together in `run.pipes`, for a move or a
 copy. A branch carries its branch and run nodes. A cap can name just

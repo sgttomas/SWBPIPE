@@ -925,7 +925,11 @@ fn copy_join_carries_a_named_nonspan_connection_of_a_pipe_or_bend_with_its_load(
         d.records.push(end);
         let before = Model::from_records(d).unwrap();
         if kind == "pipe" {
-            let reason = refused(&before, &turn(&[id], shift(Z))).unwrap();
+            let shifted = turned(&before, &turn(&[id], shift(X)));
+            for original in ["B", "port", "pull"] {
+                assert_eq!(shifted.get(original), before.get(original));
+            }
+            let reason = refused(&before, &turn(&[id, "part"], shift(X))).unwrap();
             assert!(reason.contains("end port of pipe first behind"), "{reason}");
         }
         let short = copy(&[id], &[from, to], shift(Z));

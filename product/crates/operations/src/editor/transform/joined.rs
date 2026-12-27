@@ -26,7 +26,10 @@ pub(super) fn check(
     let chosen = |id: &str| selected.iter().any(|row| row.id == id);
     let rows = &before.records().records;
 
-    let component = selected.iter().copied().find(|row| row.kind != "pipe");
+    // Why: A pipe-only move keeps independent terminal positions. A selected component must move whole.
+    let Some(component) = selected.iter().copied().find(|row| row.kind != "pipe") else {
+        return Ok(());
+    };
     let moved = run.selection(before)?;
     for part in selected.iter().filter(|row| row.kind == "bend") {
         for pipe in rows.iter().filter(|r| r.kind == "pipe" && !chosen(&r.id)) {
@@ -41,7 +44,7 @@ pub(super) fn check(
         let linked = alone.contains(&id);
         let owns = |part: &&&Record| links[id].owners.contains(part.id.as_str());
         let owner = selected.iter().find(owns).copied();
-        let Some(part) = owner.or(component.filter(|_| linked)) else {
+        let Some(part) = owner.or(linked.then_some(component)) else {
             continue;
         };
         if let Some(node) = end.text("node") {
