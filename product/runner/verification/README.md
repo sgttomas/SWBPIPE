@@ -200,7 +200,7 @@ removal never use this derivation.
 The separate repair for #962 uses the same registered comparison and
 the command above. Only the comparison from
 `5e2298865e984ffe473848c7bb40bb4114dbc600` introducing
-`75fce768760ee66644ca2ac0ace9077adec21f82` can use this check.
+`5e183634b2fa6f3eba193e0d7b1adbdd32b69c3a` can use this check.
 Joining the verification changes must leave the examined product tree
 intact. Recheck the original replay bytes separately, including held
 operands and standing. The 43 undeclared overhangs also require all 86
