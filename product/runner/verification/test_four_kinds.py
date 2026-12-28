@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from product.checks import changeset
 from product.reference.archive import encode, inventory
-from . import four_entries, four_kinds, readiness, route_history
+from . import contact_bytes, contact_change, four_entries, four_kinds, overhang, readiness, route_history
 from .expected import live
 from .expected.combination import check, difference
 from .expected.current import PackageControls
@@ -949,3 +949,297 @@ class Readiness(unittest.TestCase):
                     dict(correct, results=[dict(source, value=1.0), moment, added])):
             with self.assertRaises(ValueError):
                 run(bad)
+
+
+class Overhang(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tie = next(r["request"] for r in inventory() if r["id"].startswith("326cf013db9c"))
+
+    def test_cut_at_the_rest_distinguishes_a_load_there_from_one_at_the_tip(self):
+        from copy import deepcopy
+        from math import pi
+
+        for load, seated in ((0.00016, False), (-0.00016, True), (0, True)):
+            body = deepcopy(self.tie)
+            loads = body["model"]["load_cases"][0]["primitive_loads"]
+            loads[0]["magnitude"]["value"] = 1600
+            loads.append(dict(direction="global_x", magnitude=dict(value=load, unit="N"),
+                              target=dict(type="node", node="node:1")))
+            rows, states = overhang.statics(body)
+            self.assertEqual(states, {"support:rest": seated, "support:gap": 0})
+            self.assertEqual(rows["support:rest", overhang.FINAL, overhang.FINAL, "ux", ""], ("N", max(-load, 0)))
+            ux = rows["node:1", "global_nodal_displacement_x", "nodal_displacement_x", "node", ""][1]
+            self.assertAlmostEqual(ux, max(load, 0) * 10 / (200e9 * pi * 0.01 * 0.11), delta=1e-25)
+            root = "support:root", overhang.SUP, "Mz", "node", ""
+            self.assertAlmostEqual(rows[root][1], -16080)
+            loads[-1]["target"]["node"] = "node:2"
+            tip, _ = overhang.statics(body)
+            self.assertAlmostEqual(tip[root][1], -16080 + 0.01 * load, delta=1e-10)
+
+    def test_a_rotated_stub_bends_about_local_y_and_carries_shear_along_local_z(self):
+        from math import hypot, pi
+
+        body = next(r["request"] for r in inventory() if r["id"].startswith("12e94d189567"))
+        rows, states = overhang.statics(body)
+        self.assertEqual(states, {"support:s": 1})
+        # Why: The tip pull acts below the local tangent and gives a negative couple about local y.
+        dx, dy = 10.049029033784546 - 10, 0.009805806756909202
+        couple = 0.0001 * dx - 0.001 * dy
+        self.assertLess(couple, 0)
+        for field, expected in (("shear_force_y", 0), ("shear_force_z", -couple / hypot(dx, dy)),
+                                ("bending_moment_y", couple / 2), ("bending_moment_z", 0)):
+            self.assertAlmostEqual(rows["pipe:stub", "element_local_" + field, field, "midspan", ""][1],
+                                   expected, delta=1e-18)
+        moment_of_inertia = pi * (0.5**4 - 0.4**4) / 64
+        stress = rows["pipe:stub", "element_local_bending_normal_stress_y", "bending_normal_stress_y",
+                      "midspan", "nominal_section"]
+        self.assertAlmostEqual(stress[1], couple / 2 * 0.25 / moment_of_inertia, delta=1e-16)
+
+    def reading(self):
+        # Why: The test must not depend on a stored product reply.
+        targets, states = overhang.statics(self.tie)
+        rows = []
+        case = dict(ref_type="load_case", ref_id="case:c")
+        for (entity, kind, component, location, section), (unit, amount) in targets.items():
+            if unit == "Pa" and kind != overhang.PEAK:
+                unit, amount = "MPa", amount / 1e6
+            elif unit == "m":
+                unit, amount = "mm", amount * 1000
+            metadata = dict(component=component, location=location,
+                            basis="cut; section_basis=" + section if section else "cut")
+            rows.append(dict(id=str(len(rows)), entity_ref=entity, kind=kind, unit=unit,
+                             value=amount, basis_ref=case, metadata=metadata))
+        for entity, state in states.items():
+            rows.append(dict(id=entity, entity_ref=entity, kind=overhang.STATE, unit="state_code",
+                             value=state, basis_ref=case))
+        return dict(results=rows)
+
+    def test_the_tie_needs_each_row_and_exact_contact_even_below_the_force_allowance(self):
+        env = self.reading()
+        report, contact = overhang.compare(self.tie, env)
+        self.assertTrue(report.passed and not contact)
+        self.assertEqual(len(report.measurements), 205)
+        rows = env["results"]
+        for kind in (overhang.FINAL, overhang.SUP, "support_reaction_force_magnitude_v2", overhang.STROKE):
+            row = next(r for r in rows if r["kind"] == kind and r["entity_ref"] == "support:rest")
+            with self.subTest(kind=kind), patch.dict(row, value=1e-12):
+                report, contact = overhang.compare(self.tie, env)
+                self.assertTrue(report.passed)
+                self.assertEqual(contact, [dict(result=row["id"], expected=0, observed=1e-15 if kind == overhang.STROKE else 1e-12)])
+        with patch.dict(rows[-1], value=1 - rows[-1]["value"]):
+            self.assertFalse(overhang.compare(self.tie, env)[0].passed)
+        for damaged in (rows[1:], rows + rows[:1]):
+            with self.assertRaisesRegex(ValueError, "missing|duplicate"):
+                overhang.compare(self.tie, dict(results=damaged))
+
+    def test_correct_contact_cannot_hide_bad_flexure_stress_or_recovery(self):
+        env = self.reading()
+        for kind, entity in (("global_nodal_rotation_z", "node:2"), ("global_nodal_displacement_y", "node:1"),
+                             ("element_local_bending_moment_z", "pipe:stiff"),
+                             ("element_global_end_force_v1", "pipe:stiff"),
+                             ("element_local_normal_stress_extreme", "pipe:flex"),
+                             ("element_local_transverse_shear_stress_maximum", "pipe:stiff"),
+                             (overhang.PEAK, "pipe:stiff")):
+            row = next(r for r in env["results"] if r["kind"] == kind and r["entity_ref"] == entity)
+            with self.subTest(kind=kind), patch.dict(row, value=row["value"] + 1):
+                report, contact = overhang.compare(self.tie, env)
+                self.assertFalse(contact)
+                self.assertEqual([m.result for m in report.failures], [row["id"]])
+            with patch.dict(row, unit="unknown"), self.assertRaisesRegex(ValueError, "unit"):
+                overhang.compare(self.tie, env)
+
+
+class ContactCorrection(unittest.TestCase):
+    def test_requires_the_introducing_base_and_the_examined_product_tree(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            git = repository(root)
+
+            def commit(name):
+                git("add", ".")
+                git("commit", "--allow-empty", "-qm", name)
+                return git("rev-parse", "HEAD")
+
+            base = commit("base")
+            git("switch", "-qc", "candidate")
+            (root / "solver").write_text("repair")
+            repair = commit("repair")
+            verification = root / "product/runner/verification"
+            verification.mkdir(parents=True)
+            (verification / "examined.py").write_text("proof")
+            proof = commit("proof")
+            git("switch", "-q", "original")
+            git("merge", "-q", "--no-ff", "-m", "merge", proof)
+            merge = git("rev-parse", "HEAD")
+            (root / "solver").write_text("later")
+            later = commit("later")
+            with patch.object(contact_change, "BASE", base), patch.object(contact_change, "REPAIR", repair):
+                for new in (merge, proof):
+                    self.assertTrue(contact_change.crossing(root, base, new))
+                for old, new in ((base, later), (base, base), (proof, merge), (repair, proof), (merge, later)):
+                    self.assertFalse(contact_change.crossing(root, old, new))
+
+    def test_the_addition_cannot_replace_an_original_success_or_change_mode(self):
+        from product.reference.archive import identity
+
+        sparse = contact_change.ADDED
+        dense = sparse[0], "dense_scrutiny"
+        original = {(str(i), "sparse_interactive") for i in range(7631)} | {dense}
+        after = original | {sparse}
+        other = "other", "dense_scrutiny"
+        with patch.object(contact_change, "ORIGINAL", identity(sorted(original))):
+            contact_change.successes(original, after)
+            for old, new in ((original, original), (original, original | {other}), (original, after - {dense} | {other}),
+                             (original - {dense} | {other}, after - {dense} | {other}), (after, after)):
+                with self.assertRaisesRegex(ValueError, "original"):
+                    contact_change.successes(old, new)
+
+    def test_untouched_entries_and_refusals_are_compared_as_bytes(self):
+        row = dict(id="outside")
+        refused = encode([dict(Ok=[[], []]), dict(Err="refusal")])
+        typed = encode(dict(status=dict(mechanics="MODEL_INCOMPLETE")))
+
+        class Build:
+            def __init__(self, raw):
+                self.raw = raw
+
+            def call(self, entry, data, mode):
+                return self.raw
+
+        def check(right=refused, direct=typed):
+            return contact_change.trial(row, {}, "dense_scrutiny", (Build(typed), Build(direct)), refused, right, set())
+
+        self.assertEqual(len(check()), 2)
+        for entry, edit in (("value", dict(right=refused + b" ")), ("typed", dict(direct=typed + b" ")),
+                            ("typed", dict(direct=b""))):
+            with self.assertRaisesRegex(ValueError, "outside dense_scrutiny " + entry):
+                check(**edit)
+
+    def test_a_permitted_numerical_change_cannot_carry_an_unrelated_byte(self):
+        def signature(amount=1., untouched=0., suffix=b""):
+            env = dict(summary={}, contract_evidence=dict(exact_cases=[dict(pipe_stress_extrema=[])]),
+                       results=[dict(id="r", kind="global_nodal_displacement_x", value=amount,
+                                     metadata=dict(value=untouched))], diagnostics=[])
+            doc = [dict(Ok=[[], []]), dict(Ok=env)]
+            return contact_bytes.signature(encode(doc) + suffix)
+
+        self.assertEqual(signature(), signature(2.))
+        self.assertNotEqual(signature(), signature(2., -0.))
+        self.assertNotEqual(signature(), signature(2., suffix=b" "))
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            contact_bytes.integrity("StructuralReport { residual_rows: [] }", {})
+        with self.assertRaisesRegex(ValueError, "gap residuals"):
+            contact_bytes.integrity("residual ratio 1 of 0 allowed, at node:1:UX. " * 2, {})
+
+    def test_membership_is_from_the_requests_and_cannot_include_the_linear_controls(self):
+        wire = [(r, r["request"]) for r in inventory() if r.get("reason") != "typed only"]
+        groups, eligible = contact_change.population(wire)
+        self.assertEqual(len(eligible), 85)
+        self.assertIn(contact_change.TIE, eligible)
+        self.assertEqual(sum(group == "G3" for group in groups.values()), 1079)
+        unaltered = ("05274eb6", "06a912d4", "074d6400", "626a9540", "0f9721ae", "d1bd0aa2", "fe2c4a11")
+        unaltered += ("104c21acc0f7", "2ba06dfd902c", "729be38b48a2", "76ede86eda21", "c88169c2a246", "ffe0f2427f58")
+        self.assertEqual(sum(key.startswith(unaltered) for key in groups), 13)
+        self.assertFalse(any(key.startswith(unaltered) for key in eligible))
+        tie = next(r for r, _ in wire if r["id"] == contact_change.TIE)
+        with patch.dict(tie, group="G3"), self.assertRaisesRegex(ValueError, "carried"):
+            contact_change.population(wire)
+
+    def test_missing_entries_and_mode_substitution_fail_even_at_the_expected_count(self):
+        from product.reference.archive import identity
+
+        sparse = contact_change.ADDED
+        expected = {sparse, (contact_change.TIE, "dense_scrutiny")}
+        groups = {contact_change.TIE: None}
+        found = {(key, mode, entry): dict(states=0, before=(key, mode) != sparse, after=True,
+                                         correction=dict(metadata="checked"))
+                 for key, mode in expected for entry in ("value", "typed")}
+        with patch.object(contact_change, "INPUTS", identity(sorted(expected))), patch.object(contact_change, "successes"):
+            for entry in ("value", "typed"):
+                missing = dict(found)
+                lost = missing.pop((*sparse, entry))
+                with self.assertRaisesRegex(ValueError, entry + " missing"):
+                    contact_change.account(groups, groups, missing)
+                missing["other", "dense_scrutiny", entry] = lost
+                with self.assertRaisesRegex(ValueError, entry + " missing"):
+                    contact_change.account(groups, groups, missing)
+
+    def test_short_report_cannot_hide_negative_maxima_or_impossible_work(self):
+        prefix = "result:nonlinear-support:free-dof-"
+        readings = {prefix + name + "-residual": dict(value=amount) for name, amount in
+                    (("force", 4.), ("moment", 2.), ("work", 0.012))}
+        work = readings[prefix + "work-residual"]
+        work["metadata"] = dict(basis="observed_governing_global_dof=Some(13)")
+        readings["result:disp:node-2:uy"] = dict(value=-3.)
+        message = "residual ratio 2.00e-15 of 9.95e-14 allowed, at node:2:UY. " * 2
+        contact_bytes.integrity(message, readings)
+        for name in ("force", "moment", "work"):
+            with patch.dict(readings[prefix + name + "-residual"], value=-1.), self.assertRaisesRegex(ValueError, "absolute"):
+                contact_bytes.integrity(message, readings)
+        with patch.dict(work, value=0.013), self.assertRaisesRegex(ValueError, "impossible"):
+            contact_bytes.integrity(message, readings)
+        with patch.dict(work, metadata=dict(basis="")), self.assertRaisesRegex(ValueError, "governing"):
+            contact_bytes.integrity(message, readings)
+
+    def test_gap_reports_must_agree_on_the_ratio_target_and_equation(self):
+        statement = "residual ratio 1.63e-15 of 9.95e-14 allowed, at node:2:UX. "
+        contact_bytes.nearest(statement * 2)
+        for old, new in (("1.63e-15", "0.00e0"), ("9.95e-14", "1e+60"), ("node:2:UX", "node:2:RZ")):
+            with self.subTest(field=old), self.assertRaisesRegex(ValueError, "inconsistent"):
+                contact_bytes.nearest((statement * 2).replace(old, new, 1))
+        for old, new in (("9.95e-14", "1e+60"), ("9.95e-14", "1.28e-13"), ("node:2:UX", "node:1:UX"),
+                         ("node:2:UX", "node:2:UZ"), ("node:2:UX", "node:1:RZ"), ("1.63e-15", "1.00e999"),
+                         ("1.63e-15", "1.00e-75"), ("1.63e-15", "0.00e0"), ("1.63e-15", "1.00e-12")):
+            with self.subTest(field=old, value=new), self.assertRaisesRegex(ValueError, "gap residual"):
+                contact_bytes.nearest(statement.replace(old, new) * 2)
+
+    def test_straight_extremum_requires_both_the_width_budget_and_exact_midpoint(self):
+        from math import inf, nextafter
+
+        def record(lower, upper):
+            return dict(value_lower_pa=lower, value_upper_pa=upper, global_upper_bound_pa=upper,
+                        certified_gap_pa=nextafter(upper - lower, inf))
+
+        lower = 10_000_000.
+        valid = record(lower, lower + 2**-24)
+        midpoint = lower + 2**-25
+        contact_bytes.bounds(valid, midpoint)
+        wide = record(lower, lower + 1e6)
+        with self.assertRaisesRegex(ValueError, "bounds"):
+            contact_bytes.bounds(wide, lower + 5e5)
+        narrower = record(lower, valid["value_upper_pa"] + 1e-6)
+        with self.assertRaisesRegex(ValueError, "bounds"):
+            contact_bytes.bounds(narrower, midpoint)
+        for field in contact_bytes.EXTREMA:
+            for bad in (True, False, inf, float("nan")):
+                with self.subTest(field=field, bad=bad), self.assertRaisesRegex(ValueError, "bounds"):
+                    contact_bytes.bounds(dict(valid, **{field: bad}), midpoint)
+        with self.assertRaisesRegex(ValueError, "bounds"):
+            contact_bytes.bounds(record(1., 1.), True)
+
+    def test_work_and_its_limits_must_use_the_same_motion(self):
+        factors = (2**-51, 2**-48, 2**-42)
+        values = tuple(v * 1.75 for v in factors)
+        contact_bytes.work_products(factors, values)
+        for index in range(3):
+            bad = list(values)
+            bad[index] *= 0.75
+            with self.assertRaisesRegex(ValueError, "work products"):
+                contact_bytes.work_products(factors, tuple(bad))
+
+    def test_opposing_support_ranges_have_the_sign_and_force_of_the_input(self):
+        request = dict(model=dict(load_cases=[dict(primitive_loads=[dict(magnitude=dict(value=-1000.))])]))
+        warning = ("total reaction 1000 N. support support:rest carries 1000 N, range 1000 to inf; "
+                   "support support:hold carries 0 N, range -inf to 0. ")
+        first = dict(metadata=dict(basis="active; share_range=1000..inf"), value=1000.)
+        last = dict(metadata=dict(basis="inactive; share_range=-inf..0"), value=0.)
+        rows = {"result:nonlinear-support:support-rest:ux-reaction": first,
+                "result:nonlinear-support:support-hold:ux-reaction": last}
+        contact_bytes.shares(request, warning, rows)
+        with self.assertRaisesRegex(ValueError, "shares"):
+            contact_bytes.shares(request, warning.replace("range 1000", "range 0"), rows)
+        for bad in (dict(value=999.), dict(metadata=dict(basis="active; share_range=0..inf")),
+                    dict(metadata=dict(basis="active; share_range=0..inf; share_range=1000..inf"))):
+            with patch.dict(first, bad), self.assertRaisesRegex(ValueError, "range"):
+                contact_bytes.shares(request, warning, rows)

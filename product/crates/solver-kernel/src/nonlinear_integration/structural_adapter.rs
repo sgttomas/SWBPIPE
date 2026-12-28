@@ -27,6 +27,7 @@ use open_pipe_stress_sparse_direct::structural::{factor_sparse_structural_ldlt, 
 
 #[derive(Debug, Clone)]
 pub struct AssemblyEvidence {
+    pub(super) balances: Vec<structural::TranslationBalance>,
     pub(super) refine_on_repeat: bool,
     pub contributions: Vec<StiffnessContribution>,
     /// Each element's exclusive end offset in `contributions`, from the
@@ -122,6 +123,7 @@ impl AssemblyEvidence {
         )?;
         Ok(Self {
             refine_on_repeat: false,
+            balances: Vec::new(),
             contributions: parts.contributions,
             contribution_groups: parts.groups,
             absolute_roundoff: parts.store.absolute_roundoff,
@@ -445,6 +447,13 @@ impl AssemblyEvidence {
         };
         let mut prepared = structural::prepare_structural_binary64(&system)?;
         prepared.refine_once = self.refine_on_repeat;
+        prepared.contact = (!self.balances.is_empty()).then_some(structural::ContactFrame {
+            ledger: None,
+            balances: &self.balances,
+            elements: &self.formation.frames,
+            springs: &self.formation.springs,
+            terms: &self.contributions,
+        });
         solve_prepared(prepared, mode)
     }
 
@@ -660,6 +669,8 @@ impl ConfirmationContext<'_> {
 /// and run today's dense Cholesky path, bit for bit.
 #[derive(Debug, Clone)]
 pub struct SparseAssemblyEvidence {
+    refine_translations: bool,
+    pub(super) balances: Vec<structural::TranslationBalance>,
     contributions: Vec<StiffnessContribution>,
     /// As `AssemblyEvidence::contribution_groups`.
     contribution_groups: Vec<usize>,
@@ -734,6 +745,8 @@ impl SparseAssemblyEvidence {
             },
         )?;
         Ok(Self {
+            refine_translations: false,
+            balances: Vec::new(),
             contributions: parts.contributions,
             contribution_groups: parts.groups,
             pattern: parts.store.pattern,
@@ -790,6 +803,45 @@ impl SparseAssemblyEvidence {
         self.formation.frame_members = members.to_vec();
         self
     }
+    /// Retain the same translational equilibrium when the contact is
+    /// absent or represented by a rigid guide in an ordinary frame solve.
+    pub fn with_translation_refinement(mut self) -> Self {
+        self.refine_translations = true;
+        self
+    }
+
+    fn linear_balances(&self, force: &AssembledForce, prescribed: &[(usize, f64)]) -> Vec<structural::TranslationBalance> {
+        use crate::DOF_PER_NODE;
+        if !self.refine_translations
+            || !self.formation.curved.is_empty()
+            || !self.formation.connectors.is_empty()
+            || self.skew.is_some()
+            || force.len() != self.pattern.dimension()
+            || prescribed.iter().any(|&(d, v)| d >= force.len() || v != 0.0)
+        {
+            return Vec::new();
+        }
+        // Why: A guide can carry the resultant only when no other restraint shares that direction.
+        let mut fixed = vec![false; force.len()];
+        for &(d, _) in prescribed {
+            fixed[d] = true;
+        }
+        let mut guided = Vec::new();
+        for (n, node) in fixed.chunks_mut(DOF_PER_NODE).enumerate() {
+            if node.iter().all(|&v| v) { continue; }
+            for (axis, held) in node.iter_mut().take(3).enumerate() {
+                if *held {
+                    guided.push(n * DOF_PER_NODE + axis);
+                    *held = false;
+                }
+            }
+        }
+        (0..3).filter_map(|axis| {
+            let balance = structural::TranslationBalance::from_terms(axis, &fixed, &self.contributions, force.values(), Some(force))?;
+            guided.iter().all(|&d| d % DOF_PER_NODE != axis || d == balance.dof).then_some(balance)
+        }).collect()
+    }
+
     pub fn qualified_passive_family(&self) -> bool {
         qualified_passive_family(&self.edges)
     }
@@ -949,7 +1001,14 @@ impl SparseAssemblyEvidence {
             Some(self.sparse_symmetry(&symmetry_basis)),
         )
         .with_contribution_groups(&self.contribution_groups);
-        let prepared = structural::prepare_sparse_structural_binary64(&system)?;
+        let mut prepared = structural::prepare_sparse_structural_binary64(&system)?;
+        prepared.contact = (!self.balances.is_empty()).then_some(structural::ContactFrame {
+            ledger: None,
+            balances: &self.balances,
+            elements: &self.formation.frames,
+            springs: &self.formation.springs,
+            terms: &self.contributions,
+        });
         if let Some(factor) = shared.as_ref() {
             #[cfg(test)]
             SHARED_FACTOR_COUNTS.with(|c| c.set((c.get().0, c.get().1 + 1)));
@@ -1146,6 +1205,14 @@ impl SparseAssemblyEvidence {
         let symmetry_basis = symmetry_basis(&self.edges);
         let mut source = formation_source(&self.formation, curved_sources);
         source.loads = f.load_primitives().into();
+        let balances = self.linear_balances(f, prescribed);
+        let contact = (!balances.is_empty()).then_some(structural::ContactFrame {
+            ledger: Some(f),
+            balances: &balances,
+            elements: &self.formation.frames,
+            springs: &self.formation.springs,
+            terms: &self.contributions,
+        });
         match mode {
             LinearSolveMode::DenseScrutiny => {
                 let dense = k.to_dense();
@@ -1163,10 +1230,9 @@ impl SparseAssemblyEvidence {
                     }),
                 ).with_contribution_groups(&self.contribution_groups)
                 .with_formation_source(&source);
-                solve_prepared(
-                    structural::prepare_formation_checked_structural(&system)?,
-                    mode,
-                )
+                let mut prepared = structural::prepare_formation_checked_structural(&system)?;
+                prepared.contact = contact;
+                solve_prepared(prepared, mode)
             }
             LinearSolveMode::SparseInteractive => {
                 let system = SparseStructuralSystem::assembled(
@@ -1178,9 +1244,9 @@ impl SparseAssemblyEvidence {
                     Some(self.sparse_symmetry(&symmetry_basis)),
                 ).with_contribution_groups(&self.contribution_groups)
                 .with_formation_source(&source);
-                solve_sparse_prepared(structural::prepare_formation_checked_sparse_structural(
-                    &system,
-                )?)
+                let mut prepared = structural::prepare_formation_checked_sparse_structural(&system)?;
+                prepared.contact = contact;
+                solve_sparse_prepared(prepared)
             }
         }
     }

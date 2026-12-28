@@ -14,6 +14,8 @@ pub mod retained_api {
     pub use super::retained::work::{WorkFault, WorkTotal};
 }
 mod sparse;
+mod contact;
+pub(crate) use contact::ContactFrame;
 
 use crate::measurement::{off, Step};
 
@@ -368,6 +370,10 @@ pub struct StructuralReport {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct StructuralSolution {
+    /// Global member displacements after removal of the rigid motion of each first end.
+    pub relative_motions: Option<Vec<[f64; crate::ELEMENT_DOF]>>,
+    /// Reactions from those same movements and the original applied loads.
+    pub relative_reactions: Option<Vec<f64>>,
     pub displacements: Vec<f64>,
     pub report: StructuralReport,
     /// Load-fidelity audit findings (S11); `None` when nothing is flagged or
@@ -380,9 +386,19 @@ pub struct StructuralSolution {
     /// Attempt exponents and LambdaSigma keep their basis through W2 publication.
     pub member_bound: Option<MemberBoundInputs>,
 }
+
+// Why: A common translation corrects one independent balance without changing relative member motion.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TranslationBalance {
+    pub dof: usize,
+    pub stiffness: f64,
+    pub load: f64,
+}
+
 #[derive(Debug)]
 pub struct PreparedSystem<'s> {
     pub(crate) refine_once: bool,
+    pub(crate) contact: Option<ContactFrame<'s>>,
     source: &'s StructuralSystem<'s>,
     force_binding: ForceBinding<'s>,
     /// K-D5: present only for a `FormationCheckedSystem`.
@@ -523,6 +539,7 @@ impl Represented for StructuralSystem<'_> {
 }
 /// K1: what the completion reads from a prepared system, dense or sparse.
 trait PreparedGate {
+    fn contact(&self) -> Option<ContactFrame<'_>>;
     fn refine_once(&self) -> bool { false }
     /// The right-hand side and the scale exponents both have `n` entries (and,
     /// for dense, the matrix is n by n).
@@ -543,6 +560,7 @@ trait PreparedGate {
     fn gate_symmetry(&self) -> (bool, f64, Option<String>);
 }
 impl PreparedGate for PreparedSystem<'_> {
+    fn contact(&self) -> Option<ContactFrame<'_>> { self.contact }
     fn refine_once(&self) -> bool { self.refine_once }
     fn gate_shape_matches(&self, n: usize) -> bool {
         self.matrix.len() == n && self.rhs.len() == n && self.scale_exponents.len() == n
@@ -1531,6 +1549,7 @@ fn prepare_bound<'s>(
         audit_contributions(system, &exponents, &rhs)?;
     Ok(PreparedSystem {
         refine_once: false,
+        contact: None,
         source: system,
         force_binding,
         formation: None,
@@ -1865,6 +1884,10 @@ where
         return Err(StructuralError::InvalidInput("structural backend output"));
     }
     let mut attempts = 0;
+    // Why: Even a tiny motion can decide contact. Linear solves need the correction only for sensitive stiffness.
+    let sensitive_stiffness = rcond < f64::EPSILON.sqrt();
+    let contact = prepared.contact().filter(|_| force_binding.binary64() || sensitive_stiffness);
+    let mut tail = contact.map(|_| vec![0.0; y.len()]);
     let mut prior = f64::INFINITY;
     loop {
         let mut u = vec![0.0; system.force.len()];
@@ -1874,12 +1897,24 @@ where
         for (r, &i) in system.free_dofs.iter().enumerate() {
             u[i] = radix_scale(y[r], scale_exponents[r])?;
         }
+        let mut low = Vec::new();
+        let relative_motions = if let (Some(frame), Some(tail)) = (contact, &tail) {
+            low.resize(u.len(), 0.0);
+            for (r, &i) in system.free_dofs.iter().enumerate() {
+                low[i] = radix_scale(tail[r], scale_exponents[r])?;
+            }
+            Some(frame.motions(system.free_dofs, &mut u, &mut low)?)
+        } else {
+            None
+        };
         let residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
         let worst = residual
             .iter()
             .map(|r| r.guarded_ratio / r.target)
             .fold(0.0, f64::max);
-        if (attempts > 0 || !prepared.refine_once()) && residual.iter().all(|r| r.passed) {
+        // Why: An absolute row can pass while a small member strain is lost.
+        let refine_once = prepared.refine_once() || contact.is_some();
+        if (attempts > 0 || !refine_once) && residual.iter().all(|r| r.passed) {
             let intended = audit_intended_action(equations, &u)?;
             if intended.iter().any(|r| !r.passed) && !off(Step::Refusals) {
                 return Err(unresolved(
@@ -1900,7 +1935,7 @@ where
                 },
                 None => None,
             };
-            let ordinary_sensitive = rcond < f64::EPSILON.sqrt() || load_fidelity.is_some();
+            let ordinary_sensitive = sensitive_stiffness || load_fidelity.is_some();
             // K-D5 (D1 §4.3.1): a case that would publish Passed is demoted to
             // Sensitive when the formation check's estimate exceeds the
             // criterion or the check cannot re-form it. Values never change.
@@ -1918,7 +1953,15 @@ where
             };
             let (symmetry_projection_performed, maximum_scaled_skew, symmetry_basis) =
                 prepared.gate_symmetry();
+            let relative_reactions = match (contact, &relative_motions) {
+                (Some(frame), Some(motions)) => Some(
+                    frame.residual(system.force, &u, &low, motions)?.into_iter().map(|v| -v).collect()
+                ),
+                _ => None,
+            };
             return Ok(StructuralSolution {
+                relative_reactions,
+                relative_motions,
                 displacements: u,
                 load_fidelity: load_fidelity.clone(),
                 formation_check: formation_check.clone(),
@@ -1957,20 +2000,51 @@ where
         }
         prior = worst;
         let mut correction = Vec::new();
-        for (i, row) in residual.iter().enumerate() {
-            correction.push(radix_scale(
-                -row.normalized_residual,
-                row.row_scale_exponent + scale_exponents[i],
-            )?);
+        let mut refine_increment = None;
+        if let (Some(frame), Some(motions), Some(tail)) = (contact, &relative_motions, &mut tail) {
+            let rhs = frame.residual(system.force, &u, &low, motions)?;
+            for (r, &i) in system.free_dofs.iter().enumerate() {
+                correction.push(radix_scale(rhs[i], scale_exponents[r])?);
+                y[r] = radix_scale(u[i], -scale_exponents[r])?;
+                tail[r] = radix_scale(low[i], -scale_exponents[r])?;
+            }
+            if attempts == 0 {
+                refine_increment = Some((frame, rhs));
+            }
+        } else {
+            for (i, row) in residual.iter().enumerate() {
+                correction.push(radix_scale(
+                    -row.normalized_residual,
+                    row.row_scale_exponent + scale_exponents[i],
+                )?);
+            }
         }
         let delta = solve(&correction)?;
         if delta.len() != n || delta.iter().any(|v| !v.is_finite()) {
             return Err(StructuralError::InvalidInput("refinement backend output"));
         }
-        for (v, d) in y.iter_mut().zip(delta) {
-            *v = checked_value(*v + d)?;
+        // Why: A short stiff member can lose precision in the increment itself. Both solves count toward the existing cap.
+        let extra = if let Some((frame, rhs)) = refine_increment {
+            let remainder = frame.increment_residual(&rhs, system.free_dofs, &delta, scale_exponents)?;
+            for (r, &i) in system.free_dofs.iter().enumerate() {
+                correction[r] = radix_scale(remainder[i], scale_exponents[r])?;
+            }
+            let update = solve(&correction)?;
+            if update.len() != n || update.iter().any(|v| !v.is_finite()) {
+                return Err(StructuralError::InvalidInput("refinement backend output"));
+            }
+            Some(update)
+        } else {
+            None
+        };
+        for (i, (v, d)) in y.iter_mut().zip(delta).enumerate() {
+            if let Some(tail) = &mut tail {
+                contact::add(v, &mut tail[i], &[d, extra.as_ref().map_or(0.0, |z| z[i])])?;
+            } else {
+                *v = checked_value(*v + d)?;
+            }
         }
-        attempts += 1;
+        attempts += if extra.is_some() { 2 } else { 1 };
     }
 }
 #[derive(Debug, Clone)]
