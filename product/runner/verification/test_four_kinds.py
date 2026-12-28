@@ -1288,7 +1288,7 @@ class Overhang(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "admission or result bytes"):
             four_entries.examine(pair, calls, (*builds[:3], Build(after)), {}, False, contact=({key}, set(), {}))
 
-        # The same contact must be checked again on the later notice comparison.
+        # Why: Identical replies can still contain an invalid contact force.
         present = Build(after), Build(after), Build(before), Build(before)
 
         def notices(versions):

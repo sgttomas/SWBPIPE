@@ -85,7 +85,7 @@ def observe(row, request, mode, builds, before, after, contacts, calls):
         body = json.loads(before, object_pairs_hook=contact_change.unique)
         old = body[1].get("Ok", {}) if entry == "value" else body
         solved = old.get("status", {}).get("mechanics") == "MECHANICS_SOLVED"
-        # The checked insertion changes diagnostics alone. All other calls compare raw bytes.
+        # Why: Inserting a notice cannot change the previous solve status.
         result = dict(before=solved, after=solved, notice=before != after,
                       states=len(support_states.states(old)) if solved else 0)
         if key in contacts:
