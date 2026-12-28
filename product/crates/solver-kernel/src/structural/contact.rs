@@ -69,6 +69,18 @@ fn relative(element: &FrameElement, u: &[f64], low: &[f64]) -> Result<[f64; ELEM
     Ok(motion)
 }
 
+// Why: The same lever arm couples rigid tip motion to joint rotation and tip force to joint moment.
+fn joint_dofs(joint: FrameNode, tip: FrameNode, axis: usize) -> impl Iterator<Item = usize> {
+    let i = joint.index * DOF_PER_NODE;
+    let a = (axis + 1) % 3;
+    let b = (axis + 2) % 3;
+    [
+        Some(i + axis),
+        (axis < 3 && tip.coordinates[b] != joint.coordinates[b]).then_some(i + 3 + a),
+        (axis < 3 && tip.coordinates[a] != joint.coordinates[a]).then_some(i + 3 + b),
+    ].into_iter().flatten()
+}
+
 impl ContactFrame<'_> {
     fn incidence(&self, dimension: usize) -> Vec<usize> {
         let mut incident = vec![0; dimension / DOF_PER_NODE];
@@ -271,6 +283,123 @@ impl ContactFrame<'_> {
         Ok(held)
     }
 
+    // Why: A free arm transmits its force and moment to the joint independently of its stiffness.
+    pub(super) fn restore_unloaded_motion(
+        &self,
+        system: super::Equations<'_>,
+        residual: &[super::ResidualRow],
+        u: &mut [f64],
+        low: &mut [f64],
+    ) -> Result<bool, StructuralError> {
+        let incident = self.incidence(u.len());
+        let mut mobile = vec![false; u.len()];
+        let mut driven = vec![false; u.len()];
+        for &d in system.free_dofs {
+            mobile[d] = true;
+            driven[d] = system.force[d] != 0.;
+        }
+        let mut sprung = vec![false; incident.len()];
+        for &(d, _) in self.springs {
+            sprung[d / DOF_PER_NODE] = true;
+        }
+        let mut arms = Vec::new();
+        let mut edges = Vec::new();
+        let blocks = self.terms.chunks_exact(ELEMENT_DOF * ELEMENT_DOF);
+        for (e, terms) in self.elements.iter().zip(blocks) {
+            let ends = [(e.node_i, e.node_j), (e.node_j, e.node_i)];
+            if let Some((tip, joint)) = ends.into_iter().find(|(t, j)| {
+                incident[t.index] == 1 && incident[j.index] > 1 && !sprung[t.index]
+            }) {
+                let j = tip.index * DOF_PER_NODE;
+                let free = &mobile[j..j + DOF_PER_NODE];
+                let loaded = driven[j..j + DOF_PER_NODE].iter().any(|&v| v);
+                if free.iter().all(|&v| v) || (!loaded && free.iter().any(|&v| v)) {
+                    // Why: Mark each term separately. Cancellation must never conceal a real driving force.
+                    for axis in 0..DOF_PER_NODE {
+                        if driven[j + axis] {
+                            for d in joint_dofs(joint, tip, axis) {
+                                driven[d] = mobile[d];
+                            }
+                        }
+                    }
+                    arms.push((joint, tip, loaded));
+                    continue;
+                }
+            }
+            for t in terms {
+                if t.value != 0. && mobile[t.row] && mobile[t.col] && t.row != t.col {
+                    edges.push([t.row, t.col]);
+                }
+            }
+        }
+        if arms.is_empty() {
+            return Ok(false);
+        }
+        for block in crate::rigid_body::objective_sub_bodies(u.len(), &edges)? {
+            if block.iter().any(|&d| driven[d]) {
+                for d in block {
+                    driven[d] = true;
+                }
+            }
+        }
+        // Why: A partially held tip is passive only if no driven joint motion can move any of its held directions.
+        for &(joint, tip, _) in &arms {
+            for axis in 0..DOF_PER_NODE {
+                if !mobile[tip.index * DOF_PER_NODE + axis]
+                    && joint_dofs(joint, tip, axis).any(|d| driven[d])
+                {
+                    return Ok(false);
+                }
+            }
+        }
+        if !residual.iter().any(|r| !r.passed && !driven[r.global_dof]) {
+            return Ok(false);
+        }
+        // Why: A loaded tip follows the joint correction without changing its own deformation.
+        let mut removed = vec![0.0; u.len()];
+        let mut removed_low = vec![0.0; u.len()];
+        for &(joint, tip, _) in &arms {
+            for axis in 0..DOF_PER_NODE {
+                let i = joint.index * DOF_PER_NODE + axis;
+                if !driven[i] {
+                    removed[i] = u[i];
+                    removed_low[i] = low[i];
+                }
+                driven[tip.index * DOF_PER_NODE + axis] = true;
+            }
+        }
+        for &d in system.free_dofs {
+            if !driven[d] {
+                u[d] = 0.;
+                low[d] = 0.;
+            }
+        }
+        for (joint, tip, loaded) in arms {
+            for axis in 0..DOF_PER_NODE {
+                let j = tip.index * DOF_PER_NODE + axis;
+                if !mobile[j] {
+                    continue;
+                }
+                let mut sum = ExactAccumulator::new();
+                if loaded {
+                    sum.add(u[j]).map_err(sum_range)?;
+                    sum.add(low[j]).map_err(sum_range)?;
+                    for part in [&removed, &removed_low] {
+                        rigid_part(&mut sum, joint, tip, axis, part, -1.)?;
+                    }
+                } else {
+                    for part in [&*u, &*low] {
+                        rigid_part(&mut sum, joint, tip, axis, part, 1.)?;
+                    }
+                }
+                u[j] = checked_value(sum.round().map_err(sum_range)?)?;
+                sum.add(-u[j]).map_err(sum_range)?;
+                low[j] = checked_value(sum.round().map_err(sum_range)?)?;
+            }
+        }
+        Ok(true)
+    }
+
     fn run_resultant(
         &self,
         force: &[f64],
@@ -331,10 +460,15 @@ impl ContactFrame<'_> {
                 station.restore(u, low)?;
             }
         }
-        self.elements
-            .iter()
-            .map(|element| relative(element, u, low))
-            .collect()
+        self.member_motions(u, low)
+    }
+
+    pub(super) fn member_motions(
+        &self,
+        u: &[f64],
+        low: &[f64],
+    ) -> Result<Vec<[f64; ELEMENT_DOF]>, StructuralError> {
+        self.elements.iter().map(|element| relative(element, u, low)).collect()
     }
 
     // Why: The increment is driven by the residual, with zero prescribed motion and no absolute translation target.

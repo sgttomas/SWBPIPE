@@ -905,6 +905,156 @@ fn a_loaded_intermediate_node_has_its_own_extension() {
     });
 }
 
+fn held_tip(fx: f64, initial: &str, one_way: bool, stations: &[(&str, f64)]) -> Value {
+    let mut doc = request(fx, 1600., initial, Form::Original);
+    let model = &mut doc["model"];
+    model["nodes"][2]["position"] = json!({"x":10.002,"y":-0.003,"z":0.004});
+    for pipe in model["pipe_segments"].as_array_mut().unwrap() {
+        pipe["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+    }
+    model["supports"][2] = if one_way {
+        json!({"id":"tip","node":"C","family":"nonlinear","restraints":[],"provenance":"invented",
+               "nonlinear":{"behavior":"one_way","dof":"UY","initial_state":initial,"active_when":"negative_reaction"}})
+    } else {
+        json!({"id":"tip","node":"C","family":"guide","restraints":["UY"],"provenance":"invented"})
+    };
+    split_feed(model, stations);
+    doc
+}
+
+#[test]
+fn a_held_tip_takes_the_transverse_load_without_bending_the_feed() {
+    let ea = 200e9 * std::f64::consts::PI * 0.01 * 0.11;
+    for stations in [&[][..], &[("M0", 4.)], &[("M0", 2.), ("M1", 7.)]] {
+        for (fx, initial, one_way) in [
+            (0.00016, "inactive", false), (0.00016, "inactive", true),
+            (0.00016, "active", false), (0.00016, "active", true), (-0.00016, "inactive", false),
+        ] {
+            let doc = held_tip(fx, initial, one_way, stations);
+            for mode in [DenseScrutiny, SparseInteractive] {
+                let value = run_linear_static_preview_value_with_mode(doc.clone(), mode).unwrap();
+                let typed = run_linear_static_preview_with_mode(serde_json::from_value(doc.clone()).unwrap(), mode);
+                for (entry, out) in [("value", value), ("typed", typed)] {
+                    let at = &format!("{stations:?} Fx={fx} {initial} one_way={one_way} {mode:?} {entry}");
+                    if mode == SparseInteractive && (stations.is_empty() || one_way || initial == "active" || fx < 0.) {
+                        assert_eq!(out.status.mechanics, "MODEL_INCOMPLETE", "{at}");
+                        assert!(out.results.is_empty(), "{at}");
+                        assert!(out.diagnostics.iter().any(|d| d.code == "NUMERICAL_INTEGRITY_UNRESOLVED"
+                            && d.message.contains("nonpositive or cancellation-unresolved structural pivot")), "{at}");
+                        continue;
+                    }
+                    assert_eq!(out.status.mechanics, "MECHANICS_SOLVED", "{at}");
+                    check(&out, fx, None, at);
+                    let tip = result(&out, "tip", "support_reaction_component_v2", Some("Fy"), "N", at);
+                    assert!((tip + 1600.).abs() <= 1e-4 + 1e-6 * 1600., "{at} tip {tip}");
+                    if one_way {
+                        let state = result(&out, "tip", "nonlinear_support_active_set_state_code", None, "state_code", at);
+                        assert_eq!(state, 1., "{at}");
+                    }
+                    // Why: A free axial pull stretches the feed uniformly. The unloaded arm translates with B.
+                    for &(node, x) in stations.iter().chain(&[("C", 10.)]) {
+                        let ux = result(&out, node, "global_nodal_displacement_x", None, "mm", at);
+                        let target = 1000. * fx.max(0.) * x / ea;
+                        assert!((ux - target).abs() <= target * 1e-6, "{at} {node} got {ux}, expected {target}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_subdivision_keeps_its_guide_spring_or_change_of_section() {
+    let fx = 0.00016;
+    let ea = 200e9 * std::f64::consts::PI * 0.01 * 0.11;
+    for variant in ["guide", "spring", "section", "transverse"] {
+        let closes = matches!(variant, "section" | "transverse");
+        let mut doc = held_tip(fx, "inactive", closes, &[("M0", 2.), ("M1", 7.)]);
+        let model = &mut doc["model"];
+        let mut middle_ea = ea;
+        if variant == "section" {
+            let section = &mut model["pipe_segments"][1]["section"];
+            section["outside_diameter"]["value"] = json!(0.16);
+            section["wall_thickness"]["value"] = json!(0.018);
+            middle_ea = 200e9 * std::f64::consts::PI * 0.018 * (0.16 - 0.018);
+        } else {
+            let axis = if variant == "transverse" { "UZ" } else { "UX" };
+            let mut support = json!({"id":"hold","node":"M0","family":"guide","restraints":[axis],"provenance":"invented"});
+            if variant == "spring" {
+                support["family"] = json!("spring");
+                support["stiffness"] = json!({"dof":"UX","value":{"value":1e6,"unit":"N/m"}});
+            }
+            model["supports"].as_array_mut().unwrap().push(support);
+        }
+        // Why: The spring and the first two metres act in parallel. The last eight metres carry the whole pull.
+        let first = match variant {
+            "guide" => 0.,
+            "spring" => fx / (ea / 2. + 1e6),
+            _ => fx * 2. / ea,
+        };
+        let joint = first + fx * (5. / middle_ea + 3. / ea);
+        let out = run_linear_static_preview_value_with_mode(doc.clone(), DenseScrutiny).unwrap();
+        let typed = run_linear_static_preview_with_mode(serde_json::from_value(doc).unwrap(), DenseScrutiny);
+        for (entry, out) in [("value", out), ("typed", typed)] {
+            let at = &format!("{variant} {entry}");
+            assert_eq!(out.status.mechanics, "MECHANICS_SOLVED", "{at}");
+            seat(&out, at, "rest", false, 0.);
+            for (id, expected) in [("M0", first), ("B", joint), ("C", joint)] {
+                let ux = result(&out, id, "global_nodal_displacement_x", None, "mm", at);
+                assert!((ux - 1000. * expected).abs() <= 1e-6 * 1000. * expected, "{at} {id} got {ux}");
+            }
+            if matches!(variant, "guide" | "spring") {
+                let force = result(&out, "hold", "support_reaction_component_v2", Some("Fx"), "N", at);
+                let expected = if variant == "guide" { -fx } else { -1e6 * first };
+                assert!((force - expected).abs() <= 1e-6 * expected.abs(), "{at} got {force}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_free_transverse_load_bends_the_feed_beside_a_held_tip() {
+    let ei = 200e9 * std::f64::consts::PI * (0.12_f64.powi(4) - 0.1_f64.powi(4)) / 64.;
+    for (node, a) in [("M0", 2.), ("B", 10.)] {
+        let mut doc = held_tip(0.00016, "inactive", false, &[("M0", 2.), ("M1", 7.)]);
+        let model = &mut doc["model"];
+        model["nodes"][4]["position"] = json!({"x":10.1,"y":0.15,"z":0.06});
+        let loads = model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap();
+        let mut lateral = loads[0].clone();
+        lateral["id"] = json!("out-of-plane");
+        lateral["target"]["node"] = json!(node);
+        lateral["direction"] = json!("global_z");
+        lateral["magnitude"]["value"] = json!(3.1);
+        loads.push(lateral);
+        // Why: Bending about Y does not displace the guide in Y. The portion beyond the load follows its slope.
+        solve(&doc, node, |out, at| {
+            let z = result(out, "B", "global_nodal_displacement_z", None, "mm", at);
+            let expected = 1000. * 3.1 * a * a * (30. - a) / (6. * ei);
+            assert!((z - expected).abs() <= 1e-9 + 1e-6 * expected, "{at} B moved {z}, expected {expected}");
+            let reaction = result(out, "root", "support_reaction_component_v2", Some("Fz"), "N", at);
+            assert!((reaction + 3.1).abs() <= 1e-4 + 1e-6 * 3.1, "{at} root {reaction}");
+        });
+    }
+}
+
+#[test]
+fn a_free_skew_tip_transmits_the_lever_arm_moment_to_the_split_run() {
+    let mut doc = held_tip(0.00016, "inactive", true, &[("M0", 2.), ("M1", 7.)]);
+    doc["model"]["supports"].as_array_mut().unwrap().pop();
+    let value = run_linear_static_preview_value_with_mode(doc.clone(), DenseScrutiny).unwrap();
+    let typed = run_linear_static_preview_with_mode(serde_json::from_value(doc).unwrap(), DenseScrutiny);
+    for (entry, out) in [("value", value), ("typed", typed)] {
+        assert_eq!(out.status.mechanics, "MECHANICS_SOLVED", "{entry}");
+        tip_shear(&out, entry);
+        seat(&out, entry, "rest", false, 0.);
+        // Why: The vertical load has a torsional lever arm of 4 mm and a bending arm of 10.002 m about A.
+        for (axis, expected) in [("Mx", 1600. * 0.004), ("My", 0.), ("Mz", -1600. * 10.002)] {
+            let got = result(&out, "root", "support_reaction_component_v2", Some(axis), "N*m", entry);
+            assert!((got - expected).abs() <= 1e-4 + 1e-6 * expected.abs(), "{entry} {axis} got {got}");
+        }
+    }
+}
+
 #[test]
 fn an_open_gap_beside_the_rest_preserves_the_zero_load_and_both_real_load_senses() {
     for sign in [-1., 1.] {

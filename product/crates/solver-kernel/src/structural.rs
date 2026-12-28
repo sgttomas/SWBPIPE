@@ -1910,7 +1910,7 @@ where
         }
         let mut low = Vec::new();
         let mut held = Vec::new();
-        let relative_motions = if let (Some(frame), Some(tail)) = (contact, &tail) {
+        let mut relative_motions = if let (Some(frame), Some(tail)) = (contact, &tail) {
             low.resize(u.len(), 0.0);
             for (r, &i) in system.free_dofs.iter().enumerate() {
                 low[i] = radix_scale(tail[r], scale_exponents[r])?;
@@ -1923,7 +1923,18 @@ where
         } else {
             None
         };
-        let residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
+        let mut residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
+        // Why: A stalled residual in an unforced mode can be due solely to roundoff in a rigid tip motion.
+        if let Some(frame) = contact {
+            if attempts > 0 && force_binding.binary64()
+                && system.prescribed.iter().all(|&(_, v)| v == 0.)
+                && residual.iter().any(|r| !r.passed && r.guarded_ratio / r.target >= prior)
+                && frame.restore_unloaded_motion(system, &residual, &mut u, &mut low)?
+            {
+                relative_motions = Some(frame.member_motions(&u, &low)?);
+                residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
+            }
+        }
         let worst = residual
             .iter()
             .map(|r| r.guarded_ratio / r.target)

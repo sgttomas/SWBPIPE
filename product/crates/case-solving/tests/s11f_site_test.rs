@@ -410,6 +410,11 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     ),
     (
         "FK/structural/contact.rs",
+        "restore_unloaded_motion",
+        "read-only: mark loaded free directions and the joint forces and moments driven by a terminal arm",
+    ),
+    (
+        "FK/structural/contact.rs",
         "passive_ends",
         "read-only: distinguish driven tip freedoms from passive motion using the force and any ledger terms",
     ),
