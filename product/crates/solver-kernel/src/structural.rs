@@ -1889,12 +1889,13 @@ where
     let mut attempts = 0;
     // Why: Even a tiny motion can decide contact. Linear solves need the correction only for sensitive stiffness.
     let sensitive_stiffness = TranslationBalance::sensitive_stiffness(rcond);
-    let contact = prepared.contact().map(|frame| ContactFrame {
+    let contact = prepared.contact().filter(|frame| !frame.only_if_stalled).map(|frame| ContactFrame {
         balances: TranslationBalance::selected(frame.balances, rcond),
         ..frame
     }).filter(|frame| {
         if frame.balances.is_empty() {
-            sensitive_stiffness && frame.coupled_overhang(system.free_dofs, system.force.len())
+            (sensitive_stiffness || frame.repeated_contact)
+                && frame.coupled_overhang(system.free_dofs, system.force.len())
         } else {
             force_binding.binary64() || sensitive_stiffness
         }
@@ -1941,11 +1942,19 @@ where
             }
         }
         // Why: Partial restraints and serial arms can leave a failed row even after direct tip recovery.
-        if let Some(frame) = contact {
+        let recovery = contact.or_else(|| {
+            let failed = residual.iter().any(|r| !r.passed && stop(attempts, r.guarded_ratio / r.target));
+            if attempts == 0 || !failed {
+                return None;
+            }
+            prepared.contact().filter(|f| f.coupled_overhang(system.free_dofs, system.force.len()))
+        });
+        if let Some(frame) = recovery {
             if attempts > 0 && (force_binding.binary64() || frame.ledger.is_some())
                 && system.prescribed.iter().all(|&(_, v)| v == 0.)
                 && (frame.repeated_contact || residual.iter().any(|r| !r.passed && stop(attempts, r.guarded_ratio / r.target)))
             {
+                if low.is_empty() { low.resize(u.len(), 0.0); }
                 let motion = frame.restore_relative_blocks(system, &residual, &mut u, &mut low)?;
                 if motion {
                     relative_motions = Some(frame.member_motions(&u, &low)?);
@@ -2009,6 +2018,9 @@ where
                 (Some(frame), Some(motions)) => {
                     let mut reactions: Vec<_> = frame.residual(system.force, &u, &low, motions)?
                         .into_iter().map(|v| -v).collect();
+                    if force_binding.binary64() {
+                        frame.balance_attached_tips(system.free_dofs, &mut reactions)?;
+                    }
                     for balance in held {
                         let d = balance.dof;
                         reactions[d] = checked_value(checked_product(balance.stiffness, u[d])? - balance.load)?;
@@ -2060,7 +2072,8 @@ where
         let mut correction = Vec::new();
         let mut refine_increment = None;
         if let (Some(frame), Some(motions), Some(tail)) = (contact, &relative_motions, &mut tail) {
-            let rhs = frame.residual(system.force, &u, &low, motions)?;
+            let mut rhs = frame.residual(system.force, &u, &low, motions)?;
+            frame.arm_moment_residual(system.free_dofs, system.force, motions, &mut rhs)?;
             for (r, &i) in system.free_dofs.iter().enumerate() {
                 correction.push(radix_scale(rhs[i], scale_exponents[r])?);
                 y[r] = radix_scale(u[i], -scale_exponents[r])?;
@@ -2082,8 +2095,12 @@ where
             return Err(StructuralError::InvalidInput("refinement backend output"));
         }
         // Why: A short stiff member can lose precision in the increment itself. Both solves count toward the existing cap.
+        let mut step_scale = 1.0;
         let extra = if let Some((frame, rhs)) = refine_increment {
-            let remainder = frame.increment_residual(&rhs, system.free_dofs, &delta, scale_exponents)?;
+            let mut remainder = frame.increment_residual(&rhs, system.free_dofs, &delta, scale_exponents)?;
+            if sensitive_stiffness && frame.balances.iter().any(|b| b.axial_run.is_some()) {
+                step_scale = contact::scale_increment(system.free_dofs, &rhs, &delta, scale_exponents, &mut remainder)?;
+            }
             for (r, &i) in system.free_dofs.iter().enumerate() {
                 correction[r] = radix_scale(remainder[i], scale_exponents[r])?;
             }
@@ -2097,7 +2114,13 @@ where
         };
         for (i, (v, d)) in y.iter_mut().zip(delta).enumerate() {
             if let Some(tail) = &mut tail {
-                contact::add(v, &mut tail[i], &[d, extra.as_ref().map_or(0.0, |z| z[i])])?;
+                let (high, low) = if step_scale == 1.0 {
+                    (d, 0.)
+                } else {
+                    let high = checked_product(d, step_scale)?;
+                    (high, d.mul_add(step_scale, -high))
+                };
+                contact::add(v, &mut tail[i], &[high, low, extra.as_ref().map_or(0.0, |z| z[i])])?;
             } else {
                 *v = checked_value(*v + d)?;
             }

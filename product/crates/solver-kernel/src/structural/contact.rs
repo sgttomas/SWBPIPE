@@ -12,6 +12,7 @@ use crate::{element_dof_map, FrameElement, FrameNode, DOF_PER_NODE, ELEMENT_DOF}
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ContactFrame<'a> {
     pub repeated_contact: bool,
+    pub only_if_stalled: bool,
     pub balances: &'a [TranslationBalance],
     pub elements: &'a [FrameElement],
     pub springs: &'a [(usize, f64)],
@@ -31,6 +32,39 @@ pub(super) fn add(high: &mut f64, low: &mut f64, changes: &[f64]) -> Result<(), 
     sum.add(-*high).map_err(sum_range)?;
     *low = checked_value(sum.round().map_err(sum_range)?)?;
     Ok(())
+}
+
+// Why: In a sensitive frame the original factor can give the correct direction but a poor step length.
+pub(super) fn scale_increment(
+    free: &[usize],
+    rhs: &[f64],
+    delta: &[f64],
+    scale_exponents: &[i32],
+    remainder: &mut [f64],
+) -> Result<f64, StructuralError> {
+    let mut work = ExactAccumulator::new();
+    let mut energy = ExactAccumulator::new();
+    // Why: Along d the minimum of elastic potential occurs at (d' rhs)/(d' K d), with K d = rhs − remainder.
+    for (r, &i) in free.iter().enumerate() {
+        let d = super::radix_scale(delta[r], scale_exponents[r])?;
+        work.add_product(d, rhs[i]).map_err(sum_range)?;
+        energy.add_product(d, rhs[i]).map_err(sum_range)?;
+        energy.add_product(-d, remainder[i]).map_err(sum_range)?;
+    }
+    let work = work.round().map_err(sum_range)?;
+    let energy = energy.round().map_err(sum_range)?;
+    if work <= 0. || energy <= 0. {
+        return Ok(1.);
+    }
+    let scale = super::checked_quotient(work, energy)?;
+    for &i in free {
+        let mut sum = ExactAccumulator::new();
+        sum.add(rhs[i]).map_err(sum_range)?;
+        sum.add_product(-scale, rhs[i]).map_err(sum_range)?;
+        sum.add_product(scale, remainder[i]).map_err(sum_range)?;
+        remainder[i] = sum.round().map_err(sum_range)?;
+    }
+    Ok(scale)
 }
 
 // Why: Expanding both products keeps rounding of the moment arm out of the deformation.
@@ -585,6 +619,25 @@ impl ContactFrame<'_> {
                 selected.push(r);
             }
         }
+        if self.only_if_stalled {
+            // Why: A guided branch can leave a free rotation coupled only to the equations being corrected.
+            let mut inside = vec![false; u.len()];
+            let mut outside = vec![false; u.len()];
+            for &r in &selected {
+                inside[system.free_dofs[r]] = true;
+            }
+            for &i in system.free_dofs {
+                outside[i] = !inside[i];
+            }
+            for (r, &i) in system.free_dofs.iter().enumerate() {
+                if outside[i] && equations.row(i).any(|(j, k)| k != 0. && inside[j])
+                    && equations.row(i).all(|(j, k)| i == j || k == 0. || !outside[j])
+                {
+                    selected.push(r);
+                }
+            }
+            selected.sort_unstable();
+        }
         if selected.is_empty() || selected.len() == system.free_dofs.len() {
             return Ok(false);
         }
@@ -691,6 +744,108 @@ impl ContactFrame<'_> {
             }
         }
         self.member_motions(u, low)
+    }
+
+    // Why: The rounded joint rows can lose the moment of a small tip force beside a much larger transverse load.
+    pub(super) fn arm_moment_residual(
+        &self,
+        free: &[usize],
+        loads: &[f64],
+        motions: &[[f64; ELEMENT_DOF]],
+        residual: &mut [f64],
+    ) -> Result<(), StructuralError> {
+        if self.ledger.is_some() {
+            return Ok(());
+        }
+        let degree = Self::incidence(self.elements, loads.len());
+        if degree.iter().all(|&n| n < 3) {
+            return Ok(());
+        }
+        let mobile = self.free_of_ground(free, loads.len());
+        let blocks = self.terms.chunks_exact(ELEMENT_DOF * ELEMENT_DOF);
+        for ((e, motion), block) in self.elements.iter().zip(motions).zip(blocks) {
+            for (joint, tip, row) in [(e.node_i, e.node_j, 0), (e.node_j, e.node_i, DOF_PER_NODE)] {
+                let n = tip.index * DOF_PER_NODE;
+                if degree[tip.index] != 1 || degree[joint.index] < 3
+                    || !mobile[n..n + DOF_PER_NODE].iter().all(|&v| v)
+                {
+                    continue;
+                }
+                // Why: Replace this arm's joint moment by the opposite tip action and its lever arm.
+                for axis in 0..3 {
+                    let m = joint.index * DOF_PER_NODE + 3 + axis;
+                    if !mobile[m] {
+                        continue;
+                    }
+                    let mut sum = ExactAccumulator::new();
+                    sum.add(residual[m]).map_err(sum_range)?;
+                    let start = (row + 3 + axis) * ELEMENT_DOF;
+                    for (term, &value) in block[start..start + ELEMENT_DOF].iter().zip(motion) {
+                        sum.add_product(term.value, value).map_err(sum_range)?;
+                    }
+                    let a = (axis + 1) % 3;
+                    let b = (axis + 2) % 3;
+                    // Why: With residual defined as load minus action, the free tip action is load minus residual.
+                    for (part, sign) in [(loads, 1.), (&*residual, -1.)] {
+                        sum.add(sign * part[n + 3 + axis]).map_err(sum_range)?;
+                        for (node, sense) in [(tip, sign), (joint, -sign)] {
+                            sum.add_product(sense * node.coordinates[a], part[n + b]).map_err(sum_range)?;
+                            sum.add_product(-sense * node.coordinates[b], part[n + a]).map_err(sum_range)?;
+                        }
+                    }
+                    residual[m] = sum.round().map_err(sum_range)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn free_of_ground(&self, free: &[usize], size: usize) -> Vec<bool> {
+        let mut mobile = vec![false; size];
+        for &d in free {
+            mobile[d] = true;
+        }
+        for &(d, _) in self.springs {
+            mobile[d] = false;
+        }
+        mobile
+    }
+
+    // Why: At a fork the reaction balances the free branches together, including their applied tip loads.
+    pub(super) fn balance_attached_tips(
+        &self, free: &[usize], reactions: &mut [f64],
+    ) -> Result<(), StructuralError> {
+        let degree = Self::incidence(self.elements, reactions.len());
+        if degree.iter().all(|&n| n < 3) {
+            return Ok(());
+        }
+        let mobile = self.free_of_ground(free, reactions.len());
+        let mut held = vec![true; reactions.len()];
+        for &d in free {
+            held[d] = false;
+        }
+        let mut tips = vec![Vec::new(); reactions.len()];
+        for e in self.elements {
+            for (joint, tip) in [(e.node_i.index, e.node_j.index), (e.node_j.index, e.node_i.index)] {
+                if degree[tip] != 1 || degree[joint] < 3 {
+                    continue;
+                }
+                for axis in 0..3 {
+                    let j = joint * DOF_PER_NODE + axis;
+                    let i = tip * DOF_PER_NODE + axis;
+                    if held[j] && mobile[i] {
+                        tips[j].push(reactions[i]);
+                    }
+                }
+            }
+        }
+        for (reaction, mut terms) in reactions.iter_mut().zip(tips) {
+            if !terms.is_empty() {
+                terms.push(*reaction);
+                *reaction = crate::exact_sum::exact_rounded_sum(terms).map_err(sum_range)?;
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn member_motions(
@@ -1042,6 +1197,17 @@ impl TranslationBalance {
         Self::sum_axis(axis, fixed, terms, force, ledger, true)
     }
 
+    pub(crate) fn stationary_clearance(
+        seat: usize, fixed: &[bool], terms: &[StiffnessContribution], force: &[f64],
+    ) -> Option<Self> {
+        let axis = seat % DOF_PER_NODE;
+        if axis >= 3 {
+            return None;
+        }
+        let balance = Self::sum_axis(axis, fixed, terms, force, None, false)?;
+        (balance.dof == seat && balance.load == 0.).then_some(balance)
+    }
+
     fn sum_axis(
         axis: usize,
         fixed: &[bool],
@@ -1157,6 +1323,7 @@ mod tests {
                 elements,
                 terms: &assembly.contributions,
                 repeated_contact: false,
+                only_if_stalled: false,
                 balances: &[],
                 springs: &[],
                 ledger: None,

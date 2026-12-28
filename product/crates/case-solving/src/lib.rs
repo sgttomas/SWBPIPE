@@ -6879,9 +6879,8 @@ fn solve_preview_reduced_system(
         &springs,
     )?
     .with_frame_members(&frame_member_identities(built));
-    // Why: Only ordinary unscaled frames use the correction. Rigid component scaling and replay have separate paths.
-    let assembly = if !built.exact_sections.is_empty() && built.scaled_members.is_empty()
-        && built.nonlinear_supports.is_empty() {
+    // Why: In a nonlinear case the preliminary solve uses the frame only if its original equations fail.
+    let assembly = if !built.exact_sections.is_empty() && built.scaled_members.is_empty() {
         assembly.with_translation_refinement()
     } else {
         assembly
@@ -6895,7 +6894,7 @@ fn solve_preview_reduced_system(
     };
     // K-D5 (T3 D1 §4.3.1): the linear route's typed solve with the D-5
     // formation check. An invocation with any nonlinear support is never
-    // selected (ROOT): it runs the unchanged `solve_assembled` and keeps its
+    // selected for formation checking. Its preliminary solve keeps the
     // ordinary result and standing.
     let curved_sources = built
         .curved_bend_elements

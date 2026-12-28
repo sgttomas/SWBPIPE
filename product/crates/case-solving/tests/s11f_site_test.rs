@@ -410,6 +410,11 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     ),
     (
         "FK/structural/contact.rs",
+        "arm_moment_residual",
+        "read-only: transfer a free branch's tip action and force moment to its joint for refinement",
+    ),
+    (
+        "FK/structural/contact.rs",
         "interpolate_axial",
         "read-only: find unloaded axial freedoms from the supplied force and exact ledger before interpolating",
     ),

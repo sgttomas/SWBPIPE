@@ -450,6 +450,7 @@ impl AssemblyEvidence {
         let mut prepared = structural::prepare_structural_binary64(&system)?;
         prepared.refine_once = self.refine_on_repeat;
         prepared.contact = self.balances.as_deref().map(|balances| structural::ContactFrame {
+            only_if_stalled: false,
             repeated_contact: self.repeated_contact,
             ledger: None,
             balances,
@@ -1009,6 +1010,7 @@ impl SparseAssemblyEvidence {
         .with_contribution_groups(&self.contribution_groups);
         let mut prepared = structural::prepare_sparse_structural_binary64(&system)?;
         prepared.contact = self.balances.as_deref().map(|balances| structural::ContactFrame {
+            only_if_stalled: false,
             repeated_contact: self.repeated_contact,
             ledger: None,
             balances,
@@ -1157,6 +1159,17 @@ impl SparseAssemblyEvidence {
         self.check_pattern(k)?;
         self.geometry(prescribed)?;
         let symmetry_basis = symmetry_basis(&self.edges);
+        // Why: A refused preliminary solve prevents the active set starting, even for an undriven direction.
+        let balances = self.linear_balances(f, prescribed);
+        let contact = balances.as_deref().map(|balances| structural::ContactFrame {
+            only_if_stalled: true,
+            repeated_contact: false,
+            ledger: Some(f),
+            balances,
+            elements: &self.formation.frames,
+            springs: &self.formation.springs,
+            terms: &self.contributions,
+        });
         match mode {
             LinearSolveMode::DenseScrutiny => {
                 let dense = k.to_dense();
@@ -1173,7 +1186,9 @@ impl SparseAssemblyEvidence {
                         basis: &symmetry_basis,
                     }),
                 ).with_contribution_groups(&self.contribution_groups);
-                solve_prepared(structural::prepare_assembled_structural(&system)?, mode)
+                let mut prepared = structural::prepare_assembled_structural(&system)?;
+                prepared.contact = contact;
+                solve_prepared(prepared, mode)
             }
             LinearSolveMode::SparseInteractive => {
                 let system = SparseStructuralSystem::assembled(
@@ -1184,7 +1199,9 @@ impl SparseAssemblyEvidence {
                     Some(&self.contributions),
                     Some(self.sparse_symmetry(&symmetry_basis)),
                 ).with_contribution_groups(&self.contribution_groups);
-                solve_sparse_prepared(structural::prepare_assembled_sparse_structural(&system)?)
+                let mut prepared = structural::prepare_assembled_sparse_structural(&system)?;
+                prepared.contact = contact;
+                solve_sparse_prepared(prepared)
             }
         }
     }
@@ -1214,6 +1231,7 @@ impl SparseAssemblyEvidence {
         source.loads = f.load_primitives().into();
         let balances = self.linear_balances(f, prescribed);
         let contact = balances.as_deref().map(|balances| structural::ContactFrame {
+            only_if_stalled: false,
             repeated_contact: false,
             ledger: Some(f),
             balances,

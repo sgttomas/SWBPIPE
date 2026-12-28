@@ -883,6 +883,11 @@ fn contact_balances(
     let mut balances = TranslationBalance::for_frame(balances, &input.elements, &fixed)?;
     // Why: A transverse arm couples the rest to rotation even when no translations couple directly.
     if let [rest] = supports.as_slice() {
+        // Why: A single stop at zero clearance can have zero force and movement at the same time.
+        if balances.is_empty() && rest.gap == Some(0.) && matches!(rest.behavior, NonlinearSupportBehavior::Gap { .. }) {
+            let d = node_dof_index(rest.node_index, rest.dof);
+            balances.extend(TranslationBalance::stationary_clearance(d, &fixed, terms, &input.force));
+        }
         if balances.is_empty() && matches!(rest.behavior, OneWay { .. } | LiftOff { .. }) {
             let d = node_dof_index(rest.node_index, rest.dof);
             balances.extend(TranslationBalance::axial_rest(d, &fixed, terms, &input.force, springs, &input.elements));
