@@ -242,6 +242,42 @@ The introducing comparison never applies to D-4 deletion. Take the
 actual deletion base then, retain every prior request and mode plus the
 identified addition, and compare the complete replies byte for byte.
 
+### Separate correction for a gap on a short arm
+
+The second comparison uses the same command. It applies only to the
+base and descendant product repair named by `gap_arm.INTRODUCTION`.
+With no pair it permits no change. The head must include that repair
+and match its tree outside runner verification. Both builds must give
+the original 7,632 value and 7,684 typed solves plus the one sparse
+addition at each entry. All 85 earlier overhangs retain their complete
+replies and pass the independent calculation again.
+
+The 16 unbound inputs combine two short arms, two thrusts, both forms
+of the pressureless model and two gap distances. Both loads act at the
+tip. The initially open stop at the joint leaves the first span free to
+extend by the axial force times its length divided by axial rigidity.
+The 10 m gap stays open and carries exactly zero force. The zero gap
+closes on the second solve and takes the thrust. Only the axial motion
+and reaction change between those positions. Check all 64 ordinary
+replies, including 14,784 statics readings, 64 states and 128 iteration
+differences. The extra typed replay comparison covers the eight
+undeclared requests in both modes alongside the earlier 86 calls.
+
+Each corrected reply must pass 15 strict contact checks and 15
+supplementary force checks. The latter check the root Y reaction,
+four global Y end forces and ten nonzero local shear forces against
+their own magnitudes. Keep earlier discrepancies in `prior_contact`
+and `prior_shear` separately. The statics comparison still applies
+CON-02 to every reading.
+
+For short equilibrium reports, the largest reported fraction of a
+row allowance bounds each free row. Use the applied loads and measured
+motions to bound the absolute stiffness terms before cancellation.
+Check force and moment against their separate maxima and work against
+the motion and residual bound of its stated governing degree of freedom.
+These bounds can rule out impossible reports. They cannot recover the
+individual residuals omitted from a short report.
+
 ### Restored controls
 
 Two archived requests use the same V-2 propped cantilever. Request

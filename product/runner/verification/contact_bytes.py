@@ -4,7 +4,7 @@ import json
 from math import inf, isfinite, ldexp, nextafter
 import re
 
-from . import overhang, restated
+from . import gap_arm, overhang, restated
 from .expected.population import require
 
 NUMBER = r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?"
@@ -26,20 +26,25 @@ def gamma(operations):
     return scale / (1 - scale)
 
 
-def nearest(message):
-    """One physical frame, one seated rest and an open gap.
+# Why: Six arm columns per planar row, plus root UX for joint UX or root UY and RZ for joint UY and RZ.
+PLANAR_TERMS = {6: 7, 7: 8, 11: 8, 12: 6, 13: 6, 17: 6}
+LIMITING = {"node:1:UY": 7, "node:1:RZ": 11, "node:2:UX": 12, "node:2:UY": 13, "node:2:RZ": 17}
 
-    The tip couples to all three planar freedoms at both ends of the
-    inclined arm. The seat also couples to the root shear and rotation.
-    Its prescribed X and the unloaded out-of-plane equations cannot govern.
-    The solve and final equilibrium here use the same represented equations.
+
+def nearest(message):
+    """The solve and final equilibrium use the same represented equations.
+
+    Joint UX is prescribed on the 13 earlier short reports and the eight
+    closed single stops. On the eight open single stops it is free and
+    contributes to the residual bounds. In those measured replies a tip
+    equation or joint RZ takes the largest guard fraction. The limiting
+    locations are specific to this inventory, not a general rule for UX.
     """
     pairs = NEAREST.findall(message)
     require(len(pairs) == 2 and pairs[0] == pairs[1], "inconsistent gap residuals")
     ratio, target, location = pairs[0]
-    terms = {"node:1:UY": 8, "node:1:RZ": 8, "node:2:UX": 6, "node:2:UY": 6, "node:2:RZ": 6}
-    require(location in terms, "invalid gap residuals at constrained or unloaded equation")
-    guard = gamma(2 * terms[location] + 2)
+    require(location in LIMITING, "invalid gap residuals at constrained or unloaded equation")
+    guard = gamma(2 * PLANAR_TERMS[LIMITING[location]] + 2)
     require(target == restated.number(64 * guard) and isfinite(float(ratio))
             and ratio == restated.number(ratio) and float(restated.number(guard)) <= float(ratio) <= float(target),
             "invalid gap residuals")
@@ -62,6 +67,66 @@ def gap_residuals(readings):
         motion = nextafter(nextafter(motion, inf) / 1000, inf)
     maximum = force if dof < 3 else moment
     require(work["value"] <= nextafter(motion * maximum["value"], inf), "impossible residual work")
+
+
+def gap_limits(model, message, readings):
+    """Bound each free planar residual from the reported worst fraction of its guard.
+
+    For these two straight spans, bound |F| + |K| |u| before any cancellation.
+    L >= dx, |cos| <= 1, |sin| <= |dy|/dx. Using a solid disk with pi bounded
+    by 4 gives A <= D² and I <= D⁴/16. Even for a solid section the 4/pi
+    margin dominates binary64 formation, rotation and summation roundoff.
+    The positive guard reserve also leaves slack for rounding the row
+    denominator and work. The out-of-plane equations are unforced.
+    """
+    motions = {(r["entity_ref"], r["kind"]): r["value"] for r in readings.values()}
+    u = {}
+    for n, node in enumerate(model["nodes"]):
+        for axis, name in ((0, "UX"), (1, "UY"), (5, "RZ")):
+            value = motions[node["id"], overhang.displacement(name)]
+            require(finite(value), "invalid gap motion")
+            u[6 * n + axis] = (nextafter(nextafter(abs(value), inf) / 1000, inf) if axis < 3 else abs(value))
+
+    scale = dict.fromkeys(u, 0.0)
+    for load in model["load_cases"][0]["primitive_loads"]:
+        axis = {"global_x": 0, "global_y": 1}[load["direction"]]
+        require(load["target"]["node"] == model["nodes"][2]["id"], "gap force must act at tip")
+        scale[12 + axis] += abs(load["magnitude"]["value"])
+    elastic = model["materials"][0]["elastic_modulus"]["value"]
+    nodes = model["nodes"]
+    for n, pipe in enumerate(model["pipe_segments"]):
+        a, b = nodes[n]["position"], nodes[n + 1]["position"]
+        length = b["x"] - a["x"]
+        sine = abs(b["y"] - a["y"]) / length
+        diameter = pipe["section"]["outside_diameter"]["value"]
+        ei = elastic * diameter**4 / 16
+        i, j = 6 * n, 6 * n + 6
+        x, y = u[i] + u[j], u[i + 1] + u[j + 1]
+        axial = elastic * diameter**2 / length * (x + sine * y)
+        transverse = sine * x + y
+        shear = 12 * ei / length**3 * transverse + 6 * ei / length**2 * (u[i + 5] + u[j + 5])
+        for end, other in ((i, j), (j, i)):
+            scale[end] += axial + sine * shear
+            scale[end + 1] += sine * axial + shear
+            scale[end + 5] += 6 * ei / length**2 * transverse + ei / length * (4 * u[end + 5] + 2 * u[other + 5])
+
+    # Why: Ranking uses the fraction of each guard. A full last digit encloses rounding even across a decade.
+    ratio, _, location = NEAREST.findall(message)[-1]
+    upper = float(ratio) + 10.0**(int(ratio.split("e")[1]) - 2)
+    held = any(r["kind"] == overhang.STATE and r["value"] for r in readings.values())
+    nearest_guard = gamma(2 * PLANAR_TERMS[LIMITING[location]] + 2)
+    multiple = min(64.0, upper / nearest_guard)
+    limits = {i: nextafter(multiple * gamma(2 * count + 2) * scale[i], inf)
+              for i, count in PLANAR_TERMS.items() if i != 6 or not held}
+    require(all(isfinite(x) for x in limits.values()), "nonfinite gap residual limit")
+    prefix = "result:nonlinear-support:free-dof-"
+    work = readings[prefix + "work-residual"]
+    governing = int(WORK_DOF.search(work["metadata"]["basis"])[1])
+    require(governing in limits, "work on a fixed or unloaded equation")
+    for name, rotation in (("force", False), ("moment", True)):
+        maximum = max(limit for i, limit in limits.items() if (i % 6 == 5) == rotation)
+        require(readings[prefix + name + "-residual"]["value"] <= maximum, "impossible gap " + name + " residual")
+    require(work["value"] <= nextafter(u[governing] * limits[governing], inf), "impossible gap work residual")
 
 
 def work_products(factors, values):
@@ -199,6 +264,20 @@ def inspect(request, mode, env):
     maxima(env, readings)
     finding, = [d for d in env["diagnostics"] if d["id"] == "diagnostic:numerical-integrity:case:c"]
     integrity(finding["message"], readings)
+    if gap_arm.candidate(request["model"]):
+        require(env["numerical_quality"]["status"] == "unresolved"
+                and finding["code"] == "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED"
+                and "inspection only" in finding["message"], "missing gap qualification")
+        # Why: The root couple dominates at A. On the arm the only bending is due to the tip force about B.
+        case, = env["contract_evidence"]["exact_cases"]
+        require(all(item["station_fraction"] == 0 for item in case["pipe_stress_extrema"]),
+                "wrong short-arm peak station")
+        work = readings["result:nonlinear-support:free-dof-work-residual"]
+        dof, = WORK_DOF.findall(work["metadata"]["basis"])
+        closed, _, _ = overhang.engagement(request["model"])
+        require(int(dof) in (7, 11, 12, 13, 17) or (not closed and dof == "6"), "work on a fixed or unloaded equation")
+    if "residual ratio " in finding["message"]:
+        gap_limits(request["model"], finding["message"], readings)
     if any(s["id"] == "support:hold" for s in request["model"]["supports"]):
         sharing, = [d for d in env["diagnostics"] if d["code"] == "NONLINEAR_SUPPORT_SHARES_NOT_DETERMINED"]
         shares(request, sharing["message"], readings)

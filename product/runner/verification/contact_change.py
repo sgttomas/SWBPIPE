@@ -1,4 +1,4 @@
-"""Check the single change resolving the axial seat on a cantilever with an overhang."""
+"""Check the two separate changes resolving an axial seat on a cantilever with an overhang."""
 from hashlib import sha256
 import json
 
@@ -22,10 +22,18 @@ OVERHANGS = "c7570697738d91a840f4e2c4a7f889529e0de74f0db4de8c45a8a9e1b472fe33"
 
 
 def crossing(root, old, new):
-    if old != BASE or REPAIR.encode() not in git(root, "rev-list", f"{old}..{new}").splitlines():
+    return introduces(root, old, new, (BASE, REPAIR))
+
+
+def introduces(root, old, new, pair):
+    if not pair or old != pair[0]:
         return False
+    repair = pair[1]
+    if repair.encode() not in git(root, "rev-list", f"{old}..{new}").splitlines():
+        return False
+    git(root, "merge-base", "--is-ancestor", old, repair)
     # Why: Joining the verifier must leave the examined solver tree intact.
-    return not git(root, "diff", "--name-only", REPAIR, new, "--", ".", ":(exclude)product/runner/verification/**")
+    return not git(root, "diff", "--name-only", repair, new, "--", ".", ":(exclude)product/runner/verification/**")
 
 
 def population(wire):
@@ -67,7 +75,14 @@ def successes(before, after):
             f"wrong additional solve or lost original {after ^ (before | {ADDED})}")
 
 
-def account(groups, eligible, observations):
+def preserved(entry, before, after):
+    """Both sides of the second correction already include the additional sparse solve."""
+    digest = ORIGINAL if entry == "value" else TYPED
+    require(before == after and ADDED in before and identity(sorted(before - {ADDED})) == digest,
+            entry + " lost or substituted solve after contact repair")
+
+
+def account(groups, eligible, observations, retained=None):
     """Count comparisons where made. Missing both sides must fail too."""
     results, changed = {}, {}
     for entry in ("value", "typed"):
@@ -77,7 +92,9 @@ def account(groups, eligible, observations):
         calls = {(key, mode): result for (key, mode, source), result in observations.items() if source == entry}
         before = {pair for pair, item in calls.items() if item["before"]}
         after = {pair for pair, item in calls.items() if item["after"]}
-        if entry == "value":
+        if retained is not None:
+            preserved(entry, before, after)
+        elif entry == "value":
             successes(before, after)
         else:
             require(len(before) == 7684 and identity(sorted(before)) == TYPED, "original typed solves changed")
@@ -97,21 +114,44 @@ def account(groups, eligible, observations):
     expected = {f"{key} {mode} {entry}" for key in eligible for mode in MODES.values() for entry in ("value", "typed")}
     require(expected == changed.keys(), f"unexpected or missing contact correction {expected ^ changed.keys()}")
     for entry in ("value", "typed"):
-        metadata = [changed[f"{TIE} {mode} {entry}"]["metadata"] for mode in MODES.values()]
+        if retained is None:
+            metadata = [changed[f"{TIE} {mode} {entry}"]["metadata"] for mode in MODES.values()]
+        else:
+            metadata = [observations[TIE, mode, entry]["metadata"] for mode in MODES.values()]
         require(len(set(metadata)) == 1, entry + " inconsistent new-solve metadata")
     totals = {name: sum(record[name] for record in changed.values()) for name in ("measurements", "deltas")}
     totals.update(replies=len(changed), states=sum(len(r["states"]) for r in changed.values()),
                   prior_misses=sum(len(r.get("prior_misses", [])) for r in changed.values()),
                   prior_contact=sum(len(r.get("prior_contact", [])) for r in changed.values()),
                   largest_use=max(r["max_use"] for r in changed.values()))
-    require((totals["measurements"], totals["states"], totals["deltas"]) == (79876, 488, 576),
+    expected_counts = (79876, 488, 576)
+    if retained is not None:
+        prior = {k: r["retained"] for k, r in observations.items() if "retained" in r}
+        require(prior.keys() == {(key, mode, entry) for key in retained for mode in MODES.values()
+                                for entry in ("value", "typed")}, "incomplete original overhang checks")
+        require(tuple(map(sum, zip(*prior.values(), strict=True))) == expected_counts, "lost original overhang readings")
+        totals["preserved_replies"] = len(prior)
+        for name in ("contact_checks", "shear_checks"):
+            require(all(r.get(name) == 15 for r in changed.values()), "incorrect per-reply " + name)
+            totals[name] = sum(r[name] for r in changed.values())
+        totals["prior_shear"] = sum(len(r["prior_shear"]) for r in changed.values())
+        expected_counts = (14784, 64, 128)
+    require((totals["measurements"], totals["states"], totals["deltas"]) == expected_counts,
             "incomplete contact or iteration comparisons")
     replayed = {" ".join(key): r["replay"] for key, r in observations.items() if "replay" in r}
-    require(len(replayed) == 86, "missing historical overhang replay")
+    require(len(replayed) == (86 if retained is None else 102), "missing historical overhang replay")
     return dict(entries=results, totals=totals, corrections=changed, typed_replay=replayed)
 
 
-def trial(row, request, mode, builds, left, right, eligible):
+def admitted(check):
+    groups = check.get("Ok") if isinstance(check, dict) else None
+    require(isinstance(groups, list) and len(groups) == 2 and len(check) == 1
+            and all(isinstance(group, list) for group in groups)
+            and all(isinstance(d, dict) and d.get("severity") in ("info", "warning") for group in groups for d in group),
+            "blocked or missing admission")
+
+
+def trial(row, request, mode, builds, left, right, eligible, retained=None):
     """Value includes admission. Each typed solve is a separate call to its own build."""
     key = row["id"]
     data = encode(request)
@@ -121,8 +161,11 @@ def trial(row, request, mode, builds, left, right, eligible):
         if entry == "typed":
             left, right = (tool.call(entry, data, mode) for tool in builds)
         require(left and right, label + " missing reply")
-        old = json.loads(left)
+        keep = retained is not None and key in retained
+        old = json.loads(left, object_pairs_hook=unique if keep else None)
         if entry == "value":
+            if keep:
+                admitted(old[0])
             old = old[1].get("Ok", {})
         solved = old.get("status", {}).get("mechanics") == "MECHANICS_SOLVED"
         result = dict(before=solved, after=solved, states=len(support_states.states(old)) if solved else 0)
@@ -133,8 +176,23 @@ def trial(row, request, mode, builds, left, right, eligible):
             except (ValueError, KeyError, TypeError, IndexError) as error:
                 raise ValueError(f"{label} {error}") from error
             result["after"] = True
+        elif keep:
+            # Why: Byte equality lets one complete reading check both sides of the second repair.
+            head, movement = checked_reply(request, mode, old)
+            result["retained"] = len(head.measurements), result["states"], len(movement.measurements)
+            if key == TIE:
+                result["metadata"] = contact_bytes.signature(right, across_modes=True)
         found[key, mode, entry] = result
     return found
+
+
+def checked_reply(request, mode, new, *, counts=None):
+    contact_bytes.inspect(request, mode, new)
+    head, contacts = overhang.compare(request, new, counts=counts)
+    require(head.passed and not contacts, f"failed overhang statics {head.failures[:2]} {contacts[:2]}")
+    movement = overhang.deltas(request, new)
+    require(movement.passed, f"incorrect iteration deltas {movement.failures[:2]}")
+    return head, movement
 
 
 def correction(request, entry, mode, left, right):
@@ -149,11 +207,7 @@ def correction(request, entry, mode, left, right):
         old, new = previous, current
     result = dict(before=sha256(left).hexdigest(), after=sha256(right).hexdigest(),
                   states=sorted((list(k), v) for k, v in support_states.states(new).items()))
-    contact_bytes.inspect(request, mode, new)
-    head, contacts = overhang.compare(request, new)
-    require(head.passed and not contacts, f"failed overhang statics {head.failures[:2]} {contacts[:2]}")
-    movement = overhang.deltas(request, new)
-    require(movement.passed, f"incorrect iteration deltas {movement.failures[:2]}")
+    head, movement = checked_reply(request, mode, new, counts=result)
     checked = head.measurements + movement.measurements
     result.update(measurements=len(head.measurements), deltas=len(movement.measurements),
                   max_use=max(float(m.error / m.allowance) for m in checked))
@@ -173,6 +227,9 @@ def correction(request, entry, mode, left, right):
     require(contact_bytes.signature(left, original=True) == contact_bytes.signature(right),
             "unrelated reply byte changed")
     base, prior_contact = overhang.compare(request, old)
+    if "shear_checks" in result:
+        result["prior_shear"] = [r for r in prior_contact if r.get("check") == "shear"]
+        prior_contact = [r for r in prior_contact if "check" not in r]
     prior = overhang.deltas(request, old)
     require(not base.issues and not prior.issues, f"incomplete original reading {base.issues} {prior.issues}")
     result.update(prior_misses=[dict(result=m.result, actual=m.actual, criterion=m.criterion)
