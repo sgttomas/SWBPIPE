@@ -209,14 +209,15 @@ pub(super) fn case(
     projection: Projection,
     has_points: bool,
 ) -> Result<Value, String> {
-    let interpolation = matches!(projection, Projection::Static) && has_points;
     check_inputs(
         row,
         &["category", "pressure_regions", "loads"],
-        if interpolation {
-            &["modulus_basis_temperature"]
-        } else {
-            &[]
+        match projection {
+            Projection::Static if has_points => {
+                &["modulus_basis_temperature", "pressure_elongation"]
+            }
+            Projection::Static => &["pressure_elongation"],
+            Projection::WeightPlan => &[],
         },
     )?;
     let mut input = map([]);

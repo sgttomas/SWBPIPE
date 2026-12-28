@@ -76,6 +76,58 @@ fn pressure_needs_an_explicit_treatment_and_two_closed_terminals_on_the_region()
 }
 
 #[test]
+fn only_cases_with_an_entered_yes_take_the_lengthening_from_pressure() {
+    let mut data = pressurised();
+    let original = reopened(data.clone()).unwrap();
+    let key = "pressure_elongation";
+    let case = get(&mut data, "case");
+    set(case, key, Datum::Flag(false));
+    assert_eq!(reopened(data.clone()).unwrap(), original);
+    let mut unanswered = get(&mut data, "case").clone();
+    unanswered.id = "unanswered".into();
+    unanswered.fields.remove(key).unwrap();
+    data.records.push(unanswered);
+    for id in ["running", "restart"] {
+        let mut selected = get(&mut data, "case").clone();
+        selected.id = id.into();
+        set(&mut selected, key, Datum::Flag(true));
+        data.records.push(selected);
+    }
+    data.records.reverse();
+    let model = reopened(data.clone()).unwrap();
+    assert_eq!(
+        model["model_settings"],
+        json!({"pressure_elongation":{"operating_load_cases":["restart","running"]}})
+    );
+    for case in model["load_cases"].as_array().unwrap() {
+        assert!(case.get(key).is_none());
+        assert_eq!(
+            case["pressure_regions"],
+            original["load_cases"][0]["pressure_regions"]
+        );
+    }
+    for id in ["running", "restart"] {
+        get(&mut data, id).fields.remove(key);
+    }
+    assert!(reopened(data).unwrap().get("model_settings").is_none());
+}
+
+#[test]
+fn a_dry_line_cannot_drop_a_request_for_pressure_lengthening() {
+    let mut data = loaded(230.);
+    data.project.fields.remove("pressure_treatment").unwrap();
+    let key = "pressure_elongation";
+    let dry = reopened(data.clone()).unwrap();
+    set(get(&mut data, "case"), key, Datum::Flag(false));
+    assert_eq!(reopened(data.clone()).unwrap(), dry);
+    set(get(&mut data, "case"), key, Datum::Flag(true));
+    let reason = reopened(data).unwrap_err();
+    assert!(
+        reason.contains("case[case].pressure_elongation") && reason.contains("pressure treatment")
+    );
+}
+
+#[test]
 fn temperature_intervals_and_absolute_modulus_selection_travel_separately() {
     let mut data = pressurised();
     for (name, t, e) in [("cold", 20., 210.), ("hot", 120., 190.)] {
