@@ -434,6 +434,56 @@ fn subdividing_the_feed_span_preserves_the_axial_load_path() {
 }
 
 #[test]
+fn a_second_axial_hold_on_the_split_run_changes_who_carries_the_thrust() {
+    let ab = 10.;
+    let ae = 15.;
+    for (guide, fx) in [("M1", -53.), ("E", 0.00016)] {
+        for initial in ["inactive", "active"] {
+            let mut doc = request(fx, 1600., initial, Form::Original);
+            let model = &mut doc["model"];
+            split_feed(model, &[("M0", 2.), ("M1", 7.)]);
+            let supports = model["supports"].as_array_mut().unwrap();
+            supports.pop();
+            let hold = json!({"id":"guide","node":guide,"family":"guide","restraints":["UX"],"provenance":"invented"});
+            if guide == "E" {
+                supports.insert(1, hold);
+                model["nodes"][4]["position"] = json!({"x":ab,"y":0.005,"z":0.});
+                for (from, to, x) in [("B", "D", 12.), ("D", "E", ae)] {
+                    let mut node = model["nodes"][0].clone();
+                    node["id"] = json!(to);
+                    node["position"]["x"] = json!(x);
+                    model["nodes"].as_array_mut().unwrap().push(node);
+                    let mut span = model["pipe_segments"][0].clone();
+                    span["id"] = json!(format!("{from}{to}"));
+                    span["from"] = json!(from);
+                    span["to"] = json!(to);
+                    model["pipe_segments"].as_array_mut().unwrap().push(span);
+                }
+            } else {
+                supports.push(hold);
+            }
+            for span in model["pipe_segments"].as_array_mut().unwrap() {
+                span["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+            }
+            solve(&doc, &format!("guide at {guide} {initial}"), |out, at| {
+                tip_shear(out, at);
+                let reaction = |id| result(out, id, "support_reaction_component_v2", Some("Fx"), "N", at);
+                let balance = fx + reaction("root") + reaction("guide") + reaction("rest");
+                assert!(balance.abs() <= fx.abs() * 1e-6, "{at} axial imbalance {balance} N");
+                // Why: A seated B leaves both sides of M1 unstrained. A free B loads AB and BE in proportion to EA/L.
+                seat(out, at, "rest", fx < 0., (-fx).max(0.));
+                let be = ae - ab;
+                let pull = fx.max(0.);
+                for (id, expected) in [("root", -pull * be / ae), ("guide", -pull * ab / ae)] {
+                    let got = reaction(id);
+                    assert!((got - expected).abs() <= expected.abs() * 1e-6, "{at} {id} got {got}, expected {expected}");
+                }
+            });
+        }
+    }
+}
+
+#[test]
 fn small_inclinations_can_reverse_contact_under_the_same_push() {
     use std::f64::consts::PI;
     for rise in [-1e-5_f64, -1e-11, -1e-13, 1e-13, 1e-11, 1e-5] {
