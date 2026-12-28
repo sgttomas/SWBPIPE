@@ -6,7 +6,8 @@ import json
 
 from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
-from . import notice_transition, replay, restated, restored_controls, route_bindings, route_inventory, route_replay
+from . import contact_change, gap_arm, notice_transition, replay, restated, restored_controls
+from . import route_bindings, route_inventory, route_replay
 from .expected import accounting
 from .expected.combination.difference import form
 from .expected.current import evaluate
@@ -143,7 +144,9 @@ def typed_controls(wire, base, head, transition, crossing=False):
     return trials
 
 
-def examine(pair, calls, builds, entries, transition, crossing=False):
+def examine(pair, calls, builds, entries, transition, crossing=False, contact=None, notices=None):
+    require(crossing == (notices is not None) and not (crossing and (transition or contact is not None)),
+            "missing or conflicting notice checks")
     row, request = pair
     key = row["id"]
     data = encode(request)
@@ -168,30 +171,27 @@ def examine(pair, calls, builds, entries, transition, crossing=False):
         if declared and ("value", original) in calls.get(key, ()):
             route_replay.exact(answer, label)
             counts["exact_value_calls"] += 1
-        required = crossing and key[:12] in notice_transition.BOTH
-        if crossing and row.get("reason") == "runner refusal":
-            replay.same(before, head.call("value", data, mode), label + " value refusal")
-            replay.same(previous.call("typed", data, mode), historical.call("typed", data, mode), label + " replay typed")
-        if required:
-            require(exact, label + " missing base solve")
-        if not (exact or selected):
+        if not (exact or selected or contact is not None or crossing):
             continue
         after = head.call("value", data, mode)
+        if crossing:
+            overhangs, observations = notices
+            observed = notice_transition.observe(row, request, mode, builds, before, after, overhangs, uses)
+            require(observations.keys().isdisjoint(observed), label + " duplicate observation")
+            observations.update(observed)
+        if contact is not None:
+            eligible, retained, observations = contact
+            checked = contact_change.trial(row, request, mode, (base, head), before, after, eligible, retained)
+            if not declared and (key in eligible or (retained is not None and key in retained)):
+                # Why: The existing replay loop covers the original value calls but omits these typed calls.
+                require(("value", original) in uses, label + " missing original value replay")
+                old = previous.call("typed", data, mode)
+                require(old and old == historical.call("typed", data, mode), label + " changed typed replay")
+                checked[key, mode, "typed"]["replay"] = sha256(old).hexdigest()
+            observations.update(checked)
         if exact:
             route_replay.exact(answer, label)
-            if required:
-                replay.same(notice_transition.expected(key, request, before), after, label + " value notices")
-                old = base.call("typed", data, mode)
-                replay.same(notice_transition.expected(key, request, old), head.call("typed", data, mode),
-                            label + " typed notices")
-                if declared:
-                    for entry in ("value", "typed"):
-                        prior = previous.call(entry, data, mode)
-                        replay.same(notice_transition.expected(key, request, prior), historical.call(entry, data, mode),
-                                    label + " declared replay " + entry)
-                else:
-                    replay.same(previous.call("typed", data, mode), historical.call("typed", data, mode), label + " replay typed")
-            else:
+            if not crossing and (contact is None or "correction" not in checked[key, mode, "value"]):
                 verify_bytes(label, request, before, after)
             solved[mode] = sha256(before).hexdigest()
         if selected:
@@ -236,18 +236,36 @@ def coverage(entries):
     return totals
 
 
-def compare(tools, population, transition, crossing=False):
+def compare(tools, population, transition, crossing=False, repair=False, gap=False):
+    require(sum((transition, crossing, repair, gap)) <= 1, "overlapping solver comparisons")
     builds = tuple(replay.Build(t.root, t.bin, False) for t in (*tools, *map(route_bindings.driver, tools)))
     base, head, previous, historical = builds = (*map(ProductBuild, builds[:2]), *builds[2:])
     counts, wire, calls = route_replay.prepare(base, head, historical, previous)
     if crossing:
-        require(not transition, "notices cannot change the original restoration")
-        notice_transition.population(wire, MODES.values())
-        notice_transition.nonfinite(base, head)
+        groups, prior, arms = notice_transition.domains(wire)
+        checked = prior | arms
     entries = {key: row for key, row in population["outside_con01"].items() if row["deferred"]}
-    observed, successful = {}, {}
+    observed, successful, observations = {}, {}, {}
+    if repair or gap:
+        groups, eligible = contact_change.population(wire)
+        retained = None
+        if gap:
+            retained, eligible = eligible, gap_arm.population(wire)
+            require(retained.isdisjoint(eligible), "overlapping contact corrections")
+        overhangs = eligible | (retained or set())
+        replay_keys = {row["id"] for row, request in wire if row["id"] in overhangs
+                       and "pressure_contract" not in request["model"]}
+
+    def compare_input(pair):
+        results = {}
+        contact = (eligible, retained, results) if repair or gap else None
+        notices = (checked, results) if crossing else None
+        return examine(pair, calls, builds, entries, transition, crossing, contact, notices), results
+
     with ThreadPoolExecutor(max_workers=3) as pool:
-        for key, uses, solved, trial in pool.map(lambda pair: examine(pair, calls, builds, entries, transition, crossing), wire):
+        for (key, uses, solved, trial), results in pool.map(compare_input, wire):
+            require(all(k not in observations for k in results), "duplicate solver observation")
+            observations.update(results)
             counts.update(uses)
             if solved:
                 successful[key] = solved
@@ -266,7 +284,17 @@ def compare(tools, population, transition, crossing=False):
                 "base exact-route population changed")
     else:
         require(entries.keys() <= successful.keys(), "base lost a restored solve")
-    return dict(requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
+    extra = {}
+    if crossing:
+        extra["notice_preservation"] = notice_transition.account(groups, prior, arms, observations)
+        extra["notice_preservation"]["nonfinite"] = contact_change.nonfinite((base, head))
+    if repair or gap:
+        report = contact_change.account(groups, eligible, observations, retained)
+        require(report["typed_replay"].keys() == {f"{key} {mode} typed" for key in replay_keys for mode in MODES.values()},
+                "wrong historical overhang replay calls")
+        report["nonfinite"] = contact_change.nonfinite((base, head))
+        extra["contact_correction"] = report
+    return dict(**extra, requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
                 typed_controls=typed_controls(wire, base, head, transition, crossing),
                 preserved=len(successful), mode_pairs=sum(map(len, successful.values())),
                 trial_differences=population["trial_differences"], by_kind=population["by_kind"])

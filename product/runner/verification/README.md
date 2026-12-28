@@ -178,13 +178,18 @@ receipt's hashes taken again, and nothing else changed. Remove the
 module once the base gives the warning.
 
 The bend and combination notices have one introducing comparison.
-The resolved base must be `5e2298865e984ffe473848c7bb40bb4114dbc600`
-and the new side must contain `8eddc8e819f62f709322fc578c27c8962135e607`.
-This includes the corresponding push to main. On any later base the
-ordinary byte comparison applies again. After the crossing remove
-`notice_transition.py`, the `NoticeTransition` controls, the crossing
-argument and calls in `four_entries.py`, `four_kinds.py` and `numerical.py`,
-and these paragraphs together.
+The pair is disabled until the actual landed base and the merged
+notice product commit are pinned. The product tree must match that
+commit outside verification, including on the push to main.
+Both contact corrections are already present on each side. Neither
+numerical change is permitted here. Compare the full 9,220 value and
+9,220 typed replies, retaining their separate original success sets
+and the added sparse solve. Recheck all 85 and 16 overhangs against
+statics, iteration differences and support states at each entry.
+Require the 102 historical typed replies on undeclared overhangs
+to be identical. Report these checks under `notice_preservation`.
+After this crossing retire the notice derivation and its callers
+together. The D-4 comparison requires exact bytes across deletion.
 
 The input digest pins 42 requests and three additional typed solves.
 Both modes must give the additions in both ordinary entries wherever
@@ -201,6 +206,91 @@ form and 24 are withheld at the ordinary gates. The other ten are
 declared differences withheld by name before combination forming.
 All prior diagnostics keep their order and every other byte stays fixed.
 This comparison changes no recorded value, reference or D-4 requirement.
+
+### Contact correction after DEL-03-13
+
+The separate repair for #962 uses the same registered comparison and
+the command above. Only the comparison from
+`5e2298865e984ffe473848c7bb40bb4114dbc600` introducing
+`5e183634b2fa6f3eba193e0d7b1adbdd32b69c3a` can use this check.
+Joining the verification changes must leave the examined product tree
+intact. Recheck the original replay bytes separately, including held
+operands and standing. The 43 undeclared overhangs also require all 86
+historical typed calls to remain byte-identical. No replay result
+supplies a product reading.
+
+`contact_change.py` checks 4,610 captured inputs in each mode at both
+ordinary entries, including refusals. The 12 typed nonfinite calls and
+195 raw refusals stay separate. The earlier measurements at `27e83168cc`
+and `ffb5f4be19` and the repair base agree on 7,632 successful value
+pairs. Bind these by request and mode. The typed entry has its own
+7,684. The sole addition at each entry is the sparse call on `326cf013db9c`.
+It previously failed to converge. This trial has no carried package.
+All 1,079 G3 inputs must still solve in both modes at each entry.
+
+The only changed product replies are for 85 unbound overhangs. In
+`overhang.py` cut the beam at the seat. The clamp or the bearing takes
+the axial resultant. A transverse load at the tip contributes both
+shear and a couple at the seat. Integrate curvature over both spans,
+carry the seat translation and rotation to the tip and resolve each
+section cut in its own axes. Compare displacements, rotations, support
+actions, local and global member actions, stresses and maxima under
+CON-02. Independently require zero load on a released or unloaded
+seat and check the small signed axial extension against its own scale.
+When the seat releases, only translation and axial reaction change
+between the two equilibrium positions. Opposing stops can exchange
+states with no motion. Check those iteration differences separately.
+
+Read `contact_correction` in the comparison report for each entry's
+counts, prior misses, largest uses, support states and reply hashes.
+Every changed solve must meet the complete independent calculation.
+`contact_bytes.py` checks the associated numerical evidence, support
+shares, extrema and summaries and preserves unrelated bytes. Compare
+the new sparse result's mode-independent metadata with dense only
+after checking each answer on its own. The seven separately tracked
+tie refusals of DEL-02-03 CLM-005 remain open.
+
+The introducing comparison never applies to D-4 deletion. Take the
+actual deletion base then, retain every prior request and mode plus the
+identified addition, and compare the complete replies byte for byte.
+
+### Separate correction for a gap on a short arm
+
+The second comparison uses the same command. It applies only to the
+base and descendant product repair named by `gap_arm.INTRODUCTION`.
+With no pair it permits no change. The head must include that repair
+and match its tree outside runner verification. Both builds must give
+the original 7,632 value and 7,684 typed solves plus the one sparse
+addition at each entry. All 85 earlier overhangs retain their complete
+replies and pass the independent calculation again.
+
+The 16 unbound inputs combine two short arms, two thrusts, both forms
+of the pressureless model and two gap distances. Both loads act at the
+tip. The initially open stop at the joint leaves the first span free to
+extend by the axial force times its length divided by axial rigidity.
+The 10 m gap stays open and carries exactly zero force. The zero gap
+closes on the second solve and takes the thrust. Only the axial motion
+and reaction change between those positions. Check all 64 ordinary
+replies, including 14,784 statics readings, 64 states and 128 iteration
+differences. The extra typed replay comparison covers the eight
+undeclared requests in both modes alongside the earlier 86 calls.
+
+Each corrected reply must pass 15 strict contact checks and 15
+supplementary force checks. The latter check the root Y reaction,
+four global Y end forces and ten nonzero local shear forces against
+their own magnitudes. Keep earlier discrepancies in `prior_contact`
+and `prior_shear` separately. The statics comparison still applies
+CON-02 to every reading.
+
+For short equilibrium reports, the largest reported fraction of a
+row allowance bounds each free row. Use the applied loads and measured
+motions to bound the absolute stiffness terms before cancellation.
+Check force and moment against their separate maxima and work against
+the motion and residual bound of its stated governing degree of freedom.
+These bounds can rule out impossible reports. They cannot recover the
+individual residuals omitted from a short report.
+
+### Restored controls
 
 Two archived requests use the same V-2 propped cantilever. Request
 `e5fd1709c1ab` declares the operating-minus-sustained differences.

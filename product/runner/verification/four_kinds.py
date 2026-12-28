@@ -10,7 +10,7 @@ from product.checks.changeset import commit, git
 from product.checks.lineage import BASELINE
 from product.reference.raw.sources import MODES
 from . import condition_trials, four_direct, four_entries, prepare, refusal_trials, route_history, route_inventory
-from . import notice_transition, restored_controls, route_bindings
+from . import contact_change, gap_arm, notice_transition, restored_controls, route_bindings
 from .expected.combination.check import NL, OP
 from .expected.population import require
 from .history import SECOND, SOLVER, tree
@@ -99,7 +99,9 @@ def start(pool, root, tools, base, head):
     population = route_inventory.report()
     paths = history(root, head)
     return dict(history=paths, transition=transition,
-                trials=pool.submit(four_entries.compare, tools, population, transition, notice_transition.crossing(root, base, head)),
+                trials=pool.submit(four_entries.compare, tools, population, transition,
+                                   notice_transition.crossing(root, base, head), contact_change.crossing(root, base, head),
+                                   contact_change.introduces(root, base, head, gap_arm.INTRODUCTION)),
                 base=pool.submit(side, tools[0], transition), head=pool.submit(side, tools[1], False))
 
 
@@ -302,7 +304,12 @@ def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     require(sum(t["new_shared_reactions"] for t in trials.values()) == 60, "missing shared reactions")
     require(results["checked_reversals"] == 19, "missing control comparisons")
     require(not any(m["request"] in trials for m in current.values()), "new input missed a reference")
-    return dict(weak_boundaries=results["weak_boundaries"], dense_weak_boundaries=results["dense_weak_boundaries"],
+    extra = {}
+    if "notice_preservation" in results:
+        extra["notice_preservation"] = results["notice_preservation"]
+    if "contact_correction" in results:
+        extra["contact_correction"] = {k: v for k, v in results["contact_correction"].items() if k not in ("corrections", "typed_replay")}
+    return dict(**extra, weak_boundaries=results["weak_boundaries"], dense_weak_boundaries=results["dense_weak_boundaries"],
                 models=results["preserved"], mode_pairs=results["mode_pairs"], restored=len(trials),
                 no_expected_value=len(results["no_expected_value"]), differences=len(formed),
                 checked_reversals=results["checked_reversals"], controls=len(right["refusals"]["controls"]))

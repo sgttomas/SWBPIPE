@@ -5,17 +5,18 @@ whose value calls refuse. Remove this check after the introducing merge.
 """
 from collections import Counter
 from fractions import Fraction
+from hashlib import sha256
 import json
 from math import degrees, sqrt
 
-from product.checks.changeset import git
-from product.reference.archive import encode, identity, inventory
+from product.reference.archive import encode, identity
 from product.reference.raw.sources import MODES
-from product.reference.translator import typed_only
+from . import contact_bytes, contact_change, gap_arm, support_states
 from .expected.population import require
 
-BASE = "5e2298865e984ffe473848c7bb40bb4114dbc600"
-INTRODUCTION = "8eddc8e819f62f709322fc578c27c8962135e607"
+# Why: Set both only after the notice product includes the landed gap repair.
+BASE = None
+INTRODUCTION = None
 TYPED = {"410b87210d0b", "9b2832b485cf", "e651c6d0966a"}
 BENDS = {"0572c7a5ae98", "20bcde559cb7", "2261efea4864", "337823ef5784"}
 COMBINATIONS = {
@@ -32,7 +33,8 @@ CENSUS = "29d029bdd73301ebdf5951f525bacd52c2b5affff73241c4083245201030f64d"
 
 
 def crossing(root, old, new):
-    return old == BASE and INTRODUCTION.encode() in git(root, "rev-list", f"{old}..{new}").splitlines()
+    pair = (BASE, INTRODUCTION) if BASE and INTRODUCTION else None
+    return contact_change.introduces(root, old, new, pair)
 
 
 def population(wire, modes):
@@ -56,16 +58,89 @@ def population(wire, modes):
             f"changed notice population {counts}")
 
 
-def nonfinite(base, head):
-    checked = 0
-    for row in inventory():
-        if row.get("reason") == "typed only":
-            name, bits = typed_only.marker(row["request"])
-            for mode in row["replay"]:
-                args = ("typed", encode(row["request"]), MODES[mode], bits, name)
-                require(base.call(*args) == head.call(*args), row["id"] + " changed nonfinite refusal")
-                checked += 1
-    require(checked == 12, "missing nonfinite control")
+def domains(wire):
+    population(wire, MODES.values())
+    groups, prior = contact_change.population(wire)
+    arms = gap_arm.population(wire)
+    require(prior.isdisjoint(arms) and all(k[:12] not in BOTH | TYPED for k in prior | arms),
+            "overlapping contact and notice populations")
+    return groups, prior, arms
+
+
+def observe(row, request, mode, builds, before, after, contacts, calls):
+    """Only exact notice insertions can differ. An identical wrong contact must still fail."""
+    base, head, previous, historical = builds
+    key, data = row["id"], encode(request)
+    require(sha256(data).hexdigest() == key, key + " changed input")
+    declared = "pressure_contract" in request["model"]
+    both = key[:12] in BOTH
+    found = {}
+    for entry in ("value", "typed"):
+        label = f"{key} {mode} {entry}"
+        if entry == "typed":
+            before, after = (tool.call(entry, data, mode) for tool in (base, head))
+        changed = both or (entry == "typed" and key[:12] in TYPED)
+        require(before and after and (expected(key, request, before) if changed else before) == after,
+                label + " unexpected reply")
+        body = json.loads(before, object_pairs_hook=contact_change.unique)
+        old = body[1].get("Ok", {}) if entry == "value" else body
+        solved = old.get("status", {}).get("mechanics") == "MECHANICS_SOLVED"
+        # The checked insertion changes diagnostics alone. All other calls compare raw bytes.
+        result = dict(before=solved, after=solved, notice=before != after,
+                      states=len(support_states.states(old)) if solved else 0)
+        if key in contacts:
+            if entry == "value":
+                contact_change.admitted(body[0])
+            statics, deltas = contact_change.checked_reply(request, mode, old)
+            result["retained"] = len(statics.measurements), result["states"], len(deltas.measurements)
+            if (key, mode) == contact_change.ADDED:
+                require(old["numerical_quality"]["status"] == "unresolved" and
+                        any(d["code"] == "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED"
+                            and "inspection only" in d["message"] for d in old["diagnostics"]),
+                        label + " missing gap qualification")
+            signature = contact_bytes.signature(before, across_modes=key == contact_change.TIE)
+            if key == contact_change.TIE:
+                result["metadata"] = signature
+        if declared and both:
+            prior = previous.call(entry, data, mode)
+            require(expected(key, request, prior) == historical.call(entry, data, mode),
+                    label + " wrong declared replay notice")
+            result["declared_notice"] = True
+        elif entry == "typed" and (both or row.get("reason") == "runner refusal"
+                                   or (key in contacts and not declared)):
+            prior = previous.call(entry, data, mode)
+            require(prior and prior == historical.call(entry, data, mode), label + " changed typed replay")
+            if key in contacts:
+                require(("value", mode) in {(e, MODES[m]) for e, m in calls}, label + " missing value replay")
+                result["replay"] = sha256(prior).hexdigest()
+        found[key, mode, entry] = result
+    return found
+
+
+def account(groups, prior, arms, observations):
+    entries = contact_change.rosters(groups, observations, added=True)
+    require(not any("correction" in r for r in observations.values()), "contact change on notice comparison")
+    contacts = {k: r["retained"] for k, r in observations.items() if "retained" in r}
+    required = {(k, m, e) for k in prior | arms for m in MODES.values() for e in entries}
+    require(contacts.keys() == required, "missing or unexpected contact reading")
+    for keys, totals in ((prior, (79876, 488, 576)), (arms, (14784, 64, 128))):
+        counts = [r for (k, _, _), r in contacts.items() if k in keys]
+        require(tuple(map(sum, zip(*counts, strict=True))) == totals, "changed overhang readings")
+    for entry in entries:
+        metadata = [observations[contact_change.TIE, mode, entry]["metadata"] for mode in MODES.values()]
+        require(len(set(metadata)) == 1, entry + " inconsistent contact metadata")
+    replayed = sorted(k for k, v in observations.items() if "replay" in v)
+    require(identity(replayed) == "f472aae310c693e98792ba1233d2e5dd360c7f991524521431d526442f24893b",
+            "missing or substituted historical contact")
+    notices = {k for k, v in observations.items() if v["notice"]}
+    wanted = {(k, m, e) for k in groups for m in MODES.values() for e in entries
+              if k[:12] in BOTH or (k[:12] in TYPED and e == "typed")}
+    require(notices == wanted, "missing or substituted notice")
+    declared = {k for k, v in observations.items() if v.get("declared_notice")}
+    require(identity(sorted(declared)) == "4a1b39914b03ff4ade7f7e86e587dbc6708d5d6feaa525f0b0a66941f3685973",
+            "missing or substituted declared replay notices")
+    return dict(entries=entries, overhangs=len(contacts), historical_typed=len(replayed),
+                notices=dict(Counter(k[2] for k in notices)), declared_replay=len(declared))
 
 
 def notice(family, names, code, severity, text, refs):
