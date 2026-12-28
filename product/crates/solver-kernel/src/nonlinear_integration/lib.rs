@@ -885,7 +885,7 @@ fn contact_balances(
     if let [rest] = supports.as_slice() {
         if balances.is_empty() && matches!(rest.behavior, OneWay { .. } | LiftOff { .. }) {
             let d = node_dof_index(rest.node_index, rest.dof);
-            balances.extend(TranslationBalance::axial_rest(d, &fixed, terms, &input.force, springs));
+            balances.extend(TranslationBalance::axial_rest(d, &fixed, terms, &input.force, springs, &input.elements));
         }
     }
     Some(balances)
@@ -984,6 +984,17 @@ fn solve_active_set_loop(
             if assembly.refine_on_repeat {
                 correction_available = false;
             }
+        }
+        // Why: A recurring independent boundary can contain roundoff in a physically undriven direction.
+        let repeat = matches!(correction, ContactCorrection::Translation)
+            && loop_state.groups.is_empty()
+            && input.nonlinear_supports.iter().all(|s| matches!(s.behavior,
+                NonlinearSupportBehavior::OneWay { .. } | NonlinearSupportBehavior::LiftOff { .. }))
+            && loop_state.iterations.iter().any(|prior| prior.active_restrained_dofs == boundary.dofs
+                && prior.active_prescribed_displacements == boundary.displacements);
+        match &mut system {
+            LoopSystem::Dense { assembly, .. } => assembly.repeated_contact = repeat,
+            LoopSystem::Pattern { assembly, .. } => assembly.repeated_contact = repeat,
         }
         let attempted_solve = solve_iteration_with_sliding_friction_grouped(
             &system,

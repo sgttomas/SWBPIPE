@@ -6,6 +6,9 @@ use open_pipe_stress_product_physics::{
 };
 use serde_json::{json, Value};
 
+#[path = "axial_stations.rs"]
+mod axial_stations;
+
 #[derive(Debug, Clone, Copy)]
 enum Form {
     Original,
@@ -900,6 +903,248 @@ fn a_loaded_intermediate_node_has_its_own_extension() {
         }
         seat(out, at, "rest", false, 0.);
         tip_shear(out, at);
+    });
+}
+
+#[test]
+fn an_unloaded_perpendicular_tip_follows_the_lift_off_joint() {
+    let ea = 200e9 * std::f64::consts::PI * 0.01 * 0.11;
+    for initial in ["active", "inactive"] {
+        for force in [-0.00016, 0.00016, -0.01, -1e-9] {
+            let mut doc = request(force, 0., initial, Form::Original);
+            let model = &mut doc["model"];
+            model["nodes"][1]["position"] = json!({"x":0.,"y":0.,"z":2.});
+            model["nodes"][2]["position"] = json!({"x":0.05,"y":0.,"z":2.});
+            model["pipe_segments"][1]["section"] = model["pipe_segments"][0]["section"].clone();
+            model["pipe_segments"][0]["y_reference"] = json!({"x":1.,"y":0.,"z":0.});
+            model["pipe_segments"][1]["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+            let loads = model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap();
+            loads.remove(0);
+            loads[0]["direction"] = json!("global_z");
+            model["supports"].as_array_mut().unwrap().pop();
+            model["supports"][1]["nonlinear"] = json!({"behavior":"lift_off","dof":"UZ",
+                "initial_state":initial,"contact_when":"negative_reaction"});
+            solve(&doc, &format!("lift-off {initial} Fz={force}"), |out, at| {
+                let state = result(out, "rest", "nonlinear_support_active_set_state_code", None, "state_code", at);
+                assert_eq!(state, if force > 0. { 1. } else { 0. }, "{at}");
+                // Why: The unloaded tip adds no stiffness to translation of B along the feed.
+                let axial = force.min(0.);
+                for (node, expected) in [("root", -axial), ("rest", axial - force)] {
+                    let got = result(out, node, "support_reaction_component_v2", Some("Fz"), "N", at);
+                    assert!((got - expected).abs() <= force.abs() * 1e-6, "{at} {node} got {got}");
+                }
+                let target = 1000. * 2. * axial / ea;
+                for node in ["B", "C"] {
+                    let uz = result(out, node, "global_nodal_displacement_z", None, "mm", at);
+                    assert!((uz - target).abs() <= target.abs() * 1e-6, "{at} {node} got {uz}");
+                }
+            });
+        }
+    }
+}
+
+fn fork(
+    nodes: &[(&str, [f64; 3])],
+    pipes: &[(&str, &str, f64, f64, [f64; 3])],
+    loads: &[(&str, &str, f64)],
+) -> Value {
+    let mut doc = request(1., 0., "inactive", Form::Original);
+    let model = &mut doc["model"];
+    model["supports"].as_array_mut().unwrap().truncate(1);
+    let xyz = |[x, y, z]: [f64; 3]| json!({"x":x,"y":y,"z":z});
+    model["nodes"] = nodes.iter().map(|&(id,p)| json!({
+        "id":id,"position":xyz(p),"provenance":"invented"
+    })).collect();
+    model["pipe_segments"] = pipes.iter().map(|&(a,b,diameter,wall,reference)| json!({
+        "id":format!("{a}-{b}"),"from":a,"to":b,"material":"steel","y_reference":xyz(reference),
+        "section":{"outside_diameter":{"value":diameter,"unit":"m"},"wall_thickness":{"value":wall,"unit":"m"}},
+        "provenance":"invented"
+    })).collect();
+    model["load_cases"][0]["primitive_loads"] = loads.iter().enumerate().map(|(i,&(node,axis,value))| json!({
+        "id":format!("f{i}"),"category":"concentrated_force","dimension":"force","target":{"type":"node","node":node},
+        "direction":axis,"magnitude":{"value":value,"unit":"N"},"provenance":"invented"
+    })).collect();
+    doc
+}
+
+#[test]
+fn a_linear_guide_does_not_restrain_the_other_two_arms_in_the_feed_direction() {
+    let z = [0., 0., 1.];
+    let mut doc = fork(
+        &[("A",[0.;3]), ("M",[0.,0.8,0.]), ("B",[0.,2.,0.]), ("C",[0.,1.8,0.5]), ("E",[0.,2.,-0.05])],
+        &[("A","M",0.12,0.01,z), ("M","B",0.12,0.01,z), ("B","C",0.12,0.01,z), ("B","E",0.5,0.05,[1.,0.,0.])],
+        &[("B","global_y",-1000.)],
+    );
+    doc["model"]["supports"].as_array_mut().unwrap().push(json!({
+        "id":"hold","node":"C","family":"guide","restraints":["UZ"],"provenance":"invented"
+    }));
+    solve(&doc, "two linear arms", |out, at| {
+        let reaction = result(out, "hold", "support_reaction_component_v2", Some("Fz"), "N", at);
+        assert!(reaction.abs() <= 1e-4, "{at} {reaction}");
+        let ea = 200e9 * std::f64::consts::PI * 0.01 * 0.11;
+        for (id, x) in [("M",0.8), ("B",2.), ("C",2.), ("E",2.)] {
+            let y = result(out, id, "global_nodal_displacement_y", None, "mm", at);
+            let expected = -1000. * 1000. * x / ea;
+            assert!((y - expected).abs() <= 1e-6 * expected.abs(), "{at} {id} {y}");
+        }
+    });
+}
+
+#[test]
+fn opposite_axial_loads_leave_the_guided_tee_unloaded() {
+    let x = [1., 0., 0.];
+    let z = [0., 0., 1.];
+    let f = 0.00016;
+    let mut doc = fork(
+        &[("A",[0.;3]), ("M",[0.,0.,0.4]), ("N",[0.,0.,0.8]), ("B",[0.,0.,2.]),
+          ("C",[0.005,0.,2.]), ("T",[0.4,0.,0.4])],
+        &[("A","M",0.12,0.01,x), ("M","N",0.12,0.01,x), ("N","B",0.5,0.05,x),
+          ("B","C",0.12,0.01,z), ("M","T",0.12,0.01,z)],
+        &[("B","global_z",f), ("M","global_z",-f)],
+    );
+    let supports = doc["model"]["supports"].as_array_mut().unwrap();
+    supports.push(json!({"id":"rest","node":"B","family":"nonlinear","restraints":[],"provenance":"invented",
+        "nonlinear":{"behavior":"one_way","dof":"UZ","initial_state":"inactive","active_when":"positive_reaction"}}));
+    supports.push(json!({"id":"guide","node":"T","family":"guide","restraints":["UZ"],"provenance":"invented"}));
+    solve(&doc, "guided tee", |out, at| {
+        // Why: Only MN and NB extend. The equal opposite forces leave AM and MT at rest.
+        let extension = f * (0.4 / (0.01 * 0.11) + 1.2 / (0.05 * 0.45)) / (200e9 * std::f64::consts::PI);
+        let z = result(out, "B", "global_nodal_displacement_z", None, "mm", at);
+        assert!((z - 1000. * extension).abs() <= 1e-6 * 1000. * extension, "{at} {z}");
+        for id in ["root","rest","guide"] {
+            let reaction = result(out, id, "support_reaction_component_v2", Some("Fz"), "N", at);
+            assert!(reaction.abs() <= f * 1e-6, "{at} {id} {reaction}");
+        }
+    });
+}
+
+#[test]
+fn a_small_transverse_force_still_bends_the_feed_beside_a_large_orthogonal_load() {
+    let x = [1.,0.,0.];
+    let z = [0.,0.,1.];
+    let mut doc = fork(
+        &[("A",[0.;3]), ("M",[0.,0.,0.8]), ("B",[0.,0.,2.]), ("C",[-0.003,0.004,2.002]), ("E",[0.02,0.03,2.01])],
+        &[("A","M",0.5,0.05,x), ("M","B",0.5,0.05,x), ("B","C",0.5,0.249,z), ("B","E",0.12,0.01,z)],
+        &[("B","global_z",1000.), ("C","global_y",-300.), ("E","global_x",1e-9)],
+    );
+    doc["model"]["supports"].as_array_mut().unwrap().push(json!({
+        "id":"rest","node":"B","family":"nonlinear","restraints":[],"provenance":"invented",
+        "nonlinear":{"behavior":"lift_off","dof":"UX","initial_state":"inactive","contact_when":"positive_reaction"}
+    }));
+    for force in [1e-9, 0., 1.] {
+        doc["model"]["load_cases"][0]["primitive_loads"][2]["magnitude"]["value"] = json!(force);
+        solve(&doc, &format!("two loaded tips Fx={force}"), |out, at| {
+            // Why: Only the X force at E drives rotation about Y, including its 10 mm lever arm beyond B.
+            let ei = 200e9 * std::f64::consts::PI * (0.5_f64.powi(4) - 0.4_f64.powi(4)) / 64.;
+            let expected = force * 0.8 * (2.01 - 0.4) / ei;
+            let theta = result(out, "M", "global_nodal_rotation_y", None, "rad", at);
+            assert!((theta - expected).abs() <= 1e-12 + 1e-6 * expected, "{at} {theta}, expected {expected}");
+            assert_eq!(theta > 0., force > 0., "{at} {theta}");
+            seat(out, at, "rest", false, 0.);
+        });
+    }
+}
+
+#[test]
+fn a_repeated_boundary_can_settle_with_both_tip_guides_undriven() {
+    let x = [1.,0.,0.];
+    let z = [0.,0.,1.];
+    let mut doc = fork(
+        &[("A",[0.;3]), ("B",[0.,10.,0.]), ("C",[0.,10.,0.005]), ("E",[0.03,10.01,0.02])],
+        &[("A","B",0.12,0.01,z), ("B","C",0.5,0.249,x), ("B","E",0.5,0.05,z)],
+        &[("B","global_y",0.00016)],
+    );
+    let supports = doc["model"]["supports"].as_array_mut().unwrap();
+    for node in ["C","E"] {
+        supports.push(json!({"id":format!("hold{node}"),"node":node,"family":"guide","restraints":["UZ"],"provenance":"invented"}));
+    }
+    supports.push(json!({"id":"rest","node":"B","family":"nonlinear","restraints":[],"provenance":"invented",
+        "nonlinear":{"behavior":"one_way","dof":"UZ","initial_state":"active","active_when":"positive_reaction"}}));
+    solve(&doc, "rest at zero thrust", |out, at| {
+        let state = result(out, "rest", "nonlinear_support_active_set_state_code", None, "state_code", at);
+        assert!(state == 0. || state == 1., "{at}");
+        for id in ["root","rest","holdC","holdE"] {
+            let reaction = result(out, id, "support_reaction_component_v2", Some("Fz"), "N", at);
+            assert!(reaction.abs() <= 1e-4, "{at} {id} {reaction}");
+        }
+    });
+}
+
+#[test]
+fn two_successive_offsets_transmit_the_full_moment_to_the_clamp() {
+    let z = [0.,0.,1.];
+    let f = 0.00016;
+    let mut doc = fork(
+        &[("A",[0.;3]), ("M",[2.,0.,0.]), ("N",[7.,0.,0.]), ("B",[10.,0.,0.]),
+          ("C",[10.002,-0.003,0.004]), ("D",[10.302,-0.003,0.104])],
+        &[("A","M",0.12,0.01,z), ("M","N",0.5,0.05,z), ("N","B",0.5,0.05,z),
+          ("B","C",0.5,0.05,z), ("C","D",0.12,0.01,z)],
+        &[("B","global_x",-f), ("M","global_x",-f), ("D","global_x",2.*f)],
+    );
+    doc["model"]["supports"].as_array_mut().unwrap().push(json!({
+        "id":"rest","node":"B","family":"nonlinear","restraints":[],"provenance":"invented",
+        "nonlinear":{"behavior":"lift_off","dof":"UX","initial_state":"active","contact_when":"negative_reaction"}
+    }));
+    for mode in [DenseScrutiny, SparseInteractive] {
+        let value = run_linear_static_preview_value_with_mode(doc.clone(), mode).unwrap();
+        let typed = run_linear_static_preview_with_mode(serde_json::from_value(doc.clone()).unwrap(), mode);
+        for (entry, out) in [("value", value), ("typed", typed)] {
+            let at = &format!("two offsets {mode:?} {entry}");
+            if mode == SparseInteractive {
+                assert_eq!(out.status.mechanics, "MODEL_INCOMPLETE", "{at}");
+                assert!(out.results.is_empty(), "{at}");
+                assert!(out.diagnostics.iter().any(|d| d.code == "NUMERICAL_INTEGRITY_UNRESOLVED"
+                    && d.message.contains("nonpositive or cancellation-unresolved structural pivot")
+                    && d.message.contains("global_dof: Some(19)")), "{at}");
+                continue;
+            }
+            assert_eq!(out.status.mechanics, "MECHANICS_SOLVED", "{at}");
+            for (axis, expected) in [("Mx",0.), ("My",-2.*f*0.104), ("Mz",-2.*f*0.003)] {
+                let moment = result(&out, "root", "support_reaction_component_v2", Some(axis), "N*m", at);
+                assert!((moment - expected).abs() <= 1e-4 + 1e-6 * expected.abs(), "{at} {axis} {moment}");
+                if expected != 0. {
+                    assert!(moment < 0., "{at} {axis} {moment}");
+                }
+            }
+            // Why: Compatibility at B splits the load at M according to the stiffness on either side.
+            let left = 0.01 * 0.11 / 2.;
+            let right = 0.05 * 0.45 / 8.;
+            seat(&out, at, "rest", true, -f * left / (left + right));
+        }
+    }
+}
+
+#[test]
+fn two_arms_transmit_the_axial_pull_and_the_offset_couple() {
+    let mut doc = request(0.00016, 0., "active", Form::Original);
+    let model = &mut doc["model"];
+    model["supports"].as_array_mut().unwrap().pop();
+    model["nodes"][2]["position"] = json!({"x":10.,"y":0.,"z":0.3});
+    model["pipe_segments"][1]["section"] = model["pipe_segments"][0]["section"].clone();
+    model["pipe_segments"][0]["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+    model["pipe_segments"][1]["y_reference"] = json!({"x":1.,"y":0.,"z":0.});
+    split_feed(model, &[("M0", 4.)]);
+    let mut arm = model["pipe_segments"][0].clone();
+    arm["id"] = json!("BE");
+    arm["from"] = json!("B");
+    arm["to"] = json!("E");
+    model["nodes"].as_array_mut().unwrap().push(json!({
+        "id":"E","position":{"x":10.,"y":-0.05,"z":0.},"provenance":"invented"
+    }));
+    model["pipe_segments"].as_array_mut().unwrap().push(arm);
+    let loads = model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap();
+    loads.remove(0);
+    loads[0]["target"]["node"] = json!("C");
+    loads.push(json!({"id":"twist","category":"concentrated_moment","dimension":"moment",
+        "direction":"rotation_x","target":{"type":"node","node":"C"},
+        "magnitude":{"value":-0.001,"unit":"N*m"},"provenance":"invented"}));
+    solve(&doc, "branch twist", |out, at| {
+        seat(out, at, "rest", false, 0.);
+        // Why: The unloaded side branch supplies no restraint. Both moments reach the clamp.
+        for (component, expected) in [("Mx", 0.001), ("My", -0.3 * 0.00016)] {
+            let got = result(out, "root", "support_reaction_component_v2", Some(component), "N*m", at);
+            assert!((got - expected).abs() <= expected.abs() * 1e-6, "{at} {component} got {got}");
+        }
     });
 }
 

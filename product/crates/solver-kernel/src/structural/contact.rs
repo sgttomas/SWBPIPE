@@ -11,6 +11,7 @@ use crate::{element_dof_map, FrameElement, FrameNode, DOF_PER_NODE, ELEMENT_DOF}
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ContactFrame<'a> {
+    pub repeated_contact: bool,
     pub balances: &'a [TranslationBalance],
     pub elements: &'a [FrameElement],
     pub springs: &'a [(usize, f64)],
@@ -82,9 +83,9 @@ fn joint_dofs(joint: FrameNode, tip: FrameNode, axis: usize) -> impl Iterator<It
 }
 
 impl ContactFrame<'_> {
-    fn incidence(&self, dimension: usize) -> Vec<usize> {
+    fn incidence(elements: &[FrameElement], dimension: usize) -> Vec<usize> {
         let mut incident = vec![0; dimension / DOF_PER_NODE];
-        for element in self.elements {
+        for element in elements {
             incident[element.node_i.index] += 1;
             incident[element.node_j.index] += 1;
         }
@@ -110,7 +111,7 @@ impl ContactFrame<'_> {
                 driven[d] |= !load.is_zero();
             }
         }
-        let incident = self.incidence(u.len());
+        let incident = Self::incidence(self.elements, u.len());
         let mut grounded = vec![false; u.len()];
         for &(d, _) in self.springs {
             grounded[d] = true;
@@ -291,7 +292,7 @@ impl ContactFrame<'_> {
         u: &mut [f64],
         low: &mut [f64],
     ) -> Result<bool, StructuralError> {
-        let incident = self.incidence(u.len());
+        let incident = Self::incidence(self.elements, u.len());
         let mut mobile = vec![false; u.len()];
         let mut driven = vec![false; u.len()];
         for &d in system.free_dofs {
@@ -400,6 +401,233 @@ impl ContactFrame<'_> {
         Ok(true)
     }
 
+    // Why: A terminal displacement is the joint's rigid motion plus deformation of the arm.
+    pub(super) fn restore_relative_blocks(
+        &self,
+        system: super::Equations<'_>,
+        residual: &[super::ResidualRow],
+        u: &mut [f64],
+        low: &mut [f64],
+    ) -> Result<bool, StructuralError> {
+        let mut mobile = vec![false; u.len()];
+        let mut drive = vec![Some(0.0); u.len()];
+        for &d in system.free_dofs {
+            mobile[d] = true;
+            drive[d] = Some(system.force[d]);
+            if let Some(ledger) = self.ledger {
+                let mut remainder = ExactAccumulator::new();
+                ledger.accumulate_dof(d, &mut remainder, false).map_err(sum_range)?;
+                remainder.add(-system.force[d]).map_err(sum_range)?;
+                if !remainder.is_zero() { drive[d] = None; }
+            }
+        }
+        let mut absolute: Vec<_> = mobile.iter().map(|v| !v).collect();
+        for &(d, _) in self.springs {
+            absolute[d] = true;
+        }
+        let mut degree = Self::incidence(self.elements, u.len());
+        let mut adjacent = vec![Vec::new(); degree.len()];
+        for (n, e) in self.elements.iter().enumerate() {
+            for node in [e.node_i.index, e.node_j.index] {
+                adjacent[node].push(n);
+            }
+        }
+        let mut leaves: Vec<_> = degree.iter().enumerate().filter_map(|(i, &d)| (d == 1).then_some(i)).collect();
+        let mut removed = vec![false; self.elements.len()];
+        let mut edges = Vec::new();
+        let mut arms = Vec::new();
+        let width = ELEMENT_DOF * ELEMENT_DOF;
+        while let Some(node) = leaves.pop() {
+            let j = node * DOF_PER_NODE;
+            if absolute[j..j + DOF_PER_NODE].iter().all(|&m| m) {
+                continue;
+            }
+            let Some(&n) = adjacent[node].iter().find(|&&e| !removed[e]) else { continue };
+            let member = &self.elements[n];
+            let (tip, joint) = if member.node_i.index == node {
+                (member.node_i, member.node_j)
+            } else {
+                (member.node_j, member.node_i)
+            };
+            if degree[joint.index] <= 1 { continue; }
+            removed[n] = true;
+            degree[joint.index] = degree[joint.index].saturating_sub(1);
+            if degree[joint.index] == 1 {
+                leaves.push(joint.index);
+            }
+            let terms = &self.terms[n * width..(n + 1) * width];
+            // Why: Retain the absolute coordinates used by a restraint or spring downstream.
+            let mut basis = [[None; 4]; DOF_PER_NODE];
+            for axis in 0..DOF_PER_NODE {
+                let d = j + axis;
+                if mobile[d] {
+                    basis[axis][0] = Some(d);
+                }
+                for (k, i) in joint_dofs(joint, tip, axis).filter(|&i| mobile[i]).enumerate() {
+                    if absolute[d] {
+                        absolute[i] = true;
+                        basis[axis][k + 1] = Some(i);
+                    } else if drive[d] != Some(0.) {
+                        // Why: Transfer a single load through its own coordinate. Only exact opposites cancel.
+                        drive[i] = match (i % DOF_PER_NODE == axis, drive[i], drive[d]) {
+                            (true, Some(0.), load) => load,
+                            (true, Some(a), Some(b)) if a == -b => Some(0.),
+                            _ => None,
+                        };
+                    }
+                }
+            }
+            // Why: In relative coordinates only the tip block acts on the arm's deformation.
+            for t in terms {
+                if t.value == 0. || t.row / DOF_PER_NODE != tip.index || t.col / DOF_PER_NODE != tip.index {
+                    continue;
+                }
+                for &a in basis[t.row % DOF_PER_NODE].iter().flatten() {
+                    for &b in basis[t.col % DOF_PER_NODE].iter().flatten() {
+                        if a != b {
+                            edges.push([a, b]);
+                        }
+                    }
+                }
+            }
+            arms.push((joint, tip));
+        }
+        for (skip, terms) in removed.iter().zip(self.terms.chunks_exact(width)) {
+            if !skip {
+                for t in terms {
+                    if t.value != 0. && mobile[t.row] && mobile[t.col] && t.row != t.col {
+                        edges.push([t.row, t.col]);
+                    }
+                }
+            }
+        }
+        if arms.is_empty() {
+            return Ok(false);
+        }
+        let mut driven: Vec<_> = drive.iter().map(|v| *v != Some(0.)).collect();
+        for block in crate::rigid_body::objective_sub_bodies(u.len(), &edges)? {
+            if block.iter().any(|&d| driven[d]) {
+                for d in block {
+                    driven[d] = true;
+                }
+            }
+        }
+        if !residual.iter().any(|r| (!r.passed || self.repeated_contact) && !driven[r.global_dof]) {
+            return Ok(false);
+        }
+        // Why: Positive definiteness makes zero the unique solution in each undriven component.
+        let prior = u.to_vec();
+        let tail = low.to_vec();
+        for &d in system.free_dofs {
+            if !driven[d] {
+                u[d] = 0.;
+                low[d] = 0.;
+            }
+        }
+        for (joint, tip) in arms.into_iter().rev() {
+            for axis in 0..DOF_PER_NODE {
+                let j = tip.index * DOF_PER_NODE + axis;
+                if absolute[j] { continue; }
+                let mut sum = ExactAccumulator::new();
+                if driven[j] {
+                    for part in [&prior, &tail] {
+                        sum.add(part[j]).map_err(sum_range)?;
+                        rigid_part(&mut sum, joint, tip, axis, part, -1.)?;
+                    }
+                }
+                for part in [&*u, &*low] {
+                    rigid_part(&mut sum, joint, tip, axis, part, 1.)?;
+                }
+                u[j] = checked_value(sum.round().map_err(sum_range)?)?;
+                sum.add(-u[j]).map_err(sum_range)?;
+                low[j] = checked_value(sum.round().map_err(sum_range)?)?;
+            }
+        }
+        Ok(true)
+    }
+
+    // Why: Hold the boundary motion fixed and enforce the failed station equations as one system.
+    pub(super) fn restore_stations<R: super::Represented + ?Sized, P: super::PreparedGate + ?Sized>(
+        &self,
+        equations: &R,
+        prepared: &P,
+        residual: &[super::ResidualRow],
+        u: &mut [f64],
+        low: &mut [f64],
+    ) -> Result<bool, StructuralError> {
+        let system = equations.view();
+        // Why: An adjacent translation or rotation at the same station can balance the failed equation.
+        let mut failing = vec![false; u.len()];
+        let mut local = vec![false; u.len()];
+        for row in residual {
+            let i = row.global_dof;
+            failing[i] = !row.passed;
+            local[i] = failing[i] || equations.row(i).filter(|&(j,k)| j != i && k != 0.).all(|(j,k)| {
+                j % DOF_PER_NODE == i % DOF_PER_NODE && k < 0.
+            });
+        }
+        let mut connected = Vec::new();
+        for &i in system.free_dofs {
+            for (j, k) in equations.row(i) {
+                if k != 0. && i != j && local[i] && local[j] {
+                    connected.push([i,j]);
+                }
+            }
+        }
+        for block in crate::rigid_body::objective_sub_bodies(u.len(), &connected)? {
+            if block.iter().any(|&i| failing[i]) {
+                for i in block { failing[i] = true; }
+            }
+        }
+        let mut selected = Vec::new();
+        for (r,&i) in system.free_dofs.iter().enumerate() {
+            if failing[i] || equations.row(i).any(|(j,k)| k != 0. && i / DOF_PER_NODE == j / DOF_PER_NODE && failing[j]) {
+                selected.push(r);
+            }
+        }
+        if selected.is_empty() || selected.len() == system.free_dofs.len() {
+            return Ok(false);
+        }
+        let mut index = vec![None; u.len()];
+        let mut dofs = Vec::new();
+        let mut first: Vec<_> = (0..selected.len()).collect();
+        let mut rhs = Vec::new();
+        let scales = prepared.gate_scale_exponents();
+        for (n, &r) in selected.iter().enumerate() {
+            let d = system.free_dofs[r];
+            index[d] = Some(n);
+            dofs.push(d);
+        }
+        for (n, &d) in dofs.iter().enumerate() {
+            let mut balance = ExactAccumulator::new();
+            if let Some(ledger) = self.ledger {
+                ledger.accumulate_dof(d, &mut balance, false).map_err(sum_range)?;
+            } else {
+                balance.add(system.force[d]).map_err(sum_range)?;
+            }
+            for (j, k) in equations.row(d).filter(|&(_, k)| k != 0.) {
+                if let Some(i) = index[j] {
+                    if n.abs_diff(i) >= ELEMENT_DOF {
+                        return Ok(false);
+                    }
+                    first[n.max(i)] = first[n.max(i)].min(n.min(i));
+                }
+                balance.add_product(-k, u[j]).map_err(sum_range)?;
+                balance.add_product(-k, low[j]).map_err(sum_range)?;
+            }
+            rhs.push(balance.round_scaled(scales[selected[n]]).map_err(sum_range)?);
+        }
+        let rows = selected.iter().enumerate().map(|(n, &r)| {
+            (first[n]..=n).map(|j| prepared.gate_value(r, selected[j])).collect()
+        }).collect();
+        let profile = super::ProfileFactor { first, rows, order: (0..dofs.len()).collect() };
+        let (factor, _) = profile.factor_structural_profile(&dofs)?;
+        for ((&d, &r), change) in dofs.iter().zip(&selected).zip(factor.solve(&rhs)?) {
+            add(&mut u[d], &mut low[d], &[super::radix_scale(change, scales[r])?])?;
+        }
+        Ok(true)
+    }
+
     fn run_resultant(
         &self,
         force: &[f64],
@@ -424,7 +652,7 @@ impl ContactFrame<'_> {
 
     // Why: A tip takes the motion of its joint through translation and rotation, even on an axis-aligned arm.
     pub(super) fn coupled_overhang(&self, free: &[usize], dimension: usize) -> bool {
-        let incident = self.incidence(dimension);
+        let incident = Self::incidence(self.elements, dimension);
         let mut moving = vec![false; dimension];
         for &d in free {
             moving[d] = true;
@@ -456,8 +684,10 @@ impl ContactFrame<'_> {
                 balance.shift(free, u, low)?;
             }
             // Why: Recover each eliminated station from its neighbour towards the seat.
-            for station in balance.axial_run.as_deref().unwrap_or_default().iter().rev() {
-                station.restore(u, low)?;
+            if let Some(run) = &balance.axial_run {
+                for station in run.stations.iter().rev() {
+                    station.restore(u, low)?;
+                }
             }
         }
         self.member_motions(u, low)
@@ -539,15 +769,23 @@ impl ContactFrame<'_> {
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct AxialStation {
+pub(super) struct AxialRun {
+    stations: Vec<AxialStation>,
+    loaded: bool,
+}
+
+#[derive(Debug, Clone)]
+struct AxialStation {
     dof: usize,
     next: usize,
     fraction: f64,
     offset: f64,
+    free_tips: Vec<usize>,
 }
 
 impl AxialStation {
     fn restore(&self, u: &mut [f64], low: &mut [f64]) -> Result<(), StructuralError> {
+        let previous = (u[self.dof], low[self.dof]);
         let mut movement = ExactAccumulator::new();
         movement.add(self.offset).map_err(sum_range)?;
         movement.add_product(self.fraction, u[self.next]).map_err(sum_range)?;
@@ -555,7 +793,90 @@ impl AxialStation {
         u[self.dof] = movement.round().map_err(sum_range)?;
         movement.add(-u[self.dof]).map_err(sum_range)?;
         low[self.dof] = movement.round().map_err(sum_range)?;
+        // Why: The side arm follows the station without a change in its own deformation.
+        let shift = [u[self.dof], low[self.dof], -previous.0, -previous.1];
+        for &tip in &self.free_tips {
+            add(&mut u[tip], &mut low[tip], &shift)?;
+        }
         Ok(())
+    }
+}
+
+// Why: A side arm with a free axial translation transmits its force to the station at which it joins.
+#[derive(Default)]
+struct FeedJoint<'a> {
+    neighbours: Vec<(usize, f64, &'a FrameElement)>,
+    free_tips: Vec<usize>,
+}
+
+impl<'a> FeedJoint<'a> {
+    fn collect(
+        rest: usize, fixed: &[bool], ground: &[f64], elements: &'a [FrameElement], terms: &[StiffnessContribution],
+    ) -> Option<Vec<Self>> {
+        let axis = rest % DOF_PER_NODE;
+        let incidence = ContactFrame::incidence(elements, fixed.len());
+        let mut joints: Vec<_> = (0..incidence.len()).map(|_| Self::default()).collect();
+        let blocks = terms.chunks_exact(ELEMENT_DOF * ELEMENT_DOF);
+        if !blocks.remainder().is_empty() || blocks.len() != elements.len() {
+            return None;
+        }
+        for (member, block) in elements.iter().zip(blocks) {
+            let (a, b) = (member.node_i.index, member.node_j.index);
+            let side = [(a, b), (b, a)].into_iter().find(|&(tip, joint)| {
+                let tip_dof = tip * DOF_PER_NODE + axis;
+                incidence[tip] == 1 && incidence[joint] > 1 && tip_dof != rest
+                    && !fixed[tip_dof] && ground[tip] == 0.
+            });
+            if let Some((tip, joint)) = side {
+                joints[joint].free_tips.push(tip * DOF_PER_NODE + axis);
+                continue;
+            }
+            for t in block {
+                if t.row % DOF_PER_NODE == axis && t.row != t.col && t.value != 0. {
+                    joints[t.row / DOF_PER_NODE].neighbours.push((t.col, -t.value, member));
+                }
+            }
+        }
+        Some(joints)
+    }
+}
+
+impl AxialRun {
+    // Why: Without intermediate springs, the free extension divided by compliance gives the thrust at the seat.
+    fn thrust(
+        &self, axis: usize, spans: &[&FrameElement], loads: &[f64], mut net: ExactAccumulator,
+    ) -> Option<f64> {
+        use super::{checked_product, checked_quotient};
+
+        let rigidity = |m: &FrameElement| checked_product(m.section.elastic_modulus, m.section.area).ok();
+        let reference = rigidity(spans.first()?)?;
+        let mut extension = ExactAccumulator::new();
+        let mut compliance = ExactAccumulator::new();
+        for (i, span) in spans.iter().enumerate().rev() {
+            if let Some(station) = self.stations.get(i) {
+                net.add(loads[station.dof]).ok()?;
+                for &tip in &station.free_tips {
+                    net.add(loads[tip]).ok()?;
+                }
+            }
+            let (a, b) = (span.node_i.coordinates, span.node_j.coordinates);
+            if (0..3).any(|k| k != axis && a[k] != b[k]) || a[axis] == b[axis] {
+                return None;
+            }
+            let weight = checked_quotient(reference, rigidity(span)?).ok()?;
+            // Why: Rounding a force sum or an end separation first can reverse a nearly balanced seat.
+            let high = net.round().ok()?;
+            net.add(-high).ok()?;
+            let low = net.round().ok()?;
+            net.add(high).ok()?;
+            for x in [a[axis].max(b[axis]), -a[axis].min(b[axis])] {
+                compliance.add_product(weight, x).ok()?;
+                for part in [high, low] {
+                    extension.add_product(checked_product(weight, part).ok()?, x).ok()?;
+                }
+            }
+        }
+        checked_quotient(extension.round().ok()?, compliance.round().ok()?).ok()
     }
 }
 
@@ -578,7 +899,10 @@ impl TranslationBalance {
         terms: &[StiffnessContribution],
         force: &[f64],
         springs: &[(usize, f64)],
+        elements: &[FrameElement],
     ) -> Option<Self> {
+        use super::{checked_product, checked_quotient};
+
         let axis = rest % DOF_PER_NODE;
         if axis >= 3 || fixed[rest]
             || !terms.iter().any(|t| t.row == rest && t.col % DOF_PER_NODE >= 3
@@ -595,66 +919,84 @@ impl TranslationBalance {
             }
             if i % DOF_PER_NODE == axis {
                 let s = &mut ground[i / DOF_PER_NODE];
-                *s = super::checked_value(*s + k).ok()?;
+                *s = checked_value(*s + k).ok()?;
             }
         }
         let mut balance = Self::sum_axis(axis, fixed, members, force, None, false)?;
-        if balance.dof == rest {
-            if balance.load == 0. || ground.iter().any(|&k| k != 0.) {
+        let at_seat = std::mem::take(&mut ground[rest / DOF_PER_NODE]);
+        let mut run = AxialRun { stations: Vec::new(), loaded: false };
+        if balance.dof != rest {
+            let mut bases = (axis..force.len()).step_by(DOF_PER_NODE).filter(|&i| fixed[i]);
+            let base = bases.next()?;
+            if bases.next().is_some() || !fixed[base - axis..base - axis + DOF_PER_NODE].iter().all(|&b| b) {
                 return None;
             }
-            balance.axial_run = Some(Vec::new());
-            return Some(balance);
-        }
-        let mut bases = (axis..force.len()).step_by(DOF_PER_NODE).filter(|&i| fixed[i]);
-        let base = bases.next()?;
-        if bases.next().is_some() || !fixed[base - axis..base - axis + DOF_PER_NODE].iter().all(|&b| b) {
-            return None;
-        }
-        let mut adjacent = vec![Vec::new(); force.len() / DOF_PER_NODE];
-        for t in members {
-            if t.row % DOF_PER_NODE == axis && t.row != t.col && t.value != 0.0 {
-                adjacent[t.row / DOF_PER_NODE].push((t.col, -t.value));
+            let mut joints = FeedJoint::collect(rest, fixed, &ground, elements, members)?;
+            let mut spans = Vec::new();
+            let mut previous = base;
+            let mut transmitted = 0.;
+            let mut included = fixed.to_vec();
+            let mut sprung = false;
+            while balance.dof != rest {
+                let d = balance.dof;
+                let joint = &mut joints[d / DOF_PER_NODE];
+                let [a, b] = joint.neighbours.as_slice() else { return None };
+                let (incoming, &(next, k, member)) = if a.0 == previous {
+                    (a, b)
+                } else if b.0 == previous {
+                    (b, a)
+                } else {
+                    return None;
+                };
+                if next % DOF_PER_NODE != axis || included[next] || k <= 0. {
+                    return None;
+                }
+                if spans.is_empty() {
+                    spans.push(incoming.2);
+                }
+                spans.push(member);
+                included[d] = true;
+                let free_tips = std::mem::take(&mut joint.free_tips);
+                let spring = std::mem::take(&mut ground[d / DOF_PER_NODE]);
+                let mut applied = ExactAccumulator::new();
+                applied.add(transmitted).ok()?;
+                applied.add(force[d]).ok()?;
+                for &tip in &free_tips {
+                    included[tip] = true;
+                    applied.add(force[tip]).ok()?;
+                }
+                let load = applied.round().ok()?;
+                run.loaded |= spring != 0. || !free_tips.is_empty() || force[d] != 0.;
+                sprung |= spring != 0.;
+                // Why: Scaling avoids overflow in the sum and product of the two stiffnesses.
+                let left = checked_value(balance.stiffness + spring).ok()?;
+                let scale = left.max(k);
+                let denominator = 1. + checked_quotient(left.min(k), scale).ok()?;
+                let fraction = checked_quotient(checked_quotient(k, scale).ok()?, denominator).ok()?;
+                let offset = checked_quotient(checked_quotient(load, scale).ok()?, denominator).ok()?;
+                run.stations.push(AxialStation { dof: d, next, fraction, offset, free_tips });
+                transmitted = checked_product(load, fraction).ok()?;
+                balance.stiffness = checked_quotient(left.min(k), denominator).ok()?;
+                previous = d;
+                balance.dof = next;
             }
-        }
-        let mut stations = Vec::new();
-        let mut previous = base;
-        let mut transmitted = 0.;
-        let mut included = fixed.to_vec();
-        while balance.dof != rest {
-            let d = balance.dof;
-            let [a, b] = adjacent[d / DOF_PER_NODE].as_slice() else { return None };
-            let &(next, k) = if a.0 == previous { b } else if b.0 == previous { a } else { return None };
-            if next % DOF_PER_NODE != axis || included[next] || k <= 0.0 {
-                return None;
+            let mut net = ExactAccumulator::new();
+            for i in (axis..force.len()).step_by(DOF_PER_NODE).filter(|&i| !included[i]) {
+                net.add(force[i]).ok()?;
             }
-            included[d] = true;
-            // Why: Scaling first avoids overflow in the sum and product of the two stiffnesses.
-            let left = super::checked_value(balance.stiffness + std::mem::take(&mut ground[d / DOF_PER_NODE])).ok()?;
-            let applied = super::checked_value(transmitted + force[d]).ok()?;
-            let scale = left.max(k);
-            let denominator = 1. + super::checked_quotient(left.min(k), scale).ok()?;
-            let fraction = super::checked_quotient(super::checked_quotient(k, scale).ok()?, denominator).ok()?;
-            let offset = super::checked_quotient(super::checked_quotient(applied, scale).ok()?, denominator).ok()?;
-            stations.push(AxialStation { dof: d, next, fraction, offset });
-            transmitted = super::checked_product(applied, fraction).ok()?;
-            balance.stiffness = super::checked_quotient(left.min(k), denominator).ok()?;
-            previous = d;
-            balance.dof = next;
+            balance.load = if run.loaded && !sprung {
+                run.thrust(axis, &spans, force, net)?
+            } else {
+                net.add(transmitted).ok()?;
+                net.round().ok()?
+            };
         }
-        if ground.iter().any(|&k| k != 0.) {
+        if balance.load == 0. || ground.iter().any(|&k| k != 0.) {
             return None;
         }
-        let mut net = ExactAccumulator::new();
-        net.add(transmitted).ok()?;
-        for i in (axis..force.len()).step_by(DOF_PER_NODE).filter(|&i| !included[i]) {
-            net.add(force[i]).ok()?;
-        }
-        balance.load = net.round().ok()?;
-        if balance.load == 0. {
-            return None;
-        }
-        balance.axial_run = Some(stations);
+        run.loaded |= at_seat != 0.;
+        balance.stiffness = checked_value(balance.stiffness + at_seat).ok()?;
+        balance.axial_run = Some(run);
         Some(balance)
     }
 
@@ -662,9 +1004,9 @@ impl TranslationBalance {
         rcond < f64::EPSILON.sqrt()
     }
 
-    // Why: Sensitive frames already refine local strains and passive ends together. Keep that correction intact.
+    // Why: The sensitive-frame interpolation already handles a feed without intermediate actions.
     pub(crate) fn selected(balances: &[Self], rcond: f64) -> &[Self] {
-        if Self::sensitive_stiffness(rcond) && balances.iter().any(|b| b.axial_run.is_some()) {
+        if Self::sensitive_stiffness(rcond) && balances.iter().any(|b| b.axial_run.as_ref().is_some_and(|run| !run.loaded)) {
             &[]
         } else {
             balances
@@ -814,6 +1156,7 @@ mod tests {
             ContactFrame {
                 elements,
                 terms: &assembly.contributions,
+                repeated_contact: false,
                 balances: &[],
                 springs: &[],
                 ledger: None,

@@ -28,6 +28,7 @@ use open_pipe_stress_sparse_direct::structural::{factor_sparse_structural_ldlt, 
 #[derive(Debug, Clone)]
 pub struct AssemblyEvidence {
     pub(super) balances: Option<Vec<structural::TranslationBalance>>,
+    pub(super) repeated_contact: bool,
     pub(super) refine_on_repeat: bool,
     pub contributions: Vec<StiffnessContribution>,
     /// Each element's exclusive end offset in `contributions`, from the
@@ -124,6 +125,7 @@ impl AssemblyEvidence {
         Ok(Self {
             refine_on_repeat: false,
             balances: None,
+            repeated_contact: false,
             contributions: parts.contributions,
             contribution_groups: parts.groups,
             absolute_roundoff: parts.store.absolute_roundoff,
@@ -448,6 +450,7 @@ impl AssemblyEvidence {
         let mut prepared = structural::prepare_structural_binary64(&system)?;
         prepared.refine_once = self.refine_on_repeat;
         prepared.contact = self.balances.as_deref().map(|balances| structural::ContactFrame {
+            repeated_contact: self.repeated_contact,
             ledger: None,
             balances,
             elements: &self.formation.frames,
@@ -671,6 +674,7 @@ impl ConfirmationContext<'_> {
 pub struct SparseAssemblyEvidence {
     refine_translations: bool,
     pub(super) balances: Option<Vec<structural::TranslationBalance>>,
+    pub(super) repeated_contact: bool,
     contributions: Vec<StiffnessContribution>,
     /// As `AssemblyEvidence::contribution_groups`.
     contribution_groups: Vec<usize>,
@@ -747,6 +751,7 @@ impl SparseAssemblyEvidence {
         Ok(Self {
             refine_translations: false,
             balances: None,
+            repeated_contact: false,
             contributions: parts.contributions,
             contribution_groups: parts.groups,
             pattern: parts.store.pattern,
@@ -1004,6 +1009,7 @@ impl SparseAssemblyEvidence {
         .with_contribution_groups(&self.contribution_groups);
         let mut prepared = structural::prepare_sparse_structural_binary64(&system)?;
         prepared.contact = self.balances.as_deref().map(|balances| structural::ContactFrame {
+            repeated_contact: self.repeated_contact,
             ledger: None,
             balances,
             elements: &self.formation.frames,
@@ -1208,6 +1214,7 @@ impl SparseAssemblyEvidence {
         source.loads = f.load_primitives().into();
         let balances = self.linear_balances(f, prescribed);
         let contact = balances.as_deref().map(|balances| structural::ContactFrame {
+            repeated_contact: false,
             ledger: Some(f),
             balances,
             elements: &self.formation.frames,

@@ -401,7 +401,12 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     (
         "FK/structural/contact.rs",
         "axial_rest",
-        "read-only: reduce the applied axial forces and spring reactions at each intermediate station to the seat",
+        "read-only: transfer the axial loads using station stiffnesses, rounding each force transfer to binary64",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "thrust",
+        "read-only: form the section-weighted free extension from axial loads and terminal forces",
     ),
     (
         "FK/structural/contact.rs",
@@ -412,6 +417,16 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
         "FK/structural/contact.rs",
         "restore_unloaded_motion",
         "read-only: mark loaded free directions and the joint forces and moments driven by a terminal arm",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "restore_relative_blocks",
+        "read-only: identify driven relative directions from applied loads and the unrounded ledger",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "restore_stations",
+        "read-only: form each station's residual from the applied force or its original ledger terms",
     ),
     (
         "FK/structural/contact.rs",

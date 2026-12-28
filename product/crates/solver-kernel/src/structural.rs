@@ -391,7 +391,7 @@ pub struct StructuralSolution {
 #[derive(Debug, Clone)]
 pub(crate) struct TranslationBalance {
     // Why: The intermediate motions must be recovered from the same equations as the end force.
-    axial_run: Option<Vec<contact::AxialStation>>,
+    axial_run: Option<contact::AxialRun>,
     pub dof: usize,
     pub stiffness: f64,
     pub load: f64,
@@ -1885,6 +1885,7 @@ where
     if y.len() != n || y.iter().any(|v| !v.is_finite()) {
         return Err(StructuralError::InvalidInput("structural backend output"));
     }
+    const MAX_REFINEMENTS: usize = 3;
     let mut attempts = 0;
     // Why: Even a tiny motion can decide contact. Linear solves need the correction only for sensitive stiffness.
     let sensitive_stiffness = TranslationBalance::sensitive_stiffness(rcond);
@@ -1915,7 +1916,10 @@ where
             for (r, &i) in system.free_dofs.iter().enumerate() {
                 low[i] = radix_scale(tail[r], scale_exponents[r])?;
             }
-            if attempts > 0 && frame.balances.is_empty() {
+            // Why: A loaded axial feed can still need the sensitive frame's transverse and rotational correction.
+            let refine_frame = frame.balances.is_empty()
+                || (sensitive_stiffness && frame.balances.iter().any(|b| b.axial_run.is_some()));
+            if attempts > 0 && refine_frame {
                 held = frame.interpolate_axial(equations, &mut u, &mut low)?;
                 frame.passive_ends(system.force, system.free_dofs, &mut u, &mut low)?;
             }
@@ -1924,7 +1928,8 @@ where
             None
         };
         let mut residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
-        // Why: A stalled residual in an unforced mode can be due solely to roundoff in a rigid tip motion.
+        // Why: The final correction can reduce roundoff in a passive motion without eliminating it.
+        let stop = |step: usize, ratio: f64| step == MAX_REFINEMENTS || ratio >= prior;
         if let Some(frame) = contact {
             if attempts > 0 && force_binding.binary64()
                 && system.prescribed.iter().all(|&(_, v)| v == 0.)
@@ -1933,6 +1938,26 @@ where
             {
                 relative_motions = Some(frame.member_motions(&u, &low)?);
                 residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
+            }
+        }
+        // Why: Partial restraints and serial arms can leave a failed row even after direct tip recovery.
+        if let Some(frame) = contact {
+            if attempts > 0 && (force_binding.binary64() || frame.ledger.is_some())
+                && system.prescribed.iter().all(|&(_, v)| v == 0.)
+                && (frame.repeated_contact || residual.iter().any(|r| !r.passed && stop(attempts, r.guarded_ratio / r.target)))
+            {
+                let motion = frame.restore_relative_blocks(system, &residual, &mut u, &mut low)?;
+                if motion {
+                    relative_motions = Some(frame.member_motions(&u, &low)?);
+                    residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
+                }
+                if attempts < MAX_REFINEMENTS && residual.iter().any(|r| !r.passed && stop(attempts, r.guarded_ratio / r.target))
+                    && frame.restore_stations(equations, prepared, &residual, &mut u, &mut low)?
+                {
+                    attempts += 1;
+                    relative_motions = Some(frame.member_motions(&u, &low)?);
+                    residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
+                }
             }
         }
         let worst = residual
@@ -2025,7 +2050,7 @@ where
                 },
             });
         }
-        if attempts == 3 || worst >= prior {
+        if stop(attempts, worst) {
             return Err(unresolved(
                 "original-equation residual failed after bounded refinement",
                 None,
