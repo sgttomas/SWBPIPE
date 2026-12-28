@@ -74,6 +74,9 @@ impl Sources {
                 .select(&row.kind, entry)?,
             Selection::Above(field) => self.carry(model, row, field)?,
             Selection::Offer(field) => {
+                if super::inputs::offers_behaviour(&row.kind, field) {
+                    super::inputs::behaviour_offer(model, row)?;
+                }
                 let offered = row
                     .fields
                     .get(field)

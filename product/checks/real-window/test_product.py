@@ -559,6 +559,7 @@ class Product(unittest.TestCase):
                     self.assertFalse(policy._check_input(path, edit, checks))
         for path in ("product/crates/assistant-tools/tests/support/window.rs",
                      "product/crates/assistant-tools/tests/support/test-client.mjs",
+                     "product/window/shell/test/verified-window.mjs",
                      "product/crates/operations/declarations/create_node.json",
                      "product/crates/operations/declarations/create_support.json"):
             self.assertTrue(any(check.matches(path) for check in checks))
@@ -653,7 +654,8 @@ class Product(unittest.TestCase):
 
     def test_window_evidence(self):
         with tempfile.TemporaryDirectory() as folder:
-            steps = Path(folder) / "steps"
+            product = Path(folder)
+            steps = product / "checks/real-window/steps"
             source = steps / "DEL-10-06/opening.json"
             source.parent.mkdir(parents=True)
             key = "steps/DEL-10-06/opening.json"
@@ -668,6 +670,7 @@ class Product(unittest.TestCase):
                        observed=[seen], falsified="failed")
             result = dict(window="product", head="commit", invocation="invocation", launches=[launch], steps=[row])
             self.assertEqual(verify(result, built, steps), 1)
+            self.check_shell_comparison(product, built, result)
             for path, replacement in [
                 (["head"], "previous"), (["invocation"], "earlier"), (["window"], "purpose-built"),
                 (["launches"], []), (["launches", 0, "executable"], "old"), (["launches", 0, "failures"], ["failed"]),
@@ -686,3 +689,25 @@ class Product(unittest.TestCase):
                 target[path[-1]] = replacement
                 with self.subTest(path=path), self.assertRaises(ValueError):
                     verify(trial, built, steps)
+
+    def check_shell_comparison(self, product, built, result):
+        raw = json.dumps(result, indent=2).encode()
+        entry = product / "window/shell/test/verified-window.mjs"
+        entry.parent.mkdir(parents=True)
+        entry.write_text("""
+            import { createHash } from "node:crypto";
+            import { readFileSync } from "node:fs";
+            if (process.argv[2] !== "--verified") process.exit(1);
+            const bytes = readFileSync(0);
+            process.stdout.write(createHash("sha256").update(bytes).digest("hex"));
+        """)
+        self.assertEqual(reader.verify_run(raw, built, product), (result, 1))
+        for body in ("", 'process.stdout.write("stale")'):
+            entry.write_text(body)
+            with self.assertRaisesRegex(ValueError, "shell comparison"):
+                reader.verify_run(raw, built, product)
+        entry.write_text("process.exit(1)")
+        with self.assertRaises(subprocess.CalledProcessError):
+            reader.verify_run(raw, built, product)
+        with self.assertRaisesRegex(ValueError, "build and invocation"):
+            reader.verify_run(raw, dict(built, head="another"), product)

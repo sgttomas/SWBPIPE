@@ -14,19 +14,52 @@ export function shown(value: Datum) {
 
 const byName = new Intl.Collator("en", {numeric: true, sensitivity: "base"});
 
+function supportChoice(row: TableRow) {
+  if (row.kind !== "support_choice") return;
+  const {behaviour, friction_override, support, case:loadCase} = row.fields;
+  if (!behaviour && friction_override?.entered) return;
+  const {entered, offered} = behaviour ?? {};
+  const pair = loadCase?.entered && support?.entered &&
+    "Case " + shown(loadCase.entered.value) + " · Support " + shown(support.entered.value);
+  const offer = offered !== undefined ? "Default offered · " + label(shown(offered)) : undefined;
+  const aliases = [entered && "Behaviour " + shown(entered.value), offered].filter(Boolean).join(" ");
+  let answer = "Behaviour · Not entered";
+  if (entered) {
+    const value = label(shown(entered.value));
+    const {origin,author,confirmation,pending} = entered.source;
+    const credit = origin.kind === "proposed" ?
+      (author === "assistant" ? "assistant applied proposal" : "from proposal") : label(origin.kind);
+    const confirmed = confirmation ? ", confirmed by " + confirmation.by : "";
+    answer = pending ? "Behaviour " + value : "Behaviour · " + value + " (" + credit + confirmed + ")";
+  }
+  return {pair,answer,offer,aliases};
+}
+
 export function entry(row: TableRow) {
   const name = rowName(row);
+  const choice = supportChoice(row);
   const pending = Object.entries(row.fields).flatMap(([field, cell]) => {
     if (!cell.entered?.source.pending) return [];
-    const text = fieldLabel(row.kind,field) + " " + shown(cell.entered.value);
+    const text = choice && field === "behaviour" ? choice.answer :
+      fieldLabel(row.kind,field) + " " + shown(cell.entered.value);
     const {origin} = cell.entered.source;
     const credit = [label(origin.kind), origin.file, origin.version, origin.proposal].filter(Boolean).join(" · ");
     return [{field,text,origin:credit}];
   });
   const quantities = Object.entries(row.fields).flatMap(([field, {entered}]) =>
     entered && !entered.source.pending && isQuantity(entered.value) ? [fieldLabel(row.kind,field) + " " + shown(entered.value)] : []);
-  const search = [name, row.id, label(row.kind), ...quantities, ...pending.map(item => item.text)].join(" ").toLowerCase();
-  return {row, name, search, pending, quantities};
+  const terms = [name, row.id, label(row.kind), ...quantities];
+  for (const mark of pending) {
+    if (choice && mark.field === "behaviour") terms.push("Pending · " + mark.text, mark.origin);
+    else terms.push(mark.text);
+  }
+  if (choice) {
+    terms.push(choice.aliases);
+    if (!row.fields.behaviour?.entered?.source.pending) terms.push(choice.answer);
+    if (choice.offer) terms.push(choice.offer);
+    if (choice.pair) terms.push(choice.pair);
+  }
+  return {row, name, search:terms.join(" ").toLowerCase(), pending, quantities, choice};
 }
 
 export type Entry = ReturnType<typeof entry>;
