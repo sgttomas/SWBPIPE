@@ -1894,8 +1894,12 @@ where
         ..frame
     }).filter(|frame| {
         if frame.balances.is_empty() {
-            (sensitive_stiffness || frame.repeated_contact)
-                && frame.coupled_overhang(system.free_dofs, system.force.len())
+            let overhang = (sensitive_stiffness || frame.repeated_contact)
+                && frame.coupled_overhang(system.free_dofs, system.force.len());
+            // Why: A closed path has no free tip. Only the ordinary stationary contact solve uses this correction.
+            overhang || (sensitive_stiffness && force_binding.binary64()
+                && system.prescribed.iter().all(|&(_, v)| v == 0.)
+                && frame.coupled_loop(system.free_dofs, system.force.len()))
         } else {
             force_binding.binary64() || sensitive_stiffness
         }

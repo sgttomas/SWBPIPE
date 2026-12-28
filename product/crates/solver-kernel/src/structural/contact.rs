@@ -724,6 +724,39 @@ impl ContactFrame<'_> {
         })
     }
 
+    // Why: A return run can couple two moving joints just as a free arm couples its tip to the joint.
+    pub(super) fn coupled_loop(&self, free: &[usize], dimension: usize) -> bool {
+        let mut moving = vec![false; dimension];
+        for &d in free {
+            moving[d] = true;
+        }
+        // Why: Fully clamped ends share a common zero motion even if they are at different locations.
+        let ground = dimension / DOF_PER_NODE;
+        let endpoint = |node: usize| {
+            let i = node * DOF_PER_NODE;
+            if moving[i..i + DOF_PER_NODE].iter().any(|&m| m) { node } else { ground }
+        };
+        let mut links = Vec::new();
+        let mut uncoupled = Vec::new();
+        let blocks = self.terms.chunks_exact(ELEMENT_DOF * ELEMENT_DOF);
+        for (element, block) in self.elements.iter().zip(blocks) {
+            let edge = [endpoint(element.node_i.index), endpoint(element.node_j.index)];
+            links.push(edge);
+            if !block.iter().any(|t| {
+                let axis = t.row % DOF_PER_NODE;
+                t.value != 0. && moving[t.row] && moving[t.col] && axis < 3 && axis != t.col % DOF_PER_NODE
+                    && t.row / DOF_PER_NODE != t.col / DOF_PER_NODE
+            }) {
+                uncoupled.push(edge);
+            }
+        }
+        // Why: Cutting a bridge adds one component. A smaller increase puts a coupled member on a cycle.
+        let cuts = links.len() - uncoupled.len();
+        let components = |edges: &[[usize; 2]]| crate::rigid_body::objective_sub_bodies(ground + 1, edges);
+        cuts > 0 && matches!((components(&links), components(&uncoupled)),
+            (Ok(all), Ok(rest)) if rest.len() < all.len() + cuts)
+    }
+
     pub(super) fn motions(
         &self,
         free: &[usize],

@@ -2,6 +2,9 @@
 
 use super::*;
 
+#[path = "return_paths.rs"]
+mod return_paths;
+
 type Section = (f64, f64);
 const PIPE: Section = (0.12, 0.01);
 const SLIM: Section = (0.03, 0.003);
