@@ -1109,11 +1109,10 @@ class Overhang(unittest.TestCase):
                 self.assertTrue(report.passed)
                 self.assertEqual(contact, [dict(result=row["id"], expected=0, observed=7e-12)])
 
-    def test_a_short_arm_correction_has_to_improve_the_solve_and_keep_the_other_bytes(self):
-        from copy import deepcopy
+    def short_report(self, key):
         from math import ulp
 
-        request = next(r["request"] for r in inventory() if r["id"].startswith("a4e222e8"))
+        request = next(r["request"] for r in inventory() if r["id"].startswith(key))
         mode = "sparse_interactive"
         rows = self.reading(request)["results"]
         case = rows[0]["basis_ref"]
@@ -1125,10 +1124,8 @@ class Overhang(unittest.TestCase):
                 peaks.append(dict(result_id=row["id"], pipe_id=row["entity_ref"], section_basis="nominal_section",
                                   station_fraction=0, local_fraction=0, value_lower_pa=value, value_upper_pa=value,
                                   global_upper_bound_pa=value, certified_gap_pa=ulp(0.0)))
-            if row["kind"] == "global_nodal_displacement_y" and row["entity_ref"] == "node:2":
-                row["id"] = "result:disp:node-2:uy"
-            if row["kind"] == "global_nodal_displacement_z" and row["entity_ref"] == "node:1":
-                row["id"] = "result:disp:node-1:uz"
+            if row["kind"].startswith("global_nodal_displacement_"):
+                row["id"] = "result:disp:" + row["entity_ref"].replace(":", "-") + ":u" + row["kind"][-1]
         summary = dict(max_open_formula_stress_reduced_section=None)
         for name, kind in (("max_open_formula_stress_nominal_section", overhang.PEAK),
                            ("max_displacement", "displacement_magnitude")):
@@ -1152,6 +1149,16 @@ class Overhang(unittest.TestCase):
         after = dict(envelope(), results=rows, diagnostics=[finding], summary=summary,
                      numerical_quality=dict(status="unresolved"),
                      contract_evidence=dict(exact_cases=[dict(load_case_id="case:c", pipe_stress_extrema=peaks)]))
+        return request, mode, after
+
+    def test_a_short_arm_correction_has_to_improve_the_solve_and_keep_the_other_bytes(self):
+        from copy import deepcopy
+
+        request, mode, after = self.short_report("a4e222e8")
+        rows, summary = after["results"], after["summary"]
+        peaks = after["contract_evidence"]["exact_cases"][0]["pipe_stress_extrema"]
+        finding, = after["diagnostics"]
+        ratio = finding["message"].removeprefix("inspection only. ").partition("Refinement")[0]
         before = deepcopy(after)
         before["diagnostics"][0]["message"] = finding["message"].replace("steps: 2", "steps: 0")
         reaction = next(r for r in before["results"] if r["kind"] == overhang.FINAL)
@@ -1165,6 +1172,15 @@ class Overhang(unittest.TestCase):
             compare()
         reaction["value"] = 1e-12
         self.assertEqual(len(compare()["prior_contact"]), 1)
+        shear = next(r for r in before["results"] if r["kind"] == overhang.SUP and r["metadata"]["component"] == "Fy")
+        with patch.dict(shear, value=0.):
+            result = compare()
+            self.assertEqual((len(result["prior_contact"]), len(result["prior_shear"])), (1, 1))
+        with patch.dict(next(r for r in rows if r["id"] == shear["id"]), value=0.), self.assertRaisesRegex(ValueError, "shear"):
+            compare()
+        with patch.dict(rows[-3], value=1e9), patch.dict(rows[-2], value=1e9), patch.dict(rows[-1], value=0.01):
+            with self.assertRaisesRegex(ValueError, "gap force"):
+                compare()
         with self.assertRaisesRegex(ValueError, "admission"):
             compare([[dict(severity="warning")], []])
 
@@ -1207,6 +1223,78 @@ class Overhang(unittest.TestCase):
                                     "fixed or unloaded equation")):
             with self.subTest(edit=edit), patch.dict(item, edit), self.assertRaisesRegex(ValueError, reason):
                 compare()
+
+    def test_small_tip_thrust_cannot_lose_transverse_loads_inside_the_force_floor(self):
+        wire = [(r, r["request"]) for r in inventory() if r.get("reason") != "typed only"]
+        ids = gap_arm.population(wire)
+        for row, request in wire:
+            if row["id"] not in ids:
+                continue
+            env = self.reading(request)
+            counts = {}
+            report, misses = overhang.compare(request, env, counts=counts)
+            self.assertTrue(report.passed and not misses)
+            self.assertEqual(counts, dict(contact_checks=15, shear_checks=15))
+            if gap_arm.check(request["model"])[1] != 0.001:
+                continue
+            shear = [r for r in env["results"] if r["unit"] == "N" and r["value"] != 0
+                     and r["metadata"]["component"] in ("Fy", "shear_force_y", "shear_force_z")]
+            self.assertEqual(len(shear), 15)
+            for r in shear:
+                with self.subTest(key=row["id"], name=r["id"]), patch.dict(r, value=0.):
+                    report, misses = overhang.compare(request, env)
+                    self.assertTrue(report.passed)
+                    self.assertEqual([(m["result"], m["check"]) for m in misses], [(r["id"], "shear")])
+                with patch.dict(r, value=r["value"] * (1 + 0.99e-6)):
+                    self.assertFalse(overhang.compare(request, env)[1])
+
+    def test_short_residuals_use_the_reported_fraction_and_governing_row(self):
+        request, mode, env = self.short_report("a4e222e8")
+        force, moment, work = env["results"][-3:]
+        force["value"], moment["value"], work["value"] = 6e-9, 1e-12, 2e-20
+        work["metadata"]["basis"] = "observed_governing_global_dof=Some(6)"
+        contact_bytes.inspect(request, mode, env)
+        # Why: Work can fit the largest force times joint UX but exceed the bound for the UX equation itself.
+        for row, value, reason in ((force, 2e-8, "force"), (moment, 1e-9, "moment"), (work, 6e-20, "work")):
+            with patch.dict(row, value=value), self.assertRaisesRegex(ValueError, "impossible gap " + reason):
+                contact_bytes.inspect(request, mode, env)
+        finding, = env["diagnostics"]
+        with patch.dict(finding, message=finding["message"].replace("1.63e-15", "1.00e-14")), patch.dict(force, value=2e-8):
+            contact_bytes.inspect(request, mode, env)
+
+    def test_closed_gap_cannot_report_work_on_its_held_joint_axis(self):
+        request, mode, env = self.short_report("cb78ac13")
+        contact_bytes.inspect(request, mode, env)
+        env["results"][-1]["metadata"]["basis"] = "observed_governing_global_dof=Some(6)"
+        with self.assertRaisesRegex(ValueError, "work on a fixed or unloaded equation"):
+            contact_bytes.inspect(request, mode, env)
+
+    def test_retained_replies_need_unblocked_admission_and_both_statics_checks(self):
+        request, mode, env = self.short_report("1b6a9a41")
+        key = identity(request)
+
+        from copy import deepcopy
+        typed = deepcopy(env)
+
+        class Build:
+            def call(self, entry, data, selected):
+                return encode(typed)
+
+        def trial(check):
+            direct = encode([check, dict(Ok=env)])
+            return contact_change.trial(dict(id=key), request, mode, (Build(), Build()), direct, direct, set(), {key})
+
+        good = dict(Ok=[[dict(severity="warning")], []])
+        found = trial(good)
+        for entry in ("value", "typed"):
+            self.assertEqual(found[key, mode, entry]["retained"], (len(overhang.statics(request)[0]), 2, 0))
+        for bad in (dict(Err="blocked"), dict(Ok=[]), dict(Ok=[[], [dict(severity="blocking")]]),
+                    dict(Ok=[[dict(severity="blocking")], []]), dict(Ok=[[], []], Err="also refused")):
+            with self.assertRaisesRegex(ValueError, "admission"):
+                trial(bad)
+        for answer in (env, typed):
+            with patch.dict(answer["results"][-3], value=1e9), self.assertRaisesRegex(ValueError, "gap force"):
+                trial(good)
 
 
 class ContactCorrection(unittest.TestCase):
@@ -1294,6 +1382,69 @@ class ContactCorrection(unittest.TestCase):
                              (original - {dense} | {other}, after - {dense} | {other}), (after, after)):
                 with self.assertRaisesRegex(ValueError, "original"):
                     contact_change.successes(old, new)
+
+    def test_retained_accounting_requires_each_population_and_each_per_reply_count(self):
+        wire = [(r, r["request"]) for r in inventory() if r.get("reason") != "typed only"]
+        groups, retained = contact_change.population(wire)
+        gaps = gap_arm.population(wire)
+        checked = retained | gaps
+        calls = {}
+        for row, request in wire:
+            key = row["id"]
+            model = request["model"]
+            if key in checked:
+                targets, states = overhang.statics(request)
+                moved = key != contact_change.TIE and any(
+                    (s["nonlinear"]["initial_state"] == "active") != states[s["id"]] for s in model["supports"][1:])
+            for mode in contact_change.MODES.values():
+                for entry in ("value", "typed"):
+                    item = calls[key, mode, entry] = dict(before=True, after=True, states=0)
+                    if key not in checked:
+                        continue
+                    if entry == "typed" and "pressure_contract" not in model:
+                        item["replay"] = "unchanged"
+                    if key == contact_change.TIE:
+                        item["metadata"] = "same"
+                    item["states"] = len(states)
+                    if key in retained:
+                        item["retained"] = len(targets), len(states), 4 * moved
+                    else:
+                        item["correction"] = dict(measurements=len(targets), states=list(states), deltas=4 * moved,
+                                                  max_use=0, contact_checks=15, shear_checks=15, prior_shear=[])
+
+        def account():
+            # Why: Exercise real inventory membership and both mode grids without a solver run in this unit test.
+            with patch.object(contact_change, "preserved") as preserved:
+                result = contact_change.account(groups, gaps, calls, retained)
+                self.assertEqual(preserved.call_count, 2)
+                return result
+
+        report = account()
+        self.assertEqual(len(report["typed_replay"]), 102)
+        self.assertEqual(report["totals"]["preserved_replies"], 340)
+        self.assertEqual((report["totals"]["contact_checks"], report["totals"]["shear_checks"]), (960, 960))
+        tie = calls[contact_change.TIE, "sparse_interactive", "typed"]
+        with patch.dict(tie, metadata="different"), self.assertRaisesRegex(ValueError, "metadata"):
+            account()
+        for field, reason in (("retained", "incomplete original"), ("replay", "historical")):
+            with patch.dict(tie), self.assertRaisesRegex(ValueError, reason):
+                del tie[field]
+                account()
+        for index in range(3):
+            values = list(tie["retained"])
+            values[index] += 1
+            with patch.dict(tie, retained=values), self.assertRaisesRegex(ValueError, "original overhang readings"):
+                account()
+        first, second, *_ = [item["correction"] for item in calls.values() if "correction" in item]
+        for field in ("contact_checks", "shear_checks"):
+            with patch.dict(first), self.assertRaisesRegex(ValueError, field):
+                del first[field]
+                account()
+            with patch.dict(first, {field: 14}), patch.dict(second, {field: 16}), self.assertRaisesRegex(ValueError, field):
+                account()
+        for edit in (dict(measurements=first["measurements"] - 1), dict(deltas=first["deltas"] + 1), dict(states=[])):
+            with patch.dict(first, edit), self.assertRaisesRegex(ValueError, "iteration comparisons"):
+                account()
 
     def test_untouched_entries_and_refusals_are_compared_as_bytes(self):
         row = dict(id="outside")

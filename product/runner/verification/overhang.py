@@ -194,12 +194,14 @@ def deltas(request, envelope):
     return compare_expected(dict(**address, values=expected), dict(**address, values=actual))
 
 
-def compare(request, envelope):
+def compare(request, envelope, *, counts=None):
     """Keep the base's misses visible too. Only a complete head reading can pass."""
     targets, states = statics(request)
     case, = request["model"]["load_cases"]
     address = dict(request=identity(request), case=case["id"], reference="overhang statics")
     expected, observed, found, contact = [], [], {}, []
+    gap = gap_arm.candidate(request["model"])
+    strict = shears = 0
     for row in envelope["results"]:
         name, kind, entity = row["id"], row["kind"], row["entity_ref"]
         require(row["basis_ref"] == dict(ref_type="load_case", ref_id=case["id"]), name + " wrong load case")
@@ -226,8 +228,16 @@ def compare(request, envelope):
         # Why: The general force allowance can hide a spurious reaction on an unloaded seat.
         if (entity in states or (kind == SUP and (target == 0 or meta["component"] == "Fx"))
                 or (entity == "node:1" and kind == "global_nodal_displacement_x")):
+            strict += 1
             if abs(actual - target) > abs(target) * 1e-6:
                 contact.append(dict(result=name, expected=target, observed=actual))
+        elif gap and target != 0 and unit == "N" and meta["component"] in ("Fy", "shear_force_y", "shear_force_z"):
+            # Why: The small tip load puts a known shear on both spans that can disappear inside the absolute floor.
+            shears += 1
+            if abs(actual - target) > abs(target) * 1e-6:
+                contact.append(dict(result=name, expected=target, observed=actual, check="shear"))
+    if gap and counts is not None:
+        counts.update(contact_checks=strict, shear_checks=shears)
     require(not targets, f"missing overhang readings {list(targets)[:3]}")
     report = compare_expected(dict(**address, states=states, values=expected),
                               dict(**address, solved=True, states=found, values=observed))

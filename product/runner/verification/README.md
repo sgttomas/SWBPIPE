@@ -263,6 +263,21 @@ replies, including 14,784 statics readings, 64 states and 128 iteration
 differences. The extra typed replay comparison covers the eight
 undeclared requests in both modes alongside the earlier 86 calls.
 
+Each corrected reply must pass 15 strict contact checks and 15
+supplementary force checks. The latter check the root Y reaction,
+four global Y end forces and ten nonzero local shear forces against
+their own magnitudes. Keep earlier discrepancies in `prior_contact`
+and `prior_shear` separately. The statics comparison still applies
+CON-02 to every reading.
+
+For short equilibrium reports, the largest reported fraction of a
+row allowance bounds each free row. Use the applied loads and measured
+motions to bound the absolute stiffness terms before cancellation.
+Check force and moment against their separate maxima and work against
+the motion and residual bound of its stated governing degree of freedom.
+These bounds can rule out impossible reports. They cannot recover the
+individual residuals omitted from a short report.
+
 ### Restored controls
 
 Two archived requests use the same V-2 propped cantilever. Request
