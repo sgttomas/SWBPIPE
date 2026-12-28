@@ -4,96 +4,20 @@ use support::*;
 use swbpipe_case_solving::{PreviewSolverMode, solve_straight_model};
 
 fn study() -> Model {
-    let mut doc = json!(properties().records());
-    let source = doc["project"]["source"].clone();
-    let field = |value: Value| json!({"entered":{"value":value,"source":source}});
+    let original = Model::open(include_str!("fixtures/pressurised-bend.json")).unwrap();
+    let mut doc = json!(original.records());
     let records = doc["records"].as_array_mut().unwrap();
-    let section = records.iter_mut().find(|r| r["id"] == "section").unwrap();
-    section["fields"]["mill_tolerance"] = field(q(0., "m"));
-    let mut add = |kind: &str, id: &str, fields: Value| {
-        let entered: serde_json::Map<_, _> = fields
-            .as_object()
-            .unwrap()
-            .iter()
-            .map(|(key, v)| (key.clone(), field(v.clone())))
-            .collect();
-        records.push(json!({"id":id,"kind":kind,"fields":entered,"source":source}));
-    };
-    for (node, x, z) in [
-        ("A", 0., 0.),
-        ("B1", 0., 1.),
-        ("B2", 0.3, 1.3),
-        ("S", 1.3, 1.3),
-        ("C", 1.8, 1.3),
-    ] {
-        add(
-            "node",
-            node,
-            json!({"x":q(x,"m"),"y":q(0.,"m"),"z":q(z,"m")}),
-        );
-    }
-    for (member, from, to) in [
-        ("riser", "A", "B1"),
-        ("turn", "B1", "B2"),
-        ("run", "B2", "S"),
-        ("cap", "S", "C"),
-    ] {
-        let mut span = json!({"from_node":from,"to_node":to,"material":"material","section":"section",
-            "local_y_x":q(0.,"1"),"local_y_y":q(1.,"1"),"local_y_z":q(0.,"1")});
-        if member == "turn" {
-            span.as_object_mut().unwrap().extend(
-                json!({
-                    "geometry_source":"RT-A3 O-1","modifier_source":"RT-A3 O-1",
-                    "radius":q(0.3,"m"),"angle":q(90.,"deg"),
-                    "local_y_x":q(-1.,"1"),"local_y_y":q(0.,"1"),"local_y_z":q(1.,"1"),
-                    "flexibility_in_plane":q(2.,"1"),"flexibility_out_of_plane":q(2.,"1")
-                })
-                .as_object()
-                .unwrap()
-                .clone(),
-            );
-            add("bend", member, span);
-        } else {
-            add("pipe", member, span);
-        }
-    }
-    add(
-        "support",
-        "root",
-        json!({"node":"A","family":"anchor","restraints":["UX","UY","UZ","RX","RY","RZ"]}),
-    );
-    add(
-        "support",
-        "rest",
-        json!({"node":"S","family":"rest","sense":"positive","restraints":["UZ"]}),
-    );
-    add("end", "in", json!({"node":"A","kind":"closed"}));
-    add("end", "out", json!({"node":"C","kind":"closed"}));
-    add(
-        "pressure_region",
-        "inside",
-        json!({"pressure":q(10.,"MPa"),"pressure_basis":"gauge",
-        "members":["riser","turn","run","cap"],"terminals":["in","out"]}),
-    );
-    for (id, w) in [("light", 100.), ("heavy", 400.)] {
-        add(
-            "point_load",
-            id,
-            json!({"axes":"model","node":"S","force_z":q(-w,"N")}),
-        );
-    }
-    for (id, load, include) in [
-        ("O1-LIFT", "light", true),
-        ("exclude", "light", false),
-        ("O1-CONTACT", "heavy", true),
-    ] {
-        add(
-            "case",
-            id,
-            json!({"category":"Invented static check","loads":[load],
-            "pressure_regions":["inside"],"pressure_elongation":include}),
-        );
-    }
+    let find = |id: &str| records.iter().find(|row| row["id"] == id).unwrap().clone();
+    let mut excluded = find("case:main");
+    let mut heavy = excluded.clone();
+    let mut load = find("load:S:FZ");
+    excluded["id"] = json!("exclude");
+    excluded["fields"]["pressure_elongation"]["entered"]["value"] = json!(false);
+    heavy["id"] = json!("O1-CONTACT");
+    heavy["fields"]["loads"]["entered"]["value"] = json!(["heavy"]);
+    load["id"] = json!("heavy");
+    load["fields"]["force_z"]["entered"]["value"] = q(-400., "N");
+    records.extend([excluded, heavy, load]);
     let authored = Model::open(&doc.to_string()).unwrap();
     Model::open(authored.stored()).unwrap()
 }
@@ -111,10 +35,14 @@ fn pressure_lifts_the_lightly_loaded_pipe_only_when_the_case_includes_lengthenin
     ] {
         let reply = solve_straight_model(&model, mode).unwrap();
         assert_eq!(reply.status.mechanics, "MECHANICS_SOLVED");
-        for id in ["O1-LIFT", "O1-CONTACT", "exclude"] {
+        for (id, reference_id) in [
+            ("case:main", "O1-LIFT"),
+            ("O1-CONTACT", "O1-CONTACT"),
+            ("exclude", "exclude"),
+        ] {
             let find = |kind: &str, unit: &str| {
                 let mut rows = reply.results.iter().filter(|r| {
-                    r.entity_ref == "rest"
+                    r.entity_ref == "support:REST"
                         && r.kind == kind
                         && r.basis_ref
                             .as_ref()
@@ -133,7 +61,7 @@ fn pressure_lifts_the_lightly_loaded_pipe_only_when_the_case_includes_lengthenin
                     .as_array()
                     .unwrap()
                     .iter()
-                    .find(|c| c["id"] == id)
+                    .find(|c| c["id"] == reference_id)
                     .unwrap();
                 let support = &reference["nonlinear_supports"]["support:REST"];
                 let state = match support["state"].as_str().unwrap() {
