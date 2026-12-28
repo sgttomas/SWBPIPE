@@ -5,7 +5,7 @@ from product.reference.archive import identity
 from .expected.population import require
 
 # Why: Only the reviewed base and product commit can introduce this correction.
-INTRODUCTION = ("e54058e2f63fbd5f13680cef52417944ea428556", "ee2bf74cb7e904bebddd3d154be560a909908740")
+INTRODUCTION = ("e54058e2f63fbd5f13680cef52417944ea428556", "18a7ba8570b693ac8243b08766a18a0f83c855fa")
 INPUTS = "01bd1c79691b82543efc0a755dac65369465ff74325c72ef711a75edd9ae1f1a"
 ARMS = {(10 + length / sqrt(1.04), 0.2 * length / sqrt(1.04)): wall
         for length, wall in ((0.009488369010721408, 0.249), (0.05, 0.05))}
