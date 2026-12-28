@@ -183,6 +183,7 @@ mod combination_certificate;
 mod combination_plan;
 #[cfg(any(test, swbpipe_replay))]
 mod difference_basis;
+mod bend_warnings;
 mod bend_pressure;
 mod integrity_message;
 mod u4b_rows;
@@ -191,6 +192,7 @@ use open_pipe_stress_frame_kernel::measurement::{off, Step};
 use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
 mod pressure_runtime;
 mod component_associations;
+mod combination_notices;
 mod combination_messages;
 mod case_role;
 
@@ -2349,6 +2351,7 @@ fn run_linear_static_preview_observed_inner(
         // RT-A3 increment 1: the branch connections' model-level diagnostics.
         let arc_pipes = built.curved_bend_elements.iter().map(|bend| bend.pipe_id.as_str()).collect::<HashSet<_>>();
         u4b_rows::branch_model_diagnostics(&model, &arc_pipes, &mut diagnostics);
+        bend_warnings::append(&model, built, &mut diagnostics);
     }
     if pressure_runtime::is_exact(&model) {
         withhold_certified_summaries(&mut load_case_solves, &mut diagnostics);
@@ -2615,6 +2618,7 @@ fn run_linear_static_preview_observed_inner(
     // W-16 slice b (§5): each operand's standing, from the assessed quality.
     if let Some(records) = envelope.contract_evidence.as_mut().and_then(|e| e.get_mut("exact_combinations")).and_then(serde_json::Value::as_array_mut) {
         exact_combinations::state_operand_standing(records, &envelope.numerical_quality);
+        combination_notices::name_failed_checks(records, &envelope.numerical_quality, &mut envelope.diagnostics);
     }
     u4b_rows::name_factors_in_use(&model.record.components, envelope.contract_evidence.as_ref(), &mut envelope.diagnostics);
     #[cfg(any(test, swbpipe_replay))]

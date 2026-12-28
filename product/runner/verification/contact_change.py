@@ -82,9 +82,9 @@ def preserved(entry, before, after):
             entry + " lost or substituted solve after contact repair")
 
 
-def account(groups, eligible, observations, retained=None):
+def rosters(groups, observations, *, added):
     """Count comparisons where made. Missing both sides must fail too."""
-    results, changed = {}, {}
+    results = {}
     for entry in ("value", "typed"):
         counts = [k[:2] for k in observations if k[2] == entry]
         require(identity(sorted(counts)) == INPUTS, entry + " missing request or mode")
@@ -92,7 +92,7 @@ def account(groups, eligible, observations, retained=None):
         calls = {(key, mode): result for (key, mode, source), result in observations.items() if source == entry}
         before = {pair for pair, item in calls.items() if item["before"]}
         after = {pair for pair, item in calls.items() if item["after"]}
-        if retained is not None:
+        if added:
             preserved(entry, before, after)
         elif entry == "value":
             successes(before, after)
@@ -107,10 +107,13 @@ def account(groups, eligible, observations, retained=None):
                                          states=sum(calls[pair]["states"] for pair in pairs))
         require(results[entry]["G3"]["calls"] == 2158 and results[entry]["G3"]["solves"] == 2158,
                 entry + " missing G3 solve")
-        for pair, item in calls.items():
-            if "correction" in item:
-                changed[" ".join((*pair, entry))] = item["correction"]
     require(len(observations) == 18440, "unexpected contact entry")
+    return results
+
+
+def account(groups, eligible, observations, retained=None):
+    results = rosters(groups, observations, added=retained is not None)
+    changed = {" ".join(k): v["correction"] for k, v in observations.items() if "correction" in v}
     expected = {f"{key} {mode} {entry}" for key in eligible for mode in MODES.values() for entry in ("value", "typed")}
     require(expected == changed.keys(), f"unexpected or missing contact correction {expected ^ changed.keys()}")
     for entry in ("value", "typed"):

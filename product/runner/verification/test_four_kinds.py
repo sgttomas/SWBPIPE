@@ -1,4 +1,6 @@
 """Adverse controls for the restored input comparisons."""
+from copy import deepcopy
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -6,7 +8,7 @@ from unittest.mock import patch
 
 from product.checks import changeset
 from product.reference.archive import encode, identity, inventory
-from . import contact_bytes, contact_change, four_entries, four_kinds, gap_arm, overhang, readiness, route_history
+from . import contact_bytes, contact_change, four_entries, four_kinds, gap_arm, notice_transition, overhang, route_history
 from .expected import live
 from .expected.combination import check, difference
 from .expected.current import PackageControls
@@ -810,7 +812,7 @@ class BoundaryControls(unittest.TestCase):
                 run([wrong], checked=wrong)
 
 
-class Readiness(unittest.TestCase):
+class NoticeTransition(unittest.TestCase):
     def test_only_the_introducing_pair_including_a_main_merge(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -828,127 +830,200 @@ class Readiness(unittest.TestCase):
             unrelated = commit("other")
             git("merge", "-q", "--no-ff", "-m", "merge", proof)
             merge = git("rev-parse", "HEAD")
-            with patch.object(readiness, "BASE", base), patch.object(readiness, "PARTS", parts):
+            with patch.object(notice_transition, "BASE", base), patch.object(notice_transition, "INTRODUCTION", parts):
                 for head in (proof, merge):
-                    self.assertTrue(readiness.crossing(root, base, head))
+                    self.assertTrue(notice_transition.crossing(root, base, head))
                 for old, head in ((base, unrelated), (proof, base), (parts, proof), (unrelated, merge), (merge, merge)):
-                    self.assertFalse(readiness.crossing(root, old, head))
+                    self.assertFalse(notice_transition.crossing(root, old, head))
 
-    def test_both_modes_and_all_five_inputs_are_required(self):
-        wire = [(r, r["request"]) for r in inventory() if r["id"] in readiness.INPUTS]
-        self.assertEqual(len(wire), 5)
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = {r["id"][:12]: r for r in inventory() if r["id"][:12] in notice_transition.BOTH | notice_transition.TYPED}
+
+    def test_all_inputs_both_modes_and_the_original_entry_are_required(self):
+        wire = [(r, r["request"]) for r in self.rows.values()]
+        self.assertEqual(len(wire), 45)
         modes = ["dense_scrutiny", "sparse_interactive"]
-        readiness.population(wire, modes)
-        for bad, selection in ((wire[1:], modes), (wire + wire[:1], modes), (wire, modes[:1]), (wire, modes[1:])):
+        notice_transition.population(wire, modes)
+        wrong = dict(wire[0][0], id=wire[0][0]["id"][:12] + "0"*52)
+        for cases, selection in ((wire[:-1], modes), (wire + wire[:1], modes),
+                                 ([(wrong, wire[0][1]), *wire[1:]], modes),
+                                 (wire, modes[1:]), (wire, modes[:1]), (wire, modes + modes[:1])):
             with self.assertRaises(ValueError):
-                readiness.population(bad, selection)
+                notice_transition.population(cases, selection)
+        lost = deepcopy(wire)
+        next(r for r, _ in lost if r["id"].startswith("410b87210d0b")).pop("reason")
+        with self.assertRaisesRegex(ValueError, "entry"):
+            notice_transition.population(lost, modes)
 
-    def test_signed_unsigned_and_envelope_use_their_own_operand_order(self):
-        sources = {"B": dict(value=-3.0), "A": dict(value=4.0)}
-        terms = [dict(load_case=k, factor=1) for k in sources]
-        for basis, value in (("mechanics", 1.0), ("absolute_sum", 7.0), ("srss", 5.0)):
-            self.assertEqual(readiness.combine(dict(basis=basis, terms=terms), sources), (["B", "A"], value))
-        sub = dict(basis="result_state_subtraction", minuend_id="B", subtrahend_id="A")
-        self.assertEqual(readiness.combine(sub, sources), (["B", "A"], -7.0))
-        maximum = dict(basis="range_envelope", mode="max", operand_ids=["B", "A"])
-        self.assertEqual(readiness.combine(maximum, sources), (["A", "B"], 4.0))
+    def test_the_notice_comparison_cannot_enable_a_solver_correction(self):
+        for i in range(4):
+            for j in range(i):
+                with self.assertRaisesRegex(ValueError, "overlapping"):
+                    four_entries.compare((), {}, *(k in (i, j) for k in range(4)))
 
-    def test_tee_sentence_only_on_the_solve_and_only_for_applied_factors(self):
-        request, = [r["request"] for r in inventory() if r["id"] == readiness.TEE]
-        warning = dict(code="BRANCH_TOPOLOGY_INVALID", affected_refs=["component:C-120", "node:N-120"], message="warning")
-        cases, rows = [], []
-        for case in request["model"]["load_cases"]:
-            name = case["id"]
-            measures = []
-            for role, pipe, factor in (("header", "pipe:P-120", 1.22), ("branch", "pipe:P-110", 1.31)):
-                measures.append(dict(component_id="component:C-120", factor_role="branch_" + role,
-                                     pipe_id=pipe, sif=factor, result_id=name + pipe))
-                rows.append(dict(id=name + pipe, entity_ref=pipe, kind="branch_intensified_bending_stress_v1",
-                                 basis_ref=dict(ref_type="load_case", ref_id=name)))
-            cases.append(dict(load_case_id=name, intensified_measures=measures))
-        env = dict(envelope(), diagnostics=[warning], results=rows, contract_evidence=dict(exact_cases=cases))
-        changed = dict(warning, message="warning; its branch stress factors are still applied (header SIF to pipe:P-120, branch SIF to pipe:P-110)")
-        for finding in (warning, changed):
-            base = [dict(Ok=[[finding], []]), dict(Ok=env)]
-            correct = [base[0], dict(Ok=dict(env, diagnostics=[changed]))]
-            expected = readiness.expected(readiness.TEE, request, readiness.write(base))
-            self.assertEqual(expected, readiness.write(correct))
-            for wrong in (base, [base[0], dict(Ok=dict(env, diagnostics=[changed, changed]))],
-                          [base[0], dict(Ok=dict(env, diagnostics=[dict(changed, message="extra")]))]):
-                with self.assertRaises(ValueError):
-                    four_entries.verify_bytes("tee", request, expected, readiness.write(wrong))
-        with self.assertRaisesRegex(ValueError, "wrong readiness input"):
-            readiness.expected(readiness.TEE, dict(request, extra=True), readiness.write(env))
-        measures[0]["sif"] = 0.0
-        with self.assertRaisesRegex(ValueError, "factor"):
-            readiness.expected(readiness.TEE, request, readiness.write(env))
+    def test_exact_contacts_and_notice_calls_cannot_be_substituted(self):
+        from product.reference.raw.sources import MODES
 
-    def test_ordinary_entries_require_the_complete_insertion_and_unchanged_replay(self):
-        key, = [k for k, n in readiness.ROWS.items() if n == 1]
-        request, = [r["request"] for r in inventory() if r["id"] == key]
-        source = dict(id="load", kind=readiness.ALONG, value=1.25, entity_ref="stop_B",
-                      basis_ref=dict(ref_type="load_case", ref_id="case:skew"))
-        ref = dict(ref_type="combination", ref_id="C2")
-        moment = dict(id="moment", entity_ref="stop_B", kind="support_reaction_component_v2", basis_ref=ref,
-                      metadata=dict(component="Mz", coordinate_system="global", location="node", basis="sum", sign_convention="signed"))
-        row_id = "result:combination:2:C235:support_reaction_along_direction_v11:N6:stop_B4:node15:along_direction17:support_direction0:"
-        added = dict(id=row_id, kind=readiness.ALONG, value=2.5, unit="N", entity_ref="stop_B", basis_ref=ref,
-                     source_result_refs=["load"], metadata=dict(component="along_direction", coordinate_system="support_direction",
-                                                                location="node", basis="sum", sign_convention="signed"))
-        link = dict(result_id=row_id, sources=[dict(load_case_id="case:skew", result_id="load")])
+        wire = [(r, r["request"]) for r in inventory() if r.get("reason") != "typed only"]
+        groups, prior, arms = notice_transition.domains(wire)
+        calls = {}
+        for row, request in wire:
+            key = row["id"]
+            declared = "pressure_contract" in request["model"]
+            for mode in MODES.values():
+                for entry in ("value", "typed"):
+                    notice = key[:12] in notice_transition.BOTH or (entry == "typed" and key[:12] in notice_transition.TYPED)
+                    out = calls[key, mode, entry] = dict(notice=notice)
+                    if notice and declared:
+                        out["declared_notice"] = True
+                    if key in prior or key in arms:
+                        targets, states = overhang.statics(request)
+                        switched = any((s["nonlinear"]["initial_state"] == "active") != states[s["id"]]
+                                       for s in request["model"]["supports"][1:])
+                        out["retained"] = len(targets), len(states), 4 if switched and key != contact_change.TIE else 0
+                        if not declared and entry == "typed":
+                            out["replay"] = "observed"
+                    if key == contact_change.TIE:
+                        out["metadata"] = "checked"
 
-        def reply(rows, links, count, text):
-            combo = dict(combination_id="C2", gate=dict(withheld=False), rows=[dict(result_id="moment"), *links])
-            certificate = dict(combination_id="C2", assessment="assessed", groups=[], uncovered_row_count=count)
-            notice = dict(code="COMBINATION_ROWS_WITHIN_STATED_BOUND", affected_refs=["C2"],
-                          message=f"inspection: {text} of its rows are covered by no group")
-            return dict(envelope(), diagnostics=[notice], results=rows, contract_evidence=dict(
-                exact_combinations=[combo], combination_certificate=dict(combinations=[certificate])))
+        def account():
+            return notice_transition.account(groups, prior, arms, calls)
 
-        prior = reply([source, moment], [], 1, 1)
-        rows = [source, moment, added]
-        correct = reply(rows, [link], 2, 2)
+        with patch.object(contact_change, "rosters", return_value={"typed": {}, "value": {}}):
+            report = account()
+            self.assertEqual(report["notices"], {"value": 84, "typed": 90})
+            self.assertEqual((report["historical_typed"], report["overhangs"], report["declared_replay"]), (102, 404, 76))
+            for marker in ("replay", "retained", "declared_notice", "notice"):
+                key, other = (next(k for k, r in calls.items() if bool(r.get(marker)) == flag) for flag in (True, False))
+                with self.subTest(marker=marker), patch.dict(calls[key]), patch.dict(calls[other]):
+                    calls[other][marker] = calls[key].pop(marker)
+                    if marker == "notice":
+                        calls[key][marker] = False
+                    with self.assertRaises(ValueError):
+                        account()
+            with patch.dict(calls[contact_change.TIE, "dense_scrutiny", "value"], metadata="other"):
+                with self.assertRaisesRegex(ValueError, "metadata"):
+                    account()
+            with patch.dict(calls[max(arms), "dense_scrutiny", "typed"], retained=(0, 0, 1)):
+                with self.assertRaisesRegex(ValueError, "overhang readings"):
+                    account()
+
+    def test_turns_at_both_ends_and_one_joint_between_arcs(self):
+        for key, degrees, count in (("337823ef5784", 60, 2), ("410b87210d0b", 30, 1),
+                                    ("9b2832b485cf", 30, 1), ("e651c6d0966a", 60, 1)):
+            turns = list(notice_transition.bends(self.rows[key]["request"]["model"]))
+            self.assertEqual(len(turns), count)
+            for turn in turns:
+                self.assertEqual(turn["code"], "CURVED_BEND_TANGENT_DISCONTINUITY")
+                stated = float(turn["message"].split(" rad (")[1].split()[0])
+                self.assertEqual(round(stated), degrees)
+        self.assertEqual(turns[0]["affected_refs"], ["component:M1", "M1", "N1", "M2"])
+
+    def test_operands_reached_once_in_evaluation_order_and_motion_relative_to_ground(self):
+        reach = notice_transition.reached
+        prior = {"sum": ["B", "A"], "child": ["B", "C"]}
+        self.assertEqual(reach(dict(basis="range_envelope", operand_ids=["sum", "child"]), set(), prior), ["B", "C", "A"])
+        terms = [dict(combination="sum"), dict(load_case="C"), dict(combination="child")]
+        self.assertEqual(reach(dict(basis="srss", terms=terms), {"C"}, prior), ["B", "A", "C"])
+        laws = [dict(id=name, nonlinear=dict(behavior=kind, dof="Ux")) for name, kind in
+                (("stop", "one_way"), ("shoe", "friction"), ("gap", "gap"))]
+        def reading(name, kind, value):
+            return dict(kind="nonlinear_support_" + kind, entity_ref=name, value=value,
+                        basis_ref=dict(ref_type="load_case", ref_id="moving"))
+        rows = [reading(name, "active_set_state_code", code) for name, code in (("stop", 0), ("gap", 1), ("shoe", 3))]
+        rows += [reading("shoe", "final_relative_displacement", -2.0), reading("shoe", "final_displacement", 1.0)]
+        supports, label = notice_transition.states(dict(supports=laws), dict(results=rows))
+        self.assertEqual([label(s, "moving") for s in supports], ["in contact", "sliding toward -UX", "out of contact"])
+        self.assertEqual(notice_transition.listing(list("abcdefghij")), "a, b, c, d, e, f, g, h and 2 more")
+
+    def test_named_declared_difference_and_ordinary_withholding_remain_separate(self):
+        item = self.rows["07b2a42edc58"]
+        request = item["request"]
+        old = dict(code="LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD", affected_refs=["comb:o-s"])
+        derived = dict(code="EXACT_COMBINATION_DERIVED_FROM_CASE_RESULTS", affected_refs=["comb:plain"])
+        certificate = dict(id="diagnostic:combination-certificate:10:comb:plain", code="COMBINATION_ROWS_NOT_ASSESSED")
+        records = [dict(combination_id="comb:plain", gate=dict(withheld=False))]
+        def ref(name):
+            return dict(ref_type="load_case", ref_id=name)
+        quality = [dict(basis_ref=ref(case), solve_quality=state) for case, state in
+                   (("case:S", "checks_passed"), ("case:O", "unresolved"))]
+        states = [dict(kind="nonlinear_support_active_set_state_code", entity_ref="support:gap", basis_ref=ref(k), value=v)
+                  for k, v in (("case:S", 0), ("case:O", 1))]
+        result = dict(kind="force", basis_ref=dict(ref_type="combination", ref_id="comb:plain"))
+        env = dict(envelope(), results=[*states, result], diagnostics=[dict(id="old", **old), dict(id="formed", **derived), certificate],
+                   numerical_quality=dict(cases=quality), contract_evidence=dict(exact_combinations=records))
+        def expected():
+            return json.loads(notice_transition.expected(item["id"], request, encode(env)))["diagnostics"]
+        notices = expected()
+        self.assertEqual([notices[i] for i in (0, 1, 4)], env["diagnostics"])
+        self.assertEqual(notices[2]["affected_refs"], ["comb:plain", "support:gap"])
+        self.assertIn("closed in case:O and open in case:S", notices[2]["message"])
+        self.assertEqual(notices[3]["affected_refs"], ["comb:plain", "case:O"])
+        self.assertIn("case:O (unresolved)", notices[3]["message"])
+        env["results"].append(dict(result, basis_ref=dict(ref_type="combination", ref_id="comb:o-s")))
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            expected()
+        env["results"].pop()
+        records[0]["gate"]["withheld"] = True
+        with self.assertRaisesRegex(ValueError, "publication"):
+            expected()
+        env["results"].pop()
+        self.assertEqual(notice_transition.combinations(request["model"], env), ({}, []))
+        env["diagnostics"].pop(0)
+        with self.assertRaisesRegex(ValueError, "declared difference"):
+            expected()
+
+    def test_both_builds_and_entries_require_the_exact_insertions_on_a_declaration(self):
+        item = self.rows["0572c7a5ae98"]
+        request = item["request"]
+        old = dict(id="rule", code="RULE_CHECK_INPUTS_MISSING", message="unchanged")
+        extra = dict(id="diagnostic:bend-factor:16:component:bend-1", code="COMPONENT_INTENSIFICATION_SIF_NOT_SUPPLIED",
+                     severity="info", message="bend component:bend-1 has no stress intensification factor. "
+                     "The bending stresses beside it are given without intensification, and no factor is assumed",
+                     source="core/product_physics", affected_refs=["component:bend-1"])
+
+        def raw(entry, diagnostics, value=1.0, admission="same"):
+            body = dict(envelope(), diagnostics=diagnostics, results=[dict(kind="global_nodal_displacement_x", value=value)])
+            return json.dumps([dict(Ok=admission), dict(Ok=body)] if entry == "value" else body,
+                              separators=(",", ":")).encode()
 
         class Replies:
-            def __init__(self, value, typed):
-                self.answers = dict(value=value, typed=typed)
-                self.seen = []
+            def __init__(self, added):
+                self.answers = {e: raw(e, [extra, old] if added else [old]) for e in ("value", "typed")}
+                self.calls = []
 
             def call(self, entry, data, mode):
-                if data != encode(request):
-                    raise ValueError("wrong request")
-                self.seen.append((entry, mode))
+                self.calls.append((entry, mode))
                 return self.answers[entry]
 
-        def run(actual, *, active=True, typed=correct, historical=b"old", admission="same", chosen=key):
-            def product(value, direct, check):
-                return Replies(readiness.write([dict(Ok=check), dict(Ok=value)]), readiness.write(direct))
-
-            builds = (product(prior, prior, "same"), product(actual, typed, admission),
-                      Replies(b"replay", b"old"), Replies(b"replay", historical))
-            item = dict(request=request, id=chosen)
-            calls = {chosen: {("value", "SparseInteractive"), ("value", "DenseScrutiny")}}
-            result = four_entries.examine((item, request), calls, builds, {}, False, crossing=active)
-            for build in builds:
-                entries = ["value", "typed"] if active else ["value"]
-                self.assertCountEqual(build.seen, [(e, m) for e in entries for m in ("sparse_interactive", "dense_scrutiny")])
-            return result
-
-        self.assertEqual(len(run(correct)[2]), 2)
-        run(prior, active=False, typed=prior)
-        for edit in (dict(active=False), dict(chosen="unlisted"), dict(typed=prior), dict(historical=b"new"), dict(admission="different")):
-            with self.subTest(edit=edit), self.assertRaises(ValueError):
-                run(correct, **edit)
-        for bad in (prior, reply(rows + [added], [link], 2, 2), reply([source, added, moment], [link], 2, 2),
-                    reply(rows, [], 2, 2), reply(rows, [link], 1, 2), reply(rows, [link], 2, 1),
-                    reply(rows, [dict(link, sources=[])], 2, 2),
-                    dict(correct, results=[source, moment, dict(added, unit="kN")]),
-                    dict(correct, results=[source, moment, dict(added, metadata=dict(added["metadata"], sign_convention="other"))]),
-                    dict(correct, results=[source, moment, dict(added, value=2.5000000000000004)]),
-                    dict(correct, results=[source, moment, dict(added, source_result_refs=["other"])]),
-                    dict(correct, results=[dict(source, value=1.0), moment, added])):
+        def check(tools, crossing=True):
+            return four_entries.examine((item, request), {}, tools, {}, False, crossing=crossing, notices=(set(), {}) if crossing else None)
+        tools = [Replies(False), Replies(True), Replies(False), Replies(True)]
+        check(tools)
+        for tool in tools:
+            self.assertCountEqual(tool.calls, [(e, m) for e in ("value", "typed") for m in ("sparse_interactive", "dense_scrutiny")])
+        with self.assertRaises(ValueError):
+            check(tools, False)
+        check([Replies(True) for _ in tools], False)
+        for side in (1, 3):
+            for entry in ("value", "typed"):
+                for diagnostics in ([old], [old, extra], [extra, extra, old], [extra, dict(old, message="changed")],
+                                    [dict(extra, severity="warning"), old], [dict(extra, message="other"), old],
+                                    [dict(extra, affected_refs=[]), old], [dict(extra, source="other"), old]):
+                    bad = deepcopy(tools)
+                    bad[side].answers[entry] = raw(entry, diagnostics)
+                    with self.assertRaises(ValueError):
+                        check(bad)
+                for wrong in (raw(entry, [extra, old], 1.0000000000000002), raw(entry, [extra, old]) + b" "):
+                    bad = deepcopy(tools)
+                    bad[side].answers[entry] = wrong
+                    with self.assertRaises(ValueError):
+                        check(bad)
+            bad = deepcopy(tools)
+            bad[side].answers["value"] = raw("value", [extra, old], admission="changed")
             with self.assertRaises(ValueError):
-                run(bad)
+                check(bad)
 
 
 class Overhang(unittest.TestCase):
@@ -1213,6 +1288,30 @@ class Overhang(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "admission or result bytes"):
             four_entries.examine(pair, calls, (*builds[:3], Build(after)), {}, False, contact=({key}, set(), {}))
 
+        # Why: Identical replies can still contain an invalid contact force.
+        present = Build(after), Build(after), Build(before), Build(before)
+
+        def notices(versions):
+            result = {}
+            four_entries.examine(pair, calls, versions, {}, False, crossing=True, notices=({key}, result))
+            return result
+
+        observed = notices(present)
+        self.assertEqual(len(observed), 4)
+        self.assertTrue(all("retained" in item and "correction" not in item for item in observed.values()))
+        with self.assertRaisesRegex(ValueError, "unexpected reply"):
+            notices(builds)
+        class WrongTyped(Build):
+            def call(self, entry, data, selected):
+                raw = super().call(entry, data, selected)
+                return raw + b" " if entry == "typed" else raw
+
+        with self.assertRaisesRegex(ValueError, "typed replay"):
+            notices((*present[:3], WrongTyped(before)))
+        with patch.dict(next(r for r in rows if r["kind"] == overhang.FINAL), value=1e-12):
+            with self.assertRaisesRegex(ValueError, "failed overhang statics"):
+                notices(present)
+
         for item, edit, reason in ((finding, dict(severity="info"), "byte changed"),
                                    (finding, dict(message=ratio * 2), "qualification"),
                                    (rows[0]["metadata"], dict(extra="changed"), "byte changed"),
@@ -1268,6 +1367,37 @@ class Overhang(unittest.TestCase):
         env["results"][-1]["metadata"]["basis"] = "observed_governing_global_dof=Some(6)"
         with self.assertRaisesRegex(ValueError, "work on a fixed or unloaded equation"):
             contact_bytes.inspect(request, mode, env)
+
+    def test_notice_comparison_checks_admission_even_when_both_contact_replies_match(self):
+        request, mode, answer = self.short_report("a4e222e8")
+        key = identity(request)
+        typed = deepcopy(answer)
+
+        class Build:
+            def call(self, entry, data, selected):
+                return encode(typed)
+
+        def observe(left, right):
+            def value(check):
+                return encode([check, dict(Ok=answer)])
+
+            return notice_transition.observe(dict(id=key), request, mode, (Build(),) * 4,
+                                             value(left), value(right), {key}, {("value", "SparseInteractive")})
+
+        good = dict(Ok=[[dict(severity="warning")], [dict(severity="info")]])
+        found = observe(good, good)
+        for entry in ("value", "typed"):
+            self.assertEqual(found[key, mode, entry]["retained"], (len(overhang.statics(request)[0]), 1, 0))
+        with self.assertRaisesRegex(ValueError, "unexpected reply"):
+            observe(good, dict(Ok=[[], []]))
+        for bad in (dict(Ok=[]), dict(Ok=[[]]), dict(Ok=[[], [], []]), dict(Ok=[[], []], Err="also refused"),
+                    dict(Ok=[[], {}]), dict(Ok=[[dict(severity="unknown")], []]),
+                    dict(Ok=[[dict(severity="blocking")], []]), dict(Ok=[[], [dict(severity="blocking")]])):
+            with self.subTest(check=bad), self.assertRaisesRegex(ValueError, "admission"):
+                observe(bad, bad)
+        for body in (answer, typed):
+            with patch.dict(body["results"][-3], value=1e9), self.assertRaisesRegex(ValueError, "gap force"):
+                observe(good, good)
 
     def test_retained_replies_need_unblocked_admission_and_both_statics_checks(self):
         request, mode, env = self.short_report("1b6a9a41")
