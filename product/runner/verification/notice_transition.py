@@ -14,9 +14,9 @@ from product.reference.raw.sources import MODES
 from . import contact_bytes, contact_change, gap_arm, support_states
 from .expected.population import require
 
-# Why: Set both only after the notice product includes the landed gap repair.
-BASE = None
-INTRODUCTION = None
+# Why: Only this pair adds notices after both contact corrections landed.
+BASE = "e2b71a10300bc98c3cf804e8e7e87e8c68c921df"
+INTRODUCTION = "a605adb3e548a00d488f4989822f34b2781f21a8"
 TYPED = {"410b87210d0b", "9b2832b485cf", "e651c6d0966a"}
 BENDS = {"0572c7a5ae98", "20bcde559cb7", "2261efea4864", "337823ef5784"}
 COMBINATIONS = {

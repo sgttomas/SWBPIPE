@@ -178,9 +178,10 @@ receipt's hashes taken again, and nothing else changed. Remove the
 module once the base gives the warning.
 
 The bend and combination notices have one introducing comparison.
-The pair is disabled until the actual landed base and the merged
-notice product commit are pinned. The product tree must match that
-commit outside verification, including on the push to main.
+The base must be `e2b71a10300bc98c3cf804e8e7e87e8c68c921df`
+and the new side must include `a605adb3e548a00d488f4989822f34b2781f21a8`.
+The product tree must match that commit outside verification,
+including on the push to main.
 Both contact corrections are already present on each side. Neither
 numerical change is permitted here. Compare the full 9,220 value and
 9,220 typed replies, retaining their separate original success sets
