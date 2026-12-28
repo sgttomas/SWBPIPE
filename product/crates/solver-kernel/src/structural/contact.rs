@@ -20,6 +20,24 @@ pub(crate) struct ContactFrame<'a> {
     pub terms: &'a [StiffnessContribution],
 }
 
+// Why: Near first contact even the sign of a provisional reaction can be lost to cancellation.
+pub(super) fn gap_drives_trial(
+    force: &[f64],
+    displacement: &[f64],
+    prescribed: &[(usize, f64)],
+    residual: &[f64],
+) -> Result<bool, StructuralError> {
+    let mut work = ExactAccumulator::new();
+    for (&load, &motion) in force.iter().zip(displacement) {
+        work.add_product(load.abs(), motion.abs()).map_err(sum_range)?;
+    }
+    // Why: The residual is minus the reaction. The trial stop must supply more work than all applied loads.
+    for &(i, motion) in prescribed {
+        work.add_product(motion, residual[i]).map_err(sum_range)?;
+    }
+    Ok(work.signum() < 0)
+}
+
 // Why: A correction smaller than the spacing at the absolute motion can still dominate the relative movement.
 pub(super) fn add(high: &mut f64, low: &mut f64, changes: &[f64]) -> Result<(), StructuralError> {
     let mut sum = ExactAccumulator::new();
@@ -1304,8 +1322,10 @@ impl TranslationBalance {
             return None;
         }
         let balance = Self::sum_axis(axis, fixed, terms, force, None, false)?;
-        // Why: At zero clearance the same independent cut determines the reaction under nonzero thrust.
-        (balance.dof == seat).then_some(balance)
+        // Why: A guide on the return can carry transverse forces but cannot take the free axial thrust.
+        let guided = fixed.chunks_exact(DOF_PER_NODE)
+            .any(|held| !held[axis] && held[..3].iter().any(|v| *v));
+        (balance.dof == seat && (balance.load == 0. || guided)).then_some(balance)
     }
 
     fn sum_axis(
@@ -1385,6 +1405,23 @@ mod tests {
     use super::*;
     use crate::open_pipe_stress_nonlinear_integration::structural_adapter::AssemblyEvidence;
     use crate::{FrameNode, FrameSection, UX};
+
+    #[test]
+    fn trial_work_must_outweigh_the_loads_before_changing_refinement() {
+        let drives = |gap: f64, reaction: f64| {
+            gap_drives_trial(
+                &[0., -2., 0., 1., 0., 0.],
+                &[gap, 3., 0., 2., 0., 0.],
+                &[(0, gap)],
+                &[-reaction, 0., 0., 0., 0., 0.],
+            ).unwrap()
+        };
+        // Why: The contributions of the force and moment oppose one another but both affect rounding.
+        assert!(!drives(2., 4.));
+        assert!(!drives(2., -5.));
+        assert!(drives(2., 5.));
+        assert!(drives(-2., -5.));
+    }
 
     #[test]
     fn a_ground_spring_is_not_an_axial_member_feeding_an_overhang() {

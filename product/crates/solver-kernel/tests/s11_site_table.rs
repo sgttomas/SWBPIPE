@@ -173,6 +173,7 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("FK/structural/contact.rs", "interpolate_axial", 0, "exact sums of scaled compliances and interpolated displacements"),
     ("FK/structural/contact.rs", "axial_rest", 2, "exempt: station ground-spring stiffnesses and the seat stiffness in parallel"),
     ("FK/structural/contact.rs", "scale_increment", 0, "exact work and energy sums and scaled correction residual"),
+    ("FK/structural/contact.rs", "gap_drives_trial", 0, "exact comparison of applied work magnitudes with the work of the trial reactions"),
     ("FK/structural/contact.rs", "arm_moment_residual", 0, "exact sum of the free tip moment and lever arm products"),
     ("FK/structural/contact.rs", "balance_attached_tips", 0, "sum the held joint and its free branch residuals exactly"),
     ("FK/structural.rs", "verify_negative_direction", 3, "integer: term count; RV1-N1: energy and magnitude sums of the witness direction (stiffness quadratic form)"),

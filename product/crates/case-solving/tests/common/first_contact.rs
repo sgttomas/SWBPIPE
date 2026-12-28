@@ -172,6 +172,36 @@ fn no_axial_load_allows_either_rest_label_at_the_seat() {
 }
 
 #[test]
+fn a_small_clearance_shares_the_axial_load_even_under_large_transverse_motion() {
+    let thrust = 0.00016;
+    let area = std::f64::consts::PI * 0.01 * (0.12 - 0.01);
+    // Why: Setting the stop halfway to the free extension leaves half the thrust in the feed.
+    let gap = 0.5 * thrust * 10. / (200e9 * area);
+    let mut doc = request(thrust, 1600., "inactive", Form::Original);
+    let m = &mut doc["model"];
+    m["nodes"][2]["position"] = json!({"x":10.,"y":0.005,"z":0.});
+    for span in m["pipe_segments"].as_array_mut().unwrap() {
+        span["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+    }
+    m["load_cases"][0]["primitive_loads"][1]["target"]["node"] = json!("C");
+    m["supports"].as_array_mut().unwrap().remove(1);
+    m["supports"][1]["nonlinear"]["gap"]["value"] = json!(gap);
+    for initial in ["inactive", "active"] {
+        doc["model"]["supports"][1]["nonlinear"]["initial_state"] = json!(initial);
+        solve(&doc, initial, |out, at| {
+            let state = result(out, "gap", "nonlinear_support_active_set_state_code", None, "state_code", at);
+            assert_eq!(state, 1., "{at}");
+            let travel = result(out, "gap", "nonlinear_support_final_displacement", None, "mm", at);
+            assert!((travel - gap * 1000.).abs() <= gap * 1e-3, "{at} travel {travel}");
+            for id in ["gap", "root"] {
+                let force = result(out, id, "support_reaction_component_v2", Some("Fx"), "N", at);
+                assert!((force + thrust / 2.).abs() <= 1e-6 * thrust, "{at} {id} {force}");
+            }
+        });
+    }
+}
+
+#[test]
 fn opposite_axial_forces_at_the_two_nodes_and_a_closing_gap() {
     let mut doc = request(-0.00016, 1600., "active", Form::Original);
     let loads = doc["model"]["load_cases"][0]["primitive_loads"].as_array_mut().unwrap();

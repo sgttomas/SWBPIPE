@@ -386,7 +386,12 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     (
         "FK/structural.rs",
         "finish_checked_factor",
-        "read-only: dimensions and dispatch to the contact residual for refinement and reactions",
+        "read-only: dimensions, contact residual and the work check for choosing a refinement direction",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "gap_drives_trial",
+        "read-only: compare applied work magnitudes with signed work at the prescribed gap using exact products",
     ),
     (
         "FK/structural/contact.rs",

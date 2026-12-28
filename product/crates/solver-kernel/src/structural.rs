@@ -1936,13 +1936,10 @@ where
         };
         if attempts == 0 {
             if let (Some(frame), Some(motions)) = (contact, &relative_motions) {
-                // Why: A trial gap supplying work can make the imposed motion dominate the member strains.
                 // Why: Only the checked reaction decides contact after refinement of the prescribed equations.
                 if frame.balances.is_empty() && force_binding.binary64() && system.prescribed.iter().any(|&(_, v)| v != 0.) {
                     let residual = frame.residual(system.force, &u, &low, motions)?;
-                    if system.prescribed.iter().any(|&(i, v)| {
-                        v != 0. && residual[i] != 0. && v.is_sign_positive() != residual[i].is_sign_positive()
-                    }) {
+                    if contact::gap_drives_trial(system.force, &u, system.prescribed, &residual)? {
                         separating = contact.take();
                         relative_motions = None;
                         tail = None;
