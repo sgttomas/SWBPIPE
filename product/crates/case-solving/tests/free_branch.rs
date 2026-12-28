@@ -231,3 +231,93 @@ fn a_side_load_on_the_line_still_twists_the_joint_with_two_short_branches() {
         });
     }
 }
+
+#[test]
+fn a_sticking_shoe_uses_the_held_motion_for_member_forces_and_stress() {
+    for loaded in [false, true] {
+        let mut doc = branch(true, None);
+        let model = &mut doc["model"];
+        model["supports"].as_array_mut().unwrap().push(json!({
+            "id":"shoeT2","node":"T2","family":"nonlinear","restraints":[],"provenance":"invented",
+            "nonlinear":{"behavior":"friction","dof":"UZ","initial_state":"sticking",
+              "friction_coefficient":{"value":0.3,"unit":"1"},"normal_reaction":{"value":100000.,"unit":"N"}}
+        }));
+        if loaded {
+            let loads = model["load_cases"][0]["primitive_loads"]
+                .as_array_mut()
+                .unwrap();
+            let mut extra = loads[0].clone();
+            extra["id"] = json!("extra");
+            extra["target"]["node"] = json!("T1");
+            extra["magnitude"]["value"] = json!(-500.);
+            loads.push(extra);
+        }
+        for mode in [DenseScrutiny, SparseInteractive] {
+            let value = run_linear_static_preview_value_with_mode(doc.clone(), mode).unwrap();
+            let typed = run_linear_static_preview_with_mode(
+                serde_json::from_value(doc.clone()).unwrap(),
+                mode,
+            );
+            for out in [value, typed] {
+                assert_eq!(
+                    out.status.mechanics, "MECHANICS_SOLVED",
+                    "{mode:?} {:?}",
+                    out.diagnostics
+                );
+                close(
+                    &out,
+                    "result:nonlinear-support:shoeT2:state-code",
+                    "state_code",
+                    2.,
+                    0.,
+                );
+                close(&out, "result:disp:T2:uz", "mm", 0., 0.);
+                close(
+                    &out,
+                    "result:nonlinear-support:shoeT2:uz-reaction",
+                    "N",
+                    if loaded { 1475.7787 } else { 1000. },
+                    1e-4,
+                );
+                // Why: With T2 held, only a load away from the shoe bends the line.
+                for (anchor, member, end, reaction, stress) in [
+                    ("fixA", "AT1", "end_i", 69.6179, 1339718.32),
+                    ("fixB", "T2B", "end_j", -45.3967, 1195532.62),
+                ] {
+                    let target = if loaded { reaction } else { 0. };
+                    close(
+                        &out,
+                        &format!("result:support-action:4:test:4:{anchor}:Fz"),
+                        "N",
+                        target,
+                        1e-4,
+                    );
+                    close(
+                        &out,
+                        &format!("result:element-global-end:{member}:{end}:fz"),
+                        "N",
+                        target,
+                        1e-4,
+                    );
+                    close(
+                        &out,
+                        &format!("result:elastic-maximum:4:test:3:{member}:nominal_section"),
+                        "Pa",
+                        if loaded { stress } else { 0. },
+                        0.1,
+                    );
+                }
+                if !loaded {
+                    for row in &out.results {
+                        if row.id.starts_with("result:disp:")
+                            || row.id.starts_with("result:element-global-end:")
+                            || matches!(row.unit.as_str(), "Pa" | "MPa")
+                        {
+                            assert_eq!(row.value, 0., "{mode:?} {}", row.id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

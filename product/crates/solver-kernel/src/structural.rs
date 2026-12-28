@@ -1889,7 +1889,7 @@ where
     let mut attempts = 0;
     // Why: Even a tiny motion can decide contact. Linear solves need the correction only for sensitive stiffness.
     let sensitive_stiffness = TranslationBalance::sensitive_stiffness(rcond);
-    let contact = prepared.contact().filter(|frame| !frame.only_if_stalled).map(|frame| ContactFrame {
+    let mut contact = prepared.contact().filter(|frame| !frame.only_if_stalled).map(|frame| ContactFrame {
         balances: TranslationBalance::selected(frame.balances, rcond),
         ..frame
     }).filter(|frame| {
@@ -1906,6 +1906,8 @@ where
     });
     let mut tail = contact.map(|_| vec![0.0; y.len()]);
     let mut prior = f64::INFINITY;
+    let mut scale_frame = false;
+    let mut separating = None;
     loop {
         let mut u = vec![0.0; system.force.len()];
         for &(i, v) in system.prescribed {
@@ -1932,6 +1934,24 @@ where
         } else {
             None
         };
+        if attempts == 0 {
+            if let (Some(frame), Some(motions)) = (contact, &relative_motions) {
+                // Why: A trial gap supplying work can make the imposed motion dominate the member strains.
+                // Why: Only the checked reaction decides contact after refinement of the prescribed equations.
+                if frame.balances.is_empty() && force_binding.binary64() && system.prescribed.iter().any(|&(_, v)| v != 0.) {
+                    let residual = frame.residual(system.force, &u, &low, motions)?;
+                    if system.prescribed.iter().any(|&(i, v)| {
+                        v != 0. && residual[i] != 0. && v.is_sign_positive() != residual[i].is_sign_positive()
+                    }) {
+                        separating = contact.take();
+                        relative_motions = None;
+                        tail = None;
+                    }
+                }
+                scale_frame = contact.is_some() && sensitive_stiffness
+                    && frame.scale_corrections(equations, system.free_dofs, u.len(), rcond);
+            }
+        }
         let mut residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
         // Why: The final correction can reduce roundoff in a passive motion without eliminating it.
         let stop = |step: usize, ratio: f64| step == MAX_REFINEMENTS || ratio >= prior;
@@ -1946,7 +1966,7 @@ where
             }
         }
         // Why: Partial restraints and serial arms can leave a failed row even after direct tip recovery.
-        let recovery = contact.or_else(|| {
+        let recovery = contact.or(separating).or_else(|| {
             let failed = residual.iter().any(|r| !r.passed && stop(attempts, r.guarded_ratio / r.target));
             if attempts == 0 || !failed {
                 return None;
@@ -1954,18 +1974,30 @@ where
             prepared.contact().filter(|f| f.coupled_overhang(system.free_dofs, system.force.len()))
         });
         if let Some(frame) = recovery {
+            let fixed_motion = system.prescribed.iter().any(|&(_, v)| v != 0.);
+            let failed = residual.iter().any(|r| !r.passed);
+            let joints = if failed && attempts > 0 && attempts < MAX_REFINEMENTS {
+                frame.restrained_joints(system.free_dofs, u.len())
+            } else {
+                None
+            };
+            // Why: Reserve the last correction for coupled station rows before a partial restraint stalls.
+            let last = (joints.is_some() || separating.is_some()) && attempts + 1 == MAX_REFINEMENTS;
+            let needs_station = |r: &ResidualRow| !r.passed && (last || stop(attempts, r.guarded_ratio / r.target));
             if attempts > 0 && (force_binding.binary64() || frame.ledger.is_some())
-                && system.prescribed.iter().all(|&(_, v)| v == 0.)
-                && (frame.repeated_contact || residual.iter().any(|r| !r.passed && stop(attempts, r.guarded_ratio / r.target)))
+                && (!fixed_motion || separating.is_some())
+                && (frame.repeated_contact || residual.iter().any(needs_station))
             {
                 if low.is_empty() { low.resize(u.len(), 0.0); }
-                let motion = frame.restore_relative_blocks(system, &residual, &mut u, &mut low)?;
-                if motion {
+                // Why: Restoring unloaded directions can move the failure into a neighbouring row.
+                let prior_failures = joints.as_ref().map(|_| residual.iter().filter(|r| !r.passed)
+                    .map(|r| r.global_dof).collect::<Vec<_>>());
+                if !fixed_motion && frame.restore_relative_blocks(system, &residual, &mut u, &mut low)? {
                     relative_motions = Some(frame.member_motions(&u, &low)?);
                     residual = evaluate_original_residual_bound(equations, force_binding, &u)?;
                 }
-                if attempts < MAX_REFINEMENTS && residual.iter().any(|r| !r.passed && stop(attempts, r.guarded_ratio / r.target))
-                    && frame.restore_stations(equations, prepared, &residual, &mut u, &mut low)?
+                if attempts < MAX_REFINEMENTS && residual.iter().any(needs_station)
+                    && frame.restore_stations(equations, prepared, &residual, joints.as_deref().zip(prior_failures.as_deref()), &mut u, &mut low)?
                 {
                     attempts += 1;
                     relative_motions = Some(frame.member_motions(&u, &low)?);
@@ -1979,7 +2011,9 @@ where
             .fold(0.0, f64::max);
         // Why: An absolute row can pass while a small member strain is lost.
         let refine_once = prepared.refine_once() || contact.is_some();
-        if (attempts > 0 || !refine_once) && residual.iter().all(|r| r.passed) {
+        // Why: Recheck member equilibrium after scaling the two increments while the original residual is improving.
+        let refine_again = scale_frame && attempts + 1 == MAX_REFINEMENTS && worst < prior;
+        if !refine_again && (attempts > 0 || !refine_once) && residual.iter().all(|r| r.passed) {
             let intended = audit_intended_action(equations, &u)?;
             if intended.iter().any(|r| !r.passed) && !off(Step::Refusals) {
                 return Err(unresolved(
@@ -2083,11 +2117,15 @@ where
                 y[r] = radix_scale(u[i], -scale_exponents[r])?;
                 tail[r] = radix_scale(low[i], -scale_exponents[r])?;
             }
-            if attempts == 0 {
+            if attempts == 0 || scale_frame {
                 refine_increment = Some((frame, rhs));
             }
         } else {
             for (i, row) in residual.iter().enumerate() {
+                // Why: A stalled preliminary solve can have recovered a station since the last factor solve.
+                if relative_motions.is_some() {
+                    y[i] = radix_scale(u[row.global_dof], -scale_exponents[i])?;
+                }
                 correction.push(radix_scale(
                     -row.normalized_residual,
                     row.row_scale_exponent + scale_exponents[i],
@@ -2102,17 +2140,28 @@ where
         let mut step_scale = 1.0;
         let extra = if let Some((frame, rhs)) = refine_increment {
             let mut remainder = frame.increment_residual(&rhs, system.free_dofs, &delta, scale_exponents)?;
-            if sensitive_stiffness && frame.balances.iter().any(|b| b.axial_run.is_some()) {
+            if scale_frame || (sensitive_stiffness && frame.balances.iter().any(|b| b.axial_run.is_some())) {
                 step_scale = contact::scale_increment(system.free_dofs, &rhs, &delta, scale_exponents, &mut remainder)?;
             }
-            for (r, &i) in system.free_dofs.iter().enumerate() {
-                correction[r] = radix_scale(remainder[i], scale_exponents[r])?;
+            if attempts == 0 {
+                for (r, &i) in system.free_dofs.iter().enumerate() {
+                    correction[r] = radix_scale(remainder[i], scale_exponents[r])?;
+                }
+                let mut update = solve(&correction)?;
+                if update.len() != n || update.iter().any(|v| !v.is_finite()) {
+                    return Err(StructuralError::InvalidInput("refinement backend output"));
+                }
+                if scale_frame {
+                    let mut after = frame.increment_residual(&remainder, system.free_dofs, &update, scale_exponents)?;
+                    let scale = contact::scale_increment(system.free_dofs, &remainder, &update, scale_exponents, &mut after)?;
+                    for v in &mut update {
+                        *v = checked_product(*v, scale)?;
+                    }
+                }
+                Some(update)
+            } else {
+                None
             }
-            let update = solve(&correction)?;
-            if update.len() != n || update.iter().any(|v| !v.is_finite()) {
-                return Err(StructuralError::InvalidInput("refinement backend output"));
-            }
-            Some(update)
         } else {
             None
         };

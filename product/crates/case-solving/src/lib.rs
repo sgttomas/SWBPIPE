@@ -5048,8 +5048,11 @@ fn solve_prepared_load_case(
     let mut unavailable_mill_members = Vec::new();
     let has_mill = built.exact_sections.values().any(|g| g.secondary() == Some(pressure_exact::SectionBasis::Mill));
     let mut pipe_stress_extrema = Vec::new();
-    let relative_motions = selected_nonlinear.as_ref().and_then(|s| s.relative_frame_motions())
-        .or_else(|| linear_solve.as_ref()?.relative_motions.as_deref());
+    // Why: The preliminary solve can have a different set of active supports.
+    let relative_motions = match &selected_nonlinear {
+        Some(state) => state.relative_frame_motions(),
+        None => linear_solve.as_ref().and_then(|s| s.relative_motions.as_deref()),
+    };
     let mut unavailable_stress_maximum_members = Vec::new();
     let mut unavailable_reduced_maximum_members = Vec::new();
     let mut withheld_summaries = Vec::new();

@@ -580,12 +580,50 @@ impl ContactFrame<'_> {
         Ok(true)
     }
 
+    // Why: A partial restraint can couple a terminal member to the next member in series.
+    pub(super) fn restrained_joints(&self, free: &[usize], size: usize) -> Option<Vec<bool>> {
+        let degree = Self::incidence(self.elements, size);
+        let mobile = self.free_of_ground(free, size);
+        let mut joints = vec![false; degree.len()];
+        for e in self.elements {
+            for (tip, joint) in [(e.node_i.index, e.node_j.index), (e.node_j.index, e.node_i.index)] {
+                let start = tip * DOF_PER_NODE;
+                let end = &mobile[start..start + DOF_PER_NODE];
+                if degree[tip] == 1 && degree[joint] == 2
+                    && end.iter().any(|&v| v) && end.iter().any(|&v| !v)
+                {
+                    joints[joint] = true;
+                }
+            }
+        }
+        joints.iter().any(|&v| v).then_some(joints)
+    }
+
+    // Why: Even the shortest free-row dot product can lose the soft direction of the increment.
+    pub(super) fn scale_corrections<R: super::Represented + ?Sized>(
+        &self, equations: &R, free: &[usize], size: usize, rcond: f64,
+    ) -> bool {
+        if !self.balances.is_empty() || !self.coupled_overhang(free, size) {
+            return false;
+        }
+        let mut moving = vec![false; size];
+        for &i in free {
+            moving[i] = true;
+        }
+        // Why: K times the correction uses only free columns, with one multiply and add per nonzero.
+        free.iter().all(|&i| {
+            let terms = equations.row(i).filter(|&(j, k)| moving[j] && k != 0.).count();
+            rcond <= super::gamma(2 * terms)
+        })
+    }
+
     // Why: Hold the boundary motion fixed and enforce the failed station equations as one system.
     pub(super) fn restore_stations<R: super::Represented + ?Sized, P: super::PreparedGate + ?Sized>(
         &self,
         equations: &R,
         prepared: &P,
         residual: &[super::ResidualRow],
+        restrained: Option<(&[bool], &[usize])>,
         u: &mut [f64],
         low: &mut [f64],
     ) -> Result<bool, StructuralError> {
@@ -593,9 +631,14 @@ impl ContactFrame<'_> {
         // Why: An adjacent translation or rotation at the same station can balance the failed equation.
         let mut failing = vec![false; u.len()];
         let mut local = vec![false; u.len()];
+        if let Some((_, prior_failures)) = restrained {
+            for &i in prior_failures {
+                failing[i] = true;
+            }
+        }
         for row in residual {
             let i = row.global_dof;
-            failing[i] = !row.passed;
+            failing[i] |= !row.passed;
             local[i] = failing[i] || equations.row(i).filter(|&(j,k)| j != i && k != 0.).all(|(j,k)| {
                 j % DOF_PER_NODE == i % DOF_PER_NODE && k < 0.
             });
@@ -613,31 +656,54 @@ impl ContactFrame<'_> {
                 for i in block { failing[i] = true; }
             }
         }
-        let mut selected = Vec::new();
-        for (r,&i) in system.free_dofs.iter().enumerate() {
-            if failing[i] || equations.row(i).any(|(j,k)| k != 0. && i / DOF_PER_NODE == j / DOF_PER_NODE && failing[j]) {
-                selected.push(r);
+        let mut inside = vec![false; u.len()];
+        for &i in system.free_dofs {
+            inside[i] = failing[i] || equations.row(i).any(|(j,k)| {
+                k != 0. && i / DOF_PER_NODE == j / DOF_PER_NODE && failing[j]
+            });
+        }
+        if let Some((joints, _)) = restrained {
+            // Why: Carry the axial or torsional correction to the return joint without shifting upstream stations.
+            let station = inside.clone();
+            let paired = |i: usize, j: usize| equations.row(i)
+                .all(|(c, k)| k == 0. || c == j || c / DOF_PER_NODE != j / DOF_PER_NODE);
+            for &i in system.free_dofs {
+                inside[i] |= joints[i / DOF_PER_NODE] && equations.row(i).any(|(j, k)| {
+                    station[j] && k < 0. && i % DOF_PER_NODE == j % DOF_PER_NODE && paired(i, j) && paired(j, i)
+                });
             }
         }
-        if self.only_if_stalled {
+        if self.only_if_stalled || restrained.is_some() {
             // Why: A guided branch can leave a free rotation coupled only to the equations being corrected.
-            let mut inside = vec![false; u.len()];
             let mut outside = vec![false; u.len()];
-            for &r in &selected {
-                inside[system.free_dofs[r]] = true;
-            }
             for &i in system.free_dofs {
                 outside[i] = !inside[i];
             }
-            for (r, &i) in system.free_dofs.iter().enumerate() {
-                if outside[i] && equations.row(i).any(|(j, k)| k != 0. && inside[j])
-                    && equations.row(i).all(|(j, k)| i == j || k == 0. || !outside[j])
+            let degree = Self::incidence(self.elements, u.len());
+            let station = inside.clone();
+            for &i in system.free_dofs {
+                if outside[i] && (self.only_if_stalled || degree[i / DOF_PER_NODE] != 1 || i % DOF_PER_NODE >= 3)
+                    && equations.row(i).any(|(j, k)| k != 0. && station[j])
+                    && equations.row(i).all(|(j, k)| i == j || k == 0. || !outside[j]
+                        || (restrained.is_some() && u[j] == 0. && low[j] == 0.))
                 {
-                    selected.push(r);
+                    inside[i] = true;
                 }
             }
-            selected.sort_unstable();
+            if let Some((joints, _)) = restrained {
+                // Why: Follow the corrected joint to its return end, keeping translations of separate branches fixed.
+                let station = inside.clone();
+                for &i in system.free_dofs {
+                    if degree[i / DOF_PER_NODE] == 1 && equations.row(i).any(|(j, k)| {
+                        k != 0. && station[j] && joints[j / DOF_PER_NODE]
+                    }) {
+                        inside[i] = true;
+                    }
+                }
+            }
         }
+        let selected: Vec<_> = system.free_dofs.iter().enumerate()
+            .filter_map(|(r, &i)| inside[i].then_some(r)).collect();
         if selected.is_empty() || selected.len() == system.free_dofs.len() {
             return Ok(false);
         }
@@ -1238,7 +1304,8 @@ impl TranslationBalance {
             return None;
         }
         let balance = Self::sum_axis(axis, fixed, terms, force, None, false)?;
-        (balance.dof == seat && balance.load == 0.).then_some(balance)
+        // Why: At zero clearance the same independent cut determines the reaction under nonzero thrust.
+        (balance.dof == seat).then_some(balance)
     }
 
     fn sum_axis(
