@@ -433,6 +433,124 @@ fn subdividing_the_feed_span_preserves_the_axial_load_path() {
     }
 }
 
+fn transverse_arm(fx: f64, initial: &str, form: Form, tip: (f64, f64), split: bool, uniform: bool) -> Value {
+    let mut doc = request(fx, 1600., initial, form);
+    let model = &mut doc["model"];
+    model["supports"].as_array_mut().unwrap().pop();
+    model["nodes"][1]["position"]["x"] = json!(0.5);
+    model["nodes"][2]["position"] = json!({"x":tip.0,"y":tip.1,"z":0.});
+    if uniform {
+        model["pipe_segments"][0]["section"] = model["pipe_segments"][1]["section"].clone();
+    }
+    for span in model["pipe_segments"].as_array_mut().unwrap() {
+        span["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+    }
+    let loads = model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap();
+    let mut lateral = loads[0].clone();
+    lateral["id"] = json!("tip-z");
+    lateral["direction"] = json!("global_z");
+    lateral["magnitude"]["value"] = json!(300.);
+    loads.insert(1, lateral);
+    if split {
+        split_feed(model, &[("M", 0.2)]);
+    }
+    doc
+}
+
+#[test]
+fn the_sign_of_a_small_thrust_decides_contact_even_with_a_stiff_feed() {
+    for (tip, split, uniform, thrust) in [
+        ((0.5, 0.05), false, true, 1e-12),
+        ((0.5, 0.3), false, true, 1e-12),
+        ((0.7, 0.3), true, true, 1e-12),
+        ((0.5, 1.0), true, false, 1e-12),
+        ((0.5, 0.05), true, false, 1e-9),
+    ] {
+        let section = if uniform { 0.05 * 0.45 } else { 0.01 * 0.11 };
+        let ea = 200e9 * std::f64::consts::PI * section;
+        for form in [Form::Original, Form::Declared] {
+            for initial in ["active", "inactive"] {
+                for fx in [thrust, -thrust] {
+                    let doc = transverse_arm(fx, initial, form, tip, split, uniform);
+                    let label = format!("tip {tip:?} split={split} {form:?} {initial} Fx={fx}");
+                    solve(&doc, &label, |out, at| {
+                        tip_shear(out, at);
+                        seat(out, at, "rest", fx < 0., (-fx).max(0.));
+                        // Why: Only axial strain in the feed can translate B in X. The free tip applies no X load.
+                        for (id, target) in [("root", -fx.max(0.)), ("rest", (-fx).max(0.))] {
+                            let force = result(out, id, "support_reaction_component_v2", Some("Fx"), "N", at);
+                            assert!((force - target).abs() <= target.abs() * 1e-6, "{at} {id} got {force}");
+                        }
+                        for (node, x) in [("B", 0.5), ("M", 0.2)] {
+                            if node == "M" && !split {
+                                continue;
+                            }
+                            let ux = result(out, node, "global_nodal_displacement_x", None, "mm", at);
+                            let target = 1000. * x * fx.max(0.) / ea;
+                            assert!((ux - target).abs() <= target * 1e-6, "{at} {node} got {ux}, expected {target}");
+                        }
+                    });
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_station_with_load_or_thermal_strain_changes_the_force_at_the_seat() {
+    let ea = 200e9 * std::f64::consts::PI * 0.05 * 0.45;
+    for thermal in [false, true] {
+        for sign in [-1., 1.] {
+            let fx = -sign * 10.;
+            let mut doc = transverse_arm(fx, "inactive", Form::Original, (0.5, 0.3), true, true);
+            let model = &mut doc["model"];
+            model["materials"][0]["thermal_expansion_coefficient"] = json!({"value":1.2e-5,"unit":"1/degC"});
+            let load = if thermal {
+                json!({"id":"t","category":"thermal","target":{"type":"element","pipe":"AB"},"direction":"global_x",
+                       "magnitude":{"value":sign,"unit":"degC"},"dimension":"temperature_interval","provenance":"invented"})
+            } else {
+                json!({"id":"q","category":"distributed_force","target":{"type":"element","pipe":"AB"},
+                       "direction":"global_x","magnitude":{"value":sign*1000.,"unit":"N/m"},
+                       "dimension":"force_per_length","provenance":"invented"})
+            };
+            model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap().push(load);
+            // Why: The final 0.3 m expands freely or carries a line load with its resultant at 0.35 m.
+            let line = if thermal { 0. } else { sign * 1000. * 0.3 };
+            let extension = (fx * 0.5 + line * 0.35) / ea + if thermal { sign * 1.2e-5 * 0.3 } else { 0. };
+            let rest = (-extension * ea / 0.5).max(0.);
+            solve(&doc, &format!("thermal={thermal} sign={sign}"), |out, at| {
+                seat(out, at, "rest", extension < 0., rest);
+                let root = result(out, "root", "support_reaction_component_v2", Some("Fx"), "N", at);
+                let ux = result(out, "B", "global_nodal_displacement_x", None, "mm", at);
+                assert!((root + rest + fx + line).abs() <= 1e-4 + 1e-6 * root.abs(), "{at} root {root}");
+                assert!((ux - 1000. * extension.max(0.)).abs() <= 1e-9 + 1e-6 * ux.abs(), "{at} B moved {ux}");
+            });
+        }
+    }
+}
+
+#[test]
+fn the_sensitive_frame_keeps_its_passive_tip_motion() {
+    let fx = 0.00016;
+    let mut doc = request(fx, 1600., "inactive", Form::Original);
+    let model = &mut doc["model"];
+    model["nodes"][2]["position"] = json!({"x":10.,"y":0.005,"z":0.});
+    for span in model["pipe_segments"].as_array_mut().unwrap() {
+        span["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+    }
+    model["supports"][2] = json!({"id":"tip","node":"C","family":"guide","restraints":["UY"],"provenance":"invented"});
+    solve(&doc, "transversely held tip", |out, at| {
+        // Why: The guide takes the entire tip load. The only free motion is axial extension carried to the tip.
+        let guide = result(out, "tip", "support_reaction_component_v2", Some("Fy"), "N", at);
+        assert!((guide + 1600.).abs() <= 1e-4 + 1e-6 * 1600., "{at} guide {guide}");
+        check(out, fx, None, at);
+        let joint = result(out, "B", "global_nodal_displacement_x", None, "mm", at);
+        let tip = result(out, "C", "global_nodal_displacement_x", None, "mm", at);
+        assert!((joint - tip).abs() <= joint.abs() * 1e-6, "{at} joint {joint}, tip {tip}");
+        assert!(out.diagnostics.iter().any(|d| d.code == "NUMERICAL_INTEGRITY_SENSITIVE"), "{at}");
+    });
+}
+
 #[test]
 fn a_second_axial_hold_on_the_split_run_changes_who_carries_the_thrust() {
     let ab = 10.;

@@ -400,6 +400,11 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     ),
     (
         "FK/structural/contact.rs",
+        "axial_rest",
+        "read-only: verify that each subdivision has no applied axial force before combining its stiffness in series",
+    ),
+    (
+        "FK/structural/contact.rs",
         "interpolate_axial",
         "read-only: find unloaded axial freedoms from the supplied force and exact ledger before interpolating",
     ),

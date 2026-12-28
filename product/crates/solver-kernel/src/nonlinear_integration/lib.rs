@@ -844,6 +844,7 @@ enum ContactCorrection {
 fn contact_balances(
     input: &NonlinearFrameSolveInput,
     terms: &[crate::structural::StiffnessContribution],
+    springs: &[(usize, f64)],
 ) -> Option<Vec<crate::structural::TranslationBalance>> {
     use crate::structural::TranslationBalance;
     use NonlinearSupportBehavior::{Friction, LiftOff, OneWay};
@@ -879,7 +880,17 @@ fn contact_balances(
                 .filter(|balance| balance.dof == dof)
         })
         .collect();
-    TranslationBalance::for_frame(balances, &input.elements, &fixed)
+    let mut balances = TranslationBalance::for_frame(balances, &input.elements, &fixed)?;
+    // Why: A transverse arm couples the rest to rotation even when no translations couple directly.
+    if let [rest] = supports.as_slice() {
+        if balances.is_empty() && matches!(rest.behavior, OneWay { .. } | LiftOff { .. }) {
+            let d = node_dof_index(rest.node_index, rest.dof);
+            if !springs.iter().any(|&(i, _)| i % DOF_PER_NODE == d % DOF_PER_NODE) {
+                balances.extend(TranslationBalance::axial_rest(d, &fixed, terms, &input.force));
+            }
+        }
+    }
+    Some(balances)
 }
 
 fn solve_active_set_loop(
@@ -902,8 +913,8 @@ fn solve_active_set_loop(
     let mut system = LoopSystem::assemble(input, springs, loop_representation(linear_solve_mode))?;
     if matches!(correction, ContactCorrection::Translation) {
         match &mut system {
-            LoopSystem::Dense { assembly, .. } => assembly.balances = contact_balances(input, &assembly.contributions),
-            LoopSystem::Pattern { assembly, .. } => assembly.balances = contact_balances(input, assembly.contributions()),
+            LoopSystem::Dense { assembly, .. } => assembly.balances = contact_balances(input, &assembly.contributions, springs),
+            LoopSystem::Pattern { assembly, .. } => assembly.balances = contact_balances(input, assembly.contributions(), springs),
         }
     }
     let gap_views = system.gap_views(input);
@@ -2883,7 +2894,10 @@ fn solve_iteration_with_sliding_friction_grouped(
         LoopSystem::Dense { assembly, .. } => &assembly.balances,
         LoopSystem::Pattern { assembly, .. } => &assembly.balances,
     };
-    for balance in balances.as_deref().unwrap_or_default() {
+    for balance in crate::structural::TranslationBalance::selected(
+        balances.as_deref().unwrap_or_default(),
+        linearized.structural_report.reciprocal_condition_estimate,
+    ) {
         let d = balance.dof;
         reactions[d] = balance.stiffness * linearized.displacements[d] - balance.load;
         validate_finite("contact reaction", reactions[d])?;

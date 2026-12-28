@@ -388,8 +388,10 @@ pub struct StructuralSolution {
 }
 
 // Why: A common translation corrects one independent balance without changing relative member motion.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct TranslationBalance {
+    // Why: The stiffness from the base to each unloaded subdivision sets its share of the end motion.
+    axial_run: Option<Vec<(usize, f64)>>,
     pub dof: usize,
     pub stiffness: f64,
     pub load: f64,
@@ -1885,8 +1887,11 @@ where
     }
     let mut attempts = 0;
     // Why: Even a tiny motion can decide contact. Linear solves need the correction only for sensitive stiffness.
-    let sensitive_stiffness = rcond < f64::EPSILON.sqrt();
-    let contact = prepared.contact().filter(|frame| {
+    let sensitive_stiffness = TranslationBalance::sensitive_stiffness(rcond);
+    let contact = prepared.contact().map(|frame| ContactFrame {
+        balances: TranslationBalance::selected(frame.balances, rcond),
+        ..frame
+    }).filter(|frame| {
         if frame.balances.is_empty() {
             sensitive_stiffness && frame.coupled_overhang(system.free_dofs, system.force.len())
         } else {

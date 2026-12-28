@@ -245,6 +245,7 @@ impl ContactFrame<'_> {
                 if self.ledger.is_none() && clamped(base) {
                     if let Some(load) = self.run_resultant(system.force, system.prescribed, base, first, *k, end) {
                         let balance = TranslationBalance {
+                            axial_run: None,
                             dof: end,
                             stiffness: super::checked_quotient(scale, total)?,
                             load,
@@ -324,6 +325,12 @@ impl ContactFrame<'_> {
             let d = balance.dof;
             if free.contains(&d) {
                 balance.shift(free, u, low)?;
+            }
+            // Why: Each unloaded station takes the fraction of end motion given by its share of compliance.
+            for &(i, stiffness) in balance.axial_run.as_deref().unwrap_or_default() {
+                let fraction = super::checked_quotient(balance.stiffness, stiffness)?;
+                u[i] = super::checked_product(u[d], fraction)?;
+                low[i] = super::checked_product(low[d], fraction)?;
             }
         }
         self.elements
@@ -409,6 +416,73 @@ impl TranslationBalance {
             }
         }
         Ok(())
+    }
+
+    // Why: Sum the axial rows to the first section, then carry the same thrust through unloaded subdivisions.
+    pub(crate) fn axial_rest(
+        rest: usize,
+        fixed: &[bool],
+        terms: &[StiffnessContribution],
+        force: &[f64],
+    ) -> Option<Self> {
+        let axis = rest % DOF_PER_NODE;
+        if axis >= 3 || fixed[rest]
+            || !terms.iter().any(|t| t.row == rest && t.col % DOF_PER_NODE >= 3
+                && t.col / DOF_PER_NODE != rest / DOF_PER_NODE && !fixed[t.col] && t.value != 0.0)
+        {
+            return None;
+        }
+        let mut bases = (axis..force.len()).step_by(DOF_PER_NODE).filter(|&i| fixed[i]);
+        let base = bases.next()?;
+        if bases.next().is_some() || !fixed[base - axis..base - axis + DOF_PER_NODE].iter().all(|&b| b) {
+            return None;
+        }
+        let mut balance = Self::sum_axis(axis, fixed, terms, force, None, false)?;
+        if balance.load == 0.0 {
+            return None;
+        }
+        let mut stations = Vec::new();
+        if balance.dof == rest {
+            balance.axial_run = Some(stations);
+            return Some(balance);
+        }
+        let mut adjacent = vec![Vec::new(); force.len() / DOF_PER_NODE];
+        for t in terms {
+            if t.row % DOF_PER_NODE == axis && t.row != t.col && t.value != 0.0 {
+                adjacent[t.row / DOF_PER_NODE].push((t.col, -t.value));
+            }
+        }
+        let mut previous = base;
+        while balance.dof != rest {
+            let d = balance.dof;
+            let [a, b] = adjacent[d / DOF_PER_NODE].as_slice() else { return None };
+            let &(next, k) = if a.0 == previous { b } else if b.0 == previous { a } else { return None };
+            if force[d] != 0.0 || next % DOF_PER_NODE != axis || fixed[next] || k <= 0.0 {
+                return None;
+            }
+            let prior = balance.stiffness;
+            stations.push((d, prior));
+            // Why: Add the series compliances without forming a dimensional reciprocal or multiplying stiffnesses.
+            let ratio = super::checked_quotient(prior.min(k), prior.max(k)).ok()?;
+            balance.stiffness = super::checked_quotient(prior.min(k), 1. + ratio).ok()?;
+            previous = d;
+            balance.dof = next;
+        }
+        balance.axial_run = Some(stations);
+        Some(balance)
+    }
+
+    pub(super) fn sensitive_stiffness(rcond: f64) -> bool {
+        rcond < f64::EPSILON.sqrt()
+    }
+
+    // Why: Sensitive frames already refine local strains and passive ends together. Keep that correction intact.
+    pub(crate) fn selected(balances: &[Self], rcond: f64) -> &[Self] {
+        if Self::sensitive_stiffness(rcond) && balances.iter().any(|b| b.axial_run.is_some()) {
+            &[]
+        } else {
+            balances
+        }
     }
 
     // Why: Without a fixed base, sensitivity may come from a ground spring alone.
@@ -504,6 +578,7 @@ impl TranslationBalance {
             .ok()?;
         }
         Some(Self {
+            axial_run: None,
             dof,
             stiffness,
             load: load.round().ok()?,
