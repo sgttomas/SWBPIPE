@@ -6892,10 +6892,7 @@ fn solve_preview_reduced_system(
         PreviewSolverMode::DenseScrutiny => LinearSolveMode::DenseScrutiny,
         PreviewSolverMode::SparseInteractive => LinearSolveMode::SparseInteractive,
     };
-    // K-D5 (T3 D1 §4.3.1): the linear route's typed solve with the D-5
-    // formation check. An invocation with any nonlinear support is never
-    // selected for formation checking. Its preliminary solve keeps the
-    // ordinary result and standing.
+    // Why: K-D5 checks formation only for linear cases. The contact loop selects a nonlinear case's result.
     let curved_sources = built
         .curved_bend_elements
         .iter()
