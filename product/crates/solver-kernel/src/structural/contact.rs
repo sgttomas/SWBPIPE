@@ -326,11 +326,9 @@ impl ContactFrame<'_> {
             if free.contains(&d) {
                 balance.shift(free, u, low)?;
             }
-            // Why: Each unloaded station takes the fraction of end motion given by its share of compliance.
-            for &(i, stiffness) in balance.axial_run.as_deref().unwrap_or_default() {
-                let fraction = super::checked_quotient(balance.stiffness, stiffness)?;
-                u[i] = super::checked_product(u[d], fraction)?;
-                low[i] = super::checked_product(low[d], fraction)?;
+            // Why: Recover each eliminated station from its neighbour towards the seat.
+            for station in balance.axial_run.as_deref().unwrap_or_default().iter().rev() {
+                station.restore(u, low)?;
             }
         }
         self.elements
@@ -406,6 +404,27 @@ impl ContactFrame<'_> {
     }
 }
 
+#[derive(Debug, Clone)]
+pub(super) struct AxialStation {
+    dof: usize,
+    next: usize,
+    fraction: f64,
+    offset: f64,
+}
+
+impl AxialStation {
+    fn restore(&self, u: &mut [f64], low: &mut [f64]) -> Result<(), StructuralError> {
+        let mut movement = ExactAccumulator::new();
+        movement.add(self.offset).map_err(sum_range)?;
+        movement.add_product(self.fraction, u[self.next]).map_err(sum_range)?;
+        movement.add_product(self.fraction, low[self.next]).map_err(sum_range)?;
+        u[self.dof] = movement.round().map_err(sum_range)?;
+        movement.add(-u[self.dof]).map_err(sum_range)?;
+        low[self.dof] = movement.round().map_err(sum_range)?;
+        Ok(())
+    }
+}
+
 impl TranslationBalance {
     fn shift(&self, free: &[usize], u: &mut [f64], low: &mut [f64]) -> Result<(), StructuralError> {
         let target = super::checked_quotient(self.load, self.stiffness)?;
@@ -418,12 +437,14 @@ impl TranslationBalance {
         Ok(())
     }
 
-    // Why: Sum the axial rows to the first section, then carry the same thrust through unloaded subdivisions.
+    // Why: A straight feed can carry different thrusts between a clamp and a one-way seat.
+    // Eliminate only purely axial stations. Retain their loads and spring stiffnesses.
     pub(crate) fn axial_rest(
         rest: usize,
         fixed: &[bool],
         terms: &[StiffnessContribution],
         force: &[f64],
+        springs: &[(usize, f64)],
     ) -> Option<Self> {
         let axis = rest % DOF_PER_NODE;
         if axis >= 3 || fixed[rest]
@@ -432,41 +453,74 @@ impl TranslationBalance {
         {
             return None;
         }
+        // Why: Identify the member load path before adding each spring to its own equation.
+        let (members, diagonals) = terms.split_at(terms.len().checked_sub(springs.len())?);
+        let mut ground = vec![0.; force.len() / DOF_PER_NODE];
+        for (term, &(i, k)) in diagonals.iter().zip(springs) {
+            if term.row != i || term.col != i || term.value != k || k <= 0. {
+                return None;
+            }
+            if i % DOF_PER_NODE == axis {
+                let s = &mut ground[i / DOF_PER_NODE];
+                *s = super::checked_value(*s + k).ok()?;
+            }
+        }
+        let mut balance = Self::sum_axis(axis, fixed, members, force, None, false)?;
+        if balance.dof == rest {
+            if balance.load == 0. || ground.iter().any(|&k| k != 0.) {
+                return None;
+            }
+            balance.axial_run = Some(Vec::new());
+            return Some(balance);
+        }
         let mut bases = (axis..force.len()).step_by(DOF_PER_NODE).filter(|&i| fixed[i]);
         let base = bases.next()?;
         if bases.next().is_some() || !fixed[base - axis..base - axis + DOF_PER_NODE].iter().all(|&b| b) {
             return None;
         }
-        let mut balance = Self::sum_axis(axis, fixed, terms, force, None, false)?;
-        if balance.load == 0.0 {
-            return None;
-        }
-        let mut stations = Vec::new();
-        if balance.dof == rest {
-            balance.axial_run = Some(stations);
-            return Some(balance);
-        }
         let mut adjacent = vec![Vec::new(); force.len() / DOF_PER_NODE];
-        for t in terms {
+        for t in members {
             if t.row % DOF_PER_NODE == axis && t.row != t.col && t.value != 0.0 {
                 adjacent[t.row / DOF_PER_NODE].push((t.col, -t.value));
             }
         }
+        let mut stations = Vec::new();
         let mut previous = base;
+        let mut transmitted = 0.;
+        let mut included = fixed.to_vec();
         while balance.dof != rest {
             let d = balance.dof;
             let [a, b] = adjacent[d / DOF_PER_NODE].as_slice() else { return None };
             let &(next, k) = if a.0 == previous { b } else if b.0 == previous { a } else { return None };
-            if force[d] != 0.0 || next % DOF_PER_NODE != axis || fixed[next] || k <= 0.0 {
+            if next % DOF_PER_NODE != axis || included[next] || k <= 0.0 {
                 return None;
             }
-            let prior = balance.stiffness;
-            stations.push((d, prior));
-            // Why: Add the series compliances without forming a dimensional reciprocal or multiplying stiffnesses.
-            let ratio = super::checked_quotient(prior.min(k), prior.max(k)).ok()?;
-            balance.stiffness = super::checked_quotient(prior.min(k), 1. + ratio).ok()?;
+            included[d] = true;
+            // Why: (left + k) u[d] = applied + k u[next]. Scale before adding
+            // stiffnesses to avoid overflowing either their sum or their product.
+            let left = super::checked_value(balance.stiffness + std::mem::take(&mut ground[d / DOF_PER_NODE])).ok()?;
+            let applied = super::checked_value(transmitted + force[d]).ok()?;
+            let scale = left.max(k);
+            let denominator = 1. + super::checked_quotient(left.min(k), scale).ok()?;
+            let fraction = super::checked_quotient(super::checked_quotient(k, scale).ok()?, denominator).ok()?;
+            let offset = super::checked_quotient(super::checked_quotient(applied, scale).ok()?, denominator).ok()?;
+            stations.push(AxialStation { dof: d, next, fraction, offset });
+            transmitted = super::checked_product(applied, fraction).ok()?;
+            balance.stiffness = super::checked_quotient(left.min(k), denominator).ok()?;
             previous = d;
             balance.dof = next;
+        }
+        if ground.iter().any(|&k| k != 0.) {
+            return None;
+        }
+        let mut net = ExactAccumulator::new();
+        net.add(transmitted).ok()?;
+        for i in (axis..force.len()).step_by(DOF_PER_NODE).filter(|&i| !included[i]) {
+            net.add(force[i]).ok()?;
+        }
+        balance.load = net.round().ok()?;
+        if balance.load == 0. {
+            return None;
         }
         balance.axial_run = Some(stations);
         Some(balance)

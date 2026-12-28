@@ -401,7 +401,7 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     (
         "FK/structural/contact.rs",
         "axial_rest",
-        "read-only: verify that each subdivision has no applied axial force before combining its stiffness in series",
+        "read-only: reduce the applied axial forces and spring reactions at each intermediate station to the seat",
     ),
     (
         "FK/structural/contact.rs",

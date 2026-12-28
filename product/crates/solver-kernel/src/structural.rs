@@ -390,8 +390,8 @@ pub struct StructuralSolution {
 // Why: A common translation corrects one independent balance without changing relative member motion.
 #[derive(Debug, Clone)]
 pub(crate) struct TranslationBalance {
-    // Why: The stiffness from the base to each unloaded subdivision sets its share of the end motion.
-    axial_run: Option<Vec<(usize, f64)>>,
+    // Why: The intermediate motions must be recovered from the same equations as the end force.
+    axial_run: Option<Vec<contact::AxialStation>>,
     pub dof: usize,
     pub stiffness: f64,
     pub load: f64,

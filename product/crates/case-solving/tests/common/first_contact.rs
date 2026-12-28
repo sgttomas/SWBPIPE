@@ -530,6 +530,122 @@ fn a_station_with_load_or_thermal_strain_changes_the_force_at_the_seat() {
 }
 
 #[test]
+fn an_intermediate_load_spring_or_guide_changes_which_end_takes_the_thrust() {
+    let ea = 200e9 * std::f64::consts::PI * 0.05 * 0.45;
+    for (kind, tip, magnitude) in [
+        ("load", (0.5, 0.05), 1e-12),
+        ("spring", (0.7, 0.3), 1e-12),
+        ("guide", (0.5, 0.05), 1e-9),
+    ] {
+        for fx in [-magnitude, magnitude] {
+            let mut doc = transverse_arm(fx, "active", Form::Original, tip, true, true);
+            let model = &mut doc["model"];
+            let mid_force = if kind == "load" { -3. * fx } else { 0. };
+            let spring = if kind == "spring" { 5e10 } else { 0. };
+            let guided = kind == "guide";
+            if guided {
+                // Why: Rotate the feed onto Z and lengthen it to two metres.
+                for node in model["nodes"].as_array_mut().unwrap() {
+                    let p = &node["position"];
+                    node["position"] = json!({"x":p["y"],"y":p["z"],"z":4.*p["x"].as_f64().unwrap()});
+                }
+                for span in model["pipe_segments"].as_array_mut().unwrap() {
+                    span["y_reference"] = json!({"x":0.,"y":1.,"z":0.});
+                }
+                for (load, axis) in model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap()
+                    .iter_mut().zip(["global_x", "global_y", "global_z"]) {
+                    load["direction"] = json!(axis);
+                }
+                model["supports"][1]["nonlinear"]["dof"] = json!("UZ");
+                model["supports"].as_array_mut().unwrap().push(json!({
+                    "id":"mid","node":"M","family":"guide","restraints":["UZ"],"provenance":"invented"
+                }));
+            } else if spring > 0. {
+                model["supports"].as_array_mut().unwrap().push(json!({
+                    "id":"mid","node":"M","family":"spring","restraints":["UX"],"provenance":"invented",
+                    "stiffness":{"dof":"UX","value":{"value":spring,"unit":"N/m"}}
+                }));
+            } else {
+                let loads = model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap();
+                let mut extra = loads.last().unwrap().clone();
+                extra["id"] = json!("mid");
+                extra["target"]["node"] = json!("M");
+                extra["magnitude"]["value"] = json!(mid_force);
+                loads.push(extra);
+            }
+            // Why: With the rest open, the two spans carry different forces. If it closes,
+            // M divides its load between the two spans and the spring.
+            let left = ea / if guided { 0.8 } else { 0.2 };
+            let right = ea / if guided { 1.2 } else { 0.3 };
+            let free_mid = if guided { 0. } else { (mid_force + fx) / (left + spring) };
+            let free_end = free_mid + fx / right;
+            let seated = free_end < 0.;
+            let mid = if seated { mid_force / (left + right + spring) } else { free_mid };
+            let rest = if seated { -fx - right * mid } else { 0. };
+            let (component, movement) = if guided { ("Fz", "global_nodal_displacement_z") }
+                                      else { ("Fx", "global_nodal_displacement_x") };
+            solve(&doc, &format!("{kind} thrust {fx}"), |out, at| {
+                let state = result(out, "rest", "nonlinear_support_active_set_state_code", None, "state_code", at);
+                assert_eq!(state, if seated { 1. } else { 0. }, "{at}");
+                let reaction = |id| result(out, id, "support_reaction_component_v2", Some(component), "N", at);
+                let check = |actual: f64, target: f64| {
+                    assert!((actual - target).abs() <= 1e-6 * target.abs(), "{at} got {actual}, expected {target}");
+                };
+                check(reaction("root"), -left * mid);
+                check(reaction("rest"), rest);
+                check(result(out, "rest", "nonlinear_support_final_reaction", None, "N", at), rest);
+                if guided || spring > 0. {
+                    check(reaction("mid"), if guided { -fx.max(0.) } else { -spring * mid });
+                }
+                for (node, u) in [("M", mid), ("B", free_end.max(0.))] {
+                    check(result(out, node, movement, None, "mm", at), 1000. * u);
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn two_loaded_stations_preserve_the_spring_share_and_the_rest_state() {
+    let k = 200e9 * std::f64::consts::PI * 0.05 * 0.45 / 0.125;
+    for fx in [-1e-9, 1e-9] {
+        let mut doc = transverse_arm(fx, "inactive", Form::Original, (0.5, 0.3), false, true);
+        let model = &mut doc["model"];
+        split_feed(model, &[("M", 0.125), ("N", 0.375)]);
+        model["supports"].as_array_mut().unwrap().push(json!({
+            "id":"spring","node":"M","family":"spring","restraints":["UX"],"provenance":"invented",
+            "stiffness":{"dof":"UX","value":{"value":k,"unit":"N/m"}}
+        }));
+        let loads = model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap();
+        let template = loads.last().unwrap().clone();
+        for (node, force) in [("M", -fx), ("N", -2. * fx)] {
+            let mut load = template.clone();
+            load["id"] = json!(format!("thrust-{node}"));
+            load["target"]["node"] = json!(node);
+            load["magnitude"]["value"] = json!(force);
+            loads.push(load);
+        }
+        // Why: The root span and spring act in parallel. The three compliances are
+        // 1/(2k), 2/k and 1/k. The free end would move by -2 Fx/k before the rest acts.
+        let rest = (4. / 7.) * fx.max(0.);
+        let m = (-2. * fx + rest) / (2. * k);
+        let n = m + 2. * (-fx + rest) / k;
+        let b = (-2. * fx / k).max(0.);
+        solve(&doc, &format!("two stations Fx={fx}"), |out, at| {
+            seat(out, at, "rest", fx > 0., rest);
+            for (id, expected) in [("root", -k * m), ("spring", -k * m), ("rest", rest)] {
+                let f = result(out, id, "support_reaction_component_v2", Some("Fx"), "N", at);
+                assert!((f - expected).abs() <= expected.abs() * 1e-6, "{at} {id} got {f}, expected {expected}");
+            }
+            for (id, expected) in [("M", m), ("N", n), ("B", b)] {
+                let u = result(out, id, "global_nodal_displacement_x", None, "mm", at) / 1000.;
+                assert!((u - expected).abs() <= expected.abs() * 1e-6, "{at} {id} got {u}, expected {expected}");
+            }
+        });
+    }
+}
+
+#[test]
 fn the_sensitive_frame_keeps_its_passive_tip_motion() {
     let fx = 0.00016;
     let mut doc = request(fx, 1600., "inactive", Form::Original);

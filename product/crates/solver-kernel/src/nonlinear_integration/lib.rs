@@ -885,9 +885,7 @@ fn contact_balances(
     if let [rest] = supports.as_slice() {
         if balances.is_empty() && matches!(rest.behavior, OneWay { .. } | LiftOff { .. }) {
             let d = node_dof_index(rest.node_index, rest.dof);
-            if !springs.iter().any(|&(i, _)| i % DOF_PER_NODE == d % DOF_PER_NODE) {
-                balances.extend(TranslationBalance::axial_rest(d, &fixed, terms, &input.force));
-            }
+            balances.extend(TranslationBalance::axial_rest(d, &fixed, terms, &input.force, springs));
         }
     }
     Some(balances)
