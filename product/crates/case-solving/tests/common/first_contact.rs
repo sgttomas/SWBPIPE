@@ -573,8 +573,7 @@ fn an_intermediate_load_spring_or_guide_changes_which_end_takes_the_thrust() {
                 extra["magnitude"]["value"] = json!(mid_force);
                 loads.push(extra);
             }
-            // Why: With the rest open, the two spans carry different forces. If it closes,
-            // M divides its load between the two spans and the spring.
+            // Why: When the rest closes, the load at M divides between the two spans and the spring.
             let left = ea / if guided { 0.8 } else { 0.2 };
             let right = ea / if guided { 1.2 } else { 0.3 };
             let free_mid = if guided { 0. } else { (mid_force + fx) / (left + spring) };
@@ -625,8 +624,7 @@ fn two_loaded_stations_preserve_the_spring_share_and_the_rest_state() {
             load["magnitude"]["value"] = json!(force);
             loads.push(load);
         }
-        // Why: The root span and spring act in parallel. The three compliances are
-        // 1/(2k), 2/k and 1/k. The free end would move by -2 Fx/k before the rest acts.
+        // Why: With the spring parallel to the root span, the compliances are 1/(2k), 2/k and 1/k.
         let rest = (4. / 7.) * fx.max(0.);
         let m = (-2. * fx + rest) / (2. * k);
         let n = m + 2. * (-fx + rest) / k;

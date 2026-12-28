@@ -571,8 +571,7 @@ impl TranslationBalance {
         Ok(())
     }
 
-    // Why: A straight feed can carry different thrusts between a clamp and a one-way seat.
-    // Eliminate only purely axial stations. Retain their loads and spring stiffnesses.
+    // Why: Intermediate loads and springs can change the thrust along a straight feed.
     pub(crate) fn axial_rest(
         rest: usize,
         fixed: &[bool],
@@ -630,8 +629,7 @@ impl TranslationBalance {
                 return None;
             }
             included[d] = true;
-            // Why: (left + k) u[d] = applied + k u[next]. Scale before adding
-            // stiffnesses to avoid overflowing either their sum or their product.
+            // Why: Scaling first avoids overflow in the sum and product of the two stiffnesses.
             let left = super::checked_value(balance.stiffness + std::mem::take(&mut ground[d / DOF_PER_NODE])).ok()?;
             let applied = super::checked_value(transmitted + force[d]).ok()?;
             let scale = left.max(k);
