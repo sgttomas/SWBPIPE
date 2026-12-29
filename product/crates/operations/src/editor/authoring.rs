@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 pub(super) struct Transfers {
     pub copies: BTreeMap<String, String>,
     pub replaced: Vec<(String, &'static str)>,
+    pub preserved: Vec<(String, String)>,
 }
 
 pub(super) struct Effect {

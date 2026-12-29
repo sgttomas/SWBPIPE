@@ -25,6 +25,18 @@ impl Entries {
                 entries.insert((id, key.into()), Source::Replacement);
             }
         }
+        // Why: A rounded cut can change a weight's local components on either piece without replacing the input.
+        if !transfers.preserved.is_empty() {
+            let originals: BTreeMap<_, _> = transfers
+                .copies
+                .iter()
+                .map(|(from, to)| (to, from))
+                .collect();
+            for (id, key) in transfers.preserved {
+                let from = originals.get(&id).copied().unwrap_or(&id).clone();
+                entries.entry((id, key)).or_insert(Source::Inherited(from));
+            }
+        }
         for (from, to) in transfers.copies {
             let original = before.get(&from).unwrap();
             let copy = after.get(&to).unwrap();

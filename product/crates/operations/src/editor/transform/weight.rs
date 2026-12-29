@@ -998,6 +998,7 @@ pub(in crate::editor) fn divide(
     data: &mut Draft,
     [pipe, tail]: [&str; 2],
     author: Author,
+    transfers: &mut crate::editor::authoring::Transfers,
 ) -> Result<(), String> {
     let updated: BTreeMap<_, _> = data.records.iter().map(|r| (r.id.as_str(), r)).collect();
     let edit = Edit {
@@ -1019,6 +1020,9 @@ pub(in crate::editor) fn divide(
             let entry = row.fields.get_mut(key).and_then(|f| f.entered.as_mut());
             if let (Some(entry), Some(old)) = (entry, source) {
                 entry.source = old.source.clone();
+                if old.source.pending {
+                    transfers.preserved.push((row.id.clone(), key.clone()));
+                }
             }
         }
     }
