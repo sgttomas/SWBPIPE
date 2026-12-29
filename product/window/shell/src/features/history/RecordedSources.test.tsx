@@ -2,7 +2,8 @@ import { act, assert, example, press, read, render, screen } from "../model-file
 import { cleanup } from "@testing-library/react";
 import { service, trial, view } from "../../test/session.js";
 import { offered, original, pendingReply, result, states, warnings } from "./fixture.js";
-import { HistoryPanel } from "./HistoryPanel.js";
+import panel, { HistoryPanel } from "./HistoryPanel.js";
+import { registerPanels } from "../../panels.js";
 import { readSources, sourceLabel, type RuleRun, type Source } from "./sourcePage.js";
 
 const sha = (digit:string) => digit.repeat(64);
@@ -301,7 +302,8 @@ example("equal library quantities identify their exact fields under the selected
     assert.ok(!input.textContent!.includes("axis"));
     for (const text of [
       "Recorded value · 875 N",'Record · (escaped) "Finch\\u200B🪶"',"Saved file · birds.lib",
-      'Version (escaped) " v3\\t"',"SHA-256 "+sha("c"),'Source note · (escaped) "  Δ\\u0000note\\n\\\\u0000🪶  "',
+      'Version (escaped) "\\u0020v3\\t"',"SHA-256 "+sha("c"),
+      'Source note · (escaped) "\\u0020\\u0020Δ\\u0000note\\n\\\\u0000🪶\\u0020\\u0020"',
     ]) assert.ok(input.textContent!.includes(text),text);
     assert.ok(rate.textContent!.includes("Recorded value · 7100.000000000001 N/m"));
     assert.ok(rate.textContent!.includes("Field · spring_stiffness"));
@@ -334,6 +336,46 @@ example("a literal escape, a control and an invisible character remain distingui
   assert.equal(sourceLabel("A\u{E0100}"),'(escaped) "A\\uDB40\\uDD00"');
   assert.equal(sourceLabel("A\u200B"),'(escaped) "A\\u200B"');
   assert.equal(sourceLabel("A\u202E"),'(escaped) "A\\u202E"');
+});
+
+example("edge and consecutive spaces survive collapsing text and round-trip literal escapes",async()=>{
+  const prefix="(escaped) ";
+  const labels=[" a","  a","a ","a  ","a  b","a   b","a\\u0020b",'(escaped) "a\\u0020b"',
+    " x\\u0020  y ","🪶  one two\n", "a"+" ".repeat(8000)+"b"];
+  for (const value of labels) {
+    const label=sourceLabel(value);
+    assert.equal(label.replace(/ +/g," "),label);
+    assert.equal(label.startsWith(prefix) ? JSON.parse(label.slice(prefix.length)) : label,value);
+  }
+  assert.equal(sourceLabel("two words"),"two words");
+  assert.equal(sourceLabel(" two words "),'(escaped) "\\u0020two words\\u0020"');
+  assert.equal(sourceLabel("a\\u0020b"),"a\\u0020b");
+});
+
+example("evaluation headers and the command notice distinguish two spaces from three",async()=>{
+  const {session}=await trial();
+  const inspect=registerPanels([panel]).directCommands.get("inspect_rule_source")!;
+  const selected={...runs[0],count:2};
+  const rows=[2,3].map((n,ordinal)=>{
+    const gap=" ".repeat(n);
+    return {...evaluation,ordinal,rule:"r"+gap+"1",case:"c"+gap+"1",value:{value:90,unit:"M"+gap+"Pa"}};
+  });
+  await open(args=>args.query.kind==="runs"?answer(args,[selected]):{...answer(args,rows),source:old});
+  press("Inspect solve 1.1");
+  await read("Recorded rows");
+  press("Show rule runs");
+  await screen.findByText("Inspect run 1");
+  press("Inspect run 1");
+  await screen.findByRole("list",{name:"Recorded evaluations"});
+  for (const [i,row] of rows.entries()) {
+    const escaped="\\u0020".repeat(i+2);
+    screen.getByText('Evaluation '+(i+1)+' · Rule (escaped) "r'+escaped+'1"');
+    screen.getByText('Case · (escaped) "c'+escaped+'1"');
+    screen.getByText('Within · Value 90 (escaped) "M'+escaped+'Pa" · Limit 100 MPa');
+    const receipt=inspect(session.snapshot).complete({...old,file:row.rule+".json",name:row.case,version:row.value.unit});
+    const note=receipt.update!(session.snapshot()).note!;
+    assert.ok(note.startsWith('(escaped) "r'+escaped+'1.json" · (escaped) "c'+escaped+'1" · Version (escaped) "M'+escaped+'Pa"'));
+  }
 });
 
 example("incomplete or contradictory recorded inputs invalidate the entire evaluation page",async()=>{
