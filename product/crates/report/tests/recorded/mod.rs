@@ -1,4 +1,5 @@
 mod definitions;
+mod input;
 mod names;
 use super::*;
 use std::{
@@ -278,6 +279,11 @@ fn reopens_original_and_repeat_solves_after_a_coordinate_change() {
         },
     ] {
         for parts in [
+            Input {
+                cases: false,
+                results: None,
+                warnings: false,
+            },
             CasesAndCombinations {
                 results: None,
                 warnings: false,

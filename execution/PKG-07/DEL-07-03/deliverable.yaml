@@ -10,6 +10,9 @@ checks:
   - product/crates/report/tests/layout/mod.rs
   - product/crates/report/tests/recorded/mod.rs
   - product/crates/report/tests/recorded/definitions.rs
+  - product/crates/report/tests/recorded/input/mod.rs
+  - product/crates/report/tests/recorded/input/fixture.rs
+  - product/crates/report/tests/recorded/input/extract.rs
   - product/crates/report/tests/recorded/names.rs
   - product/crates/report/tests/support/mod.rs
   - product/crates/report/tests/adverse/mod.rs

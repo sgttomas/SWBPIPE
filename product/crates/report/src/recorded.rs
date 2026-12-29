@@ -7,6 +7,12 @@ use swbpipe_results::reader::{Basis, Held, Identity, Kinds};
 /// The tables to print from a recorded solve.
 #[derive(Clone, Copy)]
 pub enum RecordedParts {
+    /// List the original inputs before any other selected sections.
+    Input {
+        cases: bool,
+        results: Option<Units>,
+        warnings: bool,
+    },
     /// Entered definitions can be read even when the solve published no result rows.
     CasesAndCombinations {
         results: Option<Units>,
@@ -52,18 +58,26 @@ pub fn recorded_pdf(
         ));
     }
     let mut report = Table::new(selected).map_err(ProjectError::Refused)?;
-    let (results, warnings) = match parts {
-        RecordedParts::CasesAndCombinations { results, warnings } => {
-            crate::model_input::cases_and_combinations(&mut report, &model);
-            if results.is_none() && !warnings {
-                return report.finish().map_err(ProjectError::Refused);
-            }
-            (results, warnings)
+    let (cases, results, warnings) = match parts {
+        RecordedParts::Input {
+            cases,
+            results,
+            warnings,
+        } => {
+            crate::model_input::listing(&mut report, &model);
+            (cases, results, warnings)
         }
-        RecordedParts::Results(units) => (Some(units), false),
-        RecordedParts::Warnings => (None, true),
-        RecordedParts::ResultsAndWarnings(units) => (Some(units), true),
+        RecordedParts::CasesAndCombinations { results, warnings } => (true, results, warnings),
+        RecordedParts::Results(units) => (false, Some(units), false),
+        RecordedParts::Warnings => (false, None, true),
+        RecordedParts::ResultsAndWarnings(units) => (false, Some(units), true),
     };
+    if cases {
+        crate::model_input::cases_and_combinations(&mut report, &model);
+    }
+    if results.is_none() && !warnings {
+        return report.finish().map_err(ProjectError::Refused);
+    }
     let table = project.table(&record.solve)?;
     if let Some(units) = results {
         table.read(

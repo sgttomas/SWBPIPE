@@ -1,12 +1,107 @@
-//! Load and combination definitions from the model recorded with the solve.
-use crate::Table;
+//! Model inputs and case definitions in their original units, from the recorded state.
+use crate::{Table, table::InputRecord};
 use std::collections::BTreeMap;
-use swbpipe_model_records::model::{Datum, Model, PressureBasis, Record};
+use std::fmt::Write;
+use swbpipe_model_records::model::{
+    Attribution, Author, Datum, Model, Origin, PressureBasis, Record, definition::MODEL,
+};
 
 const UNANSWERED: &str = "Not entered";
 
 fn quoted(value: &str) -> String {
     format!("\"{}\"", value.replace('"', "\"\""))
+}
+
+fn author(who: Author) -> &'static str {
+    match who {
+        Author::Person => "Person",
+        Author::Assistant => "Assistant",
+    }
+}
+
+fn source(entry: &Attribution) -> String {
+    let origin = match &entry.origin {
+        Origin::Entered {} => "Entered".into(),
+        Origin::EnteredByAssistant {} => "Assistant entry".into(),
+        Origin::Imported { file, record } => format!(
+            "Imported | File {} | Record {}",
+            quoted(file),
+            quoted(record)
+        ),
+        Origin::Carried { record, field } => format!(
+            "Carried | Record {} | Field {}",
+            quoted(record),
+            quoted(field)
+        ),
+        Origin::Proposed { proposal } => format!("Proposed | Proposal {}", quoted(proposal)),
+        Origin::Library {
+            file,
+            version,
+            record,
+            content_sha256,
+        } => format!(
+            "Library | File {} | Version {} | Record {} | SHA-256 {content_sha256}",
+            quoted(file),
+            quoted(version),
+            quoted(record)
+        ),
+    };
+    let mut line = format!("{origin} | Author {}", author(entry.author));
+    if entry.pending {
+        line.push_str(" | Pending confirmation");
+    }
+    if let Some(decision) = &entry.confirmation {
+        write!(
+            line,
+            " | Confirmed by {} | Change {}",
+            author(decision.by),
+            quoted(&decision.change)
+        )
+        .unwrap();
+    }
+    if let Some(note) = &entry.note {
+        write!(line, " | Note {}", quoted(note)).unwrap();
+    }
+    line
+}
+
+pub(super) fn listing(report: &mut Table, model: &Model) {
+    report.inputs();
+    let data = model.records();
+    let mut row = 0;
+    for record in std::iter::once(&data.project).chain(&data.records) {
+        row += 1;
+        let id = quoted(&record.id);
+        let group = InputRecord::new(&record.kind, &id, row);
+        report.input_row(&group, row, true, "Record ID", &id, &source(&record.source));
+        let layout = &MODEL.records[&record.kind];
+        for (key, domain) in &layout.fields {
+            let Some(field) = record.fields.get(key) else {
+                continue;
+            };
+            let name = format!("{key} [{domain}]");
+            if let Some(entry) = &field.entered {
+                row += 1;
+                let mut value = entered(record, key);
+                if record.pressure_basis(key) == Some(PressureBasis::NotApplicable) {
+                    value.push_str(" (surface pressure)");
+                }
+                report.input_row(&group, row, false, &name, &value, &source(&entry.source));
+            }
+            // Why: An unanswered offer can remain beside a different entered value.
+            if let Some(offer) = &field.offered {
+                row += 1;
+                report.input_row(
+                    &group,
+                    row,
+                    false,
+                    &format!("Offer {name}"),
+                    &cell(offer),
+                    "Offer only",
+                );
+            }
+        }
+    }
 }
 
 fn text(record: &Record, key: &str) -> String {

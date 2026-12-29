@@ -17,6 +17,26 @@ const MAX_BAND: usize = 12;
 type Line = Vec<(usize, &'static str, String)>;
 type Block = Vec<Line>;
 
+pub(super) struct InputRecord(Block);
+
+impl InputRecord {
+    pub fn new(kind: &str, id: &str, row: usize) -> Self {
+        let heading = format!("Record {row} | {kind} {id}");
+        let mut band: Block = lines(&heading, 38, BOLD, 118).take(3).collect();
+        // Why: Even a very long identity must leave room for fields and sources on each page.
+        if band.len() > 2 {
+            band = lines(
+                &format!("Record {row} | {kind} | Full ID in row {row}"),
+                38,
+                BOLD,
+                118,
+            )
+            .collect();
+        }
+        Self(band)
+    }
+}
+
 pub(super) struct Group {
     band: Block,
     inline: Vec<String>,
@@ -249,6 +269,53 @@ impl Table {
                 (WARNING_X, "Warning code"),
             ],
         );
+    }
+
+    pub fn inputs(&mut self) {
+        self.section(
+            "SWBPIPE   /   Model input",
+            "/F3 17",
+            &[
+                (38, "Row"),
+                (92, "Field [domain]"),
+                (282, "Value [stored unit]"),
+                (488, "Origin, author and source note"),
+            ],
+        );
+        self.header.push_str("0.08 0.18 0.25 rg\n");
+        text(
+            &mut self.header,
+            34,
+            39,
+            BODY,
+            "Recorded inputs   |   Offers are shown separately   |   Absent fields are omitted",
+        );
+    }
+
+    pub fn input_row(
+        &mut self,
+        group: &InputRecord,
+        row: usize,
+        first: bool,
+        field: &str,
+        value: &str,
+        source: &str,
+    ) {
+        let mut columns = [
+            (92, wrapped(field, 30)),
+            (282, wrapped(value, 35)),
+            (488, wrapped(source, 48)),
+        ];
+        // Why: A long note can span many sheets. Wrap all three columns in step, one line at a time.
+        let parts = std::iter::from_fn(|| {
+            let line: Line = columns
+                .iter_mut()
+                .filter_map(|(x, parts)| parts.next().map(|label| (*x, BODY, label)))
+                .collect();
+            (!line.is_empty()).then(|| vec![line])
+        });
+        let owner = detail(&format!("Continued | {field}"));
+        self.draw(row, &group.0, first, parts, &owner);
     }
 
     pub fn definitions(&mut self) {

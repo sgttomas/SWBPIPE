@@ -21,6 +21,15 @@ pub fn pages(pdf: &[u8]) -> Vec<String> {
     } else {
         ("pdftotext", &["-layout", "-enc", "UTF-8", "-", "-"])
     };
+    extract(program, args, pdf)
+        .strip_suffix('\x0c')
+        .expect("missing final PDF page terminator")
+        .split('\x0c')
+        .map(str::to_owned)
+        .collect()
+}
+
+pub fn extract(program: &str, args: &[&str], pdf: &[u8]) -> String {
     let mut reader = Command::new(program)
         .args(args)
         .stdin(Stdio::piped())
@@ -41,10 +50,5 @@ pub fn pages(pdf: &[u8]) -> Vec<String> {
         String::from_utf8_lossy(&output.stderr)
     );
     input.expect("send PDF bytes to reader");
-    let text = String::from_utf8(output.stdout).expect("UTF-8 PDF text");
-    text.strip_suffix('\x0c')
-        .expect("missing final PDF page terminator")
-        .split('\x0c')
-        .map(str::to_owned)
-        .collect()
+    String::from_utf8(output.stdout).expect("UTF-8 PDF text")
 }
