@@ -1,3 +1,4 @@
+import {identityValue} from "../entry/recordOptions.js";
 import type {TableRow} from "@swbpipe/tables";
 import {quantity, text} from "../entry/controls.js";
 import type {Change} from "../entry/types.js";
@@ -49,7 +50,7 @@ export function assignConditionSetIntent(data: FormData, position: number): Chan
   if (!Object.keys(values).length) throw Error("Enter operating values for the pipe.");
   return {operation: "assign_condition_set", arguments: {
     target: text(data, "assignment"), position,
-    values: {condition: text(data, "condition"), element: text(data, "element"), ...values}
+    values: {condition: identityValue(data.get("condition")), element: identityValue(data.get("element")), ...values}
   }};
 }
 

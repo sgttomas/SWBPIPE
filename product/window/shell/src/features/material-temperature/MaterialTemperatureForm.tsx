@@ -1,3 +1,4 @@
+import {RecordOptions} from "../entry/recordOptions.js";
 import { MaterialConstitutiveForm, expansionUnits, optionalQuantities, stressUnits } from "../pressure-authoring/PressureAuthoringPanel.js";
 import { ExpansionLawsEditor } from "./ExpansionLawsEditor.js";
 import { useId, useState } from "react";
@@ -19,8 +20,7 @@ export function MaterialTemperatureForm(props: EntryProps) {
     </output>
     <label>Material
       <select aria-label="Material" value={id} onChange={event => setId(event.target.value)}>
-        <option value="">Choose…</option>
-        {materials.map(row => <option key={row.id}>{row.id}</option>)}
+        <RecordOptions ids={materials.map(row => row.id)}/>
       </select>
     </label>
     {material && <div key={material.id}>
@@ -84,11 +84,10 @@ function TemperatureEditor({records,material,bases}:{
     {rows.length === 0 && <p>No temperature points. Add a point to enter temperature-dependent properties.</p>}
     <label>Temperature point
       <select aria-label="Temperature point" value={id} onChange={event => setId(event.target.value)}>
-        <option value="">Add a temperature point</option>
-        {rows.map(point => <option key={point.id}>{point.id}</option>)}
+        <RecordOptions ids={rows.map(point => point.id)} prompt="Add a temperature point"/>
       </select>
     </label>
-    <Current row={row}/>
+    <Current recordPrompt="Add a temperature point" row={row}/>
     <Commit key={id} label={row ? "Apply temperature point" : "Add temperature point"}
       build={data => temperaturePoint(data,records,material,row)}>
       {!row && <Input name="id" label="Temperature point ID" required/>}
