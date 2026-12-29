@@ -742,8 +742,9 @@ fn a_cap_without_a_chord_keeps_its_local_action_on_a_shift_a_copy_and_a_self_joi
     text(&mut port, "node", "G");
     d.records.push(port);
     let model = Model::from_records(d).unwrap();
+    let create_load = OPERATIONS.operation("create_primitive_load").unwrap();
     let mut load = create(
-        "create_primitive_load",
+        &create_load.name,
         "P",
         0,
         json!({
