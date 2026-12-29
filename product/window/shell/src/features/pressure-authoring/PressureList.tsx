@@ -1,18 +1,12 @@
 import {useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import {Current} from "../entry/controls.js";
-import {identityLabel, identityValue, recordLabel} from "../entry/recordOptions.js";
+import {identityValue, listIdentityLabel, recordLabel} from "../entry/recordOptions.js";
 import {OrderedTargets, orderedTargets} from "../model-data/OrderedTargets.js";
 
 type List = "members" | "pressure_regions";
 const names = {members:"region members", pressure_regions:"pressure regions"};
 export const regionPrompt = "Add a pressure region to this case";
-
-// Why: A single ID must never read as two entries or as the empty list.
-export function listLabel(id:string) {
-  const label = identityLabel(id);
-  return label === id && (id.includes(", ") || id === "none") ? JSON.stringify(id) : label;
-}
 
 // Why: The native editor permits U+FEFF, which trim() would silently remove.
 const lines = (input:string) => input.split(/\r\n?|\n/).map(line => line.replace(/^\p{White_Space}+|\p{White_Space}+$/gu,""));
@@ -31,7 +25,7 @@ export function pressureIds(data:FormData, field:List, options:string[], optiona
   const typed = new Set(ids);
   for (const id of options) {
     const label = recordLabel(id,field === "members" ? "Choose…" : regionPrompt);
-    const display = listLabel(id);
+    const display = listIdentityLabel(id,"none");
     if ((label !== id && typed.has(label)) || (display !== id && typed.has(display)) ||
         (/[\r\n]/.test(id) && block.includes("\n"+lines(id).join("\n")+"\n"))) {
       throw Error("Ambiguous ID. Choose "+names[field]+" to select the exact records in order.");
@@ -69,7 +63,7 @@ export function PressureCurrent({row}: {row?:TableRow}) {
     const cell = fields[key];
     const entry = cell?.entered;
     if (entry && Array.isArray(entry.value)) {
-      fields[key] = {...cell,entered:{...entry,value:entry.value.map(listLabel)}};
+      fields[key] = {...cell,entered:{...entry,value:entry.value.map(id => listIdentityLabel(id,"none"))}};
     }
   }
   return <Current row={{...row,fields}} recordPrompt={isCase ? "Choose…" : regionPrompt}

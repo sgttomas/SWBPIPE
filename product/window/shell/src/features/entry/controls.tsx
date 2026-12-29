@@ -1,4 +1,4 @@
-import {RecordOptions, identityLabel, recordLabel} from "./recordOptions.js";
+import {RecordOptions, identityLabel, listIdentityLabel, recordLabel} from "./recordOptions.js";
 import {createContext, useContext, useId, useRef, useState, type ReactNode} from "react";
 import {fieldLabel, label as describe, shown, sourceText, type TableRow} from "@swbpipe/tables";
 import type {Session} from "../../session.js";
@@ -77,11 +77,7 @@ function previewValue(key: string, value: Parameters<typeof shown>[0] | undefine
     return recordLabel(value,"—");
   }
   if (key === "elements" && Array.isArray(value)) {
-    // Why: A comma inside a line member can look like a boundary between two members.
-    return shown(value.map(id => {
-      const label = identityLabel(id);
-      return label === id && id.includes(", ") ? JSON.stringify(id) : label;
-    }));
+    return shown(value.map(id => listIdentityLabel(id)));
   }
   return shown(value);
 }

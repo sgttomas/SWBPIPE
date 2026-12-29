@@ -1,7 +1,7 @@
 import {useId} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import {Commit, Current, Input} from "../entry/controls.js";
-import {identityLabel} from "../entry/recordOptions.js";
+import {identityLabel, listIdentityLabel} from "../entry/recordOptions.js";
 import type {Entry, EntryProps} from "../entry/types.js";
 import {ConditionUseControl} from "./ConditionUseControl.js";
 import {PipeConditionSetField} from "./PipeConditionSetField.js";
@@ -14,10 +14,10 @@ export function ConditionSetsSection(props: EntryProps) {
     <section className="model-tree-condition-sets" aria-label="Condition sets" data-testid="condition-sets-section">
       <h3>Condition sets ({sets.length})</h3>
       <div id={summary}>Condition identities</div>
-      <output aria-labelledby={summary}>{sets.map(row => identityLabel(row.id)).join(", ") || "None"}</output>
+      <output aria-labelledby={summary}>{sets.map(row => listIdentityLabel(row.id)).join(", ") || "None"}</output>
       <div id={summary+"-assignments"}>Assignment identities</div>
       <output aria-labelledby={summary+"-assignments"}>{props.records.filter(row => row.kind === "operating_values")
-        .map(row => identityLabel(row.id)).join(", ") || "None"}</output>
+        .map(row => listIdentityLabel(row.id)).join(", ") || "None"}</output>
       <p className="model-data-note">
         Name the condition, enter each pipe’s operating values and choose which conditions a case uses.
       </p>
@@ -64,7 +64,7 @@ function ConditionSetRow({set, records}: EntryProps & {set: TableRow}) {
       </div>
       {users.length || cases.length ? (
         <p role="note" data-testid={`condition-set-in-use-${set.id}`}>
-          In use by {[...users,...cases.map(row => row.id)].map(identityLabel).join(", ")}. Clear assignments and case selections before removal.
+          In use by {[...users,...cases.map(row => row.id)].map(id => listIdentityLabel(id)).join(", ")}. Clear assignments and case selections before removal.
         </p>
       ) : null}
     </li>

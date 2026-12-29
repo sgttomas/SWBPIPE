@@ -1,5 +1,5 @@
 import type { Session, Snapshot } from "../../session.js";
-import {identityLabel, identityValue} from "../entry/recordOptions.js";
+import {identityLabel, identityValue, listIdentityLabel} from "../entry/recordOptions.js";
 
 export const components = ["X", "Y", "Z"];
 export const units = new Map([
@@ -30,9 +30,9 @@ export type Inventory = {
 
 // Why: A single name can look like a list, an empty case or another "Select … in …" action.
 export function loadLabel(id: string) {
-  const label = identityLabel(id);
+  const label = listIdentityLabel(id);
   if (label !== id) return label;
-  return id === "No loads" || id === "Loads not entered" || id.includes(", ") ||
+  return id === "No loads" || id === "Loads not entered" ||
     / in(?: |$)|^load case(?: |$)/.test(id) ? JSON.stringify(id) : id;
 }
 

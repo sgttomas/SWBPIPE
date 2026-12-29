@@ -1,6 +1,6 @@
 import { useEffect, useId, useReducer, useRef, useState } from "react";
 import type { Panel, PanelProps } from "../../panels.js";
-import { identityLabel, RecordOptions } from "../entry/recordOptions.js";
+import { identityLabel, listIdentityLabel, RecordOptions } from "../entry/recordOptions.js";
 import { apply, components, inventory, loadLabel, units, type Inventory, type Reading, type View } from "./entry.js";
 import registration from "./panel.json" with { type: "json" };
 
@@ -58,10 +58,7 @@ function LoadFields({model}: {model: Inventory}) {
 type Case = Inventory["cases"][number];
 
 function caseList(ids: string[]) {
-  return ids.map(id => {
-    const label = identityLabel(id);
-    return label === id && id.includes(", ") ? JSON.stringify(id) : label;
-  }).join(", ");
+  return ids.map(id => listIdentityLabel(id)).join(", ");
 }
 
 function CaseRow({id, loads, points, loadKinds, inspect, busy, selected, onSelect}: Case & Pick<PanelProps,"selected"|"onSelect">
