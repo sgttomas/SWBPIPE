@@ -67,12 +67,12 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   }, [page, revision, record, onLocateResult]);
   useLayoutEffect(() => {
     setNotice(undefined);
-  }, [page, revision, record?.kind, record?.id]);
+  }, [page, revision]);
   useLayoutEffect(() => {
     if (!page) return;
     const previous = priorRecord.current;
-    priorRecord.current = record;
     const moved = previous?.kind!==record?.kind || previous?.id!==record?.id;
+    if (moved) setNotice(undefined);
     if (current && revision===solved) {
       const matching = record ? page.rows.filter(item => tablePlace(page,item)===record.id) : [];
       if (matching.length) select(before => matching.some(item => item.ordinal===before) ? before : matching[0].ordinal);
@@ -90,6 +90,9 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
       else unlink(prior.location);
     }
   }, [record, page, current, revision, solved, view.units]);
+  useLayoutEffect(() => {
+    if (page) priorRecord.current = record;
+  });
   const row = selected===null ? undefined : selectedRow(page, selected);
   // Why: A filtered page can preview its first number without selecting a different model record.
   const marked = page && row && current && revision === solved && record &&
@@ -107,7 +110,12 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
     setLocating(true);
     function failedLookup() {
       // Why: The earlier drawing can outlive the panel that opened it. Only the shell knows which reading is active.
-      if (refreshOf || solved === revision) return unlink(refreshOf);
+      if (refreshOf) return unlink(refreshOf);
+      if (solved === revision) {
+        // Why: Releasing the old highlight is part of this row choice, not an external deselection.
+        priorRecord.current = undefined;
+        return unlink();
+      }
       onLocateResult?.(undefined, undefined, "earlier-only");
     }
     try {

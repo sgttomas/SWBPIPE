@@ -8,6 +8,19 @@
     {"id": "opened-model", "requirements": [], "items": [], "read": "Revision", "expect": "2", "click": "Model entry"},
     {"id": "initial", "requirements": [], "items": [], "read": "case:main · Pressure elongation", "expect": "Yes", "scroll": "case:main · Pressure elongation"},
     {"id": "lift-built-solve", "requirements": [], "items": [], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+    {"id": "current-open-browser-menu", "requirements": [], "items": [], "click": "Panels", "read": "Revision", "expect": "2"},
+    {"id": "current-browser", "requirements": [], "items": [], "click": "Model browser", "read": "Revision", "expect": "2"},
+    {"id": "current-live", "requirements": [], "items": [], "click": "Select node node:S", "read": "Selected", "expect": "node · node:S"},
+    {"id": "current-panels", "requirements": [], "items": [], "click": "Panels", "read": "Revision", "expect": "2"},
+    {"id": "current-results", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "Release the live selection and keep the chosen case reading"}], "click": "Results", "read": "Table status", "expect": "Current revision"},
+    {"id": "current-find", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "Release the live selection and keep the chosen case reading"}], "enter": {"label": "Search results", "text": "nonlinear_support_active_set_iteration_count"}, "read": "Result rows", "expect": "1–1 of 1"},
+    {"id": "current-check", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "Release the live selection and keep the chosen case reading"}], "read": "Quantity", "expect": "Nonlinear support active set iteration count"},
+    {"id": "current-before", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "Release the live selection and keep the chosen case reading"}], "read": "Selected", "expect": "node · node:S"},
+    {"id": "current-locate", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "Release the live selection and keep the chosen case reading"}], "click": "Show in model", "read": "Revision", "expect": "2"},
+    {"id": "current-no-location", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "Release the live selection and keep the chosen case reading"}], "scroll": "Result location", "read": "Result location", "expect": "This reading has no location on the drawing."},
+    {"id": "current-detail", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "Release the live selection and keep the chosen case reading"}], "scroll": "Quantity", "read": "Quantity", "expect": "Nonlinear support active set iteration count"},
+    {"id": "current-sign", "requirements": ["REQ-046"], "items": [{"item": "SOW-115", "part": "Retain the count convention"}], "scroll": "Sign convention", "read": "Sign convention", "expect": "A count of completed iterations or remaining state changes, as labelled."},
+    {"id": "released", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "Release the live selection and keep the chosen case reading"}], "read": {"list": "model selection"}, "expect": []},
     {"id": "exclude-panels", "requirements": [], "items": [], "read": "Revision", "expect": "2", "click": "Panels"},
     {"id": "exclude-model", "requirements": [], "items": [], "read": "Revision", "expect": "2", "click": "Model entry"},
     {"id": "case", "requirements": [], "items": [], "read": "Revision", "expect": "2", "click": "case:main"},
@@ -21,9 +34,9 @@
     {"id": "results", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "click": "Results", "read": "Table status", "expect": "Earlier revision"},
     {"id": "find", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "enter": {"label": "Search results", "text": "nonlinear_support_active_set_iteration_count"}, "read": "Result rows", "expect": "1–1 of 1"},
     {"id": "check", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "read": "Quantity", "expect": "Nonlinear support active set iteration count"},
-    {"id": "before", "requirements": [], "items": [], "read": "Selected", "expect": "node · node:S"},
-    {"id": "locate", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "click": "Show in model", "read": "Revision", "expect": "3"},
-    {"id": "no-location", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "scroll": "Result location", "read": "Result location", "expect": "This reading has no location on the drawing."},
-    {"id": "after", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "read": "Selected", "expect": "node · node:S"}
+    {"id": "before", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "Preserve the live selection when the earlier case has no location"}], "read": "Selected", "expect": "node · node:S"},
+    {"id": "locate", "requirements": ["REQ-041", "REQ-042"], "items": [{"item": "SOW-110", "part": "Preserve the live selection when the earlier case has no location"}, {"item": "SOW-111", "part": "Earlier case without a drawing location"}], "click": "Show in model", "read": "Revision", "expect": "3"},
+    {"id": "no-location", "requirements": ["REQ-041", "REQ-042"], "items": [{"item": "SOW-110", "part": "Preserve the live selection when the earlier case has no location"}, {"item": "SOW-111", "part": "Earlier case without a drawing location"}], "scroll": "Result location", "read": "Result location", "expect": "This reading has no location on the drawing."},
+    {"id": "after", "requirements": ["REQ-041", "REQ-042"], "items": [{"item": "SOW-110", "part": "Preserve the live selection when the earlier case has no location"}, {"item": "SOW-111", "part": "Earlier case without a drawing location"}], "read": "Selected", "expect": "node · node:S"}
   ]
 }
