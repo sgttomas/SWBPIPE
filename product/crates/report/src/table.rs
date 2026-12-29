@@ -107,10 +107,14 @@ struct CellLine {
     _grant: Option<Box<dyn Lease>>,
 }
 
+// Why: A printable glyph takes up to two UTF-8 bytes. Wrapping examines one extra glyph, up to ~{10FFFF}.
+const fn line_capacity(width: usize) -> usize {
+    2 * width + 9
+}
+
 impl CellLine {
     fn reserve(&mut self, memory: Budget<'_>, what: &str, width: usize) -> Render {
-        // Why: A printable glyph takes up to two UTF-8 bytes. Wrapping examines one extra glyph, up to ~{10FFFF}.
-        let capacity = 2 * width + 9;
+        let capacity = line_capacity(width);
         if self.line.capacity() >= capacity {
             return Ok(());
         }
@@ -146,16 +150,20 @@ enum Detail<'a> {
 impl<'a> Detail<'a> {
     // Why: The longest numbered prefix fits in the reserved cell line and ends on the first detail line.
     fn read(self, table: &mut Table) -> Option<Self> {
+        const DIGITS: usize = usize::MAX.ilog10() as usize + 1;
+        debug_assert!(table.detail.line.capacity() >= line_capacity(DETAIL_WIDTH));
         let prefix = &mut table.cell.line;
         let (prefix, body) = match self {
             Self::Id(id) => ("ID ", id),
             Self::Text(t) => ("", t),
             Self::Ordinal(n) => {
+                debug_assert!(prefix.capacity() >= "Result ordinal ".len() + DIGITS);
                 prefix.clear();
                 write!(prefix, "Result ordinal {n}").unwrap();
                 (prefix.as_str(), "")
             }
             Self::Source(n, reference) => {
+                debug_assert!(prefix.capacity() >= "Source  ".len() + DIGITS);
                 prefix.clear();
                 write!(prefix, "Source {n} ").unwrap();
                 (prefix.as_str(), reference)
@@ -250,6 +258,10 @@ impl<'a> Part<'a> {
 
     fn detail(label: Detail<'a>) -> Self {
         Self::Detail(Some(label))
+    }
+
+    fn indexed(line: Indexed<'a>) -> Self {
+        Self::Indexed(Some(line))
     }
 
     fn height_up_to(&self, table: &mut Table, limit: usize) -> usize {
@@ -605,10 +617,7 @@ impl<'a> Table<'a> {
             .iter()
             .enumerate()
             .map(|(i, s)| Indexed::reference(i + 1, s));
-        let parts = reason
-            .chain(missing)
-            .chain(references)
-            .map(|line| Part::Indexed(Some(line)));
+        let parts = reason.chain(missing).chain(references).map(Part::indexed);
         self.indexed_blocks("Outcome row", number, heading, parts)
     }
 
@@ -748,7 +757,7 @@ impl<'a> Table<'a> {
         } else {
             Heading::Indexed(Indexed::continuation(label, number), 1)
         };
-        let parts = std::iter::once(Part::Indexed(Some(title))).chain(entries);
+        let parts = std::iter::once(Part::indexed(title)).chain(entries);
         self.draw(number, &[], false, parts, owner, None)
     }
 
@@ -845,14 +854,22 @@ impl<'a> Table<'a> {
             )
         };
         let cells = Cells::new(&mut columns, inline);
-        let body = row.component_body.as_ref().map(|b| {
-            detail(&format!(
-                "Body {} | Section {} | Stiffness scale {}",
-                crate::field(&b.component_ref),
-                crate::field(&b.section_role),
-                b.stiffness_scale
-            ))
-        });
+        let scale;
+        let fields;
+        let body = if let Some(b) = &row.component_body {
+            scale = Scalar::number(b.stiffness_scale);
+            fields = [
+                Span::Text("Body "),
+                Span::field(&b.component_ref),
+                Span::Text(" | Section "),
+                Span::field(&b.section_role),
+                Span::Text(" | Stiffness scale "),
+                Span::Text(scale.as_str()),
+            ];
+            Some(Part::indexed(Indexed::component(&fields)))
+        } else {
+            None
+        };
         // Why: Keep one source at a time alongside the current page, even for an envelope with many operands.
         let sources = row
             .source_result_refs
@@ -862,7 +879,7 @@ impl<'a> Table<'a> {
         let parts = long_id
             .into_iter()
             .chain(group.inline.iter().map(|s| Part::detail(Detail::Text(s))))
-            .chain(body.map(Part::block))
+            .chain(body)
             .chain(sources);
         self.draw(ordinal, &group.band, first, parts, owner, Some(cells))
     }

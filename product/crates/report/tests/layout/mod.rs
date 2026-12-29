@@ -360,3 +360,39 @@ fn eight_line_id_repeats_but_nine_lines_use_the_original_ordinal() {
         assert!(joined.ends_with(&format!("Source0{}Source1LAST", printed_key(&source))));
     }
 }
+
+#[test]
+fn component_body_keeps_quoted_fields_and_exact_scale_before_sources() {
+    let id = identity("component", "body");
+    let mut row = displacement_rows(1, -1.).pop().unwrap();
+    let component = format!("{}\"{}|{}", "C".repeat(118), "D".repeat(5000), char::MAX);
+    let role = format!("{} / pipe~", "S".repeat(5200));
+    row.component_body = Some(swbpipe_results::reader::ComponentBody {
+        component_ref: component,
+        section_role: role,
+        stiffness_scale: 0.12500000000000003,
+    });
+    row.source_result_refs = vec!["first".into(), "last".into()];
+    let pdf = results_pdf(&id, &held(&id, vec![row]), Units::Stored).unwrap();
+    let pages = extracted(&pdf, &id);
+    assert!(pages.len() >= 4);
+    let mut pieces = Vec::new();
+    for (i, page) in pages.iter().enumerate() {
+        let (_, reading) = page.split_once("Sign Positive along model X. 0 ").unwrap();
+        let (reading, _) = reading.split_once(" Recorded units").unwrap();
+        assert_eq!(reading.matches("(cont.)").count(), usize::from(i > 0));
+        if i == 0 {
+            assert_eq!(reading, "Node N1 - - -1.00000 mm ID d1");
+        } else {
+            let text = words(&reading.replace("(cont.)", ""));
+            pieces.push(text.strip_prefix("ID d1 ").unwrap().to_owned());
+        }
+    }
+    let expected = format!(
+        r#"Body "{}""{}|~{{10FFFF}}" | Section "{} / pipe~~" | Stiffness scale 0.12500000000000003 Source 0 first Source 1 last"#,
+        "C".repeat(118),
+        "D".repeat(5000),
+        "S".repeat(5200)
+    );
+    assert_eq!(pieces.join(" ").replace("~+ ", ""), expected);
+}

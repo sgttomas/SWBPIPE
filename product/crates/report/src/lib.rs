@@ -278,12 +278,15 @@ fn case_label(
 }
 
 // Why: A slash separating an ID and name, or a vertical bar between fields, can also occur inside a label.
-fn field(value: &str) -> String {
-    if value.split(' ').any(|word| word == "/")
+fn needs_quotes(value: &str) -> bool {
+    value.split(' ').any(|word| word == "/")
         || value.contains(['|', '"'])
         || value.starts_with(' ')
         || value.ends_with(' ')
-    {
+}
+
+fn field(value: &str) -> String {
+    if needs_quotes(value) {
         format!("\"{}\"", value.replace('"', "\"\""))
     } else {
         value.into()

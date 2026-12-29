@@ -1,4 +1,4 @@
-//! Indexed headings and recorded outcomes borrow their fields through the last continuation.
+//! Headings, component bodies and recorded outcomes borrow their fields through the last continuation.
 use super::{BODY, BOLD, DETAIL_WIDTH, LineText, Render, Table, X, text, wrap};
 use std::fmt::{self, Write};
 
@@ -65,6 +65,14 @@ pub(crate) enum Span<'a> {
 }
 
 impl<'a> Span<'a> {
+    pub(super) fn field(value: &'a str) -> Self {
+        if crate::needs_quotes(value) {
+            Self::Quoted(value)
+        } else {
+            Self::Text(value)
+        }
+    }
+
     pub(crate) fn fact(value: &'a str) -> Self {
         if value.trim().is_empty() {
             Self::Text("Missing")
@@ -77,6 +85,7 @@ impl<'a> Span<'a> {
 #[derive(Clone, Copy)]
 enum Fields<'a> {
     Title(&'a [Span<'a>]),
+    Component(&'a [Span<'a>]),
     Continuation(&'a str, usize),
     Reason(Span<'a>),
     Reference(usize, Span<'a>),
@@ -87,7 +96,7 @@ impl<'a> Fields<'a> {
     fn get(self, at: usize) -> Option<Span<'a>> {
         use Span::{Index, Text};
         match self {
-            Self::Title(fields) => fields.get(at).copied(),
+            Self::Title(fields) | Self::Component(fields) => fields.get(at).copied(),
             Self::Continuation(label, n) => [Text(label), Text(" "), Index(n)].get(at).copied(),
             Self::Reason(reason) => [Text("Reason "), reason].get(at).copied(),
             Self::Reference(n, place) => [Text("Affected reference "), Index(n), Text(" "), place]
@@ -118,6 +127,10 @@ impl<'a> Indexed<'a> {
 
     pub(super) fn title(fields: &'a [Span<'a>]) -> Self {
         Self::new(Fields::Title(fields))
+    }
+
+    pub(super) fn component(fields: &'a [Span<'a>]) -> Self {
+        Self::new(Fields::Component(fields))
     }
 
     pub(super) fn continuation(label: &'a str, number: usize) -> Self {
@@ -185,7 +198,7 @@ impl<'a> Indexed<'a> {
 
     pub(super) fn height_up_to(self, limit: usize) -> usize {
         // Why: Reasons and affected references begin in the space left under their heading.
-        if !matches!(self.fields, Fields::Title(_)) {
+        if !matches!(self.fields, Fields::Title(_) | Fields::Component(_)) {
             return 1;
         }
         let mut next = Some(self);
@@ -219,8 +232,7 @@ impl<'a> Indexed<'a> {
     }
 }
 
-// Why: Wrapping examines one extra glyph, up to nine bytes, after a line of two-byte characters.
-type Scratch = Fixed<{ DETAIL_WIDTH * 2 + 9 }>;
+type Scratch = Fixed<{ super::line_capacity(DETAIL_WIDTH) }>;
 
 #[cfg(test)]
 mod tests {

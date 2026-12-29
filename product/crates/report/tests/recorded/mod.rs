@@ -664,6 +664,8 @@ fn prepared_bytes_stay_charged_across_replacement_and_interrupted_writes() {
     assert_eq!(live(), 0);
     for what in [
         "PDF page",
+        "PDF detail",
+        "PDF cell",
         "PDF offsets",
         "PDF chunk directory",
         "PDF output",
@@ -676,7 +678,18 @@ fn prepared_bytes_stay_charged_across_replacement_and_interrupted_writes() {
         };
         let err =
             recorded_pdf(&project, &id, kinds(), Results(Units::Stored), &budget).unwrap_err();
-        assert!(matches!(err, ProjectError::Memory { what: name, .. } if name == what));
+        let ProjectError::Memory {
+            what: name, bytes, ..
+        } = err
+        else {
+            panic!("Expected to deny {what}, got {err:?}");
+        };
+        assert_eq!(name, what);
+        match what {
+            "PDF detail" => assert_eq!(bytes, 253),
+            "PDF cell" => assert_eq!(bytes, 73),
+            _ => {}
+        }
         assert_eq!(live(), 0);
     }
     for stop in [1, calls / 2, calls] {
@@ -860,6 +873,32 @@ mod cell_memory {
             vec![],
         );
         check(&p, &id, Results(Units::Stored), "PDF detail", 253);
+    }
+
+    #[test]
+    fn large_body_reference_stays_bounded() {
+        check_body(
+            format!("A{}", " ".repeat(65535)),
+            "reference_pipe_section".into(),
+        );
+    }
+
+    #[test]
+    fn large_body_section_stays_bounded() {
+        check_body("elbow-E".into(), format!("B{}", " ".repeat(65535)));
+    }
+
+    fn check_body(component_ref: String, section_role: String) {
+        let p = Project::new().unwrap();
+        let mut rows = displacement_rows(1, -1.);
+        rows[0].component_body = Some(swbpipe_results::reader::ComponentBody {
+            component_ref,
+            section_role,
+            stiffness_scale: 0.25,
+        });
+        let id = record(&p, &model(1.), "body", 3, rows, "{}", vec![]);
+        check(&p, &id, Results(Units::Stored), "PDF detail", 253);
+        check(&p, &id, Results(Units::Stored), "PDF cell", 73);
     }
 
     #[test]
