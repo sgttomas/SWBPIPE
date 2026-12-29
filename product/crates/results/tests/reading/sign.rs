@@ -270,6 +270,7 @@ fn a_linear_outer_operation_does_not_prove_that_its_inputs_are_signed() {
     let shown = data.table(&query, DisplayUnits::Si).unwrap();
     for row in &shown.rows {
         assert!(row.sign.contains("Linear combination") && row.sign.contains("Unsigned inputs"));
+        assert!(row.sign.contains("Different sources can govern different components"));
         assert!(row.sign.contains("simultaneous"));
         assert_eq!(row.sources, rows[row.ordinal].source_result_refs);
     }
@@ -430,6 +431,11 @@ fn combined_magnitudes_state_what_was_combined() {
     let data = table(rows.into(), ("magnitudes", "original", 1));
     let shown = data.table(&page(), DisplayUnits::Stored).unwrap();
     for row in &shown.rows[..6] {
+        if row.sign.contains("Linear combination") || row.sign.contains("Difference") {
+            assert!(row.sign.contains("Unsigned inputs have no direction"));
+            assert!(row.sign.contains("Different sources can govern different components"));
+            assert!(row.sign.contains("do not infer a simultaneous load or displaced shape"));
+        }
         assert!(
             row.sign.contains("norm of the combined components"),
             "{}",

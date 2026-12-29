@@ -185,13 +185,18 @@ pub(super) fn reading<'a, 'r>(
         };
         return Ok(Statement([description, sense, detail]));
     }
-    // Why: A sum with an SRSS operand can carry the same outer convention as a sum of cases.
+    // Why: The outer operation cannot distinguish load cases from SRSS or envelope inputs.
+    macro_rules! input_limits {
+        () => {
+            " Unsigned inputs have no direction. Different sources can govern different components. In either case, do not infer a simultaneous load or displaced shape. "
+        };
+    }
     let meaning = if kind.combine == Combination::Magnitude {
-        " The value is the norm of the combined components. "
+        concat!(" The value is the norm of the combined components.", input_limits!())
     } else if kind.negative == Negative::Never {
-        " "
+        input_limits!()
     } else {
-        " Unsigned inputs cannot establish a direction or a simultaneous load or shape. This convention applies to signed inputs only. "
+        concat!(input_limits!(), "This convention applies only to signed inputs. ")
     };
     Ok(Statement([description, meaning, convention]))
 }

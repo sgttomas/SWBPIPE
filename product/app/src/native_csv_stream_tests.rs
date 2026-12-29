@@ -430,3 +430,131 @@ fn stress_combinations_keep_their_sign_on_nominal_mill_and_reduced_sections() {
         }
     }
 }
+
+#[test]
+fn nested_components_and_magnitudes_distinguish_bounds_from_a_simultaneous_load() {
+    use crate::publication;
+    use swbpipe_case_solving::{PreviewSolverMode, run_linear_static_preview_value_with_mode};
+
+    let fixture = |name: &str| -> Value {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/results")
+            .join(name);
+        serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+    };
+    let mut line = fixture("skew_along_direction_combinations_preview.json")["request"].take();
+    let model = &mut line["model"];
+    model["supports"].as_array_mut().unwrap().truncate(1);
+    model["pressure_contract"] =
+        json!({"version":"3.0.0","mode":"exact_pressure_v3","shear_model":"euler_bernoulli"});
+    let material = &mut model["materials"][0];
+    material.as_object_mut().unwrap().remove("shear_modulus");
+    material["constitutive_basis"] = json!("homogeneous_isotropic_E_nu_v1");
+    material["poisson_ratio"] = json!({"unit":"1","value":0.25});
+    // Why: The signed maximum comes from the second case in X and the first in Y.
+    for (i, [fx, fy]) in [[1000, -500], [-800, -200]].into_iter().enumerate() {
+        let case = &mut model["load_cases"][i];
+        case["pressure_regions"] = json!([]);
+        let loads = case["primitive_loads"].as_array_mut().unwrap();
+        loads.push(loads[0].clone());
+        for (load, (axis, force)) in loads.iter_mut().zip([("x", fx), ("y", fy)]) {
+            load["id"] = json!(format!("load:{i}-{axis}"));
+            load["direction"] = json!(format!("global_{axis}"));
+            load["magnitude"]["value"] = json!(force);
+        }
+    }
+    let combinations = model["combinations"].as_array_mut().unwrap();
+    for bound in ["C_ENV", "C_SRSS", "C_ABS"] {
+        combinations.push(
+            json!({"id":format!("add-{bound}"),"basis":"mechanics","provenance":"nested test",
+            "terms":[{"load_case":"case:skew","factor":1.0},{"combination":bound,"factor":1.0}]}),
+        );
+        combinations.push(
+            json!({"id":format!("diff-{bound}"),"basis":"result_state_subtraction",
+            "provenance":"nested test","minuend_id":bound,"subtrahend_id":"case:b"}),
+        );
+    }
+    let mut state =
+        fixture("preview_physics_held_status_corpus.json")["documents"][0]["model"].take();
+    state["combinations"] = json!([
+        {"id":"D","basis":"result_state_subtraction","minuend_id":"case:S","subtrahend_id":"case:O","provenance":"nested test"},
+        {"id":"R","basis":"srss","terms":[{"combination":"D","factor":1.0}],"provenance":"nested test"},
+        {"id":"add-bound","basis":"mechanics","provenance":"nested test",
+         "terms":[{"load_case":"case:O","factor":1.0},{"combination":"R","factor":1.0}]}
+    ]);
+
+    let kinds = crate::Capabilities::installed().unwrap().kinds;
+    let query: Query = serde_json::from_value(json!({"offset":0,"limit":1000,"filter":{"kinds":[
+        "support_reaction_component_v2","support_reaction_force_magnitude_v2",
+        "support_reaction_moment_magnitude_v2","displacement_magnitude"
+    ]}}))
+    .unwrap();
+    for (request, expected) in [(line, 6), (json!({"model":state,"materials":[]}), 1)] {
+        let solved = run_linear_static_preview_value_with_mode(
+            request,
+            PreviewSolverMode::SparseInteractive,
+        )
+        .unwrap();
+        assert_eq!(solved.status.mechanics, "MECHANICS_SOLVED");
+        let frame = publication::receive(publication::encode(solved, usize::MAX).unwrap()).unwrap();
+        let identity = Identity {
+            solve: "nested".into(),
+            state: "source".into(),
+            revision: 1,
+        };
+        let held = Held::new(identity, frame, kinds.clone()).unwrap();
+        let raw = held.page(&query).unwrap();
+        let shown = held.table(&query, DisplayUnits::Stored).unwrap();
+        let mut csv = Vec::new();
+        assert_eq!(
+            held.write_csv(&query, DisplayUnits::Stored, &mut csv)
+                .unwrap(),
+            raw.total
+        );
+        let csv = String::from_utf8(csv).unwrap();
+        assert_eq!(csv.lines().skip(4).count(), raw.total);
+        assert_eq!(shown.rows.len(), raw.total);
+        let mut checked = std::collections::BTreeSet::new();
+        let mut signed = Vec::new();
+        for ((item, display), line) in raw.rows.iter().zip(&shown.rows).zip(csv.lines().skip(4)) {
+            let row = &item.row;
+            let Some(basis) = &row.basis_ref else {
+                continue;
+            };
+            let id = basis.ref_id.as_str();
+            if !id.starts_with("add-") && !id.starts_with("diff-") {
+                continue;
+            }
+            let component = row.metadata.as_ref().unwrap().component.as_str();
+            if id == "add-C_ENV" && matches!(component, "Fx" | "Fy") {
+                signed.push((component, row.value.unwrap()));
+            }
+            let sign = &display.sign;
+            assert_eq!(display.ordinal, item.ordinal);
+            assert_eq!(display.sources, row.source_result_refs);
+            assert!(line.ends_with(&format!("\"{}\",\"{sign}\"", row.id)));
+            assert!(
+                sign.contains("Different sources can govern different components")
+                    && sign.contains("do not infer a simultaneous load or displaced shape"),
+                "{id} {component}: {sign}"
+            );
+            assert!(
+                sign.contains("Unsigned inputs have no direction"),
+                "{id} {component}: {sign}"
+            );
+            if row.kind == "support_reaction_component_v2" {
+                assert!(sign.contains("only to signed inputs"), "{sign}");
+            } else {
+                assert!(sign.contains("norm of the combined components"), "{sign}");
+            }
+            if id == "add-bound" {
+                assert!(sign.contains("does not establish equilibrium"));
+            }
+            checked.insert((id, &row.kind));
+        }
+        assert_eq!(checked.len(), expected * 4);
+        if expected == 6 {
+            assert_eq!(signed, [("Fx", -200.0), ("Fy", 1000.0)]);
+        }
+    }
+}
