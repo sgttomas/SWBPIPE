@@ -4,7 +4,7 @@ import { service } from "../../test/session.js";
 import { useModelSelection } from "../workspace/modelSelection.js";
 import type { View } from "../result-export/csvTable.js";
 
-// Equal readings at the same node in nine cases. Only the solve and ordinal identify a link.
+// Why: Equal readings at one node in nine cases make a link by value or entity ambiguous.
 async function open(current: boolean) {
   const rows = Array.from({length: 9}, (_, i) => {
     const item = row(i);
