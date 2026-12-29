@@ -56,7 +56,7 @@ function Rows({page, offset, select, request}: {request:Request; page:Page; offs
       <span>{row.case === null ? "No case recorded" : (row.basis === "load_case" ? "Case · " : "Combination · ") + sourceLabel(row.case)}</span>
       <span>{row.outcome === "no_outcome" ? "No outcome" : row.outcome === "within" ? "Within" : "Exceeding"}
         {row.value && " · Value " + amount(row.value)}{row.limit && " · Limit " + amount(row.limit)}</span>
-      {row.inputs.map(({input_id,value,source,origin}) => <div key={input_id} className="history-origin">
+      {row.inputs.map(({input_id,value,source,origin},i) => <div key={input_id} className="history-origin">
         <strong>Library input · {sourceLabel(input_id)}</strong>
         <span>Recorded value · {amount(value)}</span>
         <Origin source={source} record={origin?.record}/>
@@ -65,6 +65,7 @@ function Rows({page, offset, select, request}: {request:Request; page:Page; offs
           <span>Source note · {sourceLabel(origin.note)}</span>
           {origin.dof && <span>Supplied spring axis · {origin.dof}</span>}
         </> : <span>Exact field unknown. This run did not record it.</span>}
+        <CheckSource request={request} page={page} index={row.ordinal-offset} input={i}/>
       </div>)}
     </li>)}
   </ol>;

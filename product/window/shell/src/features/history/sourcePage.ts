@@ -11,7 +11,7 @@ type LibraryUse = {
 };
 export type RuleRun = {run:string; recorded:string; source:Source; count:number};
 type Quantity = {value:number; unit:string};
-type LibraryInput = {
+export type LibraryInput = {
   input_id:string; value:Quantity; source:Source;
   origin?:{record:string; field:string; note:string; dof?:"UX"|"UY"|"UZ"};
 };
@@ -100,6 +100,22 @@ function validInput(input:LibraryInput) {
       : Object.keys(origin).length === 3 && !("dof" in origin));
 }
 
+function sameQuantity(a:Quantity|null,b:Quantity|null) {
+  return a === null || b === null ? a === b : Object.is(a.value,b.value) && a.unit === b.unit;
+}
+
+function sameInput(a:LibraryInput,b:LibraryInput) {
+  return a.input_id===b.input_id && sameSource(a.source,b.source) && sameQuantity(a.value,b.value)
+    && a.origin?.record===b.origin?.record && a.origin?.field===b.origin?.field
+    && a.origin?.dof===b.origin?.dof && a.origin?.note===b.origin?.note;
+}
+
+export function sameEvaluation(a:Evaluation,b:Evaluation) {
+  return a.ordinal===b.ordinal && a.rule===b.rule && a.case===b.case && a.basis===b.basis
+    && a.outcome===b.outcome && sameQuantity(a.value,b.value) && sameQuantity(a.limit,b.limit)
+    && a.inputs.length===b.inputs.length && a.inputs.every((input,i)=>sameInput(input,b.inputs[i]));
+}
+
 // Why: All readings of an input on this page belong to the same checked run.
 function consistentInputs(rows:Evaluation[]) {
   const seen = new Map<string,LibraryInput>();
@@ -111,9 +127,7 @@ function consistentInputs(rows:Evaluation[]) {
       known ??= !!input.origin;
       if (known !== !!input.origin) return false;
       const prior = seen.get(input.input_id);
-      if (prior && (!sameSource(input.source,prior.source) || !Object.is(input.value.value,prior.value.value)
-          || input.value.unit !== prior.value.unit || input.origin?.field !== prior.origin?.field
-          || input.origin?.dof !== prior.origin?.dof || input.origin?.note !== prior.origin?.note)) return false;
+      if (prior && !sameInput(input,prior)) return false;
       seen.set(input.input_id,input);
     }
   }

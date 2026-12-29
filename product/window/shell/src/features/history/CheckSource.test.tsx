@@ -29,7 +29,8 @@ async function open(choose:(name:string)=>unknown, routes:Record<string,ReturnTy
   const start=await trial({...offered,read_project_sources:service("Sources"),...routes});
   const {session}=start;
   const pages:Query[]=[];
-  const source={uses,runs,max:4,later:undefined as number|undefined,delay:undefined as ReturnType<typeof pendingReply>|undefined};
+  const source={uses,runs,evals:[] as Extract<Page,{kind:"evaluations"}>["rows"],
+    max:4,later:undefined as number|undefined,delay:undefined as ReturnType<typeof pendingReply>|undefined};
   session.send=async(name,args,expected)=>{
     const {state,query}=JSON.parse(args) as {state:string;query:Query};
     const revision=session.snapshot().view!.revision;
@@ -44,9 +45,10 @@ async function open(choose:(name:string)=>unknown, routes:Record<string,ReturnTy
     }
     pages.push(query);
     if(query.kind==="library" && query.limit>(query.offset ? source.later ?? source.max : source.max)) throw large;
-    const list=query.kind==="runs" ? source.runs : source.uses;
+    const selected=source.runs.find(row=>row.run===query.run);
+    const list=query.kind==="runs" ? source.runs : selected ? source.evals : source.uses;
     const rows=list.slice(query.offset,query.offset+query.limit);
-    const page={state,query,current:false,project_revision:revision,rows,more:query.offset+rows.length<list.length};
+    const page={state,query,source:selected?.source,current:false,project_revision:revision,rows,more:query.offset+rows.length<list.length};
     if(source.delay) await source.delay.promise;
     return page;
   };
@@ -409,4 +411,167 @@ example("the menu can identify a file but cannot report a match or retain its la
     assert.throws(()=>start(session.snapshot).complete(reply),/Cannot verify/);
   }
   assert.equal(session.snapshot(),before);
+});
+
+const checkRate="Check source for input 1 in evaluation 1";
+const stock={...saved,...library,name:"Plover"} as const;
+const rate={field:"spring_stiffness",unit:"N/m",value:7100.000000000001,dof:"UY",source:"  Trial\0  Sample \n"};
+const spring={kind:"hanger",name:"Plover",family:"variable_spring_hanger",values:[rate]};
+const chosen={...library,records:[spring],unreadable:[]};
+const input={input_id:"rate",source:stock,value:{value:rate.value,unit:rate.unit},
+  origin:{record:"Plover",field:rate.field,dof:"UY" as const,note:rate.source}};
+const row={rule:"trial",case:"A",basis:"load_case" as const,outcome:"within" as const,value:{value:-0,unit:"1"},
+  limit:{value:1,unit:"1"},ordinal:0,inputs:[input]};
+
+async function evaluations(answer:()=>unknown, first:Extract<Page,{kind:"evaluations"}>["rows"][number]=row){
+  const api=await open(name=>{assert.equal(name,"open_library");return answer();});
+  api.source.runs=runs.map(run=>({...run,count:5}));
+  api.source.evals=Array.from({length:5},(_,ordinal)=>({...first,ordinal}));
+  await ruleList();
+  press("Inspect run 1");
+  await screen.findByText("Evaluation 1 · Rule trial");
+  return api;
+}
+
+example("one personal choice checks the exact field, note, unit, value and supplied axis",async()=>{
+  let reply:unknown=chosen;
+  const {pages,session}=await evaluations(()=>reply);
+  const before=session.snapshot();
+  press(checkRate);
+  await screen.findByText(/recorded input matched/);
+  assert.deepEqual(pages.at(-1),pages.at(-2));
+  for(const patch of [{value:7100},{unit:"kN/m"},{source:rate.source.trim()},
+    {source:rate.source.replace("  Sample"," Sample")},{source:rate.source.replace("\0","\\u0000")},{dof:"UX"}]){
+    reply={...chosen,records:[{...spring,values:[{...rate,...patch}]}]};
+    press(checkRate);
+    await screen.findByText(/recorded input differs/);
+    assert.equal(screen.queryByText(/recorded input matched/),null);
+  }
+  for(const records of [[],[spring,spring],[{...spring,name:"Different"}],[{...spring,values:[rate,rate]}],
+    [{...spring,kind:"material"}],[{...spring,values:[{...rate,dof:null}]}],[{...spring,values:[{...rate,field:"other"}]}]]){
+    reply={...chosen,records,unreadable:[{name:"Plover"}]};
+    press(checkRate);
+    await screen.findByText(/could not be verified/);
+  }
+  for(const part of [{file:"other.json"},{version:"3 "},{content_sha256:sha("d")}]){
+    reply={...chosen,...part};
+    press(checkRate);
+    await screen.findByText(/did not match/);
+  }
+  reply=null;
+  const n=pages.length;
+  press(checkRate);
+  await screen.findByText(/Cancelled/);
+  assert.equal(pages.length,n);
+  assert.equal(session.snapshot(),before);
+});
+
+example("a new evaluation or reading at the same index cannot inherit a match",async()=>{
+  const {source}=await evaluations(()=>chosen);
+  const other={...input,input_id:"other"};
+  for(const patch of [{rule:"other"},{case:"B"},{basis:"combination" as const},{outcome:"exceeding" as const},
+    {value:{...row.value,value:0}},{limit:null},{inputs:[other]},{inputs:[input,other]},
+    {inputs:[{...input,source:{...stock,file:"another.json"}}]},
+    {inputs:[{...input,value:{...input.value,value:7100}}]},
+    {inputs:[{...input,origin:{...input.origin,dof:"UX" as const}}]},
+    {inputs:[{...input,origin:{...input.origin,note:"different"}}]}]){
+    source.evals=source.evals.map(item=>({...item,...patch}));
+    press(checkRate);
+    await screen.findByText(/recorded source changed/);
+    assert.equal(screen.queryByText(/recorded input matched/),null);
+    source.evals=Array.from({length:5},(_,ordinal)=>({...row,ordinal}));
+  }
+});
+
+example("late choices and rereads retire when the selected evaluation or project goes away",async()=>{
+  for(const phase of ["choice","reread"]) for(const event of ["run","page","project","reopen","stop","release","hide"]){
+    const pending=pendingReply();
+    const {source,session,emit,again,pages,unmount}=await evaluations(()=>phase==="choice" ? pending.promise : chosen);
+    if(phase==="reread") source.delay=pending;
+    const n=pages.length;
+    press(checkRate);
+    await screen.findByText("Checking file…");
+    assert.equal(pages.length,n+Number(phase==="reread"));
+    source.delay=undefined;
+    if(event==="run"){
+      press("Back to rule runs");
+      await screen.findByText("Inspect run 2");
+      press("Inspect run 2");
+      await screen.findByText(checkRate);
+    }else if(event==="page"){
+      press("Next evaluations");
+      await screen.findByText("Evaluation 5 · Rule trial");
+    }else if(event==="project"){
+      emit({event:"view",view:{...view(2),state:"model-1"},opened_at:2});
+      again();
+      await read("Project history");
+    }else if(event==="reopen"){
+      const before=session.snapshot();
+      session.snapshot=()=>({...before,openedAt:1});
+      again();
+      await read("Project history");
+      await ruleList();
+      press("Inspect run 1");
+      await screen.findByText(checkRate);
+    }else if(event==="stop") press("Stop checking");
+    else if(event==="release") unmount();
+    else act(()=>{window.dispatchEvent(new window.Event("pagehide"));});
+    const count=pages.length;
+    await act(async()=>pending.resolve(chosen));
+    assert.equal(pages.length,count);
+    assert.equal(screen.queryByText(/matched|Checking file|Cannot verify/),null);
+    cleanup();
+  }
+});
+
+example("the recorded field selects one of two equal readings without inferring a substitute",async()=>{
+  const value={value:875,unit:"N"};
+  const origin={record:"Plover",field:"hot_load",note:"Trial"};
+  const cold={...value,field:"cold_load",source:"Trial",dof:null};
+  const hot={...cold,field:"hot_load"};
+  let values=[cold];
+  await evaluations(()=>({...chosen,records:[{...spring,values}]}),
+    {...row,inputs:[{...input,value,origin}]});
+  press(checkRate);
+  await screen.findByText(/could not be verified/);
+  values=[cold,{...hot,source:"Other"}];
+  press(checkRate);
+  await screen.findByText(/recorded input differs/);
+  values=[cold,hot];
+  press(checkRate);
+  await screen.findByText(/recorded input matched/);
+});
+
+example("a recorded section input keeps the exact field and unit when the library is chosen",async()=>{
+  const value={value:10,unit:"mm"};
+  const origin={record:"Finch",field:"wall_thickness",note:"Trial"};
+  await evaluations(()=>choice,{...row,inputs:[{input_id:"wall",source:{...stock,name:"Finch"},value,origin}]});
+  press(checkRate);
+  await screen.findByText(/recorded input matched/);
+});
+
+example("negative zero is distinct and another field with the recorded value cannot substitute",async()=>{
+  const field="variation_limit";
+  const value={value:-0,unit:"1"};
+  const zero={...value,field,source:"Trial",dof:null};
+  let reply={...chosen,records:[{...spring,values:[{...zero,value:0},{...zero,field:"other"}]}]};
+  await evaluations(()=>reply,{...row,inputs:[{...input,value,origin:{record:"Plover",field,note:"Trial"}}]});
+  press(checkRate);
+  await screen.findByText(/recorded input differs/);
+  reply={...chosen,records:[{...spring,values:[zero]}]};
+  press(checkRate);
+  await screen.findByText(/recorded input matched/);
+});
+
+example("earlier runs can check only a saved or original file, never infer the input",async()=>{
+  const first={input_id:"old",source:stock,value:input.value};
+  const edited={...draft,opened_from:[stock.file,stock.content_sha256] as [string,string]};
+  await evaluations(()=>chosen,{...row,inputs:[first,{...first,input_id:"edited",source:edited},
+    {...first,input_id:"new",source:{...edited,opened_from:null}}]});
+  press(checkRate);
+  await screen.findByText(/Only the file matched/);
+  press("Check source for input 2 in evaluation 1");
+  await screen.findByText(/Only the original file matched/);
+  assert.equal(screen.queryByText("Check source for input 3 in evaluation 1"),null);
+  assert.equal(screen.queryByText(/recorded input matched/),null);
 });
