@@ -1399,3 +1399,521 @@ fn joined_repeat_keeps_the_bend_between_its_tangents_and_refuses_an_interior_end
     bad["arguments"]["run"]["copies"][0]["transform"] = shift([4.5, 0., 0.]);
     assert!(refused(&before, &bad).unwrap().contains("T1"));
 }
+
+const WORK_AXES: [&str; 6] = ["tx", "ty", "tz", "rx", "ry", "rz"];
+
+fn add_repeat_joint(d: &mut Draft) {
+    let mut span = pipe("span", "F", "G");
+    vector(&mut span, "local_y", Y, "1");
+    let mut rod = row("tie_rod", "rod");
+    text(&mut rod, "law", "bilateral_linear");
+    text(&mut rod, "source_reference", "Invented tie");
+    q(&mut rod, "stiffness", 7000., "N/m");
+    q(&mut rod, "reference_extension", 0.1, "mm");
+    for key in ["offset_i", "offset_j"] {
+        vector(&mut rod, key, [0., 0.18, 0.13], "m");
+    }
+    d.records.extend([span, rod]);
+    for (id, columns) in [("ends", [X, Z, [0., -1., 0.]]), ("local", [X, Y, Z])] {
+        let mut frame = row("joint_axes", id);
+        for (col, values) in ['x', 'y', 'z'].into_iter().zip(columns) {
+            for (axis, value) in ['x', 'y', 'z'].into_iter().zip(values) {
+                q(&mut frame, &format!("{axis}{col}"), value, "1");
+            }
+        }
+        d.records.push(frame);
+    }
+    let joint = get(d, "part");
+    for (key, value) in [
+        ("replaces_span", "span"),
+        ("end_i_axes", "ends"),
+        ("end_j_axes", "ends"),
+        ("joint_axes", "local"),
+        ("motion_basis", "symmetric_midpoint_small_rotation_v1"),
+        ("source_reference", "Invented joint"),
+        ("measurement_restraints", "Ends held"),
+        ("basis_transform_reference", "Local frame"),
+        ("validity_statement", "Invented input"),
+        ("temperature_applicability", "fixed_installed_parameters_v1"),
+        ("reference_state", "stress_free"),
+        ("calibration", "constant_structural_elasticity_v1"),
+        ("installed_geometry", "600 mm"),
+        ("stiffness_representation", "scaled_work_coefficients_v1"),
+        ("stiffness_source_reference", "Invented matrix"),
+        ("stiffness_measurement_restraints", "Ends held"),
+        ("stiffness_basis_transform_reference", "Local frame"),
+        ("pressure_model", "unpressurized"),
+        ("hardware", "explicit_axial_rods_v1"),
+    ] {
+        text(joint, key, value);
+    }
+    list(joint, "rods", &["rod"]);
+    set(
+        joint,
+        "includes_pressure_dependent_tangent",
+        Datum::Flag(false),
+    );
+    q(joint, "installed_reference_temperature", 20., "degC");
+    q(joint, "translation_scale", 1., "m");
+    q(joint, "rotation_scale", 1., "rad");
+    for key in ["end_i_offset", "end_j_offset"] {
+        vector(joint, key, [0., 20., 40.], "mm");
+    }
+    vector(joint, "reference_translation", [0.; 3], "mm");
+    vector(joint, "reference_rotation", [0.; 3], "rad");
+    for (i, a) in WORK_AXES.iter().enumerate() {
+        for (j, b) in WORK_AXES.iter().enumerate().skip(i) {
+            let value = if i == j {
+                5000.
+            } else {
+                (1 + i * 6 + j) as f64
+            };
+            q(joint, &format!("work_{a}_{b}"), value, "N*m");
+        }
+    }
+}
+
+fn check_repeat_joint(
+    before: &Model,
+    after: &Model,
+    name: &impl Fn(&str) -> String,
+    map: Map,
+    parity: f64,
+) {
+    let joint = after.get(&name("part")).unwrap();
+    for (field, id) in [
+        ("joint_axes", "local"),
+        ("end_i_axes", "ends"),
+        ("end_j_axes", "ends"),
+        ("replaces_span", "span"),
+    ] {
+        assert_eq!(joint.text(field), Some(name(id).as_str()));
+    }
+    assert_eq!(joint.list("rods").unwrap(), [name("rod")]);
+    let span = after.get(&name("span")).unwrap();
+    assert_eq!(span.text("from_node"), Some(name("F").as_str()));
+    assert_eq!(span.text("to_node"), Some(name("G").as_str()));
+    near(stored(after, &span.id, "local_y"), map(Y));
+    // Why: The third column completes a right-handed frame. Local translations
+    // flip their third coordinate in a reflection and rotations have opposite parity.
+    for id in ["ends", "local"] {
+        for col in ['x', 'y', 'z'] {
+            let column = |model: &Model, id: &str| {
+                ['x', 'y', 'z'].map(|axis| {
+                    model
+                        .get(id)
+                        .unwrap()
+                        .quantity(&format!("{axis}{col}"))
+                        .unwrap()
+                        .value
+                })
+            };
+            let sign = if col == 'z' { parity } else { 1. };
+            near(
+                column(after, &name(id)),
+                map(column(before, id)).map(|v| sign * v),
+            );
+        }
+    }
+    for (id, key) in [
+        ("part", "end_i_offset"),
+        ("part", "end_j_offset"),
+        ("rod", "offset_i"),
+        ("rod", "offset_j"),
+    ] {
+        let [x, y, z] = stored(before, id, key);
+        assert_eq!(stored(after, &name(id), key), [x, y, parity * z]);
+    }
+    for key in ["reference_translation", "reference_rotation"] {
+        assert_eq!(stored(after, &joint.id, key), [0.; 3]);
+    }
+    for key in ["stiffness", "reference_extension"] {
+        assert_eq!(
+            after.get(&name("rod")).unwrap().quantity(key),
+            before.get("rod").unwrap().quantity(key)
+        );
+    }
+    let signs = [1., 1., parity, parity, parity, 1.];
+    for (i, a) in WORK_AXES.iter().enumerate() {
+        for (j, b) in WORK_AXES.iter().enumerate().skip(i) {
+            let key = format!("work_{a}_{b}");
+            let input = before.get("part").unwrap().quantity(&key).unwrap();
+            assert_eq!(
+                joint.quantity(&key).unwrap().value,
+                signs[i] * signs[j] * input.value,
+                "{key}"
+            );
+        }
+    }
+}
+
+fn repeat_fixture(kind: &str) -> (Model, Vec<&'static str>) {
+    let (mut d, mut nodes) = fitting(kind);
+    let part = get(&mut d, "part");
+    text(part, "number", "37");
+    q(part, "component_weight", 31., "kg");
+    let source = &mut part
+        .fields
+        .get_mut("component_weight")
+        .unwrap()
+        .entered
+        .as_mut()
+        .unwrap()
+        .source;
+    source.note = Some("Off-axis mass".into());
+    source.origin = Origin::Library {
+        file: "parts.json".into(),
+        version: "one".into(),
+        content_sha256: "a".repeat(64),
+        record: "mass".into(),
+    };
+    if kind == "bend" {
+        // Why: The chord from F to G is 0.6 m. Its midpoint is 0.4 m from the centre and 0.225 m from the tangent intersection.
+        q(part, "radius", 0.5, "m");
+        text(part, "geometry_source", "Invented radius");
+        text(part, "modifier_source", "Invented factors");
+        text(part, "centre", "O");
+        text(part, "tangent", "T");
+        vector(part, "local_y", Y, "1");
+        d.records
+            .extend([node("O", [2.3, -0.4, 0.]), node("T", [2.3, 0.225, 0.])]);
+        nodes.extend(["O", "T"]);
+    } else if kind == "expansion_joint" {
+        add_repeat_joint(&mut d);
+    }
+    let pending = &mut get(&mut d, "weight")
+        .fields
+        .get_mut("force_z")
+        .unwrap()
+        .entered
+        .as_mut()
+        .unwrap()
+        .source;
+    pending.author = Author::Assistant;
+    pending.origin = Origin::EnteredByAssistant {};
+    pending.pending = true;
+    (Model::from_records(d).unwrap(), nodes)
+}
+
+fn repeated(before: &Model, actor: Author, order: &Value) -> (Model, Value) {
+    use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
+    let canonical = |v: &Value| Canonical::parse(&v.to_string()).unwrap();
+    let mut h = History::new(Editor::new(&OPERATIONS, before.clone(), ()).unwrap());
+    let wire = order.to_string();
+    let preview = h.check(actor, "pattern", &wire).unwrap();
+    assert_eq!(h.steps().count(), 0);
+    assert_eq!(h.model().stored(), before.stored());
+    let receipt = h.apply(actor, "pattern", &wire).unwrap();
+    assert_eq!(receipt, preview);
+    let [change] = receipt.as_slice() else {
+        panic!("expected one repeat")
+    };
+    assert_eq!(change.operation, "repeat_pattern");
+    assert_eq!(change.author, actor);
+    assert_eq!(change.request, "pattern");
+    assert_eq!(change.target, "part");
+    let edit = change.expansion.as_ref().unwrap();
+    let run = &order["arguments"]["run"];
+    assert_eq!(canonical(&json!(edit.values)), canonical(run));
+    assert_eq!(h.steps().count(), 1);
+    let step = h.steps().next().unwrap();
+    assert!(step.applied);
+    assert_eq!(step.author, actor);
+    assert_eq!(step.request, "pattern");
+    assert_eq!(step.changes.len(), 1);
+    assert_eq!(canonical(&json!(step.changes[0].values)), canonical(run));
+    let copies = run["copies"].as_array().unwrap();
+    assert_eq!(edit.operations.len(), copies.len());
+    for (op, placement) in edit.operations.iter().zip(copies) {
+        assert_eq!(op.change.operation, "transform_pipe_run");
+        assert_eq!(op.change.author, actor);
+        assert_eq!(op.change.request, "pattern");
+        assert_eq!(op.change.target, "part");
+        let copy = placement["identities"]["part"].as_str().unwrap();
+        let made = op
+            .change
+            .records
+            .iter()
+            .find(|r| r.after.as_ref().is_some_and(|a| a.record.id == copy))
+            .unwrap();
+        assert!(made.before.is_none());
+        assert_eq!(
+            &made.after.as_ref().unwrap().record,
+            h.model().get(copy).unwrap()
+        );
+        let resolved = &json!(op.arguments)["run"];
+        assert_eq!(resolved["mode"], "copy");
+        assert_eq!(resolved["pipes"], run["range"]);
+        assert_eq!(
+            canonical(&resolved["transform"]),
+            canonical(&placement["transform"])
+        );
+        let mut identities = placement["identities"].clone();
+        if run["placement"]["mode"] == "joined" {
+            // Why: The tee shares F with S. Only the resolved transform names that existing node.
+            identities["F"] = json!("S");
+            assert_eq!(resolved["join"], json!({"source":"F","target":"S"}));
+        } else {
+            assert!(resolved.get("join").is_none());
+        }
+        assert_eq!(resolved["identities"], identities);
+    }
+    let after = h.model().clone();
+    assert_eq!(
+        h.travel(actor, "back", Travel::Undo).unwrap().changes,
+        receipt
+    );
+    assert_eq!(h.model().stored(), before.stored());
+    assert_eq!(
+        h.travel(actor, "again", Travel::Redo).unwrap().changes,
+        receipt
+    );
+    assert_eq!(h.model().stored(), after.stored());
+    (after, json!(edit.selection))
+}
+
+fn check_repeat_inputs(
+    before: &Model,
+    after: &Model,
+    nodes: &[&str],
+    name: &impl Fn(&str) -> String,
+    actor: Author,
+    map: Map,
+    parity: f64,
+) {
+    let kind = before.get("part").unwrap().kind.as_str();
+    let part = after.get(&name("part")).unwrap();
+    if kind != "cap" {
+        assert_eq!(part.list("ends").unwrap(), [name("port")]);
+    }
+    let original = before.get("part").unwrap();
+    assert_eq!(
+        part.quantity("component_weight"),
+        original.quantity("component_weight")
+    );
+    let mass = &part.fields["component_weight"]
+        .entered
+        .as_ref()
+        .unwrap()
+        .source;
+    let prior = &original.fields["component_weight"]
+        .entered
+        .as_ref()
+        .unwrap()
+        .source;
+    assert_eq!(mass.origin, prior.origin);
+    assert_eq!(mass.note, prior.note);
+    let changed = &part.fields["offset_x"].entered.as_ref().unwrap().source;
+    assert_eq!(
+        changed.origin,
+        match actor {
+            Author::Person => Origin::Entered {},
+            Author::Assistant => Origin::EnteredByAssistant {},
+        }
+    );
+    assert_eq!(changed, &part.source);
+    assert!(changed.note.is_none() && changed.confirmation.is_none());
+    let mut vectors = vec![
+        ("weight", "force"),
+        ("part", "local_y"),
+        ("part", "offset"),
+        ("part", "centre_of_gravity"),
+        ("port", ""),
+        ("stop", "direction"),
+        ("thrust", "force"),
+        ("thrust", "moment"),
+        ("thrust", "eccentricity"),
+        ("weight", "eccentricity"),
+    ];
+    vectors.extend(nodes.iter().map(|id| (*id, "")));
+    if kind == "reducer" {
+        vectors.push(("part", "eccentric_offset"));
+    }
+    for (id, key) in vectors {
+        let sign = if key == "moment" { parity } else { 1. };
+        let wanted = if (id, key) == ("weight", "force") {
+            [0., 0., -700.]
+        } else {
+            map(stored(before, id, key)).map(|v| sign * v)
+        };
+        let actual = stored(after, &name(id), key);
+        if parity < 0. || (id, key) == ("weight", "force") {
+            assert_eq!(actual, wanted, "{kind} {id}.{key}");
+        } else {
+            near(actual, wanted);
+        }
+    }
+    let fixed = after.get(&name("weight")).unwrap();
+    assert_eq!(
+        fixed.fields["force_z"],
+        before.get("weight").unwrap().fields["force_z"]
+    );
+    for id in ["weight", "thrust"] {
+        assert_eq!(after.get(&name(id)).unwrap().text("axes"), Some("model"));
+    }
+    assert_eq!(fixed.entered("is_weight"), Some(&Datum::Flag(true)));
+}
+
+#[test]
+fn apart_repeats_place_each_element_from_the_original_in_one_step() {
+    for kind in &MODEL.types["element_ref"].of {
+        let (before, nodes) = repeat_fixture(kind);
+        let copies: Vec<_> = motions()
+            .into_iter()
+            .enumerate()
+            .map(|(i, (motion, _, _))| {
+                let mut ids = json!({"part":format!("part{i}")});
+                for id in &nodes {
+                    ids[id] = json!(format!("{id}{i}"));
+                }
+                json!({"identities":ids,"transform":motion})
+            })
+            .collect();
+        let order = json!({"id":"pattern","operation":"repeat_pattern","arguments":{"target":"part","run":{
+            "range":["part"],"placement":{"mode":"apart"},"copies":copies}}});
+        for actor in AUTHORS {
+            let (after, selection) = repeated(&before, actor, &order);
+            assert_eq!(selection, json!([{"kind":"record","record":"part"}]));
+            for prior in &before.records().records {
+                if prior.id != "case" {
+                    assert_eq!(after.get(&prior.id), Some(prior));
+                }
+            }
+            let mut loads = before.get("case").unwrap().list("loads").unwrap().to_vec();
+            let mut expected: BTreeSet<_> = before
+                .records()
+                .records
+                .iter()
+                .map(|r| r.id.clone())
+                .collect();
+            for (i, (_, map, parity)) in motions().into_iter().enumerate() {
+                let name = |id: &str| {
+                    if id == "part" || nodes.contains(&id) {
+                        format!("{id}{i}")
+                    } else {
+                        format!("part{i}:{id}")
+                    }
+                };
+                let mut attached = vec!["part", "thrust", "weight", "stop", "port"];
+                if kind == "expansion_joint" {
+                    attached.extend(["rod", "span", "ends", "local"]);
+                    check_repeat_joint(&before, &after, &name, map, parity);
+                }
+                for id in attached.into_iter().chain(nodes.iter().copied()) {
+                    let from = before.get(id).unwrap();
+                    let to = after.get(&name(id)).unwrap();
+                    assert!(expected.insert(to.id.clone()));
+                    assert_eq!(to.kind, from.kind);
+                    assert_eq!(to.source.author, actor);
+                    assert_eq!(to.source.pending, actor == Author::Assistant);
+                    assert!(!to.fields.contains_key("number"));
+                    for key in from.fields.keys() {
+                        if let Some(input) = from.quantity(key) {
+                            assert_eq!(
+                                to.quantity(key).unwrap().unit,
+                                input.unit,
+                                "{kind} {id}.{key}"
+                            );
+                        }
+                    }
+                    if from.kind == "bend" {
+                        assert_eq!(to.quantity("radius"), from.quantity("radius"));
+                    }
+                    for key in [
+                        "node",
+                        "element",
+                        "from_node",
+                        "to_node",
+                        "branch_node",
+                        "run_node",
+                        "closed_end",
+                        "centre",
+                        "tangent",
+                    ] {
+                        if let Some(old) = from.text(key) {
+                            assert_eq!(to.text(key), Some(name(old).as_str()), "{kind} {id}.{key}");
+                        }
+                    }
+                }
+                check_repeat_inputs(&before, &after, &nodes, &name, actor, map, parity);
+                loads.extend([name("thrust"), name("weight")]);
+            }
+            assert_eq!(after.get("case").unwrap().list("loads").unwrap(), loads);
+            assert_eq!(after.records().records.len(), expected.len());
+        }
+    }
+}
+
+#[test]
+fn only_a_named_tee_join_omits_the_duplicated_start_load() {
+    let (mut d, _) = fitting("tee");
+    for (id, at, value) in [("start", "F", 20.), ("held", "S", 60.)] {
+        let mut load = row("point_load", id);
+        text(&mut load, "node", at);
+        text(&mut load, "axes", "model");
+        vector(&mut load, "force", [0., value, 0.], "N");
+        d.records.push(load);
+    }
+    list(
+        get(&mut d, "case"),
+        "loads",
+        &["pull", "thrust", "weight", "start", "held"],
+    );
+    let before = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        for joined in [false, true] {
+            let mut ids = json!({"part":"second","G":"through","S":"far"});
+            let placement = if joined {
+                json!({"mode":"joined","start":"F","end":"S"})
+            } else {
+                ids["F"] = json!("apart");
+                json!({"mode":"apart"})
+            };
+            let order = json!({"id":"pattern","operation":"repeat_pattern","arguments":{"target":"part","run":{
+                "range":["part"],"placement":placement,"copies":[{"identities":ids,"transform":shift([0.3,1.,0.])}]}}});
+            let (after, selection) = repeated(&before, actor, &order);
+            let start = if joined { "S" } else { "apart" };
+            assert_eq!(after.get("second").unwrap().text("from_node"), Some(start));
+            assert_eq!(stored(&after, start, ""), stored(&before, "S", ""));
+            assert_eq!(after.get("held"), before.get("held"));
+            let mut loads = vec![
+                "pull",
+                "thrust",
+                "weight",
+                "start",
+                "held",
+                "second:thrust",
+                "second:weight",
+            ];
+            if !joined {
+                loads.push("second:start");
+            }
+            loads.push("second:held");
+            assert_eq!(after.get("case").unwrap().list("loads").unwrap(), loads);
+            assert_eq!(after.get("second:held").unwrap().text("node"), Some("far"));
+            assert_eq!(after.get("second:stop").unwrap().text("node"), Some("far"));
+            assert_eq!(selection.as_array().unwrap().len(), 1 + usize::from(joined));
+            if joined {
+                assert!(after.get("second:start").is_none() && after.get("apart").is_none());
+                let omission = &selection[1];
+                assert_eq!(omission["kind"], "omitted");
+                assert_eq!(omission["record"], "start");
+                assert_eq!(omission["retained"], "held");
+                assert_eq!(
+                    omission["omitted_values"]["force_y"]["value"].as_f64(),
+                    Some(20.)
+                );
+                assert_eq!(
+                    omission["retained_values"]["force_y"]["value"].as_f64(),
+                    Some(60.)
+                );
+            } else {
+                assert_eq!(
+                    after.get("second:start").unwrap().text("node"),
+                    Some("apart")
+                );
+                assert_eq!(stored(&after, "second:start", "force"), [0., 20., 0.]);
+            }
+        }
+    }
+}
