@@ -1265,3 +1265,57 @@ test("every declared result can be chosen in the drawing and each one with a pla
     await waitFor(()=>assert.ok(!drawn(place).includes(expected),kind+" keeps its colour"));
   }
 });
+
+for (const exit of ["Return to model","History filter or units"]) {
+  test(exit+" restores a live SI reading after inspecting a recorded solve",async()=>{
+    document.documentElement.dataset.theme="light";
+    const {host}=testHost();
+    const key={kind:"node",id:"b"};
+    const reading={ordinal:1,kind:"global_nodal_displacement_y",quantity:"Displacement Y",
+      value:"0.4 mm",station:"node",component:"nodal_displacement_y",frame:"global"};
+    const stored={key,source:identity,basis,reading};
+    const si={...stored,refresh:true,reading:{...reading,value:"0.0004 m"}};
+    const saved={...identity,solve:"saved",state:"recorded-state"};
+    const source=readings();
+    const group=async(kind:string)=>({...source.arrays.get(kind)!,identity:saved,current:false});
+    const initial=await group(reactionKind);
+    const {ordinal,row}=initial.entries[5];
+    const history:Locate={key:{kind:"support",id:"fixed"},source:saved,basis,
+      recorded:{windowKey:1,openedAt:4,projectRevision:4,ordinal,id:row.id,initial,group,
+        view:{...source.view,...saved,current:false}},
+      reading:{ordinal,row,kind:row.kind,quantity:initial.quantity,value:"-2000 N*m",station:"node",
+        component:"Mz",frame:"global",sign:initial.sign}};
+    function Trial() {
+      const [request,locate]=useState<Locate>(stored);
+      return <>
+        <button onClick={()=>locate(si)}>Live SI</button>
+        <button onClick={()=>locate(history)}>Inspect recorded</button>
+        <button onClick={()=>locate(si)}>History filter or units</button>
+        <Viewport host={host} revision={4} previews={[identity]} selected={key} locate={request}
+          onSelect={()=>assert.fail("Live selection changed")} onReturnToModel={()=>locate(si)}/>
+      </>;
+    }
+    render(<Trial/>);
+    const label=(name:string)=>screen.getByLabelText(name).textContent;
+    await waitFor(()=>assert.equal(label("Table reading"),"0.4 mm"));
+    click("Live SI");
+    assert.equal(label("Table reading"),"0.0004 m");
+    click("Inspect recorded");
+    await waitFor(()=>assert.equal(label("Drawing results"),"Recorded solve · read only"));
+    assert.equal(label("Table reading"),"-2000 N*m");
+    assert.equal(label("Reaction node"),"a");
+    assert.equal(labels("support fixed").getAttribute("aria-pressed"),"true");
+    assert.ok(screen.getByText("Revision 4 · saved"));
+    click(exit);
+    await waitFor(()=>assert.equal(label("Drawing results"),"Current revision"));
+    assert.equal(label("Table reading"),"0.0004 m");
+    assert.equal(label("3D UY"),"0.4 mm");
+    assert.equal(labels("node b").getAttribute("aria-pressed"),"true");
+    assert.equal(labels("node b").textContent,"bUY 0.0004 m");
+    assert.match(screen.getByLabelText("Table reading").closest(".linked-reading")!.getAttribute("title")!,/global/);
+    assert.equal((screen.getByLabelText("Drawing solve") as HTMLSelectElement).value,identity.solve);
+    assert.ok(screen.getByText("Revision 4 · "+identity.solve,{selector:"p"}));
+    assert.ok(screen.getByText(identity.state));
+    assert.equal(screen.queryByText("recorded-state"),null);
+  });
+}
