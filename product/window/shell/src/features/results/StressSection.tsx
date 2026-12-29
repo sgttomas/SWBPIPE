@@ -52,7 +52,7 @@ async function read({ session, page, item, revision, available }: Omit<Props, "p
     return section(page, item, reading.row);
   }
   if (!session.offered.has("read_result_page")) return "Unavailable";
-  // Why: An unfiltered publication offset is the original ordinal, even for a sorted page. A second preparation would retire the CSV selection.
+  // Why: Reading by publication ordinal preserves the CSV selection that another preparation would replace.
   const query = { offset: ordinal, limit: 1, locate: ordinal };
   const raw = await session.send("read_result_page", JSON.stringify({ solve, revision: solved, query }),
     { model: revision }) as Page;
