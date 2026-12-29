@@ -540,8 +540,14 @@
         "mirror by panel": ["Window layout rows"],
         "copy by tool": ["Window layout rows"],
         "mirror by tool": ["Window layout rows"],
-        "rotate": ["Window layout rows"],
-        "split": ["Window layout rows"]
+        "rotate by panel": ["Window layout rows"],
+        "undo rotate by panel": ["Window layout rows"],
+        "rotate by tool": ["Window layout rows"],
+        "undo rotate by tool": ["Window layout rows"],
+        "split by panel": ["Window layout rows"],
+        "undo split by panel": ["Window layout rows"],
+        "split by tool": ["Window layout rows"],
+        "undo split by tool": ["Window layout rows"]
       }
     },
     "SOW-044": {
