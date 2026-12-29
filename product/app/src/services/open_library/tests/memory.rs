@@ -14,7 +14,7 @@ fn full_inspection_and_serialization_fit_the_chosen_grant() {
 
 fn exercise() {
     let pool = MemoryPool::new(ScriptedHost::normal());
-    // Model declarations are already loaded by a running desktop session.
+    // Why: A running desktop session has already loaded the model declarations.
     Library::read("stock.json", FILE.as_bytes()).unwrap();
     let section = r#"{"kind":"section","values":{"wall_thickness":{"value":0.25,"unit":"in","source":"note"}}}"#;
     let listing = |n: usize, row: &str| {
@@ -60,7 +60,7 @@ fn exercise() {
         let high = Rc::new(Cell::new(0u64));
         let observed = high.clone();
         ledger_probe::set_pool(move |growth| {
-            // No new phase may first pay for the previous phase's live heap.
+            // Why: The grant must cover all live allocations before the next increase.
             assert!(live_priced() <= observed.get() as i64);
             observed.set(observed.get() + growth);
         });

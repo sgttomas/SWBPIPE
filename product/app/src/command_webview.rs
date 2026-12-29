@@ -201,7 +201,7 @@ fn respond<R: Runtime>(invoke: Invoke<R>, show: Show<R>, open: Open<R>) {
         tauri::ipc::InvokeBody::Raw(raw) => std::str::from_utf8(raw).map_err(|e| e.to_string()),
         _ => Err("Submit the original UTF-8 request bytes".to_string()),
     };
-    // ChooseOpen owns its projection until the synchronous resolver has serialized it.
+    // Why: The synchronous resolver still needs the grant while serializing the reply.
     let mut reply_lease = None;
     let reply = input.and_then(|raw| {
         use crate::services::Prompt;

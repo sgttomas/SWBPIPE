@@ -1,26 +1,35 @@
-//! The reader owns the raw buffer while it checks one record at a time.
-//! The projected rows and the JSON sent to the window have different shapes.
+//! Memory for reading a library and returning its contents to the window.
+//!
+//! The reader keeps the input while checking one record at a time. Its workspace
+//! allowance uses eight times the cost of a serde JSON tree. Two tree budgets
+//! cover named rows and checked records, two cover the parsed row and field
+//! copies, and four cover canonical groups, members, generated array indices
+//! and the render stack. Rejected rows also incur these costs.
+//!
+//! The input, decoded strings, quoted atoms and rendered text can overlap.
+//! Each of these four buffers can double while its predecessor is still live.
+//! Rounding both allocations up by at most a factor of two gives an allowance
+//! of 24 times the input length.
+//!
+//! Each projected object has at most five members. Allow 1 KiB for one B-tree
+//! leaf and 1 KiB for small keys, array slots and growth per object. Price
+//! each variable string at its own allocation envelope.
+//!
+//! The resolver uses `serde_json::to_string`. Count encoded bytes including
+//! escapes. The vector starts at 128 bytes and can double while the earlier
+//! allocation is live. Reserve three times the allocation envelope of the
+//! larger of 128 bytes and the encoded length.
 use crate::ingress;
 use serde_json::Value;
 use swbpipe_libraries::Library;
 
 pub(super) fn working(bound: ingress::IngressBound) -> Option<u64> {
-    // A serde tree alone misses the strict reader's intermediate structures.
-    // Allow two tree budgets for the named rows and checked records, two for
-    // the parsed row and field copies, and four for canonical groups, members,
-    // generated array indices and the render stack. This also prices rejected rows.
     let tree = bound.materialization_bytes.checked_mul(8)?;
-    // Include the input, decoded strings, quoted atoms and rendered text.
-    // For each allow a doubling buffer plus its predecessor, both rounded
-    // up by the allocator envelope (4 * (2 + 1) * 2).
     let text = bound.raw_len.checked_mul(24)?;
     tree.checked_add(text)
 }
 
 pub(super) fn retained(library: &Library) -> Option<u64> {
-    // Each object has at most five members. One 1 KiB BTree leaf envelope
-    // and another 1 KiB for the small keys, array slots and growth cover
-    // the fixed part. Count each variable string at its own envelope.
     let mut objects = 1_u64;
     let mut text = 0_u64;
     let mut string = |s: &str| {
@@ -69,8 +78,6 @@ pub(super) fn serialization(value: &Value) -> Option<u64> {
             Ok(())
         }
     }
-    // The resolver uses serde_json::to_string. Its Vec starts at 128 bytes
-    // and can double while the earlier allocation is still live.
     let mut len = Length(0);
     serde_json::to_writer(&mut len, value).ok()?;
     ingress::allocation_envelope(len.0.max(128))?.checked_mul(3)

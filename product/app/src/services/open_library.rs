@@ -32,7 +32,7 @@ fn inspect(path: &Path, grant: &mut Lease) -> Answer {
         .filter(|n| is_file_name(n))
         .ok_or("Choose a library file with a valid name")?;
     let mut options = OpenOptions::new();
-    // A FIFO can block on open before we can reject its file type.
+    // Why: Opening a FIFO can block before we can check the file type.
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -79,7 +79,7 @@ fn read(file: &mut impl Read, name: &str, size: u64, grant: &mut Lease) -> Answe
     reserve(working.checked_add(retained).ok_or(too_large)?)?;
     let reply = snapshot(&library);
     drop(library);
-    // Replace the reader's workspace with the resolver's serialization buffer.
+    // Why: The reader has finished, but the resolver still needs space to serialize the reply.
     let wire = prices::serialization(&reply).ok_or(too_large)?;
     reserve(retained.checked_add(wire).ok_or(too_large)?)?;
     Ok(reply)

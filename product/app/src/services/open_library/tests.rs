@@ -305,7 +305,7 @@ fn main_webview_dispatch_returns_the_snapshot_only_to_the_person() {
             let data = answer.unwrap();
             assert_eq!(data["file"], "library-inspection.json");
             assert_eq!(data["records"][3]["values"][0]["dof"], "UY");
-            // Observe the resolver itself after serialization, before it returns.
+            // Why: The callback runs after serialization and before the resolver releases the grant.
             let (tx, rx) = std::sync::mpsc::channel();
             let observed = pool.clone();
             window.clone().on_message(
