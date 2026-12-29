@@ -1818,7 +1818,7 @@ fn history_holds_the_places_and_warnings_of_each_case_inside_its_grant() {
     let project = Project::new().unwrap();
     record(&project, &model, "prior", &rows(1.0)[..1]);
     let prior = project.context("prior", &free()).unwrap();
-    // Why: One more item grows the decoded vector while the tagged case still holds its input.
+    // Why: The growing list briefly holds both allocations alongside the input text.
     let mut places = vec![String::new(); 174_761];
     let outcomes: Vec<_> = model
         .records()
@@ -1952,6 +1952,53 @@ fn history_holds_one_case_full_of_places_inside_its_grant() {
         assert_eq!(head.solves.len(), 1);
         assert_eq!(head.solves[0].cases, outcomes);
     });
+}
+
+#[test]
+fn history_rejects_malformed_case_lists_inside_its_grant() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("history.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "earlier", &rows(1.0)[..1]);
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+
+    // Why: The record is readable as JSON, but each place must be a string.
+    let item = format!("{}0{}", "[".repeat(110), "]".repeat(110));
+    let places = vec![item.as_str(); 4500].join(",");
+    damage(
+        &path,
+        &format!(
+            "UPDATE solve SET head = json_set(head, '$.cases[2].result.places', json('[{places}]'))"
+        ),
+    );
+    let read = |limit| {
+        let project = Project::open(&path, &free()).unwrap().project;
+        let pool = Pool::of(limit);
+        cells();
+        let (answer, held) = support::below::live_peak(|| project.history(&pool));
+        let taken = pool.most();
+        println!("Case list limit {limit}, took {taken}, held {held}");
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        if taken == 0 {
+            assert!(held < 512 * 1024, "loaded {held} before the grant");
+        } else {
+            assert!(held <= taken, "history held {held} of {taken}");
+        }
+        (answer, taken)
+    };
+    let (answer, taken) = read(u64::MAX);
+    assert!(matches!(answer, Err(ProjectError::Damaged(reason)) if reason.contains("earlier")));
+    let (exact, reserved) = read(taken);
+    assert_eq!(reserved, taken);
+    assert!(matches!(exact, Err(ProjectError::Damaged(reason)) if reason.contains("earlier")));
+    for limit in [taken - 1, 0] {
+        assert!(matches!(read(limit).0, Err(ProjectError::Memory { .. })));
+    }
 }
 
 #[test]

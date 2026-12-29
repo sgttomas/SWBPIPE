@@ -21,12 +21,57 @@ pub enum Solver {
 }
 
 /// How one case or combination ended.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "end", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "end", rename_all = "snake_case")]
 pub enum CaseEnd {
     Solved {},
     SolvedWithWarning { warnings: Vec<String> },
     NotSolved { reason: String, places: Vec<String> },
+}
+
+// Why: A derived internally tagged reader buffers an arbitrary tree before checking the case fields.
+impl<'de> Deserialize<'de> for CaseEnd {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, MapAccess, Visitor};
+
+        struct Outcome;
+        impl<'de> Visitor<'de> for Outcome {
+            type Value = CaseEnd;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a recorded case outcome")
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, mut fields: M) -> Result<CaseEnd, M::Error> {
+                let mut end = None;
+                let mut warnings = None;
+                let mut reason = None;
+                let mut places = None;
+                while let Some(key) = fields.next_key::<String>()? {
+                    match key.as_str() {
+                        "end" if end.is_none() => end = Some(fields.next_value::<String>()?),
+                        "warnings" if warnings.is_none() => warnings = Some(fields.next_value()?),
+                        "reason" if reason.is_none() => reason = Some(fields.next_value()?),
+                        "places" if places.is_none() => places = Some(fields.next_value()?),
+                        _ => return Err(M::Error::custom("Unknown or repeated case field.")),
+                    }
+                }
+                match (end.as_deref(), warnings, reason, places) {
+                    (Some("solved"), None, None, None) => Ok(CaseEnd::Solved {}),
+                    (Some("solved_with_warning"), Some(warnings), None, None) => {
+                        Ok(CaseEnd::SolvedWithWarning { warnings })
+                    }
+                    (Some("not_solved"), None, Some(reason), Some(places)) => {
+                        Ok(CaseEnd::NotSolved { reason, places })
+                    }
+                    _ => Err(M::Error::custom(
+                        "The case fields do not match its outcome.",
+                    )),
+                }
+            }
+        }
+        input.deserialize_map(Outcome)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,8 +244,6 @@ impl Store {
     // Why: SQLite keeps the sizes, so the list is priced before any of it is read.
     fn history_price(&self) -> Result<u64, ProjectError> {
         const STRING: u64 = size_of::<String>() as u64;
-        // Why: Serde buffers each internally tagged case as values with a payload and a discriminant.
-        const TAGGED: u64 = size_of::<(String, u64)>() as u64;
         let mut bytes = memory::FIXED;
         let mut scratch = 0;
         for database in self.databases() {
@@ -263,9 +306,8 @@ impl Store {
                 }
                 // Why: Even an empty string needs two quotes and a separator. A grown vector can hold twice its length.
                 let retained = (total / 3).saturating_mul(2 * STRING);
-                // Why: Only the list being decoded also holds its old allocation and, for a case, the buffered values.
-                let extra = STRING + if table == "solve" { 2 * TAGGED } else { 0 };
-                scratch = scratch.max((largest / 3).saturating_mul(extra));
+                // Why: Only the list being decoded also holds its old allocation during growth.
+                scratch = scratch.max((largest / 3).saturating_mul(STRING));
                 bytes = bytes
                     .saturating_add(rows.saturating_mul(2048))
                     .saturating_add(plain.saturating_mul(12))
