@@ -7,6 +7,11 @@ use swbpipe_results::reader::{Basis, Held, Identity, Kinds};
 /// The tables to print from a recorded solve.
 #[derive(Clone, Copy)]
 pub enum RecordedParts {
+    /// Entered definitions can be read even when the solve published no result rows.
+    CasesAndCombinations {
+        results: Option<Units>,
+        warnings: bool,
+    },
     Results(Units),
     Warnings,
     ResultsAndWarnings(Units),
@@ -46,9 +51,21 @@ pub fn recorded_pdf(
             "The original model does not match the solve's recorded state.".into(),
         ));
     }
-    let table = project.table(&record.solve)?;
     let mut report = Table::new(selected).map_err(ProjectError::Refused)?;
-    if let RecordedParts::Results(units) | RecordedParts::ResultsAndWarnings(units) = parts {
+    let (results, warnings) = match parts {
+        RecordedParts::CasesAndCombinations { results, warnings } => {
+            crate::model_input::cases_and_combinations(&mut report, &model);
+            if results.is_none() && !warnings {
+                return report.finish().map_err(ProjectError::Refused);
+            }
+            (results, warnings)
+        }
+        RecordedParts::Results(units) => (Some(units), false),
+        RecordedParts::Warnings => (None, true),
+        RecordedParts::ResultsAndWarnings(units) => (Some(units), true),
+    };
+    let table = project.table(&record.solve)?;
+    if let Some(units) = results {
         table.read(
             kinds.clone(),
             record.revision,
@@ -57,10 +74,7 @@ pub fn recorded_pdf(
             |reader| add_results(&mut report, selected, reader, units, Some(&model)),
         )?;
     }
-    if matches!(
-        parts,
-        RecordedParts::Warnings | RecordedParts::ResultsAndWarnings(_)
-    ) {
+    if warnings {
         // Why: Some records have no case outcomes. A warning may name a case with no rows or only a result ID.
         let mut keys = BTreeSet::new();
         for case in &record.cases {
@@ -153,7 +167,7 @@ fn add_warnings(
         print("No case named", "No case named", code)?;
     }
     if ordinal == 0 {
-        report.no_warnings();
+        report.empty("No warnings recorded.");
     }
     Ok(())
 }

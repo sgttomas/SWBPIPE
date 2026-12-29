@@ -193,9 +193,9 @@ impl Table {
         })
     }
 
-    fn section(&mut self, title: &str, columns: &[(usize, &str)]) {
+    fn section(&mut self, title: &str, font: &str, columns: &[(usize, &str)]) {
         self.header.clone_from(&self.identity);
-        text(&mut self.header, 34, 567, "/F3 17", title);
+        text(&mut self.header, 34, 567, font, title);
         writeln!(self.header, "0.08 0.24 0.32 rg 32 {TOP} 728 18 re f 1 g").unwrap();
         for &(x, name) in columns {
             text(&mut self.header, x, TOP + 5, "/F3 10", name);
@@ -207,6 +207,7 @@ impl Table {
     pub fn results(&mut self, units: Units) {
         self.section(
             "SWBPIPE   /   Results",
+            "/F3 17",
             &[
                 (38, "Ordinal"),
                 (X[0], "Place / item"),
@@ -241,6 +242,7 @@ impl Table {
     pub fn warnings(&mut self) {
         self.section(
             "SWBPIPE   /   Warnings",
+            "/F3 17",
             &[
                 (38, "Row"),
                 (X[0], "Case / combination"),
@@ -249,15 +251,41 @@ impl Table {
         );
     }
 
-    pub fn no_warnings(&mut self) {
-        self.new_page();
-        text(
-            &mut self.stream,
-            38,
-            TOP - 21,
-            BODY,
-            "No warnings recorded.",
+    pub fn definitions(&mut self) {
+        self.section(
+            "SWBPIPE  /  Cases and combinations",
+            "/F3 13",
+            &[(38, "Row"), (92, "Recorded definitions and loads")],
         );
+        self.header.push_str("0.08 0.18 0.25 rg\n");
+        text(
+            &mut self.header,
+            34,
+            39,
+            BODY,
+            "Definitions as recorded   |   Units in brackets   |   Only entered values are shown",
+        );
+    }
+
+    pub fn definition(
+        &mut self,
+        number: usize,
+        heading: &str,
+        entries: impl Iterator<Item = String>,
+    ) {
+        let title: Block = lines(heading, X[0], BOLD, 110).collect();
+        let owner = if title.len() <= 8 {
+            title.clone()
+        } else {
+            detail(&format!("Definition row {number}"))
+        };
+        let parts = std::iter::once(title).chain(entries.map(|entry| detail(&entry)));
+        self.draw(number, &[], false, parts, &owner);
+    }
+
+    pub fn empty(&mut self, message: &str) {
+        self.new_page();
+        text(&mut self.stream, 38, TOP - 21, BODY, message);
     }
 
     pub fn warning(&mut self, ordinal: usize, case: &str, key: &str, code: &str) {

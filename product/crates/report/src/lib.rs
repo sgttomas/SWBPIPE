@@ -1,6 +1,7 @@
-//! Native result tables for a recorded solve. The caller retains the file decision.
+//! Native report tables for a recorded solve. The caller retains the file decision.
 #![forbid(unsafe_code)]
 
+mod model_input;
 mod pdf;
 mod recorded;
 mod table;

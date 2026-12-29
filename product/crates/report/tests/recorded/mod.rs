@@ -1,3 +1,4 @@
+mod definitions;
 mod names;
 use super::*;
 use std::{
@@ -277,6 +278,10 @@ fn reopens_original_and_repeat_solves_after_a_coordinate_change() {
         },
     ] {
         for parts in [
+            CasesAndCombinations {
+                results: None,
+                warnings: false,
+            },
             Results(Units::Stored),
             Warnings,
             ResultsAndWarnings(Units::Si),
