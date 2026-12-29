@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {basename} from "node:path";
+import {test} from "node:test";
 
 const support={kind:"support",id:"clamp"};
 const selected={kind:"point_load",id:"out-force"};
@@ -83,7 +84,10 @@ function checkDrawing({link,drawing},source,entry) {
 
 // Why: Only the installed-window run has the complete product export, including the operation declarations.
 function operation(path,kind,field) {
-  const {name,effect}=JSON.parse(readFileSync(new URL(path,import.meta.url)));
+  return checkedName(path,JSON.parse(readFileSync(new URL(path,import.meta.url))),kind,field);
+}
+
+function checkedName(path,{name,effect},kind,field) {
   assert.equal(name,basename(path,".json"));
   if (field) {
     assert.equal(effect.action,"modify");
@@ -91,6 +95,17 @@ function operation(path,kind,field) {
   } else assert.deepEqual(effect,{action:"delete",record:kind});
   return name;
 }
+
+if (import.meta.main) test("moving a support requires the named edit and its attachment field",()=>{
+  const path="../../../crates/operations/declarations/update_support.json";
+  const name=basename(path,".json");
+  const effect={action:"modify",records:{support:["node"]}};
+  const move=entry=>checkedName(path,entry,"support","node");
+  assert.equal(move({name,effect}),name);
+  assert.throws(()=>move({name:"other",effect}),assert.AssertionError);
+  assert.throws(()=>move({name,effect:{action:"delete",record:"support"}}),assert.AssertionError);
+  assert.throws(()=>move({name,effect:{action:"modify",records:{support:["name"]}}}),assert.AssertionError);
+});
 
 function check(rows,edits) {
   const mark=id=>rows[id].navigation;
