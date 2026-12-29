@@ -6,7 +6,7 @@ import {checkDrawingPlans} from "./drawing-coverage.mjs";
 import {sampleDriver} from "./overlay-probe.mjs";
 import {revisions} from "./revision-probe.mjs";
 
-function supportCommands(product) {
+export function supportCommands(product) {
   const folder=join(product,"crates/operations/declarations");
   const operations=readdirSync(folder).filter(name=>name.endsWith(".json"))
     .map(name=>JSON.parse(readFileSync(join(folder,name),"utf8")));
@@ -18,8 +18,16 @@ function supportCommands(product) {
   const create=command(effect=>effect.action==="create" && effect.record==="support");
   const move=command(effect=>effect.action==="modify" && effect.records?.support?.includes("node"));
   const remove=command(effect=>effect.action==="delete" && effect.record==="support");
-  const values={node:"n15",restraints:["UX","UY","UZ","RX","RY","RZ"]};
-  return {create, changes:[[move,{target:"s10",record:"support",values}],[remove,{target:"s10"}]]};
+  const forget=command(effect=>effect.action==="delete" && effect.record==="support_choice");
+  const batch=changes=>["apply_changes",{changes}];
+  return {create, changes:[
+    batch([
+      {id:"move-anchor",operation:move,arguments:{target:"s10",record:"support",values:{node:"n15"}}},
+      {id:"move-spring",operation:move,arguments:{target:"s11",record:"support",values:{node:"n14"}}},
+      {id:"unlock",operation:forget,arguments:{target:"s11-east"}},
+    ]),
+    batch(["s10","s11"].map(target=>({id:"remove-"+target,operation:remove,arguments:{target}}))),
+  ]};
 }
 
 function observe(source) {

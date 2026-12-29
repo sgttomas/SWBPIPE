@@ -45,6 +45,10 @@ def model():
             attributes.update(restraints=["RX"], rotational_stiffness=amount(800, "N*m/rad"))
         if family == "variable_spring_hanger":
             attributes["stiffness_axis"] = "UY"
+        if support == "s11":
+            attributes.update(restraints=[], hanger_type=family, spring_stiffness=amount(14200, "N/m"),
+                              installed_load=amount(250, "N"), cold_load=amount(220, "N"), hot_load=amount(190, "N"),
+                              travel=amount(.25, "m"), source_reference="Example spring")
         rows.append(entered("support", support, attributes))
     for case in TIP:
         rows.append(entered("case", case, dict(category="Invented drawing check", loads=[], pressure_regions=[])))
@@ -135,7 +139,17 @@ def install(product, after):
   }, [navigation.pick, navigation.selected]);""")
     after(product / "window/view3d/src/display.ts",
           "this.binding.afterFrame(resource.contextSnapshot.generation,this.generation,sequence);", """
+        const points: number[][]=[];
+        resource.scene.getObjectByName("viewport-selected-authored-primitives")?.traverseVisible(object=>{
+          if (!(object instanceof THREE.Points) || !object.material.visible || !object.material.colorWrite) return;
+          const {start,count}=object.geometry.drawRange;
+          const positions=object.geometry.getAttribute("position");
+          for (let i=start;i<Math.min(start+count,positions.count);i++) {
+            points.push(new THREE.Vector3().fromBufferAttribute(positions,i).applyMatrix4(object.matrixWorld).toArray());
+          }
+        });
         Object.assign(resource.renderer.domElement, {
+          selectionPoints:points,
           drawnKeys:this.binding.current(resource.contextSnapshot.generation, this.generation, sequence)?.orderedKeys
         });
         if (Reflect.get(window, "samplePixels")) {

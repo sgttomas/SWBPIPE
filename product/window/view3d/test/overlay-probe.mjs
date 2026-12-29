@@ -28,6 +28,7 @@ async function observeDrawing(report, commands) {
   }
   const mark = () => ({
     keys: canvas().drawnKeys, selected: window.selectionTrial.selected,
+    points: canvas().selectionPoints,
     revision: canvas().drawingObservation.revision, sequence: canvas().drawingObservation.sequence,
     pressed: elements('.figure-labels button[aria-pressed="true"]').map(nameOf),
   });
@@ -76,7 +77,8 @@ async function observeDrawing(report, commands) {
     for (const part of details) part.open = false;
     await settle();
     const {sequence,image}=canvas().revisionFrame;
-    return {mark:mark(), labels, si, body, legend, definitions, sources, peak, scene:canvas().drawingObservation,sequence,image};
+    const support = single(fields("Drawing support"), "support picker").value;
+    return {mark:mark(), support, labels, si, body, legend, definitions, sources, peak, scene:canvas().drawingObservation,sequence,image};
   }
   async function pickPipe(id) {
     await click("Labels");
@@ -191,8 +193,8 @@ async function observeDrawing(report, commands) {
   }
   await click("Return to model");
   await settle();
-  window.selectionTrial.select({kind:"node", id:"n12"});
-  await highlighted("node", "n12");
+  window.selectionTrial.select({kind:"node", id:"n11"});
+  await highlighted("node", "n11");
   report.changes = [];
   for (const [name, args] of commands) {
     const before = await request("read_model");
@@ -200,17 +202,24 @@ async function observeDrawing(report, commands) {
     await until(() => latest()?.drawingObservation?.revision === before.revision + 1, SETTLE_MS, "edit revision");
     await settle();
     const current = await request("read_model");
+    const live = await highlighted("node", "n11");
     await click("Show results on model");
     await settle();
-    await choose("Drawing support", "s10");
+    await choose("Drawing support", "s11");
+    await highlighted("support", "s11");
+    const spring = await inspect();
+    await click("Select support s10 in drawing");
+    await settle();
     await highlighted("support", "s10");
     const snapshot = await inspect();
     await choose("Drawing case", "combination:nested");
     const nested = await inspect();
-    const after = await request("read_model");
+    const inspected = await request("read_model");
     await click("Return to model");
     await settle();
-    const back = await highlighted("node", "n12");
-    report.changes.push({current, after, snapshot, nested, back});
+    const back = await highlighted("node", "n11");
+    const scene = canvas().drawingObservation;
+    const after = await request("read_model");
+    report.changes.push({current, live, spring, snapshot, nested, inspected, back, scene, after});
   }
 }
