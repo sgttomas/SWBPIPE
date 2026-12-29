@@ -1,4 +1,4 @@
-import {useId, useState} from "react";
+import {useId, useRef, useState} from "react";
 import {label, rowName, routes, type TableRow} from "@swbpipe/tables";
 import {Commit, Current, Input, quantity, text} from "../entry/controls.js";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
@@ -208,6 +208,18 @@ function PrimitiveEditor({row,...props}:EntryProps & {row:TableRow}) {
   </>;
 }
 
+function OperandButton({id,included,onChange}:{id:string;included:boolean;onChange:(include:boolean)=>void}) {
+  const member=useRef<HTMLInputElement>(null);
+  // Why: A native field change clears the form's refusal and supplies the selected IDs in model order.
+  return <span>
+    <button type="button" aria-pressed={included} onClick={()=>member.current?.click()}>
+      {included ? "Remove " : "Include "}{id}
+    </button>
+    <input ref={member} hidden type="checkbox" name="members" value={id} checked={included}
+      onChange={event=>onChange(event.currentTarget.checked)}/>
+  </span>;
+}
+
 function ListChoices({records,row}: {records:Records;row?:TableRow}) {
   const status=useId();
   const choices = records.filter(item => item.id !== row?.id &&
@@ -218,15 +230,8 @@ function ListChoices({records,row}: {records:Records;row?:TableRow}) {
     <legend>Operands</legend>
     <span id={status}>Envelope status</span>{" "}
     <output aria-labelledby={status}>{members.length ? members.join(", ") : "Choose at least one operand."}</output>
-    {choices.map(id=><span key={id}>
-      <button type="button" aria-pressed={selected.includes(id)}
-        onClick={()=>{
-          setSelected(selected.includes(id) ? selected.filter(key=>key!==id) : [...selected,id]);
-        }}>
-        {selected.includes(id) ? "Remove " : "Include "}{id}
-      </button>
-    </span>)}
-    {members.map(id=><input key={id} type="hidden" name="members" value={id}/>)}
+    {choices.map(id=><OperandButton key={id} id={id} included={selected.includes(id)}
+      onChange={include=>setSelected(current=>include ? [...current,id] : current.filter(key=>key!==id))}/>)}
   </fieldset>;
 }
 

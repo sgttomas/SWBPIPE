@@ -1,5 +1,5 @@
 import {readFileSync} from "node:fs";
-import {assert,cases,cell,click,combo,enter,field,row,screen,submit,test,trial} from "./trial.js";
+import {assert,cases,cell,click,combo,enter,field,fireEvent,row,screen,submit,test,trial} from "./trial.js";
 
 const labels = ["sustained","operating","expansion","occasional","test"];
 function checkChoices() {
@@ -89,6 +89,45 @@ test("an empty case category is absent after clearing a choice and whitespace is
   enter("Category","");
   await submit("Create case");
   assert.deepEqual(sent[0].changes[0].arguments.values,{loads:[],pressure_regions:[]});
+});
+
+for (const edit of [false,true]) test((edit ? "editing" : "creating")+" an envelope clears the empty selection refusal on Include",async()=>{
+  const {sent}=trial([...cases("A","B"),row("envelope","existing",{operands:cell(["A"])})]);
+  const action=edit ? "Change Operands" : "Create envelope";
+  enter("Load task",edit ? "Edit envelope" : "New envelope");
+  if (edit) {
+    enter("Existing envelope","existing");
+    enter("Change envelope field","operands");
+  } else {
+    enter("Envelope ID","new");
+    enter("Category","Route check");
+  }
+  await submit(action);
+  assert.equal(sent.length,0);
+  assert.match(screen.getByRole("alert").textContent!,/Choose at least one operand/);
+  const button=screen.getByRole("button",{name:"Include B"});
+  assert.equal(button.getAttribute("type"),"button");
+  button.focus();
+  fireEvent.click(button,{detail:1});
+  assert.equal(field("Envelope status").textContent,"B");
+  assert.equal(button.getAttribute("aria-pressed"),"true");
+  assert.equal(screen.queryByRole("alert")?.textContent,undefined);
+  assert.equal(document.activeElement,button);
+  click("Remove B");
+  assert.equal(button.getAttribute("aria-pressed"),"false");
+  assert.equal(field("Envelope status").textContent,"Choose at least one operand.");
+  await submit(action);
+  assert.match(screen.getByRole("alert").textContent!,/Choose at least one operand/);
+  fireEvent.click(button,{detail:0});
+  assert.equal(screen.queryByRole("alert")?.textContent,undefined);
+  click("Include A");
+  assert.equal(field("Envelope status").textContent,"A, B");
+  assert.equal(sent.length,0);
+  await submit(action);
+  assert.equal(sent.length,1);
+  assert.deepEqual(sent[0].changes[0].arguments,edit
+    ? {target:"existing",record:"envelope",values:{operands:["A","B"]}}
+    : {target:"new",position:3,values:{operands:["A","B"],category:"Route check"}});
 });
 
 test("nested envelopes review and submit source identities in model order, with no factor",async()=>{
