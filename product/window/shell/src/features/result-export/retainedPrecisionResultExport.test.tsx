@@ -1,4 +1,4 @@
-import { example, assert, client, render, screen, ready, page, row, fireEvent, click } from "../results/test/window.js";
+import { within, example, assert, client, render, screen, ready, page, row, fireEvent, click } from "../results/test/window.js";
 import { ResultsPanel } from "../results/ResultsPanel.js";
 
 example("discarding a unit sort returns to the first page while a value sort keeps the current page", async () => {
@@ -41,7 +41,9 @@ example("the exact source stays visible as filters, units and displayed precisio
   assert.equal(screen.getByLabelText("Shown value").textContent,"-2.37505 mm");
   assert.ok(screen.getByText("-2.375046 mm",{selector:"dd"}));
   assert.ok(screen.getByText("6 significant digits"));
-  assert.ok(screen.getByText("Positive along model Y."));
+  assert.equal(screen.getByLabelText("Sign convention").textContent, "Positive along model Y.");
+  const selected = within(await ready()).getByRole("row", {selected: true});
+  assert.equal(within(selected).getAllByRole("cell")[11].textContent, "Positive along model Y.");
   const family = screen.getByLabelText("Result family") as HTMLSelectElement;
   assert.equal(family.value, "all");
   fireEvent.change(family,{target:{value:"reaction"}});

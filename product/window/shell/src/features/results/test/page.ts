@@ -10,13 +10,14 @@ export const report = run(outcome(job.solve, job.revision));
 export const columns = [
   ["quantity", "Quantity"], ["entity", "Entity"], ["case", "Case"], ["station", "Location"],
   ["frame", "Frame"], ["component", "Component"], ["value", "Value"], ["unit", "Unit"],
-  ["source_value", "Entered source"], ["kind", "Kind"], ["id", "ID"],
+  ["source_value", "Entered source"], ["kind", "Kind"], ["id", "ID"], ["sign_convention", "Sign convention"],
 ] as const;
 
 export function row(ordinal = 0): ResultRow {
-  return { ordinal, value: -2.375046, sign: "Positive along model Y.", sources: [],
+  const sign = "Positive along model Y.";
+  return { ordinal, value: -2.375046, sign, sources: [],
     cells: ["Nodal displacement Y", "N-" + ordinal, "load_case:A", "node", "model", "Y", "-2.37505",
-      "mm", "-2.375046 mm", "global_nodal_displacement_y", "row-" + ordinal] };
+      "mm", "-2.375046 mm", "global_nodal_displacement_y", "row-" + ordinal, sign] };
 }
 
 export function page(fields: Partial<ResultTable> = {}): ResultTable {

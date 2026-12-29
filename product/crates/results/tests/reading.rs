@@ -62,6 +62,9 @@ fn a_valid_aligned_frame_must_report_its_exact_byte_count() {
     }
 }
 
+#[path = "reading/sign.rs"]
+mod sign;
+
 #[path = "reading/storage.rs"]
 mod storage;
 
@@ -896,7 +899,7 @@ fn the_table_and_stream_share_units_order_identity_and_rounding_across_slices() 
             "\"Revision\",\"7\""
         ]
     );
-    assert_eq!(rows[3], "\"Quantity\",\"Entity\",\"Case\",\"Location\",\"Frame\",\"Component\",\"Value\",\"Unit\",\"Entered source\",\"Kind\",\"ID\"");
+    assert_eq!(rows[3], "\"Quantity\",\"Entity\",\"Case\",\"Location\",\"Frame\",\"Component\",\"Value\",\"Unit\",\"Entered source\",\"Kind\",\"ID\",\"Sign convention\"");
     assert_eq!(rows.len(), 9);
     for (line, (i, expected)) in rows[4..].iter().zip([
         (1, "-2.00000"),
@@ -906,7 +909,8 @@ fn the_table_and_stream_share_units_order_identity_and_rounding_across_slices() 
         (4, ""),
     ]) {
         let fields: Vec<_> = line.trim_matches('"').split("\",\"").collect();
-        assert_eq!(fields.len(), 11);
+        assert_eq!(fields.len(), 12);
+        assert_eq!(fields[11], "Positive along model Y.");
         assert_eq!(fields[0], "Nodal displacement Y");
         assert_eq!(fields[1], format!("tip-{i}"));
         assert_eq!(fields[2], "load_case:Example");
@@ -1049,7 +1053,9 @@ fn a_csv_write_never_contains_multiple_data_rows_and_stops_at_the_first_io_failu
             if self.n >= 5 {
                 let row = std::str::from_utf8(b).unwrap();
                 assert_eq!(row.matches("\r\n").count(), CSV_ROWS_PER_CHUNK);
-                assert!(row.ends_with(&format!("\"row-{}\"\r\n", self.n - 5)));
+                let declared = kinds();
+                let sign = &declared.get("support_reaction_component_v2").unwrap().sign;
+                assert!(row.ends_with(&format!("\"row-{}\",\"{sign}\"\r\n", self.n - 5)));
             }
             self.n += 1;
             Ok(b.len())

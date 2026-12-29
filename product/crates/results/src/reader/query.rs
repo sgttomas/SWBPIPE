@@ -1,4 +1,5 @@
 use super::frame::Field;
+use super::sign::{self, Statement};
 use super::stored::{Cells, Wanted};
 use super::table::{quantity, si_unit};
 use super::{Held, Identity, Kinds, Published, Table};
@@ -44,6 +45,7 @@ pub enum Column {
     Station,
     Basis,
     Sign,
+    SignConvention,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -150,6 +152,10 @@ fn family<'a>(kinds: &'a Kinds, row: impl Cells<'a>) -> Result<&'a str, String> 
     Ok(&kind.unit(row.text(Field::Unit)?)?.family)
 }
 
+fn sign_key<'k, 'r>(kinds: &'k Kinds, row: impl Cells<'r>) -> Result<Statement<'k>, String> {
+    sign::reading(kinds.get(row.text(Field::Kind)?)?, row)
+}
+
 fn text_key<'a>(
     kinds: &'a Kinds,
     field: Column,
@@ -168,6 +174,7 @@ fn text_key<'a>(
         Column::Station => Field::Station,
         Column::Basis => Field::Method,
         Column::Sign => Field::Sign,
+        Column::SignConvention => return Err("Use the borrowed sign convention key".into()),
         Column::Quantity => return quantity(kinds, row).map(Cow::Borrowed),
         Column::SiUnit => return si_unit(kinds, row).map(Cow::Borrowed),
         Column::Value | Column::SourceValue => {
@@ -222,8 +229,12 @@ impl<'a> Magnitudes<'a> {
     }
 }
 
-fn by_text<K: Ord>(mut keyed: Vec<(K, usize)>, direction: Direction) -> Vec<usize> {
-    keyed.sort_by(|a, b| direction.apply(a.0.cmp(&b.0)));
+fn by_text<K>(
+    mut keyed: Vec<(K, usize)>,
+    direction: Direction,
+    compare: impl Fn(&K, &K) -> Ordering,
+) -> Vec<usize> {
+    keyed.sort_by(|a, b| direction.apply(compare(&a.0, &b.0)));
     keyed.into_iter().map(|(_, ordinal)| ordinal).collect()
 }
 
@@ -349,18 +360,26 @@ impl Held {
                         }
                         keys.ordered(sort.direction)
                     }
+                    Some(sort) if sort.column == Column::SignConvention => {
+                        let mut signs = Vec::with_capacity(rows.len());
+                        for i in rows {
+                            signs.push((sign_key(&self.kinds, (&**frame, i))?, i));
+                        }
+                        by_text(signs, sort.direction, Statement::compare)
+                    }
                     Some(sort) => {
                         // Why: An unreadable key treated as equal to every other key breaks the total order.
                         let mut keyed = Vec::with_capacity(rows.len());
                         for i in rows {
                             keyed.push((text_key(&self.kinds, sort.column, (&**frame, i))?, i));
                         }
-                        by_text(keyed, sort.direction)
+                        by_text(keyed, sort.direction, Ord::cmp)
                     }
                 }
             }
             Table::Stored(stored) => {
                 let mut plain = Vec::new();
+                let mut signs = Vec::new();
                 let mut keyed = Vec::new();
                 let mut numbers = Magnitudes::new();
                 let wanted = Wanted {
@@ -379,6 +398,9 @@ impl Held {
                         Some(sort) if numerical(sort) => {
                             numbers.add(i, row.value, Cow::Owned(row.unit.clone()))
                         }
+                        Some(sort) if sort.column == Column::SignConvention => {
+                            signs.push((sign_key(&self.kinds, row)?, i));
+                        }
                         Some(sort) => {
                             let key = text_key(&self.kinds, sort.column, row)?.into_owned();
                             keyed.push((key, i));
@@ -389,7 +411,10 @@ impl Held {
                 match sort {
                     None => plain,
                     Some(sort) if numerical(sort) => numbers.ordered(sort.direction),
-                    Some(sort) => by_text(keyed, sort.direction),
+                    Some(sort) if sort.column == Column::SignConvention => {
+                        by_text(signs, sort.direction, Statement::compare)
+                    }
+                    Some(sort) => by_text(keyed, sort.direction, Ord::cmp),
                 }
             }
         };
@@ -437,6 +462,40 @@ mod tests {
         assert_eq!(
             text_key(&kinds, Column::Value, row).unwrap_err(),
             "Use a numerical order for the value column"
+        );
+    }
+
+    #[test]
+    fn sign_order_fits_the_original_allowance_even_when_the_display_text_does_not() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let kinds = Kinds::discover(&root.join("kinds")).unwrap();
+        let path =
+            root.join("../../../fixtures/results/skew_along_direction_combinations_preview.json");
+        let mut fixture: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let rows: Vec<crate::reader::Row> =
+            serde_json::from_value(fixture["envelope"]["results"].take()).unwrap();
+        // Why: A stored row expires after its visit, so the key can borrow only shared text.
+        fn key_bytes<T: Copy>(key: T) -> usize {
+            std::mem::size_of_val(&key)
+        }
+        let mut allowed = 0;
+        let mut over = 0;
+        let mut retained = 0;
+        for row in &rows {
+            let mut size = crate::reader::TextSize::default();
+            size.add(row, None).unwrap();
+            allowed += size.keys;
+            let key = sign_key(&kinds, row).unwrap();
+            over += usize::from(key.text().len() > size.keys);
+            assert!(key_bytes(key) <= size.keys);
+            retained += key_bytes(key);
+        }
+        assert_eq!(allowed, 127_182);
+        assert!(over > 0, "the control must exceed a stored key");
+        assert!(
+            retained <= allowed,
+            "{retained} bytes for sign keys, {allowed} allowed"
         );
     }
 }
