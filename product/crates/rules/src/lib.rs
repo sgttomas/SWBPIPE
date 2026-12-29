@@ -8,3 +8,4 @@ pub mod rule_check_runner;
 pub mod rule_pack_document;
 pub mod rule_pack_lifecycle;
 mod rule_solver_selection;
+pub use rule_pack_document::file as pack_file;

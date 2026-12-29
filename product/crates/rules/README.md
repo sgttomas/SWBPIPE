@@ -132,6 +132,7 @@ yet, and it has no outcome.
 | `solver_result` | the result `solver_result_ref` names |
 | `model_input` | the field `model_value_ref` names, of a record, of the record at the place, or of the case; `section.wall_thickness` follows one record to another |
 | `user_supplied_rule_value` | `supplied_value` in the pack |
+| `owner_design_basis` | `supplied_value` in the pack |
 | `private_library_value` | the library value handed in with the pack |
 
 A pressure of the model is read as `gauge` or `absolute`, whichever the rule
@@ -148,6 +149,9 @@ A ratio shows how near a value is to its limit, above 1 past it. It is formed
 only for a limit above zero, and a value that is not negative, or above zero
 under a lower limit. It never decides the outcome. Where none is formed the
 outcome gives a `NoRatio`, whose words are the ones to show.
+`NoRatio::code` gives the unquoted text of the outcome's `no_ratio` field.
+`NoRatio::from_code` accepts only that exact spelling. An evaluation with
+no outcome carries its own reasons and has no ratio code.
 
 An outcome gives its value and limit in their own units and, where those
 differ, the value in the unit of the limit. `readings` and `entered` give each
@@ -182,10 +186,73 @@ the order: values that look wrong, then what exceeds, what is within and what
 has no outcome. Numbers show six significant digits, and each input stands as
 it was solved or entered. The place of a ratio is never blank.
 
+## Rule pack files
+
+`pack_file::encode` takes the working document and returns UTF-8 JSON with
+one member, `swbpipe_rule_pack_v1`. Its value is the document, including
+the grammar version, pack metadata, inputs, named limits, expressions,
+case choices, mappings and checks. The optional `metadata.rule_pack_version`
+is the person's nonblank version label. A missing label remains absent.
+The reader keeps the label exactly, including surrounding spaces. To keep
+recorded sources readable, files and checked drafts reject NUL in the pack
+name, version label, check ID, referenced case or combination ID and private
+library input ID. Categories are compared as typed. Pack names and identifiers
+must have no leading or trailing whitespace, so the name on the outcome and
+the names used to look up entries agree. Numbers round-trip as binary64,
+with their units unchanged. The application owns all file access.
+
+`pack_file::decode` takes a leaf file name and the bytes read. It lists
+unreadable declarations by their IDs, or their positions if unnamed.
+The leaf name must have no control characters or surrounding whitespace.
+Unknown fields and malformed values prevent opening the file. An omitted
+reading remains absent, so a rule needing it still gives no outcome.
+An empty list of checks can be saved as unfinished work. Evaluation
+requires at least one check.
+
+`Pack::evaluate` returns the evaluation with the source that gave it.
+The working digest is SHA-256 of the canonical working document. For a
+saved file the recorded digest covers every original byte, including
+whitespace. `Pack::edited` gives a draft with its own working digest
+and keeps the original file name and byte digest across edits.
+`Pack::draft` starts without a file. No folder enters either identity.
+
+## Try the invented movement rule
+
+[Invented planar movement](examples/invented_demo.json) is a saved pack.
+It checks every node on load cases and combinations in the category
+`Blue`. It reads the signed X and Y displacements, in mm, and compares
+the square root of the sum of their squares with an invented 5 mm limit.
+For example, 3 and 4 mm give 5 mm, within the limit. With 6 and −8 mm
+the movement is 10 mm, exceeding it. If either reading is missing there
+is no outcome. Change the category and the `travel` limit to try your own
+values. This example supplies no engineering design basis.
+
+## Find packs for review
+
+From `product/`, run `cargo run --locked -p swbpipe-rules --example list_packs`.
+It reads each tracked blob at the current commit through the pack reader.
+Each output line is JSON. A `pack` is a readable file. A `candidate` was
+refused and has a matching suffix or contains text worth inspecting.
+The report gives repository paths and one-based lines containing the file
+key, the earlier format marker or the formula and check lists. This also
+finds packs embedded in tests. The reader requires no particular extension.
+The search includes `.json`, `.rules`, `.yaml` and `.yml` to cover the
+names used by tests and earlier examples, so many unrelated files appear.
+
+The last line gives the commit, total files read and counts of both groups.
+Check that the command succeeded and that line names the revision under
+review. Review the listed material and the changed text directly. A file
+with neither a recognised suffix nor a literal marker can escape the
+candidate list. The command makes no judgment about the origin of a rule.
+
 ## Checks
 
 Run `cargo test -p swbpipe-rules` from `product/`.
 
+- `example_pack` checks the example's expression and outcomes on two models.
+  `pack_population` checks discovery of misnamed, malformed and embedded packs.
+- `pack_roundtrip`, `pack_sources` and `pack_unreadable` check file contents,
+  selection on two models, saved and draft outcomes, and refused reads.
 - `bases_run`, `acceptability_relation_run` and `pack_summary` hold a pack to
   outcomes, counts and ratios worked out by the test.
 - `ratio_and_units` holds every reason for no ratio to its words, conversions
