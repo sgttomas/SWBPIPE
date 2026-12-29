@@ -1,7 +1,6 @@
 //! Bounded MCP messages. A continuation drains the same answer and never repeats an operation.
 use chirality_engine_core::api::ToolOutput;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 pub const MAX_TEXT_BYTES: usize = 64 * 1024;
 pub const CATALOG_BYTES: usize = 128 * 1024;
@@ -152,12 +151,26 @@ impl Answer {
 mod tests {
     use super::*;
     use chirality_engine_core::api::ToolContent;
+    use serde_json::Value;
 
     fn text(answer: &ToolOutput) -> &str {
         let [ToolContent::Text(text)] = answer.content.as_slice() else {
             panic!("expected one text value")
         };
         text
+    }
+
+    #[cfg(feature = "scripted-memory")]
+    impl Replies {
+        pub(crate) fn trial_page(
+            &mut self,
+            grant: &swbpipe_app::MemoryGrant,
+            size: usize,
+        ) -> ToolOutput {
+            let reservation = grant.reserve(size as u64 + MAX_TEXT_BYTES as u64).unwrap();
+            let body = Value::String("Δ".repeat(size / 2)).to_string();
+            self.send("read_project_history", "one", body, None, Some(reservation))
+        }
     }
 
     #[cfg(feature = "scripted-memory")]
@@ -168,23 +181,24 @@ mod tests {
         let other = grant.reserve(1024).unwrap();
         let mut replies = Replies::default();
         let name = "read_project_history";
-        let send = |replies: &mut Replies, size| {
-            let reservation = grant.reserve(size as u64 + MAX_TEXT_BYTES as u64).unwrap();
-            let body = Value::String("Δ".repeat(size / 2)).to_string();
-            replies.send(name, "one", body, None, Some(reservation))
-        };
-        assert!(send(&mut replies, 40).success);
+        assert!(replies.trial_page(&grant, 40).success);
         assert_eq!(memory.reserved_bytes(), other.bytes());
-        for replace in [true, false] {
-            let mut output = send(&mut replies, MAX_TEXT_BYTES);
+        for (replace, size, expected_pages) in [
+            (true, MAX_TEXT_BYTES, 1),
+            (false, MAX_TEXT_BYTES, 9),
+            (false, 12 * MAX_TEXT_BYTES, 97),
+        ] {
+            let mut output = replies.trial_page(&grant, size);
+            let mut pages = 0;
             loop {
+                pages += 1;
                 let packet: Value = serde_json::from_str(text(&output)).unwrap();
                 let Some(cursor) = packet["swbpipe_page"]["next"].as_str() else {
                     break;
                 };
                 assert_eq!(
                     memory.reserved_bytes(),
-                    other.bytes() + 2 * MAX_TEXT_BYTES as u64
+                    other.bytes() + (size + MAX_TEXT_BYTES) as u64
                 );
                 assert!(!replies.continuation("read_project_page", cursor).success);
                 if replace {
@@ -195,9 +209,10 @@ mod tests {
                 output = replies.continuation(name, cursor);
                 assert!(output.success);
             }
+            assert_eq!(pages, expected_pages);
             assert_eq!(memory.reserved_bytes(), other.bytes());
         }
-        assert!(send(&mut replies, MAX_TEXT_BYTES).success);
+        assert!(replies.trial_page(&grant, MAX_TEXT_BYTES).success);
         drop(replies);
         assert_eq!(memory.reserved_bytes(), other.bytes());
     }

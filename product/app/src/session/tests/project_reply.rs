@@ -209,3 +209,138 @@ fn recorded_pages_and_warnings_keep_their_identity_and_charge_until_handover() {
     drop((other, actor, project, session));
     assert_eq!(pool.reserved_total(), 0);
 }
+
+#[test]
+fn a_large_page_and_warning_refuse_before_building_or_encoding_an_unfunded_reply() {
+    use swbpipe_project_store::{Need, NewSolve, Solver};
+    use swbpipe_results::reader::{
+        Basis, Builder, DisplayUnits, Frame, Held as Table, Identity, Query,
+    };
+
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
+    let session = Session::open(
+        &list,
+        properties(),
+        (),
+        Sources::default(),
+        jobs.clone(),
+        Bindings::new(),
+    )
+    .unwrap();
+    let edits = construction().to_string().replace("\"tip\"", "\"'-tip\"");
+    session.window("apply_changes", &edits).unwrap();
+    let (revision, model) = session.current();
+    let project = session.state().project().unwrap();
+    let identity = Identity {
+        state: model.state_id(),
+        revision,
+        solve: "large".into(),
+    };
+    let code = "W".repeat(4 << 20);
+    let context = json!({"model_ref":"cantilever", "status":{"mechanics":"MECHANICS_SOLVED"},
+        "diagnostics":[{"severity":"warning","code":code,"message":"No case"}]});
+    let mut builder = Builder::with_context(1000, usize::MAX, context.to_string()).unwrap();
+    let mut row = list
+        .kinds
+        .get("global_nodal_displacement_y")
+        .unwrap()
+        .example
+        .clone();
+    row.entity_ref = "'-tip".into();
+    row.basis_ref = Some(Basis::new("load_case", "case"));
+    for index in 0..1000 {
+        row.id = format!("{index}-{}", "x".repeat(2048));
+        builder.push(row.clone()).unwrap();
+    }
+    let frame = Frame::open(builder.finish().unwrap()).unwrap();
+    let table = Table::new(identity.clone(), frame, list.kinds.clone()).unwrap();
+    project
+        .record_solved_state(
+            NewSolve {
+                state: &identity.state,
+                model: &model,
+                table: &table,
+                mode: MODE,
+                solver: Solver::Person,
+                build: "trial",
+                cases: vec![],
+            },
+            &jobs,
+        )
+        .unwrap();
+    let stored = project.table("large").unwrap();
+    let actor = session.begin("inspect", "R").unwrap();
+    let other = pool.acquire_interactive(1 << 20).unwrap();
+    let before = pool.reserved_total();
+    let limit = |room| pool.configure(before + room, before + room, false).unwrap();
+    for name in ["read_project_page", "read_project_warnings"] {
+        let mut args = json!(identity);
+        let page = name == "read_project_page";
+        let query = json!({"offset":0,"limit":1000,"filter":{"entities":["'-tip"]}});
+        if page {
+            args["query"] = query.clone();
+            args["query"]["units"] = json!(DisplayUnits::Si);
+        }
+        let raw = packet(args);
+        let ingress = admit_raw(&jobs, raw.as_bytes()).unwrap().bytes();
+        let source = if page {
+            stored
+                .read_with_model(
+                    list.kinds.clone(),
+                    revision,
+                    Need::Search(1000),
+                    &jobs,
+                    |_, _| Ok(pool.reserved_total() - before),
+                )
+                .unwrap()
+        } else {
+            stored.price(&Need::Warnings).unwrap()
+        };
+        let read = || actor.call_with_reply(name, &raw);
+        let (reply, measured) = measure(|| read().unwrap());
+        let held = pool.reserved_total() - before;
+        assert!(held - ingress > 4 << 20);
+        assert!(measured.peak_priced <= source + held);
+        assert!(measured.live_priced as u64 <= held);
+        let expected = reply.value();
+        assert_eq!(expected["identity"], json!(identity));
+        if page {
+            let query: Query = serde_json::from_value(query).unwrap();
+            assert_eq!(
+                expected["rows"],
+                json!(table.table(&query, DisplayUnits::Si).unwrap().rows)
+            );
+            assert_eq!(expected["names"]["'-tip"]["kind"], "node");
+            assert!(expected["places"]["'-tip"]["shown_metres"].is_array());
+        } else {
+            assert_eq!(expected["warnings_of_no_case"], json!([code]));
+        }
+        let encoded = expected.to_string();
+        let buffer = allocation_envelope(encoded.len() as u64).unwrap();
+        // Why: The first caller still owns its answer when a second caller asks for the same page.
+        limit(held + source + held - 1);
+        let reason = session.window(name, &raw).unwrap_err();
+        assert!(reason.contains("project reply"), "{reason}");
+        assert_eq!(pool.reserved_total(), before + held);
+        limit(held + buffer - 1);
+        let (refused, measured) = measure(|| reply.into_text(|_| 0));
+        assert!(refused.unwrap_err().contains("project reply"));
+        assert!(measured.peak_requested < 4096);
+        assert_eq!(pool.reserved_total(), before);
+        limit(source + held);
+        let reply = read().unwrap();
+        limit(held + buffer);
+        let (sent, measured) = measure(|| reply.into_text(|_| 0));
+        let (text, grant) = sent.unwrap();
+        assert_eq!(text, encoded);
+        assert!(measured.peak_priced <= buffer);
+        assert_eq!(pool.reserved_total(), before + buffer);
+        drop((text, grant));
+        assert_eq!(pool.reserved_total(), before);
+        limit(1 << 30);
+    }
+    drop((other, actor, stored, project, session));
+    assert_eq!(pool.reserved_total(), 0);
+}

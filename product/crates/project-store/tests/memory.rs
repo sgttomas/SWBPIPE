@@ -1897,6 +1897,78 @@ fn recording_repeated_blockers_stays_inside_its_grant() {
     record_blocked(&Pool::of(0), false);
 }
 
+#[test]
+fn borrowed_history_and_page_keep_their_grants_and_typed_refusals() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &rows(1.0));
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let project = Project::open(&path, &free()).unwrap().project;
+    let table = project.table("one").unwrap();
+    let kinds = kinds();
+    let expected = project.history(&free()).unwrap();
+    cells();
+
+    // Why: Account separately for the first integrity check of every stored result.
+    table
+        .read(kinds.clone(), 0, Need::Rows(0), &free(), |_| Ok(()))
+        .unwrap();
+    assert_eq!(cells().len(), table.len());
+
+    metered("borrowed history", |pool| {
+        let result = project.with_history(pool, |states| {
+            assert!(pool.now() > 0);
+            assert_eq!(states, expected);
+            assert_eq!(project.table("one").unwrap().len(), table.len());
+        });
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        result
+    });
+    metered("page with its model", |pool| {
+        let result =
+            table.read_with_model(kinds.clone(), 0, Need::Rows(3), pool, |held, source| {
+                assert!(pool.now() > table.price(&Need::Rows(3)).unwrap());
+                assert_eq!(source.state_id(), state);
+                assert_eq!(held.page(&query(None, 3))?.rows.len(), 3);
+                Ok(())
+            });
+        assert_eq!(cells().len(), if result.is_ok() { 3 } else { 0 });
+        assert_eq!(pool.now(), 0);
+        result
+    });
+
+    let pool = free();
+    let refused = project.with_history(&pool, |_| Err::<(), _>("cancelled"));
+    assert!(matches!(refused, Ok(Err("cancelled"))));
+    assert_eq!(pool.now(), 0);
+    let refused = table.read_with_model(kinds.clone(), 0, Need::Rows(3), &pool, |_, _| {
+        Err::<(), _>("cancelled".into())
+    });
+    assert!(matches!(refused, Err(ProjectError::Refused(reason)) if reason == "cancelled"));
+    assert_eq!(pool.now(), 0);
+    assert!(cells().is_empty());
+
+    // Why: A solve checked earlier must still reject a changed backing file.
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("INSERT INTO annotation VALUES ('solve:one', 'theirs', '[]', '', '')")
+        .unwrap();
+    let history = project.with_history(&pool, |_| panic!("lent stale history"));
+    assert!(matches!(history, Err(ProjectError::Rewritten)));
+    let page: Result<(), _> = table.read_with_model(kinds, 0, Need::Rows(3), &pool, |_, _| {
+        panic!("lent a stale page")
+    });
+    assert!(matches!(page, Err(ProjectError::Rewritten)));
+    assert!(cells().is_empty());
+    assert_eq!(pool.now(), 0);
+}
+
 fn check_history_grant(project: &Project, check: impl Fn(&swbpipe_project_store::StateHead)) {
     let read = |pool: &Pool| {
         cells();

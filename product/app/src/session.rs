@@ -536,6 +536,10 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         self.window_with_dialog(name, raw, &|_| choose())
     }
 
+    #[cfg_attr(
+        not(any(test, feature = "native-smoke")),
+        expect(dead_code, reason = "The external picker check verifies this test entry stays private in ordinary builds")
+    )]
     pub(crate) fn window_with_dialog(
         &self,
         name: &str,

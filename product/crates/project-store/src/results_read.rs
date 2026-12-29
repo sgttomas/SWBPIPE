@@ -509,6 +509,19 @@ impl SolveTable {
         memory: &dyn Memory,
         read: impl FnOnce(&mut Held) -> Result<T, String>,
     ) -> Result<T, ProjectError> {
+        self.read_checked(kinds, revision, need, memory, |table| {
+            read(table).map_err(ProjectError::Refused)
+        })
+    }
+
+    fn read_checked<T>(
+        &self,
+        kinds: Arc<Kinds>,
+        revision: u64,
+        need: Need,
+        memory: &dyn Memory,
+        read: impl FnOnce(&mut Held) -> Result<T, ProjectError>,
+    ) -> Result<T, ProjectError> {
         self.with(|store| store.sound(self.solve, memory))?;
         let names = need.names_price(self.size.longest);
         let _held =
@@ -532,7 +545,7 @@ impl SolveTable {
         };
         let mut table =
             Held::stored(identity, Arc::new(lent), kinds).map_err(ProjectError::Refused)?;
-        read(&mut table).map_err(ProjectError::Refused)
+        read(&mut table)
     }
 
     /// Lend the recorded model alongside its results, sharing the same SQLite page caches.
@@ -544,11 +557,9 @@ impl SolveTable {
         memory: &dyn Memory,
         read: impl FnOnce(&mut Held, &swbpipe_model_records::model::Model) -> Result<T, String>,
     ) -> Result<T, ProjectError> {
-        self.read(kinds, revision, need, memory, |table| {
-            let source = self
-                .with(|store| store.model_for_reading(&self.state, memory))
-                .map_err(|error| error.to_string())?;
-            read(table, &source.0)
+        self.read_checked(kinds, revision, need, memory, |table| {
+            let source = self.with(|store| store.model_for_reading(&self.state, memory))?;
+            read(table, &source.0).map_err(ProjectError::Refused)
         })
     }
 

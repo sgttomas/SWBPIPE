@@ -23,6 +23,14 @@ pub(super) fn dispatch(
     name: &str,
     body: InvokeBody,
 ) -> Result<Value, String> {
+    response(window, name, body).map(|v| v.deserialize().unwrap())
+}
+
+fn response(
+    window: &WebviewWindow<MockRuntime>,
+    name: &str,
+    body: InvokeBody,
+) -> Result<tauri::ipc::InvokeResponseBody, String> {
     get_ipc_response(
         window,
         tauri::webview::InvokeRequest {
@@ -35,7 +43,6 @@ pub(super) fn dispatch(
             invoke_key: INVOKE_KEY.to_string(),
         },
     )
-    .map(|v| v.deserialize().unwrap())
     .map_err(|v| v.as_str().unwrap().to_owned())
 }
 
@@ -53,6 +60,58 @@ fn session_builder() -> tauri::Builder<MockRuntime> {
     #[cfg(feature = "native-smoke")]
     let builder = builder.manage(native_smoke::SmokeState::default());
     builder
+}
+
+#[test]
+fn project_reply_reaches_only_the_main_webview_as_one_json_object() {
+    use crate::memory_pool::{
+        MemoryPool,
+        test_host::{CountingHost, ScriptedHost},
+    };
+    use tauri::ipc::InvokeResponseBody;
+    let host = CountingHost::new(ScriptedHost::normal());
+    let pool = MemoryPool::new(host.clone());
+    let session = desktop(
+        slot(),
+        Capabilities::installed(),
+        SolveJobRegistry::new(pool.clone()),
+        Bindings::new(),
+    )
+    .unwrap();
+    let app = register(session_builder())
+        .manage(session)
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let view = |label: &str| {
+        WebviewWindowBuilder::new(&app, label, Default::default())
+            .build()
+            .unwrap()
+    };
+    let report = view("report");
+    let main = view("main");
+    let name = "read_project_history";
+    let read = json!({"id":"i","request":"R","expected":{"model":1},"arguments":{}}).to_string();
+    let before = host.samples();
+    assert_eq!(
+        dispatch(&report, name, raw(&read)).unwrap_err(),
+        "COMMAND-WEBVIEW-REFUSED"
+    );
+    assert_eq!(host.samples(), before);
+    assert_eq!(pool.reserved_total(), 0);
+    let InvokeResponseBody::Json(text) = response(&main, name, raw(&read)).unwrap() else {
+        panic!("project reply was not JSON");
+    };
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        json!({"revision":1,"states":[]})
+    );
+    assert!(host.samples() > before);
+    // Why: The mock receiver can wake before the resolver returns to the sending thread.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while pool.reserved_total() != 0 {
+        assert!(std::time::Instant::now() < deadline, "reply still reserved");
+        std::thread::yield_now();
+    }
 }
 
 #[cfg(feature = "native-smoke")]
