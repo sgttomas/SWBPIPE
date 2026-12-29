@@ -91,8 +91,9 @@ test("an empty case category is absent after clearing a choice and whitespace is
   assert.deepEqual(sent[0].changes[0].arguments.values,{loads:[],pressure_regions:[]});
 });
 
-test("nested envelopes submit only the reviewed source identities in selection order, with no factor",async()=>{
-  const {sent}=trial([...cases("A","B"),combo("sum"),row("envelope","inner",{operands:cell(["A","B"])})]);
+test("nested envelopes review and submit source identities in model order, with no factor",async()=>{
+  const records=[...cases("A","B"),combo("sum"),row("envelope","inner",{operands:cell(["A","B"])})];
+  const {sent}=trial(records);
   enter("Load task","New envelope");
   enter("Envelope ID","outer");
   await submit("Create envelope");
@@ -101,10 +102,11 @@ test("nested envelopes submit only the reviewed source identities in selection o
   for (const id of ["inner","B","A","sum"]) click("Include "+id);
   click("Remove B");
   click("Include B");
-  assert.equal(field("Envelope status").textContent,"inner, A, sum, B");
+  const operands=records.map(record=>record.id);
+  assert.equal(field("Envelope status").textContent,operands.join(", "));
   assert.equal(screen.queryByLabelText(/factor/i),null);
   await submit("Create envelope");
-  assert.deepEqual(sent[0].changes[0].arguments.values,{operands:["inner","A","sum","B"]});
+  assert.deepEqual(sent[0].changes[0].arguments.values,{operands});
 });
 
 test("a bad factor or duplicate operand cannot commit part of a combination",async()=>{

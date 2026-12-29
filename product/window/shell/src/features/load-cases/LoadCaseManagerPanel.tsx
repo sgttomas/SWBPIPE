@@ -213,10 +213,11 @@ function ListChoices({records,row}: {records:Records;row?:TableRow}) {
   const choices = records.filter(item => item.id !== row?.id &&
     ["case","combination","envelope"].includes(item.kind)).map(item => item.id);
   const [selected,setSelected]=useState<string[]>([]);
+  const members = choices.filter(id=>selected.includes(id));
   return <fieldset>
     <legend>Operands</legend>
     <span id={status}>Envelope status</span>{" "}
-    <output aria-labelledby={status}>{selected.length ? selected.join(", ") : "Choose at least one operand."}</output>
+    <output aria-labelledby={status}>{members.length ? members.join(", ") : "Choose at least one operand."}</output>
     {choices.map(id=><span key={id}>
       <button type="button" aria-pressed={selected.includes(id)}
         onClick={()=>{
@@ -225,7 +226,7 @@ function ListChoices({records,row}: {records:Records;row?:TableRow}) {
         {selected.includes(id) ? "Remove " : "Include "}{id}
       </button>
     </span>)}
-    {selected.map(id=><input key={id} type="hidden" name="members" value={id}/>)}
+    {members.map(id=><input key={id} type="hidden" name="members" value={id}/>)}
   </fieldset>;
 }
 
