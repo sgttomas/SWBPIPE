@@ -25,9 +25,8 @@ function checkUndo(prior,undone) {
   assert.equal(undone.state,prior.state,"undone state");
 }
 
-function actions(results) {
+function actions(results,file) {
   assert.equal(results.window,"product");
-  const file="steps/DEL-10-05/keep-unanswered.json";
   const launches=results.launches.filter(entry=>entry.file===file);
   assert.equal(launches.length,1);
   assert.deepEqual(launches[0].failures,[]);
@@ -36,6 +35,29 @@ function actions(results) {
   assert.deepEqual(steps.map(step=>step.id),actions.map(action=>action.id));
   assert.ok(steps.every(step=>step.status==="passed" && step.falsified==="failed"));
   return actions;
+}
+
+export function verifyDirectSpringWindow(results) {
+  const readings=actions(results,"steps/DEL-10-05/spring-choices.json").filter(row=>row.tool?.name==="read_model");
+  assert.deepEqual(readings.map(row=>row.id),["before","no-write","still-draft","chosen","prior-answers","restored"]);
+  const [before,untouched,draft,chosen,undone,restored]=readings.map(row=>row.tool.result);
+  for (const prior of [untouched,draft,undone]) checkUndo(before,prior);
+  const expected=answer(before.document,"test-first","locked");
+  expected.records.push({kind:"support_choice",id:"test-second",source:person,fields:{
+    case:{entered:entered("test")},support:{entered:entered("spring2")},behaviour:{entered:entered("as_designed")}
+  }});
+  assert.notEqual(chosen.state,before.state);
+  assert.equal(restored.state,chosen.state);
+  // Why: A direct answer must not acquire an offer, even when both would say As designed.
+  const answers=readings.filter(row=>row.id==="chosen" || row.id==="restored");
+  for (const {id,tool} of answers) {
+    const checkDirect=document=>assert.deepEqual(document,expected,id);
+    checkDirect(tool.result.document);
+    const changed=structuredClone(tool.result.document);
+    changed.records.at(-1).fields.behaviour.offered="as_designed";
+    assert.throws(()=>checkDirect(changed),assert.AssertionError);
+  }
+  return answers.length;
 }
 
 function check(actions) {
@@ -64,7 +86,7 @@ function check(actions) {
 }
 
 export function verifyUnansweredWindow(results) {
-  const actual=actions(results);
+  const actual=actions(results,"steps/DEL-10-05/keep-unanswered.json");
   const count=check(actual);
   function reject(step,id,change) {
     const trial=structuredClone(actual);

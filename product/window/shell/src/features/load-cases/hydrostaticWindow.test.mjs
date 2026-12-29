@@ -129,6 +129,7 @@ export function verifyHydrostaticWindow(results) {
       reject("unchosen",doc=>{record(doc,"proof").fields.reuse_pressure=entry("hot-outlet");});
       reject("reuse-pressure-commit-model",doc=>{record(doc,"proof").fields.reuse_pressure=entry("hot-outlet");});
       reject("reuse-contents-commit-model",doc=>{record(doc,"proof").fields.contents_name=entry("Blend");});
+      reject("reuse-contents-commit-model",doc=>{record(doc,"proof").fields.contents_density={entered:null};});
       reject("reuse-temperature-redo-model",doc=>{record(doc,"proof").fields.reuse_temperature=entry("cold-inlet");});
       reject("restore-commit-model",doc=>{record(doc,"sibling").fields.pressure=entry(q(92,"psi"));});
     } else {

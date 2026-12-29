@@ -538,6 +538,68 @@ class Product(unittest.TestCase):
                 self.assertTrue(trial.matches(path))
         self.assertFalse(trial.matches("product/crates/assistant-host/src/lib.rs"))
 
+    def test_whole_model_readers_and_their_observations_select_the_product_window(self):
+        root = Path(__file__).resolve().parents[3]
+        path = "product/checks/real-window/swbpipe-checks.json"
+        checks = selection.parse(path, (root / path).read_text())
+        window, = (check for check in checks if check.id == "real-window")
+        self.assertEqual(window.argv, ("node", "product/checks/real-window/check.mjs"))
+        shell = "product/window/shell/"
+        runner = "product/checks/real-window/"
+        readers = ("unanswered", "imposedMotion", "hydrostatic", "caseFriction")
+        scenarios = ("keep-unanswered", "spring-choices", "imposed-motion", "hydrostatic-inputs",
+                     "hydrostatic-reuse", "case-friction")
+        sources = {shell + "test/verified-window.mjs", runner + "product_window.py",
+                   runner + "report.test.mjs", runner + "coverage.json", runner + "test_product.py",
+                   runner + "report.mjs", runner + "run.mjs", runner + "check.mjs", runner + "engine_action.py",
+                   "product/crates/operations/declarations/confirm_value.json"}
+        sources.update(shell + "src/features/load-cases/" + name + "Window.test.mjs" for name in readers)
+        sources.update(runner + "steps/DEL-10-05/" + name + ".json" for name in scenarios)
+        for source in sorted(sources):
+            with self.subTest(source=source):
+                self.assertTrue((root / source).is_file())
+                self.assertTrue(window.matches(source))
+                plan = selection.select({"window/shell": set()}, checks, {source}, {source})
+                self.assertFalse(plan.fallback)
+                self.assertIn(window, plan.checks)
+
+    def test_load_history_observations_bind_the_edit_and_its_undo_and_redo(self):
+        folder = Path(__file__).with_name("steps") / "DEL-10-05"
+        # Why: Equal documents alone do not identify the author or prove a grouped edit took one step.
+        for scenario, ids, author, changes in (
+            ("keep-unanswered", ("creation", "undone-creation", "redone-creation"), "person",
+             [("create_support_choice", "choice-a")]),
+            ("spring-choices", ("one-step", "undone", "redone"), "person",
+             [("set_field", "test-first"), ("create_support_choice", "test-second")]),
+            ("imposed-motion", ("guide-turn-committed-history", "guide-turn-undone-history", "guide-turn-redone-history"),
+             "person", [("create_primitive_load", "guide-turn")]),
+            ("hydrostatic-inputs", ("pressure-commit-history", "pressure-undo-history", "pressure-redo-history"),
+             "person", [("assign_test_values", "proof")]),
+            ("hydrostatic-reuse", ("reuse-contents-commit-history", "reuse-contents-undo-history", "reuse-contents-redo-history"),
+             "person", [("set_field", "proof")]),
+            ("case-friction", ("pending-edit-commit-history", "pending-edit-undo-history", "pending-edit-redo-history"),
+             "assistant", [("set_case_friction", "exception")]),
+            ("case-friction", ("mixed-commit-history", "mixed-undo-history", "mixed-redo-history"), "person",
+             [("set_case_friction", "test"), ("set_case_friction", "exception")]),
+        ):
+            with self.subTest(scenario=scenario, edit=ids[0]):
+                steps = json.loads((folder / (scenario + ".json")).read_bytes())["steps"]
+                history = [step for step in steps if step["id"] in ids]
+                self.assertEqual([step["id"] for step in history], list(ids))
+                count = history[0]["toolCheck"]["fields"]["steps.length"]
+                prefix = f"steps.{count - 1}."
+                for step, applied in zip(history, (True, False, True)):
+                    self.assertEqual(step["call"]["tool"], "read_history")
+                    self.assertEqual(step["call"]["via"], "engine")
+                    fields = step["toolCheck"]["fields"]
+                    self.assertEqual(fields["steps.length"], count)
+                    self.assertIs(fields[prefix + "applied"], applied)
+                    self.assertEqual(fields[prefix + "author"], author)
+                    self.assertEqual(fields[prefix + "changes.length"], len(changes))
+                    for i, (operation, target) in enumerate(changes):
+                        self.assertEqual(fields[prefix + f"changes.{i}.operation"], operation)
+                        self.assertEqual(fields[prefix + f"changes.{i}.target"], target)
+
     def test_reader_selection_and_window_routing(self):
         declaration = Path(__file__).with_name("swbpipe-checks.json")
         checks = selection.parse("product/checks/real-window/swbpipe-checks.json", declaration.read_text())

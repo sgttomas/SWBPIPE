@@ -2,16 +2,33 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { verifyUnansweredWindow } from "../src/features/load-cases/unansweredWindow.test.mjs";
+import { verifyCaseFrictionWindow } from "../src/features/load-cases/caseFrictionWindow.test.mjs";
+import { verifyHydrostaticWindow } from "../src/features/load-cases/hydrostaticWindow.test.mjs";
+import { verifyImposedMotionWindow } from "../src/features/load-cases/imposedMotionWindow.test.mjs";
+import { verifyDirectSpringWindow, verifyUnansweredWindow } from "../src/features/load-cases/unansweredWindow.test.mjs";
+
+const comparisons = [
+  [verifyUnansweredWindow, 16],
+  [verifyImposedMotionWindow, 24],
+  [verifyHydrostaticWindow, 37],
+  [verifyDirectSpringWindow, 2],
+  [verifyCaseFrictionWindow, 58],
+];
 
 function compare(bytes) {
-  assert.equal(verifyUnansweredWindow(JSON.parse(bytes)), 16);
+  const results = JSON.parse(bytes);
+  for (const [read, count] of comparisons) assert.equal(read(results), count, read.name);
   return createHash("sha256").update(bytes).digest("hex");
 }
 
 if (process.argv[2] === "--verified") {
   process.stdout.write(compare(readFileSync(0)));
 } else {
+  for (const [read] of comparisons) {
+    test(read.name + " requires its own product evidence", () => {
+      assert.throws(() => read({window:"product", launches:[], steps:[]}), assert.AssertionError);
+    });
+  }
   test("a run without the required product launch earns no comparison", () => {
     assert.throws(() => compare(JSON.stringify({window:"product", launches:[], steps:[]})), assert.AssertionError);
   });

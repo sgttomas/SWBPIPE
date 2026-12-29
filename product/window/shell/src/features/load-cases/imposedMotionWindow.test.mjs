@@ -68,7 +68,7 @@ function check(reads) {
   }
 }
 
-function verifyImposedMotionWindow(results) {
+export function verifyImposedMotionWindow(results) {
   assert.equal(results.window,"product");
   const launches=results.launches.filter(entry=>entry.file===file);
   assert.equal(launches.length,1);
@@ -92,6 +92,7 @@ function verifyImposedMotionWindow(results) {
   reject("no-magnitude",model=>{model.document.records.pop();});
   reject("anchor-move-committed",(_,row)=>{row.fields.support=entry("guide");});
   reject("anchor-move-committed",(_,row)=>{row.fields.movement_x.entered.value.value=12.5;});
+  reject("anchor-turn-committed",model=>{record(model.document,"standby").fields.notes={entered:null};});
   reject("anchor-turn-committed",(_,row)=>{row.kind="point_load";});
   reject("anchor-turn-committed",(_,row)=>{row.fields.rotation_z.entered.value.unit="rad";});
   reject("guide-move-committed",(_,row)=>{row.fields.axes=entry("local");});
@@ -118,7 +119,7 @@ function verifyImposedMotionWindow(results) {
   return models.length;
 }
 
-test("four motions, a force and a moment affect only the selected case through undo and redo",()=>{
+if (import.meta.main) test("four motions, a force and a moment affect only the selected case through undo and redo",()=>{
   const actions=[];
   const document={records:[
     {kind:"node",id:"a"},{kind:"node",id:"c"},{kind:"support",id:"rest"},

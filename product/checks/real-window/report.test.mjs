@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { discover } from "./run.mjs";
 import { deliverables, ledger, registers, report, requirements } from "./report.mjs";
 
 const window = "purpose-built";
@@ -351,6 +352,31 @@ test("CSV coverage needs the filtered table and the save receipts in both unit s
   for (const save of saves) {
     assert.ok(save.requirements.includes("REQ-076"));
     assert.ok(save.items.some(item => item.item === "SOW-154"));
+  }
+});
+
+test("the load comparisons use product steps and a single reading cannot cover the rest of a case", () => {
+  const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  const plans = discover(fileURLToPath(new URL("./steps", import.meta.url)));
+  for (const [scenario, id, item, requirements] of [
+    ["hydrostatic-inputs", "pressure-commit-model", "SOW-058", ["REQ-012", "REQ-016"]],
+    ["hydrostatic-reuse", "reuse-contents-commit-model", "SOW-058", ["REQ-012", "REQ-016"]],
+    ["imposed-motion", "anchor-move-committed", "SOW-049", ["REQ-010"]],
+    ["keep-unanswered", "before", "SOW-065", ["REQ-016"]],
+    ["spring-choices", "chosen", "SOW-065", ["REQ-016"]],
+    ["case-friction", "missing-friction", "SOW-066", ["REQ-016"]],
+  ]) {
+    const file = "steps/DEL-10-05/" + scenario + ".json";
+    const plan = plans.find(row => row.file === file);
+    assert.equal(plan?.target, "product", file);
+    const reading = plan.steps.find(row => row.id === id);
+    assert.ok(reading.requirements.includes(requirements[0]) && reading.items.some(i => (i.item ?? i) === item), id);
+    const sample = {...reading, file, piece:plan.piece, status:"passed", falsified:"failed",
+      observed:[observation(reading.read, reading.expect)]};
+    const { unproved } = report({...real, coverage:items, results:{...results([sample]), window:"product"}});
+    for (const req of requirements) {
+      assert.ok(unproved.find(row => row.id === req)?.missing.some(gap => gap.item === item), req+" "+item+" "+id);
+    }
   }
 });
 
