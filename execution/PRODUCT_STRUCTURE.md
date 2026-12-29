@@ -95,7 +95,7 @@ its build unit, which marks it built.
 | MOD-14 | Project store | `product/crates/project-store/` | built |
 | MOD-15 | CAEPIPE exchange | `product/crates/caepipe-exchange/` | planned |
 | MOD-16 | PCF import | `product/crates/pcf-import/` | planned |
-| MOD-17 | Report | `product/crates/report/` | planned |
+| MOD-17 | Report | `product/crates/report/` | built |
 | MOD-18 | Solve process | `product/crates/solve-process/` | built |
 | MOD-19 | Application core | `product/app/` | built |
 | MOD-20 | Chirality Engine | another project; SWBPIPE holds only the pinned revision (IF-24) | external |
