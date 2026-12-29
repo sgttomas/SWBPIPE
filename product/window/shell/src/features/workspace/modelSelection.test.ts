@@ -79,3 +79,31 @@ test("earlier-only dismissal preserves the live request and ordinary clearing st
   ui.unmount();
   session.close();
 });
+
+test("only explicit drawing actions advance the panel navigation signal", async () => {
+  const {session,emit}=await trial();
+  const key={kind:"node",id:"N"};
+  emit({event:"outcome",revision:1,current:true,report:outcome("B",1)});
+  const source={solve:"B",revision:1,state:"model-1"};
+  const reading={ordinal:0,kind:"movement",quantity:"Movement",station:"node",component:"Y",frame:"global",value:"2 mm"};
+  const request={key,source,reading};
+  const ui=renderHook(()=>useModelSelection(session,useSyncExternalStore(session.subscribe,session.snapshot)));
+  const nav=()=>ui.result.current;
+  const step=()=>nav().drawingNavigation;
+  const start=step();
+  act(()=>nav().locate(request));
+  assert.equal(step(),start+1);
+  act(()=>nav().locate({...request,refresh:true,reading:{...reading,value:"0.002 m"}},request));
+  assert.equal(nav().request?.reading?.value,"0.002 m");
+  act(()=>nav().locate(undefined,request,"earlier-only"));
+  act(()=>emit({event:"preview_discarded",solve:"B"}));
+  assert.ok(!nav().request);
+  assert.equal(step(),start+1);
+  act(()=>nav().pick(key));
+  act(()=>nav().pick({...key}));
+  act(()=>nav().locate(undefined));
+  act(()=>nav().returnToModel());
+  assert.equal(step(),start+5);
+  ui.unmount();
+  session.close();
+});

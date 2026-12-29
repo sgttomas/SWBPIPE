@@ -11,6 +11,8 @@ export type PanelProps = Readonly<{
   selected?: SelectionKey;
   onSelect?: (key: SelectionKey) => void;
   onLocateResult?: LocateResult;
+  // Why: A user navigation supersedes an outstanding drawing request. Preview expiry and unit changes do not.
+  drawingNavigation?: number;
   solveActions?: readonly { id: string; label: string; open: (solve: string) => void }[];
 }>;
 

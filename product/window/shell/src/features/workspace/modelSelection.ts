@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useReducer, useState } from "react";
 import type { SelectionKey } from "@swbpipe/app";
 import type { ViewProps } from "@swbpipe/view3d";
 import type { Geometry, Session, Snapshot } from "../../session.js";
@@ -37,6 +37,7 @@ export function hasDrawingPlace(geometry: Geometry, key: SelectionKey): boolean 
 
 /** Each native session has its own selection. A successful open starts a new document even at the same state. */
 export function useModelSelection(session: Session, snapshot: Snapshot) {
+  const [drawingNavigation, navigate] = useReducer((step:number)=>step+1, 0);
   const {selection, setPrimarySelection, orderedSelectionRef, setOrderedSelection} = useSelectionSessionState();
   // Why: A read-only solve can refer to a record the open model has moved or deleted.
   const [past, inspect] = useState<{document: string; revision: number; request: Location}>();
@@ -66,6 +67,7 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
   const choose = useCallback((key: SelectionKey, locate?: Location) => {
     const current = session.snapshot();
     if (!current.view || current.openedAt !== snapshot.openedAt) return;
+    if (!locate?.refresh) navigate();
     inspect(undefined);
     const target = {key, document, revision: current.view.revision, locate};
     publish({type: category(key.kind), id: key.id, item: target});
@@ -89,9 +91,11 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
         || recorded.view.state !== location.source.state || recorded.ordinal !== location.reading?.ordinal
         || recorded.id !== location.reading.row?.id)) return;
     if (location?.source && (recorded || location.source.revision !== current.view.revision)) {
+      if (!location.refresh) navigate();
       inspect({document, revision: current.view.revision, request: location});
     } else if (location) choose(location.key, location);
     else {
+      navigate();
       inspect(undefined);
       if (dismiss !== "earlier-only") publish(null);
     }
@@ -99,6 +103,7 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
   const returnToModel = useCallback(() => {
     inspect(undefined);
     if (!earlier?.recorded && active?.locate) choose(active.key);
+    else navigate();
   }, [active, choose, earlier]);
-  return {document, selected: active?.key, pick, select, locate, returnToModel, request};
+  return {document, selected: active?.key, pick, select, locate, returnToModel, request, drawingNavigation};
 }

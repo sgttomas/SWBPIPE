@@ -1,14 +1,15 @@
 import { act, assert, example, press, read, render, screen, waitFor } from "../model-file/test/window.js";
+import { useRef, useState } from "react";
 import { fireEvent, renderHook, within } from "@testing-library/react";
 import { outcome, service, trial, view as modelView } from "../../test/session.js";
 import { ResultsPanel } from "../results/ResultsPanel.js";
 import { columns, page as currentPage, row } from "../results/test/page.js";
 import { firstView } from "../result-export/csvTable.js";
 import { useModelSelection, type LocateResult, type Location } from "../workspace/modelSelection.js";
-import { offered, original, pendingReply, result, states, warnings } from "./fixture.js";
+import { offered, original, pendingReply, result, second, states, warnings } from "./fixture.js";
 import { HistoryPanel } from "./HistoryPanel.js";
 import { RecordedResults, type Page } from "./RecordedResults.js";
-import { recordedLocation } from "./useRecordedLocation.js";
+import { recordedLocation, type DrawingLink } from "./useRecordedLocation.js";
 
 async function setup() {
   const {session,emit}=await trial({...offered,read_project_drawing:service("Drawing"),
@@ -64,6 +65,7 @@ example("a recorded row at the live revision keeps the live selection and its ow
     const recorded={...location.recorded,...mismatch};
     act(()=>state().locate({...location,recorded}));
     assert.equal(state().request,live);
+    assert.equal(state().drawingNavigation,1);
   }
   act(()=>state().locate(location));
   assert.equal(state().request,location);
@@ -83,8 +85,9 @@ example("a recorded row at the live revision keeps the live selection and its ow
   session.close();
 });
 
-async function historyTrial() {
-  const {session,emit,page,locate}=await setup();
+async function historyTrial(mode="") {
+  const {session,emit,page,locate,entries}=await setup();
+  if (mode) Object.assign(entries[2],{shown:"160 mm",si_shown:"0.16 m",si_value:0.16,row:{...entries[2].row,value:160}});
   const replacement=await locate();
   assert.ok(replacement?.recorded);
   const send=session.send;
@@ -92,24 +95,40 @@ async function historyTrial() {
     const revision=expected?.model ?? 1;
     if (name==="read_project_history") return {revision,states};
     if (name==="read_project_warnings") return warnings(JSON.parse(text),[],revision);
-    if (name==="read_project_page") return {...result(JSON.parse(text),revision),names:page.names};
-    return send(name,text,expected);
+    if (name==="read_project_page") {
+      const reply=result(JSON.parse(text),revision);
+      if (mode && reply.rows[2]) {
+        const row=reply.rows[2];
+        row.value=160;
+        row.cells[6]="160";
+        row.cells[8]="160 mm";
+      }
+      return {...reply,names:page.names};
+    }
+    const reply=await send(name,text,{model:1});
+    return {...reply as object,project_revision:revision};
   };
   emit({event:"outcome",revision:1,current:true,report:outcome("unrelated",1)});
-  emit({event:"outcome",revision:1,current:true,report:outcome("live",1)});
-  const live:Location={key:{kind:"node",id:"b"},source:{solve:"live",revision:1,state:"model-1"},
+  const revision=mode==="older" ? 2 : 1;
+  if (revision===2) emit({event:"view",view:modelView(revision)});
+  emit({event:"outcome",revision,current:true,report:outcome("live",revision)});
+  const live:Location={key:{kind:"node",id:"b"},source:{solve:"live",revision,state:"model-"+revision},
     reading:{ordinal:5,kind:"movement",quantity:"Movement",station:"node",component:"Y",frame:"global",value:"2 mm"}};
   function Trial() {
     const snapshot=session.snapshot();
     const nav=useModelSelection(session,snapshot);
     return <>
       <button onClick={()=>nav.locate(live)}>Follow live</button>
+      <button onClick={()=>nav.locate({...live,source:{solve:"unrelated",revision:1,state:"model-1"}})}>Inspect older</button>
+      <button onClick={()=>nav.locate({...live,refresh:true,reading:{...live.reading!,value:"0.002 m"}},live)}>Refresh units</button>
       <button onClick={()=>nav.locate(replacement)}>Follow same row again</button>
       <button onClick={nav.returnToModel}>Dismiss drawing</button>
       <button onClick={()=>nav.locate(undefined)}>Clear selection</button>
       <output aria-label="Live selection">{nav.selected?.id}</output>
       <output aria-label="Linked reading">{nav.request?.source?.solve} {nav.request?.reading?.ordinal} {nav.request?.reading?.value}</output>
-      <HistoryPanel session={session} snapshot={snapshot} selected={nav.selected} onLocateResult={nav.locate}
+      <HistoryPanel session={session} snapshot={snapshot} selected={nav.selected}
+        drawingNavigation={mode==="wrapper" ? undefined : nav.drawingNavigation}
+        onLocateResult={mode==="wrapper" ? (...args)=>nav.locate(...args) : nav.locate}
         close={()=>assert.fail()}/>
     </>;
   }
@@ -217,6 +236,94 @@ for (const action of ["retry","first row","dismiss","clear","page","switch solve
   });
 }
 
+for (const mode of ["live","older","first","after notice","page retry","wrapper","units only","cancel retry"]) {
+  example("History keeps the selected row and previous drawing separate through "+mode,async()=>{
+    const {session,linked,choose,reload,emit,ui,Trial}=await historyTrial(mode);
+    if (mode==="older") press("Inspect older");
+    else if (mode!=="first" && mode!=="units only") {
+      choose(1);
+      await waitFor(()=>assert.equal(linked(),"job-1 1 -0.493647 mm"));
+    }
+    const held=pendingReply(),send=session.send;
+    let failed=false;
+    session.send=async(name,text,expected)=>{
+      if (name==="read_project_page" && mode==="page retry" && !failed) {
+        failed=true;
+        throw Error("Page unavailable");
+      }
+      const reply=await send(name,text,expected);
+      if (name==="read_project_drawing" && JSON.parse(text).query.view==="group") await held.promise;
+      return reply;
+    };
+    choose(2);
+    assert.ok(screen.getByRole("button",{name:"Cancel location"}));
+    if (mode==="units only") press("Refresh units");
+    if (mode==="after notice" || mode==="cancel retry") await reload(true);
+    if (mode==="live" || mode==="first" || mode==="after notice") {
+      emit({event:"preview_discarded",solve:"live"});
+      ui.rerender(<Trial/>);
+    } else if (mode==="page retry") {
+      emit({event:"preview_discarded",solve:"unrelated"});
+      ui.rerender(<Trial/>);
+      fireEvent.click(await screen.findByRole("button",{name:"Retry page"}));
+    } else if (mode!=="cancel retry") await reload();
+    await read("Recorded rows");
+    assert.equal(await read("Recorded value"),"160 mm");
+    const prior=mode==="older" ? "live 5 2 mm" : mode==="units only" ? "live 5 0.002 m" :
+      mode==="first" ? "" : "job-1 1 -0.493647 mm";
+    assert.equal(linked(),prior);
+    assert.ok(screen.queryByText(/Drawing update interrupted/));
+    if (mode==="cancel retry") {
+      press("Retry drawing");
+      press("Cancel location");
+      assert.ok(screen.getByText("Cancelled"));
+      assert.ok(!screen.queryByRole("button",{name:"Retry drawing"}));
+    }
+    await act(async()=>held.resolve(null));
+    assert.equal(linked(),prior);
+    if (mode!=="cancel retry") {
+      press("Retry drawing");
+      await waitFor(()=>assert.equal(linked(),"job-1 2 160 mm"));
+    }
+    session.close();
+  });
+}
+
+for (const change of ["run","row","units"]) {
+  example("a pending ordinal cannot offer a retry after changing "+change,async()=>{
+    const {session,page,view}=await setup();
+    const held=pendingReply(),send=session.send;
+    let changed=false;
+    session.send=async(name,text,expected)=>{
+      if (name==="read_project_page") {
+        const reply=result(JSON.parse(text));
+        if (changed && change==="row") reply.rows[2].cells[10]="different";
+        return {...reply,names:page.names};
+      }
+      const reply=await send(name,text,expected);
+      await held.promise;
+      return reply;
+    };
+    function Trial({next}:{next:boolean}) {
+      const linked=useRef<WeakRef<Location>>(undefined);
+      const [pendingRow,setPendingRow]=useState<DrawingLink["pendingRow"]>();
+      return <RecordedResults session={session} revision={1} run={next && change==="run" ? second : original}
+        view={next && change==="units" ? {...view,units:"si"} : view} change={()=>{}} ordinal={2} mark={()=>{}}
+        drawingLink={{linked,pendingRow,setPendingRow}} onLocate={()=>assert.fail("stale result")} key={String(next)}/>;
+    }
+    const ui=render(<Trial next={false}/>);
+    await read("Recorded rows");
+    press("Show recorded in model");
+    changed=true;
+    ui.rerender(<Trial next/>);
+    await read("Recorded rows");
+    assert.ok(!screen.queryByText(/Drawing update interrupted/));
+    assert.ok(!screen.queryByRole("button",{name:"Retry drawing"}));
+    await act(async()=>held.resolve(null));
+    session.close();
+  });
+}
+
 example("a different value, sign, unit, frame, label, source or solved position cannot select a record",async()=>{
   for (const change of ["value","sign","unit","frame","label","sources","coordinate","node","row","missing","inherited"]) {
     const {page,model,entries,locate,session}=await setup();
@@ -310,7 +417,7 @@ example("the first current case click closes a recorded drawing, clears B and ke
   assert.equal(await read("Inspected solve"),"");
   assert.equal(await read("Live selection"),"");
   assert.equal(await read("Quantity"),"Case total");
-  assert.equal(within(table).getByRole("row",{selected:true}),second);
+  assert.ok(within(table).getByRole("row",{selected:true})===second);
   assert.equal(snapshot,session.snapshot());
   session.close();
 });

@@ -73,10 +73,10 @@ function History(props:PanelProps) {
   const [ordinal, mark] = useState<number>();
   // Why: A preview arriving or leaving temporarily unmounts the results for the same recorded solve.
   const linked = useRef<WeakRef<Location>>(undefined);
-  const [pendingRow, setPendingRow] = useState<number>();
+  const [pendingRow, setPendingRow] = useState<string>();
   useLayoutEffect(() => {
     setPendingRow(undefined);
-  }, [snapshot.view?.revision, props.selected, props.onLocateResult]);
+  }, [snapshot.view?.revision, props.drawingNavigation]);
   function choose(run?: Run) {
     linked.current = undefined;
     setPendingRow(undefined);
@@ -113,7 +113,7 @@ function History(props:PanelProps) {
         <RecordedWarnings session={session} revision={revision} run={run}/>
         {!run.rows ? <p>No result rows recorded.</p> : available ?
           <RecordedResults session={session} revision={revision} run={run} view={view} change={change}
-            drawingLink={{linked,pendingRow,setPendingRow}}
+            drawingLink={{linked,pendingRow,setPendingRow}} drawingNavigation={props.drawingNavigation}
             ordinal={ordinal} mark={mark} selected={props.selected} onLocate={props.onLocateResult}/> : <p role="alert">Recorded result pages are unavailable.</p>}
       </> : <p role="alert">This solve is no longer in the open project.</p>}
     </> : <>

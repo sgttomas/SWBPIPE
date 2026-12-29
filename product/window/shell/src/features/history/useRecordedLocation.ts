@@ -3,7 +3,7 @@ import { openRecordedDrawing } from "@swbpipe/view3d";
 import type { SelectionKey } from "@swbpipe/app";
 import type { Session } from "../../session.js";
 import type { LocateResult, Location } from "../workspace/modelSelection.js";
-import type { ResultRow } from "../result-export/csvTable.js";
+import type { ResultRow, View } from "../result-export/csvTable.js";
 import { filterKey } from "../result-export/csvValues.js";
 import { locateResult } from "../results/locateResult.js";
 import type { Page } from "./RecordedResults.js";
@@ -56,12 +56,12 @@ export async function recordedLocation(session:Session,revision:number,run:Run,p
 
 export type DrawingLink = {
   linked:RefObject<WeakRef<Location>|undefined>;
-  pendingRow?:number;
-  setPendingRow:(ordinal:number|undefined)=>void;
+  pendingRow?:string;
+  setPendingRow:(identity:string|undefined)=>void;
 };
 
-export function useRecordedLocation(session:Session,revision:number,run:Run,page:Page|undefined,
-  selected?:SelectionKey,onLocate?:LocateResult,drawingLink?:DrawingLink) {
+export function useRecordedLocation(session:Session,revision:number,run:Run,view:View,page:Page|undefined,
+  selected?:SelectionKey,onLocate?:LocateResult,drawingLink?:DrawingLink,navigation?:number) {
   const [notice,tell]=useState<string>();
   const [busy,setBusy]=useState(false);
   const pending=useRef<AbortController>(undefined);
@@ -69,11 +69,21 @@ export function useRecordedLocation(session:Session,revision:number,run:Run,page
   const local=useRef<WeakRef<Location>>(undefined);
   const linked=drawingLink?.linked ?? local;
   const available=!!onLocate && session.offered.has("read_project_drawing");
+  // Why: Panels may wrap the callback on each render. Only the host knows when the user left this drawing.
+  const locate=useRef(onLocate);
+  useLayoutEffect(()=>{locate.current=onLocate;},[onLocate]);
   useLayoutEffect(()=>{
     setBusy(false);
     return ()=>pending.current?.abort();
-  },[page,selected,onLocate]);
-  useLayoutEffect(()=>{tell(undefined);},[page,selected]);
+  },[page,available,navigation]);
+  useLayoutEffect(()=>{tell(undefined);},[page,selected?.kind,selected?.id]);
+  function identity(table:Page,row:ResultRow) {
+    return JSON.stringify([session.windowKey,session.snapshot().openedAt,revision,run.solve,run.state,run.revision,
+      row.ordinal,filterKey({...table,selection:row.ordinal},row,"id"),view.units,view.offset,view.limit,view.filter,view.sort,view.locate,navigation]);
+  }
+  function interrupted(row:ResultRow) {
+    return !!page && !!drawingLink?.pendingRow && drawingLink.pendingRow===identity(page,row);
+  }
   function cancel() {
     pending.current?.abort();
     drawingLink?.setPendingRow(undefined);
@@ -91,19 +101,19 @@ export function useRecordedLocation(session:Session,revision:number,run:Run,page
     pending.current?.abort();
     const controller=new AbortController();
     pending.current=controller;
-    drawingLink?.setPendingRow(row.ordinal);
+    drawingLink?.setPendingRow(identity(page,row));
     setBusy(true);
     tell(undefined);
     try {
       const location=await recordedLocation(session,revision,run,page,row,controller.signal);
       if (controller.signal.aborted) return;
       linked.current=location && new WeakRef(location);
-      onLocate(location,undefined,"earlier-only");
+      locate.current?.(location,undefined,"earlier-only");
       if (!location) tell("No drawing location");
     } catch (error) {
       if (controller.signal.aborted) return;
       linked.current=undefined;
-      onLocate(undefined,undefined,"earlier-only");
+      locate.current?.(undefined,undefined,"earlier-only");
       tell(String(error));
     } finally {
       // Why: An interrupted read must not clear a newer request or its retry notice after a reload.
@@ -113,5 +123,5 @@ export function useRecordedLocation(session:Session,revision:number,run:Run,page
       }
     }
   }
-  return {available,busy,notice,show,cancel,leave};
+  return {available,busy,notice,interrupted,show,cancel,leave};
 }

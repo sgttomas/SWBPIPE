@@ -149,6 +149,7 @@ export function Window({ session, additions, surfaces }: {
         <div className="panel-body">
           <active.content key={active.id} snapshot={snapshot} session={session} close={close}
             selected={navigation.selected} onSelect={navigation.select} onLocateResult={navigation.locate}
+            drawingNavigation={navigation.drawingNavigation}
             initialSolve={shown.solve} solveActions={solveActions} />
         </div>
       </aside>}

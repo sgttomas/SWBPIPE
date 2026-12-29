@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { useRecordedLocation, type DrawingLink } from "./useRecordedLocation.js";
 import type { PanelProps } from "../../panels.js";
 import type { Session } from "../../session.js";
@@ -123,10 +123,12 @@ function Detail({page, row}: {page:Page; row:ResultRow}) {
 
 type Props = {session:Session; revision:number; run:Run; view:View; change:(next:View)=>void;
   selected?:PanelProps["selected"]; onLocate?:PanelProps["onLocateResult"]; drawingLink?:DrawingLink;
-  ordinal?:number; mark:(ordinal:number)=>void};
+  drawingNavigation?:number; ordinal?:number; mark:(ordinal:number)=>void};
 
-export function RecordedResults({session, revision, run, view, change, ordinal, mark, selected, onLocate, drawingLink}: Props) {
-  const request = useMemo(() => ({session, revision, run, view}), [session, revision, run, view]);
+export function RecordedResults({session, revision, run, view, change, ordinal, mark, selected, onLocate,
+  drawingLink, drawingNavigation}: Props) {
+  const [attempt,retry] = useReducer((value:number)=>value+1,0);
+  const request = useMemo(() => ({session, revision, run, view, attempt}), [session, revision, run, view, attempt]);
   const [reply, setReply] = useState<{request:typeof request; page?:Page; error?:string}>();
   useEffect(() => {
     let obsolete = false;
@@ -138,8 +140,8 @@ export function RecordedResults({session, revision, run, view, change, ordinal, 
   const active = reply?.request === request ? reply : undefined;
   const page = active?.page;
   const row = page?.rows.find(item => item.ordinal === ordinal) ?? page?.rows[0];
-  const drawing=useRecordedLocation(session, revision, run, page, selected, onLocate, drawingLink);
-  const interrupted=drawing.available && !drawing.busy && row && drawingLink?.pendingRow===row.ordinal;
+  const drawing=useRecordedLocation(session, revision, run, view, page, selected, onLocate, drawingLink, drawingNavigation);
+  const interrupted=drawing.available && !drawing.busy && page && row && drawing.interrupted(row);
   function navigate(next:View) {
     drawing.leave();
     change(next);
@@ -158,7 +160,7 @@ export function RecordedResults({session, revision, run, view, change, ordinal, 
     </div>
     {active?.error && <>
       <p role="alert" className="issue">{active.error}</p>
-      <button type="button" onClick={() => change({...view})}>Retry page</button>
+      <button type="button" onClick={retry}>Retry page</button>
     </>}
     {page && <>
       <div className="history-controls">
