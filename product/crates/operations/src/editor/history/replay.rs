@@ -365,6 +365,9 @@ impl<'a, D: Document> History<'a, D> {
                 continue;
             }
             replayed += 1;
+            if let Some(opened) = &tx.opened {
+                result.other = opened.document.clone();
+            }
             let moved = (0..i)
                 .filter(|&j| live[j] != tx.ties.applied(j))
                 .map(|j| &self.steps[j].transaction);
@@ -403,7 +406,7 @@ impl<'a, D: Document> History<'a, D> {
                 })?;
             }
             if let Some(states) = &mut states {
-                states.add(i, &result, self.documents(&[i]).pack);
+                states.add(i, &result);
             }
         }
         Ok((result, replayed))

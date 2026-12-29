@@ -103,7 +103,7 @@ impl<D: Document> History<'_, D> {
         let way = self.directions(moves, selected, redo);
         let way = way.unwrap_or_else(|sure| sure);
         let named = |step: usize| {
-            let actor = match self.steps[step].transaction.changes[0].author {
+            let actor = match self.steps[step].transaction.actor().0 {
                 Author::Person => "person",
                 Author::Assistant => "assistant",
             };

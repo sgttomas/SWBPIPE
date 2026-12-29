@@ -23,7 +23,9 @@ pub use transform::{Run, RunMode};
 mod support;
 use catalogue::{Edit, ModelEdit};
 pub use expansion::{Expanded, Expander, Expansion, ExpansionInput, Resolved, Selection};
-pub use history::{Documents, EditInfo, History, Movement, RequestScope, StepInfo, Travel};
+pub use history::{
+    Documents, EditInfo, History, Movement, OpenCost, OpenDocument, RequestScope, StepInfo, Travel,
+};
 pub(crate) use sources::RecordProvider;
 pub use sources::Sources;
 
@@ -34,6 +36,7 @@ use open_pipe_stress_canonical_json::model::{
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::Arc;
 
 fn input(text: &str) -> Result<Canonical, String> {
     Canonical::declared(text, |path| match path {
@@ -178,8 +181,8 @@ impl Document for () {
 pub struct Editor<'a, D> {
     operations: &'a Catalogue,
     model: Model,
-    other: D,
-    sources: std::sync::Arc<Sources>,
+    other: Arc<D>,
+    sources: Arc<Sources>,
 }
 
 impl<'a, D: Document> Editor<'a, D> {
@@ -190,7 +193,7 @@ impl<'a, D: Document> Editor<'a, D> {
         Ok(Self {
             operations,
             model,
-            other,
+            other: Arc::new(other),
             sources: Default::default(),
         })
     }
@@ -296,7 +299,8 @@ impl<'a, D: Document> Editor<'a, D> {
         match (definition.resolve(&call.arguments)?, imported) {
             (Edit::Other(values), None) => {
                 change.entries = entered(values, author);
-                self.other.write(&call.operation, target, &change.entries)?;
+                // Why: Checkpoints and replay share a document until an operation writes to it.
+                Arc::make_mut(&mut self.other).write(&call.operation, target, &change.entries)?;
                 self.other.validate()?;
             }
             (Edit::Selected(selection), None) => {
