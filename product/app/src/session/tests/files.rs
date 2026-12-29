@@ -335,16 +335,11 @@ fn a_document_refusal_reserves_each_copy_and_keeps_case_diagnostics_separate() {
     run(false, true, true);
 }
 
-#[test]
-fn a_historical_page_needs_room_for_its_rows_and_the_model_lending_their_names() {
+fn record_original(list: &Capabilities, session: &Session<'_, ()>) {
     use swbpipe_case_solving::{PreviewSolverMode, solve_straight_model};
-    use swbpipe_project_store::{Need, NewSolve, Solver};
+    use swbpipe_project_store::{NewSolve, Solver};
     use swbpipe_results::reader::{Frame, Held as Results, Identity};
 
-    let list = Capabilities::installed().unwrap();
-    let pool = MemoryPool::new(ScriptedHost::normal());
-    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
-    let session = build(&list, jobs.clone());
     let (revision, model) = session.current();
     let state = model.state_id();
     let result = solve_straight_model(&model, PreviewSolverMode::SparseInteractive).unwrap();
@@ -367,10 +362,66 @@ fn a_historical_page_needs_room_for_its_rows_and_the_model_lending_their_names()
                 build: env!("CARGO_PKG_VERSION"),
                 cases: vec![],
             },
-            &jobs,
+            &session.0.jobs,
         )
         .unwrap();
+}
 
+#[test]
+fn recorded_drawing_releases_the_model_group_and_reply_on_success_and_refusal() {
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
+    let session = build(&list, jobs.clone());
+    record_original(&list, &session);
+    let state = session.current().1.state_id();
+    let source = json!({"solve":"original","state":state,"revision":2});
+    let mut page = source.clone();
+    page["query"] = json!({"offset":0,"limit":1,"filter":{"ids":["result:disp:tip:uy"]}});
+    let page = session.window("read_project_page", &packet(page)).unwrap();
+    let row = &page["rows"][0];
+    assert_eq!(row["row"]["entity_ref"], "tip");
+    let mut args = source;
+    args["ordinal"] = row["ordinal"].clone();
+    args["id"] = row["row"]["id"].clone();
+    let before = pool.reserved_total();
+    let settings = pool.settings();
+    let actor = session.begin("drawing", "R").unwrap();
+    let name = "read_project_drawing";
+    assert!(actor.reads_project(name) && session.blocking_command(name));
+    for query in [
+        json!({"view":"geometry"}),
+        json!({"view":"group","basis":row["row"]["basis_ref"],"kind":row["row"]["kind"]}),
+    ] {
+        args["query"] = query;
+        let raw = packet(args.clone());
+        let expected = session.window(name, &raw).unwrap();
+        assert_eq!(pool.reserved_total(), before);
+        // Why: The opening, model and group fit. Refuse the overlapping output buffer.
+        pool.configure(15 << 20, 15 << 20, false).unwrap();
+        let reason = actor.call(name, &raw).unwrap_err();
+        assert!(reason.contains("drawing buffer") && reason.contains("PoolExhausted"), "{reason}");
+        assert_eq!(pool.reserved_total(), before);
+        pool.configure(settings.0, settings.1, false).unwrap();
+        assert_eq!(actor.call(name, &raw).unwrap(), expected);
+        assert_eq!(pool.reserved_total(), before);
+    }
+    actor.end("Stop inspecting").unwrap();
+    assert!(actor.call(name, &packet(args)).is_err());
+    assert_eq!(pool.reserved_total(), before);
+}
+
+#[test]
+fn a_historical_page_needs_room_for_its_rows_and_the_model_lending_their_names() {
+    use swbpipe_project_store::Need;
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
+    let session = build(&list, jobs.clone());
+    let (revision, model) = session.current();
+    let state = model.state_id();
+    record_original(&list, &session);
+    let project = session.state().project().unwrap();
     let args = packet(json!({"solve":"original","state":state,"revision":revision,
         "query":{"offset":0,"limit":64}}));
     let page = || session.window("read_project_page", &args);
