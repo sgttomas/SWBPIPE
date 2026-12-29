@@ -9,6 +9,17 @@ use serde_json::{json, Value};
 const MILESTONE: &str = include_str!("../../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 
+// Why: the legacy reader needs explicit allowance and cannot read the derived chord marker rows.
+pub(super) fn with_allowance(mut request: Value) -> Value {
+    if let Some(components) = request["model"].get_mut("components").and_then(Value::as_array_mut) {
+        components.retain(|c| c["id"] != "component:C-110");
+    }
+    for pipe in request["model"]["pipe_segments"].as_array_mut().unwrap() {
+        pipe["section"]["corrosion_allowance"] = json!({"value":0.0,"unit":"m"});
+    }
+    request
+}
+
 fn raw() -> Value {
     serde_json::from_str(MILESTONE).unwrap()
 }
@@ -91,6 +102,26 @@ fn u3_r2_base_readers_accept_the_unavailable_notice() {
             if load["category"] == "pressure" || load["dimension"] == "pressure" { load["magnitude"]["value"] = json!(0.0); }
         }
     }
+    for original in [
+        include_str!("../../../../fixtures/results/preview_physics_invented_sparse.json"),
+        include_str!("../../../../fixtures/results/preview_physics_invented_dense.json"),
+    ] {
+        let base: Value = serde_json::from_str(original).unwrap();
+        assert!(sc::for_source(&base).is_ok());
+        let bases: Vec<_> = base["numerical_quality"]["cases"].as_array().unwrap().iter()
+            .map(|c| c["basis_ref"].clone()).collect();
+        for text in [PLAIN.to_string(), format!("{PLAIN} Reason: receipt_encoding; detail: work_counter_inconsistent.")] {
+            let mut noticed = base.clone();
+            for (i, basis) in bases.iter().enumerate() {
+                let case = basis["ref_id"].as_str().unwrap();
+                noticed["diagnostics"].as_array_mut().unwrap().push(notice(case, if i == 0 { &text } else { PLAIN }, json!([case])));
+            }
+            assert_eq!(sc::for_source(&noticed), sc::for_source(&base));
+            assert_eq!(sc::numerical_use_standing(&noticed, &bases), sc::numerical_use_standing(&base, &bases));
+            noticed["diagnostics"].as_array_mut().unwrap().last_mut().unwrap()["affected_refs"] = json!(["result:not-a-row"]);
+            assert!(sc::for_source(&noticed).unwrap_err().contains("DANGLING_RESULT_REF"));
+        }
+    }
     let mut standings = std::collections::BTreeSet::new();
     for (label, raw) in [("milestone", raw()), ("exportable", exportable), ("w_c2", w_c2())] {
         let case = raw["model"]["load_cases"][0]["id"].as_str().unwrap().to_owned();
@@ -98,10 +129,14 @@ fn u3_r2_base_readers_accept_the_unavailable_notice() {
         let noticed_cases: Vec<String> = if label == "w_c2" { vec!["case-a".into(), "case-c".into()] } else { vec![case.clone()] };
         let bases: Vec<Value> = raw["model"]["load_cases"].as_array().unwrap().iter().map(|c| json!({"ref_type":"load_case","ref_id":c["id"]})).collect();
         for mode in MODES {
+            let current = serde_json::to_value(run_linear_static_preview_value_with_mode(raw.clone(), mode).unwrap()).unwrap();
+            assert_eq!(current["status"]["mechanics"], "MECHANICS_SOLVED", "{label}: {}", current["diagnostics"]);
+            assert!(sc::for_source(&current).is_err());
+            let raw = with_allowance(raw.clone());
             let base = serde_json::to_value(run_linear_static_preview_value_with_mode(raw.clone(), mode).unwrap()).unwrap();
             let invocation = json!({"request": raw, "solver_mode": mode.as_str()});
-            assert_eq!(base["producer"]["semantic_contract_id"], json!("openpipestress.result_semantics/0.3.0/preview-physics-2"), "{label}");
-            assert!(sc::for_source(&base).is_ok(), "precondition: the base publication is admitted");
+            assert_eq!(base["producer"]["semantic_contract_id"], json!("openpipestress.result_semantics/0.3.0/pressure-3"), "{label}");
+            assert!(sc::for_source(&base).is_ok(), "{label}: {:?} {}",sc::for_source(&base),base["diagnostics"]);
             let receipt = format!("{PLAIN} Reason: receipt_encoding; detail: work_counter_inconsistent.");
             for message in [PLAIN, receipt.as_str()] {
                 let mut noticed = base.clone();
@@ -125,10 +160,10 @@ fn u3_r2_base_readers_accept_the_unavailable_notice() {
                     std::fs::write(dir.join(format!("{label}_request.json")), serde_json::to_vec(&raw).unwrap()).unwrap();
                 }
             }
-            // Negative control: a notice naming a result row that does not exist is refused.
             let mut dangling = base.clone();
-            dangling["diagnostics"].as_array_mut().unwrap().push(notice(&case, PLAIN, json!(["result:not-a-row"])));
-            assert!(sc::for_source(&dangling).unwrap_err().contains("DANGLING_RESULT_REF"));
+            dangling["results"][0]["source_result_refs"] = json!(["result:not-a-row"]);
+            assert!(sc::for_source(&dangling).is_err(), "{label}: dangling source");
+
         }
     }
     println!("I61_R2_RUST standings={standings:?}");

@@ -90,7 +90,7 @@ fn check(out: &MechanicsEnvelope, case: &Value, label: &str) {
                 ["nominal_section", "reduced_section"].into_iter()
                     .map(|b| (b, &member["stresses_SI_by_section_basis"][b][location], &case["derived"]["section_bases"][b])).collect()
             } else {
-                vec![("", &member["nominal_stresses_SI"][location], &case["derived"])]
+                vec![("nominal_section", &member["nominal_stresses_SI"][location], &case["derived"])]
             };
             for &(basis, stress, section) in &bases {
                 for (key, kind) in [("sigma_b_y", "element_local_bending_normal_stress_y"), ("sigma_b_z", "element_local_bending_normal_stress_z"), ("tau_t", "element_local_torsional_shear_stress")] {
@@ -108,7 +108,7 @@ fn check(out: &MechanicsEnvelope, case: &Value, label: &str) {
                 }
             } else {
                 let stress = &member["nominal_stresses_SI"][location]["sigma_axial"];
-                close(label,row(out,"element_local_axial_normal_stress",pipe,location,"").value*1e6,n(stress),force_scale/n(&case["derived"]["A_s"]));
+                close(label,row_on(out,"element_local_axial_normal_stress",pipe,location,"","nominal_section").value*1e6,n(stress),force_scale/n(&case["derived"]["A_s"]));
             }
         }
         if pressure {

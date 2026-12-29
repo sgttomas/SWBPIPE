@@ -55,7 +55,7 @@ pub(crate) fn selects_timoshenko(model: &PreviewModel) -> bool {
 }
 
 pub(super) fn without_pressure(model: &PreviewModel) -> bool {
-    !crate::replaying() && model.load_cases.iter().all(|case| {
+    model.load_cases.iter().all(|case| {
         !exact_admission::carries_pressure(case)
             && case.test_condition.is_none()
             && !case.primitive_loads.iter().any(|load| load.category == "pressure" || load.dimension == "pressure")
@@ -345,13 +345,6 @@ pub(crate) fn validate_profile(model: &PreviewModel, diagnostics: &mut Vec<Diagn
             "support",
             diagnostics,
         );
-        if crate::replaying() {
-            check_suffixes(
-                model.load_cases.iter().map(|case| case.id.as_str()),
-                "load_case",
-                diagnostics,
-            );
-        }
         for combination in &model.combinations {
             if let Admission::Refused { code, message } =
                 exact_admission::admission(contract, ExactFamily::Combination)
@@ -2976,11 +2969,7 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("pressure_regions");
-        if crate::replaying() {
-            expect_rejected(missing, "EXACT_PRESSURE_REGIONS_REQUIRED");
-        } else {
-            assert!(assemble(missing).0.unwrap().pipe_states.is_empty());
-        }
+        assert!(assemble(missing).0.unwrap().pipe_states.is_empty());
         let mut mixed = input();
         mixed["load_cases"].as_array_mut().unwrap().push(json!({"id":"case:B","primitive_loads":[]}));
         expect_rejected(mixed, "EXACT_PRESSURE_REGIONS_REQUIRED");

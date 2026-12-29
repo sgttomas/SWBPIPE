@@ -13,7 +13,6 @@ use open_pipe_stress_product_physics::{
 };
 use serde_json::{json, Value};
 
-#[cfg(not(swbpipe_replay))]
 #[path = "common/declared_no_pressure.rs"]
 mod declared_no_pressure;
 
@@ -189,7 +188,6 @@ fn load_of(case: &Value) -> [f64; 3] {
     [b64(&l[0]), b64(&l[1]), b64(&l[2])]
 }
 
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn the_declared_form_of_the_bound_test_solves_as_the_undeclared_one() {
     for (name, records) in s_k1_cases().into_iter().filter(|(name, _)| !name.ends_with("2p600")) {
@@ -218,7 +216,6 @@ fn s_k1_product_cases_match_references_in_both_modes() {
             let what = format!("{name} {mode:?}");
             assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:?}", blocking(&out));
             assert!(blocking(&out).is_empty(), "{what}: {:?}", blocking(&out));
-            #[cfg(not(swbpipe_replay))]
             assert!(out["producer"]["semantic_contract_id"].as_str().unwrap().ends_with("/pressure-3"), "{what}");
             for (k, axis) in ["x", "y", "z"].iter().enumerate() {
                 let observed = row(&out, &format!("global_nodal_displacement_{axis}"), "B", None)
@@ -329,7 +326,6 @@ fn axis_aligned_twins_are_byte_identical() {
     }
 }
 
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn an_explicit_pressure_contract_admits_the_inclined_stop() {
     use open_pipe_stress_product_physics::document_members::skew_record_refusal_json;
@@ -455,135 +451,8 @@ fn named_codes_win_over_the_invalid_input_backstop() {
     }
 }
 
-/// R-1: the independent reader (`reader_verdict`, RE `along_direction_evidence`) accepts
-/// every S-K1 product case's document with its model and refuses the tampered
-/// documents by name: a wrong sign, a scaled s, a missing along row, a missing
-/// component row, and an along row on a record that is not skewed.
-#[cfg(swbpipe_replay)]
-#[test]
-fn the_reader_re_checks_the_along_direction_row() {
-    use open_pipe_stress_product_physics::result_export::reader_verdict;
-    let verdict = |out: &Value, doc: &Value| reader_verdict::validate("preview-physics", out, Some(&doc["model"]), None);
-    let refused = |out: &Value, doc: &Value, code: &str, what: &str| {
-        let found = verdict(out, doc);
-        assert_eq!(found["ok"], false, "{what}: {found}");
-        assert!(found.to_string().contains(code), "{what}: expected {code}: {found}");
-    };
-    for (name, records) in s_k1_cases().into_iter().filter(|(name, _)| !name.ends_with("2p600")) {
-        let doc = document(&records, load_of(&product_case(name)));
-        for mode in MODES {
-            let out = run(&doc, mode);
-            assert_eq!(verdict(&out, &doc)["ok"], true, "{name} {mode:?}: {}", verdict(&out, &doc));
-        }
-    }
-    let doc = document(&[stop("stop_B", [3.0, 4.0, 0.0])], [0.0, -1024.0, 0.0]);
-    let out = run(&doc, MODES[0]);
-    let at = |out: &Value, kind: &str, component: &str| rows(out).iter().position(|r| r["kind"] == kind && r["entity_ref"] == "stop_B" && r["metadata"]["component"] == component).unwrap();
-    let along = at(&out, ALONG, "along_direction");
-    let mut negated = out.clone();
-    negated["results"][along]["value"] = json!(-out["results"][along]["value"].as_f64().unwrap());
-    refused(&negated, &doc, "ALONG_DIRECTION_INCONSISTENT", "wrong sign");
-    let mut scaled = out.clone();
-    scaled["results"][along]["value"] = json!(out["results"][along]["value"].as_f64().unwrap() * (1.0 + 1e-9));
-    refused(&scaled, &doc, "ALONG_DIRECTION_INCONSISTENT", "scaled s");
-    let mut missing = out.clone();
-    missing["results"].as_array_mut().unwrap().remove(along);
-    refused(&missing, &doc, "ALONG_DIRECTION_MISSING", "missing along row");
-    let mut unexpected = doc.clone();
-    unexpected["model"]["supports"][2].as_object_mut().unwrap().remove("direction");
-    refused(&out, &unexpected, "ALONG_DIRECTION_UNEXPECTED", "a record that is not skewed");
-    let mut no_fy = out.clone();
-    let fy = at(&out, "support_reaction_component_v2", "Fy");
-    no_fy["results"].as_array_mut().unwrap().remove(fy);
-    let found = verdict(&no_fy, &doc);
-    assert_eq!(found["ok"], false, "missing component row: {found}");
-    // A linear state kind: a mechanics combination 2·case publishes 2s, and the reader
-    // (its combination pass re-derives every combined row) accepts it.
-    let mut combined = doc.clone();
-    combined["model"]["combinations"] = json!([{"id": "C2", "basis": "mechanics", "terms": [{"load_case": CASE, "factor": 2.0}], "provenance": PROV}]);
-    for mode in MODES {
-        let out = run(&combined, mode);
-        let case_s = rows(&out).iter().find(|r| r["kind"] == ALONG && r["basis_ref"]["ref_type"] == "load_case").unwrap()["value"].as_f64().unwrap();
-        let combo = rows(&out).iter().find(|r| r["kind"] == ALONG && r["basis_ref"]["ref_type"] == "combination").unwrap_or_else(|| panic!("{mode:?}: combined along row"));
-        assert_eq!(combo["value"].as_f64().unwrap().to_bits(), (2.0 * case_s).to_bits(), "{mode:?}");
-        assert_eq!(verdict(&out, &combined)["ok"], true, "{mode:?}: {}", verdict(&out, &combined));
-    }
-}
 
-/// R-1: the committed reader fixture (`fixtures/results/skew_along_direction_preview.json`,
-/// P_RS_stop_and_spring with a mechanics combination 2·case, sparse) for the Python
-/// verifier's tests (`tests/test_skew_along_direction_reader.py`): the request and its
-/// envelope, bytes checked here; `OPENPIPESTRESS_WRITE_SKEW_ALONG_FIXTURE=<path>` rewrites it.
-#[cfg(swbpipe_replay)]
-#[test]
-fn the_reader_fixture_is_the_product_output() {
-    let mut doc = document(&[stop("stop_B", [3.0, 4.0, 0.0]), spring("spring_B", [0.0, 3.0, 4.0])], [0.0, -1024.0, 0.0]);
-    doc["model"]["combinations"] = json!([{"id": "C2", "basis": "mechanics", "terms": [{"load_case": CASE, "factor": 2.0}], "provenance": PROV}]);
-    let out = run(&doc, PreviewSolverMode::SparseInteractive);
-    let text = serde_json::to_string_pretty(&json!({"request": doc, "envelope": out})).unwrap() + "\n";
-    if let Ok(path) = std::env::var("OPENPIPESTRESS_WRITE_SKEW_ALONG_FIXTURE") {
-        std::fs::write(path, &text).unwrap();
-        return;
-    }
-    assert_eq!(text, include_str!("../../../../fixtures/results/skew_along_direction_preview.json"), "rewrite with OPENPIPESTRESS_WRITE_SKEW_ALONG_FIXTURE");
-}
 
-/// R-1 desktop (Agent 0's correction 2): the committed combinations fixture
-/// (`fixtures/results/skew_along_direction_combinations_preview.json`) for the desktop's
-/// along-direction list. P_RS_stop_and_spring with two cases (case:skew, −1024 N along Y;
-/// case:b, 512 N along X) and one combination of each PF form: a signed mechanics
-/// combination, an absolute sum, an SRSS, a range envelope and a result-state
-/// subtraction. Each combination publishes an along-direction row per skewed record with
-/// its own basis and sign convention, and the independent reader accepts the document
-/// with its model. `OPENPIPESTRESS_WRITE_SKEW_ALONG_COMBINATIONS_FIXTURE=<path>` rewrites it.
-#[cfg(swbpipe_replay)]
-#[test]
-fn the_combinations_reader_fixture_is_the_product_output() {
-    use open_pipe_stress_product_physics::result_export::reader_verdict;
-    let mut doc = document(&[stop("stop_B", [3.0, 4.0, 0.0]), spring("spring_B", [0.0, 3.0, 4.0])], [0.0, -1024.0, 0.0]);
-    doc["model"]["load_cases"].as_array_mut().unwrap().push(json!({"id": "case:b", "primitive_loads": [{"id": "load:b", "category": "concentrated_force",
-        "target": {"type": "node", "node": "B"}, "direction": "global_x", "magnitude": qv(512.0, "N"), "dimension": "force", "provenance": PROV}], "provenance": PROV}));
-    let terms = json!([{"load_case": CASE, "factor": 1.0}, {"load_case": "case:b", "factor": 1.0}]);
-    doc["model"]["combinations"] = json!([
-        {"id": "C_SIGNED", "basis": "mechanics", "terms": [{"load_case": CASE, "factor": 2.0}, {"load_case": "case:b", "factor": -1.0}], "provenance": PROV},
-        {"id": "C_ABS", "basis": "absolute_sum", "terms": terms, "provenance": PROV},
-        {"id": "C_SRSS", "basis": "srss", "terms": terms, "provenance": PROV},
-        {"id": "C_ENV", "basis": "range_envelope", "operand_ids": [CASE, "case:b"], "mode": "max", "provenance": PROV},
-        {"id": "C_DIFF", "basis": "result_state_subtraction", "minuend_id": CASE, "subtrahend_id": "case:b", "provenance": PROV},
-    ]);
-    let out = run(&doc, PreviewSolverMode::SparseInteractive);
-    assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{:?}", blocking(&out));
-    let verdict = reader_verdict::validate("preview-physics", &out, Some(&doc["model"]), None);
-    assert_eq!(verdict["ok"], true, "{verdict}");
-    let along_of = |id: &str, basis: &str| -> Vec<&Value> { rows(&out).iter().filter(|r| r["kind"] == ALONG && r["entity_ref"] == id && r["basis_ref"]["ref_id"] == basis).collect() };
-    for id in ["stop_B", "spring_B"] {
-        // Each case's row under the agreed id, unqualified in the second case too.
-        for case in [CASE, "case:b"] {
-            let row = along_of(id, case);
-            assert_eq!(row.len(), 1, "{case} {id}");
-            assert_eq!(row[0]["id"], format!("result:support-along-direction-v1:{}:{case}{}:{id}", case.len(), id.len()), "{case} {id}");
-        }
-        let (a, b) = (along_of(id, CASE)[0]["value"].as_f64().unwrap(), along_of(id, "case:b")[0]["value"].as_f64().unwrap());
-        for combination in ["C_SIGNED", "C_ABS", "C_SRSS", "C_ENV", "C_DIFF"] {
-            let along = along_of(id, combination);
-            assert_eq!(along.len(), 1, "{combination} {id}: {along:?}");
-            assert_eq!(along[0]["id"], format!("result:combination:{combination}:support-action:{}:{id}:along_direction", id.len()), "{combination} {id}");
-            let component = rows(&out).iter().find(|r| r["kind"] == "support_reaction_component_v2" && r["entity_ref"] == id && r["basis_ref"]["ref_id"] == combination && r["metadata"]["component"] == "Fx").unwrap();
-            // The group's derivation and sign meaning, as its components'.
-            assert_eq!(along[0]["metadata"]["basis"], component["metadata"]["basis"], "{combination} {id}");
-            assert_eq!(along[0]["metadata"]["sign_convention"], component["metadata"]["sign_convention"], "{combination} {id}");
-        }
-        assert_eq!(along_of(id, "C_SIGNED")[0]["value"].as_f64().unwrap(), 2.0 * a - b, "{id}: 2a - b");
-        assert_eq!(along_of(id, "C_ABS")[0]["value"].as_f64().unwrap(), a.abs() + b.abs(), "{id}: |a| + |b|");
-        assert_eq!(along_of(id, "C_DIFF")[0]["value"].as_f64().unwrap(), a - b, "{id}: a - b");
-    }
-    let text = serde_json::to_string_pretty(&json!({"request": doc, "envelope": out})).unwrap() + "\n";
-    if let Ok(path) = std::env::var("OPENPIPESTRESS_WRITE_SKEW_ALONG_COMBINATIONS_FIXTURE") {
-        std::fs::write(path, &text).unwrap();
-        return;
-    }
-    assert_eq!(text, include_str!("../../../../fixtures/results/skew_along_direction_combinations_preview.json"), "rewrite with OPENPIPESTRESS_WRITE_SKEW_ALONG_COMBINATIONS_FIXTURE");
-}
 
 /// Astra B4 (RT-A3's re-check criteria): a skewed stop d = (1.5, 1, 0) at B under the
 /// finite force (−1e308, 1e308, 0) has a free-coordinate force 2.5e308 outside binary64. The
@@ -607,7 +476,6 @@ fn a_transformed_load_outside_binary64_is_refused_on_the_numerically_unresolved_
     }
 }
 
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn every_inclined_case_on_the_new_section_solves_to_its_reference_or_is_refused_by_name() {
     let refs: Value = serde_json::from_str(include_str!("../../../reference/supports/skew.json")).unwrap();
@@ -662,7 +530,6 @@ fn every_inclined_case_on_the_new_section_solves_to_its_reference_or_is_refused_
     assert_eq!((solved.len(), refused.len()), (16, 9), "{solved:?} {refused:?}");
 }
 
-#[cfg(not(swbpipe_replay))]
 fn combined_document(records: &[Record], load: [f64; 3]) -> Value {
     let line = |factors: [f64; 2]| json!([{"load_case": CASE, "factor": factors[0]}, {"load_case": "case:b", "factor": factors[1]}]);
     let mut doc = document(records, load);
@@ -687,7 +554,6 @@ fn combined_document(records: &[Record], load: [f64; 3]) -> Value {
     doc
 }
 
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn a_combined_force_along_an_inclined_support_follows_its_cases() {
     // Why: The solve is linear, so +700 N gives -700/1024 of the exact reference for -1024 N.
@@ -739,7 +605,6 @@ fn a_combined_force_along_an_inclined_support_follows_its_cases() {
     }
 }
 
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn the_old_reader_forms_the_combined_force_along_an_inclined_support_itself() {
     let mut doc = combined_document(&[stop("stop_B", [3.0, 4.0, 0.0])], [0.0, -1024.0, 0.0]);

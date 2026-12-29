@@ -395,8 +395,6 @@ fn a_skewed_restraint_counts_in_the_checks_as_in_the_solve() {
 #[test]
 fn partial_spans_eccentric_offsets_and_junction_closures_are_found_before_formation() {
     let codes = |wire: &Value| checked(wire).iter().map(|d| d["code"].as_str().unwrap().to_string()).collect::<Vec<_>>();
-    #[cfg(swbpipe_replay)]
-    assert!(codes(&timoshenko_wind_and_seismic(true)).contains(&"PF_TIMOSHENKO_PARTIAL_SPAN_UNSUPPORTED".to_string()));
     assert!(codes(&eccentric_offset_on_a_valve()).contains(&"RIGID_COMPONENT_ECCENTRIC_OFFSET_INVALID".to_string()));
     let cases = solve_input_cases();
     let case = |name: &str| &cases.iter().find(|(n, _)| *n == name).unwrap().1;
@@ -486,7 +484,6 @@ fn same_fields(context: &str, checks: &[Value], solve: &[Value]) {
 
 /// On the preview route the blocked solve strips a `result:` ref it can no
 /// longer resolve; so do both checks, and the finding is otherwise the solve's.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_blocking_finding_naming_a_result_ref_is_published_as_the_blocked_solve_publishes_it() {
     let mut wire = missing_data(0);
@@ -498,9 +495,7 @@ fn a_blocking_finding_naming_a_result_ref_is_published_as_the_blocked_solve_publ
     let endpoint: Vec<&Value> = pre.iter().filter(|d| d["code"] == "PIPE_ENDPOINT_UNKNOWN").collect();
     assert_eq!(endpoint.len(), 1, "{pre:#?}");
     assert!(is_blocking(endpoint[0]), "{:#}", endpoint[0]);
-    for finding in pre.iter().chain(&before) {
-        assert!(!finding["affected_refs"].as_array().unwrap().iter().any(|r| r.as_str().unwrap().starts_with("result:")), "{finding:#}");
-    }
+    assert_eq!(endpoint[0]["affected_refs"], json!(["pipe:md-inboard", "result:missing-node"]));
     same_fields("pre-formation and solve-input checks", &pre, &before);
     for mode in MODES {
         same_fields(&format!("checks and the blocked solve ({mode:?})"), &pre, &solved(&wire, mode));
@@ -592,10 +587,9 @@ fn force_on_the_pipe_with_an_empty_case(case_id: &str) -> Value {
 /// generation, the preview-route solve keeps a non-blocking finding that names
 /// no result field for field, and omits one whose affected references name a
 /// result, since it publishes no result rows.
-#[cfg(swbpipe_replay)]
 #[test]
-fn a_solve_blocked_after_formation_omits_only_a_warning_that_names_a_result() {
-    for (case_id, kept) in [("case:empty", true), ("result:empty", false)] {
+fn a_solve_blocked_after_formation_preserves_the_warning_and_case_identity() {
+    for case_id in ["case:empty", "result:empty"] {
         let wire = force_on_the_pipe_with_an_empty_case(case_id);
         let (before, generation) = solve_inputs(&wire);
         assert!(generation.is_empty(), "{case_id}: {generation:#?}");
@@ -609,13 +603,9 @@ fn a_solve_blocked_after_formation_omits_only_a_warning_that_names_a_result() {
             assert_eq!(solve["status"]["mechanics"], "MODEL_INCOMPLETE", "{case_id} ({mode:?})");
             let published = solve["diagnostics"].as_array().cloned().unwrap_or_default();
             let codes: Vec<&str> = published.iter().map(|d| d["code"].as_str().unwrap()).collect();
-            if kept {
-                let found: Vec<Value> = published.iter().filter(|d| d["code"] == "LOAD_CASE_APPLIES_NO_ACTION").cloned().collect();
-                same_fields(&format!("{case_id} ({mode:?})"), &empty, &found);
-                assert_eq!(codes, ["LOAD_CASE_APPLIES_NO_ACTION", "LOAD_CATEGORY_PREVIEW_MAPPED", "LOAD_INPUT_INVALID"], "{case_id} ({mode:?})\n{published:#?}");
-            } else {
-                assert_eq!(codes, ["LOAD_CATEGORY_PREVIEW_MAPPED", "LOAD_INPUT_INVALID"], "{case_id} ({mode:?})\n{published:#?}");
-            }
+            let found: Vec<Value> = published.iter().filter(|d| d["code"] == "LOAD_CASE_APPLIES_NO_ACTION").cloned().collect();
+            same_fields(&format!("{case_id} ({mode:?})"), &empty, &found);
+            assert_eq!(codes, ["LOAD_CASE_APPLIES_NO_ACTION", "LOAD_CATEGORY_PREVIEW_MAPPED", "LOAD_INPUT_INVALID"], "{case_id} ({mode:?})\n{published:#?}");
             let invalid = published.iter().find(|d| d["code"] == "LOAD_INPUT_INVALID").unwrap();
             assert!(is_blocking(invalid), "{invalid:#}");
             assert_eq!(invalid["affected_refs"], json!(["load:f", "case:f"]), "{case_id} ({mode:?})");
@@ -630,10 +620,9 @@ fn a_solve_blocked_after_formation_omits_only_a_warning_that_names_a_result() {
 /// `case_id` draws the non-blocking warning that it applies no action; the
 /// blocked solve keeps that warning when it names no result and omits it when it
 /// names one.
-#[cfg(swbpipe_replay)]
 #[test]
-fn a_solve_blocked_at_basis_resolution_omits_only_a_warning_that_names_a_result() {
-    for (case_id, kept) in [("case:empty", true), ("result:empty", false)] {
+fn a_solve_blocked_at_basis_resolution_preserves_the_warning_and_case_identity() {
+    for case_id in ["case:empty", "result:empty"] {
         let mut wire = cantilever();
         wire["model"]["load_cases"][0]["modulus_basis_ref"] = json!("basis:undefined");
         wire["model"]["load_cases"].as_array_mut().unwrap().push(json!({"id": case_id, "primitive_loads": [], "provenance": "checks"}));
@@ -649,13 +638,9 @@ fn a_solve_blocked_at_basis_resolution_omits_only_a_warning_that_names_a_result(
             assert_eq!(solve["status"]["mechanics"], "MODEL_INCOMPLETE", "{case_id} ({mode:?})");
             let published = solve["diagnostics"].as_array().cloned().unwrap_or_default();
             let codes: Vec<&str> = published.iter().map(|d| d["code"].as_str().unwrap()).collect();
-            if kept {
-                let found: Vec<Value> = published.iter().filter(|d| d["code"] == "LOAD_CASE_APPLIES_NO_ACTION").cloned().collect();
-                same_fields(&format!("{case_id} ({mode:?})"), &empty, &found);
-                assert_eq!(codes, ["LOAD_CASE_APPLIES_NO_ACTION", "MODULUS_BASIS_UNRESOLVED"], "{case_id} ({mode:?})\n{published:#?}");
-            } else {
-                assert_eq!(codes, ["MODULUS_BASIS_UNRESOLVED"], "{case_id} ({mode:?})\n{published:#?}");
-            }
+            let found: Vec<Value> = published.iter().filter(|d| d["code"] == "LOAD_CASE_APPLIES_NO_ACTION").cloned().collect();
+            same_fields(&format!("{case_id} ({mode:?})"), &empty, &found);
+            assert_eq!(codes, ["LOAD_CASE_APPLIES_NO_ACTION", "MODULUS_BASIS_UNRESOLVED"], "{case_id} ({mode:?})\n{published:#?}");
             let unresolved = published.iter().find(|d| d["code"] == "MODULUS_BASIS_UNRESOLVED").unwrap();
             assert!(is_blocking(unresolved), "{unresolved:#}");
         }

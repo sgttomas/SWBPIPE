@@ -276,50 +276,7 @@ fn a_tee_must_join_three_pipes_with_distinct_header_and_branch() {
     }
 }
 
-/// Owner ruling (2026-10-23): topology findings warn, not refuse, and the warning
-/// says plainly that the tee's branch stress factors are still applied to the
-/// pipes it names; without entered factors the warning claims none.
-#[cfg(swbpipe_replay)]
-#[test]
-fn an_invalid_tee_says_which_branch_stress_factors_still_apply() {
-    let with_factors = |mut model: Value| {
-        model["model"]["components"][0]["modifiers"] = json!({
-            "branch_header_sif_user_value": {"value": 1.4, "unit": "none"},
-            "branch_branch_sif_user_value": {"value": 1.9, "unit": "none"},
-            "flexibility_factor_user_value": {"value": 1.0, "unit": "none"},
-            "source_reference": "w8_invented_factors"
-        });
-        model
-    };
-    let intensified = |v: &Value, pipe: &str| {
-        v["results"].as_array().unwrap().iter().filter(|r| {
-            let id = r["id"].as_str().unwrap_or("");
-            id.contains("intensified-bending:component-tee") && id.contains(&pipe.replace(':', "-"))
-        }).count()
-    };
-    for mode in MODES {
-        let v = envelope(&with_factors(run_with_tee(false, "pipe:a-b", "pipe:b-c")), mode);
-        let found = with_code(&v, "BRANCH_TOPOLOGY_INVALID");
-        assert_eq!(found.len(), 1, "{:?}", diagnostics(&v));
-        assert!(found[0]["message"].as_str().unwrap().ends_with(
-            "node node:b joins 2; its branch stress factors are still applied (header SIF to pipe:a-b, branch SIF to pipe:b-c)"
-        ), "{}", found[0]["message"]);
-        assert!(intensified(&v, "pipe:a-b") > 0 && intensified(&v, "pipe:b-c") > 0, "the named factors are applied");
 
-        let v = envelope(&with_factors(run_with_tee(true, "pipe:b-d", "pipe:b-d")), mode);
-        let found = with_code(&v, "BRANCH_TOPOLOGY_INVALID");
-        assert!(found[0]["message"].as_str().unwrap().ends_with(
-            "node node:b joins 3; its branch stress factors are still applied (header SIF to pipe:b-d)"
-        ), "{}", found[0]["message"]);
-        assert!(intensified(&v, "pipe:b-d") > 0);
-        assert_eq!(intensified(&v, "pipe:a-b") + intensified(&v, "pipe:b-c"), 0);
-
-        let v = envelope(&run_with_tee(false, "pipe:a-b", "pipe:b-c"), mode);
-        assert_eq!(intensified(&v, "pipe:a-b") + intensified(&v, "pipe:b-c"), 0, "no factors entered");
-    }
-}
-
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn the_warning_for_a_badly_joined_tee_names_the_factors_in_use() {
     let factors = |header: Option<f64>, branch: Option<f64>| {
@@ -400,15 +357,15 @@ fn published_sides(v: &Value) -> Vec<String> {
     let rows = v["results"].as_array().cloned().unwrap_or_default();
     let mut sides = Vec::new();
     let mut records = 0;
-    for case in v["contract_evidence"]["preview_cases"].as_array().into_iter().flatten() {
+    for case in v["contract_evidence"]["exact_cases"].as_array().into_iter().flatten() {
         for record in case["intensified_measures"].as_array().into_iter().flatten() {
             if record["component_id"] != "component:tee" {
                 continue;
             }
             records += 1;
             let id = record["result_id"].as_str().unwrap();
-            assert!(rows.iter().any(|r| r["id"] == id && r["kind"] == "component_equal_factor_intensified_bending_stress_v1"
-                && r["entity_ref"] == "component:tee"), "the record's row {id} is published");
+            assert!(rows.iter().any(|r| r["id"] == id && r["kind"] == "branch_intensified_bending_stress_v1"
+                && r["entity_ref"] == record["pipe_id"]), "the record's row {id} is published");
             let side = match record["factor_role"].as_str() {
                 Some("branch_header") => "header",
                 Some("branch_branch") => "branch",
@@ -420,8 +377,8 @@ fn published_sides(v: &Value) -> Vec<String> {
             }
         }
     }
-    let tee_rows = rows.iter().filter(|r| r["kind"] == "component_equal_factor_intensified_bending_stress_v1"
-        && r["entity_ref"] == "component:tee").count();
+    let tee_rows = rows.iter().filter(|r| r["kind"] == "branch_intensified_bending_stress_v1"
+        ).count();
     assert_eq!(tee_rows, records, "every published intensified row of the tee has its record");
     sides.sort_by_key(|side| !side.starts_with("header"));
     sides
@@ -438,7 +395,6 @@ fn published_sides(v: &Value) -> Vec<String> {
 /// pipe realized as a curved-bend arc; and a valid tee (no warning). Also a tee
 /// without modifiers, and a model refused for missing supports (the warning
 /// stays; nothing is claimed).
-#[cfg(swbpipe_replay)]
 #[test]
 fn the_branch_warning_names_exactly_the_published_sides() {
     let factors = [

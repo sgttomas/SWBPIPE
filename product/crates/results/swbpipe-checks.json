@@ -77,7 +77,6 @@
         "product/runner/verification/expected/systems/__init__.py",
         "product/runner/verification/expected/systems/system_common.py",
         "product/runner/verification/expected/systems/t3.py",
-        "product/runner/verification/held.py",
         "product/runner/verification/prepare.py",
         "product/runner/verification/recovery.py",
         "product/runner/verification/replay.py",

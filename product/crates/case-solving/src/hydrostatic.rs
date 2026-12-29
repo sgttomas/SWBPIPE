@@ -309,22 +309,9 @@ pub(crate) fn authored_magnitude(model: &PreviewModel, case_id: &str, load: &cra
         .map_or(load.magnitude.value, |item| item.authored_magnitude)
 }
 
-/// Every refusal of the hydrostatic test cases of `model` (read only, before
-/// the lowering), appended to `diagnostics`, and the contents resolution of
-/// each admitted test case. On the pressure-free route each test case is
-/// refused by name and nothing is resolved.
 pub(crate) fn judge(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) -> Vec<ContentsResolution> {
-    let exact = !crate::replaying() || model.pressure_contract.is_some();
     let mut resolved = Vec::new();
     if !model.load_cases.iter().any(|case| case.test_condition.is_some()) {
-        return resolved;
-    }
-    if !exact {
-        for case in model.load_cases.iter().filter(|case| case.test_condition.is_some()) {
-            diagnostics.push(case_diag(&case.id, "pressure-free", LOAD_CASE_TEST_CONDITION_PRESSURE_FREE,
-                format!("load case `{}` is a hydrostatic test on a document without a pressure contract; the test is solved on the exact pressure route only and is never solved as an ordinary case, so nothing is solved", case.id),
-                vec![case.id.clone()]));
-        }
         return resolved;
     }
     // The held set reads DOF tokens as the solve will: after the lowering of
@@ -689,7 +676,6 @@ pub(crate) fn solve_held_case(
     solver_mode: crate::PreviewSolverMode,
     source_budget: &mut crate::SourceRecoveryBudget,
     diagnostics: &mut Vec<Diagnostic>,
-    invocation: crate::case_role::InvocationToken,
 ) -> HeldOutcome {
     if !holds_supports(load_case) {
         return HeldOutcome::NotHeld;
@@ -711,7 +697,7 @@ pub(crate) fn solve_held_case(
             },
         }
     };
-    let Some(built) = crate::build_model_for_basis(&replaced, &basis_materials, resolved.map(|state| &state.pairs), #[cfg(any(test, swbpipe_replay))] None, diagnostics)
+    let Some(built) = crate::build_model_for_basis(&replaced, &basis_materials, resolved.map(|state| &state.pairs), diagnostics)
         .filter(|_| !crate::has_blocking(diagnostics))
     else {
         return HeldOutcome::Blocked;
@@ -738,7 +724,6 @@ pub(crate) fn solve_held_case(
     match crate::solve_load_case_observed(
         &replaced, &built, &basis_materials, &stiffness, &boundary.restrained_dofs, &boundary.springs, load_case,
         record.as_deref(), solver_mode, None, source_budget, resolved, diagnostics,
-        crate::case_role::CaseRole::Own(Some(invocation)),
     ) {
         Ok(solve) => HeldOutcome::Solved(Box::new(solve)),
         Err(error) => HeldOutcome::Failed(error),

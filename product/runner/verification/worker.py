@@ -2,7 +2,7 @@
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 import json
 import os
@@ -21,7 +21,7 @@ from .expected import live, physics
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
 from .expected.runtime import Build
-from .programs import check, record
+from .product_source import binary_digest
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,12 @@ class Executables:
     desktop: Path
     host: Path
     typed: Path
+    built: tuple = field(init=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "built", tuple(
+            (p, binary_digest(p)) for p in (self.desktop, self.host, self.typed)
+        ))
 
 
 def check_programs(programs, target, used):
@@ -62,14 +68,12 @@ def compile_app(root, target):
     desktop = target / "release/swbpipe-app"
     require(desktop.is_file() and set(binaries) == {"swbpipe_app", "swbpipe_solve_process"},
             "missing native application or comparison entry")
-    record(root, target)
     return Executables(desktop, binaries["swbpipe_app"], binaries["swbpipe_solve_process"])
 
 
 class Host:
     def __init__(self, programs, typed, *, stderr=None):
-        # Why: The host starts these two itself, where the check on our own starts cannot see them.
-        self.started = (programs.typed if typed else programs.desktop, programs.typed)
+        self.started = programs.built
         self.check_started()
         env = dict(os.environ, SWBPIPE_COMPARE_EXECUTABLE=str(programs.typed if typed else programs.desktop))
         env["SWBPIPE_COMPARE_REFERENCE"] = str(programs.typed)
@@ -91,8 +95,8 @@ class Host:
         self.reader.start()
 
     def check_started(self):
-        for path in self.started:
-            check(path)
+        for path, digest in self.started:
+            require(binary_digest(path) == digest, f"changed worker binary {path}")
 
     def receive(self):
         try:

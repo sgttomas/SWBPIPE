@@ -143,21 +143,21 @@ def support_output(reply, case):
     return output
 
 
-def matching_states(cases, weak, product, replay):
-    """Keep the replay state outside the independently checked W16 alternatives."""
+def matching_states(cases, weak, product, base):
+    """Keep the base state outside the independently checked W16 alternatives."""
     states = {}
     for case in cases:
         if case in weak:
             continue
         current = support_output(product, case).states
-        original = support_output(replay, case).states
+        original = support_output(base, case).states
         require(current == original, f"{case} changed support states {original} -> {current}")
         if current:
             states[case] = current
     return states
 
 
-def weak_contacts(request, weak, product, replay):
+def weak_contacts(request, weak, product, base):
     """Check each entry against whole readings without crediting a state as a numerical measurement."""
     observed = {}
     for key, record in weak.items():
@@ -165,7 +165,7 @@ def weak_contacts(request, weak, product, replay):
         choices = [dict(states=s, values=[]) for s in record["weak_states"]]
         expected = dict(address, readings=choices, values=[])
         observed[key] = {}
-        for entry, reply in (("product", product), ("replay", replay)):
+        for entry, reply in (("product", product), ("base", base)):
             output = support_output(reply, key)
             actual = dict(address, solved=True, states=output.states, values=[])
             require(evaluate(expected, actual).passed, f"{key} {entry} unrecognized weak states {output.states}")

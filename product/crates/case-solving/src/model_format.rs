@@ -1,7 +1,6 @@
 //! Model document format (DEL-04-08 Design `b7-plan.md`, "Current model format").
 //!
-//! Product models with or without pressure use exact mechanics. The original
-//! distinction between documents is used by the historical test driver.
+//! Product models with or without pressure use exact mechanics.
 //! Model documents 0.1.0, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0 and 0.8.0 are
 //! retired: they are refused by name with a re-author diagnostic, and nothing
 //! migrates. 0.8.0 is 0.7.0 plus a reducer's optional `geometry.eccentric_offset`
@@ -9,7 +8,6 @@
 //! operating-condition, direction, difference-basis and dynamics members (Design
 //! `model-document-0.9.0.md`).
 
-use crate::PreviewModel;
 
 /// The current model document version.
 pub const MODEL_SCHEMA_VERSION: &str = "0.9.0";
@@ -30,12 +28,6 @@ pub fn retired_model_schema_message(version: &str) -> String {
     )
 }
 
-/// Whether `model` is pressure-free: a current-version document that carries no
-/// pressure contract. The presence of the contract decides the route; the
-/// version only says the document is in the current format.
-pub(crate) fn is_pressure_free(model: &PreviewModel) -> bool {
-    model.schema_version == MODEL_SCHEMA_VERSION && model.pressure_contract.is_none()
-}
 
 /// Authored raw group presence, including null. This transports the same group
 /// selector to authoring; it grants neither model validity nor numerical standing.
@@ -52,6 +44,7 @@ pub fn carries_load_reference_state(model: &serde_json::Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PreviewModel;
     use serde_json::json;
 
     fn model(version: &str, contract: Option<serde_json::Value>) -> PreviewModel {
@@ -68,22 +61,20 @@ mod tests {
         serde_json::from_value(raw).unwrap()
     }
 
-    /// Pressure-freedom keys on the contract's absence on the current version. Keying it on
-    /// the version string alone (a 0.9.0 document with a contract would count) or on the
-    /// retired versions fails here.
     #[test]
-    fn pressure_free_keys_on_the_contracts_absence_not_the_version() {
-        assert!(is_pressure_free(&model(MODEL_SCHEMA_VERSION, None)));
+    fn current_models_use_exact_mechanics_with_or_without_pressure() {
+        let is_exact = |model: &PreviewModel| crate::pressure_runtime::is_exact(model);
+        assert!(is_exact(&model(MODEL_SCHEMA_VERSION, None)));
         let exact = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
-        assert!(!is_pressure_free(&model(MODEL_SCHEMA_VERSION, Some(exact.clone()))));
+        assert!(is_exact(&model(MODEL_SCHEMA_VERSION, Some(exact.clone()))));
         for version in RETIRED_MODEL_SCHEMA_VERSIONS {
             assert!(is_retired_model_schema_version(version));
-            assert!(!is_pressure_free(&model(version, None)), "{version} is retired");
+            assert!(!is_exact(&model(version, None)), "{version} is retired");
         }
         for version in ["0.5.1", "0.6.1", "0.7.1", "0.8.1", "0.9.1", "0.10.0", "1.0.0"] {
             assert!(!is_retired_model_schema_version(version), "{version}");
         }
-        assert!(!is_pressure_free(&model("0.3.0", Some(exact))));
+        assert!(!is_exact(&model("0.3.0", Some(exact))));
         assert_eq!(RETIRED_MODEL_SCHEMA_VERSIONS, ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0"]);
         assert_eq!(retired_model_schema_message("0.8.0"), "model document 0.8.0 is retired; re-author it as model document 0.9.0 (a pressure-free model omits pressure_contract). Nothing is migrated.");
         let message = retired_model_schema_message("0.2.0");

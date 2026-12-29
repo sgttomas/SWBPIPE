@@ -459,10 +459,6 @@ fn an_ordinary_solve_without_a_friction_normal_row_is_refused() {
     assert_eq!(calls[0].laws, [Law::NormalUnpublished]);
 }
 
-/// The held-status solve: the accounting laws hold for every support; the
-/// admissibility of a state is suspended only for a support its report names.
-/// The document's own cases publish; a refused held solve withholds its
-/// combination by the existing held gate.
 mod held {
     use super::*;
 
@@ -506,49 +502,23 @@ mod held {
                 "difference_basis": "operating_minus_sustained", "subtrahend_support_state": "minuend_final", "provenance": PROV}]}, "materials": []})
     }
 
-    fn text(envelope: &Value) -> String {
-        envelope.to_string()
-    }
-
     #[test]
-    fn the_report_names_supports_and_the_gate_suspends_only_their_admissibility() {
+    fn the_two_cases_publish_without_a_held_operand() {
         for mode in MODES {
-            let doc = document();
-            let (envelope, findings) = solve(&doc, mode, None);
-            assert_published(&envelope, "held");
-            // Own cases S and O, then S's held solve, every call clean.
-            let held: Vec<_> = findings.iter().filter(|(_, held, _)| *held).collect();
-            assert_eq!(held.len(), 1, "{findings:?}");
-            assert!(findings.iter().all(|(_, _, laws)| laws.is_empty()), "{findings:?}");
-            // The report names support:t, held active against S's solution, and not support:v.
-            let all = text(&envelope);
-            assert!(all.contains("HELD_STATUS_RELEASED"), "{all}");
-            assert!(all.contains("support:t held active, classified inactive"), "the report names the support");
-            assert!(!all.contains("support:v held"), "support:v is not named");
-            assert!(!all.contains("HELD_STATUS_SOLVE_FAILED"));
-
-            // A named support's admissibility is suspended: its held state off its seat passes.
-            let (envelope, findings) = solve(&doc, mode, Some(|_, held, rows, _| if held { set(rows, "global_nodal_displacement_x", "node:b", 1.0) }));
-            assert!(findings.iter().all(|(_, _, laws)| laws.is_empty()), "{findings:?}");
-            assert!(!text(&envelope).contains("HELD_STATUS_SOLVE_FAILED"));
-
-            // An unnamed support's admissibility is not: support:v pulling is refused, and
-            // the held operand is withheld while the document's own cases publish.
-            let (envelope, findings) = solve(&doc, mode, Some(|_, held, rows, total| if held { set_component(rows, "support:v", "Fz", -1000.0); total[8] = -1000.0; }));
-            let held_laws: Vec<_> = findings.iter().filter(|(_, h, _)| *h).map(|(_, _, l)| l.clone()).collect();
-            assert_eq!(held_laws, [vec![Law::StopPulls, Law::GroupInfeasible]]);
-            assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
-            assert!(text(&envelope).contains("HELD_STATUS_SOLVE_FAILED"), "the combination is withheld by the held gate");
-
-            // The accounting laws hold for a named support: out of balance at its node.
-            let (envelope, findings) = solve(&doc, mode, Some(|_, held, _, total| if held { total[6] += 10.0 }));
-            let held_laws: Vec<_> = findings.iter().filter(|(_, h, _)| *h).map(|(_, _, l)| l.clone()).collect();
-            assert_eq!(held_laws, [vec![Law::NodeOutOfBalance]]);
-            assert!(text(&envelope).contains("HELD_STATUS_SOLVE_FAILED"));
+            let (envelope, findings) = solve(&document(), mode, None);
+            assert_published(&envelope, "ordinary cases");
+            assert_eq!(findings.len(), 2);
+            assert!(findings.iter().all(|(_, held, laws)| !held && laws.is_empty()));
+            assert!(envelope["contract_evidence"].get("held_status_derivation").is_none());
+            assert!(envelope["results"].as_array().unwrap().iter().all(|r| r["basis_ref"]["ref_id"] != COMB));
+            let named = envelope["diagnostics"].as_array().unwrap().iter()
+                .filter(|d| d["code"] == "LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD")
+                .collect::<Vec<_>>();
+            assert_eq!(named.len(), 1);
+            assert_eq!(named[0]["affected_refs"], json!([COMB]));
         }
     }
 }
-
 
 #[test]
 fn the_producer_raises_the_module_s_code() {
@@ -609,7 +579,7 @@ fn a_confirmed_case_is_judged_against_the_totals_its_rows_are_published_from() {
 /// relative row in a moved-ground case on each route.
 mod table {
     use super::*;
-    use crate::support_law_gate::{GateCall, INPUT_HELD_STATE};
+    use crate::support_law_gate::GateCall;
     use faults::{apply, Fault, FAULTS};
     use open_pipe_stress_result_export::support_law::{Fact, Need, FACTS};
     use std::collections::HashSet;
@@ -688,7 +658,6 @@ mod table {
         let mode = PreviewSolverMode::DenseScrutiny;
         let mut refused: HashSet<(String, Fact)> = HashSet::new();
         let mut relative: HashSet<String> = HashSet::new();
-        let mut held_state = false;
         let mut pairs: HashSet<(String, Fact)> = HashSet::new();
         for (name, route, doc) in fixtures() {
             let (envelope, calls) = solve_recorded(&doc, mode, None);
@@ -726,7 +695,6 @@ mod table {
                         if *fact == Fact::Relative && *need == Need::Required {
                             relative.insert(format!("{route:?}"));
                         }
-                        held_state |= call.held && *fact == Fact::State && matches!(source, Source::Rows { kinds, .. } if kinds.contains(&INPUT_HELD_STATE));
                     }
                 }
             }
@@ -742,7 +710,6 @@ mod table {
                 assert!(pairs.contains(&(format!("{route:?}"), fact)), "{route:?}: {fact:?} never made to disagree");
             }
         }
-        assert!(held_state, "no held-status solve's held state");
     }
 
     /// F4 of the first round-two review: the pressure-free scale is the magnitude the
@@ -808,17 +775,9 @@ mod table {
         }
     }
 
-    /// A nonlinear support whose own record also rigidly restrains a degree of freedom a
-    /// spring acts on (a one-way rest on UY whose record also restrains UZ, beside a
-    /// 1,000 N/m spring on UZ): on the pressure-free route its reaction and action rows
-    /// are withheld (DEL-04-04's term; `SUPPORT_ACTION_ATTRIBUTION_WITHHELD` names it),
-    /// so its force is not judged as a row and its state is judged against the node
-    /// total; on the exact route its rows publish. By hand statics the rest fixes the
-    /// tip's UY, where the only UY load (5 kN down) acts, so it bears the whole 5 kN.
-    /// Both routes publish it active with no finding; the pressure-free route's rest
-    /// published released, written in, is refused by the states against the total.
+    // Why: The spring acts on UZ. The active rest alone takes all 5 kN on UY.
     #[test]
-    fn a_withheld_nonlinear_support_is_judged_by_its_state_against_the_total() {
+    fn a_shared_rest_carries_the_five_kilonewton_load_and_cannot_be_released() {
         let rest = json!({"id": "support:rest", "node": "node:1", "family": "nonlinear", "restraints": ["UZ"], "provenance": PROV,
             "nonlinear": {"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"}});
         let spring = json!({"id": "support:spring", "node": "node:1", "family": "spring", "restraints": ["UZ"], "stiffness": {"dof": "UZ", "value": q(1000.0, "N/m")}, "provenance": PROV});
@@ -834,14 +793,11 @@ mod table {
                 assert_eq!(state, 1.0, "{label}");
                 let force = results.iter().find(|r| r["kind"] == REACTION && r["entity_ref"] == "support:rest").map(|r| r["value"].as_f64().unwrap());
                 let warned = envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD" && d["message"].as_str().unwrap().contains("support:rest"));
-                if route == Route::PressureFree {
-                    assert!(force.is_none() && warned, "{label}: the rest's force is withheld and named");
-                    let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, STATE, "support:rest", 0.0));
-                    assert_eq!(altered[0].laws, [Law::GroupInfeasible], "{label} released");
-                } else {
-                    let force = force.expect("the exact route publishes the rest's force");
-                    assert!((force - 5000.0).abs() <= 1e-9 * 5000.0, "{label}: {force}");
-                }
+                assert!(!warned, "{label}");
+                let force = force.expect("the rest's force");
+                assert!((force - 5000.0).abs() <= 1e-9 * 5000.0, "{label}: {force}");
+                let altered = solve_altering(&doc, mode, "case:c", false, |rows, _| set(rows, STATE, "support:rest", 0.0));
+                assert!(altered[0].laws.contains(&Law::GroupInfeasible), "{label} released: {:?}", altered[0].laws);
             }
         }
     }
@@ -982,17 +938,9 @@ mod table {
         }
     }
 
-    /// J3 (third round): a support whose force the pressure-free route withholds
-    /// publishes its state and displacement rows and none of its reaction or action
-    /// rows, on any axis (DEL-04-04, the withholding term; LIM-048;
-    /// `preview_physics::support_rows_of` gives it no signed action row and the
-    /// renderer removes its final reaction). The arrangement of
-    /// `a_withheld_nonlinear_support_is_judged_by_its_state_against_the_total`: its
-    /// published rows are admitted; a reaction row, or a component on its own DOF, on
-    /// the axis its record restrains (99,999 N, the reader's case) or a zero on
-    /// another axis, written in, is refused as a row out of place.
+    // Why: A force may act on the stop or a restrained axis. Other axes may carry only a structural zero.
     #[test]
-    fn round_three_a_withheld_support_publishes_no_reaction_or_action_row() {
+    fn round_three_a_published_support_rejects_duplicate_and_misplaced_actions() {
         let rest = json!({"id": "support:rest", "node": "node:1", "family": "nonlinear", "restraints": ["UZ"], "provenance": PROV,
             "nonlinear": {"behavior": "one_way", "dof": "UY", "initial_state": "active", "active_when": "positive_reaction"}});
         let spring = json!({"id": "support:spring", "node": "node:1", "family": "spring", "restraints": ["UZ"], "stiffness": {"dof": "UZ", "value": q(1000.0, "N/m")}, "provenance": PROV});
@@ -1016,16 +964,21 @@ mod table {
             assert!(calls[0].laws.is_empty(), "{mode:?}: {:?}", calls[0].laws);
             let published: Vec<&str> = envelope["results"].as_array().unwrap().iter().filter(|r| r["entity_ref"] == "support:rest").map(|r| r["kind"].as_str().unwrap()).collect();
             assert!(published.contains(&STATE) && published.contains(&DISPLACEMENT), "{mode:?}: {published:?}");
-            assert!(!published.iter().any(|k| *k == REACTION || k.starts_with("support_reaction_")), "{mode:?}: {published:?}");
+            assert!(published.contains(&REACTION) && published.contains(&"support_reaction_component_v2"), "{mode:?}: {published:?}");
             for (what, kind, component, value) in [
                 ("a reaction row", REACTION, None, 5000.0),
                 ("a component on its own DOF", "support_reaction_component_v2", Some("Fy"), 5000.0),
                 ("a component on the axis its record restrains", "support_reaction_component_v2", Some("Fz"), 99_999.0),
                 ("a zero component on another axis", "support_reaction_component_v2", Some("Fx"), 0.0),
+                ("a force on another axis", "support_reaction_component_v2", Some("Fx"), 1.0),
             ] {
                 let laws = solve_altering(&doc, mode, "case:c", false, move |rows, _| add(rows, kind, component, value))[0].laws.clone();
                 eprintln!("J3 {what} [{mode:?}]: {laws:?}");
-                assert_eq!(laws, [Law::RowOutOfPlace], "{what} [{mode:?}]");
+                match component {
+                    None | Some("Fy") => assert_eq!(laws, [Law::NotFinite], "{what} [{mode:?}]"),
+                    Some("Fx") if value != 0.0 => assert_eq!(laws, [Law::RowOutOfPlace], "{what} [{mode:?}]"),
+                    _ => assert!(laws.is_empty(), "{what} [{mode:?}]: {laws:?}"),
+                }
             }
         }
     }
@@ -1135,8 +1088,7 @@ mod table {
                 let row = |kind: &str, id: &str| results.iter().find(|r| r["kind"] == kind && r["entity_ref"] == id).map(|r| r["value"].as_f64().unwrap());
                 assert_eq!(row(STATE, "support:rest"), Some(1.0), "{label}");
                 assert_eq!((row(STATE, "support:slider"), row(REACTION, "support:slider"), row(DISPLACEMENT, "support:slider")), (Some(2.0), Some(0.0), Some(0.0)), "{label}");
-                let withheld = route == Route::PressureFree;
-                assert_eq!(row(REACTION, "support:rest").is_none(), withheld, "{label}");
+                assert!((row(REACTION, "support:rest").unwrap() - 20000.0).abs() <= 1e-9 * 20000.0, "{label}");
                 if route == Route::PressureFree {
                     let laws = solve_altering(&doc, mode, "case:c", false, |rows, reactions| {
                         set(rows, STATE, "support:slider", 3.0);
@@ -1474,23 +1426,9 @@ mod table {
         (force - total).abs() / tol
     }
 
-    /// Agent 0's rule on c7 (validation/references/w16_nonlinear_motion, re-versioned
-    /// to 0.9.0): the pressure-free route withholds the guide support:N's force (a
-    /// spring shares its UY), so the friction support's derived normal is compared with
-    /// the reaction total at node:T UY, the guide being the only rigid holder there.
-    /// Its hand working (N/4 = 35,330.281 N): the whole model's Y balance, anchor +
-    /// guide + spring + P_y = 0, the spring support:KY standing on a base moved by
-    /// g = 0.0009765625 m and so carrying k (g - u_y), with u_y = 0 at the guided node:
-    /// guide = -(P_y + anchor F_y) - k g = 141,321.122 - 105,990.842 = 35,330.281 N.
-    /// What is compared is the reaction vector at node:T UY, the rigidly held row's own
-    /// total, which the guide alone carries (the spring acts through the stiffness and
-    /// its base's load). The total compared is the guide's row's, not the total of
-    /// every support at that node and direction (guide and spring together at node:T
-    /// in Y, 141,321.122 N).
-    /// It publishes, in both modes, the normal at the hand value and equal to the
-    /// total bit for bit; a normal altered by 1 N is refused by the comparison.
+    // Why: The guide alone carries the rigid row total. The moving spring contributes k g separately.
     #[test]
-    fn round_two_c7_s_withheld_guide_is_compared_with_its_total() {
+    fn round_two_c7_s_published_guide_is_compared_with_its_total() {
         let mut doc: Value = serde_json::from_str(include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/c7.json")).unwrap();
         doc["model"]["schema_version"] = json!("0.9.0");
         let model = doc["model"].clone();
@@ -1517,7 +1455,7 @@ mod table {
                 let total = call.totals.iter().find(|(n, d, _)| n == "node:T" && *d == "UY").and_then(|t| t.2).expect("the guide's total is formed");
                 assert_eq!(normal.to_bits(), total.to_bits(), "{id} {mode:?}: normal {normal} total {total}");
                 assert!((normal - hand).abs() <= 1e-9 * py.abs(), "{id} {mode:?}: normal {normal} hand {hand}");
-                assert!(row("support_reaction_component_v2", "support:N", Some("Fy")).is_none(), "{id}: the route withholds the guide's force");
+                assert_eq!(row("support_reaction_component_v2", "support:N", Some("Fy")), Some(normal), "{id}");
             }
             fn bump(_: &str, _: bool, rows: &mut Vec<ResultItem>, _: &mut Vec<f64>) {
                 for r in rows.iter_mut().filter(|r| r.kind == NORMAL_DERIVED) {

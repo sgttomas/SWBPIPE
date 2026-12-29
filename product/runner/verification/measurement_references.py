@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 from product.reference.archive import identity
 from product.reference.comparison import compare_expected
-from . import engineering, measurement, measurement_inventory, programs
+from . import engineering, measurement, measurement_inventory, product_source
 from .expected import annular
 from .expected.__main__ import FAMILIES, dispatch, run
 from .measurement_readers import disabled
@@ -62,21 +62,6 @@ def additional(build):
     return dict(records=records, stops=stops)
 
 
-def original_routes(build, inputs):
-    """Record the replay observations otherwise only asserted inside the product comparison."""
-    report = CurrentReport()
-    for name in (contact.LIFT, contact.GAP):
-        fixture = contact.read(name)
-        for case in fixture["cases"]:
-            body = contact.request(name, fixture, case, False)
-            for mode in annular.MODES:
-                rows = contact.answers(body, mode, False, builds=(build,))
-                target, (actual,) = contact.measurements(name, case, body, rows)
-                report.compare("replay contact " + mode, target, actual)
-    frames = annular._check(inputs["obligations"]["annular"], (build,), False)
-    return dict(report.result(), frames=frames)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path, help="release directory of the measurement build")
@@ -85,7 +70,7 @@ def main():
     parser.add_argument("--prepared", type=Path, help="optional verified RF generator output")
     args = parser.parse_args()
     os.environ["SWBPIPE_OFF"] = args.off
-    programs.product(Path.cwd(), args.profile)
+    product_source.verify(Path.cwd(), args.profile, measurement=True)
     inputs = freeze()
     build = Build(Path.cwd(), args.profile, False)
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -95,14 +80,10 @@ def main():
     result["wind_trace"] = wind(build.bin, args.off)
     result["off"] = args.off
     result["build"] = measurement.build_identity(args.profile)
-    for name, reader, args_ in (
-        ("engineering", additional, (build,)),
-        ("original", original_routes, (Build(build.root, build.bin.parent / "historical/release", False), inputs)),
-    ):
-        try:
-            result[name] = reader(*args_)
-        except (ValueError, LookupError, TypeError, ArithmeticError, OSError, subprocess.SubprocessError) as exc:
-            result["coverage_gaps"].append(dict(source=name, reason=str(exc)[:450]))
+    try:
+        result["engineering"] = additional(build)
+    except (ValueError, LookupError, TypeError, ArithmeticError, OSError, subprocess.SubprocessError) as exc:
+        result["coverage_gaps"].append(dict(source="engineering", reason=str(exc)[:450]))
     result = json.loads(json.dumps(result, default=str, allow_nan=False))
     result["evidence"] = measurement_inventory.inventory(result)
     with args.output.open("x") as output:

@@ -238,12 +238,30 @@ fn every_w15c_pf_control_keeps_its_pre_extraction_outcome() {
     let print = std::env::var("RT_A3_2B_PRINT_DIGESTS").is_ok();
     let mut observed = Vec::new();
     for (label, model) in controls() {
-        for route in [#[cfg(swbpipe_replay)] Route::Preview, Route::ExactOutsideRegions] {
+        for route in [Route::ExactOutsideRegions] {
             let route_name = match route { Route::Preview => "preview", Route::ExactOutsideRegions => "exact_outside_regions" };
             let mut digests = Vec::new();
             for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
                 let envelope = serde_json::to_value(run_linear_static_preview_value_with_mode(request(&model, route), mode)
                     .unwrap_or_else(|e| panic!("{label}: typed boundary rejected the request: {e}"))).unwrap();
+                // Why: the undeclared case has E=200 GPa and G=80 GPa. Its matched declaration needs nu=0.25.
+                let mut declared = request(&model, route);
+                declared["model"]["materials"][0]["poisson_ratio"] = qv(0.25, "1");
+                let paired = serde_json::to_value(run_linear_static_preview_value_with_mode(declared, mode).unwrap()).unwrap();
+                assert_eq!(paired["status"]["mechanics"], envelope["status"]["mechanics"], "{label} {mode:?}");
+                let dry = serde_json::to_value(run_linear_static_preview_value_with_mode(
+                    request(&model, Route::Preview), mode).unwrap()).unwrap();
+                assert_eq!(dry["status"]["mechanics"], paired["status"]["mechanics"], "{label} {mode:?}");
+                let blocking = |doc: &Value| doc["diagnostics"].as_array().unwrap().iter()
+                    .filter(|d| d["severity"] == "blocking").map(|d| d["code"].clone()).collect::<Vec<_>>();
+                assert_eq!(blocking(&dry), blocking(&paired), "{label} {mode:?}");
+                let nominal = |doc: &Value| doc["results"].as_array().unwrap().iter()
+                    .filter(|r| !r["id"].as_str().unwrap().ends_with(":reduced-section") && !r["id"].as_str().unwrap().ends_with(":reduced_section"))
+                    .map(|r| (r["id"].as_str().unwrap().to_owned(), r["value"].as_f64().unwrap().to_bits()))
+                    .collect::<Vec<_>>();
+                let left = nominal(&dry);
+                let right = nominal(&paired);
+                assert!(left == right, "{label} {mode:?} {:?} {} {}", left.iter().zip(&right).find(|(a,b)| a != b),left.len(),right.len());
                 digests.push(digest(&envelope));
                 if print {
                     let codes: Vec<&str> = envelope["diagnostics"].as_array().unwrap().iter()
@@ -260,8 +278,8 @@ fn every_w15c_pf_control_keeps_its_pre_extraction_outcome() {
         }
     }
     let expected: Vec<_> = BASELINE.iter()
-        .filter(|(_, route, _)| cfg!(swbpipe_replay) || *route == "exact_outside_regions").collect();
-    assert_eq!(expected.len(), if cfg!(swbpipe_replay) { 46 } else { 23 });
+        .filter(|(_, route, _)| *route == "exact_outside_regions").collect();
+    assert_eq!(expected.len(), 23);
     assert_eq!(observed.len(), expected.len(), "control count");
     for ((label, route, digest), (b_label, b_route, b_digest)) in observed.iter().zip(expected) {
         assert_eq!((label, route), (b_label, b_route));

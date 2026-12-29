@@ -16,18 +16,18 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from product.reference.archive import encode
-from . import numerical, replay, worker
+from . import numerical, product_source, replay, worker
 from .expected import alternate, generate, live, robustness
 from .expected.runtime import Build
 
 
 def binaries(target):
     release = target / "release"
-    programs = worker.Executables(release / "swbpipe-app", release / "host", release / "typed")
     release.mkdir(parents=True)
-    for file in (programs.desktop, programs.host, programs.typed):
-        file.touch()
-    return programs
+    files = [release / name for name in ("swbpipe-app", "host", "typed")]
+    for file in files:
+        file.write_bytes(b"built")
+    return worker.Executables(*files)
 
 
 class NativeComparison(unittest.TestCase):
@@ -170,6 +170,28 @@ class NativeComparison(unittest.TestCase):
                 for check in [annular, supplemental, assess]:
                     self.assertEqual(check.call_count, len(roles)-1)
 
+    def test_worker_bytes_are_bound_before_host_start_and_checked_between_calls(self):
+        for name in ("desktop", "host", "typed"):
+            with self.subTest(name=name), TemporaryDirectory() as temp, patch.object(worker.subprocess, "Popen") as start:
+                programs = binaries(Path(temp))
+                binary = getattr(programs, name)
+                proc = start.return_value
+                proc.stdout = BytesIO(b"SWBPIPE_OBSERVATION 1 ok\n")
+                proc.stdin = BytesIO()
+                proc.wait.return_value = 0
+                host = worker.Host(programs, False)
+                with patch.object(product_source, "sha256", side_effect=AssertionError("unchanged bytes reread")):
+                    self.assertEqual(host.solve(b"{}", "sparse_interactive"), b"ok")
+                info = binary.stat()
+                binary.write_bytes(b"other")
+                os.utime(binary, ns=(info.st_atime_ns, info.st_mtime_ns))
+                with self.assertRaisesRegex(ValueError, "changed worker binary"):
+                    host.solve(b"{}", "dense_scrutiny")
+                host.close()
+                with self.assertRaisesRegex(ValueError, "changed worker binary"):
+                    worker.Host(programs, True)
+                start.assert_called_once()
+
     def test_each_worker_program_must_come_from_its_own_release_target(self):
         with TemporaryDirectory() as temp:
             base, head = Path(temp) / "base-app", Path(temp) / "head-app"
@@ -284,7 +306,7 @@ class NativeComparison(unittest.TestCase):
         with (TemporaryDirectory() as scratch,
               patch.object(prepare, "export"), patch.object(prepare, "check_bindings"),
               patch.object(prepare, "probes"), patch.object(numerical, "separate"),
-              patch.object(prepare.programs, "record"), patch.object(prepare.subprocess, "run") as cargo,
+              patch.object(prepare.product_source, "bind"), patch.object(prepare.subprocess, "run") as cargo,
               ThreadPoolExecutor(max_workers=2) as compiler):
             for index, (cpus, setting, jobs) in enumerate([
                 (None, None, 1), (1, None, 1), (3, None, 1), (4, None, 1),
@@ -355,7 +377,7 @@ class NativeComparison(unittest.TestCase):
                     worker.check_entries(rows, *sides)
 
     def test_the_session_route_is_checked_separately_from_result_bytes(self):
-        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         for typed, route, allowed in [
             (False, "session", True), (False, "reopened", True), (False, "refusal", True), (True, "typed", True),
             (True, "reopened", False),
@@ -377,7 +399,7 @@ class NativeComparison(unittest.TestCase):
                 host.close()
 
     def test_a_route_without_a_payload_cannot_become_an_untagged_reply(self):
-        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         for typed, route in [(False, b"session"), (False, b"reopened"), (False, b"refusal"), (True, b"typed")]:
             for ending in (b"\t\n", b"\t \r\n"):
                 with self.subTest(route=route, ending=ending), patch.object(worker.subprocess, "Popen") as start:
@@ -392,7 +414,7 @@ class NativeComparison(unittest.TestCase):
                     host.close()
 
     def test_an_untagged_reply_has_no_session_or_reopen_evidence(self):
-        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         with patch.object(worker.subprocess, "Popen") as start:
             proc = start.return_value
             proc.stdout = BytesIO(b'SWBPIPE_OBSERVATION 1 {"v":-0.0}\n')
@@ -445,7 +467,7 @@ class NativeComparison(unittest.TestCase):
                                                   "and reopening each input"), 2)
 
     def test_misbound_missing_and_duplicate_outputs_fail(self):
-        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         for answer in (b"", b"10 wrong", b"0 old", b"2 future"):
             with self.subTest(answer=answer), patch.object(worker.subprocess, "Popen") as start:
                 process = start.return_value
@@ -468,7 +490,7 @@ class NativeComparison(unittest.TestCase):
                 host.close()
 
     def test_native_cleanup_preserves_the_first_failure_and_child_diagnostics(self):
-        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         children = []
         spawn = subprocess.Popen
 
@@ -512,7 +534,7 @@ sys.exit(2)
             host.close.assert_called_once_with()
 
     def test_clean_exit_without_a_response_is_not_an_empty_success(self):
-        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         with patch.object(worker.subprocess, "Popen") as start:
             process = start.return_value
             process.stdout, process.stdin = BytesIO(), BytesIO()
@@ -524,7 +546,7 @@ sys.exit(2)
                 host.close()
 
     def test_writing_to_a_dead_host_keeps_its_first_revision_and_exit_status(self):
-        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         for code in ((0, 101, -signal.SIGTERM) if os.name == "posix" else (0, 101)):
             script = "import os, signal; os.kill(os.getpid(), signal.SIGTERM)" if code < 0 else f"raise SystemExit({code})"
             with self.subTest(code=code), subprocess.Popen(
@@ -543,7 +565,7 @@ sys.exit(2)
                     host.close()
 
     def test_idle_and_timed_out_hosts_still_fail(self):
-        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         for idle in (False, True):
             with self.subTest(idle=idle), patch.object(worker.subprocess, "Popen") as start:
                 process = start.return_value
@@ -628,7 +650,7 @@ sys.exit(2)
 
     def test_application_pairs_overlap_and_still_check_replies_in_order(self):
         models = [dict(id=str(i), request={"example": i}) for i in (1, 2)]
-        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         ready = Barrier(2, timeout=5)
         hosts = [Mock(observed=set(), routes=Counter(reopened=1)) for _ in range(2)]
         hosts.append(Mock(observed=set(), routes=Counter()))
@@ -679,7 +701,8 @@ sys.exit(2)
                 # Why: A reader diagnostic on the line of unittest dots invalidates the external test count.
                 with (redirect_stderr(StringIO()) as progress, patch.object(observer.os, "chdir"),
                       patch.object(worker, "Host"), patch.object(replay, "recorded"),
-                      patch.object(observer, "freeze", return_value={"direct": []}),
+                      patch.object(product_source, "verify"),
+                      patch.object(observer, "freeze", return_value={"direct": [], "requests": []}),
                       patch.object(observer, "FAMILIES", ("robustness",)), patch.object(live, "start") as start,
                       patch.object(robustness, "build"),
                       patch.object(robustness, "private_models", side_effect=AtCopy) as copy,

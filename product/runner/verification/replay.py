@@ -19,7 +19,7 @@ from product.reference.raw.sources import MODES
 from product.reference.records import extract
 from product.reference.translator import translate, weight
 from product.reference.translator.__main__ import STALE
-from . import held, recovery
+from . import recovery
 from .admission.cases import population
 from .admission.probes import inputs, typed_refusal
 from .schema_vocabulary import canonical_dimension_ids
@@ -373,7 +373,6 @@ def compare(old, new, jobs):
     records = bound_records(new.root, rows)
     builds = old, new
     suites(builds, metadata)
-    held.verify(rows, builds)
     counts = conversions(builds)
     counts["raw_refusals"] = raw_refusals(builds)
     for trial in recovery.compare(builds):

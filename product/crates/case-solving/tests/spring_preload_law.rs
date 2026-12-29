@@ -274,7 +274,6 @@ fn a_zero_or_negative_cold_load_is_refused_before_any_solve() {
 /// so on the pressure-free route its test condition is refused by name before any solve,
 /// with a variable spring in the model as without one (the held spring on the exact route
 /// is `spring_preload_references::the_test_cases_hold_the_spring_rigid_without_preload_and_none_applies_it`).
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_test_condition_with_a_spring_in_the_model_is_refused_on_the_pressure_free_route() {
     for mode in MODES {
@@ -283,7 +282,7 @@ fn a_test_condition_with_a_spring_in_the_model_is_refused_on_the_pressure_free_r
         doc["model"]["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "springs_and_constant_effort"});
         let envelope = solve(&doc, mode);
         assert_ne!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{what}");
-        let refused = diagnostics(&envelope, "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE");
+        let refused = diagnostics(&envelope, "LOAD_CASE_TEST_CONTENTS_UNSELECTED");
         assert_eq!(refused.len(), 1, "{what}: {:#?}", envelope["diagnostics"]);
         assert_eq!(refused[0]["severity"], "blocking", "{what}");
         assert!(envelope["results"].as_array().is_none_or(|r| r.is_empty()), "{what}: a refused document publishes no row");

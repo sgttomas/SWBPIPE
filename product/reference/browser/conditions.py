@@ -33,7 +33,6 @@ def observer(product, target):
                       "    observed_conditions::after(&model, boundary, &diagnostics, split);"])
     try:
         shutil.copyfile(HERE / "lowering.rs", helper)
-        # Why: Only the integration target links the ordinary solver. The unit test enables replay.
         source.write_text(before.replace(marker, call) + "\npub mod observed_conditions;\n")
         probe.parent.mkdir(exist_ok=True)
         probe.write_text("mod observed_conditions { #[test] fn actual_case_inputs() { "
@@ -61,13 +60,13 @@ def observer(product, target):
 
 
 @contextmanager
-def stages(exe, *, replay=False):
+def stages(exe, *, unit=False):
     command = [exe, "observed_conditions::actual_case_inputs", "--nocapture", "--exact", "--quiet", "--test-threads=1"]
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         try:
             for row in child.stdout:
                 if row.strip().startswith(b"SWBPIPE-ADMISSION-"):
-                    route = b"REPLAY" if replay else b"PRODUCT"
+                    route = b"UNIT" if unit else b"PRODUCT"
                     require(row.strip() == b"SWBPIPE-ADMISSION-" + route, "wrong condition observer route")
                     break
             else:
@@ -165,11 +164,11 @@ def variant_check(report, preview, label, refusal):
         require(preview["resolved"] and preview["cases"], f"{label}: unexpected refusal")
 
 
-def compare_all(program, historical, binary, folder=DATA):
+def compare_all(program, library_test, binary, folder=DATA):
     texts = text_index(folder)
     counts = Counter()
     controls = {}
-    with stages(program) as apply, stages(historical, replay=True) as held, window(binary) as query:
+    with stages(program) as apply, stages(library_test, unit=True) as unit, window(binary) as query:
         for row in lines(folder / "documents.jsonl.gz"):
             if "preview" not in row:
                 continue
@@ -178,10 +177,9 @@ def compare_all(program, historical, binary, folder=DATA):
             preview = row["preview"]
             if row["kind"] == "condition":
                 controls[row["pointer"]] = model
-            prior = held(model)
-            inspect(prior, current(row, replay=True), key + " replay")
             expected = current(row)
-            inspect(apply(model), expected, key + " production")
+            for source, observe in (("unit", unit), ("production", apply)):
+                inspect(observe(model), expected, key + " " + source)
             if expected != preview:
                 if row["pointer"] == "/rows/4/model":
                     requirement = "DEL-03-13 PRD/REQ-012"
@@ -197,9 +195,8 @@ def compare_all(program, historical, binary, folder=DATA):
                 counts["cases"] += len(preview["cases"])
                 counts["loads"] += sum(len(case["generated_primitive_loads"]) for case in preview["cases"])
         for label, model, refusal in variants(controls):
-            prior = held(model)
-            variant_check(prior, prior[0], label + " replay", refusal)
             preview = query("preview_condition_source", text=encode(model))["Ok"]
-            variant_check(apply(model), preview, label + " production", refusal)
+            for source, observe in (("unit", unit), ("production", apply)):
+                variant_check(observe(model), preview, label + " " + source, refusal)
             counts["variants"] += 1
     return counts

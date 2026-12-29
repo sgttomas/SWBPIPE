@@ -18,6 +18,8 @@
 //! and `skew::force_scaled_refusal`; no force-scale exponent is asserted.
 //!
 //! Every input is invented.
+#[path = "common/range_material.rs"]
+mod range_material;
 use open_pipe_stress_product_physics::{
     run_linear_static_preview_value_with_mode, run_linear_static_preview_with_mode,
     LinearStaticPreviewRequest, MechanicsEnvelope, PreviewSolverMode,
@@ -144,10 +146,9 @@ fn spring_base_range_request() -> Value {
 /// moved spring base's formed load (no element load, no connector, bend,
 /// thermal, pressure or constant-effort support before it) is refused naming
 /// the non-nodal load term, and the whole document is blocked with no rows.
-#[cfg(swbpipe_replay)]
 #[test]
 fn range_refusal_names_a_non_nodal_load_term() {
-    assert_family_refusal(&spring_base_range_request(), "case", "non_nodal_load_term");
+    assert_family_refusal(&range_material::companion(spring_base_range_request(), false), "case", "non_nodal_load_term");
 }
 
 fn pow2(exponent: i32) -> f64 {

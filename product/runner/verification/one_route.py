@@ -1,4 +1,4 @@
-"""Compare the fixed engineering base with the product and the isolated test driver."""
+"""Compare the fixed engineering base with the ordinary product."""
 import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -11,13 +11,12 @@ import tempfile
 from product.checks.changeset import commit
 from product.reference.archive import encode, identity, inventory
 from product.reference.translator import translate
-from . import numerical, prepare, preservation, replay, route_bindings, route_inventory, route_replay
+from . import numerical, prepare, preservation, replay, route_inventory, four_entries
 from .expected import annular, dry_sections, generate, live, plane_factors, source_dry, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.current import CurrentReport
 from .expected.population import freeze, require
-from .programs import enforce
-from .route_history import BASE
+from .product_source import exact
 
 
 class Observations(CurrentReport):
@@ -45,7 +44,7 @@ def observe(tool, prepared):
 
 
 def dry(tool, rows):
-    """Admission and production must be exercised even for a deferred kind."""
+    """Check standalone admission and every case on the restored route."""
     assignments = rows["outside_con01"]
     for row in inventory():
         key = row["id"]
@@ -59,16 +58,7 @@ def dry(tool, rows):
         admission = [d["code"] for part in check["Ok"] for d in part if d["severity"] == "blocking"]
         stops = [d["code"] for d in env["diagnostics"] if d["severity"] == "blocking"]
         entry.update(admission=admission, refusals=stops, outcome=env["status"]["mechanics"])
-        if entry["deferred"]:
-            reasons = {"motion": "EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED",
-                       "skew": "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED",
-                       "difference": "LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED",
-                       "condition": "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"}
-            named = {reasons[k] for k in entry["kinds"] if k in reasons}
-            require(named.intersection(stops) and named.intersection(admission) and not env["results"],
-                    key + " lost deferred refusal")
-            continue
-        route_replay.exact(env, key)
+        exact(env, key)
         require(not admission and not stops, key + " admission disagrees with solve")
         cases = env["contract_evidence"]["exact_cases"]
         require([c["load_case_id"] for c in cases] == entry["cases"], key + " missing case")
@@ -106,7 +96,7 @@ def section_trials(tool):
                 require(not any(d["severity"] == "blocking" for group in admission["Ok"] for d in group),
                         "dry bending input refused")
                 env = solved["Ok"]
-                route_replay.exact(env, item["id"])
+                exact(env, item["id"])
                 model["pressure_contract"] = dict(version="3.0.0", mode="exact_pressure_v3", shear_model="euler_bernoulli")
                 for case in model["load_cases"]:
                     case["pressure_regions"] = []
@@ -163,9 +153,9 @@ def compare(root, folder, old, new, output):
         tools = numerical.compile_pair(compiler, root, folder, old, new)
         prepared = models.result()
     base, candidate = tools
-    builds = tuple(replay.Build(t.root, t.bin, False) for t in (*tools, route_bindings.driver(candidate)))
+    builds = tuple(replay.Build(t.root, t.bin, False) for t in tools)
     ctx = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1, initializer=enforce) as pool:
+    with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1) as pool:
         reports = [pool.submit(observe, t, prepared) for t in tools]
         rows["recorded"] = dict(replay.recorded(builds[1], live.present_metadata(), jobs=1))
         dry(candidate, rows)
@@ -174,7 +164,7 @@ def compare(root, folder, old, new, output):
         rows["mill_sensitivity"] = section_trials(candidate)
         rows["retained_source"] = source_dry.check(candidate)
         (before, old_readings), (after, new_readings) = [job.result() for job in reports]
-    rows["entry_comparison"] = route_replay.compare(*builds)
+    rows["entry_comparison"] = four_entries.compare(tools, rows)["entries"]
     print("Entry comparison", rows["entry_comparison"], flush=True)
     rows["annular_reactions"] = annular.reconcile(before["details"]["annular"], after["details"]["annular"], True)
     supplemental.reconcile(before["details"]["supplemental"], after["details"]["supplemental"], True)
@@ -194,11 +184,10 @@ def compare(root, folder, old, new, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", default=BASE)
+    parser.add_argument("--base", required=True)
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    enforce()
     path = args.output.resolve()
     root = prepare.ROOT
     if path.is_relative_to(root) or path.exists() or not __debug__:

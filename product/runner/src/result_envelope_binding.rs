@@ -558,7 +558,6 @@ mod tests {
        assert_eq!(mechanics.numerical_quality.status, open_pipe_stress_product_physics::NumericalQualityStatus::Unresolved,
          "the solved gap controls must retain their unresolved quality");
      }
-     #[cfg(not(swbpipe_replay))]
      if model["pipe_segments"].as_array().unwrap().iter().any(|p| p["section"].get("corrosion_allowance").is_none()) {
        crate::native_tests::check(&model, &serde_json::to_value(mechanics).unwrap());
        assert!(output.result_envelope_document.is_none());

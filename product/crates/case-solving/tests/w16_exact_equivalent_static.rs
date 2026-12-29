@@ -48,7 +48,6 @@ const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, Pre
 const RELATIVE: f64 = 1.0e-9;
 const PROV: &str = "w16c invented benchmark input; not library, component, material-catalog or code data";
 const CASE: &str = "case:w16c";
-const PF_SEMANTICS: &str = "openpipestress.result_semantics/0.3.0/preview-physics-2";
 const EX_SEMANTICS: &str = "openpipestress.result_semantics/0.3.0/pressure-3";
 const SOURCE_SEMANTICS: &str = "openpipestress.result_semantics/0.3.0/pressure-source-1";
 const EXACT_MASS_METHOD: &str = "source_od_nominal_wall_pressure_bore_areas/v1";
@@ -215,7 +214,7 @@ fn solved(wire: &Value, route: Route, mode: PreviewSolverMode, what: &str) -> Va
     assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: not solved; blocking {:?}", blocking(&out));
     assert!(blocking(&out).is_empty(), "{what}: blocking {:?}", blocking(&out));
     if route == Route::Preview {
-        assert_eq!(out["producer"]["semantic_contract_id"], if cfg!(swbpipe_replay) { PF_SEMANTICS } else { EX_SEMANTICS }, "{what}");
+        assert_eq!(out["producer"]["semantic_contract_id"], EX_SEMANTICS, "{what}");
     }
     out
 }
@@ -307,7 +306,6 @@ fn observed(out: &Value, case_id: &str, r: &Value) -> f64 {
             // PF publishes one stress row per station (its single section);
             // EX one per station and named basis.
             let basis = match r["section_basis"].as_str().unwrap() {
-                "preview_section" if cfg!(swbpipe_replay) => None,
                 // Why: These references use the wall less its mill tolerance, which the ordinary route names the mill section.
                 "preview_section" => Some("section_basis=mill_section".to_string()),
                 b => Some(format!("section_basis={b}")),
@@ -380,14 +378,10 @@ fn every_reference_case_matches_its_closed_form_on_its_route() {
             match route {
                 Route::Preview => {
                     worst_pf = worst_pf.max(rel);
-                    if cfg!(swbpipe_replay) {
-                        assert!(out["contract_evidence"].get("exact_cases").is_none() || out["contract_evidence"]["exact_cases"].as_array().unwrap().is_empty());
-                    } else {
-                        // Why: The reference states the wall that its values are for. The rows compared must be for that same wall.
-                        let bore = exact_case(&out, CASE)["pipe_sections"][0]["mill_section"]["ri_m"].as_f64().unwrap();
-                        let stated = rational(&refs()["derived"]["preview_inner_radius_m"]);
-                        assert!((bore - stated).abs() <= RELATIVE * stated, "{what}: {bore} vs {stated}");
-                    }
+                    // Why: The reference states the wall that its values are for. The rows compared must be for that same wall.
+                    let bore = exact_case(&out, CASE)["pipe_sections"][0]["mill_section"]["ri_m"].as_f64().unwrap();
+                    let stated = rational(&refs()["derived"]["preview_inner_radius_m"]);
+                    assert!((bore - stated).abs() <= RELATIVE * stated, "{what}: {bore} vs {stated}");
                 }
                 Route::Exact => {
                     worst_ex = worst_ex.max(rel);
@@ -484,7 +478,6 @@ fn timoshenko_partial_span_wind_matches_the_reference() {
 }
 
 // Why: Replay refuses shear flexibility with partial wind.
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn partial_wind_with_shear_on_an_older_milled_wall_matches_beam_theory() {
     let (od, l, e, g) = (input("/section/outside_diameter_m"), length(), input("/material/elastic_modulus_Pa"), input("/material/shear_modulus_Pa_preview_route"));
@@ -534,7 +527,6 @@ fn partial_wind_with_shear_on_an_older_milled_wall_matches_beam_theory() {
 }
 
 // Why: The window marks a milled wall nominal. The whole wall then carries the loads, with or without a contract.
-#[cfg(not(swbpipe_replay))]
 fn entered(shear_model: &str, generation: Value, allowance: bool) -> Value {
     let mut wire = cantilever(Route::Preview, shear_model, vec![case(CASE, Some(generation), vec![])]);
     let model = &mut wire["model"];
@@ -547,7 +539,6 @@ fn entered(shear_model: &str, generation: Value, allowance: bool) -> Value {
     wire
 }
 
-#[cfg(not(swbpipe_replay))]
 fn compare_entered(generation: &Value, reference: &Value, allowance: bool, rows_expected: usize) {
     // Why: The W16T magnitudes and maxima follow from the components, which are compared.
     let component = |r: &Value| ["support_reaction", "nodal_motion", "section_action", "section_stress"].contains(&r["quantity"].as_str().unwrap());
@@ -563,7 +554,6 @@ fn compare_entered(generation: &Value, reference: &Value, allowance: bool, rows_
     }
 }
 
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn wind_on_an_entered_line_with_no_contract_matches_the_whole_wall_references() {
     let w16t: Value = serde_json::from_str(W16T_REFERENCES).unwrap();
@@ -585,7 +575,6 @@ fn wind_on_an_entered_line_with_no_contract_matches_the_whole_wall_references() 
     }
 }
 
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn seismic_load_on_an_entered_line_with_no_contract_matches_the_whole_wall_references() {
     let i = |name: &str| input(&format!("/section/{name}"));

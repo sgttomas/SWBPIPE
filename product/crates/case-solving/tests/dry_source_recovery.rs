@@ -1,5 +1,4 @@
 //! The weak torsional spring forces a retained-source solve at the public entry.
-#![cfg(not(swbpipe_replay))]
 
 use open_pipe_stress_product_physics::{
     run_linear_static_preview_value_with_mode, PreviewSolverMode,

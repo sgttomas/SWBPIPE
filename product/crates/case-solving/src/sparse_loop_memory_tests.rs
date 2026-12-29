@@ -310,7 +310,6 @@ fn prepare(actual_request: Value, solver_mode: PreviewSolverMode) -> Result<Prep
     }
     validate_model_inputs(&model, &materials, &mut diagnostics);
     validate_support_family_tokens(&model, &mut diagnostics);
-    pf_timoshenko::append_partial_span_refusals(&model, &mut diagnostics);
     check(&diagnostics)?;
     document_members::withhold_interim_combinations(&mut model, &mut diagnostics);
     self_weight::validate_applied_self_weight(&model, &mut diagnostics);
@@ -326,8 +325,7 @@ fn prepare(actual_request: Value, solver_mode: PreviewSolverMode) -> Result<Prep
     }
     pressure_material::resolve_base(&model, &mut materials, &mut diagnostics);
     check(&diagnostics)?;
-    let consumed_bases = pf_timoshenko::ConsumedBases::of(&model);
-    let built = build_model_for_basis(&model, &materials, None, consumed_bases.base.as_ref(), &mut diagnostics);
+    let built = build_model_for_basis(&model, &materials, None, &mut diagnostics);
     check(&diagnostics)?;
     let built = built.expect("build_model returns Some when no blocking diagnostics were added");
     let boundary = prepare_boundary(built.nodes.len(), &built.supports);
@@ -347,7 +345,7 @@ fn prepare(actual_request: Value, solver_mode: PreviewSolverMode) -> Result<Prep
                         materials_for_modulus_basis_observed(&model, &materials, load_case, &mut diagnostics)
                             .ok_or_else(|| format!("basis refused: {}", blocking_codes(&diagnostics)))?;
                     let basis_built = build_model_for_basis(
-                        &model, &basis_materials, None, consumed_bases.selected(&key), &mut diagnostics,
+                        &model, &basis_materials, None, &mut diagnostics,
                     );
                     check(&diagnostics)?;
                     bases.push((Some(key), basis_materials, basis_built.expect("built without blocking")));

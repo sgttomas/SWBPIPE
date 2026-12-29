@@ -1,10 +1,11 @@
 """Adverse controls for replies that did not come from the ordinary build."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
 from product.reference.archive import encode
-from . import four_entries, four_kinds, product_source, route_bindings
+from . import four_entries, four_kinds, product_source
 from .product_source import EARLIER, EXACT, ProductBuild
 
 PRESSURE = "openpipestress.result_semantics/0.3.0/pressure-3"
@@ -20,10 +21,38 @@ def envelope(producer, solved):
                 producer=dict(component_name="solver", component_version="1", semantic_contract_id=producer))
 
 
+class BuildIdentity(unittest.TestCase):
+    def test_only_the_bound_programs_and_sources_may_answer(self):
+        target = Path(self.enterContext(TemporaryDirectory())).resolve()
+        profile = target / "release"
+        profile.mkdir()
+        for name in product_source.ENTRIES:
+            (profile / name).write_bytes(name.encode())
+        product_source.bind(target, target, measurement=True)
+        with self.assertRaisesRegex(ValueError, "differ from their build"):
+            product_source.verify(target, profile, measurement=False)
+        with self.assertRaisesRegex(ValueError, "differ from their build"):
+            product_source.verify(target.parent, profile)
+        build = Mock(root=target, bin=profile)
+        tool = ProductBuild(build)
+        for name, attempt in [
+            ("typed", lambda: tool.call("typed", b"{}")),
+            ("value", lambda: tool.invoke("value", data=b"{}")),
+            ("openpipestress-runner", lambda: tool.runner_solve(request(), "dense_scrutiny", {})),
+        ]:
+            file = profile / name
+            file.write_bytes(name.upper().encode())
+            with self.assertRaisesRegex(ValueError, "differ from their build"):
+                ProductBuild(build)
+            with self.assertRaisesRegex(ValueError, "changed solver program"):
+                attempt()
+            file.write_bytes(name.encode())
+        self.assertFalse(build.mock_calls)
+
+
 class ProductSource(unittest.TestCase):
     def setUp(self):
-        # Why: These replies come from mocks. test_programs covers which files may answer.
-        self.enterContext(patch.object(product_source.programs, "product"))
+        self.enterContext(patch.object(product_source, "verify", return_value=()))
 
     def replies(self, body, env):
         """The same envelope through every way a comparison reads the solver."""
@@ -96,13 +125,9 @@ class ProductSource(unittest.TestCase):
         self.assertTrue(all(t.build is build for t in seen))
 
         taken = []
-        with patch.object(four_entries.route_replay, "prepare", side_effect=lambda *b: taken.extend(b) or 1 / 0), \
+        with patch.object(four_entries, "inputs", side_effect=lambda *b: taken.extend(b) or 1 / 0), \
                 patch.object(four_entries.replay, "Build", side_effect=lambda root, bin, original: Mock(root=root, bin=bin)), \
                 self.assertRaises(ZeroDivisionError):
             tools = [Mock(root=name, bin=Path(name) / "release") for name in ("old", "new")]
-            four_entries.compare(tools, dict(outside_con01={}), False)
-        self.assertEqual([isinstance(b, ProductBuild) for b in taken], [True, True, False, False])
-        with patch.object(Path, "is_file", return_value=True):
-            routes = route_bindings.Routes(Mock(root=Path("new"), bin=Path("new/release"), earlier=False))
-        self.assertIsInstance(routes.product, ProductBuild)
-        self.assertNotIsInstance(routes.replay, ProductBuild)
+            four_entries.compare(tools, dict(outside_con01={}))
+        self.assertEqual([isinstance(b, ProductBuild) for b in taken], [True, True])

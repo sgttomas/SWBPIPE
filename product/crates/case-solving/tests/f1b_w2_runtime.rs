@@ -9,6 +9,8 @@
 //! section values) or exact power-of-two relations; the predicate is the
 //! unchanged `|obs - exp| <= 1e-9 * |exp|`. The b values and texts are the
 //! ones F1b's checkpoint-A2 product runs recorded.
+#[path = "common/range_material.rs"]
+mod range_material;
 use open_pipe_stress_product_physics::{
     run_linear_static_preview_value_with_mode, run_linear_static_preview_with_mode, Diagnostic,
     LinearStaticPreviewRequest, MechanicsEnvelope, PreviewSolverMode,
@@ -729,9 +731,7 @@ fn f1b_w2_lef_large_analogue_scales_by_exact_powers_of_two() {
 #[test]
 fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
     let evaluation = "Evaluation(Range(\"arithmetic outside normal range\"))";
-    #[cfg(swbpipe_replay)]
     let overflow = "Evaluation(Range(\"product overflow or underflow\"))";
-    #[cfg(swbpipe_replay)]
     let zero_term = exact_zero(
         None,
         vec![
@@ -740,7 +740,6 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
         ],
     );
     let cases: Vec<(&str, Value, &[PreviewSolverMode], &str, &str, i32)> = vec![
-        #[cfg(swbpipe_replay)]
         (
             "uniform_element_load",
             cantilever_family("uniform_element_load", pow2(-1000)),
@@ -749,7 +748,6 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
             evaluation,
             516,
         ),
-        #[cfg(swbpipe_replay)]
         (
             "thermal_or_eigen_load",
             cantilever_family("thermal_or_eigen_load", pow2(-1000)),
@@ -758,7 +756,6 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
             evaluation,
             516,
         ),
-        #[cfg(swbpipe_replay)]
         (
             "constant_effort_support",
             cantilever_family("constant_effort_support", pow2(-1000)),
@@ -777,7 +774,6 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
         ),
         // Re-derived (one row, both modes) after T4-U1 formed the arc angle without libm: the
         // old sparse row (2^-900, b 454) depended on the platform atan2's last bit (T4-RV24).
-        #[cfg(swbpipe_replay)]
         (
             "curved_bend_macro_element",
             curved_bend(pow2(-940)),
@@ -786,14 +782,13 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
             overflow,
             474,
         ),
-        #[cfg(swbpipe_replay)]
         (
             "zero_nodal_load_term",
-            zero_term,
+            range_material::companion(zero_term, false),
             &MODES,
             "case",
-            "Formation(NumericalRange { name: \"12EIy/L^3: (12*E)*Iy\" })",
-            734,
+            "Formation(NumericalRange { name: \"GJ/L: G*J\" })",
+            1006,
         ),
     ];
     for (family, request, modes, case, trigger, b) in cases {
@@ -809,14 +804,10 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
         );
     }
     let twins = [
-        #[cfg(swbpipe_replay)]
         cantilever_family("uniform_element_load", 1.0),
-        #[cfg(swbpipe_replay)]
         cantilever_family("thermal_or_eigen_load", 1.0),
-        #[cfg(swbpipe_replay)]
         cantilever_family("constant_effort_support", 1.0),
         exact_pressure(1.0e6, (0.2, 0.01), (2.0e11, 0.3)),
-        #[cfg(swbpipe_replay)]
         curved_bend(1.0),
     ];
     for twin in twins {
@@ -857,14 +848,7 @@ fn f1b_w2_publication_refuses_a_value_outside_binary64() {
     }
 }
 
-/// A subnormal published value carries its precision, and residual-record
-/// outcomes are rendered with their fields (RV11-N3): K2a's partial-underflow
-/// case (b = 898) publishes its whole evidence line, identically on both
-/// entries and in both modes, with S11-G's `NAMED` (6) entries and `more=1`.
-/// The case is `CHECKS_PASSED`: the W2 attempt's own member bound
-/// replaces R-b''s fail-closed rule at
-/// b != 0, and the unified predicate passes its certified rows.
-#[cfg(swbpipe_replay)]
+// Why: The original b=898 line is checked at the kernel. The isotropic companion uses b=1024.
 #[test]
 fn f1b_w2_evidence_line_renders_subnormal_values_and_records() {
     let request = reach(
@@ -875,14 +859,24 @@ fn f1b_w2_evidence_line_renders_subnormal_values_and_records() {
         None,
         vec![nodal("load:0", "N1", "UY", 1.0e-307)],
     );
-    let line = "range_scaling: force_scale_exponent=898; basis=exact power-of-two; \
+    let request = range_material::companion(request, false);
+    let line = "range_scaling: force_scale_exponent=1024; basis=exact power-of-two; \
         subnormal=reaction@N0:RZ:relative_precision=5.1806537865882194e-11; \
         record=residual_rows.evaluation_allowance@N1:UY:subnormal(relative_precision=0.011111111111111112); \
-        record=intended_residual_rows.residual@N1:UY:underflow; \
+        record=intended_residual_rows.residual@N1:UY:subnormal(relative_precision=0.5); \
         record=intended_residual_rows.evaluation_allowance@N1:UY:subnormal(relative_precision=0.003703703703703704); \
         subnormal=reaction@N1:RZ:relative_precision=5.1806537865882194e-11; \
         subnormal=end_action@M1.i:Mz:relative_precision=5.1806537865882194e-11; more=1";
     for mode in MODES {
+        let line = if mode == PreviewSolverMode::SparseInteractive { line } else {
+            "range_scaling: force_scale_exponent=1024; basis=exact power-of-two; \
+            subnormal=reaction@N0:RZ:relative_precision=5.1806537865882194e-11; \
+            record=residual_rows.residual@N1:UY:subnormal(relative_precision=0.125); \
+            record=residual_rows.evaluation_allowance@N1:UY:subnormal(relative_precision=0.011111111111111112); \
+            record=intended_residual_rows.residual@N1:UY:subnormal(relative_precision=0.25); \
+            record=intended_residual_rows.evaluation_allowance@N1:UY:subnormal(relative_precision=0.003703703703703704); \
+            subnormal=reaction@N1:RZ:relative_precision=5.1806537865882194e-11; more=2"
+        };
         for (entry, envelope) in envelopes(&request, mode, Entries::Both) {
             let record = integrity(&envelope, "case");
             assert_eq!(
@@ -890,7 +884,7 @@ fn f1b_w2_evidence_line_renders_subnormal_values_and_records() {
                 "{entry} {mode:?}"
             );
             // The line now ends the message: no R-b' sentence follows it.
-            assert_eq!(record.message.matches(line).count(), 1, "{entry} {mode:?}");
+            assert_eq!(record.message.matches(line).count(), 1, "{entry} {mode:?}: {}",record.message.split("range_scaling:").last().unwrap());
             assert!(record.message.ends_with(line), "{entry} {mode:?}");
             assert!(!record.message.contains("S11-G"), "{entry} {mode:?}");
         }
@@ -904,7 +898,6 @@ fn f1b_w2_evidence_line_renders_subnormal_values_and_records() {
 /// assembly, which M03 refuses as today, so the case keeps
 /// `append_integrity_failure`'s code and the unscaled error's text, under W2's
 /// template with K2a's trigger and without b (the orchestrator returns none).
-#[cfg(swbpipe_replay)]
 #[test]
 fn f1b_w2_non_range_failure_at_the_chosen_b_keeps_its_code() {
     let length = 1.8189894035458565e-12;
@@ -933,13 +926,14 @@ fn f1b_w2_non_range_failure_at_the_chosen_b_keeps_its_code() {
         "elastic_modulus": {"value": 9.6e-280 * pow2(-60), "unit": "Pa"},
         "shear_modulus": {"value": 1.0e-100, "unit": "Pa"}, "provenance": PROV}));
     model["pipe_segments"][1]["material"] = json!("mat:soft");
+    let request = range_material::companion(request, false);
     assert_w2_refusal(
         &request,
         Entries::Both,
         &MODES,
         "case",
         "NUMERICAL_INTEGRITY_ASSEMBLY_UNRESOLVED",
-        "structural integrity: NumericallyUnresolved { reason: \"positive diagonal contribution absorbed by assembly; stabilization unresolved\", global_dof: Some(6) }; range_scaling: attempted; step1_trigger=Formation(NumericalRange { name: \"12EIy/L^3: (12*E)*Iy\" })",
+        "structural integrity: NumericallyUnresolved { reason: \"positive diagonal contribution absorbed by assembly; stabilization unresolved\", global_dof: Some(6) }; range_scaling: attempted; step1_trigger=Formation(NumericalRange { name: \"GJ/L: G*J\" })",
     );
 }
 
@@ -968,15 +962,12 @@ fn f1b_w2_subnormal_derived_section_value_is_refused_on_the_range_path() {
     }
 }
 
-/// The mixed captured invocation (Scope D): case A is P1's NP-A-N05; case B's
-/// basis leaves the range at formation (main blocks the whole invocation there)
-/// and W2 publishes it at b = 524. B4/D1 (b): the preview route selects no
-/// source blocks, so both entries publish both cases with no receipt.
-#[cfg(swbpipe_replay)]
+// Why: The original case B uses b=524 at the kernel. With isotropic G, b=550 and both cases are sensitive.
 #[test]
 fn f1b_w2_mixed_captured_invocation_publishes_both_cases_without_a_receipt() {
+    let companion = range_material::companion(mixed_invocation(), false);
     for mode in MODES {
-        for (entry, envelope) in envelopes(&mixed_invocation(), mode, Entries::Both) {
+        for (entry, envelope) in envelopes(&companion, mode, Entries::Both) {
             let ctx = format!("{entry} {mode:?}");
             assert_eq!(envelope.status.mechanics, "MECHANICS_SOLVED", "{ctx}");
             assert!(envelope
@@ -990,22 +981,20 @@ fn f1b_w2_mixed_captured_invocation_publishes_both_cases_without_a_receipt() {
             assert!(!a.message.contains("range_scaling"));
             assert!(b
                 .message
-                .ends_with(" range_scaling: force_scale_exponent=524; basis=exact power-of-two"));
-            // B4/D1 (b): neither entry selects source blocks or carries a receipt.
+                .contains(" range_scaling: force_scale_exponent=550; basis=exact power-of-two S11-G recovery guard"));
             assert!(envelope.source_block_recovery.is_none(), "{ctx}");
-            assert!(envelope.diagnostics.iter().all(|d| !d.code.starts_with("SOURCE_BLOCK")), "{ctx}");
+            let notices = envelope.diagnostics.iter().filter(|d| d.code.starts_with("SOURCE_BLOCK")).collect::<Vec<_>>();
+            assert_eq!(notices.len(), if entry == "captured" { 2 } else { 0 }, "{ctx}");
+            assert!(notices.iter().all(|d| d.code == "SOURCE_BLOCK_RECOVERY_UNAVAILABLE" && d.severity == "info"));
+            if entry == "captured" {
+                assert!(notices[0].message.contains("invocation join withheld"));
+                assert!(notices[1].message.contains("range formation"));
+            }
         }
     }
 }
 
-/// Coexistence with exact-block (Q2(a)), the unselected side: on two of F1b
-/// A2's searched candidates (a 1e-310 N and a 2.5e-308 N tip load on an
-/// axis-aligned 2 m cantilever; full-mantissa loads, whose exact products lose
-/// represented bits) exact-block's failure is main's, and W2 then refuses the
-/// case by name. (A2's wider claim, that exact-block never selects a
-/// range-triggered case, is refuted by RV17's CX-F and CX-G; B4/D1 (b)
-/// retired that selected side, see `f1b_w2_range_triggered_cx_f_is_refused_by_name_on_both_entries`.)
-#[cfg(swbpipe_replay)]
+// Why: the original two cantilevers still refuse by name. CX-F separately exercises successful source recovery.
 #[test]
 fn f1b_w2_exact_block_does_not_select_the_searched_coexistence_candidates() {
     let cantilever = |load: f64| {
@@ -1042,7 +1031,7 @@ fn f1b_w2_exact_block_does_not_select_the_searched_coexistence_candidates() {
         // diagnostic accompanies W2's refusal.
         for mode in MODES {
             let envelope = run_linear_static_preview_value_with_mode(cantilever(load), mode).unwrap();
-            assert!(envelope.diagnostics.iter().all(|d| !d.code.starts_with("SOURCE_BLOCK")), "{load} {mode:?}");
+            assert_eq!(envelope.diagnostics.iter().filter(|d| d.code == "SOURCE_BLOCK_RECOVERY_UNAVAILABLE" && d.severity == "info").count(), 1, "{load} {mode:?}");
             assert!(envelope.source_block_recovery.is_none(), "{load} {mode:?}");
         }
     }
@@ -1185,41 +1174,44 @@ fn full_envelope_sha256(envelope: &MechanicsEnvelope) -> String {
     )
 }
 
-/// RV17's CX-F (brief test D; RV17-1), after B4/D1 (b): the preview route no longer
-/// selects exact blocks, so the formerly selected range-triggered case takes the
-/// typed entry's path on both entries and both modes: W2 refuses it by name
-/// (`ScaledEvaluation`, no b under c2). W1's failed-ordinary extension retains it
-/// (`retained_precision_failed_ordinary_cxf.json`).
-#[cfg(swbpipe_replay)]
+// Why: Only the captured entry may recover the axial solution. The typed attempt must refuse by name.
 #[test]
-fn f1b_w2_range_triggered_cx_f_is_refused_by_name_on_both_entries() {
+fn f1b_w2_cx_f_keeps_the_typed_refusal_and_the_captured_recovery() {
     let request = coexistence_cx_f();
-    assert_w2_refusal(
-        &request,
-        Entries::Both,
-        &MODES,
-        "case",
-        "NUMERICAL_INTEGRITY_UNRESOLVED",
-        "range: scaled evaluation outside normal range; range_scaling: attempted; step1_trigger=Evaluation(Range(\"division overflow or underflow\"))",
-    );
+    let load = 3.0 * pow2(-1016);
+    let area = std::f64::consts::PI * 0.002 * (0.02 - 0.002);
+    let expected_mm = (1000.0 * load) / (579465463.915025 * area);
     for mode in MODES {
-        let envelope = run_linear_static_preview_value_with_mode(request.clone(), mode).unwrap();
-        assert!(envelope.source_block_recovery.is_none(), "{mode:?}");
-        assert!(envelope.diagnostics.iter().all(|d| !d.code.starts_with("SOURCE_BLOCK")), "{mode:?}");
+        for (entry, out) in envelopes(&request, mode, Entries::Both) {
+            let record = integrity(&out, "case");
+            assert_eq!(record.code, "NUMERICAL_INTEGRITY_UNRESOLVED");
+            if entry == "typed" {
+                assert_eq!(out.status.mechanics, "MODEL_INCOMPLETE");
+                assert!(out.results.is_empty() && out.source_block_recovery.is_none());
+                assert_eq!(record.severity, "blocking");
+                assert!(record.message.starts_with("Load case case: range: scaled evaluation outside normal range; range_scaling: attempted; step1_trigger=Evaluation(Range(\"division overflow or underflow\")); global_dof_map="));
+            } else {
+                assert_eq!(out.status.mechanics, "MECHANICS_SOLVED");
+                assert!(out.source_block_recovery.is_some());
+                assert!(record.message.contains("division overflow or underflow"));
+                let value = row(&out, "N1", "global_nodal_displacement_x");
+                assert!((value / expected_mm - 1.0).abs() <= 1e-9, "{mode:?}: {value:e}");
+            }
+        }
     }
 }
 
-/// A nonlinear invocation whose basis formation leaves the range keeps main's
-/// blocked envelope in full (Q2: "invocations with a nonlinear support never
-/// engage W2 and publish byte for byte as main"; RV17-2): exactly one
-/// diagnostic, the invocation's `SOLVER_SYSTEM_BLOCKED` with K2a's name, no
-/// result, and the full-envelope sha256 equal to Mac main's on both entries and
-/// in both modes. A deferral on this invocation would run the case loop first
-/// and add its diagnostics (RV17-M1).
-#[cfg(swbpipe_replay)]
+// Why: Both ordinary byte pins come from 99e6c95a0c. Only the isotropic companion reaches formation.
 #[test]
 fn f1b_w2_nonlinear_formation_range_invocation_is_mains_blocked_envelope() {
     let request = nonlinear_formation_range_m1();
+    for mode in MODES {
+        for (_, original) in envelopes(&request, mode, Entries::Both) {
+            assert_eq!(full_envelope_sha256(&original), "d5285a99466a70941ad9c16613d79a401e253dce643ebbb2a5c68dacaec6b54c");
+        }
+    }
+    let request = range_material::companion(request, false);
+
     for mode in MODES {
         for (entry, envelope) in envelopes(&request, mode, Entries::Both) {
             let ctx = format!("{entry} {mode:?}");
@@ -1247,46 +1239,17 @@ fn f1b_w2_nonlinear_formation_range_invocation_is_mains_blocked_envelope() {
                 )],
                 "{ctx}"
             );
-            assert_eq!(
-                full_envelope_sha256(&envelope),
-                // Main's bytes plus K-D5's two linear-profile limitation
-                // sentences (DEL-04-01 kd5-member-relative-bound.md §§3.4, 6
-                // TEXT): removing them recovers main's a29e29f2..., exactly.
-                // B7a's H-4 then changed the summary (the curved macro-element
-                // count's name, the deleted retired thrust count) and reworded
-                // the pressure/imposed-displacement limitation sentence. C5 then
-                // adopted the arc end-tangent LIMITATIONS[3] sentence; restoring
-                // the former sentence recovers 762cf9ca..., exactly.
-                // Model 0.6.0: the renamed producer identity moves this pin (the
-                // blocked envelope is otherwise unchanged; was e28754ea...).
-                // T4-U4b: the preview LIMITATIONS[2..4] texts (§2.8) move it again;
-                // the blocked envelope publishes no rows.
-                // T4-U5b item 6: the two K-D5 limitation sentences now state the
-                // published corrected displacement; restoring their former text
-                // recovers caa8d5be..., exactly. The item-6 repair then states the
-                // sentence's true gate (the formation check's member bound; was
-                // fc935fbf...), then its SI rounding and unit conversion (was
-                // c9c78c41...). W-16 slice a: LIMITATIONS[1] drops its clause on
-                // support displacement (was 6d6cd421...). RT-A4 §10.2 (#98)
-                // restates LIMITATIONS[6] (combination operands, OQ-1, κ gates);
-                // restoring the former sentence recovers 80fac262..., exactly, on
-                // both entries and in both modes.
-                "9597db0fa1258fae726d1999b6bf62c36cb98b8655028a3b6ce2baf20790fc09",
-                "{ctx}"
-            );
+            let digest = full_envelope_sha256(&envelope);
+            assert_eq!(digest, "75037a44de36a268190178917d75c2263150876f28002594824817ae33499c01", "{ctx}");
         }
     }
 }
 
-/// W2 publication with two springs (RV17-3): each spring's action is its own.
-/// K2a's exact-zero member, free in UY and UZ at N1 with springs of 1e-289 and
-/// 3e-289 N/m, is published at b = 734 on both entries and in both modes. Each
-/// spring's published support component is within 1e-9 of -k*u from the
-/// published displacement of its own DOF (mm to m), and the two differ.
-#[cfg(swbpipe_replay)]
+// Why: Changing only G preserves the two bending stiffnesses and both spring actions.
 #[test]
 fn f1b_w2_two_spring_publication_gives_each_spring_its_own_action() {
     let request = two_springs_m2a();
+    let request = range_material::companion(request, false);
     let component = |envelope: &MechanicsEnvelope, support: &str, name: &str| -> f64 {
         let rows: Vec<_> = envelope
             .results
@@ -1311,7 +1274,7 @@ fn f1b_w2_two_spring_publication_gives_each_spring_its_own_action() {
             assert!(
                 integrity(&envelope, "case")
                     .message
-                    .contains(" range_scaling: force_scale_exponent=734; basis=exact power-of-two"),
+                    .contains(" range_scaling: force_scale_exponent=1006; basis=exact power-of-two"),
                 "{ctx}"
             );
             let mut actions = Vec::new();

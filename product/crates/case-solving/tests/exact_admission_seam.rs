@@ -466,7 +466,6 @@ fn check_family(component: fn(Base) -> Value) {
             case["pressure_regions"] = json!([]);
         }
         let (_, _declared) = admitted_family(&document, base, false);
-        #[cfg(not(swbpipe_replay))]
         {
             document["model"].as_object_mut().unwrap().remove("pressure_contract");
             for case in document["model"]["load_cases"].as_array_mut().unwrap() {

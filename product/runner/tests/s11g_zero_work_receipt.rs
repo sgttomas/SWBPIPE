@@ -1,22 +1,3 @@
-//! S11-G T23 (S11G_GUARD revision 2.2 erratum E-1; ROOT's D22-1 condition and
-//! the manager's reader-test ruling), after B4/D1 (b): the preview route no
-//! longer selects source blocks, so this construction publishes no source-block
-//! receipt (its former zero-work decline entry went with source-blocks-1); the
-//! S11-G formation-noise guard's disclosure is unchanged.
-//!
-//! The captured envelope is produced live from S11-G's T19 construction (no
-//! committed fixture): N05's sensitive torsion cantilever with two cases on
-//! per-case modulus bases. Case A (cancelling tip torques, base basis) is
-//! Sensitive and source-selected. Case B (a uniform load cancelled at the tip
-//! by authored nodal inputs, plus 0.2 N*m at the tip RZ and a 1e-10 N*m tip
-//! torque) runs on an invented temperature point (E = 1 Pa, G = 1e-12 Pa). The
-//! torque twists the torsionally soft pipe by about 3e6 rad, so K-D5's per-DOF
-//! rule passes the tip:RZ formation defect on the closed residual (DEL-04-01
-//! kd5-member-relative-bound.md §1) and case B is Passed, while its load-row
-//! formation guard still fires. Case B's receipt entry is the zero-work
-//! decline: `unsupported`, `source_validation` / `unsupported_family`, work
-//! {limit 0, charged 0, rejected 0}, ordinary outcome `sensitive`. Inputs are
-//! invented; no material, component, catalogue or code-rule data is used.
 use open_pipe_stress_product_physics::{
     run_linear_static_preview_value_with_mode, PreviewSolverMode,
 };
@@ -59,7 +40,6 @@ fn request() -> Value {
     json!({"model": model, "materials": []})
 }
 
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn t23_the_exact_route_refuses_the_nonphysical_material() {
     for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
@@ -72,14 +52,17 @@ fn t23_the_exact_route_refuses_the_nonphysical_material() {
     }
 }
 
-#[cfg(swbpipe_replay)]
+
 #[test]
-fn t23_the_preview_route_publishes_no_source_block_receipt() {
-    for mode in [
-        PreviewSolverMode::SparseInteractive,
-        PreviewSolverMode::DenseScrutiny,
-    ] {
-        let request = request();
+fn t23_the_guard_demotes_the_physical_companion_without_a_receipt() {
+    for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
+        let mut request = request();
+        request["model"]["materials"][0]["temperature_points"][0]["shear_modulus"]["value"] = json!(0.4);
+        request["model"]["load_cases"][1]["primitive_loads"][3]["magnitude"]["value"] = json!(1e-3);
+        request["model"]["supports"].as_array_mut().unwrap().push(json!({
+            "id":"rz","node":"tip","family":"spring","restraints":["RZ"],"provenance":INVENTED,
+            "stiffness":{"dof":"RZ","value":{"value":1.0,"unit":"N*m/rad"}}
+        }));
         let envelope = run_linear_static_preview_value_with_mode(request.clone(), mode)
             .unwrap_or_else(|e| panic!("{mode:?}: {e}"));
         // Precondition: case B's report is Passed and the load-row guard
@@ -101,6 +84,6 @@ fn t23_the_preview_route_publishes_no_source_block_receipt() {
         );
         let raw = serde_json::to_value(&envelope).unwrap();
         assert!(raw.get("source_block_recovery").is_none(), "{mode:?}");
-        assert_eq!(raw["producer"]["semantic_contract_id"], json!("openpipestress.result_semantics/0.3.0/preview-physics-2"), "{mode:?}");
+        assert_eq!(raw["producer"]["semantic_contract_id"], json!("openpipestress.result_semantics/0.3.0/pressure-3"), "{mode:?}");
     }
 }

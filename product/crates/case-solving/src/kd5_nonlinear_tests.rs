@@ -147,14 +147,28 @@ fn kd5_nonlinear_references_bind_and_match_in_both_modes() {
         let built = build_model(&model, &materials, &mut diagnostics).unwrap();
         assert!(!has_blocking(&diagnostics), "{diagnostics:?}");
         for (pipe, frame) in built.pipes.iter().zip(&built.frame_elements) {
-            let expected = &oracle["normalized_sections"][&pipe.element_id];
-            for (actual, key) in [
-                (frame.section.area, "As_m2"),
-                (frame.section.second_moment_y, "I_m4"),
-                (frame.section.second_moment_z, "I_m4"),
-                (frame.section.torsion_constant, "J_m4"),
+            let entered = request["model"]["pipe_segments"].as_array().unwrap().iter()
+                .find(|item| item["id"] == pipe.element_id).unwrap();
+            let dim = |field: &str| {
+                let q = &entered["section"][field];
+                assert_eq!(q["unit"], "m");
+                q["value"].as_f64().unwrap()
+            };
+            let (od, t) = (dim("outside_diameter"), dim("wall_thickness"));
+            let (ro, ri) = (od / 2.0, od / 2.0 - t);
+            let area = std::f64::consts::PI * t * (od - t);
+            let i = area * (ro * ro + ri * ri) / 4.0;
+            let frozen = &oracle["normalized_sections"][&pipe.element_id];
+            let old_area = std::f64::consts::PI * (ro * ro - ri * ri);
+            let old_i = std::f64::consts::PI * (ro.powi(4) - ri.powi(4)) / 4.0;
+            for (actual, key, expected, original) in [
+                (frame.section.area, "As_m2", area, old_area),
+                (frame.section.second_moment_y, "I_m4", i, old_i),
+                (frame.section.second_moment_z, "I_m4", i, old_i),
+                (frame.section.torsion_constant, "J_m4", 2.0 * i, 2.0 * old_i),
             ] {
-                assert_eq!(actual.to_bits(), expected[key].as_f64().unwrap().to_bits(), "{} {key}: {actual:?}", pipe.element_id);
+                assert_eq!(original.to_bits(), frozen[key].as_f64().unwrap().to_bits(), "{key}");
+                assert_eq!(actual.to_bits(), expected.to_bits(), "{} {key}", pipe.element_id);
             }
             assert_eq!(frame.section.elastic_modulus.to_bits(), oracle["elastic_modulus_pa"].as_f64().unwrap().to_bits());
             assert_eq!(frame.section.shear_modulus.to_bits(), oracle["shear_modulus_pa"].as_f64().unwrap().to_bits());

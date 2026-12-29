@@ -2,32 +2,7 @@ use super::*;
 use export::derivative::digest;
 use serde_json::json;
 
-#[cfg(swbpipe_replay)]
-fn ordinary() -> crate::PreviewRunnerOutput {
-    let examples = cases();
-    let input = examples["producer_cases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["case_id"] == "straight-full")
-        .unwrap();
-    let mut model = unpressurized_binding_model(input["model"].clone());
-    let joints = realized_joint_ids(&model);
-    model["components"]
-        .as_array_mut()
-        .unwrap()
-        .retain(|component| !joints.contains(&component["id"]));
-    let output =
-        run_preview_model_value(request(), json!({"model": model, "materials": []})).unwrap();
-    assert!(
-        output.result_envelope_document.is_some(),
-        "{:?}",
-        output.canonical_export_unavailability
-    );
-    output
-}
 
-#[cfg(not(swbpipe_replay))]
 fn ordinary() -> crate::PreviewRunnerOutput {
     let mut payload: Value = serde_json::from_str(include_str!(
         "../../../../crates/case-solving/tests/fixtures/exact_pressure_connected_request.json"
@@ -77,9 +52,6 @@ fn a_recomputed_digest_cannot_authorize_an_unknown_version_or_an_unsolved_source
     for (field, reason) in [
         ("schema", "SOURCE_SCHEMA_VERSION_UNSUPPORTED"),
         ("producer", "SOURCE_PRODUCER_CONTRACT_UNSUPPORTED"),
-        #[cfg(swbpipe_replay)]
-        ("status", "SOURCE_PREVIEW_PHYSICS_BLOCKED_ENVELOPE"),
-        #[cfg(not(swbpipe_replay))]
         ("status", "SOURCE_NOT_SOLVED"),
     ] {
         let mut source = original.clone();

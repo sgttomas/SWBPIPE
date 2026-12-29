@@ -1,22 +1,50 @@
-"""Check every base solve, the new cases, admission, and the independent D-4 route."""
-from collections import Counter
+"""Check every base solve, admission and the published cases."""
+from collections import Counter, defaultdict
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 
 from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
-from . import contact_change, gap_arm, notice_transition, replay, restated, restored_controls
-from . import route_bindings, route_inventory, route_replay
+from . import contact_change, gap_arm, replay, restated, restored_controls
+from . import route_inventory
+from .expected.live import present_metadata
 from .expected import accounting
 from .expected.combination.difference import form
 from .expected.current import evaluate
 from .expected.population import require
 from .expected.support import skew
-from .product_source import ProductBuild, product_refusal
+from .product_source import ProductBuild, exact, product_refusal
 
-# Why: Both runs could miss the same formerly solved input. Bind the base by model and mode.
-BASE_SOLVES = "115000763c1c1507e869d475cc1ec7873c1a77bd9c9282bdad8e33f1737b3026"
+# Why: An omitted input, entry or mode on both sides would otherwise escape the comparison.
+ENTRIES = "fef69a52836c2e0f78a2ad6bd6adb3188ff2da84fc31ded73a07653f6dd876da"
+CANTILEVER = "174afabf7e3b521e6262a845f82e53c1d7d4d858042b747882c7333e9d8be7fb"
+
+
+def entries(root, rows):
+    by_id = {r["id"]: r for r in rows}
+    calls = defaultdict(set)
+    for row in rows:
+        if row.get("reason") == "typed only":
+            continue
+        if "pressure_contract" not in row["request"]["model"]:
+            calls[row["id"]].update(("value", mode) for mode in MODES)
+        elif row.get("group"):
+            calls[row["id"]].add(("value", "SparseInteractive"))
+    for attempt in attempts(root / "product/reference/baseline"):
+        if attempt["request"] is None:
+            continue
+        key = identity(attempt["request"])
+        row = by_id[key]
+        if row.get("reason") == "typed only":
+            continue
+        if ("pressure_contract" not in row["request"]["model"]
+                or (row["packages"] and attempt["outcome"].get("mechanics") == "MECHANICS_SOLVED")):
+            calls[key].add((attempt["entry"], attempt["mode"]))
+    replay.same(identity(sorted((k, e, m) for k, uses in calls.items() for e, m in uses)),
+                ENTRIES, "solver entries and modes")
+    return calls
 
 
 def blocking(rows):
@@ -32,7 +60,7 @@ def admission(raw):
 
 def require_cases(label, entry, check, env):
     require(not any(check[k] for k in ("formation", "generation", "solve")), f"{label} refused {check}")
-    route_replay.exact(env, label)
+    exact(env, label)
     evidence = [r["load_case_id"] for r in env["contract_evidence"]["exact_cases"]]
     require(evidence == entry["cases"], f"{label} expected {entry['cases']}, solved {evidence}")
     results = env["results"]
@@ -100,7 +128,7 @@ def check_typed_refusal(label, model, answer, reasons):
             and reasons and reasons <= stopped, f"{label} expected refusal {sorted(reasons)}, got {sorted(stopped)}")
 
 
-def typed_controls(wire, base, head, transition, crossing=False):
+def typed_controls(wire, base, head):
     """Score the typed solver even when the same input cannot enter through JSON."""
     refs = {v["name"]: v for v in skew.read(skew.NAME)["product"]["cases"]}
     refusals = typed_refusals()
@@ -115,21 +143,15 @@ def typed_controls(wire, base, head, transition, crossing=False):
             label = f"{key} typed {mode}"
             old = base.call("typed", data, mode)
             new = head.call("typed", data, mode)
-            previous, current = json.loads(old), json.loads(new)
-            if crossing and key[:12] in notice_transition.TYPED:
-                replay.same(notice_transition.expected(key, request, old), new, label + " bend notice")
-            elif not (transition and key in route_bindings.controls()):
-                verify_bytes(label, request, old, new)
-            else:
-                require(previous["status"]["mechanics"] == "MODEL_INCOMPLETE" and not previous["results"]
-                        and blocking(previous["diagnostics"]), label + " missing base refusal")
+            current = json.loads(new)
+            verify_bytes(label, request, old, new)
             require(current["status"]["mechanics"] == row["typed"], label + " changed typed outcome")
             modes[mode] = dict(before=sha256(old).hexdigest(), after=sha256(new).hexdigest())
             if not solved:
                 check_typed_refusal(label, request["model"], current, refusals.get(key, set()))
                 modes[mode]["refused"] = sorted(refusals[key])
                 continue
-            route_replay.exact(current, label)
+            exact(current, label)
             if skew.NAME in row["packages"]:
                 case, = request["model"]["load_cases"]
                 name = skew.reference_shape(request["model"], case)
@@ -144,72 +166,58 @@ def typed_controls(wire, base, head, transition, crossing=False):
     return trials
 
 
-def examine(pair, calls, builds, entries, transition, crossing=False, contact=None, notices=None):
-    require(crossing == (notices is not None) and not (crossing and (transition or contact is not None)),
-            "missing or conflicting notice checks")
+def examine(pair, calls, builds, entries, contact=None):
     row, request = pair
     key = row["id"]
     data = encode(request)
-    base, head, previous, historical = builds
+    replay.same(data, encode(row["request"]), key + " translated request")
+    base, head = builds
     declared = "pressure_contract" in request["model"]
-    uses = calls.get(key, set())
-    # Why: Product value calls below cover both modes, even for inputs omitted from the old exact list.
-    if declared:
-        uses = {(entry, mode) for entry, mode in uses if entry != "value"}
     selected = key in entries
     weak = restored_controls.weak_references(row) if selected else {}
-    replay_values = {} if selected else None
-    counts = route_replay.check(pair, {key: uses}, base if declared else previous, head, historical,
-                                replay_values=replay_values)
+    counts = Counter(translated=1)
+    for entry, original in sorted(calls.get(key, ())):
+        if entry == "typed":
+            label = f"{key} typed {original}"
+            old, new = (tool.call(entry, data, MODES[original]) for tool in builds)
+            verify_bytes(label, request, old, new)
+            if declared:
+                exact(json.loads(new), label)
+            counts["typed_calls"] += 1
     solved = {}
     trial = dict(modes={}) if selected else None
     for original, mode in MODES.items():
         label = f"{key} {mode}"
         before = base.call("value", data, mode)
         answer = json.loads(before)[1].get("Ok", {})
-        exact = answer.get("status", {}).get("mechanics") == "MECHANICS_SOLVED"
+        solved_before = answer.get("status", {}).get("mechanics") == "MECHANICS_SOLVED"
         if declared and ("value", original) in calls.get(key, ()):
-            route_replay.exact(answer, label)
-            counts["exact_value_calls"] += 1
-        if not (exact or selected or contact is not None or crossing):
-            continue
+            exact(answer, label)
+            counts["declared_calls"] += 1
         after = head.call("value", data, mode)
-        if crossing:
-            overhangs, observations = notices
-            observed = notice_transition.observe(row, request, mode, builds, before, after, overhangs, uses)
-            require(observations.keys().isdisjoint(observed), label + " duplicate observation")
-            observations.update(observed)
+        counts["value_calls"] += 1
         if contact is not None:
             eligible, retained, observations = contact
-            checked = contact_change.trial(row, request, mode, (base, head), before, after, eligible, retained)
-            if not declared and (key in eligible or (retained is not None and key in retained)):
-                # Why: The existing replay loop covers the original value calls but omits these typed calls.
-                require(("value", original) in uses, label + " missing original value replay")
-                old = previous.call("typed", data, mode)
-                require(old and old == historical.call("typed", data, mode), label + " changed typed replay")
-                checked[key, mode, "typed"]["replay"] = sha256(old).hexdigest()
+            checked = contact_change.trial(row, request, mode, builds, before, after, eligible, retained)
             observations.update(checked)
-        if exact:
-            route_replay.exact(answer, label)
-            if not crossing and (contact is None or "correction" not in checked[key, mode, "value"]):
+        if solved_before:
+            exact(answer, label)
+            if contact is None or "correction" not in checked[key, mode, "value"]:
                 verify_bytes(label, request, before, after)
             solved[mode] = sha256(before).hexdigest()
+        else:
+            verify_bytes(label, request, before, after)
         if selected:
             check, env = admission(after)
             trial["modes"][mode] = dict(before=admission(before)[0], after=check)
-            if transition:
-                require(not exact and trial["modes"][mode]["before"]["solve"] and not answer["results"],
-                        label + " absent base refusal")
             try:
                 entry = entries[key]
                 require_cases(label, entry, check, env)
-                require(mode in replay_values, label + " missing replay")
-                replayed = admission(replay_values[mode])[1]
-                states = restored_controls.matching_states(entry["cases"], weak, env, replayed)
+                states = restored_controls.matching_states(entry["cases"], weak, env, answer)
                 if states:
                     trial["modes"][mode]["support_states"] = states
                 if weak:
-                    trial["modes"][mode]["weak_contacts"] = restored_controls.weak_contacts(key, weak, env, replayed)
+                    trial["modes"][mode]["weak_contacts"] = restored_controls.weak_contacts(key, weak, env, answer)
                 if key in restored_controls.ANCHOR_RISE:
                     trial["modes"][mode]["anchor_rise"] = restored_controls.anchor_rise(row, mode, env)
                 if (entry["project"], tuple(entry["cases"])) in restored_controls.LAW_STUDIES:
@@ -236,31 +244,64 @@ def coverage(entries):
     return totals
 
 
-def compare(tools, population, transition, crossing=False, repair=False, gap=False):
-    require(sum((transition, crossing, repair, gap)) <= 1, "overlapping solver comparisons")
-    builds = tuple(replay.Build(t.root, t.bin, False) for t in (*tools, *map(route_bindings.driver, tools)))
-    base, head, previous, historical = builds = (*map(ProductBuild, builds[:2]), *builds[2:])
-    counts, wire, calls = route_replay.prepare(base, head, historical, previous)
-    if crossing:
-        groups, prior, arms = notice_transition.domains(wire)
-        checked = prior | arms
+def product_call(build, request, mode):
+    """Trace the same ordinary member through standalone admission and all solve callers."""
+    data = encode(request)
+    value = build.call("value", data, mode)
+    admission, result = json.loads(value)
+    require(not any(d["severity"] == "blocking" for part in admission["Ok"] for d in part),
+            "admission refused the pressureless cantilever")
+    exact(result["Ok"], "value")
+    typed = build.call("typed", data, mode)
+    exact(json.loads(typed), "typed")
+    body = dict(request=present_metadata(), solve=dict(preview_model=request))
+    status, reply = build.command("solve", body, "--solver-mode", mode)
+    replay.same(status, 0, "runner exit")
+    replay.same(encode(reply["mechanics_envelope"]), encode(result["Ok"]), "runner and value entry")
+    return value, typed
+
+
+def paired(build, plain):
+    declared = deepcopy(plain)
+    model = declared["model"]
+    require("pressure_contract" not in model and all("pressure_regions" not in case for case in model["load_cases"]),
+            "paired cantilever already declares pressure")
+    model["pressure_contract"] = dict(version="3.0.0", mode="exact_pressure_v3", shear_model="euler_bernoulli")
+    for case in model["load_cases"]:
+        case["pressure_regions"] = []
+    for mode in MODES.values():
+        replay.same(product_call(build, plain, mode), product_call(build, declared, mode),
+                    mode + " pressureless admission or solve with declaration")
+
+
+def inputs(base, head):
+    rows = list(replay.population(base.root))
+    replay.same(rows, list(replay.population(head.root)), "request inventory")
+    models = replay.models(base.root, rows, base)
+    replay.same(models, replay.models(head.root, rows, head), "generated models")
+    for name in ("typed", "value", "openpipestress-runner"):
+        require(not (base.profile / name).samefile(head.profile / name), f"shared solver program {name}")
+    paired(head, models[CANTILEVER])
+    counts = Counter(raw_refusals=replay.raw_refusals((base, head)), nonfinite=contact_change.nonfinite((base, head)))
+    wire = [(r, models[r["id"]] if r["packages"] else replay.translate(r["request"]))
+            for r in rows if r.get("reason") != "typed only"]
+    return counts, wire, entries(base.root, rows)
+
+
+def compare(tools, population):
+    base, head = builds = tuple(ProductBuild(replay.Build(t.root, t.bin, False)) for t in tools)
+    counts, wire, calls = inputs(base, head)
     entries = {key: row for key, row in population["outside_con01"].items() if row["deferred"]}
     observed, successful, observations = {}, {}, {}
-    if repair or gap:
-        groups, eligible = contact_change.population(wire)
-        retained = None
-        if gap:
-            retained, eligible = eligible, gap_arm.population(wire)
-            require(retained.isdisjoint(eligible), "overlapping contact corrections")
-        overhangs = eligible | (retained or set())
-        replay_keys = {row["id"] for row, request in wire if row["id"] in overhangs
-                       and "pressure_contract" not in request["model"]}
+    _, seats = contact_change.population(wire)
+    arms = gap_arm.population(wire)
+    require(seats.isdisjoint(arms), "overlapping contact populations")
+    contacts = seats | arms
 
     def compare_input(pair):
         results = {}
-        contact = (eligible, retained, results) if repair or gap else None
-        notices = (checked, results) if crossing else None
-        return examine(pair, calls, builds, entries, transition, crossing, contact, notices), results
+        contact = (set(), contacts, results) if pair[0]["id"] in contacts else None
+        return examine(pair, calls, builds, entries, contact), results
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         for (key, uses, solved, trial), results in pool.map(compare_input, wire):
@@ -276,25 +317,15 @@ def compare(tools, population, transition, crossing=False, repair=False, gap=Fal
     require(entries.keys() == observed.keys(), f"unexamined inputs {entries.keys() ^ observed.keys()}")
     require(restored_controls.ANCHOR_RISE <= observed.keys(), "missing V-2 anchor-rise request")
     require(coverage(entries) == coverage(observed), "changed package/kind totals")
-    require(counts == dict(raw_refusals=195, product_raw_refusals=195, typed_nonfinite=12, product_nonfinite=12,
-                           translated=4610, replay=1854, exact_value_calls=3807, replay_value_calls=3708,
-                           exact_typed_calls=234, replay_typed_calls=347), f"missing entry or mode {counts}")
-    if transition:
-        require(identity([[k, sorted(v)] for k, v in successful.items()]) == BASE_SOLVES,
-                "base exact-route population changed")
-    else:
-        require(entries.keys() <= successful.keys(), "base lost a restored solve")
-    extra = {}
-    if crossing:
-        extra["notice_preservation"] = notice_transition.account(groups, prior, arms, observations)
-        extra["notice_preservation"]["nonfinite"] = contact_change.nonfinite((base, head))
-    if repair or gap:
-        report = contact_change.account(groups, eligible, observations, retained)
-        require(report["typed_replay"].keys() == {f"{key} {mode} typed" for key in replay_keys for mode in MODES.values()},
-                "wrong historical overhang replay calls")
-        report["nonfinite"] = contact_change.nonfinite((base, head))
-        extra["contact_correction"] = report
-    return dict(**extra, requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
-                typed_controls=typed_controls(wire, base, head, transition, crossing),
+    require(counts == dict(raw_refusals=195, nonfinite=12, translated=4610, declared_calls=3807,
+                           value_calls=9220, typed_calls=581), f"missing entry or mode {counts}")
+    require(observations.keys() == {(k, m, e) for k in contacts for m in MODES.values() for e in ("value", "typed")},
+            "missing contact statics")
+    require(entries.keys() <= successful.keys(), "base lost a restored solve")
+    roster = {(k, mode) for k, modes in successful.items() for mode in modes}
+    require(contact_change.ADDED in roster and identity(sorted(roster - {contact_change.ADDED})) == contact_change.ORIGINAL,
+            "changed product solve population")
+    return dict(requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
+                typed_controls=typed_controls(wire, base, head),
                 preserved=len(successful), mode_pairs=sum(map(len, successful.values())),
                 trial_differences=population["trial_differences"], by_kind=population["by_kind"])

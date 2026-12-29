@@ -85,11 +85,9 @@ fn e2_the_authored_conditions_solve_as_their_twin_byte_for_byte() {
         }
         assert!(!diagnostics(&solved).iter().any(|(code, _, _)| code == "LOAD_COMBINATION_DIFFERENCE_BASIS_UNSUPPORTED"));
         assert!(!diagnostics(&solved).iter().any(|(code, _, _)| code == "LOAD_CASE_CONDITION_USE_UNSUPPORTED"));
-        #[cfg(swbpipe_replay)]
-        assert!(solved["contract_evidence"].get("difference_basis_derivation").is_some(), "{mode:?}");
         let named = assert_same_but_warned(solved, &reference, &format!("{mode:?}: D against T(D)"));
         // Why: Of the two conditions, only `OPE1` holds a pressure and only `HYDRO` a temperature no case takes.
-        assert_eq!(named, if cfg!(swbpipe_replay) { vec![] } else { vec!["HYDRO", "OPE1"] });
+        assert_eq!(named, vec!["HYDRO", "OPE1"]);
     }
     assert_eq!(text(&json!(pre_formation(&d))), text(&json!(pre_formation(&t))), "pre-formation checks");
 }
@@ -110,7 +108,7 @@ fn e2_variants_solve_or_refuse_as_their_twins() {
         for mode in MODES {
             let named = assert_same_but_warned(solve(&d, mode), &solve(&twin::twin(&d), mode), &format!("{name} {mode:?}"));
             // Why: The case that nothing exposes to wind is refused, so it has no result to warn about.
-            assert_eq!(named, if cfg!(swbpipe_replay) || name == "none_exposed" { vec![] } else { vec!["HYDRO", "OPE1"] }, "{name}");
+            assert_eq!(named, if name == "none_exposed" { vec![] } else { vec!["HYDRO", "OPE1"] }, "{name}");
         }
         assert_eq!(text(&json!(pre_formation(&d))), text(&json!(pre_formation(&twin::twin(&d)))), "{name}");
     }
@@ -131,7 +129,6 @@ fn e2_variants_solve_or_refuse_as_their_twins() {
 /// therefore checked where it is observable, in the lowered typed model (E1, which
 /// refuses the prepended and set-order mutants), and here D solves as the governing
 /// twin.
-#[cfg(swbpipe_replay)]
 #[test]
 fn e4_generated_records_follow_the_authored_ones() {
     let d = document();
@@ -140,8 +137,8 @@ fn e4_generated_records_follow_the_authored_ones() {
     for mode in MODES {
         let solved = solve(&d, mode);
         assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:?}", diagnostics(&solved));
-        assert_same_bytes(&solved, &solve(&twin::twin(&d), mode), &format!("{mode:?}: D against the governing twin"));
-        assert_same_bytes(&solved, &solve(&prepended, mode), &format!("{mode:?}: exact intensity sums make record order unobservable here"));
+        assert_eq!(assert_same_but_warned(solved.clone(), &solve(&twin::twin(&d), mode), &format!("{mode:?}: D against the governing twin")), ["HYDRO", "OPE1"]);
+        assert_eq!(assert_same_but_warned(solved.clone(), &solve(&prepended, mode), &format!("{mode:?}: exact intensity sums make record order unobservable here")), ["HYDRO", "OPE1"]);
     }
 }
 
@@ -169,7 +166,7 @@ fn e5_unused_sets_and_the_no_condition_baseline() {
         let solved = solve(&unused, mode);
         assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:?}", diagnostics(&solved));
         let named = assert_same_but_warned(solved, &solve(&bare, mode), &format!("{mode:?}: no condition use"));
-        assert_eq!(named, if cfg!(swbpipe_replay) { vec![] } else { vec!["HYDRO", "OPE1"] });
+        assert_eq!(named, vec!["HYDRO", "OPE1"]);
         assert_same_bytes(&solve(&extra, mode), &solve(&document(), mode), &format!("{mode:?}: an unassigned set"));
     }
 }
@@ -250,10 +247,6 @@ fn e6_every_case_level_code_refuses_by_name() {
     // A generated id meets the existing duplicate-id check.
     assert_refused_by(&mutated(|d| d["load_cases"][3]["primitive_loads"][0]["id"] = json!("load:condition-temperature:3:OPE:2:P1")),
         "DUPLICATE_ID", &["primitive-load IDs must be unique"]);
-    #[cfg(swbpipe_replay)]
-    assert_refused_by(&mutated(|d| d["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "none"})),
-        "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", &["load case `OPE`"]);
-    #[cfg(not(swbpipe_replay))]
     assert_refused_by(&mutated(|d| d["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "none"})),
         "LOAD_CASE_TEST_CONTENTS_UNSELECTED", &["hydrostatic test case `OPE`"]);
     let skewed = mutated(|d| d["supports"][2]["direction"] = json!({"x": 0.0, "y": 3.0, "z": 4.0}));
@@ -337,7 +330,7 @@ fn analysis_state_owns_temperature_and_primitive_sources_but_allows_wind_exposur
         let solved = solve(&model, mode);
         assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED");
         let named = assert_same_but_warned(solved, &solve(&twin, mode), "wind beside analysis_state");
-        assert_eq!(named, if cfg!(swbpipe_replay) { vec![] } else { vec!["OPE1"] });
+        assert_eq!(named, vec!["OPE1"]);
     }
 }
 
@@ -472,9 +465,7 @@ fn solved_both_modes(document: &Value) -> Vec<Value> {
             let solved = solve(model, mode);
             assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:?}", diagnostics(&solved));
             let reference = solve(&twin, mode);
-            if !cfg!(swbpipe_replay) || model.get("pressure_contract").is_some() {
-                assert_eq!(solved["formulation_basis"]["profile_id"], "exact_pressure_v3");
-            }
+            assert_eq!(solved["formulation_basis"]["profile_id"], "exact_pressure_v3");
             assert_same_bytes(&solved, &reference, "condition and explicit load results");
             outcomes.push(solved);
         }
@@ -732,7 +723,7 @@ fn the_native_preview_matches_the_parity_fixture() {
             }
             expected["diagnostics"] = json!(checks[..pipes.len()]);
             assert_eq!(preview, expected);
-        } else if !cfg!(swbpipe_replay) && matches!(name, "retired_contract" | "unsupported_contract") {
+        } else if matches!(name, "retired_contract" | "unsupported_contract") {
             // Why: Dry sections do not require allowances, but an invalid pressure contract still blocks the preview.
             let mut expected = original["preview"].clone();
             let diagnostics = expected["diagnostics"].as_array_mut().unwrap();

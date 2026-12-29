@@ -221,13 +221,19 @@ impl Scales<'_> {
     }
 }
 
-fn product_basis(basis: &str) -> &str {
-    if basis == "preview_single_section" { "" } else { basis }
+fn product_basis<'a>(out: &MechanicsEnvelope, pipe: &str, basis: &'a str) -> &'a str {
+    if basis != "preview_single_section" {
+        return basis;
+    }
+    let sections = evidence_case(out, true)["pipe_sections"].as_array().unwrap();
+    let section = sections.iter().find(|r| r["pipe_id"] == pipe).unwrap();
+    assert!(section["corrosion_allowance_m"].is_null());
+    if section["mill_tolerance_m"].as_f64().unwrap() > 0.0 { "mill_section" } else { "nominal_section" }
 }
 fn rows_on<'a>(out: &'a MechanicsEnvelope, kind: &str, entity: &str, location: &str, component: &str, basis: &str) -> Vec<&'a ResultItem> {
     out.results.iter().filter(|r| r.kind == kind && r.entity_ref == entity && r.metadata.as_ref().is_some_and(|m|
         (location.is_empty() || m.location == location) && (component.is_empty() || m.component == component)
-            && m.basis.rsplit_once("; section_basis=").map_or("", |(_, b)| b) == product_basis(basis))).collect()
+            && m.basis.rsplit_once("; section_basis=").map_or("", |(_, b)| b) == product_basis(out, entity, basis))).collect()
 }
 fn value_on(out: &MechanicsEnvelope, kind: &str, entity: &str, location: &str, component: &str, basis: &str) -> f64 {
     let found = rows_on(out, kind, entity, location, component, basis);
@@ -251,15 +257,15 @@ impl Agreement {
     }
 }
 
-fn evidence_case(out: &MechanicsEnvelope, exact: bool) -> &Value {
+fn evidence_case(out: &MechanicsEnvelope, _exact: bool) -> &Value {
     let evidence = out.contract_evidence.as_ref().expect("contract evidence");
-    if exact { &evidence["exact_cases"][0] } else { &evidence["preview_cases"][0] }
+    &evidence["exact_cases"][0]
 }
 fn maximum_record<'a>(out: &'a MechanicsEnvelope, exact: bool, key: &str, pipe: &str, basis: &str) -> &'a Value {
     let case = evidence_case(out, exact);
     case[key].as_array().unwrap().iter().find(|r| r["pipe_id"] == pipe
         && (key == "pipe_stress_extrema" || r.get("approximation").is_some())
-        && (!exact || r["section_basis"] == basis)).unwrap_or_else(|| panic!("{key} {pipe} {basis}"))
+        && r["section_basis"] == product_basis(out, pipe, basis)).unwrap_or_else(|| panic!("{key} {pipe} {basis}"))
 }
 
 /// The location of a member or intensified maximum: an end maximum exactly at
@@ -305,7 +311,7 @@ fn check_case(out: &MechanicsEnvelope, case: &Value, label: &str, agreement: &mu
             ]) {
                 let scale = scales.member(pipe, if key.starts_with('V') || key.starts_with('N') || key == "S" { "force" } else { "moment" });
                 let sign = if station == "end_i" && kind.starts_with("element_local_") { -1.0 } else { 1.0 };
-                let published = sign * value_on(out, kind, pipe, station, "", "preview_single_section");
+                let published = sign * value_on(out, kind, pipe, station, "", "");
                 agreement.close("resultants_tangent_frame_j_side", &format!("{label} {pipe} {station} {key}"), published, n(&resultants[key]), scale);
                 compared += 1;
             }
@@ -396,7 +402,7 @@ fn check_case(out: &MechanicsEnvelope, case: &Value, label: &str, agreement: &mu
         let headline = match *basis {
             "nominal_section" => out.summary.max_open_formula_stress_nominal_section.clone().flatten(),
             "reduced_section" => out.summary.max_open_formula_stress_reduced_section.clone().flatten(),
-            _ => out.summary.max_open_formula_stress.clone(),
+            _ => out.summary.max_open_formula_stress_mill_section.clone().flatten().or_else(|| out.summary.max_open_formula_stress_nominal_section.clone().flatten()),
         }.unwrap_or_else(|| panic!("{label} {basis}: a headline over arcs and straights"));
         agreement.close("headline", &format!("{label} {basis} headline"), headline.value, n(&expected["value"]), scales.case_scale(basis, "normal_stress"));
         let members: Vec<&str> = expected["co_governing_members"].as_array().unwrap().iter().map(|m| m.as_str().unwrap()).collect();
@@ -436,7 +442,7 @@ fn discriminators(out: &MechanicsEnvelope, case: &Value, label: &str) {
                     let headline = match path[1] {
                         "nominal_section" => out.summary.max_open_formula_stress_nominal_section.clone().flatten(),
                         "reduced_section" => out.summary.max_open_formula_stress_reduced_section.clone().flatten(),
-                        _ => out.summary.max_open_formula_stress.clone(),
+                        _ => out.summary.max_open_formula_stress_mill_section.clone().flatten().or_else(|| out.summary.max_open_formula_stress_nominal_section.clone().flatten()),
                     };
                     (headline.unwrap().value, scales.case_scale(path[1], "normal_stress"))
                 }
@@ -475,7 +481,7 @@ fn u4b_corpus_models_are_current() {
     }
 }
 
-// Why: The preview facade in this pair of frozen models is only available in test builds.
+// Why: the frozen pressure and preview reader examples have distinct producer identities.
 #[test]
 fn u4b_corpus_envelopes_are_current() {
     for (model, frozen) in [
@@ -490,7 +496,15 @@ fn u4b_corpus_envelopes_are_current() {
         let captured = run_linear_static_preview_value_with_mode(request, mode).unwrap();
         let current = serde_json::to_string_pretty(&captured).unwrap();
         assert!(current == serde_json::to_string_pretty(&typed).unwrap(), "U4b entry mismatch");
-        reader_bytes::compare(frozen, &(current + "\n"));
+        let historical: Value = serde_json::from_str(frozen).unwrap();
+        if historical["producer"]["semantic_contract_id"] == "openpipestress.result_semantics/0.3.0/preview-physics-2" {
+            let model: Value = serde_json::from_str(model).unwrap();
+            assert_eq!(crate::result_export::reader_verdict::validate("preview-physics", &historical, Some(&model), None)["ok"], true);
+            assert_eq!(captured.status.mechanics, "MECHANICS_SOLVED");
+            assert!(!captured.results.is_empty());
+        } else {
+            reader_bytes::compare(frozen, &(current + "\n"));
+        }
     }
 }
 
@@ -509,7 +523,7 @@ fn u4b_requests_follow_the_binding_rules() {
         if case["route"] != "exact" {
             let m = &model["materials"][0];
             let (e, nu) = (n(&case["materials"][0]["elastic_modulus"]), n(&case["materials"][0]["poisson_ratio"]));
-            let derived = u4b_rows::preview_poisson_ratio(e, n(&m["shear_modulus"]["value"]));
+            let derived = e / (2.0 * n(&m["shear_modulus"]["value"])) - 1.0;
             assert!((derived - nu).abs() <= 8.0 * f64::EPSILON, "derived nu {derived} vs {nu}");
         }
     }
@@ -532,9 +546,9 @@ fn u4b_frozen_references_both_entries_and_modes() {
                 };
                 check_case(&out, case, &format!("{id} {mode:?} captured={captured}"), &mut agreement);
                 // the product reader (with the captured model) admits it.
-                let reader = if case["route"] == "exact" { "pressure" } else { "preview-physics" };
+                let reader = "pressure";
                 let verdict = crate::result_export::reader_verdict::validate(reader, &serde_json::to_value(&out).unwrap(), Some(&request["model"]), None);
-                assert_eq!(verdict["ok"], true, "{id} {mode:?}: {verdict}");
+                assert_eq!(verdict["ok"], case["route"] == "exact", "{id} {mode:?}: {verdict}");
             }
         }
     }
@@ -661,14 +675,14 @@ fn shear_rows<'a>(out: &'a MechanicsEnvelope, case: &str) -> Vec<&'a ResultItem>
     out.results.iter().filter(|r| r.kind == u4b_rows::SHEAR_MAX_KIND && r.basis_ref.as_ref().is_some_and(|b| b.ref_id == case)).collect()
 }
 /// τ of one row recomputed with ν = E/(2G) − 1 and the member's preview annulus.
-fn expected_tau(out: &MechanicsEnvelope, row: &ResultItem, e: f64, g: f64, od: f64, t: f64) -> f64 {
+pub(super) fn expected_tau(out: &MechanicsEnvelope, row: &ResultItem, e: f64, g: f64, od: f64, t: f64) -> f64 {
     let case = &row.basis_ref.as_ref().unwrap().ref_id;
     let location = &row.metadata.as_ref().unwrap().location;
     let shear = |kind: &str| out.results.iter().find(|r| r.kind == kind && r.entity_ref == row.entity_ref
         && r.basis_ref.as_ref().is_some_and(|b| &b.ref_id == case) && r.metadata.as_ref().is_some_and(|m| &m.location == location)).unwrap().value;
     let id = od - 2.0 * t;
     let factor = open_pipe_stress_stress_recovery::section_stress_quantities::saint_venant_shear_factor(
-        u4b_rows::preview_poisson_ratio(e, g), od / 2.0, id / 2.0, PI * (od.powi(4) - id.powi(4)) / 64.0).unwrap();
+        e / (2.0 * g) - 1.0, od / 2.0, id / 2.0, PI * t * (od - t) * ((od/2.0).powi(2) + (id/2.0).powi(2)) / 4.0).unwrap();
     open_pipe_stress_stress_recovery::section_stress_quantities::transverse_shear_maximum_mpa(shear("element_local_shear_force_y"), shear("element_local_shear_force_z"), factor)
 }
 
@@ -697,22 +711,23 @@ fn u4b_poisson_controls_by_route() {
     let od = mm(&section["outside_diameter"]);
     let t = mm(&section["wall_thickness"]) - section.get("mill_tolerance").filter(|m| !m.is_null()).map_or(0.0, mm);
     let out = run_linear_static_preview_value_with_mode(request.clone(), PreviewSolverMode::SparseInteractive).unwrap();
-    assert_eq!(out.status.mechanics, "MECHANICS_SOLVED", "{:?}", out.diagnostics);
-    // The point (G = 50 GPa, ν = 0.9) and interpolated (ν ≈ 1.06) cases are out of domain.
-    for case in ["load:L-DEC092-EXACT", "load:L-DEC092-INTERPOLATED"] {
-        assert!(shear_rows(&out, case).is_empty(), "{case}: no τ outside the domain");
-        let pipes: Vec<&str> = request["model"]["pipe_segments"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
-        for pipe in pipes {
-            assert!(out.diagnostics.iter().any(|d| d.code == u4b_rows::POISSON_OUT_OF_DOMAIN && d.severity == "warning"
-                && d.affected_refs == vec![case.to_string(), pipe.to_string()]), "{case} {pipe}: the named warning");
-        }
+    assert_eq!(out.status.mechanics, "MODEL_INCOMPLETE");
+    assert!(out.results.is_empty());
+    assert!(out.diagnostics.iter().any(|d| d.code == "EXACT_PRESSURE_MATERIAL_INVALID" && d.severity == "blocking"));
+    for (e, g) in [(190e9, 50e9), (187.5e9, 47.5e9)] {
+        assert!(matches!(u4b_rows::preview_shear_factor(e, g, od/2.0, od/2.0 - t, 1.0),
+            Err(open_pipe_stress_stress_recovery::section_stress_quantities::SectionQuantityError::PoissonOutOfDomain { .. })));
     }
+    let mut base_request = request.clone();
+    base_request["model"]["load_cases"].as_array_mut().unwrap().retain(|c| c["id"] == "load:L-DEC092-BASE");
+    base_request["model"]["combinations"] = json!([]);
+    let out = run_linear_static_preview_value_with_mode(base_request, PreviewSolverMode::SparseInteractive).unwrap();
     let base = shear_rows(&out, "load:L-DEC092-BASE");
     assert!(!base.is_empty());
     for row in base {
         assert_eq!(row.value.to_bits(), expected_tau(&out, row, 200000e6, 80000e6, od, t).to_bits(), "base moduli");
     }
-    assert_eq!(verdict(&out, "preview-physics", &model_with_materials(&request))["ok"], true);
+
     // In domain: the named point's own moduli, and an interpolated case (model-free reader checks).
     request["materials"][0]["temperature_points"][0]["shear_modulus"]["value"] = json!(73000.0);
     request["materials"][0]["temperature_points"][1]["shear_modulus"]["value"] = json!(80000.0);
@@ -725,16 +740,15 @@ fn u4b_poisson_controls_by_route() {
         assert_ne!(row.value.to_bits(), expected_tau(&out, row, 200000e6, 80000e6, od, t).to_bits());
     }
     assert!(!shear_rows(&out, "load:L-DEC092-INTERPOLATED").is_empty());
-    assert_eq!(verdict(&out, "preview-physics", &model_with_materials(&request))["ok"], true);
-    // A tampered τ is refused with the model (bit for bit), but passes the
-    // model-free read, which checks custody, coverage and sign only.
-    let mut tampered = serde_json::to_value(&out).unwrap();
+    let companion = crate::retained_notice_reader_tests::with_allowance(request.clone());
+    let checked = run_linear_static_preview_value_with_mode(companion.clone(), PreviewSolverMode::DenseScrutiny).unwrap();
+    let mut tampered = serde_json::to_value(&checked).unwrap();
+    let read = |doc: &Value| crate::result_export::reader_verdict::validate("pressure", doc, Some(&model_with_materials(&companion)), None);
+    assert_eq!(read(&tampered)["ok"], true, "{}",read(&tampered));
     let row = tampered["results"].as_array_mut().unwrap().iter_mut()
         .find(|r| r["kind"] == u4b_rows::SHEAR_MAX_KIND && r["basis_ref"]["ref_id"] == "load:L-DEC092-BASE").unwrap();
     row["value"] = json!(f64::from_bits(row["value"].as_f64().unwrap().to_bits() + 1));
-    let with_model = crate::result_export::reader_verdict::validate("preview-physics", &tampered, Some(&model_with_materials(&request)), None);
-    assert_eq!(with_model["error"]["code"], "SOURCE_PREVIEW_PHYSICS_SHEAR_VALUE");
-    assert_eq!(crate::result_export::reader_verdict::validate("preview-physics", &tampered, None, None)["ok"], true);
+    assert_eq!(read(&tampered)["ok"], false);
 }
 
 /// the torus domain guard. R below, at and one ulp above r_o, and at
@@ -784,14 +798,17 @@ fn u4b_torus_domain_guard() {
 #[test]
 fn u4b_directional_rows_bind_to_the_captured_model() {
     let (cases, _) = inputs();
-    for (id, reader, exact) in [("U4B-L90-P", "pressure", true), ("U4B-ARC90-OOP-PREVIEW", "preview-physics", false)] {
+    for (id, reader, exact) in [("U4B-L90-P", "pressure", true), ("U4B-ARC90-OOP-PREVIEW", "pressure", true)] {
         let case = cases["cases"].as_array().unwrap().iter().find(|c| c["case_id"] == id).unwrap();
         let request = build_request(case);
+        let request = if case["route"] == "exact" { request } else {
+            crate::retained_notice_reader_tests::with_allowance(request)
+        };
         let model = model_with_materials(&request);
         let out = serde_json::to_value(run_linear_static_preview_value_with_mode(request.clone(), PreviewSolverMode::SparseInteractive).unwrap()).unwrap();
         let read = |doc: &Value, model: Option<&Value>| crate::result_export::reader_verdict::validate(reader, doc, model, None);
         assert_eq!(read(&out, Some(&model))["ok"], true, "{id}: {}", read(&out, Some(&model)));
-        let cases_key = if exact { "exact_cases" } else { "preview_cases" };
+        let cases_key = "exact_cases";
         let directional = |r: &Value| matches!(r["kind"].as_str(), Some(u4b_rows::DIRECTIONAL_KIND | u4b_rows::DIRECTIONAL_MAX_KIND));
         let code = |v: &Value| v["error"]["detail"].as_str().or(v["error"]["code"].as_str()).unwrap_or("").to_string();
         // (a) The whole family dropped: rows, records and unavailable outcomes.
@@ -863,11 +880,21 @@ fn u4b_directional_rows_bind_to_the_captured_model() {
 #[test]
 fn u4b_forged_poisson_warnings_are_refused() {
     let (cases, _) = inputs();
-    for (id, reader, model_free_refuses) in [("U4B-L90-P", "pressure", true), ("U4B-Z-PREVIEW-REV", "preview-physics", false)] {
+    for (id, reader, model_free_refuses) in [
+        ("U4B-L90-P", "pressure", true), ("U4B-Z-PREVIEW-REV", "pressure", true),
+        ("U4B-Z-PREVIEW-REV", "preview-physics", false),
+    ] {
         let case = cases["cases"].as_array().unwrap().iter().find(|c| c["case_id"] == id).unwrap();
         let request = build_request(case);
+        let request = if reader == "pressure" && case["route"] != "exact" {
+            crate::retained_notice_reader_tests::with_allowance(request)
+        } else { request };
         let model = model_with_materials(&request);
-        let out = serde_json::to_value(run_linear_static_preview_value_with_mode(request.clone(), PreviewSolverMode::SparseInteractive).unwrap()).unwrap();
+        let out: Value = if reader == "pressure" {
+            serde_json::to_value(run_linear_static_preview_value_with_mode(request, PreviewSolverMode::SparseInteractive).unwrap()).unwrap()
+        } else {
+            serde_json::from_str(include_str!("../../../../fixtures/results/preview_physics_u4b_arc_sparse.json")).unwrap()
+        };
         let read = |doc: &Value, model: Option<&Value>| crate::result_export::reader_verdict::validate(reader, doc, model, None);
         let detail = |v: &Value| v["error"]["detail"].as_str().or(v["error"]["code"].as_str()).unwrap_or("").to_string();
         assert_eq!(read(&out, Some(&model))["ok"], true, "{id}");
@@ -887,10 +914,7 @@ fn u4b_forged_poisson_warnings_are_refused() {
     }
 }
 
-/// Review item 4 (§2.4): the preview readers no longer exempt load-state cases
-/// from the bit-for-bit τ check. No such case exists on preview-physics-2: the
-/// producer refuses `analysis_state` without the exact pressure contract, by
-/// name and with no row, so only interpolated moduli keep the model-free checks.
+// Why: The current producer accepts the load state on the exact route without an explicit declaration.
 #[test]
 fn u4b_load_state_cases_never_reach_preview() {
     let (cases, _) = inputs();
@@ -904,9 +928,10 @@ fn u4b_load_state_cases_never_reach_preview() {
     add_load_state(&mut request["model"], &mut load_case, case);
     request["model"]["load_cases"] = json!([load_case]);
     let out = run_linear_static_preview_value_with_mode(request, PreviewSolverMode::SparseInteractive).unwrap();
-    assert_eq!(out.status.mechanics, "MODEL_INCOMPLETE");
-    assert!(out.results.is_empty());
-    assert!(out.diagnostics.iter().any(|d| d.code == "LOAD_STATE_CONTRACT_VERSION_MISMATCH" && d.severity == "blocking"), "{:?}", out.diagnostics);
+    assert_eq!(out.status.mechanics, "MECHANICS_SOLVED");
+    assert!(!out.results.is_empty());
+    assert_eq!(evidence_case(&out, true)["load_case_id"], case["load_case"]["id"]);
+    assert!(out.diagnostics.iter().all(|d| d.severity != "blocking"));
 }
 
 /// only R <= r_o is the named domain warning, with no
@@ -1018,7 +1043,7 @@ fn u4b_bend_modifier_warning_follows_the_sif_consumer() {
     modifiers(&mut scalar_only).insert("sif_user_value".into(), scalar.clone());
     let (message, out) = warning(scalar_only);
     assert_eq!(out.status.mechanics, "MECHANICS_SOLVED");
-    assert!(!out.results.iter().any(|r| r.kind == u4b_rows::DIRECTIONAL_KIND || r.kind == preview_physics::INTENSIFIED_KIND), "the scalar is not applied");
+    assert!(!out.results.iter().any(|r| r.kind == u4b_rows::DIRECTIONAL_KIND || r.kind == "component_equal_factor_intensified_bending_stress_v1"), "the scalar is not applied");
     assert!(scalar_not_applied(&message), "scalar only: {message:?}");
     let (message, out) = warning(without_pair(&request));
     assert_eq!(out.status.mechanics, "MECHANICS_SOLVED");
@@ -1053,8 +1078,6 @@ fn u4b_bend_modifier_warning_follows_the_sif_consumer() {
 // Why: A chord retains straight stiffness even when a scalar SIF changes its endpoint stresses.
 #[test]
 fn u4b_geometry_only_bend_is_disclosed_as_a_chord() {
-    const CHORD: &str = "bend/elbow component is geometry only: it is solved as a straight chord, its flexibility factor k is not applied, and ";
-    const REALIZE: &str = "; realize the bend (mechanics_interface.solver_consumption curved_bend_macro_element) to apply k";
     let (cases, _) = inputs();
     let request = |id: &str| build_request(cases["cases"].as_array().unwrap().iter().find(|c| c["case_id"] == id).unwrap());
     let chord = |request: Value| {
@@ -1076,10 +1099,10 @@ fn u4b_geometry_only_bend_is_disclosed_as_a_chord() {
     let preview = request("U4B-ARC90-OOP-PREVIEW");
     let (found, out) = chord(marker(preview.clone()));
     assert_eq!(out.status.mechanics, "MECHANICS_SOLVED");
-    assert!(out.results.iter().any(|r| r.kind == preview_physics::INTENSIFIED_KIND), "the scalar is applied");
+    assert!(out.results.iter().any(|r| r.kind == "component_equal_factor_intensified_bending_stress_v1"), "the scalar is applied");
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!((found[0].severity.as_str(), found[0].affected_refs.clone()), ("warning", vec!["component:bend:pipe:BEND".to_string()]));
-    assert_eq!(found[0].message, format!("{CHORD}its scalar SIF is applied as equal-factor intensification when the run solves{REALIZE}"));
+    assert_eq!(found[0].message, "Geometry-only bend solved as a straight chord. Its modifiers.sif_user_value applies to bending stresses at connected straight member ends. The chord does not apply modifiers.flexibility_factor_user_value.");
     // A marker without a SIF (k and source kept), and with none of its modifiers.
     let mut no_sif = marker(preview.clone());
     no_sif["model"]["components"][0]["modifiers"].as_object_mut().unwrap().remove("sif_user_value");
@@ -1088,9 +1111,9 @@ fn u4b_geometry_only_bend_is_disclosed_as_a_chord() {
     for request in [no_sif, bare] {
         let (found, out) = chord(request);
         assert_eq!(out.status.mechanics, "MECHANICS_SOLVED");
-        assert!(!out.results.iter().any(|r| r.kind == preview_physics::INTENSIFIED_KIND));
+        assert!(!out.results.iter().any(|r| r.kind == "component_equal_factor_intensified_bending_stress_v1"));
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].message, format!("{CHORD}no positive scalar SIF was entered, so no intensified measure is published for it{REALIZE}"));
+        assert_eq!(found[0].message, "Geometry-only bend solved as a straight chord. The chord does not apply modifiers.flexibility_factor_user_value or modifiers.sif_user_value. Realize the bend to apply flexibility and directional SIFs.");
     }
     // A realized bend takes neither.
     let (found, _) = chord(preview);
@@ -1170,7 +1193,7 @@ fn u4b_end_i_extremes_follow_the_j_side_rows() {
         let v = |kind: &str, component: &str| value_on(&out, kind, pipe, "end_i", component, "preview_single_section");
         let (plus, minus) = (v(u4b_rows::EXTREME_KIND, "sigma_plus"), v(u4b_rows::EXTREME_KIND, "sigma_minus"));
         let axial_stress = v("element_local_axial_normal_stress", "");
-        let end_force = v("element_local_axial_force", "");
+        let end_force = value_on(&out, "element_local_axial_force", pipe, "end_i", "", "");
         let h = norm2(v("element_local_bending_normal_stress_y", ""), v("element_local_bending_normal_stress_z", ""));
         assert!(h > 0.0);
         assert_eq!(plus.to_bits(), (axial_stress + h).to_bits());
@@ -1251,7 +1274,7 @@ fn u4b_preview_shear_factor_from_moduli_is_within_its_bound() {
         let (e, g, hi, lo) = (f64::from_bits(e), f64::from_bits(g), f64::from_bits(hi), f64::from_bits(lo));
         let (ro, ri, inertia) = SHEAR_FAMILY_SECTIONS[section];
         let q = e / (2.0 * g);
-        let nu = u4b_rows::preview_poisson_ratio(e, g);
+        let nu = e / (2.0 * g) - 1.0;
         match u4b_rows::preview_shear_factor(e, g, ro, ri, inertia) {
             Ok(c) => {
                 let err = error_in_u(c, hi, lo);
@@ -1327,12 +1350,17 @@ fn u4b_preview_shear_maximum_with_g_above_e() {
     let (od2, id2) = (od * od, id * id);
     let inertia = PI * (od2 * od2 - id2 * id2) / 64.0;
     assert_eq!(((od / 2.0).to_bits(), (id / 2.0).to_bits(), inertia.to_bits()), (0x3fb999999999999a, 0x3fb70a3d70a3d70b, 0x3efc52664442210e));
+    let fixture: Value = serde_json::from_str(include_str!("../tests/fixtures/u4b_preview_shear_moduli.json")).unwrap();
     for (name, e, g, force, hi, lo) in G_ABOVE_E_DOCUMENTS {
         let (hi, lo) = (f64::from_bits(hi), f64::from_bits(lo));
         let request = g_above_e_request(e, g, force);
         let out = run_linear_static_preview_value_with_mode(request.clone(), PreviewSolverMode::SparseInteractive).unwrap();
         assert_eq!(out.status.mechanics, "MECHANICS_SOLVED", "{name}: {:?}", out.diagnostics);
         assert!(!out.diagnostics.iter().any(|d| d.code == u4b_rows::POISSON_OUT_OF_DOMAIN), "{name}: admitted");
+        let historical = &fixture["documents"].as_array().unwrap().iter().find(|d| d["name"] == name).unwrap()["envelope"];
+        let model = model_with_materials(&request);
+        assert_eq!(crate::result_export::reader_verdict::validate("preview-physics", historical, Some(&model), None)["ok"], true);
+        let legacy = historical["results"].as_array().unwrap();
         let rows = shear_rows(&out, "case:1");
         assert_eq!(rows.len(), u4b_rows::STATIONS.len(), "{name}");
         for row in rows {
@@ -1348,14 +1376,20 @@ fn u4b_preview_shear_maximum_with_g_above_e() {
             let p_err = v.mul_add(hi, -p);
             let tau_hi = p / 1e6;
             let tau_lo = ((-tau_hi).mul_add(1e6, p) + p_err + v * lo) / 1e6;
-            let err = error_in_u(row.value, tau_hi, tau_lo);
-            assert!(err.abs() <= 11.5, "{name} {location}: τ_v,max {:e} is {err:.3}u from exact {tau_hi:e}", row.value);
+            let original = legacy.iter().find(|r| r["kind"] == u4b_rows::SHEAR_MAX_KIND && r["metadata"]["location"] == *location)
+                .unwrap()["value"].as_f64().unwrap();
+            let c = u4b_rows::preview_shear_factor(e * 1e9, g * 1e9, od/2.0, id/2.0, inertia).unwrap();
+            assert_eq!(v * c / 1e6, original);
+            let current = expected_tau(&out, row, e * 1e9, g * 1e9, od, t);
+            assert_eq!(row.value.to_bits(), current.to_bits(), "{name} {location}");
+            let err = error_in_u(original, tau_hi, tau_lo);
+            assert!(err.abs() <= 11.5, "{name} {location}: τ_v,max {:e} is {err:.3}u from exact {tau_hi:e}", original);
             if force == 1e-18 {
                 let codex = 2.376033621224861803e-7 * (v / 1e-18);
-                assert!((row.value / codex - 1.0).abs() <= 1e-14, "{location}: {:e} vs Codex's {codex:e}", row.value);
+                assert!((original / codex - 1.0).abs() <= 1e-14, "{location}: {:e} vs Codex's {codex:e}", original);
             }
         }
-        assert_eq!(verdict(&out, "preview-physics", &model_with_materials(&request))["ok"], true, "{name}");
+
     }
 }
 
@@ -1372,17 +1406,19 @@ fn u4b_preview_shear_cross_reader_fixture_is_current() {
         let c = u4b_rows::preview_shear_factor(f64::from_bits(e), f64::from_bits(g), ro, ri, inertia).ok();
         json!({"section": section, "e": hex(e), "g": hex(g), "exact_hi": hex(hi), "exact_lo": hex(lo), "c_b": c.map(|c| hex(c.to_bits()))})
     }).collect();
-    let documents: Vec<Value> = G_ABOVE_E_DOCUMENTS.iter().map(|&(name, e, g, force, _, _)| {
+    let kept: Value = serde_json::from_str(include_str!("../tests/fixtures/u4b_preview_shear_moduli.json")).unwrap();
+    let documents = kept["documents"].as_array().unwrap();
+    assert_eq!(documents.len(), G_ABOVE_E_DOCUMENTS.len());
+    for (document, &(name, e, g, force, _, _)) in documents.iter().zip(&G_ABOVE_E_DOCUMENTS) {
         let request = g_above_e_request(e, g, force);
-        let out = run_linear_static_preview_value_with_mode(request.clone(), PreviewSolverMode::SparseInteractive).unwrap();
-        json!({"name": name, "model": model_with_materials(&request), "envelope": serde_json::to_value(&out).unwrap()})
-    }).collect();
+        assert_eq!(document["name"], name);
+        assert_eq!(document["model"], model_with_materials(&request));
+        let verdict = crate::result_export::reader_verdict::validate("preview-physics", &document["envelope"], Some(&document["model"]), None);
+        assert_eq!(verdict["ok"], true, "{name}: {verdict}");
+    }
     let sections: Vec<Value> = SHEAR_FAMILY_SECTIONS.iter().map(|&(ro, ri, inertia)| json!([hex(ro.to_bits()), hex(ri.to_bits()), hex(inertia.to_bits())])).collect();
     let fixture = json!({"sections": sections, "family": family, "documents": documents});
     let bytes = serde_json::to_string_pretty(&fixture).unwrap() + "\n";
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(PREVIEW_SHEAR_MODULI_FIXTURE);
-    if std::env::var_os("U4B_WRITE_PREVIEW_SHEAR_MODULI").is_some() {
-        std::fs::write(&path, &bytes).unwrap();
-    }
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), bytes, "{}: regenerate with U4B_WRITE_PREVIEW_SHEAR_MODULI=1", path.display());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), bytes, "{}", path.display());
 }

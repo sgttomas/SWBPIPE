@@ -5,7 +5,7 @@
 const ROW: &str = "ResidualRow { ";
 
 pub fn compare(frozen: &str, current: &str) {
-    if cfg!(swbpipe_replay) || frozen == current {
+    if frozen == current {
         assert!(frozen == current, "historical reader bytes changed");
         return;
     }

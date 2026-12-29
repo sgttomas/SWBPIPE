@@ -15,7 +15,7 @@ from .expected.fittings.common import input_rows, reference
 from .expected.fittings.special import bind_g5
 from .expected.population import requests, require
 from .product_source import product_refusal
-from .route_replay import exact
+from .product_source import exact
 
 PACKAGE = "rt_g5_s2_conditions"
 VETO = "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"

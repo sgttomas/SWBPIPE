@@ -68,11 +68,10 @@ can follow a successful condition resolution.
 
 ### Preview changes on the exact route
 
-The integration target links the ordinary solver library. A separate
-unit test exercises the earlier pressure-free route where applicable.
-Both report their route and observe the input, admission, generated
-actions, exposure and diagnostics for each mode. Both read an explicit
-pressure contract through the current exact route. The comparison prints
+The integration target links the ordinary solver library. The unit
+test compiles the library with its internal test hooks. Both identify
+the build and check the input, admission, generated actions, exposure
+and diagnostics in each mode against the same preview. The comparison prints
 the original and new answers for each change. The captures stay fixed.
 
 * Row 4 of `preview_parity.json` reaches the missing condition set on

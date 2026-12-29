@@ -6,7 +6,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from product.reference.archive import encode, identity
-from .. import route_bindings
 from ..expected.population import require
 from ..product_source import ProductBuild, product_refusal
 from . import direct, loading, models, uniform
@@ -240,8 +239,8 @@ def verify(tools, folder):
     with TemporaryDirectory(dir=folder) as work:
         binaries = [direct.link(build, Path(work) / name) for build, name in zip(tools, ("base", "head"), strict=True)]
         for mode in MODES:
-            old = observe(left, binaries[0], data, requests, mode, route_bindings.restored(left.root))
-            new = observe(right, binaries[1], data, requests, mode, route_bindings.restored(right.root))
+            old = observe(left, binaries[0], data, requests, mode, (left.root / "product/runner/verification/four_kinds.py").is_file())
+            new = observe(right, binaries[1], data, requests, mode, (right.root / "product/runner/verification/four_kinds.py").is_file())
             report[mode] = reconcile(old, new, mode)
             check_cancellation(report[mode], mode)
             report[mode]["uniform"] = uniform.check(tools, mode)

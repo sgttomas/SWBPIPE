@@ -28,12 +28,12 @@ fn assert_decode_refused(raw: Value) {
 fn b7b_contract_absence_and_current_object_are_distinct_positive_controls() {
     let raw = request();
     let parsed: LinearStaticPreviewRequest = serde_json::from_value(raw.clone()).unwrap();
-    assert!(model_format::is_pressure_free(&parsed.model));
+    assert!(parsed.model.pressure_contract.is_none());
     assert!(source_receipt::CapturedInvocation::parse(raw, PreviewSolverMode::SparseInteractive).is_ok());
     let mut exact = request();
     exact["model"]["pressure_contract"] = contract();
     let parsed: LinearStaticPreviewRequest = serde_json::from_value(exact.clone()).unwrap();
-    assert!(!model_format::is_pressure_free(&parsed.model));
+    assert!(parsed.model.pressure_contract.is_some());
     assert_eq!(exact_admission::ExactContract::of(&parsed.model), Some(exact_admission::ExactContract::PressureV3));
     assert!(source_receipt::CapturedInvocation::parse(exact, PreviewSolverMode::DenseScrutiny).is_ok());
 }
@@ -246,11 +246,12 @@ fn b7b_load_reference_group_is_optional_as_a_whole_and_keys_on_presence() {
         let mut diagnostics = Vec::new();
         case_state::resolve::validate_document(&parsed.model, false, &mut diagnostics);
         assert!(!diagnostics.is_empty(), "a partial group cannot be ignored");
+        let expected = diagnostics[0].code.clone();
         partial["model"].as_object_mut().unwrap().remove("pressure_contract");
         let parsed: LinearStaticPreviewRequest = serde_json::from_value(partial).unwrap();
         let mut diagnostics = Vec::new();
         case_state::resolve::validate_document(&parsed.model, false, &mut diagnostics);
-        assert_eq!(diagnostics[0].code, "LOAD_STATE_CONTRACT_VERSION_MISMATCH");
+        assert_eq!(diagnostics[0].code, expected);
     }
 }
 

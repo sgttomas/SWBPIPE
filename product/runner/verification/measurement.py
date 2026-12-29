@@ -13,7 +13,7 @@ from product.reference.comparison import compare_recorded
 from product.reference.raw.sources import MODES
 from product.reference.records import extract
 from product.reference.translator import translate
-from . import programs, replay, support_states
+from . import product_source, replay, support_states
 from .expected.population import requests, require
 
 STEPS = "abcde"
@@ -23,9 +23,7 @@ TRIALS = (*STEPS, "g", WITH_SEARCH, DISABLED)
 
 
 def build_identity(profile):
-    """Keep both product and replay executables bound to every slice and reference reading."""
-    return identity([programs.digest(profile.parent / release / entry)
-                     for release in programs.RELEASES for entry in programs.ENTRIES])
+    return identity(product_source.build_files(profile))
 
 
 def solve(profile, data, mode, off=None):
@@ -69,14 +67,11 @@ def verify_disabled(reply, trial, label):
         for case in evidence.get("exact_cases", []) + evidence.get("preview_cases", []):
             require(not case.get("pipe_stress_extrema") and not any("station_fraction" in r
                     for r in case.get("intensified_measures", [])), label + " retained a governing station")
-    if "c" in trial or "d" in trial:
-        for held in evidence.get("held_status_derivation", []):
-            require(held["standing"]["kind"] != "established" and held["source"]["standing"] != "confirmed",
-                    label + " retained held confirmation")
+    require(not evidence.get("held_status_derivation"), label + " unexpected held derivation")
 
 
 def publications(envelope):
-    """A replay ID can recur in several cases or more than once in one basis."""
+    """A published ID can recur in several cases or more than once in one basis."""
     rows, seen = {}, Counter()
     for row in envelope["results"] if envelope else ():
         basis = row.get("basis_ref") or {}
@@ -149,17 +144,13 @@ def measure(product, switched, items, trials, workers=1):
     def one(job):
         row, cases, mode, route = job
         key = row["id"]
-        historical = route == "replay"
-        request = row["request"] if historical else translate(row["request"])
+        request = translate(row["request"])
         data, label = encode(request), f"{key} {mode} {route}"
-        left, right = ((p.parent / "historical/release" if historical else p) for p in (product, switched))
+        left, right = product, switched
         raw, on = solve(left, data, mode)
         require(solve(right, data, mode, "")[0] == raw, label + " differs with every step on")
         result = dict(id=key, mode=mode, route=route, build=build, baseline=baseline, project=request["model"]["project"]["id"],
                       packages=row["packages"], solved=support_states.solved(on) is not None, off={})
-        if historical and any(c.get("subtrahend_support_state") == "minuend_final"
-                              for c in request["model"]["combinations"]):
-            result["held"] = {"on": (on.get("Ok", {}).get("contract_evidence") or {}).get("held_status_derivation")}
         if cases:
             require(not recorded(key, request, on, cases), label + " fails with machinery enabled")
             result.update(cases=len(cases), values=sum(len(c["values"]) for c in cases.values()))
@@ -168,16 +159,6 @@ def measure(product, switched, items, trials, workers=1):
             verify_disabled(answer, trial, label)
             if trial == "a":
                 require(exact_publication(on) == exact_publication(answer), label + " step (a) changed publication")
-            if "held" in result:
-                held = result["held"]
-                held[trial] = (answer.get("Ok", {}).get("contract_evidence") or {}).get("held_status_derivation")
-                if trial == "c" and held["on"]:
-                    for previous, current in zip(held["on"], held[trial], strict=True):
-                        require(previous["combination_id"] == current["combination_id"], label + " held identity")
-                        if previous["standing"]["kind"] == "established":
-                            require(current["standing"]["kind"] == "not_established" and
-                                    "certified publication is switched off" in current["standing"]["reason"],
-                                    label + " missing publication withdrawal reason")
             diff = difference(on, answer, f"{label} without {trial}")
             if cases and (failed := recorded(key, request, answer, cases)):
                 diff["recorded"] = failed
@@ -188,8 +169,6 @@ def measure(product, switched, items, trials, workers=1):
         for row, cases in items:
             for mode in MODES.values():
                 yield row, cases if mode == "sparse_interactive" else None, mode, "product"
-                if "pressure_contract" not in row["request"]["model"]:
-                    yield row, None, mode, "replay"
 
     with ThreadPoolExecutor(workers) as pool:
         # Why: The frozen record contains over a million values. Limit the decoded cases in memory.
@@ -224,8 +203,8 @@ def main():
     args = parser.parse_args()
     part, parts = map(int, args.part.split("/"))
     require(0 <= part < parts, "invalid slice")
-    for profile in (args.product, args.switched):
-        programs.product(Path.cwd(), profile)
+    product_source.verify(Path.cwd(), args.product, measurement=False)
+    product_source.verify(Path.cwd(), args.switched, measurement=True)
     from .measurement_controls import switches
     switches(args.product, args.switched)
     with args.output.open("x") as out:

@@ -145,8 +145,6 @@ fn a_skew_only_mechanism_is_refused_by_the_ground_screen() {
 
 // ------------------------------------------------------------------ Astra N5
 
-const REFERENCES: &str = include_str!("../../../reference/validation/references/skew_restraints/references.json");
-
 /// The decimal integer `text` (no sign) as base-2^32 limbs, least significant first.
 fn limbs(text: &str) -> Vec<u64> {
     let mut out: Vec<u64> = vec![0];
@@ -243,19 +241,10 @@ fn encloses_root(p: f64, b: f64, sign: i64, square: &str) -> bool {
     (x <= b || side(false) <= 0) && side(true) >= 0
 }
 
-/// Astra N5: the K-D5 bounds the product itself forms contain the references' exact
-/// values, on every S-K1 product case in both static modes:
-/// - the lifted displacement at B: each published `certify_displacement` row (the value
-///   `corrected_nodal_displacements` publishes) is within its own bound of the exact u_B;
-/// - the attributed reactions: each published global component of a skewed record is
-///   within its `support_force` group bound, and its along-direction value within the
-///   `along_direction` group bound (the groups the recovery guard judges), of the exact
-///   values.
-/// The check is exact (rational containment); no tolerance is supplied.
 #[test]
 fn the_products_k_d5_bounds_contain_the_exact_references() {
-    let refs: Value = serde_json::from_str(REFERENCES).unwrap();
-    bounds_contain(&refs["product"], |_| ());
+    let refs: Value = serde_json::from_str(include_str!("../../../reference/supports/skew_bounds.json")).unwrap();
+    bounds_contain(&refs, |_| ());
 }
 
 #[test]

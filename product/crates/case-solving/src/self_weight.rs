@@ -1572,8 +1572,7 @@ pub fn inspect_applied_self_weight(
                 let current_evidence = &generated.source_evidence[row];
                 // Why: A dry load must reproduce both the generated mass and the primitive on its own basis.
                 let verify_dry_load = method == Some(GENERATED_METHOD)
-                    && current_evidence["mass_method"] != EXACT_MASS_METHOD
-                    && !crate::replaying();
+                    && current_evidence["mass_method"] != EXACT_MASS_METHOD;
                 status.state = if method == Some(LEGACY_METHOD)
                     || (verify_dry_load && (current_evidence["mass_kg_per_m"] != evidence["mass_kg_per_m"]
                         || current_evidence["generated_payload"] != old_payload))
@@ -1661,7 +1660,7 @@ pub(super) fn disclose_bore(
     load: &str,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    if pipe.section.corrosion_allowance.is_some() || crate::replaying() {
+    if pipe.section.corrosion_allowance.is_some() {
         return;
     }
     let section = pipe.section_ref.as_deref().unwrap_or(&pipe.id);
@@ -1696,7 +1695,7 @@ pub(super) fn disclose_bore(
 pub fn validate_applied_self_weight(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
     for status in inspect_applied_self_weight(model, None) {
         diagnostics.extend(status.diagnostics);
-        if status.state != AppliedSelfWeightState::Fresh || crate::replaying() {
+        if status.state != AppliedSelfWeightState::Fresh {
             continue;
         }
         let Some(load) = model.load_cases.iter().find(|c| c.id == status.case_id)

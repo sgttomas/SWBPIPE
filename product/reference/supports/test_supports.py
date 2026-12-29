@@ -39,7 +39,7 @@ class Supports(unittest.TestCase):
 
     def test_committed_values_are_reproduced_alone_and_a_changed_one_is_named(self):
         self.assertEqual(self.run_alone("--write").returncode, 0)
-        for name in ("motion.json", "skew.json"):
+        for name in ("motion.json", "skew.json", "skew_bounds.json"):
             made, kept = self.script.with_name(name), ROOT / "supports" / name
             self.assertEqual(made.read_bytes(), kept.read_bytes(), name)
             data = json.loads(kept.read_bytes())
@@ -48,7 +48,7 @@ class Supports(unittest.TestCase):
                 place = "motion.json.requests.c6.cases.load:SHARED.strict_states.0.signed.support:K.components.2.0 is"
             else:
                 data["cases"][3]["name"] = "changed"
-                place = "skew.json.cases.3.name is 'changed'"
+                place = f"{name}.cases.3.name is 'changed'"
             made.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
             self.refused(place)
             made.write_bytes(kept.read_bytes() + b"\n")

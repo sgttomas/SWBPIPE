@@ -676,11 +676,9 @@ mod second {
         }
     }
 
-    /// Its S7: the H-2 held-status model with +10 N on the held solve's node total. The
-    /// document's own cases publish and the held combination is withheld; the withheld
-    /// combination's diagnostic now says why: the law finding and its support.
+    // Why: The two operand cases still reach the law gate, even though the held comparison is unavailable.
     #[test]
-    fn review_2_s7_a_held_refusal_says_why() {
+    fn review_2_s7_withholds_the_difference_and_rejects_an_altered_case_total() {
         let l: f64 = 4.0;
         let k: f64 = 1_048_576.0;
         let inner: f64 = 0.12 - 0.02;
@@ -704,18 +702,25 @@ mod second {
             ],
             "combinations": [{"id": "comb:o-s-held", "basis": "result_state_subtraction", "minuend_id": "case:O", "subtrahend_id": "case:S", "difference_basis": "operating_minus_sustained", "subtrahend_support_state": "minuend_final", "provenance": PROV}]
         }, "materials": []});
-        crate::support_law_gate::RECORD.with(|r| r.borrow_mut().clear());
-        crate::support_law_gate::ALTERATION.with(|a| *a.borrow_mut() = Some(Box::new(|_: &str, held: bool, _: &mut Vec<ResultItem>, reactions: &mut Vec<f64>| if held { reactions[6] += 10.0; })));
-        let out = crate::run_linear_static_preview_value_with_mode(doc, PreviewSolverMode::DenseScrutiny).unwrap();
-        crate::support_law_gate::ALTERATION.with(|a| *a.borrow_mut() = None);
-        let out = serde_json::to_value(out).unwrap();
-        assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED");
-        assert!(!out["results"].as_array().unwrap().is_empty());
-        let failed = out["diagnostics"].as_array().unwrap().iter().find(|d| d["code"] == "HELD_STATUS_SOLVE_FAILED").expect("the held combination is withheld");
-        let message = failed["message"].as_str().unwrap();
-        eprintln!("S7 held refusal reads: {message}");
-        assert!(message.contains("NONLINEAR_SUPPORT_LAW_UNMET") && message.contains("support:t") && message.contains("The combination it serves is withheld"), "{message}");
-        assert!(!message.contains("No result of this document is published"), "{message}");
+        for mode in MODES {
+            let (out, calls) = run(&doc, mode, None);
+            published(&out, "S7");
+            assert_eq!(calls.len(), 2);
+            assert!(calls.iter().all(|call| !call.held && call.laws.is_empty()));
+            let named = out["diagnostics"].as_array().unwrap().iter()
+                .filter(|d| d["code"] == "LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD")
+                .collect::<Vec<_>>();
+            assert_eq!(named.len(), 1);
+            assert_eq!(named[0]["affected_refs"], json!(["comb:o-s-held"]));
+            assert!(out["contract_evidence"].get("held_status_derivation").is_none());
+            assert!(out["results"].as_array().unwrap().iter().all(|r| r["basis_ref"]["ref_id"] != "comb:o-s-held"));
+            let (bad, altered) = run(&doc, mode, Some(Box::new(|_, reactions| reactions[6] += 10.0)));
+            assert_eq!(bad["status"]["mechanics"], "MODEL_INCOMPLETE");
+            assert!(bad["results"].as_array().unwrap().is_empty());
+            assert!(!altered[0].laws.is_empty());
+            assert!(bad["diagnostics"].as_array().unwrap().iter().any(|d|
+                d["code"] == "NONLINEAR_SUPPORT_LAW_UNMET" && d["message"].as_str().unwrap().contains("support:t")), "{bad}");
+        }
     }
 
     /// Its G2b, a RIGHT case Agent 0's rule admits: a sliding shoe of 3e-5 N capacity

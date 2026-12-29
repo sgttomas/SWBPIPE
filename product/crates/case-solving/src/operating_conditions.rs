@@ -82,7 +82,7 @@ pub(crate) fn lower(model: &mut PreviewModel, diagnostics: &mut Vec<Diagnostic>)
     let added = judged.plan.map(|planned| planned.apply(model)).unwrap_or_default();
     model.test_contents = judged.test_contents;
     // Why: The earlier version said nothing, and replay reproduces its replies.
-    let unused = if crate::replaying() { Vec::new() } else { unused::warnings(model) };
+    let unused = unused::warnings(model);
     // The members no later stage reads.
     model.condition_sets.clear();
     model.spectra.clear();

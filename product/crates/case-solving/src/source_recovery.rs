@@ -882,7 +882,7 @@ fn prepare_sources(
             .load_case
             .pressure_regions
             .as_ref()
-            .map_or(!crate::replaying(), Vec::is_empty)
+            .is_none_or(Vec::is_empty)
         {
             return Err(unsupported(
                 "exact source recovery requires explicitly empty pressure regions",
@@ -891,9 +891,7 @@ fn prepare_sources(
         if input.built.exact_sections.len() != member_count {
             return Err(mismatch("exact source geometry inventory"));
         }
-    } else if !crate::model_format::is_pressure_free(input.model)
-        || input.load_case.pressure_regions.is_some()
-    {
+    } else {
         return Err(unsupported("preview source-blocks namespace requires a pressure-free model without pressure contract or regions"));
     }
     if input.load_case.equivalent_static.is_some()
@@ -2310,7 +2308,7 @@ mod tests {
         }
         let mut regions = Fixture::new(Fixture::model());
         regions.model.load_cases[0].pressure_regions = Some(Vec::new());
-        assert_eq!(refuse(&regions), Some(RecoveryError::Unsupported(GATE)));
+        assert_eq!(refuse(&regions), None);
     }
 
     #[test]
@@ -2508,7 +2506,7 @@ mod tests {
         let mut preview = Fixture::model();
         preview.pipe_segments[0].section.mill_tolerance = length(0.0005);
         let preview = Fixture::new(preview);
-        assert!(crate::model_format::is_pressure_free(&preview.model));
+        assert!(preview.model.pressure_contract.is_none());
         assert_eq!(refuse(&preview), None, "pressure-free mill tolerance");
     }
 
@@ -2524,7 +2522,7 @@ mod tests {
         }
         let mut fixture = pressure_source_fixture();
         fixture.model.load_cases[0].pressure_regions = None;
-        assert_eq!(prepare_sources(&fixture.input(), &mut AttemptBudget::new(exact::Limits::default())).err(), Some(RecoveryError::Unsupported(EMPTY_REQUIRED)));
+        assert!(prepare_sources(&fixture.input(), &mut AttemptBudget::new(exact::Limits::default())).is_ok());
     }
 
     #[test]

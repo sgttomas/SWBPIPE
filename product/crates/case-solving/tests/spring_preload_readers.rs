@@ -1,12 +1,6 @@
 //! DEL-04-11 REQ-014: the readers re-derive the variable spring preload from the
 //! model and do not take the producer's word for it. On the exact route the
-//! reader binds every case's spring applied-load rows to the model's decision,
-//! as it binds constant-effort rows. On the preview route the producer states
-//! the fixed-load fact `applying_variable_spring_cold_load` beside
-//! `consuming_constant_effort`, and the reader compares it with its own
-//! re-derivation and recomputes the gates from both facts. Models are the
-//! preload reference's P-A (`validation/references/hanger_sizing/preload.json`),
-//! invented data.
+//! reader binds every case's spring applied-load rows to the model's decision.
 use open_pipe_stress_product_physics::{result_export::reader_verdict, run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION};
 use serde_json::{json, Value};
 
@@ -15,7 +9,6 @@ mod model;
 use model::*;
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
-const FACT: &str = "applying_variable_spring_cold_load";
 
 fn solved(document: &Value, mode: PreviewSolverMode, what: &str) -> Value {
     let envelope = serde_json::to_value(run_linear_static_preview_value_with_mode(document.clone(), mode).expect("the entry accepts the document")).unwrap();
@@ -68,43 +61,6 @@ fn the_exact_reader_binds_the_spring_rows_to_the_model() {
     }
 }
 
-/// The preview reader: an absolute sum of the two cases is withheld by the
-/// cold load (no constant-effort support in P-A), the derivation states the
-/// spring fact, and the document reads clean with and without its model.
-/// Removing the fact is refused with the model (it is not the model's
-/// derivation) and without it (the stated gate is then not the derived one);
-/// stating it for a model whose springs apply nothing is refused.
-#[cfg(swbpipe_replay)]
-#[test]
-fn the_preview_reader_re_derives_the_spring_fact() {
-    let combinations = json!([{"id": "comb:abs", "basis": "absolute_sum",
-        "terms": [{"load_case": "PA-WT", "factor": 1.0}, {"load_case": "PA-B", "factor": 1.0}], "provenance": "invented"}]);
-    let document = pa_two_cases(Route::PressureFree, combinations);
-    for mode in MODES {
-        let what = format!("preview {mode:?}");
-        let envelope = solved(&document, mode, &what);
-        let derivation = &envelope["contract_evidence"]["combination_derivation"];
-        assert_eq!(derivation[FACT], true, "{what}: {derivation:#}");
-        assert_eq!(derivation["consuming_constant_effort"], false, "{what}");
-        let gate = envelope["contract_evidence"]["combination_gates"].as_array().unwrap().iter().find(|g| g["combination_id"] == "comb:abs").unwrap();
-        assert_eq!(gate["reason"], "CONSTANT_EFFORT_UNSIGNED_COMBINATION_OPERAND", "{what}: {gate:#}");
-        for model in [Some(&document["model"]), None] {
-            let v = verdict("preview-physics", &envelope, model);
-            assert_eq!(v["ok"], true, "{what} model={}: {v:#}", model.is_some());
-        }
-        let mut without = envelope.clone();
-        without["contract_evidence"]["combination_derivation"].as_object_mut().unwrap().remove(FACT);
-        refused_with(&verdict("preview-physics", &without, Some(&document["model"])), "DERIVATION_EVIDENCE", &format!("{what}: fact removed, with the model"));
-        refused_with(&verdict("preview-physics", &without, None), "GATE", &format!("{what}: fact removed, model-free"));
-        let mut model = document["model"].clone();
-        for support in model["supports"].as_array_mut().unwrap() {
-            if let Some(hanger) = support["hanger"].as_object_mut() {
-                hanger.remove("cold_load");
-            }
-        }
-        assert_eq!(verdict("preview-physics", &envelope, Some(&model))["ok"], false, "{what}: a model whose springs apply nothing");
-    }
-}
 
 /// DEL-05-02 REQ-020: pressure-source-1 states only what its route publishes, and a model
 /// with a variable spring hanger gets no source recovery publication, so that table does not
@@ -155,5 +111,25 @@ fn a_hanger_model_gets_no_source_recovery_and_publishes_its_applied_load_on_pres
         assert_eq!(recovered["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/pressure-source-1", "{what} control");
         let body = &recovered["source_block_recovery"]["body"];
         assert_eq!((&body["policy"], &body["status"]), (&json!("PRESSURE-SOURCE-1"), &json!("qualified")), "{what} control: {body:#}");
+    }
+}
+
+#[test]
+fn the_exact_reader_refuses_a_forged_spring_withholding() {
+    let combinations = json!([{"id": "comb:abs", "basis": "absolute_sum",
+        "terms": [{"load_case": "PA-WT", "factor": 1.0}, {"load_case": "PA-B", "factor": 1.0}], "provenance": "invented"}]);
+    let document = pa_two_cases(Route::Exact, combinations);
+    for mode in MODES {
+        let envelope = solved(&document, mode, "spring withholding");
+        let gate = &envelope["contract_evidence"]["exact_combinations"][0]["gate"];
+        assert_eq!(*gate, json!({"withheld": true, "reason": "CONSTANT_EFFORT_UNSIGNED_COMBINATION_OPERAND"}), "{mode:?}");
+        for model in [Some(&document["model"]), None] {
+            assert_eq!(verdict("pressure", &envelope, model)["ok"], true, "{mode:?}");
+            for forged in [json!({"withheld": false, "reason": null}), json!({"withheld": true, "reason": "NONLINEAR_COMBINATION_REQUIRES_SOLVE"})] {
+                let mut changed = envelope.clone();
+                changed["contract_evidence"]["exact_combinations"][0]["gate"] = forged.clone();
+                refused_with(&verdict("pressure", &changed, model), "COMBINATION_GATE", &format!("{mode:?} {forged}"));
+            }
+        }
     }
 }

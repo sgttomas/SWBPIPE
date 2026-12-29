@@ -760,28 +760,10 @@ fn two_span_held() -> Value {
     model
 }
 
-#[cfg(swbpipe_replay)]
-fn pressure_free_test_refusal() {
-    // REFUSE-TEST-ON-PRESSURE-FREE-ROUTE.
-    let mut pressure_free = two_span_held();
-    pressure_free.as_object_mut().unwrap().remove("pressure_contract");
-    for pipe in pressure_free["pipe_segments"].as_array_mut().unwrap() {
-        pipe["section"].as_object_mut().unwrap().remove("corrosion_allowance");
-    }
-    for case in pressure_free["load_cases"].as_array_mut().unwrap() {
-        case.as_object_mut().unwrap().remove("pressure_regions");
-        case.as_object_mut().unwrap().remove("condition_use");
-    }
-    pressure_free["materials"] = json!([{"id": "material:ht", "elastic_modulus": qv(input("E"), "Pa"),
-        "shear_modulus": qv(input("E") / (2.0 * (1.0 + input("nu"))), "Pa"), "provenance": PROV}]);
-    refused(&pressure_free, "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", "REFUSE-TEST-ON-PRESSURE-FREE-ROUTE");
-}
 
 // Why: Only replay can exercise the refusal specific to the former pressure-free route.
 #[test]
 fn each_refusal_is_raised_by_name_with_no_result() {
-    #[cfg(swbpipe_replay)]
-    pressure_free_test_refusal();
 
     // REFUSE-HELD-DUPLICATE-ON-ONE-DOF.
     let mut duplicate = two_span_held();

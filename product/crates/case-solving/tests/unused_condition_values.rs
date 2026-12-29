@@ -27,10 +27,6 @@ fn an_entered_pressure_changes_only_the_warning() {
         let (named, after) = set_aside(solve(&entered, mode));
         assert_eq!(before["status"]["mechanics"], "MECHANICS_SOLVED");
         assert_eq!(before, after, "{mode:?}");
-        if cfg!(swbpipe_replay) {
-            assert!(named.is_empty(), "replay gives the earlier version's reply");
-            continue;
-        }
         let user = named.iter().find(|d| d["affected_refs"].as_array().unwrap().contains(&json!("OPE"))).expect("the case that takes the temperature");
         assert_eq!(user["severity"], "warning");
         assert!(user["message"].as_str().unwrap().contains("Its pressure does not act in load case `OPE` (3 of 3 pipes)"), "{user}");
@@ -70,7 +66,7 @@ fn the_warning_never_decides_how_a_case_is_recovered() {
         assert_eq!(before["numerical_quality"], after["numerical_quality"], "{label}");
         let work = |envelope: &Value| envelope["source_block_recovery"]["body"]["invocation_work"]["limit"].clone();
         assert!(work(&before).is_number() && work(&before) == work(&after), "{label}: source recovery solves both");
-        assert_eq!(named.len(), if cfg!(swbpipe_replay) { 0 } else { count }, "{label}");
+        assert_eq!(named.len(), count, "{label}");
     }
 }
 
@@ -88,9 +84,6 @@ fn contents_that_a_test_leaves_out_on_one_pipe_are_named() {
     test["primitive_loads"].as_array_mut().unwrap().retain(|load| load["target"]["pipe"] != "pipe:d-e");
     let (named, envelope) = set_aside(solve(&model, PreviewSolverMode::SparseInteractive));
     assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
-    if cfg!(swbpipe_replay) {
-        return assert!(named.is_empty());
-    }
     let says = |found: &[Value]| found.iter().any(|d| d["message"].as_str().unwrap().contains("Its contents density does not act in load case `HT-4S-TEST` (pipe `pipe:d-e`)."));
     assert!(says(&named) && !says(&whole), "{named:?}");
 }

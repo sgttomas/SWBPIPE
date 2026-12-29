@@ -30,7 +30,7 @@ const ROUTES: [Route; 2] = [Route::Preview, Route::Exact];
 
 // Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
 fn readable(route: Route) -> bool {
-    cfg!(swbpipe_replay) || route == Route::Exact
+    route == Route::Exact
 }
 
 fn q(value: f64, unit: &str) -> Value {
@@ -90,8 +90,8 @@ fn reader(route: Route) -> &'static str {
     if route == Route::Preview { "preview-physics" } else { "pressure" }
 }
 
-fn table(route: Route) -> &'static Value {
-    if cfg!(swbpipe_replay) && route == Route::Preview { semantic_contract::preview_physics_contract() } else { semantic_contract::pressure_rows_contract() }
+fn table(_route: Route) -> &'static Value {
+    semantic_contract::pressure_rows_contract()
 }
 
 fn stress_kind(route: Route, kind: &str) -> bool {
@@ -129,7 +129,6 @@ fn refused(route: Route, source: &Value, model: &Value, code: &str, model_only: 
 fn headlines(route: Route, source: &Value) -> Vec<&Value> {
     let summary = &source["summary"];
     match route {
-        Route::Preview if cfg!(swbpipe_replay) => vec![&summary["max_open_formula_stress"]],
         Route::Preview => vec![&summary["max_open_formula_stress_nominal_section"]],
         Route::Exact => vec![&summary["max_open_formula_stress_nominal_section"], &summary["max_open_formula_stress_reduced_section"]],
     }

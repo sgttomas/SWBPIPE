@@ -77,8 +77,6 @@ pub(crate) struct Plan<'m> {
     pub kappa: Vec<FixedLoadCount>,
     /// The load cases each combination reaches, by index.
     pub reached: Vec<Vec<&'m str>>,
-    /// Whether another combination names this one.
-    pub named: Vec<bool>,
     index_of: HashMap<&'m str, usize>,
     pub resolver: Resolver<'m>,
 }
@@ -130,12 +128,6 @@ impl<'m> Plan<'m> {
                 out
             })
             .collect();
-        let mut named = vec![false; count];
-        for operands in &dependencies {
-            for &at in operands {
-                named[at] = true;
-            }
-        }
         // Kahn's order, the earliest ready combination in the array first.
         let mut done = vec![false; count];
         let mut order = Vec::with_capacity(count);
@@ -180,7 +172,7 @@ impl<'m> Plan<'m> {
             }
             reached[index] = cases;
         }
-        Plan { order, kappa, reached, named, index_of, resolver }
+        Plan { order, kappa, reached, index_of, resolver }
     }
 
     pub(crate) fn index(&self, id: &str) -> Option<usize> {
@@ -273,7 +265,15 @@ mod tests {
         assert_eq!(plan.reached[4], vec!["A", "B", "shared"]);
         assert!(plan.kappa[2].is_exact_zero() && plan.kappa[0].is_exact_zero());
         assert_eq!(plan.kappa[3], FixedLoadCount::Defined(open_pipe_stress_load_case_algebra::Dyadic::from_f64(2.0).unwrap()));
-        assert_eq!(plan.named, vec![true, false, true, false, false]);
+        let mut named = Vec::new();
+        for combination in &m.combinations {
+            for target in CombinationExpression::resolve(combination).unwrap().targets(&plan.resolver) {
+                if let Target::Combination(id) = target {
+                    named.push(id.to_owned());
+                }
+            }
+        }
+        assert_eq!(named, ["D", "E"]);
     }
 
     #[test]

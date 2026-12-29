@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from product.checks import departures, structure
 from product.reference.archive import encode
-from . import held, numbers, replay
+from . import numbers, replay
 from .expected import live
 from .expected.population import require
 
@@ -58,5 +58,4 @@ def compare(builds, jobs=2):
                             declared=2756, undeclared=1854, typed_alternatives=33,
                             dense_alternatives=3, stale=1).items():
         replay.same(counts[name], total, f"record extraction {name}")
-    held.verify(rows, builds)
     return dict(counts)

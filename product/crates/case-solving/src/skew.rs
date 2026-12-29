@@ -381,13 +381,8 @@ pub(crate) fn blocked_case(case_id: &str) -> LoadCaseSolve {
         max_stress_reduced: None,
         max_stress_mill: None,
         component_stress_modifier_count: 0,
-        #[cfg(any(test, swbpipe_replay))]
-        preview: None,
         withheld_summaries: Vec::new(),
-        #[cfg(any(test, swbpipe_replay))]
-        held_status_source: None,
         certificate_operand: None,
-        nonlinear_state: None,
     }
 }
 

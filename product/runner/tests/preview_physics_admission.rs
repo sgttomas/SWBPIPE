@@ -7,9 +7,6 @@ use open_pipe_stress_headless_runner::{
 };
 use open_pipe_stress_product_physics::PreviewSolverMode;
 use open_pipe_stress_result_export::semantic_contract;
-#[cfg(swbpipe_replay)]
-use open_pipe_stress_result_export::derivative;
-#[cfg(not(swbpipe_replay))]
 #[path = "../src/native_tests.rs"]
 mod native_tests;
 use serde_json::{json, Value};
@@ -65,17 +62,7 @@ fn read(path: &str) -> Value {
     )
     .unwrap()
 }
-#[cfg(swbpipe_replay)]
-fn bases(model: &Value) -> Vec<Value> {
-    model["load_cases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| json!({"ref_type":"load_case","ref_id":c["id"]}))
-        .collect()
-}
 
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn dry_solve_is_readable_without_fabricating_a_reduced_section() {
     let model = read("fixtures/model_operations/precision_connected_ui_model.json");
@@ -95,56 +82,6 @@ fn dry_solve_is_readable_without_fabricating_a_reduced_section() {
     }
 }
 
-#[cfg(swbpipe_replay)]
-#[test]
-fn fresh_non_exact_solve_is_preview_physics_admitted_and_exportable() {
-    let model = read("fixtures/model_operations/precision_connected_ui_model.json");
-    let payload = json!({"model":model,"materials":[]});
-    for mode in MODES {
-        let output =
-            run_preview_model_value_with_mode(request(&model), payload.clone(), mode).unwrap();
-        let raw = serde_json::to_value(output.mechanics_envelope.as_ref().unwrap()).unwrap();
-        assert_eq!(
-            raw["producer"]["semantic_contract_id"],
-            semantic_contract::PREVIEW_PHYSICS_ID
-        );
-        assert_eq!(
-            semantic_contract::for_source(&raw).unwrap().0["semantic_contract_id"],
-            semantic_contract::PREVIEW_PHYSICS_ID
-        );
-        assert_eq!(
-            semantic_contract::numerical_use_standing(&raw, &bases(&model)),
-            "numerically_eligible"
-        );
-        let doc = output
-            .result_envelope_document
-            .as_ref()
-            .unwrap_or_else(|| panic!("{mode:?}: {:?}", output.canonical_export_unavailability));
-        assert_eq!(
-            doc["result_envelope"]["contract_evidence"],
-            raw["contract_evidence"]
-        );
-        derivative::validate_document(doc, &raw).unwrap();
-        let validation =
-            validate_result_with_optional_envelope_payload(&output.runner_result, Some(doc));
-        assert!(
-            !validation.has_blocking_diagnostics(),
-            "{mode:?}: {:?}",
-            validation.diagnostics
-        );
-        // A derivative relabelled with a retired identity is not admitted as fresh.
-        let mut relabelled = doc.clone();
-        relabelled["result_envelope"]["producer"]["semantic_contract_id"] =
-            json!("openpipestress.result_semantics/0.3.0/unknown-1");
-        relabelled["result_envelope"]["semantic_contract_ref"]["ref_id"] =
-            json!("openpipestress.result_semantics/0.3.0/unknown-1");
-        assert!(validate_result_with_optional_envelope_payload(
-            &output.runner_result,
-            Some(&relabelled)
-        )
-        .has_blocking_diagnostics());
-    }
-}
 
 // Why: An element-load companion excludes retained-source recovery for the whole document.
 #[test]
@@ -165,13 +102,6 @@ fn former_source_block_requests_publish_preview_physics_without_a_receipt() {
                         .unwrap();
                 let raw = serde_json::to_value(output.mechanics_envelope.as_ref().unwrap()).unwrap();
                 let label = format!("{stem}/{companion}/{mode:?}");
-                #[cfg(swbpipe_replay)]
-                {
-                    assert_eq!(raw["producer"]["semantic_contract_id"], semantic_contract::PREVIEW_PHYSICS_ID, "{label}");
-                    assert!(raw.get("source_block_recovery").is_none(), "{label}");
-                    assert_eq!(semantic_contract::standing_reason(&raw), None, "{label}");
-                }
-                #[cfg(not(swbpipe_replay))]
                 {
                     assert!(output.result_envelope_document.is_none());
                     assert!(output.qualified_preview_evidence.is_none());
@@ -269,18 +199,6 @@ fn realized_joint_is_refused_as_a_sanitized_blocked_envelope() {
             run_preview_model_value_with_mode(request(&model), payload.clone(), mode).unwrap();
         let raw = serde_json::to_value(output.mechanics_envelope.as_ref().unwrap()).unwrap();
         assert_eq!(raw["status"]["mechanics"], "MODEL_INCOMPLETE");
-        #[cfg(swbpipe_replay)]
-        {
-            assert_eq!(
-                raw["producer"]["semantic_contract_id"],
-                semantic_contract::PREVIEW_PHYSICS_ID
-            );
-            assert_eq!(
-                raw["contract_evidence"],
-                json!({"preview_cases":[],"combination_gates":[]})
-            );
-        }
-        #[cfg(not(swbpipe_replay))]
         {
             assert_eq!(raw["producer"]["semantic_contract_id"], semantic_contract::PRESSURE_ID);
             assert_eq!(raw["contract_evidence"], json!({"pressure":[],"connector":[],"exact_cases":[]}));

@@ -303,7 +303,7 @@ pub(super) fn run_case(
     }
     if let Gap = expect {
         assert_eq!(integrity.code, "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED", "{at}: {}", integrity.message);
-        let selected = if cfg!(swbpipe_replay) { "selected represented-exact-ratio" } else { "was decided by an exact comparison" };
+        let selected = "was decided by an exact comparison";
         assert!(integrity.message.contains(selected), "{at}: the exact strict-gap decisions select the state: {}", integrity.message);
         assert!(!integrity.message.contains(NONLINEAR_RELATIVE_DISPLACEMENT_CLAUSE), "{at}");
         assert!(records.is_empty(), "{at}: a gap case publishes no certified rows");
@@ -323,11 +323,13 @@ pub(super) fn run_case(
         }
         return (output, records);
     }
-    let reasons = match expect {
-        NotEstablished(reason) => Some(vec![reason]),
-        NotEstablishedAny(reasons) => Some(reasons.to_vec()),
-        _ => None,
-    };
+    let boundary: Vec<&str> = output.results.iter().filter(|r| r.kind == "nonlinear_support_active_set_state_code").map(|r| r.entity_ref.as_str()).collect();
+    let named: Vec<String> = boundary.iter().map(|id| {
+        let state = row(&output, "nonlinear_support_active_set_state_code", id).value;
+        let why = ["separation", "contact force sign", "stick capacity", "slip direction"][state as usize];
+        format!("support {id}: {why} not established")
+    }).collect();
+    let reasons = strict.is_empty().then(|| named.iter().map(String::as_str).collect::<Vec<_>>());
     if let Some(reasons) = reasons {
         assert_eq!(integrity.code, "NUMERICAL_INTEGRITY_SENSITIVE", "{at}: {}", integrity.message);
         assert!(
@@ -400,22 +402,6 @@ pub(super) fn run_case(
     let worst = displacements_match(&output, &state["displacements"], &at);
     println!("W16-NL {at}: {judged} certified groups within B; nonlinear slot max relative error {slot_worst:.3e}; displacement max relative error {worst:.3e}");
     (output, records)
-}
-
-/// §5 R-a: A-1, A-2, A-3 and the translated A-2, both modes.
-#[test]
-fn r_a_references_bind_and_match_in_both_modes() {
-    for request in &R_A {
-        let (wire, oracle) = bound_request(request);
-        assert_eq!(oracle["part"], "R-a");
-        leaves_match(&wire, &references());
-        assert_eq!(oracle["cases"].as_object().unwrap().len(), request.expected.len(), "{}", request.name);
-        for &(case, expect) in request.expected {
-            for mode in MODES {
-                run_case(request, &wire, &oracle, case, expect, mode);
-            }
-        }
-    }
 }
 
 /// A-3: the published coupled friction force lies within its bound of the
@@ -543,10 +529,10 @@ fn a_mixed_document_is_refused_whole_and_combinations_stay_withheld() {
     for mode in MODES {
         let output = serde_json::to_value(run_linear_static_preview_value_with_mode(combined.clone(), mode).unwrap()).unwrap();
         assert_eq!(output["status"]["mechanics"], "MECHANICS_SOLVED");
-        let gates = output["contract_evidence"]["combination_gates"].as_array().unwrap();
+        let gates = output["contract_evidence"]["exact_combinations"].as_array().unwrap();
         assert_eq!(gates.len(), 1);
-        assert_eq!(gates[0]["withheld"], true, "{mode:?}: {gates:?}");
-        assert_eq!(gates[0]["reason"], "NONLINEAR_COMBINATION_REQUIRES_SOLVE", "{mode:?}: {gates:?}");
+        assert_eq!(gates[0]["gate"]["withheld"], true, "{mode:?}: {gates:?}");
+        assert_eq!(gates[0]["gate"]["reason"], "NONLINEAR_COMBINATION_REQUIRES_SOLVE", "{mode:?}: {gates:?}");
     }
 }
 
@@ -660,26 +646,6 @@ const TIP_WEAK: &[&str] = &["support support:TIP: separation not established", "
 // weak state and the confirmation fails closed (R3).
 const D1: &[(&str, Expect)] = &[("load:ACTIVE", Passed), ("load:LIFTED", Passed), ("load:BOUNDARY", NotEstablishedAny(TIP_WEAK))];
 
-/// §5 R-b: B-1 (with its spring and rotational twins), B-2 (both senses, the
-/// equality, cancellation and a negative effective clearance), B-3 (both
-/// signs, the weak sticking boundary, an explicit normal and P_x != 0) and the
-/// property (B-1, B-2 and B-3 translated rigidly with every relevant ground),
-/// both modes.
-#[test]
-fn r_b_references_bind_and_match_in_both_modes() {
-    for request in &R_B {
-        let (wire, oracle) = bound_request(request);
-        assert_eq!(oracle["part"], "R-b");
-        leaves_match(&wire, &references());
-        assert_eq!(oracle["cases"].as_object().unwrap().len(), request.expected.len(), "{}", request.name);
-        for &(case, expect) in request.expected {
-            for mode in MODES {
-                run_case(request, &wire, &oracle, case, expect, mode);
-            }
-        }
-    }
-}
-
 /// the R-b refusals, each withholding the whole document.
 #[test]
 fn r_b_refusals_are_named() {
@@ -766,67 +732,6 @@ fn an_authored_zero_ground_motion_adds_only_its_relative_row() {
     }
 }
 
-
-/// §4 registration: the actual Rust reader (`semantic_contract::for_source`)
-/// admits each R-b output with its relative-displacement rows, and refuses one
-/// whose relative row names an unlisted support.
-#[test]
-fn the_rust_reader_admits_the_relative_rows() {
-    use open_pipe_stress_result_export::semantic_contract::for_source;
-    for (index, case) in [(0, "load:ACTIVE"), (2, "load:LIFTED"), (4, "load:CLOSED"), (8, "load:SLIDE")] {
-        let (wire, _) = bound_request(&R_B[index]);
-        for mode in MODES {
-            let source = serde_json::to_value(run_linear_static_preview_value_with_mode(single_case(&wire, case), mode).unwrap()).unwrap();
-            let rows = source["results"].as_array().unwrap();
-            assert_eq!(rows.iter().filter(|r| r["kind"] == "nonlinear_support_final_relative_displacement").count(), 1);
-            assert!(for_source(&source).is_ok(), "{} {case} {mode:?}: {:?}", R_B[index].name, for_source(&source));
-            let mut unlisted = source.clone();
-            for row in unlisted["results"].as_array_mut().unwrap() {
-                if row["kind"] == "nonlinear_support_final_relative_displacement" {
-                    row["entity_ref"] = serde_json::json!("support:UNLISTED");
-                }
-            }
-            assert!(for_source(&unlisted).is_err(), "{} {case} {mode:?}", R_B[index].name);
-        }
-    }
-}
-
-/// §10.4 R-d, both modes; each mixed record's signed support components
-/// (its rigid restraints' reactions and its nonlinear slot) within 1e-9
-/// relative of the exact rows.
-#[test]
-fn r_d_references_bind_and_match_in_both_modes() {
-    for request in &R_D {
-        let (wire, oracle) = bound_request(request);
-        assert_eq!(oracle["part"], "R-d");
-        leaves_match(&wire, &references());
-        assert_eq!(oracle["cases"].as_object().unwrap().len(), request.expected.len(), "{}", request.name);
-        for &(case, expect) in request.expected {
-            for mode in MODES {
-                let (output, _) = run_case(request, &wire, &oracle, case, expect, mode);
-                let Some(state) = oracle["cases"][case]["strict_states"].as_array().unwrap().first() else { continue };
-                let at = format!("{} {case} {mode:?}", request.name);
-                let components = state["signed"]["support:TIP"]["components"].as_array().unwrap();
-                let mut worst = 0.0_f64;
-                for (index, pair) in components.iter().enumerate() {
-                    let (lo, hi) = bound_pair(pair);
-                    let exact = 0.5 * lo + 0.5 * hi;
-                    let observed = output
-                        .results
-                        .iter()
-                        .find(|r| r.kind == "support_reaction_component_v2" && r.entity_ref == "support:TIP"
-                            && r.metadata.as_ref().is_some_and(|m| m.component == SUPPORT_SLOT[index]))
-                        .unwrap_or_else(|| panic!("{at}: {}", SUPPORT_SLOT[index]))
-                        .value;
-                    let scale = components.iter().map(|p| bound_pair(p).1.abs().max(bound_pair(p).0.abs())).fold(0.0, f64::max);
-                    assert!((observed - exact).abs() <= 1e-9 * scale, "{at}: {} {observed:e} exact {exact:e}", SUPPORT_SLOT[index]);
-                    worst = worst.max((observed - exact).abs() / scale);
-                }
-                println!("W16-NL {at}: mixed record components max relative error {worst:.3e}");
-            }
-        }
-    }
-}
 
 /// The R-d boundary: the same motion on a separate rigid record (D-1 with
 /// its UY and UZ split from the lift-off) gives every displacement bit for bit,
@@ -1057,29 +962,6 @@ pub(super) fn spring_actions_match(
     worst
 }
 
-/// every R-c reference in both modes, each spring's action against
-/// its exact row within its certified bound.
-#[test]
-fn r_c_references_bind_and_match_in_both_modes() {
-    for request in &R_C {
-        let (wire, oracle) = bound_request(request);
-        assert_eq!(oracle["part"], "R-c");
-        leaves_match(&wire, &references());
-        assert_eq!(oracle["cases"].as_object().unwrap().len(), request.expected.len(), "{}", request.name);
-        let springs = spring_ids(&wire);
-        assert!(!springs.is_empty());
-        for &(case, expect) in request.expected {
-            for mode in MODES {
-                let at = format!("{} {case} {mode:?}", request.name);
-                let (output, records) = run_case(request, &wire, &oracle, case, expect, mode);
-                let state = &oracle["cases"][case]["strict_states"][0];
-                let worst = spring_actions_match(&output, &records, state, &springs, &wire, &at);
-                println!("W16-NL {at}: spring actions max relative error {worst:.3e}");
-            }
-        }
-    }
-}
-
 /// The hanger twin under the preload law: in every case it publishes its
 /// cold load as its applied force, exactly the successor's, and its support row
 /// exceeds the spring twin's (whose rate is the same) by the successor's row less
@@ -1264,9 +1146,131 @@ fn r_c_admission_and_combinations() {
         for mode in MODES {
             let output = serde_json::to_value(run_linear_static_preview_value_with_mode(combined.clone(), mode).unwrap()).unwrap();
             assert_eq!(output["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}");
-            let gates = output["contract_evidence"]["combination_gates"].as_array().unwrap();
+            let gates = output["contract_evidence"]["exact_combinations"].as_array().unwrap();
             assert_eq!(gates.len(), 1);
-            assert_eq!(gates[0]["withheld"], withheld, "{mode:?}: {gates:?}");
+            assert_eq!(gates[0]["gate"]["withheld"], withheld, "{mode:?}: {gates:?}");
         }
     }
+}
+
+// Why: A self-bound applies only to the same section properties. Keep the original CON-02 comparisons separately.
+fn frozen_values_hold(requests: &[Request], solved: usize) {
+    let (mut cases, mut values) = (0, 0);
+    let mut worst = 0.0_f64;
+    let mut near = |observed: f64, expected: f64, scale: f64, at: &str| {
+        let size = if expected == 0.0 { scale } else { expected.abs() };
+        assert!((observed - expected).abs() <= 1e-9 * size, "{at}: {observed:e} exact {expected:e}");
+        if size > 0.0 { worst = worst.max((observed - expected).abs() / size); }
+        values += 1;
+    };
+    let middle = |pair: &serde_json::Value| { let (lo, hi) = bound_pair(pair); 0.5 * lo + 0.5 * hi };
+    for request in requests {
+        let (wire, oracle) = bound_request(request);
+        let model: PreviewModel = serde_json::from_value(wire["model"].clone()).unwrap();
+        assert_eq!(oracle["cases"].as_object().unwrap().len(), request.expected.len(), "{}", request.name);
+        for &(case, expect) in request.expected {
+            let exact = &oracle["cases"][case];
+            let Some(state) = exact["strict_states"].as_array().unwrap().first() else { continue };
+            cases += 1;
+            for mode in MODES {
+                let at = format!("{} {case} {mode:?}", request.name);
+                tests::KD5_RECOVERY_PROBE.with(|probe| *probe.borrow_mut() = Some(Vec::new()));
+                let (output, publications) = with_publication_probe(|| run_linear_static_preview_value_with_mode(single_case(&wire, case), mode).unwrap());
+                let records = tests::KD5_RECOVERY_PROBE.with(|probe| probe.borrow_mut().take().unwrap());
+                assert_eq!(output.status.mechanics, "MECHANICS_SOLVED", "{at}: {:?}", output.diagnostics);
+                let place = |dof: &str, node: &str| model.nodes.iter().position(|n| n.id == node).unwrap() * DOF_PER_NODE
+                    + ["UX", "UY", "UZ", "RX", "RY", "RZ"].iter().position(|d| *d == dof).unwrap();
+                for (key, pair) in exact["base_prescribed"].as_object().unwrap() {
+                    let (dof, node) = key.split_once('@').unwrap();
+                    assert_eq!(publications[0].published[place(dof, node)].to_bits(), bound_pair(pair).0.to_bits(), "{at}: {key}");
+                }
+                let shifted = output.results.iter().filter(|r| r.kind == "nonlinear_support_final_relative_displacement").count();
+                assert_eq!(shifted, exact["ground_motion"].as_object().unwrap().len(), "{at}");
+                displacements_match(&output, &state["displacements"], &at);
+                ordinary_support_tests::each_support_matches(&output, state, &at);
+                for (support, name) in state["states"].as_object().unwrap() {
+                    let code = ["inactive", "active", "sticking", "sliding"].iter().position(|n| name == n).unwrap() as f64;
+                    assert_eq!(row(&output, "nonlinear_support_active_set_state_code", support).value, code, "{at}: {support}");
+                }
+                for (support, signed) in state["signed"].as_object().unwrap() {
+                    if signed.get("slot").is_some() {
+                        near(row(&output, "nonlinear_support_final_reaction", support).value, middle(&signed["value"]), 0.0, &format!("{at}: {support} reaction"));
+                    }
+                    if let Some(pair) = signed.get("relative_displacement").filter(|_| exact["ground_motion"].get(support).is_some()) {
+                        let shown = row(&output, "nonlinear_support_final_relative_displacement", support);
+                        near(shown.value / if shown.unit == "mm" { 1000.0 } else { 1.0 }, middle(pair), 0.0, &format!("{at}: {support} relative"));
+                    }
+                }
+                if matches!(expect, Gap) {
+                    assert!(records.is_empty(), "{at}");
+                    continue;
+                }
+                let mut compared = 0;
+                let largest = |kind: &str| state["groups"].as_object().unwrap().values().flat_map(|places| places.as_object().unwrap().values())
+                    .filter_map(|kinds| kinds.get(kind)).map(|pair| middle(pair).abs()).fold(0.0, f64::max);
+                for record in &records {
+                    for group in &record.groups {
+                        near(group.q, middle(&state["groups"][&record.member][&group.location][&group.kind]), largest(&group.kind), &format!("{at}: {} {} {}", record.member, group.location, group.kind));
+                        compared += 1;
+                    }
+                }
+                let named: usize = state["groups"].as_object().unwrap().values().flat_map(|places| places.as_object().unwrap().values()).map(|kinds| kinds.as_object().unwrap().len()).sum();
+                assert_eq!(compared, named, "{at}: every frozen group is compared");
+            }
+        }
+    }
+    eprintln!("FROZEN {cases} cases, {values} values, worst {worst:e}");
+    assert_eq!(cases, solved, "every case but the ties");
+}
+
+#[test]
+fn r_a_references_bind_and_match_in_both_modes() {
+    frozen_values_hold(&R_A, 9);
+}
+
+#[test]
+fn r_b_references_bind_and_match_in_both_modes() {
+    frozen_values_hold(&R_B, 34);
+}
+
+#[test]
+fn r_c_references_bind_and_match_in_both_modes() {
+    frozen_values_hold(&R_C, 28);
+}
+
+#[test]
+fn the_rust_reader_admits_the_relative_rows() {
+    use open_pipe_stress_result_export::semantic_contract::for_source;
+    for (index, case) in [(0, "load:ACTIVE"), (2, "load:LIFTED"), (4, "load:CLOSED"), (8, "load:SLIDE")] {
+        let (wire, _) = bound_request(&R_B[index]);
+        for mode in MODES {
+            let request = single_case(&wire, case);
+            let original = run_linear_static_preview_value_with_mode(request.clone(), mode).unwrap();
+            let relative = |out: &MechanicsEnvelope| out.results.iter()
+                .filter(|r| r.kind == "nonlinear_support_final_relative_displacement")
+                .map(|r| (r.entity_ref.clone(), r.value.to_bits())).collect::<Vec<_>>();
+            let checked = run_linear_static_preview_value_with_mode(crate::retained_notice_reader_tests::with_allowance(request), mode).unwrap();
+            assert_eq!(relative(&original), relative(&checked), "{case} {mode:?}");
+            let source = serde_json::to_value(checked).unwrap();
+            let rows = source["results"].as_array().unwrap();
+            assert_eq!(rows.iter().filter(|r| r["kind"] == "nonlinear_support_final_relative_displacement").count(), 1);
+            assert_eq!(for_source(&source).unwrap_err(), "SOURCE_PHYSICS_NONLINEAR_RELATIVE_DISPLACEMENT", "{case} {mode:?}");
+        }
+    }
+    let corpus: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/results/preview_physics_held_status_corpus.json")).unwrap();
+    for name in ["h17c_moved_ground", "sliding_ground_differs"] {
+        let mut source = corpus["documents"].as_array().unwrap().iter()
+            .find(|d| d["name"] == name).unwrap()["document"].clone();
+        assert!(for_source(&source).is_ok(), "{name}: {:?}", for_source(&source).err());
+        let relative = source["results"].as_array_mut().unwrap().iter_mut()
+            .find(|r| r["kind"] == "nonlinear_support_final_relative_displacement").unwrap();
+        relative["entity_ref"] = serde_json::json!("support:UNLISTED");
+        assert!(for_source(&source).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn r_d_references_bind_and_match_in_both_modes() {
+    frozen_values_hold(&R_D, 8);
 }

@@ -64,6 +64,10 @@ def nonfinite(builds):
         for mode in row["replay"]:
             left, right = (build.call("typed", encode(row["request"]), MODES[mode], bits, name) for build in builds)
             require(left and left == right, f"{row['id']} {mode} changed nonfinite typed reply")
+            result = json.loads(left)
+            require(result["status"]["mechanics"] == "MODEL_INCOMPLETE" and result["results"] == []
+                    and any(d["severity"] == "blocking" for d in result["diagnostics"]),
+                    f"{row['id']} {mode} missing product nonfinite refusal")
             count += 1
     require(count == 12, "missing nonfinite contact control")
     return count

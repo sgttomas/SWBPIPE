@@ -128,13 +128,26 @@ fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
-/// The reader round trip: the product reader of the envelope's route accepts it.
-// Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
-fn read_back_replay(out: &MechanicsEnvelope, wire: &Value, label: &str) {
-    if cfg!(swbpipe_replay) {
-        read_back(out, "preview-physics", wire, label);
+fn with_allowance(mut wire: Value) -> Value {
+    for pipe in wire["model"]["pipe_segments"].as_array_mut().unwrap() {
+        pipe["section"]["corrosion_allowance"] = qv(0.0, "m");
     }
+    wire
 }
+
+fn read_dry(out: &MechanicsEnvelope, wire: &Value, mode: PreviewSolverMode, label: &str) {
+    let observed = serde_json::to_value(out).unwrap();
+    let verdict = reader_verdict::validate("pressure", &observed, Some(&wire["model"]), None);
+    assert_eq!(verdict["ok"], false, "{label}: {verdict}");
+    let extended = with_allowance(wire.clone());
+    let checked = solve(&extended, mode, label);
+    let raw = read_back(&checked, "pressure", &extended, label);
+    let global = |doc: &Value| doc["results"].as_array().unwrap().iter()
+        .filter(|r| r["kind"] == FORCE || r["kind"] == MOMENT).cloned().collect::<Vec<_>>();
+    assert!(!global(&raw).is_empty());
+    assert_eq!(global(&raw), global(&observed), "{label}");
+}
+
 fn read_back(out: &MechanicsEnvelope, reader: &str, wire: &Value, label: &str) -> Value {
     let raw = serde_json::to_value(out).unwrap();
     assert_eq!(reader_verdict::validate(reader, &raw, Some(&wire["model"]), None), json!({"ok": true}), "{label}: {reader} reader");
@@ -315,7 +328,7 @@ fn frame_global_rows_are_the_rotation_of_the_local_rows_and_balance_every_node()
                 node_balance(&out, case, node_id, &incident, applied, &supports, &label);
             }
         }
-        read_back_replay(&out, &wire, &label);
+        read_dry(&out, &wire, mode, &label);
     }
 }
 
@@ -378,7 +391,7 @@ fn bend_ends_balance_with_the_neighbouring_straight_members_on_both_routes() {
             if exact_route {
                 read_back(&out, "pressure", &wire, &label);
             } else {
-                read_back_replay(&out, &wire, &label);
+                read_dry(&out, &wire, mode, &label);
             }
         }
     }
@@ -471,7 +484,7 @@ fn combined_global_rows_are_the_factored_sum_of_the_case_rows() {
             assert!((row.value - expected).abs() <= 1e-9 * scale, "{label} {}: {} vs {expected}", row.id, row.value);
             assert_eq!(row.source_result_refs.len(), 2, "{}", row.id);
         }
-        read_back_replay(&out, &wire, &label);
+        read_dry(&out, &wire, mode, &label);
     }
 }
 
@@ -525,7 +538,7 @@ fn w9_l_frame_end_rows_equal_the_frozen_reactions() {
         }
         // The corner C carries no load and no support: the two end rows balance.
         node_balance(&out, "case:w9", "node:c", &[("pipe:a-c", "end_j"), ("pipe:c-d", "end_i")], ([0.0; 3], [0.0; 3]), &[], &label);
-        read_back_replay(&out, &wire, &label);
+        read_dry(&out, &wire, mode, &label);
     }
 }
 
@@ -568,7 +581,7 @@ fn source_recovery_publications_omit_the_rows_and_keep_their_bytes() {
 /// Malformed global rows in a solved envelope are refused by name by both readers.
 #[test]
 fn readers_refuse_malformed_global_rows_by_name() {
-    let cases = [#[cfg(swbpipe_replay)] ("preview-physics", frame(vec![])), ("pressure", pressure_line(2e6))];
+    let cases = [("pressure", with_allowance(frame(vec![]))), ("pressure", pressure_line(2e6))];
     for (reader, wire) in cases {
         let out = solve(&wire, PreviewSolverMode::SparseInteractive, reader);
         let raw = read_back(&out, reader, &wire, reader);
@@ -594,7 +607,7 @@ fn readers_refuse_malformed_global_rows_by_name() {
 // 1e-12 orientation tolerance must remain readable after global row rotation.
 #[test]
 fn readers_accept_global_end_rows_from_an_admitted_near_parallel_y_reference() {
-    for exact_route in [#[cfg(swbpipe_replay)] false, true] {
+    for exact_route in [false, true] {
         let nodes = vec![node("node:a", [0.0, 0.0, 0.0]), node("node:b", [1.0, 2.0, 3.0])];
         let pipes = vec![pipe("pipe:ab", "node:a", "node:b", [1.001, 2.0, 3.0], exact_route)];
         let supports = vec![anchor("support:a", "node:a")];
@@ -605,11 +618,16 @@ fn readers_accept_global_end_rows_from_an_admitted_near_parallel_y_reference() {
             case["pressure_regions"] = json!([]);
             (exact(nodes, pipes, supports, vec![], vec![case]), "pressure")
         } else {
-            (preview(nodes, pipes, supports, vec![], vec![case], vec![]), "preview-physics")
+            (preview(nodes, pipes, supports, vec![], vec![case], vec![]), "pressure")
         };
         for mode in MODES {
             let out = solve(&wire, mode, "admitted near-parallel y_reference");
             assert_eq!(global_rows(&out), 12);
+            if !exact_route {
+                read_dry(&out, &wire, mode, "near-parallel");
+            }
+            let wire = with_allowance(wire.clone());
+            let out = solve(&wire, mode, "admitted near-parallel y_reference");
             let raw = serde_json::to_value(&out).unwrap();
             // Removing only W-7 rows is a control: all other reader checks pass.
             let mut old = raw.clone();

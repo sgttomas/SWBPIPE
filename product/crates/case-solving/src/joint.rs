@@ -124,7 +124,7 @@ pub(crate) fn refuse_legacy_joints(model: &PreviewModel, diagnostics: &mut Vec<D
 }
 
 pub(crate) fn disclose_pipe_annotations(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
-    if !crate::pressure_runtime::is_exact(model) && !(crate::replaying() && crate::model_format::is_pressure_free(model)) {
+    if !crate::pressure_runtime::is_exact(model) {
         return;
     }
     for component in &model.components {

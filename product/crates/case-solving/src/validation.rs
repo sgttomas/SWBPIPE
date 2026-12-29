@@ -1656,7 +1656,7 @@ fn validate_bend_modifiers(model: &PreviewModel, diagnostics: &mut Vec<Diagnosti
                 ));
             }
         }
-        if !is_bend_component(component) || crate::replaying() {
+        if !is_bend_component(component) {
             continue;
         }
         for (field, value) in [
@@ -1725,10 +1725,6 @@ fn bend_geometry_only(_model: &PreviewModel, component: &crate::PreviewComponent
     if crate::is_curved_bend_macro_component(component) {
         return None;
     }
-    #[cfg(any(test, swbpipe_replay))]
-    if !crate::pressure_runtime::is_exact(_model) {
-        return Some(replay_bend_chord_message(component));
-    }
     let scalar = component.modifiers.as_ref().and_then(|m| m.sif_user_value.as_ref());
     if crate::component_associations::user_sif(scalar).is_some()
         && crate::component_associations::solver_consumption(component) == "mechanics_geometry_only"
@@ -1738,20 +1734,6 @@ fn bend_geometry_only(_model: &PreviewModel, component: &crate::PreviewComponent
     Some("Geometry-only bend solved as a straight chord. The chord does not apply modifiers.flexibility_factor_user_value or modifiers.sif_user_value. Realize the bend to apply flexibility and directional SIFs.")
 }
 
-#[cfg(any(test, swbpipe_replay))]
-fn replay_bend_chord_message(component: &crate::PreviewComponent) -> &'static str {
-    let scalar = component
-        .modifiers
-        .as_ref()
-        .and_then(|modifiers| modifiers.sif_user_value.as_ref())
-        .filter(|sif| sif.value.is_finite() && sif.value > 0.0);
-    let marker = crate::component_solver_consumption(component, "mechanics_geometry_only") == "mechanics_geometry_only";
-    match (scalar.is_some(), marker) {
-        (true, true) => "bend/elbow component is geometry only: it is solved as a straight chord, its flexibility factor k is not applied, and its scalar SIF is applied as equal-factor intensification when the run solves; realize the bend (mechanics_interface.solver_consumption curved_bend_macro_element) to apply k",
-        (false, _) => "bend/elbow component is geometry only: it is solved as a straight chord, its flexibility factor k is not applied, and no positive scalar SIF was entered, so no intensified measure is published for it; realize the bend (mechanics_interface.solver_consumption curved_bend_macro_element) to apply k",
-        (true, false) => "bend/elbow component is geometry only: it is solved as a straight chord, its flexibility factor k is not applied, and its scalar SIF is not applied under its mechanics_interface.solver_consumption; realize the bend (mechanics_interface.solver_consumption curved_bend_macro_element) to apply k",
-    }
-}
 
 fn bend_directional_pair_present(modifiers: &crate::ComponentModifierInput) -> bool {
     modifiers.sif_in_plane_user_value.is_some() && modifiers.sif_out_of_plane_user_value.is_some()
@@ -1849,47 +1831,6 @@ fn branch_topology_invalid(component: &crate::PreviewComponent, degree: usize) -
     degree != 3 || same_pipe
 }
 
-/// W-8 (owner ruling, 2026-10-23: topology findings warn, not refuse, and the
-/// warning "must state plainly that the component's branch stress factors are
-/// still applied to the named pipes"). Called once, where a solved preview
-/// envelope is assembled, after every refusal that can follow publication: each
-/// BRANCH_TOPOLOGY_INVALID warning gains the sides whose intensified rows that
-/// envelope publishes. They are read from the publication's own records
-/// (`preview_physics::render`'s `intensified_measures`, one beside each published
-/// row, from `associations` over the straight members only), so the statement
-/// names exactly the published sides. A refused envelope, and an exact-route one
-/// (which publishes no intensified row), keep the topology text alone.
-pub(crate) fn state_applied_branch_factors(
-    model_components: &[crate::PreviewComponent],
-    preview_cases: &[serde_json::Value],
-    diagnostics: &mut [Diagnostic],
-) {
-    for component in model_components {
-        let Some(warning) = diagnostics.iter_mut().find(|d| {
-            d.code == "BRANCH_TOPOLOGY_INVALID" && d.affected_refs.first() == Some(&component.id)
-        }) else {
-            continue;
-        };
-        let mut applied: Vec<String> = Vec::new();
-        for (role, side) in [("branch_header", "header"), ("branch_branch", "branch")] {
-            for record in preview_cases
-                .iter()
-                .filter_map(|case| case["intensified_measures"].as_array())
-                .flatten()
-                .filter(|record| record["component_id"] == component.id.as_str() && record["factor_role"] == role)
-            {
-                let named = format!("{side} SIF to {}", record["pipe_id"].as_str().unwrap_or_default());
-                if !applied.contains(&named) {
-                    applied.push(named);
-                }
-            }
-        }
-        if !applied.is_empty() {
-            let sides = applied.join(", ");
-            warning.message.push_str(&format!("; its branch stress factors are still applied ({sides})"));
-        }
-    }
-}
 
 fn branch_modifier_missing(component: &crate::PreviewComponent) -> bool {
     let Some(modifiers) = &component.modifiers else {

@@ -1,6 +1,7 @@
 """Separate expected quantity identities from values produced by any solver."""
 from product.reference.archive import identity
 from .binding import publication
+from . import deferred
 
 
 def quantities(rows):
@@ -37,5 +38,13 @@ def population(cases, unavailable):
     """No value, support state, tolerance or outcome is stored in the input census."""
     groups = [(c["entry"], c["reference"], c["request"], c["case"], c["combination"], c["obligation"])
               for c in cases]
-    deferred = [(c["reference"], c["request"], c["case"], quantities(c["expected"])) for c in unavailable]
-    return identity([sorted(groups), sorted(deferred)])
+    missing = []
+    for row in unavailable:
+        address = (row["reference"], row["request"], row["case"])
+        if address[0] == deferred.HELD[0]:
+            deferred.check_held(row)
+            # Why: The frozen census identifies obligations, even when no product result can be measured.
+            groups.append(("hanger", *address, True, obligation(dict(values=row["expected"]))))
+        else:
+            missing.append((*address, quantities(row["expected"])))
+    return identity([sorted(groups), sorted(missing)])

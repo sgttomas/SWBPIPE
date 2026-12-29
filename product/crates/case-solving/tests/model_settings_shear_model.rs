@@ -70,7 +70,6 @@ fn the_member_is_refused_with_a_pressure_contract_for_either_value() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn timoshenko_is_admitted_on_a_pressure_free_document() {
     let demo = json!({"model": serde_json::from_str::<Value>(DEMO).unwrap(), "materials": []});
@@ -78,8 +77,8 @@ fn timoshenko_is_admitted_on_a_pressure_free_document() {
     for mode in MODES {
         let envelope = solve(&request, mode);
         assert_eq!(envelope["status"]["mechanics"], json!("MECHANICS_SOLVED"), "{mode:?}: {}", envelope["diagnostics"]);
-        assert_eq!(envelope["producer"]["semantic_contract_id"], json!("openpipestress.result_semantics/0.3.0/preview-physics-timoshenko-1"));
-        assert_eq!(envelope["formulation_basis"]["profile_id"], json!("product_preview_mechanics_timoshenko_v1"));
+        assert_eq!(envelope["producer"]["semantic_contract_id"], json!("openpipestress.result_semantics/0.3.0/pressure-3"));
+        assert_eq!(envelope["formulation_basis"]["profile_id"], json!("exact_pressure_v3"));
         assert!(!envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"].as_str().unwrap().starts_with("MODEL-SETTING-SHEAR-MODEL")));
         assert_eq!(serde_json::to_string(&typed(&request, mode)).unwrap(), serde_json::to_string(&envelope).unwrap(), "{mode:?}: typed entry");
         // The selection is consumed: some displacement moves from the Euler-Bernoulli result.

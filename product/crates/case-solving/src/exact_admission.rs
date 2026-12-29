@@ -124,7 +124,6 @@ impl ExactContract {
         }
         match &model.pressure_contract {
             Some(contract) => Self::from_declared(contract.version.as_deref(), contract.mode.as_deref()),
-            None if crate::replaying() => None,
             None => Some(Self::PressureV3),
         }
     }

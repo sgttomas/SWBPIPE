@@ -173,7 +173,7 @@ class HostedObservers(unittest.TestCase):
                     folder = Path(stack.enter_context(TemporaryDirectory()))
                     source, target = folder / side, folder / (side + "-app")
                     profile = folder / (side + "-build") / "release"
-                    programs = worker.Executables(*(target / "release" / name for name in ("app","host","typed")))
+                    programs = object()
                     operations = []
 
                     def stub(owner, name, step, value):

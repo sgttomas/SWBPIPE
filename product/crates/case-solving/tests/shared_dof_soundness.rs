@@ -423,15 +423,7 @@ fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
     // (load, the gap's force by statics, units in the last place from the tie or None away from it)
     let mut loads = vec![(tie - 50.0, 0.0, None), (tie + 50.0, -50.0, None)];
     loads.extend((-1..=7).map(|n| (ulps(n), 0.0, Some(n))));
-    // Where the measured refusals are: (exact route, units in the last place, dense mode).
-    // Why: The second set is the replay route. The ordinary route refuses at the first set, with or without a contract.
-    let refused_at = |exact: bool, n: i64, dense: bool| match (exact || !cfg!(swbpipe_replay), n) {
-        (true, 0) => dense,
-        (true, 1) => true,
-        (false, 3) => !dense,
-        (false, 4 | 5) => dense,
-        _ => false,
-    };
+    let refused_at = |n: i64, dense: bool| n == 1 || (n == 0 && dense);
     for (load, gap_force, at_tie) in loads {
         let u = ((load - 3000.0) / (k_b + 1000.0)).min(0.001);
         for exact in [true, false] {
@@ -447,7 +439,7 @@ fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
                     let env = solve(&doc, mode);
                     if env["status"]["mechanics"] != "MECHANICS_SOLVED" {
                         let dense = matches!(mode, PreviewSolverMode::DenseScrutiny);
-                        assert!(at_tie.is_some_and(|n| refused_at(exact, n, dense)), "{at}: refused away from the measured tie: {}", env["diagnostics"]);
+                        assert!(at_tie.is_some_and(|n| refused_at(n, dense)), "{at}: refused away from the measured tie: {}", env["diagnostics"]);
                         let cycle = env["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE" && d["message"].as_str().unwrap().contains("a state repeated again, a cycle"));
                         assert!(cycle, "{at}: refused, but not as a cycle: {}", env["diagnostics"]);
                         assert!(env["results"].as_array().is_none_or(|r| r.is_empty()), "{at}: a refused case publishes no row");
@@ -508,13 +500,13 @@ fn a_lone_shoe_beside_a_stiff_stub_publishes_as_main_does() {
         for (mode, name) in [(PreviewSolverMode::SparseInteractive, "sparse_interactive"), (PreviewSolverMode::DenseScrutiny, "dense_scrutiny")] {
             let at = format!("{route}/{name}");
             // Why: On the ordinary route the line with no pressure contract publishes the rows of the line with one.
-            let want = &expected["cases"][if cfg!(swbpipe_replay) { at.clone() } else { format!("exact/{name}") }];
+            let want = &expected["cases"][format!("exact/{name}")];
             let env = solve(&doc, mode);
             assert_eq!(env["status"]["mechanics"], want["status"], "{at}");
             // Why: A line with no pressure contract has no reduced section, so it has no rows for one.
             let shown = env["results"].as_array().unwrap();
             let reduced = want["total_rows"].as_u64().unwrap() as usize - shown.len();
-            assert_eq!(reduced, if cfg!(swbpipe_replay) || route == "exact" { 0 } else { 72 }, "{at}: the number of result rows");
+            assert_eq!(reduced, if route == "exact" { 0 } else { 72 }, "{at}: the number of result rows");
             for row in want["rows"].as_array().unwrap() {
                 let component = row["component"].as_str();
                 let got = rows_of(&env, row["basis"].as_str().unwrap(), row["kind"].as_str().unwrap(), row["entity_ref"].as_str().unwrap(), component);
@@ -721,9 +713,7 @@ fn the_shares_warning_names_its_case_node_and_holders_never_a_combination() {
         held["id"] = json!("comb:held");
         held["difference_basis"] = json!("operating_minus_sustained");
         held["subtrahend_support_state"] = json!("minuend_final");
-        // A declared difference basis is refused on the exact route (LIM-038), so the held combination is
-        // the pressure-free route's.
-        let sets = if exact || !cfg!(swbpipe_replay) { vec![json!([plain.clone()])] } else { vec![json!([plain.clone()]), json!([plain.clone(), held.clone()])] };
+        let sets = [json!([plain.clone()]), json!([plain, held])];
         for combinations in sets {
             let mut doc = doc.clone();
             doc["model"]["combinations"] = combinations.clone();
@@ -735,9 +725,12 @@ fn the_shares_warning_names_its_case_node_and_holders_never_a_combination() {
                 let cases: Vec<&str> = warnings.iter().map(|w| w["affected_refs"].as_array().unwrap().last().unwrap().as_str().unwrap()).collect();
                 assert!(cases.contains(&CASE) && cases.contains(&"case:second"), "{at}: a warning for each case: {warnings:?}");
                 if ids.contains(&"comb:held") {
-                    // The held combination reached its held-status solve (its record is in the reply).
-                    assert!(env["contract_evidence"].get("held_status_derivation").is_some(), "{at}: {}", env["diagnostics"]);
-                    assert_eq!(warnings.len(), 2, "{at}: the held-status solve adds no shares warning");
+                    assert!(env["contract_evidence"].get("held_status_derivation").is_none());
+                    assert!(env["diagnostics"].as_array().unwrap().iter().any(|d| {
+                        d["code"] == "LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD"
+                            && d["affected_refs"] == json!(["comb:held"])
+                    }));
+                    assert_eq!(warnings.len(), 2, "{at}: a warning for each case");
                 }
                 for warning in &warnings {
                     let refs: Vec<&str> = warning["affected_refs"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect();
@@ -834,23 +827,9 @@ fn a_grouped_shoe_on_a_normal_derived_beside_a_stiff_stub_settles_within_a_milli
     assert!(largest.0 < bound, "the largest relative difference of the family is {:e} ({}), above its regression pin {bound:e}", largest.0, largest.1);
 }
 
-/// A member of a group whose own record also rigidly restrains a degree of freedom a
-/// spring acts on (DEL-04-04 REQ-014's exception; LIM-048). At the tip of a 2 m cantilever
-/// (OD 120 mm, wall 10 mm) two gaps share UY: "mixed", closing upwards at 1 mm, whose
-/// record also restrains UZ rigidly, and "lower", closing downwards at 1 mm; a spring of
-/// 92,000 N/m acts on UZ. Under 3,700 N up and 6,100 N down along Z, "mixed" closes and
-/// carries, by statics, R = −(3,700 − k·0.001) N with k = 3EI/L³ the tip's bending
-/// stiffness; "lower" stays open with exact zero.
-///
-/// On the pressure-free route the rigid UZ restraint beside the spring makes "mixed"
-/// ambiguous by its support id, so all its rows are withheld, its final reaction
-/// included: no final reaction and no action rows, and `SUPPORT_ACTION_ATTRIBUTION_WITHHELD`
-/// names it. "lower" publishes its own row. The exact route publishes "mixed"'s force.
-/// Publishing the gap's row on the pressure-free route is a later change, which opens
-/// the contract with the result's reader; that change makes this test fail, and changes
-/// it with its reason.
+// Why: The mixed record closes on UY while restraining UZ beside the spring. The lower gap carries zero.
 #[test]
-fn a_group_member_whose_record_also_restrains_a_spring_dof_is_withheld_on_the_pressure_free_route() {
+fn a_group_member_also_restraining_a_spring_dof_publishes_its_own_force() {
     let (length, od, wall, clearance, up) = (2.0_f64, 0.12_f64, 0.01_f64, 0.001, 3700.0);
     let inertia = std::f64::consts::PI / 64.0 * (od.powi(4) - (od - 2.0 * wall).powi(4));
     let k = 3.0 * 2.0e11 * inertia / length.powi(3);
@@ -872,15 +851,10 @@ fn a_group_member_whose_record_also_restrains_a_spring_dof_is_withheld_on_the_pr
             let rows_of = |id: &str, kind: &str| envelope["results"].as_array().unwrap().iter().filter(|r| r["kind"] == kind && r["entity_ref"] == id).count();
             let named: Vec<&Value> = envelope["diagnostics"].as_array().unwrap().iter()
                 .filter(|d| d["code"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD" && d["affected_refs"][0] == "support:mixed").collect();
-            if exact || !cfg!(swbpipe_replay) {
-                close(force(&envelope, "mixed"), expected, &at);
-                assert!(named.is_empty(), "{at}: the ordinary route withholds nothing");
-            } else {
-                assert_eq!(rows_of("support:mixed", "nonlinear_support_final_reaction"), 0, "{at}: the loaded member's final reaction is withheld");
-                assert_eq!(rows_of("support:mixed", "support_reaction_component_v2"), 0, "{at}: and its action rows");
-                assert_eq!(named.len(), 1, "{at}: the warning names it");
-                assert!(rows_of("support:lower", "support_reaction_component_v2") > 0, "{at}: the other member publishes its action rows");
-            }
+            assert_eq!(rows_of("support:mixed", "nonlinear_support_final_reaction"), 1, "{at}");
+            assert_eq!(rows_of("support:mixed", "support_reaction_component_v2"), 6, "{at}");
+            close(force(&envelope, "mixed"), expected, &at);
+            assert!(named.is_empty(), "{at}: the ordinary route withholds nothing");
         }
     }
 }

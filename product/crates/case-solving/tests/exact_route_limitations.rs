@@ -593,9 +593,6 @@ fn certified_recovery_statements_enter_once() {
     // is route independent. The public base basis carries neither statement,
     // so the producer appends each exactly once.
     let envelope = run(json!({"model": parse(PRESSURE_FREE_MODEL), "materials": []}));
-    #[cfg(swbpipe_replay)]
-    assert_eq!(envelope["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/preview-physics-2");
-    #[cfg(not(swbpipe_replay))]
     assert_eq!(envelope["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/pressure-3");
     assert_recovery_once(&limitations(&envelope), &pair, "pressure-free producer");
     let base = preview_formulation_basis().limitations;

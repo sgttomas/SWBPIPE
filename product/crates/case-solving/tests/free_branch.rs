@@ -3,7 +3,6 @@
 //! actions at B, T1, T2 and C, and enforcing zero motion at B. On each shared
 //! span integrate axial, torsional and bending products over EA, GJ and EI
 //! respectively. Simpson's rule integrates the quadratic products exactly.
-#![cfg(not(swbpipe_replay))]
 
 use open_pipe_stress_product_physics::{
     run_linear_static_preview_value_with_mode, run_linear_static_preview_with_mode, MechanicsEnvelope,

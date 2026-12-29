@@ -15,7 +15,6 @@ pub mod benchmark_binding;
 pub mod result_envelope_binding;
 #[cfg(test)]
 mod load_reference_route_tests;
-#[cfg(all(test, not(swbpipe_replay)))]
 mod native_tests;
 
 use open_pipe_stress_canonical_json::canonical_json;
@@ -1342,11 +1341,7 @@ mod tests {
             .runner_result
             .analysis_status
             .contains(&AnalysisStatus::MechanicsSolved));
-        let torsion = if cfg!(swbpipe_replay) {
-            "result:stress:pipe-P-120:end-j:torsional-shear"
-        } else {
-            "result:stress:pipe-P-120:end-j:torsional-shear:nominal-section"
-        };
+        let torsion = "result:stress:pipe-P-120:end-j:torsional-shear:nominal-section";
         assert!(output.runner_result.result_refs.iter().any(|reference| reference.ref_id == torsion));
         assert!(mechanics.results.iter().any(|row| row.id == torsion && row.kind == "element_local_torsional_shear_stress"));
         let envelope_ref_id = output
@@ -1475,11 +1470,7 @@ mod tests {
         for case in ordinary["model"]["load_cases"].as_array_mut().unwrap() {
             case["primitive_loads"].as_array_mut().unwrap().retain(|load| !(load["category"] == "pressure" || load["dimension"] == "pressure"));
         }
-        let dry_contract = if cfg!(swbpipe_replay) {
-            open_pipe_stress_result_export::semantic_contract::PREVIEW_PHYSICS_ID
-        } else {
-            open_pipe_stress_result_export::semantic_contract::PRESSURE_ID
-        };
+        let dry_contract = open_pipe_stress_result_export::semantic_contract::PRESSURE_ID;
         for (payload, contract) in [(ordinary, dry_contract),
             (exact, open_pipe_stress_result_export::semantic_contract::PRESSURE_ID)] {
             for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
@@ -1497,7 +1488,6 @@ mod tests {
                     assert_eq!(digest(&revised_raw).unwrap(), source_digest);
                     assert_eq!(revised.runner_result.checksums.iter().find(|c| c.payload_ref.ref_type == "result_envelope").unwrap(), received_checksum);
                     assert!(revised.runner_result.analysis_status.contains(&expected));
-                    #[cfg(not(swbpipe_replay))]
                     if payload["model"].get("pressure_contract").is_none() {
                         native_tests::check(&payload["model"], &revised_raw);
                         assert!(revised.result_envelope_document.is_none());

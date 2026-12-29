@@ -659,11 +659,6 @@ pub(crate) fn directional_pair(model: &PreviewModel, bend: &CurvedBendMacroBuild
     Some((modifiers.sif_in_plane_user_value.as_ref()?.value, modifiers.sif_out_of_plane_user_value.as_ref()?.value))
 }
 
-/// §2.4: ν on preview-physics-2, RN(RN(E/RN(2·G)) − 1) from the moduli the
-/// solve uses for this member and case.
-pub(crate) fn preview_poisson_ratio(elastic_modulus: f64, shear_modulus: f64) -> f64 {
-    elastic_modulus / (2.0 * shear_modulus) - 1.0
-}
 
 /// A member's ν by its route (§2.4).
 #[derive(Debug, Clone, Copy)]

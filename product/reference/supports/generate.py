@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Exact support references on a section where every tie is exact.
+"""Independent support calculations from three frozen generators.
 
-Three frozen generators form the values. This file changes their section and nothing else.
+motion.json and skew.json use a section where every tie is exact. skew_bounds.json
+uses the original dimensions and rounds each annulus operation before the
+rational calculation of the support, so the bounds refer to the solved section.
 
   python3 -I product/reference/supports/generate.py          compare the committed files
   python3 -I product/reference/supports/generate.py --write  write them
@@ -151,8 +153,8 @@ def hanger(generator, row):
     return agree(law.CROSS)
 
 
-def skew(diameter, wall):
-    area, second, torsion = properties(diameter, wall)
+def skew(diameter, wall, *, section=None):
+    area, second, torsion = section or properties(diameter, wall)
     generator, names = load(SKEW, [
         (OLD_LEAVES, f'{area!r}, "I_m4": {second!r}, "J_m4": {torsion!r}'),
         ("OD 0.206 m, wall 0.011 m", f"OD {diameter} m, wall {wall} m")])
@@ -176,9 +178,29 @@ def skew(diameter, wall):
     return {"spec": spec, "cases": cases}
 
 
+def skew_bounds():
+    """Five original support models on the entered dimensions for the displacement and force bounds."""
+    names = {"P_R1_stop", "P_S1_spring", "P_RS_stop_and_spring", "P_R4_guide_plus_stop",
+             "P_R4_tiny_restricted_direction"}
+    diameter, wall = 0.206, 0.011
+    outer = diameter / 2
+    inner = outer - wall
+    area = float(pi()) * wall * (diameter - wall)
+    second = area * (outer**2 + inner**2) / 4
+    data = skew(diameter, wall, section=(area, second, 2 * second))
+    cases = [case for case in data["cases"] if case["name"] in names]
+    assert len(cases) == len(names)
+    for case in cases:
+        expected = case["expect"]
+        expected["records"] = {name: row for name, row in expected["records"].items()
+                               if row["kind"] in ("skew_stop", "skew_spring")}
+    return {"cases": cases}
+
+
 def build(diameter=OUTSIDE_DIAMETER, wall=WALL):
     return {name: (json.dumps(data, indent=1, sort_keys=True) + "\n").encode()
-            for name, data in (("motion.json", motion(diameter, wall)), ("skew.json", skew(diameter, wall)))}
+            for name, data in (("motion.json", motion(diameter, wall)), ("skew.json", skew(diameter, wall)),
+                              ("skew_bounds.json", skew_bounds()))}
 
 
 def difference(kept, made, place):

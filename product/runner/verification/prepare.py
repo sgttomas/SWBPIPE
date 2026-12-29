@@ -8,7 +8,7 @@ import tomllib
 
 from product.checks import changeset
 from product.reference.capture.suites import REVISION, ROOT
-from . import programs
+from . import product_source
 from .admission.probes import PHYSICS, compile_rust, inputs, library
 
 HERE = Path(__file__).resolve().parent
@@ -40,38 +40,26 @@ def compile_runner(root, target, path="product/runner", *, original=REFERENCE, j
     if path == "product/runner":
         check_bindings(original, root / "product", target / "release")
     probes(target / "release")
-    from .route_bindings import isolated
-
-    if path == "product/runner" and isolated(root):
-        compile_replay(root, target / "historical", jobs)
-    programs.record(root, target)
-    return target / "release"
-
-
-def compile_replay(root, target, jobs=None, *, setting="swbpipe_replay"):
-    """Build the original callers without enabling a switch on a product binary."""
-    target.mkdir()
-    cmd = ["cargo", "build", "--locked", "--release", "--manifest-path", root / "product/runner/Cargo.toml",
-           "--target-dir", target]
-    if jobs is not None:
-        cmd.extend(["--jobs", str(jobs)])
-    env = os.environ.copy()
-    for flag in setting.split():
-        if "CARGO_ENCODED_RUSTFLAGS" in env:
-            env["CARGO_ENCODED_RUSTFLAGS"] += f"\x1f--cfg\x1f{flag}"
-        else:
-            env["RUSTFLAGS"] = env.get("RUSTFLAGS", "") + f" --cfg {flag}"
-    subprocess.run(cmd, cwd=root, check=True, env=env)
-    check_bindings(REFERENCE, root / "product", target / "release")
-    probes(target / "release")
+    product_source.bind(root, target)
     return target / "release"
 
 
 def compile_measure(root, target, jobs=None):
-    """Build the callers with a switch for each certifying step, read from `SWBPIPE_OFF`."""
-    compile_replay(root, target, jobs, setting="swbpipe_measure")
-    compile_replay(root, target / "historical", jobs, setting="swbpipe_measure swbpipe_replay")
-    programs.record(root, target)
+    """Compile one separately identified ordinary solver with the measurement switches."""
+    target.mkdir()
+    command = ["cargo", "build", "--locked", "--release", "--manifest-path",
+               root / "product/runner/Cargo.toml", "--target-dir", target]
+    if jobs is not None:
+        command.extend(["--jobs", str(jobs)])
+    env = os.environ.copy()
+    if "CARGO_ENCODED_RUSTFLAGS" in env:
+        env["CARGO_ENCODED_RUSTFLAGS"] += "\x1f--cfg\x1fswbpipe_measure"
+    else:
+        env["RUSTFLAGS"] = env.get("RUSTFLAGS", "") + " --cfg swbpipe_measure"
+    subprocess.run(command, cwd=root, check=True, env=env)
+    check_bindings(REFERENCE, root / "product", target / "release")
+    probes(target / "release")
+    product_source.bind(root, target, measurement=True)
     return target / "release"
 
 

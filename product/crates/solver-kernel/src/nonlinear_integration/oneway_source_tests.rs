@@ -270,12 +270,4 @@ fn a_one_way_or_lift_off_source_is_named_on_its_own_translational_dof() {
     }
 }
 
-#[test]
-fn held_status_refuses_a_one_way_normal_source_by_name() {
-    let input = chord(10.0, -10.0, 0.3, Source::OneWay(ActivationSense::PositiveReaction), ActiveSetState::Sticking, 4);
-    let solved = solve_active_set_frame_with_mode(&input, LinearSolveMode::DenseScrutiny).unwrap();
-    let error = solve_held_status_iteration(&input, &[], &solved.final_states, solved.iterations.last(), LinearSolveMode::DenseScrutiny, None).unwrap_err().to_string();
-    assert!(error.contains("held status: support F's friction normal is derived from the one-way or lift-off support W, which has no held-status rule"), "{error}");
-}
-
 use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports, open_pipe_stress_solver_diagnostics};

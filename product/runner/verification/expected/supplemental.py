@@ -115,18 +115,16 @@ def reconcile(before, after, transfer):
 
 
 def check():
-    from ..route_bindings import direct_entries
     from . import annular_element, generated_frames
     from .combination import witnesses
     from .support import snubber
 
     for tool in live.builds:
         sources(tool)
-    for builds, product in direct_entries(live.builds):
-        trials = Trials(builds)
-        frames = generated_frames.check(trials, product_route=product)
-        controls = snubber.check(trials)
-        require(len(trials.runs) == 744, "missing direct frame or snubber control")
+    trials = Trials(live.builds)
+    frames = generated_frames.check(trials, product_route=not any(t.earlier for t in live.builds))
+    controls = snubber.check(trials)
+    require(len(trials.runs) == 744, "missing direct frame or snubber control")
     report = dict(elements=annular_element.check(), frames=frames, snubber=controls,
                   witnesses=witnesses.check(trials), runs=list(trials.runs.values()))
     reconcile(report, report, False)

@@ -1,6 +1,5 @@
 //! The editable record projection must reach the same public solve as its
 //! declared counterpart without supplying any missing engineering value.
-#![cfg(not(swbpipe_replay))]
 
 #[path = "../../model-records/tests/support/cantilever.rs"]
 mod cantilever;

@@ -385,7 +385,7 @@ fn every_ordinary_line_solves_from_the_ordinary_start_with_every_row_right() {
     }
     assert!(failures.is_empty(), "{} findings:\n{}", failures.len(), failures.join("\n"));
     // Why: On the ordinary route a line with no pressure contract takes the same passes as one with it.
-    let columns = if cfg!(swbpipe_replay) { [0, 1, 2, 3] } else { [0, 1, 0, 1] };
+    let columns = [0, 1, 0, 1];
     let recorded: BTreeMap<String, Vec<f64>> = PASSES.iter().map(|(name, p)| (name.to_string(), columns.iter().map(|&x| f64::from(p[x])).collect())).collect();
     assert_eq!(passes, recorded, "the pass counts changed from those recorded");
 }

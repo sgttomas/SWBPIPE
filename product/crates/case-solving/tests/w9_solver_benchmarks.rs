@@ -358,7 +358,7 @@ fn solved(wire: &Value, route: Route, mode: PreviewSolverMode, label: &str) -> M
     let blocking: Vec<String> = out.diagnostics.iter().filter(|d| d.severity == "blocking" || d.severity == "failure").map(|d| format!("{}: {}", d.code, d.message)).collect();
     assert_eq!(out.status.mechanics, "MECHANICS_SOLVED", "{label}: not solved; blocking {blocking:?}");
     assert!(blocking.is_empty(), "{label}: blocking diagnostics {blocking:?}");
-    assert_eq!(out.producer.semantic_contract_id, if cfg!(swbpipe_replay) && route == Route::Preview { PF_SEMANTICS } else { EX_SEMANTICS }, "{label}");
+    assert_eq!(out.producer.semantic_contract_id, EX_SEMANTICS, "{label}");
     if route == Route::Exact {
         // Every authored primitive participates: none is recorded as excluded.
         let records = out.contract_evidence.as_ref().expect("contract evidence")["load_reference_states"].as_array().expect("load_reference_states").clone();
@@ -434,4 +434,3 @@ fn w9_c_l_frame_anchor_settlement_preview_route() {
 fn w9_c_l_frame_anchor_settlement_exact_route() {
     settlement_case(Route::Exact);
 }
-

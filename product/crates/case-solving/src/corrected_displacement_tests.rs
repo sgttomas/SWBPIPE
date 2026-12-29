@@ -164,7 +164,7 @@ fn nodal_bits(source: &Value) -> Vec<(String, u64)> {
 /// it has no certified bound, so its nodal rows are the solve's own u, bit
 /// for bit the forced fallback's. Magnitudes stay consistent on every path.
 #[test]
-fn preview_physics_2_publishes_the_corrected_displacement_only_with_the_bound() {
+fn undeclared_cases_publish_the_corrected_displacement_only_with_the_bound() {
     let demo: Value = serde_json::json!({
         "model": serde_json::from_str::<Value>(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap(),
         "materials": [],
@@ -172,7 +172,7 @@ fn preview_physics_2_publishes_the_corrected_displacement_only_with_the_bound() 
     let milestone: Value = serde_json::from_str(include_str!("../../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.request.json")).unwrap();
     for mode in MODES {
         let corrected = solve(&demo, mode, false);
-        assert_eq!(corrected["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/preview-physics-2");
+        assert_eq!(corrected["producer"]["semantic_contract_id"], PRESSURE_SEMANTIC_CONTRACT_ID);
         assert!(integrity(&corrected).starts_with("NUMERICAL_INTEGRITY_CHECKS_PASSED"), "{mode:?}: {}", integrity(&corrected));
         let fallback = solve(&demo, mode, true);
         assert_magnitudes(&corrected, &format!("demo corrected {mode:?}"));
@@ -181,7 +181,7 @@ fn preview_physics_2_publishes_the_corrected_displacement_only_with_the_bound() 
         assert_eq!(c.iter().map(|r| &r.0).collect::<Vec<_>>(), f.iter().map(|r| &r.0).collect::<Vec<_>>());
         assert!(c.iter().zip(&f).any(|(a, b)| a.1 != b.1), "{mode:?}: the corrected and the solve's displacement agree in every bit");
         let sensitive = solve(&milestone, mode, false);
-        assert_eq!(sensitive["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/preview-physics-2");
+        assert_eq!(sensitive["producer"]["semantic_contract_id"], PRESSURE_SEMANTIC_CONTRACT_ID);
         assert!(integrity(&sensitive).starts_with("NUMERICAL_INTEGRITY_SENSITIVE"), "{mode:?}: {}", integrity(&sensitive));
         assert_eq!(nodal_bits(&sensitive), nodal_bits(&solve(&milestone, mode, true)), "{mode:?}: a case without the bound keeps the solve's u");
         assert_magnitudes(&sensitive, &format!("milestone {mode:?}"));
@@ -282,6 +282,8 @@ fn a_correction_that_cannot_be_formed_withdraws_the_bound_for_the_whole_case() {
         "model": serde_json::from_str::<Value>(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap(),
         "materials": [],
     });
+    for declared in [false, true] {
+    let demo = if declared { crate::retained_notice_reader_tests::with_allowance(demo.clone()) } else { demo.clone() };
     let cases = ["load:L-100", "load:L-200"];
     let run = |mode, forced| {
         FORCED_CORRECTION_FAILURE.with(|f| f.set(forced));
@@ -340,8 +342,13 @@ fn a_correction_that_cannot_be_formed_withdraws_the_bound_for_the_whole_case() {
             }
             // The member, support and connector rows changed basis: some differ from the confirmed run's.
             assert!(differing_rows(&normal, &source) > 0, "{label}: no recovered row changed basis");
-            assert_eq!(crate::result_export::semantic_contract::numerical_use_standing(&source, &bases(&source)), "needs_recompute", "{label}");
-            assert!(crate::result_export::semantic_contract::for_source(&source).is_ok(), "{label}: the reader refuses");
+            if declared {
+                assert!(crate::result_export::semantic_contract::for_source(&source).is_ok(),
+                    "{:?}", crate::result_export::semantic_contract::for_source(&source).err());
+            }
+            assert_eq!(crate::result_export::semantic_contract::numerical_use_standing(&source, &bases(&source)), if declared { "needs_recompute" } else { "unsupported" }, "{label}");
+            assert_eq!(crate::result_export::semantic_contract::for_source(&source).is_ok(), declared, "{label}");
+        }
         }
     }
 }
@@ -580,44 +587,23 @@ fn held_operand_request() -> Value {
             "difference_basis":"operating_minus_sustained","subtrahend_support_state":"minuend_final","provenance":PROV}]},"materials":[]})
 }
 
-/// DEL-04-07 *Published displacement* on the held route, both modes: the held
-/// record is staged, and the case's publication-basis decision withdraws it.
-/// In the control (H-16a) the record is established with its conditions. With
-/// a correction that cannot be formed, it is not established, with the named
-/// reason and no conditions, and the reader admits the document; the stale
-/// form (the control's established record put back) is refused, so a
-/// combination consumer cannot take established evidence from a withdrawn case.
 #[test]
-fn a_held_operand_whose_correction_fails_is_not_established() {
+fn neither_correction_outcome_publishes_a_held_operand() {
     use open_pipe_stress_frame_kernel::structural::DisplacementFailureKind::Certify;
     let request = held_operand_request();
-    let model = request["model"].clone();
-    let record = |v: &Value| v["contract_evidence"]["held_status_derivation"].as_array().unwrap_or_else(|| panic!("no held record: {:#}", v["diagnostics"]))[0].clone();
-    let validate = |v: &Value| crate::result_export::reader_verdict::validate("preview-physics", v, Some(&model), None);
     for mode in MODES {
-        let run = |forced: bool| {
+        for forced in [false, true] {
             FORCED_CORRECTION_FAILURE.with(|f| f.set(forced.then_some((0, Certify))));
-            let v = serde_json::to_value(run_linear_static_preview_value_with_mode(request.clone(), mode).unwrap()).unwrap();
+            let result = run_linear_static_preview_value_with_mode(request.clone(), mode).unwrap();
             FORCED_CORRECTION_FAILURE.with(|f| f.set(None));
-            assert_eq!(v["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?} forced={forced}: {:#}", v["diagnostics"]);
-            v
-        };
-        let control = run(false);
-        let established = record(&control);
-        assert_eq!(established["standing"]["kind"], "established", "{mode:?}: {established:#}");
-        assert!(established.get("conditions").is_some(), "{mode:?}");
-        assert_eq!(validate(&control)["ok"], true, "{mode:?}: {}", validate(&control));
-        let failed = run(true);
-        let withdrawn = record(&failed);
-        assert_eq!(withdrawn["standing"]["kind"], "not_established", "{mode:?}: {withdrawn:#}");
-        let reason = withdrawn["standing"]["reason"].as_str().unwrap();
-        assert!(reason.starts_with("Not established: the corrected displacement of ") && reason.contains("could not be certified (forced by test)"), "{mode:?}: {reason}");
-        assert!(withdrawn.get("conditions").is_none(), "{mode:?}");
-        assert_eq!(validate(&failed)["ok"], true, "{mode:?}: {}", validate(&failed));
-        // The stale form: the control's established record in the withdrawn case's document.
-        let mut stale = failed.clone();
-        stale["contract_evidence"]["held_status_derivation"][0]["standing"] = established["standing"].clone();
-        stale["contract_evidence"]["held_status_derivation"][0]["conditions"] = established["conditions"].clone();
-        assert_ne!(validate(&stale)["ok"], true, "{mode:?}: the reader admits an established held record in a withdrawn case");
+            let v = serde_json::to_value(result).unwrap();
+            assert_eq!(v["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?} {forced}: {}", v["diagnostics"]);
+            assert!(v["contract_evidence"].get("held_status_derivation").is_none());
+            assert!(v["results"].as_array().unwrap().iter().all(|r| r["basis_ref"]["ref_id"] != "comb:o-s-held"));
+            assert!(v["diagnostics"].as_array().unwrap().iter().any(|d| {
+                d["code"] == "LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD"
+                    && d["affected_refs"] == serde_json::json!(["comb:o-s-held"])
+            }));
+        }
     }
 }
