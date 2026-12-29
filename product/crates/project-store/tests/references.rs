@@ -13,7 +13,7 @@ use swbpipe_project_store::{
         Choice::{self, Selected},
         Request, SourceCheck,
         Status::*,
-        library_uses,
+        library_uses, stored_pack_version,
     },
 };
 
@@ -159,35 +159,55 @@ fn draft(file: Option<&str>) -> Source {
 }
 
 #[test]
-fn an_absent_version_stays_absent_when_asking_for_a_saved_file() {
+fn only_absence_can_produce_an_unlabelled_saved_or_working_pack() {
+    for blank in ["", " ", "\t\n"] {
+        assert!(stored_pack_version(Some(blank)).is_err());
+    }
+    assert_eq!(stored_pack_version(Some(" 3 ")).unwrap(), " 3 ");
+
     let folder = Folder::new();
     let path = folder.file("line.swbpipe");
     let model = Model::from_records(support::complete()).unwrap();
     let project = Project::new().unwrap();
     record(&project, &model, "one", &rows(1.0));
-    let (mut run, evaluations) = runs_of_like_named_packs().remove(0);
     let bytes = b"Plant rules: limit 100";
-    let source = |version: &str| Source::Saved {
+    let source = |version| Source::Saved {
         name: "Plant rules".into(),
         file: "plant.rules".into(),
-        version: version.into(),
+        version: stored_pack_version(version).unwrap().into(),
         content_sha256: digest(bytes),
     };
-    run.source = source("");
-    let kept = project
-        .record_run(
-            &run,
-            || evaluations.iter().cloned(),
-            &model.state_id(),
-            "one",
-            &free(),
-        )
-        .unwrap();
+    let working = Source::Draft {
+        name: "Plant rules".into(),
+        version: stored_pack_version(None).unwrap().into(),
+        content_sha256: digest(b"working limit 80"),
+        opened_from: Some(("plant.rules".into(), digest(bytes))),
+    };
+    let mut names = Vec::new();
+    let sources = [source(None), working];
+    for ((mut run, all), origin) in runs_of_like_named_packs().into_iter().zip(&sources) {
+        run.source = origin.clone();
+        let kept = project
+            .record_run(
+                &run,
+                || all.iter().cloned(),
+                &model.state_id(),
+                "one",
+                &free(),
+            )
+            .unwrap();
+        names.push(kept.name);
+    }
     project.save(&path, &model, &free()).unwrap();
     drop(project);
     let opened = Project::open(&path, &free()).unwrap();
-    let saved = opened.project.run(&kept.name, &free()).unwrap().run.source;
-    assert_eq!(saved, source(""));
+    let read = |i: usize| opened.project.run(&names[i], &free()).unwrap().run.source;
+    let saved = read(0);
+    let draft = read(1);
+    assert_eq!(saved, sources[0]);
+    assert_eq!(draft, sources[1]);
+    assert_eq!(saved.version_label(), None);
+    assert_eq!(draft.version_label(), None);
     let wanted = Request {
         file: "plant.rules",
         version: None,
@@ -198,11 +218,17 @@ fn an_absent_version_stays_absent_when_asking_for_a_saved_file() {
         SourceCheck::Saved(Missing(wanted))
     );
     assert_eq!(
-        saved.check_file(Selected(&source(""))),
+        saved.check_file(Selected(&source(None))),
         SourceCheck::Saved(Exact)
     );
     assert_eq!(
-        saved.check_file(Selected(&source("Plant rules"))),
+        draft.check_file(Selected(&source(None))),
+        SourceCheck::Draft {
+            opened_from: Some(Exact)
+        }
+    );
+    assert_eq!(
+        saved.check_file(Selected(&source(Some("Plant rules")))),
         SourceCheck::Saved(Different)
     );
 }

@@ -3,7 +3,7 @@
 //! digest. Library origins identify the selected record and the exact file bytes.
 //! A draft's working digest belongs to the evaluation. Only the saved file's
 //! digest and leaf name identify the file it was opened from.
-use crate::Source;
+use crate::{ProjectError, Source};
 use swbpipe_model_records::model::{Attribution, Model, Origin, Record};
 
 /// A choice concerns one recorded source. A selected library record comes from
@@ -110,20 +110,37 @@ pub enum SourceCheck<'a> {
     Draft { opened_from: Option<Status<'a>> },
 }
 
+/// Map a saved or working pack's optional version into the existing source
+/// record. Only absence may use the empty string. Keep explicit labels verbatim.
+pub fn stored_pack_version(label: Option<&str>) -> Result<&str, ProjectError> {
+    match label {
+        None => Ok(""),
+        Some(text) if text.trim().is_empty() => Err(ProjectError::Refused(
+            "Give the rule pack a version or leave the version out.".into(),
+        )),
+        Some(text) => Ok(text),
+    }
+}
+
 impl Source {
+    /// The label of the saved or working content, independent of its name.
+    pub fn version_label(&self) -> Option<&str> {
+        let (Self::Saved { version, .. } | Self::Draft { version, .. }) = self;
+        (!version.is_empty()).then_some(version.as_str())
+    }
+
     /// Check a run's pack or one of its library inputs. Keep showing the recorded
     /// source, including the draft's own name, version and digest, in every case.
     pub fn check_file(&self, choice: Choice<&Source>) -> SourceCheck<'_> {
         match self {
             Self::Saved {
                 file,
-                version,
                 content_sha256,
                 ..
             } => {
                 let request = Request {
                     file,
-                    version: (!version.is_empty()).then_some(version.as_str()),
+                    version: self.version_label(),
                     content_sha256,
                 };
                 SourceCheck::Saved(request.check(choice, |found| self == found))
