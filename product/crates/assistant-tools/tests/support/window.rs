@@ -144,22 +144,33 @@ fn kept_field(field: &str) -> bool {
 }
 
 fn kept_refusal(name: &str, packet: &Value, before: &Value, reply: &Value) -> bool {
-    // The client also reports transport errors. Only the tool's own negative reply counts.
+    // Why: The client also reports transport errors. Only the tool's own negative reply counts.
     if reply != &json!({"error":"Cannot change a kept attribute","refused":true}) {
         return false;
+    }
+    fn identity(value: &Value) -> Option<&str> {
+        value.as_str().filter(|s| !s.is_empty() && s.trim() == *s)
     }
     let entry: Value = serde_json::from_str(REPLACEMENT).unwrap();
     let args = &packet["arguments"];
     let run = &args["run"];
+    let Some(ids) = run["range"].as_array() else {
+        return false;
+    };
+    let mut seen = std::collections::HashSet::new();
     entry["name"] == name
         && entry["effect"] == json!({"action":"expand","fields":["range","field","find","replace"]})
+        && packet.as_object().is_some_and(|o| o.len() == 4)
+        && identity(&packet["id"]).is_some()
+        && identity(&packet["request"]).is_some()
+        && before["revision"].as_u64().is_some_and(|n| n > 0)
         && packet["expected"] == json!({"model":before["revision"]})
-        && packet["id"]
-            .as_str()
-            .is_some_and(|id| !id.trim().is_empty())
-        && args["target"].is_string()
-        && run["range"].is_array()
-        && run["range"][0] == args["target"]
+        && args.as_object().is_some_and(|o| o.len() == 2)
+        && run.as_object().is_some_and(|o| o.len() == 4)
+        && ids.first() == Some(&args["target"])
+        && ids
+            .iter()
+            .all(|id| identity(id).is_some_and(|s| seen.insert(s)))
         && run["find"].is_string()
         && run["replace"].is_string()
         && run["field"].as_str().is_some_and(kept_field)
@@ -188,8 +199,29 @@ fn only_the_native_kept_field_error_on_the_current_edit_is_recognised() {
     ] {
         assert!(!kept_refusal(name, &input, &before, &wrong));
     }
+    for (path, value) in [
+        ("/id", json!(" pad ")),
+        ("/request", json!("trial ")),
+        ("/arguments/target", json!("other")),
+        ("/arguments/run/range", json!([])),
+        ("/arguments/run/range", json!(["leg", "leg"])),
+        ("/arguments/run/range", json!(["leg", " "])),
+        ("/arguments/run/range", json!(["leg", false])),
+        ("/arguments/run/find", Value::Null),
+        ("/arguments/run/replace", json!(1)),
+    ] {
+        let mut other = input.clone();
+        *other.pointer_mut(path).unwrap() = value;
+        assert!(!kept_refusal(name, &other, &before, &reply), "{other}");
+    }
+    for path in ["", "/expected", "/arguments", "/arguments/run"] {
+        let mut other = input.clone();
+        other.pointer_mut(path).unwrap()["extra"] = json!(true);
+        assert!(!kept_refusal(name, &other, &before, &reply), "{other}");
+    }
     let mut other = input;
-    for field in ["kept", "kept[0]", "kept[0].bytes"] {
+    other["arguments"]["run"]["range"] = json!(["leg", "other"]);
+    for field in ["kept", "kept.A_B-9", "kept[0]", "kept[0].bytes"] {
         other["arguments"]["run"]["field"] = json!(field);
         assert!(kept_refusal(name, &other, &before, &reply));
     }
@@ -198,6 +230,8 @@ fn only_the_native_kept_field_error_on_the_current_edit_is_recognised() {
         "kept.",
         "kept[",
         "keptish",
+        "kept.A B",
+        "kept.A/B",
         "kept[00]",
         "kept[not-an-index]",
     ] {

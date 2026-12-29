@@ -606,6 +606,8 @@ class Product(unittest.TestCase):
         tracked = {"product/" + unit + "/package.json" for unit in graph}
         self.assertTrue(any(check.matches(EDIT) for check in checks))
         self.assertTrue(any(check.matches("product/crates/operations/declarations/confirm_value.json") for check in checks))
+        trial, = (check for check in checks if check.id == "real-window")
+        self.assertTrue(trial.matches("product/crates/operations/declarations/find_and_change.json"))
         self.assertTrue(any(check.matches("product/window/view3d/src/display.ts") for check in checks))
         self.assertTrue(any(check.matches("product/window/view3d/src/viewportResource.ts") for check in checks))
         for unit in graph:

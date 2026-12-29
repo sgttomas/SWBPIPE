@@ -17,11 +17,11 @@ def is_confirmation(name):
     return True
 
 
-def kept_request(call):
+def kept_request(call, *, declaration=None):
     """Only an explicit record range and a text replacement of a kept field prove this refusal."""
     if call.get("via") != "engine" or call["tool"] != REPLACEMENT.stem:
         return False
-    entry = json.loads(REPLACEMENT.read_bytes())
+    entry = json.loads(REPLACEMENT.read_bytes() if declaration is None else declaration)
     if entry["name"] != call["tool"] or entry["effect"] != dict(action="expand", fields=["range", "field", "find", "replace"]):
         raise ValueError("Invalid replacement declaration")
     packet = call["arguments"]

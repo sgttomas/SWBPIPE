@@ -27,6 +27,7 @@
         "product/crates/operations/declarations/confirm_value.json",
         "product/crates/operations/declarations/create_node.json",
         "product/crates/operations/declarations/create_support.json",
+        "product/crates/operations/declarations/find_and_change.json",
         "product/crates/operations/declarations/update_load.json",
         "product/window/shell/**",
         "product/window/view3d/src/display.ts",

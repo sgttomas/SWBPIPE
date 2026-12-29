@@ -7,7 +7,9 @@ from pathlib import Path
 import json
 import posixpath
 import re
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from product.checks import changeset, departures, hygiene, lineage, native_client, selection, structure, workspace
 from product.checks.operation_examples import EARLIER_ENTRY
@@ -417,7 +419,7 @@ def history_observations(request, fields):
             yield id(fields), key
 
 
-def scripted_calls(path, document):
+def scripted_calls(path, document, revision="HEAD"):
     """Recognize only actual calls in the product runner's step documents."""
     if not re.fullmatch(r"product/checks/real-window/steps/DEL-[0-9]{2}-[0-9]{2}/[^/]+\.json", path):
         return
@@ -464,7 +466,10 @@ def scripted_calls(path, document):
                     yield from history_observations(request, observed)
                     continue
                 elif proof["effect"] == "refused" and observed == {"reason": "kept_attribute"}:
-                    if not import_module("product.checks.real-window.engine_action").kept_request(call):
+                    judge = import_module("product.checks.real-window.engine_action")
+                    source = blob(Path(__file__).resolve().parents[2], revision,
+                                  OPERATIONS + "declarations/" + judge.REPLACEMENT.name)
+                    if not judge.kept_request(call, declaration=source):
                         continue
                 elif proof["effect"] != "refused" or observed.get("reason") not in ("stale", "unknown_tool"):
                     continue
@@ -528,7 +533,7 @@ def table_effects(data, actions):
     return bytes(marked)
 
 
-def other_declarations(path, data, names):
+def other_declarations(path, data, names, *, revision="HEAD"):
     """Fail on an unrecognized reference, including bare names and uncompiled dispatch tables."""
     def refuse(name):
         raise ValueError(f"{path}: second declaration of {name}")
@@ -565,7 +570,7 @@ def other_declarations(path, data, names):
         except json.JSONDecodeError:
             pass
         else:
-            tools = set(scripted_calls(path, decoded))
+            tools = set(scripted_calls(path, decoded, revision))
             resource(decoded)
             return
     suffix = Path(path).suffix
@@ -831,7 +836,7 @@ class Transfer(unittest.TestCase):
             if path == TABLE_ADAPTER:
                 actions = {json.loads(source)["effect"]["action"] for source in declarations.values()}
                 contents = table_effects(contents, names & actions)
-            other_declarations(path, contents, names - earlier_names if unchanged else names)
+            other_declarations(path, contents, names - earlier_names if unchanged else names, revision=self.head)
         for path, source in declarations.items():
             name = json.loads(source)["name"]
             for suffix, duplicate in [
@@ -1016,9 +1021,17 @@ trial(entry, rows, {offered:offers("trial_edit")});'''
                         call=dict(via="engine", tool=tool, arguments=request),
                         toolCheck=dict(effect="refused", fields=observed))
             source = json.dumps(dict(window="product", steps=[step])).encode()
-            other_declarations(path, source, {name, "trial_edit"})
+            other_declarations(path, source, {name, "trial_edit"}, revision=self.head)
 
         check()
+        judge = import_module("product.checks.real-window.engine_action")
+        with tempfile.TemporaryDirectory() as folder:
+            dirty = Path(folder) / judge.REPLACEMENT.name
+            dirty.write_text(json.dumps(dict(declaration, effect={"action": "modify"})))
+            with patch.object(judge, "REPLACEMENT", dirty):
+                with self.assertRaisesRegex(ValueError, "Invalid replacement declaration"):
+                    judge.kept_request(dict(via="engine", tool=name))
+                check()
         for invalid in [dict(tool="trial_edit"), dict(observed=dict(reason, extra=True)),
                         dict(values=dict(run, field="name")), dict(values=dict(run, field="keptish")),
                         dict(values=dict(run, range=[])), dict(values=dict(run, handler=name)),
