@@ -471,8 +471,7 @@ impl Store {
         let size = table.text_size().map_err(ProjectError::Refused)?;
         let page = rows.min(MAX_PAGE_ROWS as u64);
         let (before, pages) = self.workspace_bytes(head_bytes)?;
-        // Why: The JSON, SQLite's bound parameter and the encoded record coexist
-        // while the record is copied into the project's in-memory pages.
+        // Why: The JSON, bound parameter and encoded record coexist while SQLite fills the new pages.
         let head = head_bytes.saturating_mul(3).saturating_add(pages);
         // Why: Names not seen before, and each cache of names, hold at most the solved table's text.
         let most = (table.bytes() as u64)

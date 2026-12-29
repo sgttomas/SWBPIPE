@@ -1739,8 +1739,7 @@ fn recording_repeated_blockers_stays_inside_its_grant() {
         prior
             .read(kinds(), 3, Need::Rows(1), &free(), |reader| {
                 let page = reader.page(&query(None, 1))?;
-                // Why: These outcomes belong to the caller. Only the store's subsequent
-                // allocations, including live SQLite requests, count against its grant.
+                // Why: The caller already holds the outcomes before the store starts using its grant.
                 let solve = NewSolve {
                     state: &state,
                     model: &model,

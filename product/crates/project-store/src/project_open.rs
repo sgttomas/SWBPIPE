@@ -333,7 +333,7 @@ impl Store {
         Ok(self.workspace_bytes(0)?.0)
     }
 
-    /// Bytes already held, and space for a new payload in the same in-memory database.
+    // Why: The retained bytes and the new payload share the workspace's page size.
     pub(crate) fn workspace_bytes(&self, payload: u64) -> Result<(u64, u64), ProjectError> {
         let read = |name: &str| {
             self.link
@@ -343,8 +343,7 @@ impl Store {
         const BESIDE: u64 = 1280;
         let size = read("page_size")?;
         let held = read("page_count")? * (size + BESIDE);
-        // Why: Each overflow page uses four bytes for the next link. Incremental vacuum
-        // keeps a five-byte pointer-map entry for each such page.
+        // Why: Each overflow page needs a four-byte link and a five-byte pointer-map entry for incremental vacuum.
         let pages = payload.div_ceil(size - 4);
         let maps = pages.div_ceil(size / 5);
         Ok((held, (pages + maps).saturating_mul(size + BESIDE)))
