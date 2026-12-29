@@ -569,6 +569,18 @@
         "range by panel": ["Node a", "Node b", "Node c", "Node spare", "Revision"]
       }
     },
+    "SOW-031": {
+      "parts": {
+        "preview kept matches": ["Records in range", "Matching values", "Resolved operations"],
+        "select by kept attribute in panel": ["Current field values", "Revision"],
+        "select by kept attribute through tool": ["Current field values", "Revision"],
+        "preview quantity matches": ["Records in range", "Matching values", "Resolved operations"],
+        "change quantity by panel": ["Current field values", "Revision"],
+        "change quantity by tool": ["Current field values", "Revision"],
+        "refuse matching kept field by panel": ["Change refused"],
+        "refuse absent kept field by panel": ["Change refused"]
+      }
+    },
     "SOW-032": {
       "parts": {
         "undo renumber by panel": ["Node a", "Node b", "Node c", "Node spare", "Revision", "Window layout rows"],
@@ -621,7 +633,13 @@
         "connections after find and change by panel": ["Window layout rows"],
         "undo find and change by tool": ["Current field values", "Revision"],
         "redo find and change by tool": ["Current field values", "Revision"],
-        "connections after find and change by tool": ["Window layout rows"]
+        "connections after find and change by tool": ["Window layout rows"],
+        "undo quantity change by panel": ["Current field values", "Revision"],
+        "redo quantity change by panel": ["Current field values", "Revision"],
+        "connections after quantity change by panel": ["Window layout rows"],
+        "undo quantity change by tool": ["Current field values", "Revision"],
+        "redo quantity change by tool": ["Current field values", "Revision"],
+        "connections after quantity change by tool": ["Window layout rows"]
       }
     },
     "SOW-044": {
@@ -777,6 +795,19 @@
         "Model records",
         "Revision"
       ]
+    },
+    "SOW-234": {
+      "parts": {
+        "line": ["ATTRIBUTE3"],
+        "pipe": ["GRADE"],
+        "support": ["SERVICE"],
+        "valve": ["ATTRIBUTE9"],
+        "preview kept matches": ["Records in range", "Matching values", "Resolved operations"],
+        "select by kept attribute in panel": ["Current field values", "Revision"],
+        "select by kept attribute through tool": ["Current field values", "Revision"],
+        "refuse matching kept field by panel": ["Change refused"],
+        "refuse absent kept field by panel": ["Change refused"]
+      }
     }
   }
 }
