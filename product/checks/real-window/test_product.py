@@ -548,10 +548,11 @@ class Product(unittest.TestCase):
         runner = "product/checks/real-window/"
         readers = ("unanswered", "imposedMotion", "hydrostatic", "caseFriction")
         scenarios = ("keep-unanswered", "spring-choices", "imposed-motion", "hydrostatic-inputs",
-                     "hydrostatic-reuse", "case-friction")
+                     "hydrostatic-reuse", "case-friction", "seismic-entry")
         sources = {shell + "test/verified-window.mjs", runner + "product_window.py",
                    runner + "report.test.mjs", runner + "coverage.json", runner + "test_product.py",
                    runner + "report.mjs", runner + "run.mjs", runner + "check.mjs", runner + "engine_action.py",
+                   runner + "seismic-entry.mjs",
                    "product/crates/operations/declarations/confirm_value.json"}
         sources.update(shell + "src/features/load-cases/" + name + "Window.test.mjs" for name in readers)
         sources.update(runner + "steps/DEL-10-05/" + name + ".json" for name in scenarios)
@@ -573,6 +574,12 @@ class Product(unittest.TestCase):
              [("set_field", "test-first"), ("create_support_choice", "test-second")]),
             ("imposed-motion", ("guide-turn-committed-history", "guide-turn-undone-history", "guide-turn-redone-history"),
              "person", [("create_primitive_load", "guide-turn")]),
+            ("seismic-entry", ("direct-history", "direct-undo-history", "direct-redo-history"),
+             "person", [("create_primitive_load", "direct")]),
+            ("seismic-entry", ("factors-history", "factors-undo-history", "factors-redo-history"),
+             "person", [("create_primitive_load", "factors")]),
+            ("seismic-entry", ("point-history", "point-undo-history", "point-redo-history"),
+             "person", [("create_primitive_load", "push")]),
             ("hydrostatic-inputs", ("pressure-commit-history", "pressure-undo-history", "pressure-redo-history"),
              "person", [("assign_test_values", "proof")]),
             ("hydrostatic-reuse", ("reuse-contents-commit-history", "reuse-contents-undo-history", "reuse-contents-redo-history"),
