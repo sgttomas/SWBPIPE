@@ -306,6 +306,21 @@ fn has_nul(value: &Value) -> bool {
     value.as_str().is_some_and(|text| text.contains('\0'))
 }
 
+// Why: Keep each character within its JSON byte count. Debug would expand a one-byte DEL to six bytes.
+fn quoted_id(id: &str) -> String {
+    let mut name = String::from("\"");
+    for ch in id.chars() {
+        match ch {
+            '\u{8}' => name.push_str(r"\b"),
+            '\u{c}' => name.push_str(r"\f"),
+            '\0'..='\u{1f}' | '"' | '\\' => name.extend(ch.escape_debug()),
+            _ => name.push(ch),
+        }
+    }
+    name.push('"');
+    name
+}
+
 // Why: History reads these identifiers verbatim. Other IDs stay local to the pack.
 fn history_field_with_nul(list: &str, entry: &Value) -> Option<&'static str> {
     match list {
@@ -379,18 +394,32 @@ pub(crate) fn unreadable(document: &Value) -> Vec<String> {
                 bad.push(format!("{list}[{index}]"));
                 continue;
             };
+            let duplicate = !seen.insert(id);
             if let Some(field) = history_field_with_nul(list, entry) {
-                if reported.insert(id) {
-                    let quoted = format!("{id:?}");
-                    bad.push(format!("{list}[{index}].{field} {quoted} (remove NUL)"));
-                }
+                let quoted = quoted_id(id);
+                let repeat = if duplicate { " (duplicate ID)" } else { "" };
+                let issue = if list == "required_load_cases" {
+                    let choice = if case(entry) {
+                        ""
+                    } else {
+                        " and give one valid case choice"
+                    };
+                    format!("{list}[{index}] {quoted} (remove NUL from {field}{choice}){repeat}")
+                } else {
+                    format!("{list}[{index}].{field} {quoted} (remove NUL){repeat}")
+                };
+                bad.push(issue);
             } else if (!unpadded(id)
-                || !seen.insert(id)
+                || duplicate
                 || !entry.get("name").is_none_or(identifier)
                 || !readable(entry))
                 && reported.insert(id)
             {
-                bad.push(format!("{list}: {id}"));
+                if id.contains('\0') {
+                    bad.push(format!("{list}: {}", quoted_id(id)));
+                } else {
+                    bad.push(format!("{list}: {id}"));
+                }
             }
         }
     }

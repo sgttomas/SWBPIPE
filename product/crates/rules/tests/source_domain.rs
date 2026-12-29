@@ -58,11 +58,91 @@ fn each_unusable_history_field_is_named_before_recording() {
                 "metadata.name (remove NUL)",
                 "metadata.rule_pack_version (remove NUL)",
                 r#"required_inputs[0].input_id "read\0this" (remove NUL)"#,
-                r#"required_load_cases[0].basis_ref.ref_id "upper-0" (remove NUL)"#,
+                r#"required_load_cases[0] "upper-0" (remove NUL from basis_ref.ref_id)"#,
                 r#"check_definitions[0].check_id "cap\0one" (remove NUL)"#,
             ],
         );
     }
+}
+
+#[test]
+fn nul_and_literal_escape_text_have_different_identities() {
+    let mut doc = sample();
+    doc["check_definitions"][0]["check_id"] = json!(r"cap\u0000one");
+    let bytes = encode(&doc).unwrap();
+    assert_eq!(decode("limits.json", &bytes).unwrap().document(), &doc);
+    let leaf = decode("limits\0.json", &bytes).unwrap_err();
+    assert_eq!(leaf.file, None);
+    assert_eq!(leaf.entries, ["file name"]);
+    let text = String::from_utf8(bytes).unwrap();
+    let raw_nul = text.replace(r"\\u0000", "\0");
+    assert_ne!(text, raw_nul);
+    let file = decode("limits.json", raw_nul.as_bytes()).unwrap_err();
+    assert_eq!(file.file.as_deref(), Some("limits.json"));
+    assert!(!file.to_string().contains('\0'));
+    doc["check_definitions"][0]["check_id"] = json!(" A\0B ");
+    reject(
+        &doc,
+        &[r#"check_definitions[0].check_id " A\0B " (remove NUL)"#],
+    );
+    doc["check_definitions"][0]["check_id"] = json!(" \0 ");
+    reject(
+        &doc,
+        &[r#"check_definitions[0].check_id " \0 " (remove NUL)"#],
+    );
+    doc["check_definitions"][0]["check_id"] = json!("x\\0\"\n\u{8}\u{c}\0");
+    reject(
+        &doc,
+        &[r#"check_definitions[0].check_id "x\\0\"\n\b\f\0" (remove NUL)"#],
+    );
+}
+
+#[test]
+fn a_duplicate_or_bad_case_choice_cannot_hide_the_offending_reference() {
+    let mut doc = sample();
+    let mut case = doc["required_load_cases"][0].clone();
+    case["basis_ref"]["ref_id"] = json!("A\0B");
+    doc["required_load_cases"] = json!([case, doc["required_load_cases"][0]]);
+    reject(
+        &doc,
+        &[
+            r#"required_load_cases[0] "upper-0" (remove NUL from basis_ref.ref_id)"#,
+            "required_load_cases: upper-0",
+        ],
+    );
+    let mut first = case.clone();
+    first["basis_ref"] = Value::Null;
+    doc["required_load_cases"] = json!([first, case]);
+    reject(
+        &doc,
+        &[
+            "required_load_cases: upper-0",
+            r#"required_load_cases[1] "upper-0" (remove NUL from basis_ref.ref_id) (duplicate ID)"#,
+        ],
+    );
+    let mut shadow = case.clone();
+    shadow["model_category"] = json!("Blue");
+    case["basis_ref"]["ref_type"] = json!("wrong");
+    for bad in [shadow, case] {
+        doc["required_load_cases"] = json!([bad]);
+        reject(
+            &doc,
+            &[concat!(
+                r#"required_load_cases[0] "upper-0" (remove NUL from basis_ref.ref_id"#,
+                " and give one valid case choice)",
+            )],
+        );
+    }
+}
+
+#[test]
+fn malformed_local_ids_are_displayed_without_raw_nul() {
+    let mut doc = sample();
+    let mut input = of_every_pipe();
+    input["input_id"] = json!("res\0id");
+    input["solver_result_ref"] = json!({});
+    doc["required_inputs"] = json!([input]);
+    reject(&doc, &[r#"required_inputs: "res\0id""#]);
 }
 
 #[test]
