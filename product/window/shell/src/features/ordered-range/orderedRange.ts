@@ -31,7 +31,7 @@ export function keptRanges(records: readonly TableRow[]) {
   return groups;
 }
 
-// Orient simple segments by a unique adjacent joint. Keep explicit port order at branches.
+// Why: A unique adjacent joint determines traversal. At branches the explicit port order takes precedence.
 function traversal(parts:string[][]) {
   return [...new Set(parts.flatMap((nodes,i)=>{
     if (nodes.length!==2) return nodes;

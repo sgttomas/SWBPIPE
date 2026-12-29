@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { verifyUnansweredWindow } from "../src/features/load-cases/unansweredWindow.test.mjs";
 
 if (process.argv[2] === "--verified") {
-  // Only the product run carries the real-window readers and their setup inputs.
+  // Why: Only the product run carries the real-window readers and their setup inputs.
   const { verifyRenumberWindow } = await import("../../../checks/real-window/renumber.mjs");
   const bytes = readFileSync(0);
   const results = JSON.parse(bytes);

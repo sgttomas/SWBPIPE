@@ -16,7 +16,7 @@ const record = (document,id) => document.records.find(row=>row.id===id);
 const person={author:"person",origin:{kind:"entered"},pending:false};
 const sparse={range:["c","a"],first:"0",step:"0"};
 
-// The input supplies every quantity, source note and reference independently of read_model.
+// Why: The input supplies every quantity, source note and reference independently of read_model.
 function startingModel() {
   const project={kind:"project",id:"project",fields:{},source:person};
   const document={project,schema_version:"1.0.0",records:[]};
@@ -43,7 +43,7 @@ function numbered(before, author, nodes=range, labels=numbers) {
   return document;
 }
 
-// This fixture has only ASCII keys and finite, JSON-exact decimal spellings.
+// Why: This fixture has only ASCII keys and finite, JSON-exact decimal spellings.
 function state(document) {
   const canonical=JSON.stringify(document,(_,v)=>v && typeof v==="object" && !Array.isArray(v)
     ? Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])) : v);
