@@ -1,4 +1,4 @@
-//! DEL-08-02 VER-001. Reopen an invented pack and compare it with the author's inputs.
+//! Reopen an invented pack and compare it with the author's inputs.
 
 mod common;
 

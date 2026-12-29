@@ -17,7 +17,7 @@ fn invented() -> Value {
     )
 }
 
-// Write independently of the product so malformed input actually reaches the reader.
+// Why: The product writer would refuse malformed input before it reached the reader.
 fn bytes(document: &Value) -> Vec<u8> {
     serde_json::to_vec(&json!({"swbpipe_rule_pack_v1": document})).unwrap()
 }
@@ -138,7 +138,7 @@ fn file_and_draft_sources_require_a_nonblank_version_only_when_one_is_given() {
     }
     for label in [json!(""), json!("  "), json!(7), Value::Null] {
         document["metadata"]["rule_pack_version"] = label;
-        // IF-12 permits unfinished work, even when it cannot be made a file source.
+        // Why: The evaluator permits unfinished work even when the file writer would refuse it.
         assert_eq!(run(&document, &model, &results).evaluations.len(), 2);
         for problem in [
             encode(&document).unwrap_err(),

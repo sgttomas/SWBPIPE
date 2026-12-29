@@ -1,4 +1,4 @@
-//! DEL-08-02 VER-004. Identify the saved or draft pack that gave each outcome.
+//! Identify the saved or draft pack that gave each outcome.
 
 mod common;
 

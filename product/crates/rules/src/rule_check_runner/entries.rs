@@ -29,7 +29,7 @@ fn quantity(entry: &Value) -> bool {
     {
         return false;
     }
-    // An absent value is still missing on reopening. An ill-formed value is unreadable.
+    // Why: A draft can lack a value, but a malformed value must be reported when the file opens.
     entry.get("supplied_value").is_none()
         || named_quantity(entry)
             .is_some_and(|value| Unit::entered(&value.unit_ref, value.dimension).is_ok())
