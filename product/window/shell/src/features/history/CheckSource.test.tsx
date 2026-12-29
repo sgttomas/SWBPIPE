@@ -5,7 +5,7 @@ import { offered, pendingReply, result, states, warnings } from "./fixture.js";
 import { fileActions } from "../model-file/modelDocumentSave.js";
 import panel, { HistoryPanel } from "./HistoryPanel.js";
 import { registerPanels } from "../../panels.js";
-import type { RuleRun, Source } from "./sourcePage.js";
+import type { Page, RuleRun, Source } from "./sourcePage.js";
 
 const sha=(digit:string)=>digit.repeat(64);
 const saved:Source={source:"saved",name:"Blue",version:"3",file:"limits.json",content_sha256:sha("a")};
@@ -15,7 +15,8 @@ const runs:RuleRun[]=packs.map((source,i)=>({run:sha(String(i+1)),source,count:1
 const library={file:"stock.json",version:"3",content_sha256:sha("c")};
 const choice={...library,records:[{name:"Finch",kind:"section",family:null,
   values:[{field:"wall_thickness",unit:"mm",value:10,source:"Trial",dof:null}]}],unreadable:[]};
-const uses=Array.from({length:4},(_,i)=>({record:"section-"+i,record_kind:"section",field:"wall_thickness",
+const uses:Extract<Page,{kind:"library"}>["rows"]=Array.from({length:4},(_,i)=>({
+  record:"section-"+i,record_kind:"section",field:"wall_thickness",
   origin:{kind:"library",...library,record:"Finch"}}));
 const route={...service("Choose"),handler:"choose_open"};
 const both={open_library:route,inspect_rule_source:route};
@@ -209,6 +210,75 @@ example("wrong bytes, wrong record, late errors and concurrent choices never cha
   row(2).getByText(/Applied values and units were not compared/);
   assert.equal(session.snapshot(),before);
 });
+
+example("library sources distinguish the three direct kinds from hanger hardware",async()=>{
+  const amount={value:170,unit:"mm",source:"Invented",dof:null};
+  const records=[
+    {name:"Alder",kind:"material",family:null,values:[{...amount,field:"elastic_modulus",unit:"GPa"}]},
+    choice.records[0],
+    {name:"Oriole",kind:"component",family:"bend",values:[{...amount,field:"radius"}]},
+    {name:"Plover",kind:"hanger",family:"variable_spring_hanger",values:[
+      {...amount,field:"spring_stiffness",unit:"N/m",value:7100,dof:"UY"}]},
+  ];
+  const {source}=await open(()=>({...choice,records}));
+  source.uses=records.map((entry,i)=>({
+    record:"part-"+i,record_kind:["material","section","bend","support"][i],
+    field:entry.values[0].field,origin:{...uses[0].origin,record:entry.name},
+  }));
+  press(showList);
+  await screen.findByText("support · part-3 · spring_stiffness");
+  for(let i=0;i<records.length;i++){
+    const button="Check library source "+(i+1);
+    press(button);
+    const status=within(screen.getByText(button).closest("li")!);
+    await status.findByText(/file and record matched/);
+    if(i===3) status.getByText(/Hanger placement and applied fields were not checked/);
+    else status.getByText(/Applied values and units were not compared/);
+  }
+});
+
+for(const family of ["variable_spring_hanger","constant_effort_support"]){
+  example(family+" checks the named hardware for both a support and its sizing criteria",async()=>{
+    const rate={field:"spring_stiffness",value:7100,unit:"N/m",source:"Invented",dof:"UY"};
+    const load={field:"constant_load",value:345,unit:"N",source:"Invented",dof:null};
+    const variation={field:"variation_limit",value:0.1875,unit:"1",source:"Invented",dof:null};
+    const spring=family==="variable_spring_hanger";
+    const entry={name:"Plover",kind:"hanger",family,values:[spring ? rate : load,variation]};
+    const origin={...uses[0].origin,record:entry.name};
+    let answer:unknown={...choice,records:[entry]};
+    const {source,session}=await open(()=>answer);
+    const before=session.snapshot();
+    source.uses=[
+      {record:"fixed",record_kind:"support",field:null,origin},
+      {record:"fixed",record_kind:"support",field:spring ? "stiffness_axis" : "constant_load",origin},
+      {record:"criteria",record_kind:"hanger_sizing",field:"variation_limit",origin},
+      {record:"section",record_kind:"section",field:null,origin},
+    ];
+    press(showList);
+    await screen.findByText("support · fixed · Whole record");
+    const row=(n:number)=>within(screen.getByText("Check library source "+n).closest("li")!);
+    for(const n of [1,2,3]){
+      press("Check library source "+n);
+      await row(n).findByText(/file and record matched/);
+      row(n).getByText(/Hanger placement and applied fields were not checked/);
+    }
+    press("Check library source 4");
+    await row(4).findByText(/entry could not be verified/);
+    for(const records of [[],[entry,entry],[{...entry,name:"Different"}],[{...entry,kind:"material"}],
+      [{...entry,family:null}],[{...entry,values:[]}],[{...entry,values:[rate,rate]}],
+      [{...entry,values:[{...rate,dof:null}]}],[{...entry,values:[{...rate,dof:"RX"}]}],
+      [{...entry,values:[{...variation,source:""}]}],[{...entry,values:[{...variation,dof:"UY"}]}]]){
+      answer={...choice,records};
+      press(check);
+      await row(1).findByText(/entry could not be verified/);
+      assert.equal(row(1).queryByText(/matched/),null);
+    }
+    answer={...choice,records:[entry],content_sha256:sha("d")};
+    press(check);
+    await row(1).findByText(/did not match/);
+    assert.equal(session.snapshot(),before);
+  });
+}
 
 example("only a checked saved identity matches, while an original never replaces a working draft",async()=>{
   let answer:unknown=saved;

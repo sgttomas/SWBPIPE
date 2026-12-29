@@ -18,18 +18,24 @@ function sameRow(before:Sources, after:Page, index:number) {
 
 const unavailable="Cannot verify the chosen file. The recorded source is unchanged.";
 const different="The chosen file did not match this recorded source.";
+const unverified="The recorded library entry could not be verified.";
+
+type Quantity={field:string; value:number; unit:string; source:string; dof:string|null};
 
 // Why: The native reader treats U+0085 as whitespace and U+FEFF as nonblank in a quantity’s source note.
 function supplied(value:unknown) {
   return typeof value === "string" && /\P{White_Space}/u.test(value);
 }
 
+function readable(q:Quantity) {
+  return supplied(q.field) && Number.isFinite(q.value) && supplied(q.unit) && supplied(q.source);
+}
+
 function compare(page:Sources, index:number, choice:unknown) {
   if (page.kind==="library") {
     const {origin,record_kind,field} = page.rows[index];
     const file = choice as {file:string; version:string; content_sha256:string;
-      records:{name:string; kind:string; family:string|null;
-        values:{field:string; value:number; unit:string; source:string}[]}[];
+      records:{name:string; kind:string; family:string|null; values:Quantity[]}[];
       unreadable:{name:string}[]};
     if (!file || !Array.isArray(file.records) || !Array.isArray(file.unreadable)) return unavailable;
     if (file.file !== origin.file || file.version !== origin.version ||
@@ -37,16 +43,21 @@ function compare(page:Sources, index:number, choice:unknown) {
     // Why: A diagnostic for a blank key can be called “Record 1”, also a legal readable key.
     const matches = file.records.filter(r => r.name === origin.record);
     const entry = matches[0];
-    // Why: Only direct fields can be checked without a placement or conversion mapping.
-    const direct = entry?.kind === "component" ? entry.family :
-      entry?.kind === "section" || entry?.kind === "material" ? entry.kind : undefined;
-    const values = entry?.values?.filter(q => q.field === field);
-    return matches.length === 1
-      && direct === record_kind && Array.isArray(entry.values) && entry.values.length > 0
-      && (field === null || (values?.length === 1 && Number.isFinite(values[0].value)
-        && supplied(values[0].unit) && supplied(values[0].source)))
+    if (matches.length !== 1 || !Array.isArray(entry.values) || !entry.values.length) return unverified;
+    if (entry.kind === "hanger") {
+      // Why: The origin names the hardware. Its spring rate also supplies the axis used for placement.
+      if ((record_kind !== "support" && record_kind !== "hanger_sizing") || !supplied(entry.family)
+          || new Set(entry.values.map(q => q.field)).size !== entry.values.length
+          || !entry.values.every(q => readable(q) && (q.field === "spring_stiffness"
+            ? q.dof === "UX" || q.dof === "UY" || q.dof === "UZ" : q.dof === null))) return unverified;
+      return "The chosen file and record matched at this check. Hanger placement and applied fields were not checked.";
+    }
+    const direct = entry.kind === "component" ? entry.family :
+      entry.kind === "section" || entry.kind === "material" ? entry.kind : undefined;
+    const values = entry.values.filter(q => q.field === field);
+    return direct === record_kind && (field === null || (values.length === 1 && readable(values[0])))
       ? "The chosen file and record matched at this check. Applied values and units were not compared, nor were source notes."
-      : "The recorded library entry could not be verified.";
+      : unverified;
   }
   const {source}=page.rows[index];
   const pack=choice as Source;
