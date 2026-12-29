@@ -86,16 +86,14 @@ export function BulkChangePanel(props: EntryProps) {
       {kind === "section" ? (
         <label>Shared section
           <select aria-label="Shared section" data-testid="bulk-change-section" value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
-            <option value="">Choose a section</option>
-            {records.filter(row => row.kind === "section").map((section) => <option key={section.id} value={section.id}>{section.id}</option>)}
+            <RecordOptions ids={records.filter(row => row.kind === "section").map(row => row.id)} prompt="Choose a section"/>
           </select>
         </label>
       ) : null}
       {kind === "material" ? (
         <label>Material
           <select aria-label="Material" data-testid="bulk-change-material" value={materialId} onChange={(event) => setMaterialId(event.target.value)}>
-            <option value="">Choose a material</option>
-            {records.filter(row => row.kind === "material").map((material) => <option key={material.id} value={material.id}>{material.id}</option>)}
+            <RecordOptions ids={records.filter(row => row.kind === "material").map(row => row.id)} prompt="Choose a material"/>
           </select>
         </label>
       ) : null}
@@ -150,9 +148,7 @@ export function BulkChangePanel(props: EntryProps) {
       {kind === "condition-set" ? (
         <fieldset><label>Condition set
           <select aria-label="Condition set" data-testid="bulk-change-condition-set" value={conditionSetId} onChange={(event) => setConditionSetId(event.target.value)}>
-            <option value="">Choose a condition set</option>
-            {records.filter(row => row.kind === "condition").map((set) => <option key={set.id} value={set.id}>{set.id}</option>)}
-
+            <RecordOptions ids={records.filter(row => row.kind === "condition").map(row => row.id)} prompt="Choose a condition set"/>
           </select>
         </label>
         <label><input type="checkbox" checked={clear} onChange={event => setClear(event.target.checked)}/> Remove matching assignments</label>
