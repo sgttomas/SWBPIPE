@@ -1,4 +1,4 @@
-import { resultPlace, type ResultBasis, type ViewArray } from "@swbpipe/app";
+import { resultPlace, type ResultBasis, type ViewArray, type ViewReading } from "@swbpipe/app";
 import type { Session } from "../../session.js";
 import type { Location } from "../workspace/modelSelection.js";
 import type { ResultRow, ResultTable } from "../result-export/csvTable.js";
@@ -7,6 +7,30 @@ import { cell, displayed, filterKey } from "../result-export/csvValues.js";
 
 export function tablePlace(page:ResultTable, item:ResultRow) {
   return resultPlace(page.names,filterKey(page,item,"entity"),filterKey(page,item,"kind"),filterKey(page,item,"station"));
+}
+
+function matchesSources(page: ResultTable, item: ResultRow, entry: ViewReading) {
+  const { row } = entry;
+  const sources = item.sources ?? [];
+  const refs = row.source_result_refs ?? [];
+  if (!sources.length && !refs.length) return true;
+  if (refs.length !== sources.length || refs.some((id, i) => id !== sources[i])) return false;
+
+  // Why: Equal rounded numbers can come from different operands. The table keeps the stored value even in SI.
+  const source = cell(page, item, "source_value");
+  const amount = row.unit && source.slice(0, -row.unit.length - 1);
+  if (!Object.is(row.value, item.value) || !amount?.trim() || !source.endsWith(" " + row.unit) ||
+      !Object.is(Number(amount), row.value)) return false;
+
+  const si = page.columns.some(([key]) => key === "si_unit");
+  if (si && (!Number.isFinite(entry.si_value) ||
+      ((entry.si_unit === row.unit || row.value === 0) && !Object.is(entry.si_value, row.value)))) return false;
+  const axes = row.metadata?.coordinate_system;
+  return (si ? entry.si_unit === cell(page, item, "si_unit") : row.unit === cell(page, item, "unit")) &&
+    (si ? entry.si_shown : entry.shown) === displayed(page, item) &&
+    (row.metadata?.location ?? "") === filterKey(page, item, "station") &&
+    (row.metadata?.component ?? "") === filterKey(page, item, "component") &&
+    (axes?.trim() ? axes : "unstated") === filterKey(page, item, "frame");
 }
 
 /** Resolve the published ordinal in the same solve, using the kind's declared place. */
@@ -51,6 +75,8 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
         || ((!basis || basis.ref_type === "load_case") && data.sign !== item.sign)) {
       throw Error("The support reading and the solved table disagree. Choose the result again.");
     }
+  } else if (data.place !== "support" && !matchesSources(page, item, found[0])) {
+    throw Error("The drawing and table disagree about the selected reading or its sources. Choose the result again.");
   }
   const bend = kind === "curved_bend_macro_element_review";
   const id = resultPlace(data.names,row.entity_ref,kind,row.metadata?.location);
