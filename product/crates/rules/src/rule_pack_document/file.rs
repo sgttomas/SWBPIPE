@@ -14,6 +14,9 @@ use serde_json::Value;
 use std::cell::Cell;
 use swbpipe_results::reader::Held;
 
+mod cost;
+pub use cost::{DecodeCost, buffer_bytes, decode_cost};
+
 #[derive(Serialize, Deserialize)]
 enum File<T> {
     #[serde(rename = "swbpipe_rule_pack_v1")]
@@ -105,6 +108,7 @@ pub fn encode(document: &Value) -> Result<Vec<u8>, Unreadable> {
 
 /// Read the original text before turning it into values. In particular, duplicate
 /// members and numbers that underflow to zero must not disappear during parsing.
+/// File callers reserve [`buffer_bytes`] before reading and [`decode_cost`] before decoding.
 pub fn decode(file: &str, bytes: &[u8]) -> Result<Pack, Unreadable> {
     if !is_file_name(file)
         || file.contains(':')

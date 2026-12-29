@@ -5,7 +5,7 @@ use super::{
     CaseChoice, Source, Unit, decode_dimension, decode_expression, named_quantity, relation,
 };
 use crate::expression_evaluator::{
-    Dimension, Expression, Power as UnitPower, UserTable, grammar_version_supported, validate_table,
+    Dimension, Expression, Power as UnitPower, UserTable, grammar_version_supported,
 };
 use serde_json::Value;
 use std::collections::HashSet;
@@ -195,7 +195,10 @@ fn table(raw: &Value, table: &UserTable, minimum: usize) -> bool {
     ) && unpadded(&table.table_id)
         && unit(&table.argument_unit_ref, table.argument_dimension)
         && unit(&table.result_unit_ref, table.result_dimension)
-        && validate_table(table, minimum, &mut Vec::new())
+        // The decoder already required finite numbers. A file names the
+        // formula once, so don't build a finding with the table ID per bad pair.
+        && table.rows.len() >= minimum
+        && table.rows.windows(2).all(|pair| pair[0].argument < pair[1].argument)
         && raw["rows"]
             .as_array()
             .is_some_and(|rows| rows.iter().all(|row| only(row, &["argument", "result"])))
