@@ -560,6 +560,21 @@
         "undo joined mirror by tool": ["Window layout rows", "Revision"]
       }
     },
+    "SOW-030": {
+      "parts": {
+        "renumber preview by panel": ["Numbering order", "Resolved operations", "Shared node numbers"],
+        "renumber by panel": ["Node a", "Node b", "Node c", "Node spare", "Revision"],
+        "renumber by tool": ["Node a", "Node b", "Node c", "Node spare", "Revision"]
+      }
+    },
+    "SOW-032": {
+      "parts": {
+        "undo renumber by panel": ["Revision"],
+        "redo renumber by panel": ["Revision"],
+        "undo renumber by tool": ["Revision"],
+        "redo renumber by tool": ["Revision"]
+      }
+    },
     "SOW-044": {
       "parts": {
         "inventory": ["Kind", "Window model records"],
