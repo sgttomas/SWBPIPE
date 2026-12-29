@@ -2,7 +2,7 @@ import {useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
 import {Commit, Current, Input, numeric, text} from "../entry/controls.js";
-import {elementIds, identityLabel, OrderedTargets, orderedTargets, StoredTargets} from "../model-data/OrderedTargets.js";
+import {elementIds, identityLabel, identityValue, OrderedTargets, orderedTargets, StoredTargets} from "../model-data/OrderedTargets.js";
 
 export function WindExposureForm(props: EntryProps) {
   const [loadId, setLoadId] = useState("");
@@ -71,10 +71,10 @@ export function exposureChanges(wind: TableRow, records: readonly TableRow[], da
     check(String(span.fields.element?.entered?.value), a.value, b.value);
   }
   for (const key of keys) {
-    const element = text(data, "pipe" + key);
+    const element = identityValue(data.get("pipe" + key));
     const start = text(data, "start" + key);
     const end = text(data, "end" + key);
-    const target = text(data, "id" + key);
+    const target = identityValue(data.get("id" + key));
     check(element, Number(start), Number(end));
     changes.push({operation:"create_wind_span", arguments:{target, position:records.length + changes.length, values:{
       element, start_fraction:{value:numeric(start), unit:"1"}, end_fraction:{value:numeric(end), unit:"1"}

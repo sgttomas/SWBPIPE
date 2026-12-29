@@ -85,3 +85,19 @@ test("missing, duplicate, unknown, out-of-range or overlapping spans cannot beco
     assert.throws(() => exposureChanges(gust,records,data,[]),/Choose|Unknown|Fractions|overlap/);
   }
 });
+
+test("load and span placeholders, U+FEFF and quoted twins have distinct labels and literal values", async () => {
+  const loads = ["Choose a wind load…",'"Choose a wind load…"',"w\rb","w\nb","w\tb","w b"];
+  const ids = ["Choose…",'"Choose…"',"Not entered","Empty list","\ufeff"];
+  const {calls} = trial(wind,[...loads.map(id => row("wind_load",id)),...members,...ids.map(id => span(id,"c",0,1))],
+    {offered:offers("update_load")});
+  enter("Wind load",loads[0]);
+  for (const [label,values] of [["Wind load",loads],[partial,ids]] as const) {
+    const options = [...screen.getByLabelText<HTMLSelectElement>(label).options];
+    assert.deepEqual(options.map(option => option.value),["",...values]);
+    assert.equal(new Set(options.map(option => option.label)).size,options.length);
+  }
+  enter(partial,"\ufeff");
+  await click(apply);
+  assert.deepEqual(calls[0].changes[0].arguments,{target:loads[0],record:"wind_load",values:{spans:["\ufeff"]}});
+});

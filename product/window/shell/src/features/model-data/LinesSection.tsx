@@ -4,7 +4,7 @@ import type {EntryProps, Entry} from "../entry/types.js";
 import {Commit, Current, Input, text} from "../entry/controls.js";
 import {EngineFeedback} from "../condition-sets/engineCheckedQueue.js";
 import {createLine, changeLine, removeLine, lineOfPipe} from "./modelDataIntents.js";
-import {elementIds, identityLabel, OrderedTargets, orderedTargets, StoredTargets} from "./OrderedTargets.js";
+import {elementIds, identityLabel, identityValue, OrderedTargets, orderedTargets, StoredTargets} from "./OrderedTargets.js";
 import {useModelDataCheck} from "./useModelDataQueue.js";
 import {ModelDataAnnotations} from "./ModelDataAnnotations.js";
 import {RulePackModelReferences} from "./RulePackModelReferences.js";
@@ -34,7 +34,7 @@ export function LinesSection(props: EntryProps) {
             elements: orderedTargets(data,"elements"),
             ...(data.get("label") && {name: text(data, "label")})
           };
-          return createLine(text(data, "id"), values, records.length);
+          return createLine(identityValue(data.get("id")), values, records.length);
         }}>
           <Input name="id" label="Line id" required/>
           <Input name="label" label="New line label"/>

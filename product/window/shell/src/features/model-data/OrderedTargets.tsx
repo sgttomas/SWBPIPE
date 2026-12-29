@@ -16,11 +16,16 @@ export function identityLabel(id: string) {
     char.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4,"0")).join(""));
 }
 
+// Why: IF-02 rejects outer Unicode White_Space. JavaScript trim also strips legal U+FEFF identities.
+export function identityValue(id: FormDataEntryValue | null) {
+  if (typeof id !== "string" || !id || /^\p{White_Space}|\p{White_Space}$/u.test(id)) {
+    throw Error("Choose an identity in every row without leading or trailing whitespace.");
+  }
+  return id;
+}
+
 export function orderedTargets(data: FormData, field: string) {
-  const ids = data.getAll(field).map(id => {
-    if (typeof id !== "string" || !id.trim()) throw Error("Choose an identity in every row.");
-    return id;
-  });
+  const ids = data.getAll(field).map(identityValue);
   if (!ids.length) throw Error("Choose at least one identity.");
   if (new Set(ids).size !== ids.length) throw Error("Choose each identity only once.");
   return ids;
