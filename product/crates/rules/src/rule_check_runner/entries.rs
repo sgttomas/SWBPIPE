@@ -195,8 +195,7 @@ fn table(raw: &Value, table: &UserTable, minimum: usize) -> bool {
     ) && unpadded(&table.table_id)
         && unit(&table.argument_unit_ref, table.argument_dimension)
         && unit(&table.result_unit_ref, table.result_dimension)
-        // The decoder already required finite numbers. A file names the
-        // formula once, so don't build a finding with the table ID per bad pair.
+        // Why: Rows are already finite and one formula error covers all bad pairs without copying the table ID.
         && table.rows.len() >= minimum
         && table.rows.windows(2).all(|pair| pair[0].argument < pair[1].argument)
         && raw["rows"]

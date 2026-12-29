@@ -1,11 +1,10 @@
-//! Heap reservations for the IF-13 reader. Charge requested allocations rounded
-//! up to powers of two (minimum 16 bytes), including both blocks during growth.
-//! This uses the application's accounting convention without depending on it.
+//! IF-13 heap reservations use the application's accounting convention without depending on it.
 
 use super::DEEPEST_PART;
 
-/// Reserve this much in addition to the caller's existing request before
-/// allocating an exact-length byte buffer. Refuse an unrepresentable size.
+/// Reserve this amount above the caller's request before allocating an
+/// exact-length buffer. Round nonzero lengths up to a power of two with
+/// a 16-byte minimum. Reject lengths beyond the signed pointer range.
 pub fn buffer_bytes(length: u64) -> Option<u64> {
     match length {
         0 => Some(0),
@@ -14,11 +13,27 @@ pub fn buffer_bytes(length: u64) -> Option<u64> {
     }
 }
 
+/// Heap bounds for one IF-13 read, using the rounding in [`buffer_bytes`].
+/// Growth charges both the old and new blocks while they coexist.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecodeCost {
     /// Total for the buffer and decode through the return of a pack or error.
+    ///
+    /// The peak includes the retained result, another copy of the leaf
+    /// name and 32 KiB for small buffers, diagnostics and float parsing.
+    /// The larger of two temporary costs applies. Hashing copies all bytes,
+    /// including whitespace, and can double the copy for padding. This
+    /// needs three buffer charges. Parsing and validation instead use the
+    /// workspace described in [`decode_cost`].
     pub peak: u64,
     /// Keep this much for that result once the buffer has been dropped.
+    ///
+    /// Allow 4 KiB plus the leaf name and four rounded copies of the text
+    /// for owned strings, labels and errors. A JSON object has at most
+    /// one B-tree node plus one per five entries. Each costs at most 1024
+    /// bytes. The container charge covers the first node. The 256 bytes
+    /// per member cover additional nodes and short strings, array storage
+    /// for 32-byte values, or the error list with entry prefixes and indices.
     pub retained: u64,
 }
 
@@ -29,12 +44,33 @@ pub struct DecodeCost {
 /// Charge any copies, formatting or serialization separately. Neither
 /// estimate allocates. Bad input still has a price so the decoder can name
 /// unreadable files and entries.
+///
+/// # Counting the input
+///
+/// Each opening delimiter allows a first member, even in an unfinished
+/// container. Commas outside strings allow further members. Text excludes
+/// only layout whitespace outside strings. Even maximum-length slices fit
+/// the intermediate sums in `u128`. Conversion to `u64` can refuse the cost.
+///
+/// # Temporary storage
+///
+/// Canonical parsing allows 1024 bytes per member. The key and item slot
+/// takes 256, the group and index 256, a short quoted atom 128, and the
+/// render stack and number spellings 384. Eight growing buffers at up to
+/// four times the text length cover quoting, parsing, rendering and the
+/// compact input held during the second pass.
+///
+/// Entry checking reuses this allowance for one typed expression, reference
+/// sets and pending error names. The container count and the grammar limit
+/// both bound path depth. Each level can hold a full path. Allow four
+/// times its length for growth at 32 bytes per step, including up to 20
+/// index digits. Splitting a model field at dots allows 128 bytes per
+/// separator. The old and new vectors of 24-byte strings need up to 96
+/// of those bytes, leaving room for a short string. An escaped dot already
+/// contributes six bytes to the text charge.
 pub fn decode_cost(file: &str, bytes: &[u8]) -> Option<DecodeCost> {
     let buffer = u128::from(buffer_bytes(bytes.len() as u64)?);
     let leaf = u128::from(buffer_bytes(file.len() as u64)?);
-    // All sums fit u128 even for maximum-length slices. Narrow only at return.
-    // Count even unfinished containers. Each can start one member without a
-    // comma. Only layout whitespace outside strings disappears on rendering.
     let (mut quoted, mut escaped) = (false, false);
     let (mut text, mut containers, mut commas, mut dots) = (0u128, 0u128, 0u128, 0u128);
     for &byte in bytes {
@@ -57,33 +93,13 @@ pub fn decode_cost(file: &str, bytes: &[u8]) -> Option<DecodeCost> {
     }
     let members = containers + commas;
 
-    // A serde_json object has at most 1 + floor(entries / 5) B-tree
-    // nodes of at most 1024 priced bytes. 256 per member covers the extra
-    // nodes and short keys/values, or an array of 32-byte Values. For a
-    // refusal it covers the Vec<String> and each entry's prefix and index.
-    // Allow four rounded copies of text for owned strings, labels or errors.
     let retained = 4096 + leaf + 1024 * containers + 256 * members + 8 * text;
 
-    // The canonical reader stores groups, (key, item) vectors and quoted
-    // atoms, then renders with an explicit stack. Per member allow 256 for
-    // the vector slot, 256 for the group and index, 128 for a short atom
-    // and 384 for render steps and number spellings. The second pass also
-    // holds the compact input. Eight growing text buffers at up to four
-    // times their contents cover quoting, parsing and rendering transients.
     let canonical = 1024 * members + 32 * text;
 
-    // During entry checking the same per-member allowance covers one typed
-    // expression, reference sets and pending error names. Each path
-    // step adds at most ".operands[" + 20 digits + "]". Model field paths
-    // split at dots, with old and new vectors of 24-byte Strings live at
-    // growth (up to 96 bytes per separator plus the short string). An
-    // escaped dot already costs six bytes of input text.
     let levels = containers.min(DEEPEST_PART as u128);
     let paths = 4 * 32 * levels * levels + 128 * dots;
 
-    // sha256_hex copies the original bytes, then grows that copy for
-    // padding. Layout whitespace counts in full here. The fixed allowance
-    // covers small buffers, diagnostics, and float parsing scratch.
     let work = (3 * buffer).max(canonical + paths);
     let peak = buffer + retained + leaf + work + 32 * 1024;
     Some(DecodeCost {

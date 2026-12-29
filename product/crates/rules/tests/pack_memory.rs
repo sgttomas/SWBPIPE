@@ -1,4 +1,7 @@
 //! Exercise the actual IF-13 reader, including what survives dropping the file bytes.
+//! Only this test binary installs the counter. It measures the calling thread
+//! and rounds requests independently using the application pool's convention.
+//! The default reallocation keeps both blocks live during growth.
 mod common;
 
 use common::*;
@@ -22,9 +25,7 @@ thread_local! {
 fn record(size: usize, added: bool) {
     let _ = COUNT.try_with(|cell| {
         if let Some(mut used) = cell.get() {
-            // Independent of the reader's estimate. Price the requested block
-            // with the same rounding as the application memory pool.
-            // A global allocator must never unwind, even on accounting errors.
+            // Why: Accounting errors must never unwind through the global allocator.
             let price = (size as u64)
                 .max(16)
                 .checked_next_power_of_two()
@@ -45,9 +46,7 @@ fn record(size: usize, added: bool) {
 static ALLOCATOR: Counting = Counting;
 struct Counting;
 
-// SAFETY: All blocks belong to System with unchanged layouts. The default
-// reallocation holds the new and old blocks together. Only this test binary
-// installs the counter, which measures the calling thread alone.
+// SAFETY: System allocates and frees every block with its original layout.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let block = unsafe { System.alloc(layout) };
