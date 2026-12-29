@@ -27,6 +27,8 @@ if (process.argv[2] === "--verified") {
   comparisons.push([verifySeismicWindow, 14]);
   const { verifyWindWindow } = await import("../../../checks/real-window/wind-entry.mjs");
   comparisons.push([verifyWindWindow, 12]);
+  const { verifyThermalWindow } = await import("../../../checks/real-window/thermal-interval.mjs");
+  comparisons.push([verifyThermalWindow, 11]);
   process.stdout.write(compare(readFileSync(0)));
 } else {
   for (const [read] of comparisons) {
