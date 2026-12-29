@@ -439,7 +439,17 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         raw: &str,
         choose: &services::Picker<'_>,
     ) -> Result<Value, String> {
-        self.invoke(None, name, raw, Some(choose))
+        self.window_with_reply(name, raw, choose, &mut None)
+    }
+
+    pub(crate) fn window_with_reply(
+        &self,
+        name: &str,
+        raw: &str,
+        choose: &services::Picker<'_>,
+        reply: &mut Option<crate::memory_pool::Lease>,
+    ) -> Result<Value, String> {
+        self.invoke(None, name, raw, Some((choose, reply)))
     }
 
     pub fn solved(&self, job: &str, revision: u64) -> Result<Arc<SolveBytes>, String> {
@@ -483,8 +493,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         assistant: Option<&RequestKey>,
         name: &str,
         raw: &str,
-        choose: Option<&services::Picker<'_>>,
+        choice: Option<(&services::Picker<'_>, &mut Option<crate::memory_pool::Lease>)>,
     ) -> Result<Value, String> {
+        let choose = choice.as_ref().map(|(picker, _)| *picker);
         let (layer, writer) = if assistant.is_some() {
             (Layer::Assistant, Author::Assistant)
         } else {
@@ -528,7 +539,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     answer
                 }
                 services::Implementation::ChooseOpen(dialog, inspect) => {
-                    let choose = choose.ok_or(dialog.unavailable)?;
+                    let (choose, reply) = choice.ok_or(dialog.unavailable)?;
                     let _active = self.claim_picker()?;
                     check_revision("model", call.expected.model, open.revision)?;
                     drop(open);
@@ -544,8 +555,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                         check_revision("model", call.expected.model, state.revision)
                     };
                     current()?;
-                    let mut grant = _lease;
-                    let answer = inspect(&path, &mut grant)?;
+                    let answer = inspect(&path, reply.insert(_lease))?;
                     current()?;
                     Ok(answer)
                 }

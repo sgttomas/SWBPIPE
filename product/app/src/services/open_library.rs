@@ -1,12 +1,14 @@
 //! Project one personally chosen snapshot. No path or file handle leaves this call.
 use super::{Answer, Implementation, Registration, SourceDialog};
-use crate::{command_ingress, ingress, memory_pool::Lease};
+use crate::{ingress, memory_pool::Lease};
 use serde_json::{Value, json};
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::io::Read;
 use std::path::Path;
 use swbpipe_libraries::Library;
 use swbpipe_model_records::document_validator::is_file_name;
+
+mod prices;
 
 inventory::submit! {
     Registration {
@@ -29,7 +31,17 @@ fn inspect(path: &Path, grant: &mut Lease) -> Answer {
         .and_then(|n| n.to_str())
         .filter(|n| is_file_name(n))
         .ok_or("Choose a library file with a valid name")?;
-    let mut file = File::open(path).map_err(|_| format!("Cannot open {name}"))?;
+    let mut options = OpenOptions::new();
+    // A FIFO can block on open before we can reject its file type.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let mut file = options
+        .read(true)
+        .open(path)
+        .map_err(|_| format!("Cannot open {name}"))?;
     let metadata = file.metadata().map_err(|_| format!("Cannot read {name}"))?;
     if !metadata.is_file() {
         return Err(format!("{name} is not a regular file"));
@@ -57,17 +69,20 @@ fn read(file: &mut impl Read, name: &str, size: u64, grant: &mut Lease) -> Answe
     if file.read(&mut [0]).map_err(|_| changed)? != 0 {
         return Err(changed.into());
     }
-    // Why: Charge the checked input, decoded records and window projection before materializing any of them.
     let bound = ingress::prescan(&bytes)
         .map_err(|error| format!("{} at byte {}", error.reason, error.offset))?;
-    let price = command_ingress::lease_bytes(
-        bound,
-        command_ingress::ArgsDecoding::Rebuilt { vec_expansion: 1 },
-    )
-    .ok_or(too_large)?;
-    reserve(price)?;
+    let working = prices::working(bound).ok_or(too_large)?;
+    reserve(working)?;
     let library = Library::read(name, &bytes).map_err(|issue| issue.reason)?;
-    Ok(snapshot(&library))
+    drop(bytes);
+    let retained = prices::retained(&library).ok_or(too_large)?;
+    reserve(working.checked_add(retained).ok_or(too_large)?)?;
+    let reply = snapshot(&library);
+    drop(library);
+    // Replace the reader's workspace with the resolver's serialization buffer.
+    let wire = prices::serialization(&reply).ok_or(too_large)?;
+    reserve(retained.checked_add(wire).ok_or(too_large)?)?;
+    Ok(reply)
 }
 
 fn snapshot(library: &Library) -> Value {

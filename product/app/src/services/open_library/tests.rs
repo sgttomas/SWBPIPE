@@ -1,5 +1,6 @@
 //! Drive installed commands with only the native choice substituted.
 use super::*;
+use crate::command_ingress;
 use crate::memory_pool::{MemoryPool, test_host::ScriptedHost};
 use crate::services::Prompt;
 use crate::{
@@ -128,7 +129,8 @@ fn a_second_choice_reads_fresh_bytes_and_no_open_changes_the_model_or_history() 
 
 #[test]
 fn only_a_current_personal_request_can_use_the_picker_and_cancel_without_an_edit() {
-    let s = session(MemoryPool::new(ScriptedHost::normal()));
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let s = session(pool.clone());
     let host = s.begin("session", "R").unwrap();
     let history = s.window("read_history", &packet()).unwrap();
     let before = s.current().1.stored().to_owned();
@@ -165,10 +167,12 @@ fn only_a_current_personal_request_can_use_the_picker_and_cancel_without_an_edit
         })
         .unwrap();
     assert!(cancelled.is_null());
+    assert_eq!(pool.reserved_total(), 0);
     let error = s
         .window_with_dialog(COMMAND, &packet(), &|_| Err("hidden/folder/file".into()))
         .unwrap_err();
     assert!(!error.contains("hidden"));
+    assert_eq!(pool.reserved_total(), 0);
     assert_eq!(s.current().1.stored(), before);
     assert_eq!(s.window("read_history", &packet()).unwrap(), history);
     assert!(host.tools().is_ok());
@@ -177,7 +181,8 @@ fn only_a_current_personal_request_can_use_the_picker_and_cancel_without_an_edit
 #[test]
 fn closing_or_editing_during_the_choice_prevents_a_stale_read() {
     for close in [true, false] {
-        let s = session(MemoryPool::new(ScriptedHost::normal()));
+        let pool = MemoryPool::new(ScriptedHost::normal());
+        let s = session(pool.clone());
         let refusal = s
             .window_with_dialog(COMMAND, &packet(), &|_| {
                 if close {
@@ -203,6 +208,7 @@ fn closing_or_editing_during_the_choice_prevents_a_stale_read() {
             refusal.contains(if close { "closing" } else { "revision" }),
             "{refusal}"
         );
+        assert_eq!(pool.reserved_total(), 0);
     }
 }
 
@@ -269,7 +275,8 @@ fn main_webview_dispatch_returns_the_snapshot_only_to_the_person() {
     use tauri::WebviewWindowBuilder;
     use tauri::ipc::InvokeBody;
     use tauri::test::{mock_builder, mock_context, noop_assets};
-    let session = session(MemoryPool::new(ScriptedHost::normal()));
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let session = session(pool.clone());
     let builder = mock_builder().manage(session);
     let app = builder
         .invoke_handler(main_webview_only(|invoke| {
@@ -298,6 +305,34 @@ fn main_webview_dispatch_returns_the_snapshot_only_to_the_person() {
             let data = answer.unwrap();
             assert_eq!(data["file"], "library-inspection.json");
             assert_eq!(data["records"][3]["values"][0]["dof"], "UY");
+            // Observe the resolver itself after serialization, before it returns.
+            let (tx, rx) = std::sync::mpsc::channel();
+            let observed = pool.clone();
+            window.clone().on_message(
+                tauri::webview::InvokeRequest {
+                    cmd: COMMAND.into(),
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: "tauri://localhost".parse().unwrap(),
+                    body: InvokeBody::Raw(packet().into_bytes()),
+                    headers: Default::default(),
+                    invoke_key: tauri::test::INVOKE_KEY.into(),
+                },
+                Box::new(move |_, _, response, _, _| {
+                    tx.send((observed.reserved_total(), response)).unwrap();
+                }),
+            );
+            let (held, response) = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            let tauri::ipc::InvokeResponse::Ok(body) = response else {
+                panic!()
+            };
+            assert_eq!(body.deserialize::<Value>().unwrap(), data);
+            assert!(held >= serde_json::to_vec(&data).unwrap().len() as u64);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while pool.reserved_total() != 0 {
+                assert!(std::time::Instant::now() < deadline, "reply lease leaked");
+                std::thread::yield_now();
+            }
             for key in ["path", "content"] {
                 let raw = example::request(json!({(key):"forbidden"}), 2).to_string();
                 assert!(dispatch(&window, COMMAND, InvokeBody::Raw(raw.into_bytes())).is_err());
@@ -305,5 +340,131 @@ fn main_webview_dispatch_returns_the_snapshot_only_to_the_person() {
         } else {
             assert_eq!(answer.unwrap_err(), "COMMAND-WEBVIEW-REFUSED");
         }
+    }
+}
+
+mod memory;
+
+#[test]
+fn a_regular_file_is_read_once_and_special_files_are_refused() {
+    struct Once<'a> {
+        input: &'a [u8],
+        reads: usize,
+    }
+    impl Read for Once<'_> {
+        fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
+            self.reads += 1;
+            self.input.read(output)
+        }
+    }
+    let mut input = Once {
+        input: FILE.as_bytes(),
+        reads: 0,
+    };
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let mut grant = pool.acquire_interactive_capped(256).unwrap();
+    let data = read(&mut input, "sample.json", FILE.len() as u64, &mut grant).unwrap();
+    assert_eq!(input.reads, 2, "one read and the EOF check");
+    assert_eq!(data["records"].as_array().unwrap().len(), 4);
+    drop(data);
+    drop(grant);
+
+    let dir = Folder(std::env::temp_dir().join(format!("library-types-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let path = dir.0.join("Pipe.json");
+    let s = session(pool.clone());
+    let pick = |path: &Path| {
+        let mut held = None;
+        let result = s.window_with_reply(COMMAND, &packet(), &|_| Ok(Some(path.into())), &mut held);
+        assert!(result.is_err());
+        drop(held);
+        assert_eq!(pool.reserved_total(), 0);
+        result.unwrap_err()
+    };
+    assert!(pick(&dir.0).contains("regular file"));
+    assert!(pick(&path).contains("Cannot open"));
+    #[cfg(unix)]
+    {
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&path)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            tx.send(s.window_with_dialog(COMMAND, &packet(), &|_| Ok(Some(path.clone()))))
+                .unwrap();
+        });
+        let error = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap()
+            .unwrap_err();
+        assert!(error.contains("regular file"));
+        assert_eq!(pool.reserved_total(), 0);
+    }
+}
+
+#[test]
+fn the_reply_holds_the_grant_through_serialization_but_releases_the_picker() {
+    use tauri::ipc::IpcResponse;
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let s = session(pool.clone());
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/library-inspection.json");
+    let pick = |grant: &mut Option<Lease>| {
+        s.window_with_reply(COMMAND, &packet(), &|_| Ok(Some(path.clone())), grant)
+            .unwrap()
+    };
+    for _ in 0..2 {
+        let mut first = None;
+        let answer = pick(&mut first);
+        let reserved = first.as_ref().unwrap().bytes();
+        assert_eq!(pool.reserved_total(), reserved);
+        let mut second = None;
+        let other = pick(&mut second);
+        assert_eq!(pool.reserved_total(), 2 * reserved);
+        drop(other);
+        drop(second);
+        assert_eq!(pool.reserved_total(), reserved);
+        let body = answer.body().unwrap();
+        assert_eq!(pool.reserved_total(), reserved);
+        assert_eq!(
+            body.deserialize::<Value>().unwrap()["file"],
+            "library-inspection.json"
+        );
+        drop(first);
+        assert_eq!(pool.reserved_total(), 0);
+    }
+}
+
+#[test]
+fn a_refusal_in_each_phase_releases_the_original_budget() {
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let s = session(pool.clone());
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/library-inspection.json");
+    let cost = |raw: &str| {
+        command_ingress::lease_bytes(
+            ingress::prescan(raw.as_bytes()).unwrap(),
+            command_ingress::ArgsDecoding::Rebuilt { vec_expansion: 1 },
+        )
+        .unwrap()
+    };
+    let request = cost(&packet());
+    let working = prices::working(ingress::prescan(FILE.as_bytes()).unwrap()).unwrap();
+    for cap in [
+        request,
+        request + ingress::allocation_envelope(FILE.len() as u64).unwrap(),
+        request + working,
+    ] {
+        pool.configure(64 * 1024 * 1024, cap, false).unwrap();
+        let mut held = None;
+        let error = s
+            .window_with_reply(COMMAND, &packet(), &|_| Ok(Some(path.clone())), &mut held)
+            .unwrap_err();
+        assert!(error.contains("Memory unavailable"), "{error}");
+        assert_eq!(pool.reserved_total(), cap);
+        drop(held);
+        assert_eq!(pool.reserved_total(), 0);
     }
 }
