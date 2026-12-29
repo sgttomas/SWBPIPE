@@ -170,8 +170,7 @@ impl Selection<'_> {
                 },
             )
         } else {
-            // Why: The document is borrowed. Price point and connection vectors including growth
-            // and a map of node references per connected record before building the projection.
+            // Why: Each borrowed record can grow the point and connection vectors and add a node map.
             let records = model.records().records.len() as u64;
             let _projection = memory.reserve(
                 "drawing geometry",
