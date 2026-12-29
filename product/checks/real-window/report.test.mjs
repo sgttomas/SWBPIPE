@@ -540,19 +540,20 @@ test("renumbering cannot prove another block edit or borrow a neighbouring outco
   }
 });
 
+function blockSamples(name) {
+  const file = "steps/DEL-05-04/" + name + ".json";
+  const { steps } = JSON.parse(readFileSync(new URL(file, import.meta.url)));
+  return steps.filter(s => s.items.length).map(({ id, items, requirements, read, expect }) => ({
+    ...step("REQ-092", items[0], "DEL-05-04", typeof read === "string"
+      ? observation(read, expect) : observation("Window " + read.list, JSON.stringify(expect))),
+    file, id, items, requirements,
+  }));
+}
+
 test("joined mirror owns six history and connection clauses and keeps its shared layout evidence", () => {
   const { items: coverage } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url)));
-  function samples(name) {
-    const file = "steps/DEL-05-04/" + name + ".json";
-    const { steps } = JSON.parse(readFileSync(new URL(file, import.meta.url)));
-    return steps.filter(s => s.items.length).map(({ id, items, requirements, read, expect }) => ({
-      ...step("REQ-092", items[0], "DEL-05-04", typeof read === "string"
-        ? observation(read, expect) : observation("Window " + read.list, JSON.stringify(expect))),
-      file, id, items, requirements,
-    }));
-  }
-  const mirror = samples("component-copy");
-  const others = samples("renumber");
+  const mirror = blockSamples("component-copy");
+  const others = blockSamples("renumber");
   function gaps(rows, item) {
     const result = check([...others, ...rows], { ...real, coverage });
     const missing = result.unproved.find(row => row.id === "REQ-092").missing;
@@ -586,6 +587,50 @@ test("joined mirror owns six history and connection clauses and keeps its shared
         assert.deepEqual(reopened(trial), [part]);
         const shared = row.items.filter(item => item.item === "SOW-029").map(item => item.part);
         assert.deepEqual(gaps(trial, "SOW-029").filter(name => !remaining.includes(name)), shared);
+      }
+    }
+  }
+});
+
+test("rotation and split each need their own connected layout, undo and redo from each actor", () => {
+  const { items: coverage } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url)));
+  const samples = blockSamples("rotate-split");
+  const neighbours = [...blockSamples("renumber"), ...blockSamples("component-copy")];
+  function gaps(rows, item) {
+    const result = check([...neighbours, ...rows], { ...real, coverage });
+    return result.unproved.find(row => row.id === "REQ-092").missing.find(g => g.item === item).missingParts;
+  }
+  const outstanding = gaps(samples, "SOW-032");
+  const layout = gaps(samples, "SOW-029");
+  assert.equal(outstanding.length, 24);
+  assert.equal(layout.length, 8);
+  for (const edit of ["rotate", "split"]) {
+    for (const actor of ["panel", "tool"]) {
+      const name = edit + " by " + actor;
+      const prefix = edit + "-" + actor + "-";
+      const clauses = [
+        ["SOW-029", name, "layout", "node"],
+        ["SOW-029", "undo " + name, "undo", "restored"],
+        ["SOW-032", "connections after " + name, "layout"],
+        ["SOW-032", "undo " + name, "undo", "restored"],
+        ["SOW-032", "redo " + name, "redo", "redone"],
+      ];
+      for (const [item, part, ...ids] of clauses) {
+        const witnesses = samples.filter(s => s.items.some(i => i.item === item && i.part === part));
+        assert.deepEqual(witnesses.map(s => s.id), ids.map(id => prefix + id));
+        const without = samples.map(s => ({ ...s, items: s.items.filter(i => i.item !== item || i.part !== part) }));
+        assert.ok(gaps(without, item).includes(part), part);
+      }
+    }
+  }
+  for (const sample of samples) {
+    const others = samples.filter(row => row !== sample);
+    const altered = structuredClone(sample);
+    altered.observed[0].value = "wrong";
+    for (const trial of [others, [...others, altered]]) {
+      for (const [item, pending] of [["SOW-029", layout], ["SOW-032", outstanding]]) {
+        const reopened = gaps(trial, item).filter(name => !pending.includes(name));
+        assert.deepEqual(reopened, sample.items.filter(i => i.item === item).map(i => i.part), sample.id);
       }
     }
   }
