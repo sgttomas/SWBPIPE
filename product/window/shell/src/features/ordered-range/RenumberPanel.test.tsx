@@ -217,9 +217,9 @@ test("button edits clear alerts, missing numerals stay local and zero reaches th
 });
 
 test("both checks and the installed expansion are necessary, and pending numbers are marked",()=>{
-  for(const name of ["check_changes","apply_changes","renumber_nodes"]){
+  for(const name of ["check_changes","apply_changes",edit.operation]){
     const available=new Map(catalogue);
-    if(name==="renumber_nodes") available.set(name,catalogue.get("rename_node")!);
+    if(name===edit.operation) available.set(name,catalogue.get(renamed("A",0).operation)!);
     else available.delete(name);
     const mounted=render(<Renumber {...props(records)} offered={available}/>);
     screen.getByText(/unavailable/);
