@@ -118,18 +118,6 @@
         "assistant": ["X source note", "Y source note", "Z origin"]
       }
     },
-    "SOW-014": {
-      "parts": {
-        "blank": ["Target node", "Magnitude"],
-        "missing target": ["Revision"],
-        "missing magnitude": ["Revision"],
-        "reopened": ["Target node", "Magnitude"],
-        "offered": ["Offered default", "study · Near node distance"],
-        "chosen": ["study · Near node distance"],
-        "undone": ["study · Near node distance"],
-        "redone": ["study · Near node distance"]
-      }
-    },
     "SOW-018": {
       "parts": {
         "Straight pipe": [
@@ -254,14 +242,6 @@
         "another-case": ["Window model selection"],
         "load-from-case": ["Window model selection"],
         "load-at-drawing": ["Window model selection"]
-      }
-    },
-    "SOW-022": {
-      "parts": {
-        "person undo": ["Name"],
-        "person redo": ["Name"],
-        "assistant undo": ["Name"],
-        "assistant redo": ["Name"]
       }
     },
     "SOW-025": {

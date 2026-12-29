@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { deliverables, ledger, registers, report, requirements } from "./report.mjs";
+import { discover, judgeRead } from "./run.mjs";
 
 const window = "purpose-built";
 const empty = { window, unproved: [], missingAssignments: [], coverageProblems: [] };
@@ -353,6 +354,66 @@ test("CSV coverage needs the filtered table and the save receipts in both unit s
     assert.ok(save.items.some(item => item.item === "SOW-154"));
   }
 });
+
+// Why: These readings demonstrate individual edits. Other defaults and other kinds of change
+// still need their own witnesses (DEL-10-05 VER-009/012 and DEL-10-08 VER-005).
+for (const [req, item, readings] of [
+  ["REQ-003", "SOW-014", [
+    ["loads-direct", "blank-target", "blank", "Target node", "Choose…"],
+    ["loads-direct", "blank-magnitude", "blank", "Magnitude", ""],
+    ["loads-direct", "missing-target", "missing target", "Revision", "5"],
+    ["loads-direct", "missing-magnitude", "missing magnitude", "Revision", "5"],
+    ["loads-direct", "reopened-target", "reopened", "Target node", "Choose…"],
+    ["loads-direct", "reopened-magnitude", "reopened", "Magnitude", ""],
+    ["settings", "observe-7", "offered", "Offered default", "5 mm"],
+    ["settings", "observe-8", "offered", "study · Near node distance", "Not entered"],
+    ["settings", "observe-10", "chosen", "study · Near node distance", "5 mm"],
+    ["settings", "observe-12", "undone", "study · Near node distance", "Not entered"],
+    ["settings", "observe-14", "redone", "study · Near node distance", "5 mm"],
+  ]],
+  ["REQ-007", "SOW-022", [
+    ["records-and-notes", "original-name", "person undo", "Name", "Bypass"],
+    ["records-and-notes", "new-name", "person redo", "Name", "Sample return"],
+    ["records-and-notes", "prior-name", "assistant undo", "Name", "Sample return"],
+    ["records-and-notes", "tool-title", "assistant redo", "Name", "Sample branch"],
+  ]],
+]) {
+  test(`${item} stays open with only the original DEL-10-08 readings`, () => {
+    const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+    const plans = discover(fileURLToPath(new URL("./steps", import.meta.url)));
+    const parts = {};
+    const samples = readings.map(([scenario, id, part, label, value]) => {
+      const file = `steps/DEL-10-08/${scenario}.json`;
+      const plan = plans.find(row => row.file === file);
+      assert.equal(plan?.target, "product", file);
+      const reading = plan.steps.find(row => row.id === id);
+      assert.ok(reading?.requirements.includes(req), id);
+      assert.ok(reading.items.some(ref => ref.item === item && ref.part === part), id);
+      const judged = judgeRead(reading, { observed: [{ label, value }] }, undefined, []);
+      assert.ok(judged.passed, id);
+      (parts[part] ??= []).push(label);
+      return { ...reading, file, piece: plan.piece, status: "passed", ...judged };
+    });
+    const gap = (steps, coverage) => {
+      const result = report({ ...real, coverage, results: { ...results(steps), window: "product" } });
+      assert.deepEqual(result.coverageProblems, []);
+      return result.unproved.find(row => row.id === req)?.missing.find(row => row.item === item);
+    };
+
+    // Replay the old declaration in isolation. Each of its readings must still count.
+    const original = { [item]: { parts } };
+    assert.equal(gap(samples, original), undefined);
+    for (const sample of samples) {
+      const { part } = sample.items.find(ref => ref.item === item);
+      const missing = { item, reason: "missing clauses", missingParts: [part] };
+      const rest = samples.filter(row => row !== sample);
+      assert.deepEqual(gap(rest, original), missing, sample.id);
+      const observed = [{ ...sample.observed[0], falsified: "passed" }];
+      assert.deepEqual(gap([...rest, { ...sample, observed }], original), missing, sample.id);
+    }
+    assert.ok(gap(samples, items), `${item} received full credit for partial evidence`);
+  });
+}
 
 test("the product declarations alone prove nothing and a direct edit needs both observations", () => {
   const declared = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
