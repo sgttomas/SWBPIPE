@@ -56,6 +56,7 @@ function check(actions) {
     assert.deepEqual(model.result.document,expected,id+" document");
     assert.equal(model.result.state,stateOf(expected),id+" state");
     assert.equal(log.result.model,revision,id);
+    assert.equal(log.result.pack,1,id+" pack revision");
     assert.deepEqual(log.result.steps,history,id+" history");
     if (id.endsWith("-before")) {
       assert.equal(actions[index+1].id,id.replace(/-before$/,"-commit"));
@@ -145,6 +146,7 @@ export function verifyOperatingConditions(results) {
   corrupt("torque-redo","torque",f=>{f.moment_y.entered.value.unit="N*m";});
   corrupt("torque-redo","cold-outlet",f=>{f.contents_density.entered.source.pending=true;});
   reject("hot-outlet-undo-history",r=>{r.steps.at(-1).applied=true;});
+  reject("torque-undo-history",r=>{r.pack=2;});
   reject("torque-redo-history",r=>{r.steps[1].changes[0].target="flush";});
   return count;
 }
