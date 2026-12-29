@@ -1,0 +1,26 @@
+{
+  "window": "product",
+  "steps": [
+    {"id":"panels","requirements":[],"items":[],"click":"Panels","read":"Revision","expect":"1"},
+    {"id":"library","requirements":[],"items":[],"click":"Library","read":"Copies at last check","expect":"0"},
+    {"id":"open","requirements":["REQ-009"],"items":[{"item":"SOW-024","part":"Open a personal library file"}],"click":"Open for use…","choose":{"fixture":"library-inspection.json"},"read":"Open copy","expect":"#1 · library-inspection.json"},
+    {"id":"version","requirements":[],"items":[],"read":"Copy version","expect":"Invented trial A"},
+    {"id":"cancel","requirements":[],"items":[],"click":"Open for use…","choose":{"cancel":true},"read":"Open copy","expect":"#1 · library-inspection.json"},
+    {"id":"another","requirements":[],"items":[],"click":"Open for use…","choose":{"fixture":"library-identity.json"},"read":"Copies at last check","expect":"2"},
+    {"id":"back","requirements":[],"items":[],"select":{"label":"Open copy","text":"#1 · library-inspection.json"},"read":"Copy file","expect":"library-inspection.json"},
+    {"id":"record","requirements":[],"items":[],"select":{"label":"Record to read","text":"Plover"},"read":"Record to read","expect":"Plover"},
+    {"id":"read","requirements":[],"items":[],"click":"Read record","read":"Record to read","expect":"Plover"},
+    {"id":"rate","requirements":["REQ-009"],"items":[{"item":"SOW-024","part":"Read hanger hardware from the opened file"}],"scroll":"spring stiffness","read":"spring stiffness","expect":"7100 N/m · UY"},
+    {"id":"close","requirements":[],"items":[],"click":"Close this copy","read":"Copies at last check","expect":"1"},
+    {"id":"released","requirements":[],"items":[],"read":"Open copy","expect":"Choose a copy"},
+    {"id":"remaining","requirements":[],"items":[],"select":{"label":"Open copy","text":"#2 · library-identity.json"},"read":"Copy version","expect":"release 7"},
+    {"id":"refresh","requirements":[],"items":[],"click":"Refresh","read":"Open copy","expect":"#2 · library-identity.json"},
+    {"id":"hide","requirements":[],"items":[],"click":"Close panel","read":"Revision","expect":"1"},
+    {"id":"again","requirements":[],"items":[],"click":"Panels","read":"Revision","expect":"1"},
+    {"id":"still-open","requirements":[],"items":[],"click":"Library","read":"Copies at last check","expect":"1"},
+    {"restart":"quit"},
+    {"id":"new-window","requirements":[],"items":[],"click":"Panels","read":"Revision","expect":"1"},
+    {"id":"fresh","requirements":[],"items":[],"click":"Library","read":"Copies at last check","expect":"0"},
+    {"id":"inspect","requirements":[],"items":[],"click":"Open library","choose":{"fixture":"library-labels.json"},"read":"Copies at last check","expect":"0"}
+  ]
+}

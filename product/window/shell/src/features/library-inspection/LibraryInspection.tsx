@@ -1,56 +1,11 @@
-import { useId, useState, useSyncExternalStore } from "react";
-import { escapedText } from "../../escapedText.js";
+import { useState, useSyncExternalStore } from "react";
+import { checked, display, familyLabel, kinds, Reading, RecordDetails, type Library } from "./LibraryReading.js";
+import { LibraryAccess, openForUse } from "./LibraryAccess.js";
 import type { DirectCommand, Panel, PanelProps } from "../../panels.js";
 import type { Session } from "../../session.js";
 import registration from "./panel.json" with { type: "json" };
 
-type Quantity = {field: string; value: number; unit: string; source: string; dof: string | null};
-type Row = {name: string; kind: string; family: string | null; values: Quantity[]};
-type Library = {
-  file: string;
-  version: string;
-  content_sha256: string;
-  records: Row[];
-  unreadable: {name: string; reason: string}[];
-};
 type State = {pending?: boolean; file?: Library; error?: string; cancelled?: boolean};
-const kinds = new Map([
-  ["material", "Material"], ["section", "Pipe section"], ["component", "Component"], ["hanger", "Hanger hardware"],
-]);
-// Why: The reader follows Unicode White_Space, which includes U+0085 and excludes U+FEFF.
-const text = (s: unknown): s is string => typeof s === "string" && /\P{White_Space}/u.test(s);
-const identity = (s: unknown): s is string => text(s) && !s.includes("\0");
-
-function fileName(value: unknown) {
-  if (!identity(value) || /[/\\]/.test(value)) return false;
-  // Why: The model's file name rule also treats U+FEFF as blank around dot names.
-  return !/^[\p{White_Space}\uFEFF]*(?:\.{1,2}[\p{White_Space}\uFEFF]*)?$/u.test(value);
-}
-
-function display(value: string) {
-  // Why: A literal marker could otherwise impersonate an escaped label.
-  if (!value.startsWith('(escaped) "') && !/[\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value)) return value;
-  return escapedText(value);
-}
-
-const familyLabel = (row: Row) => row.family?.replaceAll("_"," ");
-
-function checked(raw: unknown) {
-  const file = raw as Library;
-  if (!file || !fileName(file.file) || !identity(file.version) ||
-      !/^[a-f0-9]{64}$/.test(file.content_sha256) ||
-      !Array.isArray(file.records) || !Array.isArray(file.unreadable) ||
-      !(file.records.length + file.unreadable.length) ||
-      file.unreadable.some(issue => !text(issue?.name) || !text(issue.reason)) ||
-      file.records.some(row => !identity(row?.name) || /^\p{White_Space}|\p{White_Space}$/u.test(row.name) ||
-        !kinds.has(row.kind) ||
-        !(row.family === null || text(row.family)) || !Array.isArray(row.values) || !row.values.length ||
-        row.values.some(q => !text(q?.field) || !Number.isFinite(q.value) || !text(q.unit) ||
-          !text(q.source) || !(q.dof === null || text(q.dof))))) {
-    throw Error("Incomplete library response. Choose the file again.");
-  }
-  return file;
-}
 
 function inspection() {
   let state: State = {};
@@ -107,14 +62,6 @@ function forWindow(read: Session["snapshot"]) {
 
 const open: DirectCommand = read => forWindow(read).begin();
 
-function Reading({label, value}: {label: string; value: string}) {
-  const id = useId();
-  return <div className="library-reading">
-    <span id={id}>{label}</span>
-    <output aria-labelledby={id}>{value}</output>
-  </div>;
-}
-
 function Contents({file}: {file: Library}) {
   const [filter, setFilter] = useState("");
   const query = filter.replace(/^\p{White_Space}+|\p{White_Space}+$/gu,"").toLowerCase();
@@ -137,15 +84,7 @@ function Contents({file}: {file: Library}) {
         placeholder="Name, kind or family" />
     </label>}
     {!!file.records.length && !shown.length && <p>No matching records.</p>}
-    {shown.map(row => <section className="library-record" key={row.name}>
-      <h3><bdi>{display(row.name)}</bdi></h3>
-      <span>{kinds.get(row.kind)}{row.family && " · " + familyLabel(row)}</span>
-      {row.values.map(q => <div className="library-property" key={q.field}>
-        <Reading label={q.field.replaceAll("_"," ")}
-          value={(Object.is(q.value,-0) ? "-0" : String(q.value)) + " " + q.unit + (q.dof ? " · " + q.dof : "")}/>
-        <small>Source <bdi>{display(q.source)}</bdi></small>
-      </div>)}
-    </section>)}
+    {shown.map(row => <RecordDetails key={row.name} row={row}/>)}
   </>;
 }
 
@@ -162,7 +101,12 @@ export function LibraryInspection({session,snapshot}: PanelProps) {
     }
   }
   if (!session.offered.has("open_library")) return <p>Library inspection is unavailable.</p>;
+  const access = ["open_library_for_use","read_open_library","release_library"].every(name=>session.offered.has(name));
   return <div className="library-inspection" aria-busy={!!state.pending}>
+    {access && snapshot.view && <LibraryAccess key={[session.windowKey,snapshot.openedAt,snapshot.view.revision].join("-")}
+      session={session} revision={snapshot.view.revision}/>}
+    <strong>Inspect only</strong>
+    <p>This snapshot gives no access to the assistant.</p>
     <div><button type="button" className="primary" disabled={!!state.pending || !snapshot.view}
       onClick={choose}>Open library</button></div>
     {state.pending && <p role="status">Choosing a library…</p>}
@@ -176,5 +120,5 @@ export function LibraryInspection({session,snapshot}: PanelProps) {
 export default {
   ...registration,
   content: LibraryInspection,
-  directCommands: new Map([["open_library", open]]),
+  directCommands: new Map([["open_library", open],["open_library_for_use", openForUse]]),
 } satisfies Panel;
