@@ -6,7 +6,15 @@ use swbpipe_results::reader::{Basis, Held, Identity, Kinds};
 
 /// The tables to print from a recorded solve.
 #[derive(Clone, Copy)]
-pub enum RecordedParts {
+pub enum RecordedParts<'a> {
+    /// Append the outcomes of this recorded run to the selected earlier parts.
+    RuleOutcomes {
+        run: &'a str,
+        input: bool,
+        cases: bool,
+        results: Option<Units>,
+        warnings: bool,
+    },
     /// List the original inputs before any other selected sections.
     Input {
         cases: bool,
@@ -29,12 +37,15 @@ pub enum RecordedParts {
 /// [crate::results_pdf]. Names come from the solved model, when present.
 /// The PDF identifies the application version that wrote it. The recorded
 /// solve's build identifies the solver that originally produced its rows.
+/// Rule outcomes require the exact project run name. No pack is evaluated. The
+/// report prints impossible readings first and retains zero-based evaluation
+/// and result indices. A rejected selection returns no PDF.
 /// No file is opened or saved by the report writer.
 pub fn recorded_pdf(
     project: &Project,
     selected: &Identity,
     kinds: Arc<Kinds>,
-    parts: RecordedParts,
+    parts: RecordedParts<'_>,
     memory: &dyn Memory,
 ) -> Result<Vec<u8>, ProjectError> {
     let record = project
@@ -58,29 +69,34 @@ pub fn recorded_pdf(
         ));
     }
     let mut report = Table::new(selected).map_err(ProjectError::Refused)?;
-    let (cases, results, warnings) = match parts {
+    let (input, cases, results, warnings, run) = match parts {
+        RecordedParts::RuleOutcomes {
+            run,
+            input,
+            cases,
+            results,
+            warnings,
+        } => (input, cases, results, warnings, Some(run)),
         RecordedParts::Input {
             cases,
             results,
             warnings,
-        } => {
-            crate::model_input::listing(&mut report, &model);
-            (cases, results, warnings)
+        } => (true, cases, results, warnings, None),
+        RecordedParts::CasesAndCombinations { results, warnings } => {
+            (false, true, results, warnings, None)
         }
-        RecordedParts::CasesAndCombinations { results, warnings } => (true, results, warnings),
-        RecordedParts::Results(units) => (false, Some(units), false),
-        RecordedParts::Warnings => (false, None, true),
-        RecordedParts::ResultsAndWarnings(units) => (false, Some(units), true),
+        RecordedParts::Results(units) => (false, false, Some(units), false, None),
+        RecordedParts::Warnings => (false, false, None, true, None),
+        RecordedParts::ResultsAndWarnings(units) => (false, false, Some(units), true, None),
     };
+    if input {
+        crate::model_input::listing(&mut report, &model);
+    }
     if cases {
         crate::model_input::cases_and_combinations(&mut report, &model);
     }
-    if results.is_none() && !warnings {
-        return report.finish().map_err(ProjectError::Refused);
-    }
-    let table = project.table(&record.solve)?;
     if let Some(units) = results {
-        table.read(
+        project.table(&record.solve)?.read(
             kinds.clone(),
             record.revision,
             Need::Rows(2 * BATCH),
@@ -89,6 +105,7 @@ pub fn recorded_pdf(
         )?;
     }
     if warnings {
+        let table = project.table(&record.solve)?;
         // Why: Some records have no case outcomes. A warning may name a case with no rows or only a result ID.
         let mut keys = BTreeSet::new();
         for case in &record.cases {
@@ -131,6 +148,9 @@ pub fn recorded_pdf(
             }
             add_warnings(&mut report, reader, &record, &cases, &model)
         })?;
+    }
+    if let Some(name) = run {
+        crate::rule_outcomes::append(&mut report, project, selected, name, memory)?;
     }
     report.finish().map_err(ProjectError::Refused)
 }

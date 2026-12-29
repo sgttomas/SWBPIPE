@@ -1,0 +1,276 @@
+//! Project a recorded IF-15 evaluation into IF-12's display cells without running a pack.
+use crate::{BATCH, Table, model_input::quoted, rule_sources};
+use std::collections::{BTreeMap, BTreeSet};
+use swbpipe_project_store::{self as store, Memory, Project, ProjectError, Run};
+use swbpipe_results::reader::{Identity, Row};
+use swbpipe_rules::{
+    expression_evaluator::NoRatio,
+    rule_check_runner::{self as rules, Kind, Ratio, Standing},
+    rule_pack_document::BasisRef,
+};
+
+fn refused(why: &str) -> ProjectError {
+    ProjectError::Refused(why.into())
+}
+
+pub(super) fn append(
+    report: &mut Table,
+    project: &Project,
+    selected: &Identity,
+    name: &str,
+    memory: &dyn Memory,
+) -> Result<(), ProjectError> {
+    project.with_run(name, memory, |head| {
+        if head.name != name || head.solve != selected.solve || head.state != selected.state {
+            return Err(refused(
+                "The rule run does not belong to the selected solve and model.",
+            ));
+        }
+        let run = &head.run;
+        let mut ids = BTreeSet::new();
+        for rule in &run.rules {
+            if !ids.insert(&rule.id) {
+                return Err(refused("The recorded run repeats a rule identifier."));
+            }
+        }
+        report.rules();
+        rule_sources::print(report, &head)?;
+        let mut view = rules::PackEvaluation {
+            rule_pack_id: run.pack_id.clone(),
+            rule_pack: run.pack.clone(),
+            solve: head.solve.clone(),
+            model_state: head.state.clone(),
+            warnings_of_no_case: Default::default(),
+            rules_without_a_case: vec![],
+            rules: Vec::with_capacity(1),
+            evaluations: Vec::with_capacity(1),
+        };
+        // Why: Two bounded scans can put impossible readings first without keeping an index of every evaluation.
+        for wrong_first in [true, false] {
+            if wrong_first && head.no_outcome == 0 {
+                continue;
+            }
+            for first in (0..head.count()).step_by(BATCH) {
+                let count = (head.count() - first).min(BATCH as u64);
+                let page = project.run_page(name, first, count, memory)?;
+                if page.evaluations.len() != count as usize {
+                    return Err(refused("The recorded run has an incomplete page."));
+                }
+                for (offset, item) in page.evaluations.into_iter().enumerate() {
+                    if wrong_first && item.result.is_ok() {
+                        continue;
+                    }
+                    let rule = &run.rules[item.rule];
+                    let evaluation = project_row(run, item, &page.rows)?;
+                    if (evaluation.kind() == Kind::LooksWrong) != wrong_first {
+                        continue;
+                    }
+                    let ordinal = usize::try_from(first + offset as u64)
+                        .map_err(|_| refused("The evaluation index is too large."))?;
+                    view.rules.push(rules::RuleRead {
+                        id: rule.id.clone(),
+                        name: rule.name.clone(),
+                        relation: rule.relation.as_deref().map(relation).transpose()?,
+                    });
+                    view.evaluations.push(evaluation);
+                    print(report, ordinal, &view);
+                    view.evaluations.clear();
+                    view.rules.clear();
+                }
+            }
+        }
+        Ok(())
+    })?
+}
+
+fn relation(key: &str) -> Result<&'static str, ProjectError> {
+    let mut matches = rules::RELATIONS
+        .into_iter()
+        .filter(|(name, _)| *name == key);
+    match (matches.next(), matches.next()) {
+        (Some((name, _)), None) => Ok(name),
+        _ => Err(refused(
+            "The recorded rule relation is unknown or ambiguous.",
+        )),
+    }
+}
+
+fn project_row(
+    run: &Run,
+    item: store::Evaluation,
+    rows: &BTreeMap<u64, Row>,
+) -> Result<rules::Evaluation, ProjectError> {
+    // Why: IF-15 checks rule and case indices against this run before giving out a page.
+    let rule = &run.rules[item.rule];
+    let case = item.case.map(|index| &run.cases[index]);
+    let result = match item.result {
+        Ok(outcome) => {
+            if outcome.value.is_some() != outcome.limit.is_some()
+                || (outcome.value.is_some() && rule.relation.is_none())
+                || (outcome.value.is_none() && outcome.value_in_limit_unit.is_some())
+            {
+                return Err(refused("Incomplete recorded rule comparison."));
+            }
+            Ok(rules::Outcome {
+                standing: if outcome.exceeds {
+                    Standing::Exceeding
+                } else {
+                    Standing::Within
+                },
+                value: outcome.value,
+                limit: outcome.limit,
+                value_in_limit_unit: outcome.value_in_limit_unit,
+                ratio: match outcome.ratio {
+                    Ok(number) => Ratio::Formed(number),
+                    Err(code) => Ratio::Missing(
+                        NoRatio::from_code(&code)
+                            .ok_or_else(|| refused("Unknown recorded reason for no ratio."))?,
+                    ),
+                },
+            })
+        }
+        Err(reasons) => Err(reasons
+            .into_iter()
+            .map(
+                |store::Reason {
+                     code,
+                     subject,
+                     message,
+                 }| rules::Reason {
+                    code,
+                    subject,
+                    message,
+                },
+            )
+            .collect()),
+    };
+    let mut readings = Vec::with_capacity(item.readings.len());
+    for input in item.readings {
+        let row = rows
+            .get(&input.ordinal)
+            .ok_or_else(|| refused("Missing recorded result row."))?;
+        readings.push(rules::Reading {
+            input_id: input.input_id,
+            row_id: row.id.clone(),
+            ordinal: usize::try_from(input.ordinal)
+                .map_err(|_| refused("The result index is too large."))?,
+            read: rules::Amount {
+                value: row
+                    .value
+                    .ok_or_else(|| refused("The recorded reading has no value."))?,
+                unit: row.unit.clone(),
+            },
+        });
+    }
+    Ok(rules::Evaluation {
+        rule_id: rule.id.clone(),
+        rule: rule.name.clone(),
+        basis: case.map(|c| BasisRef::new(&c.basis, &c.id)),
+        case: case.map(|c| c.name.clone()),
+        places: item
+            .places
+            .into_iter()
+            .map(|p| rules::Place {
+                entity_ref: p.entity,
+                location: p.location,
+            })
+            .collect(),
+        warnings: case
+            .into_iter()
+            .flat_map(|c| &c.warnings)
+            .cloned()
+            .map(|store::RunWarning { case, code }| rules::CaseWarning { case, code })
+            .collect(),
+        result,
+        readings,
+        entered: item
+            .entered
+            .into_iter()
+            .map(|v| rules::Entered {
+                input_id: v.input_id,
+                read: v.read,
+            })
+            .collect(),
+        inputs_converted: item.inputs_converted,
+    })
+}
+
+fn print(report: &mut Table, index: usize, view: &rules::PackEvaluation) {
+    let e = &view.evaluations[0];
+    let [
+        outcome,
+        ratio,
+        rule,
+        case,
+        place,
+        value,
+        unit,
+        relation,
+        limit,
+        limit_unit,
+        conversion,
+        reason,
+        warnings,
+        inputs,
+    ] = view.cells(0);
+    let title = format!(
+        "Evaluation {index} | Pack {} | Rule {} | ID {}",
+        quoted(&view.rule_pack),
+        quoted(&rule),
+        quoted(&e.rule_id)
+    );
+    let mut details = vec![format!("Outcome {outcome} | Ratio {ratio}")];
+    if let Some(basis) = &e.basis {
+        details.push(format!(
+            "Case {} | {} {}",
+            quoted(&case),
+            basis.ref_type,
+            quoted(&basis.ref_id)
+        ));
+    }
+    if !place.is_empty() {
+        details.push(format!("Place {place}"));
+    }
+    if let Ok(answer) = &e.result
+        && let (Some(v), Some(l)) = (&answer.value, &answer.limit)
+    {
+        details.push(format!(
+            "Value {value} {unit} | Must be {relation} | Limit {limit} {limit_unit}"
+        ));
+        // Why: Different recorded numbers may round to the same displayed number.
+        let mut original = format!(
+            "Recorded value {} {} | Recorded limit {} {}",
+            v.value, v.unit, l.value, l.unit
+        );
+        if let Some(compared) = answer.value_in_limit_unit {
+            original.push_str(&format!(" | Compared as {compared} {}", l.unit));
+        }
+        details.push(original);
+    }
+    for (label, text) in [
+        ("", conversion),
+        ("Reason ", reason),
+        ("Warnings ", warnings),
+        ("Inputs ", inputs),
+    ] {
+        if !text.is_empty() {
+            details.push(format!("{label}{text}"));
+        }
+    }
+    let sources = e.readings.iter().map(|input| {
+        format!(
+            "Result {} | ID {} | Input {} | {} {}",
+            input.ordinal,
+            quoted(&input.row_id),
+            quoted(&input.input_id),
+            input.read.value,
+            input.read.unit
+        )
+    });
+    report.indexed(
+        "Evaluation",
+        index,
+        &title,
+        details.into_iter().chain(sources),
+    );
+}

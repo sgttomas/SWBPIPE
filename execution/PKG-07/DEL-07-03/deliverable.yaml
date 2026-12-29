@@ -14,6 +14,8 @@ checks:
   - product/crates/report/tests/recorded/input/fixture.rs
   - product/crates/report/tests/recorded/input/extract.rs
   - product/crates/report/tests/recorded/names.rs
+  - product/crates/report/tests/recorded/rules/mod.rs
+  - product/crates/report/tests/recorded/rules/fixture.rs
   - product/crates/report/tests/support/mod.rs
   - product/crates/report/tests/adverse/mod.rs
   - product/crates/report/tests/adverse/converted.rs

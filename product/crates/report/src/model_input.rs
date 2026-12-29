@@ -8,7 +8,7 @@ use swbpipe_model_records::model::{
 
 const UNANSWERED: &str = "Not entered";
 
-fn quoted(value: &str) -> String {
+pub(super) fn quoted(value: &str) -> String {
     format!("\"{}\"", value.replace('"', "\"\""))
 }
 

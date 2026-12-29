@@ -4,6 +4,8 @@
 mod model_input;
 mod pdf;
 mod recorded;
+mod rule_outcomes;
+mod rule_sources;
 mod table;
 
 pub use recorded::{RecordedParts, recorded_pdf};

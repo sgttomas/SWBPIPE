@@ -259,6 +259,22 @@ impl Table {
         );
     }
 
+    pub fn rules(&mut self) {
+        self.section(
+            "SWBPIPE  /  Rule outcomes",
+            "/F3 15",
+            &[(38, "Index"), (92, "Recorded sources and evaluations")],
+        );
+        self.header.push_str("0.08 0.18 0.25 rg\n");
+        text(
+            &mut self.header,
+            34,
+            39,
+            BODY,
+            "Evaluation and result indices start at 0   |   Comparisons use recorded values before display rounding",
+        );
+    }
+
     pub fn warnings(&mut self) {
         self.section(
             "SWBPIPE   /   Warnings",
@@ -340,11 +356,21 @@ impl Table {
         heading: &str,
         entries: impl Iterator<Item = String>,
     ) {
+        self.indexed("Definition row", number, heading, entries);
+    }
+
+    pub fn indexed(
+        &mut self,
+        label: &str,
+        number: usize,
+        heading: &str,
+        entries: impl Iterator<Item = String>,
+    ) {
         let title: Block = lines(heading, X[0], BOLD, 110).collect();
         let owner = if title.len() <= 8 {
             title.clone()
         } else {
-            detail(&format!("Definition row {number}"))
+            detail(&format!("{label} {number}"))
         };
         let parts = std::iter::once(title).chain(entries.map(|entry| detail(&entry)));
         self.draw(number, &[], false, parts, &owner);
