@@ -204,6 +204,8 @@ function choiceCommands(offered:Props["offered"]) {
   const {fields,offer}=routes(offered,"support_choice");
   const edit=fields.get("behaviour");
   const modify=edit?.action==="modify" ? edit.command : undefined;
+  const override=fields.get("friction_override");
+  const repair=override?.action==="modify" ? override.command : undefined;
   let create:{command:string;unanswered:boolean}|undefined, remove:string|undefined;
   for (const [command,description] of offered) {
     const operation=description.operation as {action:string;record?:string;fields?:string[];unanswered?:string}|undefined;
@@ -218,7 +220,7 @@ function choiceCommands(offered:Props["offered"]) {
     if (!modify && choice.fields.behaviour?.entered?.value==="as_designed") return [];
     return behaviour.filter(value=>heldOffer(choice) && value==="as_designed" ? offer : modify);
   }
-  return {create,remove,modify,offer,options};
+  return {create,remove,modify,offer,options,repair};
 }
 
 function CaseBehaviour({support,choice}:Pair) {
@@ -355,6 +357,27 @@ function AddChoice({available,unanswered,...props}:Props & {available:TableRow[]
   </Commit>;
 }
 
+function OrphanedOverride({loadCase,support,choice,command}:{
+  loadCase:TableRow;support:TableRow;choice:TableRow;command?:string;
+}) {
+  const [review,setReview]=useState(false);
+  const id=useId();
+  const value=choice.fields.friction_override.entered!.value;
+  return <section aria-label={"Orphaned override "+choice.id}>
+    <p>{support.id} is not a friction support. Its stored override cannot apply.</p>
+    {command && <button type="button" aria-expanded={review} onClick={()=>setReview(!review)}>
+      {review ? "Cancel repair "+choice.id : "Review orphaned override "+choice.id}
+    </button>}
+    {review && command && <Commit label={"Clear orphaned override "+choice.id} build={()=>({
+      operation:command,arguments:{record:"support_choice",target:choice.id,values:{},remove:["friction_override"]}
+    })}>
+      <span id={id}>Clear override on {choice.id}</span>
+      <output aria-labelledby={id}>Case {identity(loadCase)} · {supportName(support)} · Remove only friction override · {value ? "Acts" : "Does not act"}</output>
+      <small>Keep the support choice, behaviour, notes and other fields.</small>
+    </Commit>}
+  </section>;
+}
+
 export function CaseSupportChoices(props:Props) {
   const {records,loadCase,offered}=props;
   const [group,setGroup]=useState(false);
@@ -391,7 +414,9 @@ export function CaseSupportChoices(props:Props) {
           ])[0].change}>
             <ParticipationFields loadCase={loadCase} support={support} choice={row} options={options}/>
           </Commit>}
-        {row.fields.friction_override ? <small>Removing this record would also remove its friction override.</small> :
+        {row.fields.friction_override?.entered && support && support.fields.family?.entered?.value!=="friction" ?
+          <OrphanedOverride loadCase={loadCase} support={support} choice={row} command={commands.repair}/> :
+          row.fields.friction_override ? <small>Removing this record would also remove its friction override.</small> :
           !group && remove && <Commit label={"Remove support choice "+row.id}
             build={()=>({operation:remove,arguments:{target:row.id}})}>
             <small>Remove the whole choice for case {identity(loadCase)} · {support ? supportName(support) : "Support not entered"}.</small>

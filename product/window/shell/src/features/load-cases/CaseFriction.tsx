@@ -85,7 +85,11 @@ function effective(base:string|undefined,override:string|undefined) {
 function prepare({records,project,loadCase,offered}:Props,pairs:Pair[],data:FormData) {
   const available=commands(offered);
   const changes:Change[]=[];
-  const used=new Set([project.id,...records.map(row=>row.id)]);
+  const used=new Set<string>();
+  for (const row of [project,...records]) {
+    used.add(row.id);
+    for (const attribute of row.kept ?? []) used.add(attribute.id);
+  }
   let position=records.length;
   function edit(row:TableRow,field:string,operation:string|undefined,value:string,clear:string) {
     const current=row.fields[field]?.entered;
@@ -105,7 +109,7 @@ function prepare({records,project,loadCase,offered}:Props,pairs:Pair[],data:Form
     if (!value) return {support,result:effective(base,undefined)};
     if (!available.create || ![acts,inactive].includes(value)) throw Error("Check the choice for "+support.id+".");
     const target=String(data.get("id"+index) ?? "");
-    if (!target.trim() || used.has(target)) throw Error("Enter a unique choice ID for "+support.id+".");
+    if (!target || target!==target.trim() || used.has(target)) throw Error("Enter a unique choice ID for "+support.id+".");
     used.add(target);
     changes.push({operation:available.create,arguments:{target,position:position++,
       values:{case:loadCase.id,support:support.id,friction_override:value===acts}}});
@@ -135,10 +139,11 @@ export function CaseFriction(props:Props) {
   const choices=records.filter(row=>row.kind==="support_choice" && row.fields.case?.entered?.value===loadCase.id);
   const bySupport=new Map(choices.map(row=>[row.fields.support?.entered?.value,row]));
   const pairs=supports.map(support=>({support,choice:bySupport.get(support.id)}));
+  const name=rowName(loadCase);
   const available=commands(offered);
   const editable=available.base || pairs.some(({choice})=>choice ? available.override : available.create);
   return <section aria-label="Friction settings">
-    <h4>Friction in case {loadCase.id}</h4>
+    <h4>Friction in case {name===loadCase.id ? name : name+" ("+loadCase.id+")"}</h4>
     <small>The solver cannot yet use case friction settings.</small>
     <form className="entry-edit" onChange={()=>{setReview(undefined);setFailure("");}} onSubmit={event=>{
       event.preventDefault();

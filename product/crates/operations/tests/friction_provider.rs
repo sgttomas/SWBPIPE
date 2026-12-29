@@ -17,6 +17,7 @@ fn provider() -> Catalogue {
             create,
             edit,
             json!(base.operation("update_support").unwrap()),
+            json!(base.operation("set_field").unwrap()),
         ]
         .map(|d| {
             (
@@ -26,6 +27,27 @@ fn provider() -> Catalogue {
         }),
     )
     .unwrap()
+}
+
+fn check_labels(t: &mut Trial<'_>) {
+    let before = t.model().stored().to_owned();
+    for (key, value) in [
+        ("name", json!("Outlet")),
+        ("notes", json!("During fill")),
+        ("tags", json!(["run"])),
+    ] {
+        let edits = t.apply(fields("support_choice", "pair", json!({key:value})));
+        assert_eq!(json!(edits[0].entries[key].value), value);
+        assert_eq!(edits[0].entries[key].source.author, t.actor);
+        assert_eq!(
+            edits[0].entries[key].source.pending,
+            t.actor == Author::Assistant
+        );
+        let mut remove = fields("support_choice", "pair", json!({}));
+        remove["arguments"]["remove"] = json!([key]);
+        t.apply(remove);
+        assert_eq!(t.model().stored(), before);
+    }
 }
 
 #[test]
@@ -60,7 +82,9 @@ fn override_only_choices_consult_the_current_family_on_creation_edit_clear_and_r
         assert_eq!(t.row("pair").text("case"), Some("case"));
         assert_eq!(t.row("pair").text("support"), Some("example-friction"));
         assert!(!t.row("pair").fields.contains_key("friction_override"));
+        check_labels(&mut t);
         t.apply(guide.clone());
+        check_labels(&mut t);
         t.reject(edit.clone());
         t.apply(json!([friction, edit]));
         assert_eq!(
@@ -68,19 +92,64 @@ fn override_only_choices_consult_the_current_family_on_creation_edit_clear_and_r
             Some(&Datum::Flag(true))
         );
 
-        let mut history = History::new(t.editor);
-        for change in [guide, friction, clear] {
+        check_labels(&mut t);
+        let mut orphan = json!(t.model().records());
+        let support = orphan["records"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["id"] == "example-friction")
+            .unwrap();
+        support["fields"]["family"]["entered"]["value"] = json!("guide");
+        let reopened = Model::open(&orphan.to_string()).unwrap();
+        let mut imported = Trial {
+            editor: Editor::new(&list, reopened.clone(), ()).unwrap(),
+            actor: t.actor,
+            operations: &list,
+        };
+        imported.reject(edit.clone());
+        imported.apply(clear.clone());
+        assert!(!imported
+            .row("pair")
+            .fields
+            .contains_key("friction_override"));
+        imported.reject(clear.clone());
+        check_labels(&mut imported);
+
+        for undo_first in [false, true] {
+            let mut history = History::new(Editor::new(&list, reopened.clone(), ()).unwrap());
             history
-                .apply(t.actor, "trial", &change.to_string())
+                .apply(t.actor, "family", &friction.to_string())
                 .unwrap();
+            // Why: Undoing the family change would replay a live clear on a guide.
+            // Redoing it would replay an orphan repair on a friction support.
+            let action = if undo_first {
+                history.travel(t.actor, "undo", Travel::Undo).unwrap();
+                Travel::RedoStep(1)
+            } else {
+                Travel::UndoStep(1)
+            };
+            history.apply(t.actor, "clear", &clear.to_string()).unwrap();
+            let before = history.model().stored().to_owned();
+            let steps = json!(history.steps().collect::<Vec<_>>());
+            let reason = history.travel(t.actor, "selective", action).unwrap_err();
+            assert!(
+                reason.contains("pair") && reason.contains("family"),
+                "{reason}"
+            );
+            assert_eq!(history.model().stored(), before);
+            assert_eq!(json!(history.steps().collect::<Vec<_>>()), steps);
+            history.travel(t.actor, "undo", Travel::Undo).unwrap();
+            assert_eq!(
+                history
+                    .model()
+                    .get("pair")
+                    .unwrap()
+                    .entered("friction_override"),
+                Some(&Datum::Flag(true))
+            );
+            history.travel(t.actor, "redo", Travel::Redo).unwrap();
+            assert_eq!(history.model().stored(), before);
         }
-        let before = history.model().stored().to_owned();
-        let steps = json!(history.steps().collect::<Vec<_>>());
-        // Why: Removing the second step would replay the clear against a guide.
-        history
-            .travel(t.actor, "undo", Travel::UndoStep(2))
-            .unwrap_err();
-        assert_eq!(history.model().stored(), before);
-        assert_eq!(json!(history.steps().collect::<Vec<_>>()), steps);
     });
 }

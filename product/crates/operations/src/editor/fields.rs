@@ -50,6 +50,8 @@ pub(super) fn modify(
         _ => &[],
     };
     let affects_weight = weight_inputs.iter().any(|key| edits(key));
+    let leaving_friction =
+        kind == "support" && row.text("family") == Some("friction") && edits("family");
     let changes_entered = row.text("bare_basis") == Some("entered") && edits("entered_weight");
     if ["condition", "operating_values", "test_values"].contains(&kind)
         && !values.keys().chain(remove).any(|key| edits(key))
@@ -88,6 +90,18 @@ pub(super) fn modify(
                     related.push(member.id.clone());
                 }
             }
+        }
+    }
+    if leaving_friction {
+        if let Some(choice) = data.records.iter().find(|item| {
+            item.kind == "support_choice"
+                && item.text("support") == Some(id)
+                && item.entered("friction_override").is_some()
+        }) {
+            return Err(format!(
+                "Clear the friction override on choice {} in case {} before changing support {id} to another family",
+                choice.id, choice.text("case").unwrap_or("(not entered)")
+            ));
         }
     }
     Ok(entries)
@@ -221,6 +235,10 @@ fn check_restraints(model: &Model, row: &Record) -> Result<(), String> {
     Ok(())
 }
 
+pub(super) fn clears_override(values: &Values, remove: &[String]) -> bool {
+    values.is_empty() && remove == ["friction_override"]
+}
+
 pub(super) fn check(
     model: &Model,
     row: &Record,
@@ -238,11 +256,14 @@ pub(super) fn check(
         "support_choice" if remove.iter().any(|key| key == "behaviour") => {
             return Err(creation::missing(row, "behaviour"));
         }
-        // Why: A friction pair can have labels but no spring answer, even after clearing its override.
+        // Why: A reopened choice can retain an override after its support changed family.
+        // Removing just that answer or editing labels needs the links, not a new engineering answer.
+        "support_choice" if labels_only() || clears_override(values, remove) => {
+            return super::inputs::choice_support(row).map(drop);
+        }
         "support_choice" => {
             if values.contains_key("friction_override")
                 || remove.iter().any(|key| key == "friction_override")
-                || (labels_only() && !row.fields.contains_key("behaviour"))
             {
                 return super::inputs::friction_override(model, row);
             }

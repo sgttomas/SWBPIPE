@@ -218,9 +218,8 @@ fn new_and_existing_choices_refuse_wrong_targets_and_unrelated_inputs_atomically
             .contains("spare-choice.behaviour"));
         let mut guide = t.example("update_support");
         guide["arguments"]["target"] = json!("example-friction");
-        assert!(t
-            .reject(json!([guide, rename]))
-            .contains("example-friction"));
+        t.apply(json!([guide, rename]));
+        assert_eq!(t.row("override").text("name"), Some("Trial"));
     })
 }
 
@@ -258,5 +257,85 @@ fn creating_a_case_honours_only_explicit_friction() {
                 flag.map(Datum::Flag).as_ref()
             );
         }
+    });
+}
+
+#[test]
+fn changing_family_needs_every_live_override_cleared_first() {
+    trial(|t| {
+        let mut guide = t.example("update_support");
+        guide["arguments"]["target"] = json!("example-friction");
+        t.apply(t.example("create_friction_override"));
+        t.apply(override_for(
+            "test-slide",
+            "test-case",
+            "example-friction",
+            true,
+        ));
+        let clear = change_override("override", None);
+        let clear_test = change_override("test-slide", None);
+        let reason = t.reject(guide.clone());
+        for detail in ["Clear", "test-slide", "test-case", "example-friction"] {
+            assert!(reason.contains(detail), "{reason}");
+        }
+        assert!(t
+            .reject(json!([clear_test, guide]))
+            .contains("choice override in case case"));
+        t.reject(json!([guide, clear, clear_test]));
+        let mut spring = guide.clone();
+        spring["arguments"]["values"] = json!({"family":"linear_spring","restraints":["UY"],
+            "stiffness_axis":"UY","spring_stiffness":q(9.,"N/mm")});
+        assert!(t.reject(spring).contains("test-slide"));
+        let mut ordinary = guide.clone();
+        ordinary["arguments"]["values"] = json!({"friction_coefficient":q(0.42,"1")});
+        t.apply(ordinary);
+        t.apply(json!([clear_test, clear, guide]));
+        assert_eq!(t.row("example-friction").text("family"), Some("guide"));
+        for id in ["test-slide", "override"] {
+            let values = json!({"name":"Guide","tags":["outlet"],"notes":"At station"});
+            t.apply(fields("support_choice", id, values));
+            let mut remove = fields("support_choice", id, json!({}));
+            remove["arguments"]["remove"] = json!(["name", "tags", "notes"]);
+            t.apply(remove);
+            assert_eq!(t.row(id).fields.len(), 2);
+        }
+    });
+}
+
+#[test]
+fn orphan_repair_preserves_mixed_answers_and_is_reversible() {
+    trial(|t| {
+        let mut raw = json!(t.model().records());
+        let row = raw["records"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["id"] == "spare-choice")
+            .unwrap();
+        let pending = json!({"author":"assistant","origin":{"kind":"entered_by_assistant"},"pending":true,"note":"Review separately"});
+        row["fields"]["friction_override"] = json!({"entered":{"value":false,"source":pending}});
+        row["fields"]["behaviour"]["entered"]["source"] = pending.clone();
+        row["fields"]["notes"] = json!({"entered":{"value":"Retain","source":pending}});
+        let initial = Model::open(&raw.to_string()).unwrap();
+        let mut after = initial.records().clone();
+        after
+            .records
+            .iter_mut()
+            .find(|r| r.id == "spare-choice")
+            .unwrap()
+            .fields
+            .remove("friction_override")
+            .unwrap();
+        let repaired = Model::from_records(after).unwrap();
+        let mut history = History::new(Editor::new(t.operations, initial.clone(), ()).unwrap());
+        let input = change_override("spare-choice", None).to_string();
+        let preview = history.check(t.actor, "repair", &input).unwrap();
+        assert_eq!(history.model().stored(), initial.stored());
+        assert_eq!(history.apply(t.actor, "repair", &input).unwrap(), preview);
+        assert_eq!(history.model().stored(), repaired.stored());
+        history.travel(t.actor, "undo", Travel::Undo).unwrap();
+        assert_eq!(history.model().stored(), initial.stored());
+        history.travel(t.actor, "redo", Travel::Redo).unwrap();
+        assert_eq!(history.model().stored(), repaired.stored());
     });
 }
