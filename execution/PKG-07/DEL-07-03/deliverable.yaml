@@ -5,6 +5,9 @@ code_paths:
   - product/app/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-07-03/**
+checks:
+  - product/crates/report/tests/results.rs
+  - product/crates/report/tests/support/mod.rs
 needs:
   - from: DEL-03-01
     condition: >-

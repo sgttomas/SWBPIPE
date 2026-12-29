@@ -212,7 +212,7 @@ fn changed(pdf: &[u8], original: &str, replacement: &str) -> Vec<u8> {
     let start = bytes
         .windows(original.len())
         .position(|s| s == original.as_bytes())
-        .unwrap();
+        .unwrap_or_else(|| panic!("Missing PDF text to replace: {original}"));
     bytes[start..start + original.len()].copy_from_slice(replacement.as_bytes());
     bytes
 }
@@ -227,7 +227,7 @@ fn final_file_comparison_detects_sign_unit_case_and_population_errors() {
         ("-2.00000", "+2.00000"),
         ("(mm)", "(in)"),
         ("COLD", "WARM"),
-        ("(d2)", "(d1)"),
+        ("ID d2", "ID d1"),
     ] {
         assert!(!results_match(&changed(&pdf, before, after), &table));
     }
@@ -357,4 +357,53 @@ fn retains_original_labels_and_source_links_through_a_long_combination() {
             .map(|i| format!("source-{i:03}"))
             .collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn refuses_a_late_unrepresentable_conversion_and_an_oversized_identity() {
+    let id = identity("P6", "solve-F");
+    let mut data = displacement_rows(135, 1.);
+    let mut stress = kinds()
+        .get("element_local_axial_normal_stress")
+        .unwrap()
+        .example
+        .clone();
+    stress.value = Some(f64::MAX);
+    data.push(stress);
+    let table = held(&id, data);
+    let error = results_pdf(&id, &table, Units::Si).unwrap_err();
+    assert!(error.contains("outside the display range"), "{error}");
+    let long = identity("P6", &"s".repeat(200));
+    let table = held(&long, displacement_rows(1, 1.));
+    assert!(
+        results_pdf(&long, &table, Units::Stored)
+            .unwrap_err()
+            .contains("too long")
+    );
+}
+
+#[test]
+fn model_result_and_customary_load_remain_distinct_on_the_same_page() {
+    let id = identity("P7", "solve-G");
+    let mut model = displacement_rows(1, 1.).pop().unwrap();
+    model.basis_ref = None;
+    model.value = Some(-25.4);
+    let mut force = kinds()
+        .get("element_local_axial_force")
+        .unwrap()
+        .example
+        .clone();
+    force.value = Some(-4.4482216152605);
+    force.source_result_refs = vec!["F1".into()];
+    let table = held(&id, vec![model, force]);
+    let pdf = results_pdf(&id, &table, Units::UsCustomary).unwrap();
+    let matches = |pdf: &[u8]| {
+        let text = extracted(pdf, &id).join(" ");
+        text.contains("Model Nodal displacement X Node N1 -1.00000 in")
+            && text.contains("load_case Example Local axial force Member member-1 -1.00000 lbf")
+            && text.contains("Source reference F1")
+    };
+    assert!(matches(&pdf));
+    assert!(!matches(&changed(&pdf, "F1) Tj", "F2) Tj")));
+    assert!(!matches(&changed(&pdf, "-1.00000", "-2.00000")));
 }

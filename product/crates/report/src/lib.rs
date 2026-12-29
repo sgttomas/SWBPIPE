@@ -123,7 +123,15 @@ fn entry(row: &Row, kind: &Declaration, sign: &str, units: Units) -> Result<Entr
             meta.component, meta.coordinate_system, meta.location
         ));
         if !meta.basis.is_empty() {
-            details.push(format!("Basis {}", meta.basis));
+            let label = if kind.section == Section::PublishedBasis {
+                "Section basis"
+            } else {
+                "Basis"
+            };
+            details.push(format!("{label} {}", meta.basis));
+        }
+        if !meta.sign_convention.is_empty() && meta.sign_convention != sign {
+            details.push(format!("Recorded convention {}", meta.sign_convention));
         }
     }
     match kind.section {
