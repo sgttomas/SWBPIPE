@@ -3,9 +3,42 @@ import {test} from "node:test";
 // Why: Only the parent knows the expected identities. The WebView receives coordinates for pixel sampling.
 export async function observeNavigation(step, outcome, target, {call, until, pause, drawn, readingTarget}) {
   const list = selector => [...document.querySelectorAll(selector)];
-  const request = name => call(name,new TextEncoder().encode(JSON.stringify({id:"inspect",request:"window",arguments:{}})));
+  const request = (name,args={}) => call(name,new TextEncoder().encode(JSON.stringify({id:"inspect",request:"window",arguments:args})));
   const state = async () => ({view:await request("read_model"),history:await request("read_history")});
   const o = outcome.navigation = {};
+  if (step.id==="solve-both") {
+    window.followSolve={solve:outcome.solve.job,revision:outcome.solve.native.revision};
+    o.native=await state();
+  }
+  const following=window.followSolve;
+  if (following && (["enter-node","apply","check-move","load-in-live","delete-clamp","switch-SI","restored-reaction"].includes(step.id)
+      || /^(sort|see|read-signed|leave|live-load)-(moved|removed)$/.test(step.id))) {
+    o.native=await state();
+    o.link=window.followedRow;
+    if (/^(sort|read-signed)-(moved|removed)$/.test(step.id) || step.id==="restored-reaction") {
+      const table=list('table[aria-label="Solved results"] tbody tr').filter(drawn);
+      if (table.length!==1) throw Error("Expected exactly one filtered support row");
+      const [row]=table;
+      o.table={
+        solve:document.querySelector(".result-state [title]")?.title,
+        ordinal:row.dataset.trialOrdinal,
+        cells:Object.fromEntries([...row.querySelectorAll("td[data-column]")].map(c=>[c.dataset.column,c.textContent])),
+        details:Object.fromEntries(list(".result-selection dt").map(d=>[d.textContent,d.nextElementSibling.textContent])),
+      };
+      // Why: The table, array and drawing can display identical numbers for different source rows.
+      const ordinal=Number(o.table.ordinal);
+      o.page=await request("read_result_page",{...following,query:{offset:ordinal,limit:1}});
+      const [published]=o.page.rows;
+      o.array=await request("read_view_array",{...following,basis:published.row.basis_ref,kind:published.row.kind});
+      o.solved=await request("read_solved_view",following);
+      if (!step.id.startsWith("sort-")) {
+        const field=label=>readingTarget(label).value;
+        o.drawing={solve:field("Drawing solve"),case:field("Drawing case"),node:field("Reaction node"),
+          title:document.querySelector(".linked-reading")?.title,status:field("Drawing results"),
+          reading:field("Table reading"),component:field("3D Fy"),value:field("Drawing value"),entity:field("Drawing entity")};
+      }
+    }
+  }
   if (step.id==="enumerate" || step.id.startsWith("only-")) {
     o.inventory=list(".record-list [data-record-id]").filter(drawn).map(r=>[r.dataset.recordKind,r.dataset.recordId]);
   }

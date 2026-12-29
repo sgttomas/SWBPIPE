@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {copyFileSync,readFileSync} from "node:fs";
 import {join} from "node:path";
+import {checkFollowedSupport} from "./navigation-support.mjs";
 import {distant,inventory,junction,pairs,places,results} from "./navigation-cases.mjs";
 
 const edits=[
@@ -159,6 +160,7 @@ export async function checkNavigation(work, run, runner, schema) {
   assert.throws(()=>checkRetained(retained,original),assert.AssertionError);
 
   const linked=await observe(scenario("follow-a-reading"),results());
+  checkFollowedSupport(linked);
   assert.match(linked["force-at-end"].navigation.labels[0][1],/End j958\.000 N$/);
   assert.throws(()=>checkPlace(linked["force-at-end"].navigation,{...results()["force-at-end"],kind:"node",id:"n5"}),assert.AssertionError);
   for (const id of ["read-signed-moved","read-signed-removed"]) {

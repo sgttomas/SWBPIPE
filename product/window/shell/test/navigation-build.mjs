@@ -34,6 +34,19 @@ export function instrumentNavigation(work) {
             present:(items:string[])=>{resource.setSelectionPresentation(items);resource.presentChange();}}});
         }`);
 
+  // Why: The visible row number after sorting is not the ordinal in the published result.
+  insert(join(product,"window/shell/src/features/results/NativeResultsPanel.tsx"),"<tr key={item.ordinal}",
+    "data-trial-ordinal={item.ordinal}");
+  insert(join(src,"View.tsx"),"const reading=missing || local ? undefined : linkedReading(result,focus);",`
+  useLayoutEffect(()=>{
+    const view=result.view;
+    Reflect.set(window,"followedRow",{
+      selected,focus,reading,target:result.group?.target,
+      request:request && {key:request.key,source:request.source,basis:request.basis},
+      source:view && {solve:view.solve,revision:view.revision,state:view.state,current:view.current},
+    });
+  });`);
+
   const kinds=join(product,"crates/results/kinds");
   const declaration=JSON.parse(readFileSync(join(kinds,"global_nodal_displacement_y.json")));
   const kind="paired_displacement";
