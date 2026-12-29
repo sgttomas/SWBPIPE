@@ -66,6 +66,7 @@
     {"id": "no-scope", "requirements": ["REQ-003"], "items": [{"item": "SOW-014", "part": "blank"}], "scroll": "Test input fill targets", "read": "Test input fill targets", "expect": "Choose targets"},
     {"id": "id", "requirements": [], "items": [], "enter": {"label": "Test input 1 ID", "text": "proof"}, "read": "Test input 1 ID", "expect": "proof"},
     {"id": "pipe", "requirements": [], "items": [], "select": {"label": "Test input 1 pipe", "text": "outlet"}, "read": "Test input 1 pipe", "expect": "outlet"},
+    {"id": "copy-source", "requirements": ["REQ-003"], "items": [{"item": "SOW-014", "part": "blank"}], "scroll": "Copy test inputs from case", "read": "Copy test inputs from case", "expect": "Choose a case"},
     {"id": "blank-reuse-temperature", "requirements": ["REQ-003"], "items": [{"item": "SOW-014", "part": "blank"}], "scroll": "Test input 1 reuse temperature", "read": "Test input 1 reuse temperature", "expect": "Not provided"},
     {"id": "blank-reuse-pressure", "requirements": ["REQ-003"], "items": [{"item": "SOW-014", "part": "blank"}], "scroll": "Test input 1 reuse pressure", "read": "Test input 1 reuse pressure", "expect": "Not provided"},
     {"id": "blank-reuse-contents", "requirements": ["REQ-003"], "items": [{"item": "SOW-014", "part": "blank"}], "scroll": "Test input 1 reuse contents", "read": "Test input 1 reuse contents", "expect": "Not provided"},
