@@ -15,6 +15,7 @@ mod model_document_shape;
 mod model_document_version;
 mod project_open;
 mod project_save;
+pub mod references;
 mod results_read;
 mod results_write;
 mod runs;
