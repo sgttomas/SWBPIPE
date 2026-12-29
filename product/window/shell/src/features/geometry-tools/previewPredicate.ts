@@ -20,7 +20,20 @@ export function batchRequiresPreview(batch: readonly Change[]): boolean {
   return previewOperationKinds(batch).length > 0;
 }
 
+type Datum = Parameters<typeof import("@swbpipe/tables").shown>[0];
+export type Expansion = {
+  operations: readonly {id:string; operation:string; target:string}[];
+  selection: readonly (
+    | {kind:"record"; record:string}
+    | {kind:"match"; record:string; field:string; value:Datum}
+    | {kind:"shared_number"; number:string; nodes:readonly string[]}
+    | {kind:"omitted"; record:string; retained:string; omitted_values:Record<string,Datum>; retained_values:Record<string,Datum>}
+  )[];
+};
+
 export type CheckedChange = {
+  id?: string;
+  expansion?: Expansion;
   operation: string;
   target: string;
   records: readonly {
@@ -32,6 +45,7 @@ export type CheckedChange = {
 export type Preview = {
   argumentsText: string;
   basisRevision: number;
+  windowKey: number;
   changes: readonly CheckedChange[];
 };
 
