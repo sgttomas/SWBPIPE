@@ -66,6 +66,7 @@ fn project_history_retains_its_grant_through_the_encoded_reply() {
         limit(held + source);
         let reply = read().unwrap();
         limit(held + room);
+        crate::memory_pool::ledger_probe::LIVE_AT_DROP.set(None);
         let (result, measured) = measure(|| reply.into_text(|_| 0));
         if room == buffer {
             let (text, reservation) = result.unwrap();
@@ -75,6 +76,14 @@ fn project_history_retains_its_grant_through_the_encoded_reply() {
         } else {
             assert!(result.unwrap_err().contains("project reply"));
             assert!(measured.peak_requested < 4096);
+            // Why: The refused reply was already live when measurement began. Its storage must go before its lease.
+            let at_drop = crate::memory_pool::ledger_probe::LIVE_AT_DROP
+                .take()
+                .unwrap();
+            assert!(
+                at_drop < -2_000_000,
+                "still held the reply at release ({at_drop})"
+            );
         }
         assert_eq!(pool.reserved_total(), before);
     }

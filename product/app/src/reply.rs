@@ -44,10 +44,11 @@ impl Reply {
 
     /// Hand the encoded answer and its remaining reservation to the transport.
     pub fn into_text(
-        self,
+        mut self,
         transport: impl FnOnce(usize) -> u64,
     ) -> Result<(String, Option<Reservation>), String> {
-        let Some(mut lease) = self.lease else {
+        // Why: On refusal the value must drop before its lease, in field order.
+        let Some(lease) = &mut self.lease else {
             return Ok((self.value.to_string(), None));
         };
         let mut length = Length::default();
@@ -55,13 +56,13 @@ impl Reply {
         let bytes = allocation_envelope(length.0 as u64)
             .and_then(|size| size.checked_add(transport(length.0)))
             .ok_or(TOO_LARGE)?;
-        extend(&mut lease, bytes)?;
+        extend(lease, bytes)?;
         let mut text = Vec::with_capacity(length.0);
         serde_json::to_writer(&mut text, &self.value).map_err(|e| e.to_string())?;
         drop(self.value);
         let text = String::from_utf8(text).expect("JSON is UTF-8");
         lease.shrink_to(bytes);
-        Ok((text, Some(Reservation(lease))))
+        Ok((text, self.lease.map(Reservation)))
     }
 }
 
