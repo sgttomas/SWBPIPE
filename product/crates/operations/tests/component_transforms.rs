@@ -1494,7 +1494,7 @@ fn check_repeat_joint(
     assert_eq!(span.text("from_node"), Some(name("F").as_str()));
     assert_eq!(span.text("to_node"), Some(name("G").as_str()));
     near(stored(after, &span.id, "local_y"), map(Y));
-    // Why: Reflections flip the third column to keep the frame right-handed. Local rotations have opposite parity to translations.
+    // Why: After reflection the third column must flip to restore a right-handed frame.
     for id in ["ends", "local"] {
         for col in ['x', 'y', 'z'] {
             let column = |model: &Model, id: &str| {
