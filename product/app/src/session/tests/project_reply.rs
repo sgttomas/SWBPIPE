@@ -99,3 +99,104 @@ fn project_history_retains_its_grant_through_the_encoded_reply() {
     drop((actor, other, project, session));
     assert_eq!(pool.reserved_total(), 0);
 }
+
+#[test]
+fn recorded_pages_and_warnings_keep_their_identity_and_charge_until_handover() {
+    use swbpipe_case_solving::{Diagnostic, PreviewSolverMode, solve_straight_model};
+    use swbpipe_project_store::{NewSolve, Solver};
+    use swbpipe_results::reader::{DisplayUnits, Held as Table, Identity, Query};
+
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
+    let session = build(&list, jobs.clone());
+    let (revision, model) = session.current();
+    let project = session.state().project().unwrap();
+    let state = model.state_id();
+    let mut result = solve_straight_model(&model, PreviewSolverMode::SparseInteractive).unwrap();
+    let code = "unassigned".repeat(8192);
+    result.diagnostics.push(Diagnostic {
+        id: "trial".into(),
+        severity: "warning".into(),
+        code: code.clone(),
+        message: "No case".into(),
+        source: None,
+        affected_refs: Vec::new(),
+    });
+    let frame =
+        crate::publication::receive(crate::publication::encode(result, usize::MAX).unwrap())
+            .unwrap();
+    let identity = Identity {
+        state: state.clone(),
+        revision,
+        solve: "recorded".into(),
+    };
+    let table = Table::new(identity.clone(), frame, list.kinds.clone()).unwrap();
+    project
+        .record_solved_state(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &table,
+                mode: MODE,
+                solver: Solver::Person,
+                build: "trial",
+                cases: vec![],
+            },
+            &jobs,
+        )
+        .unwrap();
+    let actor = session.begin("inspect", "R").unwrap();
+    let other = pool.acquire_interactive(1 << 20).unwrap();
+    let before = pool.reserved_total();
+    let query: Query = serde_json::from_value(json!({"offset":0,"limit":100})).unwrap();
+    for (name, units) in [
+        ("read_project_page", None),
+        ("read_project_page", Some(DisplayUnits::Stored)),
+        ("read_project_warnings", None),
+    ] {
+        let mut args = json!(identity);
+        if name == "read_project_page" {
+            args["query"] = json!({"offset":0,"limit":100});
+            if let Some(units) = units {
+                args["query"]["units"] = json!(units);
+            }
+        }
+        let raw = packet(args);
+        let expected = session.window(name, &raw).unwrap();
+        assert_eq!(expected["current"], false);
+        assert_eq!(expected["identity"], json!(identity));
+        assert_eq!(expected["project_revision"], revision);
+        if name == "read_project_warnings" {
+            assert!(
+                expected["warnings_of_no_case"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!(code))
+            );
+        } else if let Some(units) = units {
+            assert_eq!(
+                expected["rows"],
+                json!(table.table(&query, units).unwrap().rows)
+            );
+            assert!(expected["places"]["tip"]["shown_metres"].is_array());
+        } else {
+            assert_eq!(expected["rows"], json!(table.page(&query).unwrap().rows));
+        }
+        let (reply, measured) = measure(|| actor.call_with_reply(name, &raw).unwrap());
+        let held = pool.reserved_total() - before;
+        assert!(measured.live_requested > 64 * 1024);
+        assert!(measured.live_priced as u64 <= held);
+        assert_eq!(reply.value(), &expected);
+        let (text, reservation) = reply.into_text(|_| 0).unwrap();
+        assert_eq!(text, expected.to_string());
+        assert_eq!(
+            pool.reserved_total() - before,
+            allocation_envelope(text.len() as u64).unwrap()
+        );
+        drop((text, reservation));
+        assert_eq!(pool.reserved_total(), before);
+    }
+    drop((other, actor, project, session));
+    assert_eq!(pool.reserved_total(), 0);
+}

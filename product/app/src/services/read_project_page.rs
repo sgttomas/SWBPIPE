@@ -1,8 +1,8 @@
 //! Read a historical page without selecting or recreating a live job.
 use super::{Answer, Implementation, ProjectRead, Registration, Request};
-use crate::{names::Names, wire::value};
-use serde_json::Value;
-use swbpipe_model_records::model::Model;
+use crate::{names::Names, reply::project, views::SolvedPoint};
+use serde::Serialize;
+use std::collections::BTreeMap;
 use swbpipe_project_store::Need;
 use swbpipe_results::reader::{Column, DisplayUnits, MAX_PAGE_ROWS, Query, TablePage};
 
@@ -28,7 +28,7 @@ fn read(context: ProjectRead<'_>, request: &Request) -> Answer {
     if !(1..=MAX_PAGE_ROWS).contains(&query.limit) {
         return Err(format!("Request between 1 and {MAX_PAGE_ROWS} rows."));
     }
-    let (project, table, identity) = context.recorded(args)?;
+    let (_, table, identity) = context.recorded(args)?;
     let need = if args["query"].get("filter").is_some()
         || query.sort.is_some()
         || query.locate.is_some()
@@ -37,39 +37,63 @@ fn read(context: ProjectRead<'_>, request: &Request) -> Answer {
     } else {
         Need::Rows(query.limit)
     };
+    let project_revision = context.revision;
     table
-        .read(
+        .read_with_model(
             context.catalogue.kinds.clone(),
             identity.revision,
             need,
             context.memory,
-            |held| {
-                let mut reply = if let Some(units) = units {
+            |held, model| {
+                if let Some(units) = units {
                     let page = held.table(&query, units)?;
-                    project.with_model(&identity.state, context.memory, |model| {
-                        display(model, &page)
-                    })
+                    let (names, places) = display(model, &page);
+                    project(
+                        context.reply,
+                        &Reading {
+                            page: &page,
+                            names,
+                            places: Some(places),
+                            current: false,
+                            project_revision,
+                        },
+                    )
                 } else {
                     let page = held.page(&query)?;
-                    project.with_model(&identity.state, context.memory, |model| {
-                        let names = Names::rows(model, page.rows.iter().map(|entry| &entry.row));
-                        let mut reply = value(&page);
-                        reply["names"] = value(names);
-                        reply
-                    })
+                    let names = Names::rows(model, page.rows.iter().map(|entry| &entry.row));
+                    project(
+                        context.reply,
+                        &Reading {
+                            page: &page,
+                            names,
+                            places: None,
+                            current: false,
+                            project_revision,
+                        },
+                    )
                 }
-                .map_err(|e| e.to_string())?;
-                reply["current"] = false.into();
-                reply["project_revision"] = context.revision.into();
-                Ok(reply)
             },
         )
         .map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+struct Reading<'a, T> {
+    #[serde(flatten)]
+    page: &'a T,
+    names: Names<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    places: Option<BTreeMap<&'a str, SolvedPoint<'a>>>,
+    current: bool,
+    project_revision: u64,
+}
+
 // Why: Asking the stored reader for each ordinal again would read the same values twice.
-fn display(model: &Model, page: &TablePage<'_>) -> Value {
-    let mut places = serde_json::Map::new();
+fn display<'a>(
+    model: &'a swbpipe_model_records::model::Model,
+    page: &'a TablePage<'_>,
+) -> (Names<'a>, BTreeMap<&'a str, SolvedPoint<'a>>) {
+    let mut places = BTreeMap::new();
     let mut ids = Vec::new();
     for row in &page.rows {
         for ((key, _), text) in page.columns.iter().zip(&row.cells) {
@@ -81,7 +105,7 @@ fn display(model: &Model, page: &TablePage<'_>) -> Value {
                     if !places.contains_key(original)
                         && let Some(point) = crate::views::solved_point(model, original)
                     {
-                        places.insert(original.to_owned(), point);
+                        places.insert(original, point);
                     }
                 }
                 Column::Case => {
@@ -93,8 +117,5 @@ fn display(model: &Model, page: &TablePage<'_>) -> Value {
             }
         }
     }
-    let mut reply = value(page);
-    reply["names"] = value(Names::places(model, ids.into_iter()));
-    reply["places"] = Value::Object(places);
-    reply
+    (Names::places(model, ids.into_iter()), places)
 }

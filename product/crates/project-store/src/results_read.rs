@@ -535,6 +535,23 @@ impl SolveTable {
         read(&mut table).map_err(ProjectError::Refused)
     }
 
+    /// Lend the recorded model alongside its results, sharing the same SQLite page caches.
+    pub fn read_with_model<T>(
+        &self,
+        kinds: Arc<Kinds>,
+        revision: u64,
+        need: Need,
+        memory: &dyn Memory,
+        read: impl FnOnce(&mut Held, &swbpipe_model_records::model::Model) -> Result<T, String>,
+    ) -> Result<T, ProjectError> {
+        self.read(kinds, revision, need, memory, |table| {
+            let source = self
+                .with(|store| store.model_for_reading(&self.state, memory))
+                .map_err(|error| error.to_string())?;
+            read(table, &source.0)
+        })
+    }
+
     /// The member field recorded with a row, in the order of its stations.
     pub fn spans(
         &self,

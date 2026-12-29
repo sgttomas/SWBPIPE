@@ -10,6 +10,14 @@ inventory::submit! {
     }
 }
 
+#[derive(serde::Serialize)]
+struct Warnings<'a> {
+    identity: &'a swbpipe_results::reader::Identity,
+    project_revision: u64,
+    current: bool,
+    warnings_of_no_case: &'a std::collections::BTreeSet<String>,
+}
+
 fn read(context: ProjectRead<'_>, request: &Request) -> Answer {
     let (project, table, identity) = context.recorded(&request.arguments)?;
     table
@@ -27,10 +35,15 @@ fn read(context: ProjectRead<'_>, request: &Request) -> Answer {
                 if codes.iter().any(|code| code.trim().is_empty()) {
                     return Err("A recorded warning has no code.".into());
                 }
-                Ok(serde_json::json!({
-                    "identity":identity, "project_revision":context.revision,
-                    "current":false, "warnings_of_no_case":codes
-                }))
+                crate::reply::project(
+                    context.reply,
+                    &Warnings {
+                        identity: &identity,
+                        project_revision: context.revision,
+                        current: false,
+                        warnings_of_no_case: &codes,
+                    },
+                )
             },
         )
         .map_err(|error| error.to_string())

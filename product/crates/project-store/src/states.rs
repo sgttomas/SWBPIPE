@@ -205,11 +205,28 @@ impl Store {
         id: i64,
         memory: &dyn Memory,
     ) -> Result<(M, Box<dyn Lease>), ProjectError> {
+        self.load_model(id, memory, false)
+    }
+
+    pub(crate) fn model_for_reading(
+        &self,
+        state: &str,
+        memory: &dyn Memory,
+    ) -> Result<(Model, Box<dyn Lease>), ProjectError> {
+        self.load_model(self.state_known(state)?, memory, true)
+    }
+
+    fn load_model<M: FileModel>(
+        &self,
+        id: i64,
+        memory: &dyn Memory,
+        beside_reader: bool,
+    ) -> Result<(M, Box<dyn Lease>), ProjectError> {
         let (hash, bytes, weight, packed) = self.model_sizes(id)?;
         let needed = [weight, bytes, memory::text(packed), memory::FIXED]
             .into_iter()
             .fold(0, u64::saturating_add);
-        let held = memory::take(memory, "a model", needed)?;
+        let mut held = memory::take(memory, "a model", needed)?;
         let text = self.model_text(id, bytes)?;
         if Weight::of(text.as_bytes()).price() > weight {
             return Err(ProjectError::Damaged(
@@ -224,6 +241,10 @@ impl Store {
             return Err(ProjectError::Damaged(format!(
                 "The model of state {hash} is not the one recorded."
             )));
+        }
+        // Why: Once the model is checked, a simultaneous reading already holds both caches of this connection.
+        if beside_reader {
+            held.shrink_to(needed - 2 * crate::format::CACHE_BYTES);
         }
         Ok((model, held))
     }

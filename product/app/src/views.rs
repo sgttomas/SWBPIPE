@@ -53,7 +53,14 @@ fn point(row: &Record) -> Point<'_> {
     }
 }
 
-pub(crate) fn solved_point(model: &Model, id: &str) -> Option<Value> {
+#[derive(Serialize)]
+pub(crate) struct SolvedPoint<'a> {
+    #[serde(flatten)]
+    position: Point<'a>,
+    shown_metres: [Option<String>; 3],
+}
+
+pub(crate) fn solved_point<'a>(model: &'a Model, id: &str) -> Option<SolvedPoint<'a>> {
     let record = model.solved_record(id)?;
     let node = match record.kind.as_str() {
         "node" => record,
@@ -63,9 +70,7 @@ pub(crate) fn solved_point(model: &Model, id: &str) -> Option<Value> {
     (node.kind == "node").then(|| {
         let position = point(node);
         let shown = position.metres.map(|n| n.map(swbpipe_results::reader::rounded));
-        let mut reply = value(position);
-        reply["shown_metres"] = value(shown);
-        reply
+        SolvedPoint { position, shown_metres: shown }
     })
 }
 
