@@ -5,7 +5,7 @@ mod fixture;
 mod requests;
 
 use open_pipe_stress_canonical_json::model::{Author, Model};
-use open_pipe_stress_operation_applier::editor::{Editor, History, Travel};
+use open_pipe_stress_operation_applier::editor::{Action, Editor, History, Travel};
 use requests::*;
 use serde_json::{json, Value};
 
@@ -79,10 +79,11 @@ fn target<'a>(data: &'a mut Value, kind: &str) -> &'a mut Value {
     }
 }
 
-// Start with pending labels, each with its own source note.
+// Why: Distinct notes on pending values expose accidental confirmation or source changes.
 fn labeled(kind: &str, fields: &[&str]) -> (Model, String) {
     let model = fixture::document();
     let mut data = json!(model.records());
+    data["project"]["id"] = json!("job-7");
     let person = &model.records().project.source;
     let rows = data["records"].as_array_mut().unwrap();
     if kind != "project" && !rows.iter().any(|row| row["kind"] == kind) {
@@ -111,6 +112,27 @@ fn labeled(kind: &str, fields: &[&str]) -> (Model, String) {
     }
     let id = row["id"].as_str().unwrap().to_owned();
     (Model::open(&data.to_string()).unwrap(), id)
+}
+
+#[test]
+fn only_the_missing_label_fields_are_offered() {
+    let list = catalogue();
+    let op = list.operation("edit_record_labels").unwrap();
+    let Action::Modify {
+        records,
+        default_record,
+    } = &op.effect
+    else {
+        panic!("Expected a field edit")
+    };
+    assert!(default_record.is_none());
+    assert_eq!(records.len(), targets().count());
+    for (kind, fields) in targets() {
+        assert_eq!(records[kind].len(), fields.len());
+        assert!(records[kind]
+            .iter()
+            .all(|key| fields.contains(&key.as_str())));
+    }
 }
 
 #[test]
@@ -213,7 +235,8 @@ fn malformed_or_out_of_scope_labels_refuse_the_whole_batch_for_both_actors() {
                 json!({"force_y":{"value":3,"unit":"kN"}}),
             ),
             edit("case", "case", json!({"name":"West"})),
-            edit("project", "project", json!({"up":"+X"})),
+            edit("project", "job-7", json!({"up":"+X"})),
+            edit("project", "project", json!({"name":"West"})),
             edit("node", "node", json!({"name":"West"})),
             remove("name"),
             remove("kept"),
