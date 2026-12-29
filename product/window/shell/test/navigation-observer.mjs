@@ -69,6 +69,27 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
       }
     }
   }
+  if (step.id==="ratio-start" || step.id==="ratio-end") {
+    o.native=await state();
+    o.input=window.viewInput;
+    o.solve=readingTarget("Solve to evaluate").value;
+  }
+  if (step.id.startsWith("ratio-pick-")) {
+    const [,,action,index]=step.id.split("-");
+    const cells=list('.ratio-grid tbody td[data-column="ratio"]').filter(drawn);
+    o.ratios=cells.map(cell=>cell.textContent);
+    o.solve=readingTarget("Solve to evaluate").value;
+    const cell=cells[index], row=cell.closest("tr");
+    row.focus();
+    cell.scrollIntoView({block:"center",behavior:"instant"});
+    const box=cell.getBoundingClientRect();
+    if (!cell.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))) throw Error("Ratio is covered");
+    const before=JSON.stringify(window.viewInput);
+    if (action==="click") cell.click();
+    else row.dispatchEvent(new KeyboardEvent("keydown",{key:action==="enter"?"Enter":" ",bubbles:true,cancelable:true}));
+    await until(()=>JSON.stringify(window.viewInput)!==before,3500,"a new drawing selection for "+step.id);
+    await pause();
+  }
   if (!target) return;
   const inFrame = (item,clip) => {
     const box=item.getBoundingClientRect(), area=clip.getBoundingClientRect();

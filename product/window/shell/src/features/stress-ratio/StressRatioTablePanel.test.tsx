@@ -38,15 +38,75 @@ example("a chosen row gives each input in the unit it was solved or entered in, 
   const read = (label: string) => screen.getByLabelText(label).textContent;
   assert.deepEqual([read("Ratio"), read("Value"), read("Limit")], ["0.967523", "200.125 MPa", "30.0000 ksi"]);
   assert.deepEqual([read("Input stress"), read("Input wall")], ["200.125 MPa, solved as row-0", "0.25 in, entered"]);
+  assert.deepEqual(picked.splice(0), [{ kind: "pipe", id: "P-0" }]);
   click("Show P-0 in model");
   assert.deepEqual(picked, [{ kind: "pipe", id: "P-0" }]);
+});
+
+example("equal ratios use the activated row's raw place on click, Enter and Space", async () => {
+  const names = { ...page().names, N: { kind: "node" }, S: { kind: "support" } };
+  const equal = ["N", "S", "P-1", "P-0"].map((entity_ref, i) => ({
+    ...row(8 - i, "within", { place: "Same label", ratio: "0.500000" }), places: [{ entity_ref }],
+  }));
+  const { props } = await client(() => page({ names, rows: equal, total: equal.length }));
+  const picked: unknown[] = [];
+  render(<StressRatioTablePanel {...props} onSelect={key => picked.push(key)} />);
+  const cells = within(await table()).getAllByText("0.500000");
+  assert.deepEqual(picked, []);
+  fireEvent.click(cells[0]);
+  fireEvent.keyDown(cells[1].closest("tr")!, { key: "Enter" });
+  fireEvent.keyDown(cells[2].closest("tr")!, { key: " " });
+  fireEvent.keyDown(cells[2].closest("tr")!, { key: " ", repeat: true });
+  fireEvent.keyDown(cells[3].closest("tr")!, { key: "ArrowDown" });
+  fireEvent.click(cells[3]);
+  assert.deepEqual(picked, [{ kind: "node", id: "N" }, { kind: "support", id: "S" },
+    { kind: "bend", id: "B-1" }, { kind: "pipe", id: "P-0" }]);
+});
+
+example("an unresolved, non-spatial or ambiguous outcome opens its details without choosing a target", async () => {
+  const names = { ...page().names, material: { kind: "material" }, gone: { kind: "pipe" } };
+  const items = [[], ["unknown"], ["material"], ["gone"], ["P-0", "unknown"], ["P-0", "P-1"]].map((ids, i) => ({
+    ...row(i, "within", { rule: "Rule " + i, ratio: "1" }), places: ids.map(entity_ref => ({ entity_ref })),
+  }));
+  const { props } = await client(() => page({ names, rows: items, total: items.length }));
+  const picked: unknown[] = [];
+  render(<StressRatioTablePanel {...props} onSelect={key => picked.push(key)} />);
+  for (const [i, line] of within(await table()).getAllByRole("row").slice(1).entries()) {
+    fireEvent.click(line);
+    assert.equal(screen.getByLabelText("Rule").textContent, "Rule " + i);
+  }
+  assert.deepEqual(picked, []);
+  click("Show B-1 in model");
+  assert.deepEqual(picked, [{ kind: "bend", id: "B-1" }]);
+});
+
+example("only a current solve on the open state and pack can select a place", async () => {
+  const earlier = page({ current: false });
+  const wrongState = page({ identity: { ...earlier.identity, state: "another state" } });
+  const otherPack = page({ pack: { ...earlier.pack, revision: 5 } });
+  const picked: unknown[] = [];
+  for (const answer of [earlier, wrongState, otherPack, page()]) {
+    const { props } = await client(() => answer);
+    const { unmount } = render(<StressRatioTablePanel {...props} onSelect={key => picked.push(key)} />);
+    const cell = within(await table()).getByText("0.967523");
+    if (answer.current && answer !== wrongState && answer !== otherPack) {
+      // The native view advances before React has replaced the table.
+      props.session.snapshot = () => ({ ...props.snapshot, view: { ...props.snapshot.view!, revision: 3 } });
+    }
+    fireEvent.click(cell);
+    assert.equal(screen.getByLabelText("Ratio").textContent, "0.967523");
+    const button = screen.queryByRole("button", { name: "Show P-0 in model" });
+    if (button) fireEvent.click(button);
+    assert.deepEqual(picked, []);
+    unmount();
+  }
 });
 
 example("a kind and a page are asked of the evaluation and never cut from the rows in the window", async () => {
   const many = (offset: number) => page({ offset, total: 60, rows: Array.from({ length: Math.min(25, 60 - offset) }, (_, index) =>
     row(offset + index, "within", { outcome: "Within", ratio: "0.5" })) });
   const { props, calls } = await client((_, args) => many(args.query.offset));
-  render(<StressRatioTablePanel {...props} />);
+  render(<StressRatioTablePanel {...props} onSelect={() => assert.fail("paging or filtering selected a record")} />);
   await table();
   click("Next");
   await screen.findByText("26–50 of 60");
