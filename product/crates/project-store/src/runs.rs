@@ -1,9 +1,10 @@
 //! A run of a rule pack on a recorded solve, kept whole: what it was given and what it gave.
 use crate::{
-    Project, ProjectError, Source, Store,
+    LibraryInput, Project, ProjectError, Source, Store,
     digests::{Mark, Stream, mark},
     entries::{entry_digest, insert_entry},
     format::{check_file, shown},
+    library_input::LibraryBindings,
     memory::{self, Lease, Memory},
     results_write::Names,
     states,
@@ -14,15 +15,6 @@ use std::collections::{HashMap, HashSet};
 use swbpipe_model_records::model::Quantity;
 
 pub(crate) const KIND: &str = "run";
-
-/// A value the run took from a library, with the library's content.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LibraryInput {
-    pub input_id: String,
-    pub value: Quantity,
-    pub source: Source,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -315,6 +307,7 @@ impl Found<'_> {
         evaluation: &Evaluation,
         run: &Run,
         rows: u64,
+        bindings: &LibraryBindings<'_>,
         stream: &mut Stream,
     ) -> Result<(), ProjectError> {
         if evaluation.rule >= run.rules.len()
@@ -344,6 +337,15 @@ impl Found<'_> {
                 ));
             }
             Err(_) => {}
+        }
+        if evaluation
+            .entered
+            .iter()
+            .any(|e| !bindings.agrees(&e.input_id, e.read.value, &e.read.unit))
+        {
+            return Err(refuse(
+                "An entered value differs from its library input.".into(),
+            ));
         }
         let mut entered = evaluation.entered.iter().map(|entered| entered.read.value);
         if judged.numbers.iter().flatten().any(|n| !n.is_finite())
@@ -544,6 +546,7 @@ impl Project {
         let written = memory::written(run)?;
         let own = written.saturating_mul(24).saturating_add(memory::FIXED);
         let _own = memory::take(memory, "recording a run", own)?;
+        let bindings = run.library_bindings().map_err(refuse)?;
         let (solve_id, state_id) = store.solve_row(solve)?;
         if store.state_known(state)? != state_id {
             return Err(refuse(format!(
@@ -574,7 +577,7 @@ impl Project {
             details: 0,
         };
         for evaluation in evaluations() {
-            found.judge(&evaluation, run, rows, &mut stream)?;
+            found.judge(&evaluation, run, rows, &bindings, &mut stream)?;
             match &evaluation.result {
                 Ok(outcome) if outcome.exceeds => body.exceeding += 1,
                 Ok(_) => body.within += 1,
@@ -621,7 +624,7 @@ impl Project {
             let mut stream = named(run, &body.given);
             let (known, details) = (found.size(), found.details);
             for (ordinal, evaluation) in evaluations().enumerate() {
-                found.judge(&evaluation, run, rows, &mut stream)?;
+                found.judge(&evaluation, run, rows, &bindings, &mut stream)?;
                 // Why: Memory was asked for what the first reading gave, so nothing more is written.
                 if found.size() != known
                     || found.details > 2 * details
