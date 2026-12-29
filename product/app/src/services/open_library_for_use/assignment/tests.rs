@@ -274,3 +274,56 @@ fn same_labels_equal_fields_and_reused_handles_do_not_transfer_access() {
     drop((state, other));
     assert_eq!(trial.pool.reserved_total(), 0);
 }
+
+#[test]
+fn taking_a_field_does_not_convert_material_section_or_component_data() {
+    let trial = Trial::new();
+    let mut state = State::default();
+    let id = trial.open(
+        &mut state,
+        include_str!("../../../../tests/fixtures/library-inspection.json"),
+    );
+    let copies = state.get::<Libraries>();
+    for (record, field, kind, dimension, intended, amount, unit, note) in [
+        (
+            "Alder",
+            "elastic_modulus",
+            LibraryKind::Material,
+            "stress",
+            "Pa",
+            147.5,
+            "GPa",
+            "Invented coupon A",
+        ),
+        (
+            "Finch",
+            "wall_thickness",
+            LibraryKind::Section,
+            "length",
+            "mm",
+            0.25,
+            "in",
+            "Invented gauge E",
+        ),
+        (
+            "Oriole",
+            "radius",
+            LibraryKind::Component,
+            "length",
+            "m",
+            171.25,
+            "mm",
+            "Invented bend",
+        ),
+    ] {
+        let rules = pack(dimension, intended);
+        let assignment = choice(&id, record, field);
+        let selected = resolve(copies, &rules, &assignment).unwrap();
+        assert_eq!(selected.kind(), kind);
+        assert_eq!(selected.quantity().source, note);
+        assert!(selected.quantity().dof.is_none());
+        let value = selected.value();
+        assert_eq!(value.value, amount);
+        assert_eq!(value.unit, unit);
+    }
+}

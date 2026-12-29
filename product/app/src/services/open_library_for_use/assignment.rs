@@ -15,7 +15,6 @@ use swbpipe_rules::{
     rule_pack_document::decode_dimension,
 };
 
-/// Only names may cross the command boundary. The native reader supplies the data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::services) struct Assignment {
     input_id: String,
@@ -47,7 +46,9 @@ impl<'de> Deserialize<'de> for Assignment {
                         "record" => &mut record,
                         "field" => &mut field,
                         _ => {
-                            return Err(M::Error::custom("Unexpected member in library assignment"));
+                            return Err(M::Error::custom(
+                                "Unexpected member in library assignment",
+                            ));
                         }
                     };
                     if text.is_empty() || text.contains('\0') || slot.replace(text).is_some() {
@@ -78,7 +79,6 @@ pub(in crate::services) enum Refusal {
     Changed,
 }
 
-/// The selected quantity, its origin and the input always come from one lookup.
 pub(in crate::services) struct Selected<'a> {
     opened: &'a Arc<Opened>,
     pack: &'a Source,
@@ -124,7 +124,7 @@ impl Selected<'_> {
     }
 }
 
-/// Remembers the exact assignment and checked pack without retaining the library's grant.
+// Why: A weak association detects a reused instance key without extending the library grant.
 pub(in crate::services) struct Association {
     opened: Weak<Opened>,
     pack: Source,
@@ -185,8 +185,7 @@ pub(in crate::services) fn resolve<'a>(
         .get(&assignment.record)
         .ok_or(Refusal::Record)?;
     let quantity = record.values.get(&assignment.field).ok_or(Refusal::Field)?;
-    // Why: IF-11 checked the field, note and axis. IF-12 checks the unit against the
-    // named input's intent. Its expression unit must never replace the entered one.
+    // Why: IF-11 checked the field, note and axis. Check IF-12 compatibility without replacing the entered unit.
     let dimension = input["quantity_intent"]["dimension"]
         .as_str()
         .and_then(decode_dimension)
