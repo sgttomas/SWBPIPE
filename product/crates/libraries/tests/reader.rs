@@ -296,3 +296,69 @@ fn refuses_ambiguous_files_and_never_uses_a_path_as_an_origin() {
         assert!(Library::read(path, examples().to_string().as_bytes()).is_err());
     }
 }
+
+#[test]
+fn checks_hardware_as_supplied_without_filtering_for_a_selection() {
+    let hardware = json!({
+        "kind":"hanger",
+        "family":"variable_spring_hanger",
+        "values":{
+            "installed_load":q(89.5,"N","setup"),
+            "cold_load":q(88.0,"N","cold"),
+            "hot_load":q(90.0,"N","hot"),
+            "working_load_minimum":q(71.0,"N","lower"),
+            "working_load_maximum":q(99.0,"N","upper"),
+            "spring_stiffness":q(17.25,"lbf/in","spring"),
+            "travel_range":q(1.5,"in","travel"),
+            "movement_limit":q(23.0,"mm","stop"),
+            "variation_limit":q(0.2,"1","criterion")
+        }
+    });
+    let read = |row: &Value| {
+        let file = json!({"version":"test","records":{"Birch":row}});
+        Library::read("Hardware.json", file.to_string().as_bytes()).unwrap()
+    };
+    let complete = read(&hardware);
+    compare("Birch", &hardware, &complete.records()["Birch"]);
+    let mut partial = hardware.clone();
+    for key in [
+        "working_load_minimum",
+        "working_load_maximum",
+        "travel_range",
+        "spring_stiffness",
+    ] {
+        partial["values"].as_object_mut().unwrap().remove(key);
+    }
+    let opened = read(&partial);
+    compare("Birch", &partial, &opened.records()["Birch"]);
+
+    let rejected = |row: &Value, defect: &str| {
+        let result = read(row);
+        assert!(result.records().is_empty(), "{defect}");
+        assert_eq!(result.unreadable().len(), 1, "{defect}");
+        assert_eq!(result.unreadable()[0].name, "Birch", "{defect}");
+    };
+    for field in ["working_load_minimum", "working_load_maximum"] {
+        let mut row = hardware.clone();
+        row["values"].as_object_mut().unwrap().remove(field);
+        rejected(&row, field);
+    }
+    for field in ["working_load_minimum", "travel_range", "spring_stiffness"] {
+        let mut row = hardware.clone();
+        row["values"][field]["value"] = json!(0);
+        rejected(&row, field);
+    }
+    let mut row = hardware.clone();
+    row["values"]["working_load_minimum"]["value"] = json!(9007199254740992_u64);
+    row["values"]["working_load_maximum"]["value"] = json!(9007199254740993_u64);
+    rejected(&row, "range collapses at binary64 precision");
+    let mut row = hardware.clone();
+    row["values"]["travel_range"]["unit"] = json!("N");
+    rejected(&row, "travel is a length");
+    let mut row = hardware.clone();
+    row["source_reference"] = json!("Invented old record source");
+    rejected(&row, "unrecognized record metadata");
+    let mut row = hardware;
+    row["values"]["spring_stiffness"]["dof"] = json!("UX");
+    rejected(&row, "unrecognized quantity metadata");
+}
