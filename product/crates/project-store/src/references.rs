@@ -15,8 +15,8 @@ pub enum Choice<T> {
     Selected(T),
 }
 
-/// What to ask the person for. The original file of a draft has no recorded
-/// version label of its own. The draft's label need not be the original's.
+/// What to ask the person for. An absent version label stays absent.
+/// The draft's label need not be the original file's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Request<'a> {
     pub file: &'a str,
@@ -123,7 +123,7 @@ impl Source {
             } => {
                 let request = Request {
                     file,
-                    version: Some(version),
+                    version: (!version.is_empty()).then_some(version.as_str()),
                     content_sha256,
                 };
                 SourceCheck::Saved(request.check(choice, |found| self == found))

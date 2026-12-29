@@ -159,6 +159,55 @@ fn draft(file: Option<&str>) -> Source {
 }
 
 #[test]
+fn an_absent_version_stays_absent_when_asking_for_a_saved_file() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &rows(1.0));
+    let (mut run, evaluations) = runs_of_like_named_packs().remove(0);
+    let bytes = b"Plant rules: limit 100";
+    let source = |version: &str| Source::Saved {
+        name: "Plant rules".into(),
+        file: "plant.rules".into(),
+        version: version.into(),
+        content_sha256: digest(bytes),
+    };
+    run.source = source("");
+    let kept = project
+        .record_run(
+            &run,
+            || evaluations.iter().cloned(),
+            &model.state_id(),
+            "one",
+            &free(),
+        )
+        .unwrap();
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+    let opened = Project::open(&path, &free()).unwrap();
+    let saved = opened.project.run(&kept.name, &free()).unwrap().run.source;
+    assert_eq!(saved, source(""));
+    let wanted = Request {
+        file: "plant.rules",
+        version: None,
+        content_sha256: &digest(bytes),
+    };
+    assert_eq!(
+        saved.check_file(Choice::Missing),
+        SourceCheck::Saved(Missing(wanted))
+    );
+    assert_eq!(
+        saved.check_file(Selected(&source(""))),
+        SourceCheck::Saved(Exact)
+    );
+    assert_eq!(
+        saved.check_file(Selected(&source("Plant rules"))),
+        SourceCheck::Saved(Different)
+    );
+}
+
+#[test]
 fn an_identical_digest_does_not_override_the_pack_name_file_version_or_draft_status() {
     let saved = pack("plant.rules", EDIT);
     let mut renamed = saved.clone();
