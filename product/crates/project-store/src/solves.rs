@@ -156,11 +156,18 @@ fn label_digest(target: &str, texts: [&str; 3]) -> String {
 impl Store {
     pub(crate) fn state_hash(&self, id: i64) -> Result<String, ProjectError> {
         let database = self.holder("state", id);
+        // Why: A table lookup has no grant for anything longer than the 64-byte model hash.
         self.link
-            .prepare_cached(&format!("SELECT hash FROM {database}.state WHERE id = ?1"))?
-            .query_row([id], |row| row.get(0))
+            .prepare_cached(&format!(
+                "SELECT CASE WHEN octet_length(hash) <= 64 THEN hash END AS hash
+                 FROM {database}.state WHERE id = ?1"
+            ))?
+            .query_row([id], |row| row.get::<_, Option<String>>(0))
             .optional()?
-            .ok_or_else(|| ProjectError::Damaged("It names a model state it does not hold.".into()))
+            .ok_or_else(|| {
+                ProjectError::Damaged("It names a model state it does not hold.".into())
+            })?
+            .ok_or_else(|| ProjectError::Damaged("A model state hash is too long.".into()))
     }
 
     fn solve_known(&self, name: &str) -> Result<bool, ProjectError> {

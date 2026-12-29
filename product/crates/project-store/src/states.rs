@@ -167,19 +167,17 @@ impl Store {
         self.model_row(id, memory)
     }
 
-    fn model_sizes(&self, id: i64) -> Result<(String, u64, u64, u64), ProjectError> {
+    // Why: Pricing precedes the grant. Only the subsequent model check needs the hash.
+    fn model_sizes(&self, id: i64) -> Result<(u64, u64, u64), ProjectError> {
         let database = self.holder("state", id);
         // Why: The sizes set the model grant. Preserve numeric values and reject other types without copying them.
         self.link
             .prepare_cached(&format!(
-                "SELECT hash,
-                        CASE typeof(bytes) WHEN 'text' THEN '' WHEN 'blob' THEN x'' ELSE bytes END AS bytes,
+                "SELECT CASE typeof(bytes) WHEN 'text' THEN '' WHEN 'blob' THEN x'' ELSE bytes END AS bytes,
                         CASE typeof(weight) WHEN 'text' THEN '' WHEN 'blob' THEN x'' ELSE weight END AS weight,
                         octet_length(model) FROM {database}.state WHERE id = ?1"
             ))?
-            .query_row([id], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-            })
+            .query_row([id], |row| row.try_into())
             .optional()?
             .ok_or_else(|| ProjectError::Damaged("The model's state is missing.".into()))
     }
@@ -193,14 +191,37 @@ impl Store {
         memory::unpack(&packed, bytes)
     }
 
-    pub(crate) fn model_text_price(&self, id: i64) -> Result<u64, ProjectError> {
-        let (_, bytes, _, packed) = self.model_sizes(id)?;
+    pub(crate) fn model_text_price(
+        &self,
+        id: i64,
+        memory: &dyn Memory,
+    ) -> Result<u64, ProjectError> {
+        // Why: Reaching the model size past an oversized field can fill the page cache before the solve is priced.
+        let database = self.holder("state", id);
+        let needs_cache: bool = self
+            .link
+            .query_row(
+                &format!(
+                    "SELECT octet_length(hash) > 64 OR octet_length(recorded) > 64
+                         OR typeof(bytes) != 'integer' OR typeof(weight) != 'integer'
+                     FROM {database}.state WHERE id = ?1"
+                ),
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| ProjectError::Damaged("The model's state is missing.".into()))?;
+        let _measuring = needs_cache
+            .then(|| memory::take(memory, "checking a solve", memory::FIXED))
+            .transpose()?;
+        let (bytes, _, packed) = self.model_sizes(id)?;
         Ok(memory::text(bytes).saturating_add(memory::text(packed)))
     }
 
     // Why: The hash is of the stored text, so the model need not be built to check it.
     pub(crate) fn check_model_text(&self, id: i64) -> Result<String, ProjectError> {
-        let (hash, bytes, weight, _) = self.model_sizes(id)?;
+        let (bytes, weight, _) = self.model_sizes(id)?;
+        let hash = self.state_hash(id)?;
         let text = self.model_text(id, bytes)?;
         let whole = format!("{:x}", Sha256::digest(&text)) == hash;
         if whole && Weight::of(text.as_bytes()).price() == weight {
@@ -212,11 +233,12 @@ impl Store {
     }
 
     pub(crate) fn model_row(&self, id: i64, memory: &dyn Memory) -> Result<Model, ProjectError> {
-        let (hash, bytes, weight, packed) = self.model_sizes(id)?;
+        let (bytes, weight, packed) = self.model_sizes(id)?;
         let needed = [weight, bytes, memory::text(packed), memory::FIXED]
             .into_iter()
             .fold(0, u64::saturating_add);
         let _held = memory::take(memory, "a model", needed)?;
+        let hash = self.state_hash(id)?;
         let text = self.model_text(id, bytes)?;
         if Weight::of(text.as_bytes()).price() > weight {
             return Err(ProjectError::Damaged(

@@ -1092,7 +1092,7 @@ impl Store {
             Ok(self
                 .known_price(kept.rows as u64, kept.size)?
                 .saturating_add(memory::text(text))
-                .saturating_add(self.model_text_price(state)?))
+                .saturating_add(self.model_text_price(state, memory)?))
         };
         let of_solve = |error: ProjectError| match self.solve_name(id) {
             Ok(name) => error.of_solve(&name),

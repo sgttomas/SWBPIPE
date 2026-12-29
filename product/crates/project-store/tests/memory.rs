@@ -151,6 +151,114 @@ fn sqlite_is_measured_by_what_it_asks_for() {
 }
 
 #[test]
+fn an_older_solve_never_copies_an_oversized_state_hash() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("healthy.swbpipe");
+    let broken = folder.file("broken.swbpipe");
+    let first = Model::from_records(support::complete()).unwrap();
+    let latest = changed(&first, 44.0);
+    {
+        let project = Project::new().unwrap();
+        record(&project, &first, "older", &rows(1.0)[..1]);
+        project.save(&path, &first, &free()).unwrap();
+        project.save(&path, &latest, &free()).unwrap();
+    }
+    std::fs::copy(&path, &broken).unwrap();
+    damage(
+        &broken,
+        "UPDATE state SET hash = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1",
+    );
+    let open = |path: &Path| {
+        cells();
+        let opened = Project::open(path, &free()).unwrap();
+        assert_eq!(opened.model.stored(), latest.stored());
+        assert!(cells().is_empty());
+        opened.project
+    };
+    let pool = free();
+    open(&path).verify("older", &pool).unwrap();
+    let price = pool.most();
+    assert_eq!(cells().len(), 2);
+    assert!(price > FIXED);
+    let old_time = folder.file("old-time.swbpipe");
+    std::fs::copy(&path, &old_time).unwrap();
+    // Why: The time belongs to the history. A solve with its original model is still verifiable.
+    damage(
+        &old_time,
+        "UPDATE state SET recorded = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1",
+    );
+    for file in [&path, &broken, &old_time] {
+        let bad_history = file != &path;
+        let bad_hash = file == &broken;
+        for visited in [false, true] {
+            let ready = || {
+                let project = open(file);
+                if visited {
+                    let history = project.history(&free());
+                    if bad_history {
+                        assert!(matches!(history, Err(ProjectError::Damaged(_))));
+                    } else {
+                        assert_eq!(history.unwrap().len(), 2);
+                    }
+                    assert!(cells().is_empty());
+                }
+                project
+            };
+            let project = ready();
+            // Why: Looking up the table has no grant and must not copy unbounded state text.
+            let (table, held) = support::below::live_peak(|| project.table("older"));
+            println!("Table {file:?}, visited {visited}, held {held}");
+            assert!(cells().is_empty());
+            assert!(held < 512 * 1024, "table held {held}");
+            if bad_hash {
+                assert!(
+                    matches!(table, Err(ProjectError::Damaged(reason)) if reason.contains("older"))
+                );
+            } else {
+                assert_eq!(table.unwrap().len(), 2);
+            }
+            for limit in [price, price - 1, FIXED, FIXED - 1, 0] {
+                let project = ready();
+                let pool = Pool::of(limit);
+                let (result, held) = support::below::live_peak(|| project.verify("older", &pool));
+                let taken = pool.most();
+                println!("Verify limit {limit}, took {taken}, held {held}");
+                assert_eq!(pool.now(), 0);
+                if taken == 0 {
+                    assert!(held < 512 * 1024, "verify held {held} before the grant");
+                } else {
+                    assert!(held <= taken, "verify held {held} of {taken}");
+                }
+                if limit < price {
+                    assert!(matches!(result, Err(ProjectError::Memory { .. })));
+                    assert_eq!(
+                        taken,
+                        if bad_history && limit >= FIXED {
+                            FIXED
+                        } else {
+                            0
+                        }
+                    );
+                } else {
+                    assert_eq!(taken, price);
+                    if !bad_hash {
+                        result.unwrap();
+                        assert_eq!(cells().len(), 2);
+                        continue;
+                    }
+                    assert!(
+                        matches!(result, Err(ProjectError::Damaged(reason)) if reason.contains("older"))
+                    );
+                }
+                assert!(cells().is_empty());
+            }
+        }
+    }
+}
+
+#[test]
 fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     let _alone = alone();
     let folder = Folder::new();
