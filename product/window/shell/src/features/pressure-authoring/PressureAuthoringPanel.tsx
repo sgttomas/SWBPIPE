@@ -1,3 +1,4 @@
+import {PressureCurrent, PressureList, pressureIds, regionPrompt} from "./PressureList.js";
 import {RecordOptions, identityLabel} from "../entry/recordOptions.js";
 import { useEffect, useId, useState } from "react";
 import { rowName, type TableRow } from "@swbpipe/tables";
@@ -193,21 +194,20 @@ export function PressureRegionsEditor({loadCase,records}:{loadCase:TableRow;reco
   const current = loadCase.fields.pressure_regions?.entered?.value;
   const ids:string[] = Array.isArray(current) ? current : [];
   const regions = records.filter(row => row.kind === "pressure_region");
+  const regionIds = regions.map(row => row.id);
   const [edit,setEdit] = useState("");
   const region = regions.find(row => row.id === edit);
   return <section aria-label="Case pressure regions"><h4>Pressure regions — {title === loadCase.id ? identityLabel(loadCase.id) : title}</h4>
     <p data-testid="pressure-regions-fact">{pressureRegionsFact(loadCase)}</p>
     <p>{PRESSURE_REGION_DEFINITION}</p>
-    <Current row={loadCase} recordPrompt="Choose…" fields={["pressure_regions","pressure_condition"]}/>
-    {ids.filter(id => id !== edit).map(id => <Current key={id} recordPrompt="Add a pressure region to this case" row={regions.find(row => row.id === id)}/>)}
+    <PressureCurrent row={loadCase}/>
+    {ids.filter(id => id !== edit).map(id => <PressureCurrent key={id} row={regions.find(row => row.id === id)}/>)}
     <Commit label="Use existing pressure regions" build={data => {
-      const next = text(data,"pressure_regions").split("\n").map(id => id.trim());
-      if (next.some(id => !regions.some(row => row.id === id))) throw Error("Choose an existing region for each line.");
+      const next = pressureIds(data,"pressure_regions",regionIds);
+      if (!next || next.some(id => !regionIds.includes(id))) throw Error("Choose an existing region for each line.");
       return caseRegions(loadCase,next);
     }}>
-      <label>Pressure region IDs in order, one per line
-        <textarea aria-label="Pressure region IDs" name="pressure_regions" required/>
-      </label>
+      <PressureList field="pressure_regions" options={regionIds}/>
     </Commit>
     <Commit label="Set no pressure regions" build={() => caseRegions(loadCase,[])}/>
     {Array.isArray(current) && <Commit label="Remove pressure region choice" build={() => ({
@@ -215,7 +215,7 @@ export function PressureRegionsEditor({loadCase,records}:{loadCase:TableRow;reco
     })}/>}
     <label>Pressure region to edit
       <select aria-label="Pressure region to edit" value={edit} onChange={event => setEdit(event.target.value)}>
-        <RecordOptions ids={regions.map(row => row.id)} prompt="Add a pressure region to this case"/>
+        <RecordOptions ids={regionIds} prompt={regionPrompt}/>
       </select>
     </label>
     <RegionForm key={edit} records={records} region={region} attach={id => caseRegions(loadCase,[...ids,id])}/>
