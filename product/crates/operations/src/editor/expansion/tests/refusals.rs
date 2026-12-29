@@ -13,16 +13,17 @@ use std::collections::BTreeMap;
 fn declaration(name: &str) -> Value {
     json!({"name":name, "description":"Exercise a resolved model edit",
         "effect":{"action":"expand","fields":["name"]},
-        "example":{"target":"origin","values":{"name":"specimen"}}})
+        "example":{"target":"origin","run":{"name":"specimen"}}})
 }
 
 fn intent(name: &str) -> Value {
     json!({"id":"outer","operation":"trial_edit","arguments":{
-        "target":"origin","values":{"name":name}}})
+        "target":"origin","run":{"name":name}}})
 }
 
 fn resolve(list: &Catalogue, _: &Model, input: ExpansionInput<'_>) -> Result<Expansion, String> {
-    let ExpansionInput { target, values, .. } = input;
+    let values: Values = input.decode()?;
+    let target = input.target;
     let Some(Datum::Text(name)) = values.get("name") else {
         return Err("Expected a name".into());
     };
@@ -52,12 +53,14 @@ fn resolve(list: &Catalogue, _: &Model, input: ExpansionInput<'_>) -> Result<Exp
                 arguments: create.example.clone(),
             };
             return Ok(Expansion {
+                retain: &["name"],
                 calls: vec![call],
                 selection: vec![],
             });
         }
         "empty" => {
             return Ok(Expansion {
+                retain: &["name"],
                 calls: vec![],
                 selection: vec![],
             })
@@ -91,6 +94,7 @@ fn resolve(list: &Catalogue, _: &Model, input: ExpansionInput<'_>) -> Result<Exp
         _ => {}
     }
     Ok(Expansion {
+        retain: &["name"],
         calls: vec![first, second],
         selection: vec![],
     })
@@ -134,8 +138,8 @@ fn the_catalogue_requires_one_binding_and_a_valid_declaration() {
     for (path, bad) in [
         ("/effect/fields", json!([])),
         ("/effect/fields", json!(["name", "name"])),
-        ("/example/values", json!({"extra":"x"})),
-        ("/example/values", json!({})),
+        ("/example/run", json!({"extra":"x"})),
+        ("/example/run", json!({})),
     ] {
         let mut malformed = trial.clone();
         *malformed.pointer_mut(path).unwrap() = bad;
@@ -231,7 +235,7 @@ fn callers_cannot_supply_the_resolution_or_expand_through_import() {
             assert!(editor.apply(actor, "rejected", &extra.to_string()).is_err());
         }
         let mut extra = input.clone();
-        extra["arguments"]["values"]["undeclared"] = json!("value");
+        extra["arguments"]["run"]["undeclared"] = json!("value");
         assert!(editor.apply(actor, "rejected", &extra.to_string()).is_err());
         let mut input = intent("create");
         input["arguments"]["target"] = node["arguments"]["target"].clone();

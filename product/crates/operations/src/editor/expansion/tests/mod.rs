@@ -1,5 +1,8 @@
+mod cuts;
 mod named_steps;
 mod refusals;
+mod structured;
+mod turns;
 
 use super::{Binding, Catalogue, Expander};
 use open_pipe_stress_canonical_json::model::Author;
@@ -7,6 +10,11 @@ use std::path::Path;
 
 #[path = "../../../../tests/support/editor.rs"]
 mod fixture;
+
+#[path = "../../../../../model-records/tests/support/cantilever.rs"]
+mod beam;
+#[path = "../../../../tests/support/weights.rs"]
+mod weights;
 
 const AUTHORS: [Author; 2] = [Author::Person, Author::Assistant];
 

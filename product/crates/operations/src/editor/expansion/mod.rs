@@ -1,9 +1,9 @@
 //! Resolve a named model edit on the private state at its place in the batch.
 use super::{
     history, parse, snapshot, Action, Arguments, Author, Call, Catalogue, Change, Datum, Document,
-    Editor, Model, RecordChange, Values,
+    Editor, Model, RecordChange, RunFields, Values,
 };
-use serde::Serialize;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::HashSet;
 
 automod::dir!("src/editor/expansion");
@@ -43,12 +43,100 @@ pub type Expander = fn(&Catalogue, &Model, ExpansionInput<'_>) -> Result<Expansi
 pub struct ExpansionInput<'a> {
     pub id: &'a str,
     pub target: &'a str,
-    pub values: &'a Values,
+    pub run: &'a RunFields,
+}
+
+impl ExpansionInput<'_> {
+    /// Decode the structured arguments with the individual operation's types and checks.
+    pub fn decode<T: DeserializeOwned + Serialize>(&self) -> Result<T, String> {
+        parse(&serde_json::to_string(self.run).map_err(|e| e.to_string())?)
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Attribute {
+    name: String,
+    text: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Range {
+    Records(Vec<String>),
+    ByAttribute { kept: Attribute },
+}
+
+pub(super) fn check_range(run: &RunFields) -> Result<(), String> {
+    if let Some(raw) = run.get("range") {
+        let range: Range = parse(&raw.to_string()).map_err(|_| "Invalid edit range")?;
+        match range {
+            Range::Records(ids) => {
+                let mut seen = HashSet::new();
+                if ids.is_empty()
+                    || ids
+                        .iter()
+                        .any(|id| !super::catalogue::identified(id) || !seen.insert(id))
+                {
+                    return Err("Give an ordered list of distinct record identities".into());
+                }
+            }
+            Range::ByAttribute {
+                kept: Attribute { name, text: _ },
+            } => {
+                if name.trim().is_empty() {
+                    return Err("Name the kept attribute".into());
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 pub struct Expansion {
+    /// Non-selector run fields to keep alongside the ordered record identities.
+    pub retain: &'static [&'static str],
     pub calls: Vec<Call>,
     pub selection: Vec<Selection>,
+}
+
+impl Expansion {
+    fn history_values(&self, run: &RunFields, model: &Model) -> Result<RunFields, String> {
+        let mut values = RunFields::new();
+        for &key in self.retain {
+            if key == "range" {
+                return Err("An edit must resolve its range".into());
+            }
+            if let Some(value) = run.get(key) {
+                values.insert(key.into(), value.clone());
+            }
+        }
+        if values.len() == run.len() {
+            return Ok(values);
+        }
+
+        // Why: Only the chosen identities survive the request, never the way they were chosen.
+        let mut seen = HashSet::new();
+        let mut records = Vec::new();
+        for item in &self.selection {
+            if let Selection::Record { record } = item {
+                if model.get(record).is_none() || !seen.insert(record) {
+                    return Err(format!("Unknown or repeated selected record {record}"));
+                }
+                records.push(record);
+            }
+        }
+        let resolved = serde_json::json!(records);
+        if records.is_empty()
+            || run
+                .get("range")
+                .is_some_and(|r| r.is_array() && *r != resolved)
+        {
+            return Err("The resolved record list does not match the edit range".into());
+        }
+        values.insert("range".into(), resolved);
+        Ok(values)
+    }
 }
 
 /// Ordered observations the resolver supplies for preview and the applied receipt.
@@ -70,14 +158,15 @@ pub enum Selection {
     Omitted {
         record: String,
         retained: String,
-        values: Values,
+        omitted_values: Values,
+        retained_values: Values,
     },
 }
 
-/// Original typed inputs and the ordered operations that actually ran.
+/// Retained edit parameters and the ordered operations that actually ran.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Expanded {
-    pub values: Values,
+    pub values: RunFields,
     pub selection: Vec<Selection>,
     pub operations: Vec<Resolved>,
 }
@@ -101,13 +190,14 @@ impl<D: Document> Editor<'_, D> {
         author: Author,
         request: &str,
         call: &Call,
-        values: &Values,
+        run: &RunFields,
         plan: Expansion,
         observe: &mut impl FnMut(&Model, &Call, history::Capture),
     ) -> Result<Change, String> {
         if plan.calls.is_empty() {
             return Err(format!("{} resolved to no operations", call.operation));
         }
+        let values = plan.history_values(run, &self.model)?;
         let mut operations = Vec::with_capacity(plan.calls.len());
         let next = crate::atomic_batch::staged(self, &plan.calls, |editor, _, part| {
             // Why: A generated call must pass the same shape and number checks as a supplied one.
@@ -156,7 +246,7 @@ impl<D: Document> Editor<'_, D> {
             }
         }
         change.expansion = Some(Box::new(Expanded {
-            values: values.clone(),
+            values,
             selection: plan.selection,
             operations,
         }));

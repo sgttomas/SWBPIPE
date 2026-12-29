@@ -1,4 +1,6 @@
 //! Hold a weight fixed where rounding, units or a nearly parallel local y make the pipe's axes hard to read.
+#[path = "support/isolated.rs"]
+mod isolated;
 #[path = "../../model-records/tests/support/cantilever.rs"]
 mod beam;
 #[path = "support/requests.rs"]
@@ -199,7 +201,7 @@ fn a_component_that_cannot_be_converted_is_refused_by_action_and_pipe() {
 fn an_added_operation_that_removes_a_coordinate_is_refused_by_action_and_pipe() {
     let clear = json!({"name":"clear_height","description":"Clear the height of a node",
         "effect":{"action":"clear_fields","record":"node","fields":["z"]},"example":{"target":"B"}});
-    let list = Catalogue::from_resources([("clear.json".into(), clear.to_string())]).unwrap();
+    let list = Catalogue::from_resources(isolated::expansions().chain([("clear.json".into(), clear.to_string())])).unwrap();
     let weight = vec![line("W", "AB", [0., 0., -23.])];
     let before = model([[0.; 3], [2., 0., 0.]], [0., 1., 0.], weight);
     let before = Model::from_records(before).unwrap();

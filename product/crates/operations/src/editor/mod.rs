@@ -27,7 +27,7 @@ pub use history::{Documents, EditInfo, History, Movement, RequestScope, StepInfo
 pub(crate) use sources::RecordProvider;
 pub use sources::Sources;
 
-pub use catalogue::{Action, Arguments, Catalogue, Definition, RecordKinds, Values};
+pub use catalogue::{Action, Arguments, Catalogue, Definition, RecordKinds, RunFields, Values};
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
 use open_pipe_stress_canonical_json::model::{
     Attribution, Author, Datum, Draft, Entry, Field, Model, Origin, Record,
@@ -243,18 +243,18 @@ impl<'a, D: Document> Editor<'a, D> {
             let op = editor.operations.registered(&call.operation)?;
             let definition = &op.definition;
             let change = if let Some(expand) = op.expand {
-                let Edit::Expand(values) = definition.resolve(&call.arguments)? else {
+                let Edit::Expand(run) = definition.resolve(&call.arguments)? else {
                     return Err(format!("Invalid expansion for {}", call.operation));
                 };
                 let input = ExpansionInput {
                     id: &call.id,
                     target: call.arguments.target(),
-                    values,
+                    run,
                 };
                 let plan = expand(editor.operations, &editor.model, input)?;
                 // Why: A confirmation identifies its change even when another part made it.
                 check_ids(&mut ids, &plan.calls)?;
-                editor.expand(author, request, call, values, plan, &mut observe)?
+                editor.expand(author, request, call, run, plan, &mut observe)?
             } else {
                 let before =
                     matches!(definition.effect, Action::Other { .. }).then(|| editor.other.clone());

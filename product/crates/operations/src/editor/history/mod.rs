@@ -5,7 +5,7 @@ mod states;
 mod ties;
 pub(super) use confirmations::Entries;
 
-use super::{expansion::resolved, Change, Document, Editor, Model, Values};
+use super::{expansion::resolved, Change, Document, Editor, Model, RunFields};
 use open_pipe_stress_canonical_json::model::Author;
 use replay::Input;
 use serde::Serialize;
@@ -78,7 +78,7 @@ pub struct EditInfo<'a> {
     pub operation: &'a str,
     pub target: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub values: Option<&'a Values>,
+    pub values: Option<&'a RunFields>,
 }
 
 /// The initiating actor and request are separate from the original changes.

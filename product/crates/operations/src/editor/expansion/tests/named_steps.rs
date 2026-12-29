@@ -13,7 +13,8 @@ use std::cell::Cell;
 thread_local! { static RESOLUTIONS: Cell<usize> = const { Cell::new(0) }; }
 
 fn survey(list: &Catalogue, model: &Model, input: ExpansionInput<'_>) -> Result<Expansion, String> {
-    let ExpansionInput { id, target, values } = input;
+    let values: Values = input.decode()?;
+    let ExpansionInput { id, target, .. } = input;
     RESOLUTIONS.with(|count| count.set(count.get() + 1));
     let (Some(z @ Datum::Quantity(_)), Some(Datum::Text(note)), Some(tags @ Datum::List(_))) =
         (values.get("z"), values.get("note"), values.get("tags"))
@@ -62,13 +63,17 @@ fn survey(list: &Catalogue, model: &Model, input: ExpansionInput<'_>) -> Result<
             },
         });
     }
-    Ok(Expansion { calls, selection })
+    Ok(Expansion {
+        retain: &["z", "note", "tags"],
+        calls,
+        selection,
+    })
 }
 
 fn installed() -> Catalogue {
     let declaration = json!({"name":"trial_survey","description":"Record one reading and mark the named nodes",
         "effect":{"action":"expand","fields":["z","note","tags"]},
-        "example":{"target":"origin","values":{"z":{"value":-0.0,"unit":"in"},"note":"Reading 3","tags":["east","field"]}}});
+        "example":{"target":"origin","run":{"z":{"value":-0.0,"unit":"in"},"note":"Reading 3","tags":["east","field"]}}});
     installed_with(&[("trial_survey", declaration.to_string(), survey)]).unwrap()
 }
 
@@ -104,7 +109,7 @@ fn the_receipt_and_step_distinguish_original_inputs_from_each_applied_value() {
         assert_eq!(change.target, "origin");
         assert_eq!(change.id, "survey");
         let edit = change.expansion.as_ref().unwrap();
-        assert_eq!(json!(edit.values), input["arguments"]["values"]);
+        assert_eq!(json!(edit.values), input["arguments"]["run"]);
         assert_eq!(
             json!(edit.selection),
             json!([
@@ -188,7 +193,7 @@ fn the_receipt_and_step_distinguish_original_inputs_from_each_applied_value() {
         assert_eq!(
             json!(step.changes),
             json!([{"id":"survey","operation":"trial_survey",
-            "target":"origin","values":input["arguments"]["values"]}])
+            "target":"origin","values":input["arguments"]["run"]}])
         );
         assert_eq!(step.changes[0].values, Some(&edit.values));
         let mut saved = h.clone();
@@ -356,7 +361,7 @@ fn two_expansions_share_the_batch_identity_checks_and_leave_one_step() {
     let first = intent(&list);
     let mut second = first.clone();
     second["id"] = json!("other");
-    second["arguments"]["values"]["z"] = json!({"value":15.5,"unit":"mm"});
+    second["arguments"]["run"]["z"] = json!({"value":15.5,"unit":"mm"});
     let mut h = History::new(Editor::new(&list, fixture::document(), ()).unwrap());
     let before = h.model().stored().to_owned();
     let mut colliding = rename("node");
@@ -402,12 +407,14 @@ fn two_expansions_share_the_batch_identity_checks_and_leave_one_step() {
 fn the_resolved_proposal_and_case_attachment_retain_their_own_sources() {
     let declaration = json!({"name":"trial_load","description":"Apply the stored number and the given load",
         "effect":{"action":"expand","fields":["node","axes","force_y"]},
-        "example":{"target":"pull","values":{"node":"node","axes":"model","force_y":{"value":1.25,"unit":"kN"}}}});
+        "example":{"target":"pull","run":{"node":"node","axes":"model","force_y":{"value":1.25,"unit":"kN"}}}});
     let list = installed_with(&[("trial_load", declaration.to_string(), |list, _, input| {
-        let Some(Datum::Text(node)) = input.values.get("node") else {
+        let values: Values = input.decode()?;
+        let Some(Datum::Text(node)) = values.get("node") else {
             return Err("Missing node".into());
         };
         Ok(Expansion {
+            retain: &["node", "axes", "force_y"],
             selection: vec![Selection::Record {
                 record: node.clone(),
             }],
@@ -428,7 +435,7 @@ fn the_resolved_proposal_and_case_attachment_retain_their_own_sources() {
                         record: None,
                         case: Some("case".into()),
                         position: 0,
-                        values: input.values.clone(),
+                        values: values.clone(),
                         unanswered: None,
                         carried: None,
                     },
@@ -453,10 +460,7 @@ fn the_resolved_proposal_and_case_attachment_retain_their_own_sources() {
         let force = &parts[1].change.entries["force_y"];
         assert_eq!(force.source.author, actor);
         assert_eq!(force.source.pending, actor == Author::Assistant);
-        assert_eq!(
-            json!(force.value),
-            declaration["example"]["values"]["force_y"]
-        );
+        assert_eq!(json!(force.value), declaration["example"]["run"]["force_y"]);
         h.travel(actor, "remove", Travel::UndoStep(1)).unwrap();
         let applied = h.model().clone();
         assert_eq!(

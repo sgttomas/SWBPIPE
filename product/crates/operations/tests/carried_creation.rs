@@ -1,4 +1,6 @@
 //! A single direct creation can take material, section and other selected columns from its junction.
+#[path = "support/isolated.rs"]
+mod isolated;
 #[path = "support/editor.rs"]
 mod fixture;
 #[path = "support/requests.rs"]
@@ -441,6 +443,9 @@ fn discovery_checks_carried_columns_in_the_declared_examples() {
     use open_pipe_stress_operation_applier::editor::Catalogue;
     let path = std::env::temp_dir().join(format!("carried-example-{}", std::process::id()));
     std::fs::create_dir(&path).unwrap();
+    for (name, raw) in isolated::expansions() {
+        std::fs::write(path.join(name), raw).unwrap();
+    }
     let example = path.join("sample.json");
     let check = |record: &str, carried: Value| {
         let descriptor = json!({"name":"plant","description":"Plant an example","effect":{"action":"create","record":record},

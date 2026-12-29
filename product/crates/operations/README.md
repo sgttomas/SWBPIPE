@@ -39,13 +39,16 @@ sign of a zero quantity or its unit changes the entry. The receipt identifies
 who made the request. A confirmation identifies the change within that
 request. Its caller supplies distinct change identities within the batch.
 
-An expanded edit gives one receipt under its declared name. Its
-`expansion` holds the original `values`, the ordered `selection` and the
+An expanded edit takes `target` and a single `run` object. It gives one
+receipt under its declared name. Its `expansion` holds the retained edit
+parameters in `values`, the ordered `selection` and the
 resolved `operations`. Each operation carries its own arguments and
 receipt, including its target's entries and their sources. The outer
 `records` compare each affected record before and after the whole edit.
-The history step keeps the name, target and original values. Undo and
-redo use the recorded operations without running the selection again.
+The history step keeps the name, target and those same parameters.
+For a range, both the receipt and history keep the ordered identities
+in `values.range`. The kept attribute used to choose them is discarded.
+Undo and redo use the recorded operations without selecting again.
 
 ## Selecting an existing value
 
@@ -859,8 +862,15 @@ For an edit that expands into existing model operations, pair an
 `expand` declaration with a Rust module of the same stem in
 `src/editor/expansion/`. The module submits a `Binding` with `module_path!()`,
 the declaration bytes read as text with `include_str!` and a deterministic
-resolver. The resolver reads the current model and returns the ordered
-selection and calls, with distinct change identities throughout the batch.
+resolver. Declare the allowed top-level keys of `run` in `fields`. Use
+`ExpansionInput::decode` with the operation's own types for nested
+objects and lists. The resolver reads the staged model and returns the
+ordered selection and calls, with distinct change identities throughout
+the batch. Name the non-selector run fields in `Expansion::retain`.
+For a range, accept an ordered identity list or a selector such as
+`{"kept":{"name":"TAG","text":"07 "}}` in `run.range`. Return one
+`Selection::Record` per chosen identity in order. The editor checks the
+identities and replaces the selection inputs with this list.
 Calls to another expansion or to the rule pack are refused.
 
 After adding or removing a pair, regenerate the compiler input from the

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 pub type Values = BTreeMap<String, Datum>;
+pub type RunFields = BTreeMap<String, serde_json::Value>;
 
 /// A declaration can keep an existing call shape when it adds other record kinds.
 #[derive(Debug, Serialize, Deserialize)]
@@ -173,6 +174,11 @@ pub enum Arguments {
         target: String,
         run: super::transform::Run,
     },
+    // Why: A classic transform has the same outer keys and must be decoded first.
+    Expand {
+        target: String,
+        run: RunFields,
+    },
     SelectRecord {
         target: String,
         provider: String,
@@ -242,7 +248,7 @@ pub(super) enum ModelEdit<'a> {
 pub(super) enum Edit<'a> {
     Model(ModelEdit<'a>),
     Selected(super::sources::Selection<'a>),
-    Expand(&'a Values),
+    Expand(&'a RunFields),
     Other(&'a Values),
 }
 
@@ -257,6 +263,7 @@ impl Arguments {
             | Self::Corner { target, .. }
             | Self::Split { target, .. }
             | Self::Transform { target, .. }
+            | Self::Expand { target, .. }
             | Self::SelectRecord { target, .. }
             | Self::AssignSection { target, .. }
             | Self::DetachSection { target, .. }
@@ -631,10 +638,11 @@ impl Definition {
                 values,
                 require_change.unwrap_or(false),
             ))),
-            (Action::Expand { fields }, Arguments::Enter { values, .. })
-                if allowed(fields, values) =>
+            (Action::Expand { fields }, Arguments::Expand { run, .. })
+                if !run.is_empty() && run.keys().all(|key| fields.contains(key)) =>
             {
-                Ok(Edit::Expand(values))
+                super::expansion::check_range(run)?;
+                Ok(Edit::Expand(run))
             }
             (Action::Other { fields }, Arguments::Enter { values, .. })
                 if allowed(fields, values) =>
@@ -750,11 +758,11 @@ impl Catalogue {
             };
             definitions.insert(name.clone(), Registered { definition, expand });
         }
-        if let Some(name) = bindings.keys().next() {
-            return Err(format!("No expansion declaration for {name}"));
-        }
         if definitions.is_empty() {
             return Err("No operation declarations".into());
+        }
+        if let Some(name) = bindings.keys().next() {
+            return Err(format!("No expansion declaration for {name}"));
         }
         Ok(Self(definitions))
     }

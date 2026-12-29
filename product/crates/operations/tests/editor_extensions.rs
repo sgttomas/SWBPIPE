@@ -1,5 +1,7 @@
 #[path = "support/editor.rs"]
 mod fixture;
+#[path = "support/isolated.rs"]
+mod isolated;
 use fixture::document;
 #[path = "support/opened_records.rs"]
 mod opened_records;
@@ -18,6 +20,14 @@ struct Resources(PathBuf);
 
 impl Resources {
     fn new() -> Self {
+        let files = Self::empty();
+        for (name, raw) in isolated::expansions() {
+            fs::write(files.0.join(name), raw).unwrap();
+        }
+        files
+    }
+
+    fn empty() -> Self {
         static N: AtomicUsize = AtomicUsize::new(0);
         let number = N.fetch_add(1, Ordering::Relaxed);
         let directory = std::env::temp_dir().join(format!(
@@ -41,6 +51,22 @@ impl Drop for Resources {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
     }
+}
+
+fn fixture_names(list: &Catalogue) -> Vec<&str> {
+    let (linked, ordinary): (Vec<_>, Vec<_>) = list
+        .operations()
+        .partition(|op| matches!(op.effect, Action::Expand { .. }));
+    let mut expected: Vec<_> = isolated::expansions().map(|(file, _)| file).collect();
+    expected.sort();
+    assert_eq!(
+        linked
+            .iter()
+            .map(|op| PathBuf::from(format!("{}.json", op.name)))
+            .collect::<Vec<_>>(),
+        expected
+    );
+    ordinary.into_iter().map(|op| op.name.as_str()).collect()
 }
 
 fn placement() -> Value {
@@ -92,17 +118,18 @@ impl Document for Limit {
 
 #[test]
 fn omitted_or_repeated_declarations_and_undeclared_writes_are_not_available() {
-    let files = Resources::new();
+    let files = Resources::empty();
     assert!(Catalogue::discover(&files.0.join("missing")).is_err());
     assert!(files
         .open()
         .unwrap_err()
         .contains("No operation declarations"));
+    let files = Resources::new();
     files.write("first.json", &placement());
     files.write("duplicate.json", &placement());
     assert!(files.open().unwrap_err().contains("Duplicate operation"));
     fs::remove_file(files.0.join("duplicate.json")).unwrap();
-    assert_eq!(files.open().unwrap().operations().count(), 1);
+    assert_eq!(fixture_names(&files.open().unwrap()).len(), 1);
     let mut missing = placement();
     missing.as_object_mut().unwrap().remove("example");
     files.write("first.json", &missing);
@@ -176,7 +203,7 @@ fn independent_additions_are_listed_applied_and_removed_by_file() {
             _ => {}
         }
         let available = files.open().unwrap();
-        let names: Vec<_> = available.operations().map(|op| op.name.as_str()).collect();
+        let names = fixture_names(&available);
         let want = match stage {
             0 | 4 => vec!["place"],
             2 => vec!["set_limit"],
@@ -382,6 +409,23 @@ fn shipped_operations_and_examples_match_the_package() {
     let list = Catalogue::discover(&directory).unwrap();
     let names: Vec<_> = list.operations().map(|op| &op.name).collect();
     assert_eq!(names, expected.keys().collect::<Vec<_>>());
+    let embedded = Catalogue::from_resources(
+        fs::read_dir(&directory)
+            .unwrap()
+            .map(Result::unwrap)
+            .filter(|item| item.file_name() != ".DS_Store")
+            .map(|item| {
+                (
+                    item.file_name().into(),
+                    fs::read_to_string(item.path()).unwrap(),
+                )
+            }),
+    )
+    .unwrap();
+    assert_eq!(
+        json!(embedded.operations().collect::<Vec<_>>()),
+        json!(list.operations().collect::<Vec<_>>())
+    );
     let mut results = BTreeMap::new();
     for actor in [Author::Person, Author::Assistant] {
         for op in list.operations() {
@@ -399,6 +443,7 @@ fn shipped_operations_and_examples_match_the_package() {
             let input = json!({"id":"single","operation":op.name,"arguments":arguments});
             let call = input.to_string();
             comparable(input.clone());
+            let mut direct = editor.clone();
             let mut as_batch = editor.clone();
             let checked = editor.check(actor, "single", &call).unwrap();
             assert_eq!(editor.model().stored(), original.stored());
@@ -461,7 +506,55 @@ fn shipped_operations_and_examples_match_the_package() {
                     assert_eq!(prior.record.kept, next.record.kept);
                 }
             }
-            if let Action::Delete { .. } = op.effect {
+            if let Action::Expand { .. } = op.effect {
+                let edit = receipt.expansion.as_ref().unwrap();
+                assert!(!edit.operations.is_empty());
+                assert!(receipt.entries.is_empty());
+                assert!(!receipt.records.is_empty());
+                let mut ids = Vec::new();
+                for part in &edit.operations {
+                    let child = &part.change;
+                    let call = json!({"id":child.id,"operation":child.operation,"arguments":part.arguments});
+                    let changes = direct.apply(actor, "single", &call.to_string()).unwrap();
+                    assert_eq!(changes.as_slice(), std::slice::from_ref(child));
+                    for (key, entry) in &child.entries {
+                        assert_eq!(
+                            direct.model().get(&child.target).unwrap().fields[key]
+                                .entered
+                                .as_ref(),
+                            Some(entry)
+                        );
+                    }
+                    for row in &child.records {
+                        let id = &row
+                            .before
+                            .as_ref()
+                            .or(row.after.as_ref())
+                            .unwrap()
+                            .record
+                            .id;
+                        if !ids.contains(&id)
+                            && (original.get(id).is_some() || reopened.get(id).is_some())
+                        {
+                            ids.push(id);
+                        }
+                    }
+                }
+                let reported: Vec<_> = receipt
+                    .records
+                    .iter()
+                    .map(|row| {
+                        &row.before
+                            .as_ref()
+                            .or(row.after.as_ref())
+                            .unwrap()
+                            .record
+                            .id
+                    })
+                    .collect();
+                assert_eq!(reported, ids);
+                assert_eq!(direct.model().stored(), reopened.stored());
+            } else if let Action::Delete { .. } = op.effect {
                 assert!(receipt.entries.is_empty());
                 assert!(editor.model().get(&receipt.target).is_none());
                 let removed = &receipt.records[0];
@@ -565,7 +658,7 @@ fn finder_metadata_does_not_hide_operations_or_invalid_definitions() {
     fs::write(files.0.join(".DS_Store"), [0, 255, 0]).unwrap();
     files.write("placement.json", &placement());
     let list = files.open().unwrap();
-    assert_eq!(list.operations().count(), 1);
+    assert_eq!(fixture_names(&list).len(), 1);
     let mut editor = Editor::new(&list, document(), ()).unwrap();
     editor
         .apply(Author::Person, "place", &example(&placement()).to_string())

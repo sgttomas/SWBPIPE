@@ -6,6 +6,15 @@ import re
 import sys
 
 
+def unique(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate declaration key {key}")
+        fields[key] = value
+    return fields
+
+
 def pairs(root: Path) -> bytes:
     modules = set()
     for path in (root / "src/editor/expansion").glob("*.rs"):
@@ -18,7 +27,7 @@ def pairs(root: Path) -> bytes:
     for path in (root / "declarations").glob("*.json"):
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"Invalid declaration {path}")
-        item = json.loads(path.read_bytes())
+        item = json.loads(path.read_bytes(), object_pairs_hook=unique)
         if item["effect"]["action"] == "expand":
             if item["name"] != path.stem:
                 raise ValueError(f"Expansion name does not match {path}")

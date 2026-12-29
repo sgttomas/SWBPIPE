@@ -1,4 +1,6 @@
 //! A case can name a spring before anyone chooses how it acts.
+#[path = "support/isolated.rs"]
+mod isolated;
 #[path = "../../model-records/tests/support/cantilever.rs"]
 mod cantilever;
 #[path = "support/native.rs"]
@@ -206,7 +208,7 @@ fn only_the_declared_field_can_be_left_unanswered() {
     let list = catalogue();
     let declaration = json!(list.operation("create_support_choice").unwrap());
     let discover =
-        |item: &Value| Catalogue::from_resources([("choice.json".into(), item.to_string())]);
+        |item: &Value| Catalogue::from_resources(isolated::expansions().chain([("choice.json".into(), item.to_string())]));
     let mut undeclared = declaration.clone();
     undeclared["effect"]
         .as_object_mut()
