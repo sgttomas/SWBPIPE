@@ -1,0 +1,34 @@
+{
+  "window": "product",
+  "calculation": {"model": "Invented quarter bend fixed at the root, with a 1000 N*m couple about Z and a 900 N force along X at the free end. At ordinate y in metres, the in-plane moment is 1000 − 900 (1 − y) N*m. It increases to 1000 N*m at the tip.", "method": "With in-plane intensification 2 and section modulus Z = π (D⁴ − d⁴) / (32 D), the maximum is 2000 / Z Pa. D = 0.2 m and d = 0.18 m nominal or 0.184 m reduced give 7404708.024 and 8978899.429 Pa."},
+  "setup": [
+    {"id": "up", "operation": "set_model_setting", "arguments": {"target": "project", "values": {"up": "+Z"}}},
+    {"id": "pressure", "operation": "set_model_setting", "arguments": {"target": "project", "values": {"pressure_treatment": "exact_pressure_v3"}}},
+    {"id": "shear", "operation": "set_model_setting", "arguments": {"target": "project", "values": {"shear_model": "euler_bernoulli"}}},
+    {"id": "material", "operation": "create_material", "arguments": {"target": "material", "position": 0, "values": {"constitutive_basis": "homogeneous_isotropic_E_nu_v1", "elastic_modulus": {"value": 200, "unit": "GPa"}, "poisson_ratio": {"value": 0.3, "unit": "1"}}}},
+    {"id": "section", "operation": "create_section", "arguments": {"target": "section", "position": 0, "values": {"outside_diameter": {"value": 200, "unit": "mm"}, "wall_thickness": {"value": 10, "unit": "mm"}, "corrosion_allowance": {"value": 2, "unit": "mm"}}}},
+    {"id": "add-root", "operation": "create_node", "arguments": {"target": "root", "position": 0, "values": {"x": {"value": 0, "unit": "m"}, "y": {"value": 0, "unit": "m"}, "z": {"value": 0, "unit": "m"}}}},
+    {"id": "add-tip", "operation": "create_node", "arguments": {"target": "tip", "position": 0, "values": {"x": {"value": 1, "unit": "m"}, "y": {"value": 1, "unit": "m"}, "z": {"value": 0, "unit": "m"}}}},
+    {"id": "add-elbow", "operation": "insert_component_symbol", "arguments": {"target": "elbow", "position": 0, "values": {"name": "Test elbow", "from_node": "root", "to_node": "tip", "section": "section", "material": "material", "local_y_x": {"value": 1, "unit": "1"}, "local_y_y": {"value": 0, "unit": "1"}, "local_y_z": {"value": 0, "unit": "1"}, "angle": {"value": 90, "unit": "deg"}, "radius": {"value": 1, "unit": "m"}, "geometry_source": "Invented arc", "modifier_source": "Invented factors", "flexibility_in_plane": {"value": 2, "unit": "1"}, "flexibility_out_of_plane": {"value": 2, "unit": "1"}}, "record": "bend"}},
+    {"id": "add-pair", "operation": "create_intensification", "arguments": {"target": "pair", "position": 0, "values": {"element": "elbow", "place": "whole_bend", "in_plane": {"value": 2, "unit": "1"}, "out_of_plane": {"value": 3, "unit": "1"}}}},
+    {"id": "add-anchor", "operation": "create_support", "arguments": {"target": "anchor", "position": 0, "values": {"node": "root", "family": "anchor", "restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"]}}},
+    {"id": "add-trial", "operation": "create_load_case", "arguments": {"target": "trial", "position": 0, "values": {"category": "Invented bend", "loads": [], "pressure_regions": []}}},
+    {"id": "add-force", "operation": "create_primitive_load", "arguments": {"target": "force", "position": 0, "values": {"node": "tip", "axes": "model", "force_x": {"value": 900, "unit": "N"}, "moment_z": {"value": 1000, "unit": "N*m"}}, "case": "trial"}}
+  ],
+  "steps": [
+    {"id": "solve", "requirements": [], "items": [], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+    {"id": "tables", "requirements": [], "items": [], "click": "Panels", "read": "Preview", "expect": "Current revision"},
+    {"id": "inspect", "requirements": [], "items": [], "click": "Results", "read": "Table status", "expect": "Current revision"},
+    {"id": "maxima", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "enter": {"label": "Search results", "text": "result:intensified-directional-maximum:"}, "read": "Result rows", "expect": "1–2 of 2"},
+    {"id": "ascending", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "click": "Sort by ID", "read": "Shown value", "expect": "7.40471e6 Pa"},
+    {"id": "nominal", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "scroll": "Section basis", "read": "Section basis", "expect": "Nominal"},
+    {"id": "station", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "scroll": "Location", "read": "Location", "expect": "governing_station"},
+    {"id": "component", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "scroll": "Component", "read": "Component", "expect": "intensified_bending_maximum"},
+    {"id": "frame", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "scroll": "Frame", "read": "Frame", "expect": "pipe_section"},
+    {"id": "sign", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "scroll": "Sign convention", "read": "Sign convention", "expect": "Nonnegative bending stress magnitude at the stated end or governing station, with the published intensification factors."},
+    {"id": "descending", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "click": "Sort by ID", "read": "Shown value", "expect": "8.97890e6 Pa"},
+    {"id": "reduced", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "scroll": "Section basis", "read": "Section basis", "expect": "Reduced"},
+    {"id": "si", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "select": {"label": "Display units", "text": "SI"}, "read": "Shown value", "expect": "8.97890e6 Pa"},
+    {"id": "still-reduced", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Identify the section of the intensified bend maximum"}], "scroll": "Section basis", "read": "Section basis", "expect": "Reduced"}
+  ]
+}

@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { PanelProps } from "../../panels.js";
 import type { Location } from "../workspace/modelSelection.js";
 import { SupportLoadSummaryPanel, supportComponent, supportMismatch, useSolvedSupports } from "./SupportLoadSummaryPanel.js";
-import { StressSection } from "./StressSection.js";
+import { StressSection, useSections } from "./StressSection.js";
 import { locateResult, tablePlace } from "./locateResult.js";
 import type { Run, Session } from "../../session.js";
 import { firstView, type Filter, type ResultRow, type ResultTable, type View } from "../result-export/csvTable.js";
@@ -34,13 +34,14 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   // Why: An explicit deselection must not fall back to the first row.
   const [selected, select] = useState<number|null>();
   const priorRecord = useRef<typeof record>(undefined);
-  type Link = { ordinal: number; location: Location; units: View["units"] };
+  type Link = { owner: symbol; ordinal: number; location: Location; units: View["units"] };
   const linked = useRef<Link | undefined>(undefined);
   function request(next: View) {
     if (selected === null && next.filter !== view.filter) select(undefined);
     setView(next);
   }
   const { id: solve, revision: solved } = run;
+  const sections = useSections(session, solve, solved, revision);
   useEffect(() => {
     let obsolete = false;
     async function read() {
@@ -134,7 +135,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
         return failedLookup();
       }
       const location = refreshOf ? {...target, refresh: true} : target;
-      linked.current = {ordinal:item.ordinal, location, units:view.units};
+      linked.current = {owner:sections.owner, ordinal:item.ordinal, location, units:view.units};
       onLocateResult(location, refreshOf);
     } catch (error) {
       if (requested.current === sequence && session.snapshot().view?.revision === revision) {
@@ -259,9 +260,9 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
           <Reading label="Frame" value={cell(page, row, "frame")} />
           <Reading label="Component" value={cell(page, row, "component")} />
           <Reading label="Location" value={cell(page, row, "station")} />
-          {revision !== undefined && row.value !== null && filterKey(page, row, "kind").split("_").includes("stress") &&
+          {revision !== undefined && row.value !== null &&
             <StressSection key={row.ordinal} session={session} page={page} item={row} revision={revision}
-              pending={locating} available={linked} />}
+              sections={sections} pending={locating} available={linked} />}
         </div>
         <p><Reading label="Sign convention" value={row.sign} /></p>
         {notice && <div className="result-reading">

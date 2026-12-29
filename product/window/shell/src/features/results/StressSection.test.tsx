@@ -1,5 +1,6 @@
 import { act, assert, click, client, columns, example, fireEvent, identity, job, page, ready, render,
   screen, view, waitFor, within } from "./test/window.js";
+import { readdirSync, readFileSync } from "node:fs";
 import { service } from "../../test/session.js";
 import { ResultsPanel } from "./ResultsPanel.js";
 
@@ -20,18 +21,25 @@ const raw = (item = first) => ({
   identity, current: true, offset: item.ordinal, total: 130, located: item.ordinal, rows: [item],
 });
 const shown = ({ ordinal, row }: typeof first, si = false) => ({
-  ordinal, value: row.value, sign, sources: [], cells: ["Bending stress", "span", "load_case:case:A",
-    "end_i", "element_local", "bending_normal_stress_y", si ? String(row.value * 1e6) : row.value.toFixed(5),
-    si ? "Pa" : "MPa", row.value + " MPa", kind, row.id, sign],
+  ordinal, value: row.value, sign, sources: [], cells: ["Bending stress", row.entity_ref.replace(/^=/, "'="),
+    row.basis_ref.ref_type + ":" + row.basis_ref.ref_id,
+    "end_i", row.metadata.coordinate_system || "unstated", "bending_normal_stress_y",
+    si ? String(row.unit === "MPa" ? row.value * 1e6 : row.value) : row.value.toFixed(5),
+    si ? "Pa" : row.unit, (Object.is(row.value, -0) ? "-0" : row.value) + " " + row.unit, row.kind, row.id, sign],
 });
 const expectBasis = (name: string) => waitFor(() => assert.equal(screen.getByLabelText("Section basis").textContent, name));
 const choose = async (index: number) => fireEvent.click(within(await ready()).getAllByRole("row")[index + 1]);
 
+function inventory(revision: number, quantities = [{ kind, section: "published_basis" }]) {
+  return { ...identity, current: revision === 2, quantities };
+}
+
 async function open(options: {
   read: (ordinal: number) => unknown; items?: (typeof first)[]; revision?: number;
-  linked?: typeof first;
+  linked?: typeof first; locate?: () => unknown; missingRead?: boolean; pageOnly?: boolean;
+  inventory?: (revision: number) => unknown;
 }) {
-  const revision = options.revision ?? 2;
+  let revision = options.revision ?? 2;
   const items = options.items ?? [first];
   const reads: number[] = [];
   const { props, calls } = await client((name, args) => {
@@ -42,11 +50,19 @@ async function open(options: {
       columns: columns.map(([key, title]) => [si && key === "unit" ? "si_unit" : key, title] as const),
       rows: data.slice(args.query.offset, args.query.offset + 8).map(item => shown(item, si)) });
   });
-  const snapshot = { ...props.snapshot, view: view(revision) };
-  const session = { ...props.session, snapshot: () => snapshot,
+  const inventories: number[] = [];
+  let snapshot = { ...props.snapshot, view: view(revision) };
+  let session = { ...props.session, snapshot: () => snapshot,
     offered: new Map([...props.session.offered, ["read_result_page", service("Read source")],
-      ["read_view_array", service("Locate")]]),
+      ["read_view_array", service("Locate")], ["read_solved_view", service("Solved quantities")]]),
     send: async (name: string, text: string, expected?: object) => {
+      if (name === "read_solved_view") {
+        assert.deepEqual(JSON.parse(text), job);
+        assert.deepEqual(expected, { model: revision });
+        inventories.push(revision);
+        return options.inventory ? options.inventory(revision) : inventory(revision);
+      }
+      if (name === "read_view_array" && options.locate) return options.locate();
       if (name === "read_view_array" && options.linked) {
         return { identity, current: true, quantity: "Bending stress", place: "member",
           names: { span: { kind: "pipe" } }, entries: [options.linked] };
@@ -60,10 +76,19 @@ async function open(options: {
       return options.read(ordinal);
     },
   };
-  render(<ResultsPanel {...props} session={session} snapshot={snapshot}
-    onLocateResult={options.linked ? () => {} : undefined} />);
+  if (options.pageOnly) session.offered.delete("read_solved_view");
+  if (options.missingRead) session.offered.delete("read_result_page");
+  const locate = options.linked || options.locate ? () => {} : undefined;
+  const panel = () => <ResultsPanel {...props} session={session} snapshot={snapshot}
+    onLocateResult={locate} />;
+  const { rerender, unmount } = render(panel());
   await ready();
-  return { reads, calls };
+  return { reads, calls, inventories, unmount, update(next: number, replaceOwner = false) {
+    revision = next;
+    snapshot = { ...snapshot, view: view(next) };
+    if (replaceOwner) session = { ...session };
+    rerender(panel());
+  } };
 }
 
 example("a nominal-only result remains bound to the earlier solved revision after an edit", async () => {
@@ -177,4 +202,176 @@ example("contradictory basis, source, identity or ordinal never borrows a sectio
     await choose(i % 8);
     await expectBasis("Unavailable");
   }
+});
+
+function deferred() {
+  let resolve!: (value: unknown) => void, reject!: (error: Error) => void;
+  const promise = new Promise((ok, fail) => { resolve = ok; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+const checking = () => {
+  const output = screen.getByLabelText("Section basis");
+  assert.equal(output.textContent, "Reading…");
+  assert.equal(output.parentElement?.getAttribute("aria-busy"), "true");
+};
+
+example("all declared stresses, including the directional bend maximum, use the solved inventory once", async () => {
+  const folder = new URL("../../../../../../crates/results/kinds/", import.meta.url);
+  const declarations = readdirSync(folder).filter(f => f.endsWith(".json")).map(f =>
+    JSON.parse(readFileSync(new URL(f, folder), "utf8")) as {
+      kind: string; section: string; units: Record<string, { dimension: string }>;
+    });
+  const stresses = declarations.filter(d => Object.values(d.units).some(u => u.dimension === "stress"));
+  assert.ok(stresses.some(d => d.kind === "curved_bend_directional_intensified_bending_maximum_v1"));
+  const items = stresses.map((d, i) => {
+    const item = sample(i, d.section === "reduced" ? "reduced" : "nominal", 3);
+    item.row.kind = d.kind;
+    item.row.unit = Object.keys(d.units).find(u => d.units[u].dimension === "stress")!;
+    return item;
+  });
+  const { inventories } = await open({ items, inventory: n => inventory(n, declarations), read: n => raw(items[n]) });
+  for (let i = 0; i < items.length; i++) {
+    if (i && i % 8 === 0) { click("Next"); await ready(); }
+    await choose(i % 8);
+    await expectBasis(stresses[i].section === "reduced" ? "Reduced" : "Nominal");
+  }
+  fireEvent.change(screen.getByLabelText("Display units"), { target: { value: "si" } });
+  await ready();
+  assert.deepEqual(inventories, [2]);
+});
+
+example("revision changes invalidate the same ordinal immediately and reject a stale current flag", async () => {
+  const next = deferred();
+  let count = 0;
+  const { update, reads } = await open({ read: () => count++ ? next.promise : raw() });
+  await expectBasis("Nominal");
+  update(3);
+  await waitFor(() => assert.deepEqual(reads, [47, 47]));
+  checking();
+  await act(async () => next.resolve(raw()));
+  await expectBasis("Unavailable");
+});
+
+example("reselecting the same result hides the old label during location and re-reading", async () => {
+  const locating = deferred();
+  const reread = deferred();
+  let count = 0;
+  const { reads } = await open({ locate: () => locating.promise, read: () => count++ ? reread.promise : raw() });
+  await expectBasis("Nominal");
+  click("Show in model");
+  checking();
+  await act(async () => locating.reject(Error("Location unavailable")));
+  await waitFor(() => assert.equal(reads.length, 2));
+  checking();
+  await act(async () => reread.reject(Error("Read refused")));
+  await expectBasis("Unavailable");
+});
+
+example("identical replacement models and owners discard obsolete and disposed inventory requests", async () => {
+  const old = deferred(), disposed = deferred();
+  let index = 0;
+  const { update, reads, unmount, inventories } = await open({
+    inventory: n => [inventory(n), old.promise, inventory(n), disposed.promise][index++], read: () => raw(),
+  });
+  await expectBasis("Nominal");
+  update(2);
+  checking();
+  update(2, true);
+  await expectBasis("Nominal");
+  await act(async () => old.resolve({ ...inventory(2), state: "wrong" }));
+  await expectBasis("Nominal");
+  update(2);
+  unmount();
+  await act(async () => disposed.resolve(inventory(2)));
+  assert.deepEqual(inventories, [2, 2, 2, 2]);
+  assert.deepEqual(reads, [47, 47]);
+});
+
+example("a fixed declaration names an unmarked row, contradictions fail and unrelated kinds need no row read", async () => {
+  const items = ["fixed", "conflict", "not_stress", "ordinary"].map((kind, i) => {
+    const item = sample(i, "nominal");
+    item.row.kind = kind;
+    if (!i) { item.row.id = "fixed"; item.row.metadata.basis = "recovery"; }
+    return item;
+  });
+  const { reads, inventories } = await open({ items, read: n => raw(items[n]), inventory: n => inventory(n,
+    items.map(({ row }, i) => ({ kind: row.kind, section: i < 2 ? "reduced" : "not_applicable" }))) });
+  await expectBasis("Reduced");
+  await choose(1);
+  await expectBasis("Unavailable");
+  for (const index of [2, 3]) {
+    await choose(index);
+    assert.ok(!screen.queryByLabelText("Section basis"));
+  }
+  assert.deepEqual(reads, [0, 1]);
+  assert.deepEqual(inventories, [2]);
+});
+
+example("no raw capability leaves a published basis unavailable", async () => {
+  const { reads } = await open({ missingRead: true, read: () => raw() });
+  await expectBasis("Unavailable");
+  assert.deepEqual(reads, []);
+});
+
+example("a wrong solved model state cannot declare a section", async () => {
+  const { reads } = await open({ inventory: n => ({ ...inventory(n), state: "other" }), read: () => raw() });
+  await expectBasis("Unavailable");
+  assert.deepEqual(reads, []);
+});
+
+example("a page-only reader still needs the matching publication, never just a section ID", async () => {
+  const { reads } = await open({ pageOnly: true, items: [first, twin], read: n => n === first.ordinal ? raw() :
+    raw({ ...twin, row: { ...twin.row, metadata: { ...metadata, basis: "legacy" } } }) });
+  await expectBasis("Nominal");
+  await choose(1);
+  await expectBasis("Unstated");
+  assert.deepEqual(reads, [47, 91]);
+});
+
+example("derived cases retain quoted names, missing axes and signed zero without inventing metadata", async () => {
+  const items = [sample(0, "nominal", -0), sample(1, "reduced", -3.00000001), sample(2, "nominal", -3)];
+  for (const item of items) {
+    item.row.basis_ref = { ref_type: item.ordinal ? "envelope" : "combination", ref_id: "case:A" };
+    item.row.entity_ref = "=span";
+    item.row.metadata.coordinate_system = "";
+  }
+  await open({ items, read: n => {
+    const item = items[n];
+    return n !== 2 ? raw(item) : { ...raw(item), rows: [{ ...item, row: { ...item.row,
+      metadata: { ...item.row.metadata, basis: null } } }] };
+  } });
+  await expectBasis("Nominal");
+  await choose(1);
+  await expectBasis("Reduced");
+  await choose(2);
+  await expectBasis("Unstated");
+});
+
+example("the same ordinal cannot reuse a located reading from before an edit", async () => {
+  const { update, reads } = await open({ linked: first, read: () => raw() });
+  await expectBasis("Nominal");
+  click("Show in model");
+  await expectBasis("Nominal");
+  update(3);
+  await expectBasis("Unavailable");
+  assert.deepEqual(reads, [47, 47]);
+});
+
+example("late same-ordinal reads after a replacement or disposal cannot publish a section", async () => {
+  const prior = deferred(), last = deferred();
+  let count = 0;
+  const { update, reads, unmount } = await open({ read: () => [prior.promise, { ...raw(), current: false },
+    last.promise][count++] });
+  await waitFor(() => assert.equal(reads.length, 1));
+  update(2, true);
+  await expectBasis("Unavailable");
+  await act(async () => prior.resolve(raw()));
+  await expectBasis("Unavailable");
+  update(3);
+  await waitFor(() => assert.equal(reads.length, 3));
+  checking();
+  unmount();
+  await act(async () => last.resolve({ ...raw(), current: false }));
+  assert.ok(!screen.queryByLabelText("Section basis"));
 });
