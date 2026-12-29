@@ -1619,36 +1619,45 @@ fn recording_many_distinct_shapes_stays_within_the_grant() {
     let _alone = alone();
     let model = Model::from_records(support::complete()).unwrap();
     let state = model.state_id();
-    let mut row = rows(1.0).swap_remove(10);
-    let mut all = Vec::new();
-    for i in 0..1025 {
-        row.id = i.to_string();
-        let m = row.metadata.as_mut().unwrap();
-        m.component = format!("{i:0257}");
-        m.coordinate_system = "y".repeat(129);
-        m.location = "z".repeat(129);
-        m.sign_convention = "s".repeat(65);
-        all.push(row.clone());
-    }
-    row.metadata.as_mut().unwrap().basis = "x".repeat(32769);
-    all.push(row);
-    all.push(all[0].clone());
-    let solved = table("distinct", &state, &all, false);
-    let write = |project: &Project, pool: &Pool| {
-        let solve = NewSolve {
-            state: &state,
-            model: &model,
-            table: &solved,
-            mode: "sparse_interactive",
-            solver: Solver::Person,
-            build: "0.0.0",
-            cases: cases(),
+    let check = |all: &[Row]| {
+        let solved = table("distinct", &state, all, false);
+        let write = |project: &Project, pool: &Pool| {
+            let solve = NewSolve {
+                state: &state,
+                model: &model,
+                table: &solved,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "0.0.0",
+                cases: cases(),
+            };
+            project.record_solved_state(solve, pool)
         };
-        project.record_solved_state(solve, pool)
+        prepared("distinct shapes", || Project::new().unwrap(), write);
+        let project = Project::new().unwrap();
+        write(&project, &free()).unwrap();
+        project.verify("distinct", &free()).unwrap();
+        assert_eq!(every_row(&project.table("distinct").unwrap()), all);
     };
-    prepared("distinct shapes", || Project::new().unwrap(), write);
-    let project = Project::new().unwrap();
-    write(&project, &free()).unwrap();
-    project.verify("distinct", &free()).unwrap();
-    assert_eq!(every_row(&project.table("distinct").unwrap()), all);
+    let mut row = rows(1.0).swap_remove(10);
+    for width in [65, 257] {
+        let mut all = Vec::new();
+        for i in 0..1025 {
+            row.id = i.to_string();
+            let m = row.metadata.as_mut().unwrap();
+            m.component = format!("{i:0width$}");
+            m.coordinate_system = "y".repeat(129);
+            m.location = "z".repeat(129);
+            m.sign_convention = "s".repeat(65);
+            all.push(row.clone());
+        }
+        all.push(all[0].clone());
+        check(&all);
+    }
+    let mut large = Vec::new();
+    for width in [32767, 32768, 32769, 32769, 32770, 32769] {
+        row.metadata.as_mut().unwrap().basis = "x".repeat(width);
+        large.push(row.clone());
+    }
+    check(&large);
 }

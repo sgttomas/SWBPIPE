@@ -1,7 +1,7 @@
 //! Record a solve's rows as numbers. Solves share the blocks of rows they name alike.
 use crate::{
     ProjectError, Store,
-    digests::{Marks, Shape, Stream, mark, number_of},
+    digests::{LargeShape, Marks, Shape, Stream, mark, number_of},
     memory::{self, Memory},
     results_read::Known,
 };
@@ -53,7 +53,15 @@ struct Cuts {
 }
 
 impl Cuts {
-    fn add(&mut self, row: &Row) {
+    fn page(&mut self, rows: &[Published]) {
+        // Why: Even the largest shape can be borrowed until this page is released.
+        let mut large = None;
+        for published in rows {
+            self.add(&published.row, &mut large);
+        }
+    }
+
+    fn add<'a>(&mut self, row: &'a Row, large: &mut LargeShape<'a>) {
         let same = self
             .record
             .as_ref()
@@ -66,7 +74,7 @@ impl Cuts {
         if !same {
             self.record = Some((row.entity_ref.clone(), row.basis_ref.clone()));
         }
-        self.marks.row(&mut self.naming, row);
+        self.marks.row(&mut self.naming, row, large);
         self.rows += 1;
     }
 
@@ -87,7 +95,7 @@ impl Cuts {
 
 fn pages(
     table: &Held,
-    mut see: impl FnMut(Published) -> Result<(), ProjectError>,
+    mut see: impl FnMut(Vec<Published>) -> Result<(), ProjectError>,
 ) -> Result<(), ProjectError> {
     let mut query = Query {
         filter: Filter::default(),
@@ -99,9 +107,7 @@ fn pages(
     while query.offset < table.len() {
         let page = table.page(&query).map_err(ProjectError::Refused)?;
         query.offset += page.rows.len();
-        for row in page.rows {
-            see(row)?;
-        }
+        see(page.rows)?;
     }
     Ok(())
 }
@@ -328,8 +334,8 @@ fn insert(
 ) -> Result<(), ProjectError> {
     let link = &store.link;
     let mut cuts = Cuts::default();
-    pages(table, |published| {
-        cuts.add(&published.row);
+    pages(table, |rows| {
+        cuts.page(&rows);
         Ok(())
     })?;
     let cuts = cuts.finish();
@@ -383,12 +389,14 @@ fn insert(
     );
     let mut blocks = fresh.then(|| Blocks::new(store, known, layout, cuts));
     let mut value = link.prepare_cached("INSERT INTO main.result VALUES (?1, ?2, ?3)")?;
-    pages(table, |published| {
-        let ordinal = published.ordinal as i64;
-        value.execute(params![id, ordinal, published.row.value])?;
-        record.number(published.row.value);
-        if let Some(blocks) = &mut blocks {
-            blocks.add(&published.row)?;
+    pages(table, |rows| {
+        for published in rows {
+            let ordinal = published.ordinal as i64;
+            value.execute(params![id, ordinal, published.row.value])?;
+            record.number(published.row.value);
+            if let Some(blocks) = &mut blocks {
+                blocks.add(&published.row)?;
+            }
         }
         Ok(())
     })?;
@@ -474,8 +482,10 @@ impl Store {
         let rows = table.len() as u64;
         let size = table.text_size().map_err(ProjectError::Refused)?;
         let page = rows.min(MAX_PAGE_ROWS as u64);
-        // Cuts::finish drops its shape cache before we check existing names and blocks.
-        let working = crate::digests::SHAPE_BYTES.max(self.known_price(rows, size)?);
+        // Why: Cuts releases its shapes before verification uses the fixed allowance in its price.
+        const _: () = assert!(crate::digests::SHAPE_BYTES <= memory::FIXED);
+        let working = self.known_price(rows, size)?;
+        debug_assert!(working >= crate::digests::SHAPE_BYTES);
         // Why: Names not seen before, and each cache of names, hold at most the solved table's text.
         let most = (table.bytes() as u64)
             .saturating_mul(4)

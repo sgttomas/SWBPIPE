@@ -19,7 +19,7 @@ pub(crate) fn number_of(mark: &Mark) -> i64 {
 
 pub(crate) type Shape = [Option<String>; 8];
 
-pub(crate) fn mark_of_shape(shape: &Shape) -> Mark {
+pub(crate) fn mark_of_shape(shape: &[Option<impl std::ops::Deref<Target = str>>; 8]) -> Mark {
     let mut stream = Stream::default();
     for text in shape {
         stream.mark(text.as_deref().map(mark));
@@ -113,12 +113,15 @@ const SHAPES: usize = 512;
 const TEXT: usize = 512 * 1024;
 const MAX_FIELD: usize = 32 * 1024;
 type Entry = (Box<Shape>, Mark);
+pub(crate) type LargeShape<'a> = Option<([Option<&'a str>; 8], Mark)>;
 
-// Why: The index never grows and each shape has one box. Count each allocation
-// at its next power of two (at least 16 bytes) within the allocator's size classes.
+// Why: Allow a header and alignment slack on the index, each box and up to eight strings per box.
+const OVERHEAD: usize = 32 * (1 + SHAPES * 9);
+const _: () = assert!(8 * MAX_FIELD <= TEXT);
 pub(crate) const SHAPE_BYTES: u64 = ((SHAPES * size_of::<Entry>()).next_power_of_two()
     + SHAPES * size_of::<Shape>().next_power_of_two()
-    + TEXT) as u64;
+    + TEXT
+    + OVERHEAD) as u64;
 
 fn shape_text(fields: &[Option<&str>; 8]) -> Option<usize> {
     let mut bytes = 0;
@@ -129,7 +132,7 @@ fn shape_text(fields: &[Option<&str>; 8]) -> Option<usize> {
             _ => return None,
         }
     }
-    (bytes <= TEXT).then_some(bytes)
+    Some(bytes)
 }
 
 #[derive(Default)]
@@ -152,7 +155,7 @@ impl Marks {
         mark
     }
 
-    fn shape(&mut self, row: &Row) -> Mark {
+    fn shape<'a>(&mut self, row: &'a Row, large: &mut LargeShape<'a>) -> Mark {
         // Why: A record often repeats the shapes of the previous record in the same order.
         let fields = crate::results_write::shape_fields(row);
         let place = self
@@ -163,7 +166,14 @@ impl Marks {
             Err(at) => at,
         };
         let Some(bytes) = shape_text(&fields) else {
-            return mark_of_shape(&crate::results_write::shape_of(row));
+            if let Some((key, mark)) = large
+                && *key == fields
+            {
+                return *mark;
+            }
+            let mark = mark_of_shape(&fields);
+            *large = Some((fields, mark));
+            return mark;
         };
         if self.shapes.len() == SHAPES || bytes > TEXT - self.text {
             self.shapes.clear();
@@ -180,11 +190,16 @@ impl Marks {
         mark
     }
 
-    pub(crate) fn row(&mut self, stream: &mut Stream, row: &Row) {
+    pub(crate) fn row<'a>(
+        &mut self,
+        stream: &mut Stream,
+        row: &'a Row,
+        large: &mut LargeShape<'a>,
+    ) {
         let (head, tail) = crate::results_write::split(&row.id);
         let names = [head, tail, &row.entity_ref].map(|text| self.name(text));
         let basis = row.basis_ref.as_ref().map(|b| self.name(&b.ref_id));
-        let shape = self.shape(row);
+        let shape = self.shape(row, large);
         let body = row.component_body.as_ref();
         let parts = usize::from(body.is_some()) + row.source_result_refs.len();
         stream.row(names, basis, shape, parts as i64);
@@ -231,7 +246,7 @@ mod tests {
     fn only_the_eight_shape_fields_must_match_including_absence() {
         let mut marks = Marks::default();
         let empty = row();
-        let first = marks.shape(&empty);
+        let first = marks.shape(&empty, &mut None);
         for field in 0..10 {
             let mut other = row();
             let mut expected = [const { Some(String::new()) }; 8];
@@ -258,8 +273,8 @@ mod tests {
                     expected[3..].fill(None);
                 }
             }
-            assert_eq!(marks.shape(&other), mark_of_shape(&expected));
-            assert_eq!(marks.shape(&empty), first);
+            assert_eq!(marks.shape(&other, &mut None), mark_of_shape(&expected));
+            assert_eq!(marks.shape(&empty, &mut None), first);
             assert_eq!(marks.shapes.len(), field + 2);
         }
         let mut same = row();
@@ -267,36 +282,74 @@ mod tests {
         same.entity_ref = "other".into();
         same.id = "another row".into();
         same.basis_ref.as_mut().unwrap().ref_id = "another case".into();
-        assert_eq!(marks.shape(&same), first);
+        assert_eq!(marks.shape(&same, &mut None), first);
         assert_eq!(marks.shapes.len(), 11);
     }
 
     #[test]
     fn shape_limits_count_rounded_strings_and_eviction_preserves_the_mark() {
-        assert!(SHAPE_BYTES <= crate::memory::FIXED);
         let mut marks = Marks::default();
         let mut r = row();
-        let original = marks.shape(&r);
+        let original = marks.shape(&r, &mut None);
         for i in 1..SHAPES {
             r.kind = i.to_string();
-            marks.shape(&r);
+            marks.shape(&r, &mut None);
         }
-        assert_eq!(marks.shapes.len(), SHAPES);
-        r.kind = "x".repeat(32769);
-        assert_eq!(
-            marks.shape(&r),
-            mark_of_shape(&crate::results_write::shape_of(&r))
-        );
         assert_eq!(marks.shapes.len(), SHAPES);
         for i in 0..TEXT / 32768 {
             r.kind = format!("{i:016385}");
-            marks.shape(&r);
+            marks.shape(&r, &mut None);
         }
         assert_eq!(marks.text, TEXT);
         assert_eq!(marks.shapes.len(), TEXT / 32768);
         r.kind = "x".into();
-        marks.shape(&r);
+        marks.shape(&r, &mut None);
         assert_eq!((marks.shapes.len(), marks.text), (1, 16));
-        assert_eq!(marks.shape(&row()), original);
+        assert_eq!(marks.shape(&row(), &mut None), original);
+    }
+
+    #[test]
+    fn a_full_index_covers_per_allocation_rounding_on_glibc() {
+        let chunk = |n: usize| (n + 8).next_multiple_of(16).max(32);
+        let index = chunk(SHAPES * size_of::<Entry>());
+        let shape = chunk(size_of::<Shape>()) + 8 * chunk(128);
+        assert_eq!(SHAPES * 8 * 128, TEXT);
+        assert!(index + SHAPES * shape <= SHAPE_BYTES as usize);
+    }
+
+    #[test]
+    fn large_fields_borrow_only_the_last_matching_shape_on_this_page() {
+        let mut marks = Marks::default();
+        for (index, width) in [32767, 32768, 32769].into_iter().enumerate() {
+            let mut r = row();
+            r.metadata.as_mut().unwrap().basis = "x".repeat(width);
+            let mut large = None;
+            let expected = mark_of_shape(&crate::results_write::shape_of(&r));
+            assert_eq!(marks.shape(&r, &mut large), expected);
+            if width <= 32768 {
+                assert!(large.is_none());
+                assert_eq!(marks.shapes.len(), index + 1);
+                continue;
+            }
+            assert_eq!(marks.shapes.len(), 2);
+            let mut same = r.clone();
+            same.value = Some(42.);
+            let mut changed = r.clone();
+            changed.metadata.as_mut().unwrap().sign_convention = "positive".into();
+            let mut absent = r.clone();
+            absent.basis_ref = None;
+            let original = large.unwrap().0[6].unwrap();
+            for _ in 0..10_000 {
+                assert_eq!(marks.shape(&same, &mut large), expected);
+            }
+            assert!(std::ptr::eq(large.unwrap().0[6].unwrap(), original));
+            for other in [&changed, &r, &absent, &r] {
+                assert_eq!(
+                    marks.shape(other, &mut large),
+                    mark_of_shape(&crate::results_write::shape_of(other))
+                );
+            }
+            assert_eq!(marks.shapes.len(), 2);
+        }
     }
 }
