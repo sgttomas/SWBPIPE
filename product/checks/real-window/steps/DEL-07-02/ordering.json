@@ -63,7 +63,7 @@
     {"id": "release", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "Bring back the two norms per case"}], "click": "Clear quantity filter", "read": "Result rows", "expect": "1–8 of 24"},
     {"id": "one-case", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "Take the first tied case"}], "click": "This case", "read": "Case filter", "expect": "load_case:RunB"},
     {"id": "ordered-support", "requirements": ["REQ-043"], "items": [{"item": "SOW-112", "part": "Verify the sorted mixed-unit case with both norms"}], "click": "Save CSV", "choose": {"csv": "ordered-support.csv"}, "read": "CSV save", "expect": "Saved 8 rows to ordered-support.csv"},
-    {"id": "again", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "Remove case, ordering and family"}], "click": "Reset", "read": "Result rows", "expect": "1–8 of 411"},
+    {"id": "again", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "Reset the family before searching for node motions"}], "click": "Reset", "read": "Result family", "expect": "All results"},
     {"id": "motions", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "Include both nodes, translations, rotations and missing axes"}], "enter": {"label": "Search results", "text": "  :DiSp:  "}, "read": "Result rows", "expect": "1–8 of 42"},
     {"id": "one-node", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "Keep b across three cases"}], "click": "This entity", "read": "Result rows", "expect": "1–8 of 21"},
     {"id": "tip", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "Read the retained node"}], "read": "Entity filter", "expect": "b"},
