@@ -3,7 +3,8 @@
 //! digest. Library origins identify the selected record and the exact file bytes.
 //! A draft's working digest belongs to the evaluation. Only the saved file's
 //! digest and leaf name identify the file it was opened from.
-use crate::{ProjectError, Source};
+use crate::{ProjectError, Source, Store, runs::KIND};
+use sha2::{Digest, Sha256};
 use swbpipe_model_records::model::{Attribution, Model, Origin, Record};
 
 /// A choice concerns one recorded source. A selected library record comes from
@@ -116,7 +117,7 @@ pub enum SourceCheck<'a> {
 pub fn stored_pack_version(label: Option<&str>) -> Result<&str, ProjectError> {
     match label {
         None => Ok(""),
-        Some(text) if text.trim().is_empty() => Err(ProjectError::Refused(
+        Some(text) if text.trim().is_empty() || text.contains('\0') => Err(ProjectError::Refused(
             "Give the rule pack a version or leave the version out.".into(),
         )),
         Some(text) => Ok(text),
@@ -126,7 +127,8 @@ pub fn stored_pack_version(label: Option<&str>) -> Result<&str, ProjectError> {
 impl Source {
     /// The recorded label, independent of the name. None means unlabelled.
     /// Older records cannot distinguish an omitted label from an explicit
-    /// empty one. This says nothing about which the original document used.
+    /// empty one. Nonempty text is preserved verbatim, including malformed
+    /// labels. Use [stored_pack_version] to validate it before display.
     pub fn version_label(&self) -> Option<&str> {
         let (Self::Saved { version, .. } | Self::Draft { version, .. }) = self;
         (!version.is_empty()).then_some(version.as_str())
@@ -165,8 +167,76 @@ impl Source {
     }
 }
 
+fn damaged() -> ProjectError {
+    ProjectError::Damaged("The recorded run list cannot be verified.".into())
+}
+
+// Why: The entry seal binds a run to both its solve and its state. Filtering first
+// can hide a renamed or moved run. Stream the original bytes in the order used by
+// entries::entry_digest without deserializing unrelated runs or their evaluations.
+fn association(
+    store: &Store,
+    database: &str,
+    row: &rusqlite::Row<'_>,
+    buffer: &mut [u8],
+) -> Result<Option<(i64, i64)>, ProjectError> {
+    let id = row.get(0)?;
+    let kind = row.get::<_, Option<String>>(1)?.ok_or_else(damaged)?;
+    let body = store.link.blob_open(database, "entry", "body", id, true)?;
+    if kind != KIND {
+        // A run can have zero evaluations. Its stored Body starts with the run
+        // member even when damage changed the discriminator to an exchange kind.
+        let mut prefix = [0; 7];
+        if body.read_at(&mut prefix, 0)? == prefix.len() && &prefix == br#"{"run":"# {
+            return Err(damaged());
+        }
+        return Ok(None);
+    }
+    let name = row.get::<_, Option<String>>(2)?.ok_or_else(damaged)?;
+    let state = row.get::<_, Option<i64>>(3)?.ok_or_else(damaged)?;
+    let solve = row.get::<_, Option<i64>>(4)?.ok_or_else(damaged)?;
+    let recorded = row.get::<_, Option<String>>(5)?.ok_or_else(damaged)?;
+    let kept = row.get::<_, Option<String>>(6)?.ok_or_else(damaged)?;
+    let size: usize = row.get(7)?;
+    if size != body.len() || size == 0 {
+        return Err(damaged());
+    }
+    let state_db = store.holder("state", state);
+    let hash: String = store
+        .link
+        .prepare_cached(&format!(
+            "SELECT hash FROM {state_db}.state WHERE id = ?1 AND octet_length(hash) = 64"
+        ))?
+        .query_row([state], |r| r.get(0))?;
+    let solve_db = store.holder("solve", solve);
+    let solved: String = store
+        .link
+        .prepare_cached(&format!(
+            "SELECT name FROM {solve_db}.solve WHERE id = ?1 AND state = ?2
+             AND octet_length(name) <= ?3"
+        ))?
+        .query_row([solve, state, crate::NAME_BYTES as i64], |r| r.get(0))?;
+    let mut seal = Sha256::new();
+    for text in [&kind, &name, &hash, &solved, &recorded] {
+        seal.update([1]);
+        seal.update((text.len() as u64).to_le_bytes());
+        seal.update(text.as_bytes());
+    }
+    seal.update([1]);
+    seal.update((size as u64).to_le_bytes());
+    for at in (0..size).step_by(buffer.len()) {
+        let take = buffer.len().min(size - at);
+        body.read_at_exact(&mut buffer[..take], at)?;
+        seal.update(&buffer[..take]);
+    }
+    if format!("{:x}", seal.finalize()) != kept {
+        return Err(damaged());
+    }
+    Ok(Some((solve, state)))
+}
+
 impl crate::Project {
-    /// Locate one page of run names for a solve without loading other runs.
+    /// Locate one page of run names without materializing other runs.
     /// These names are for lookup only. Check each run with [Self::with_run]
     /// before reporting any source or outcome.
     pub fn run_names(
@@ -176,34 +246,48 @@ impl crate::Project {
         limit: usize,
         memory: &dyn crate::Memory,
     ) -> Result<(Vec<String>, bool), ProjectError> {
+        const CHUNK: usize = 32 * 1024;
         let store = self.ready()?;
-        let (solve, state) = store.solve_row(solve)?;
         let price = (limit as u64)
             .saturating_mul((crate::NAME_BYTES + 64) as u64)
-            .saturating_add(crate::memory::FIXED);
+            .saturating_add(crate::memory::FIXED + CHUNK as u64);
         let _held = crate::memory::take(memory, "run names", price)?;
+        let wanted = store.solve_row(solve)?;
+        let mut buffer = vec![0; CHUNK];
         let mut names = Vec::new();
+        let mut more = false;
+        let mut last = 0;
         for database in store.databases() {
-            let count = store.link.query_row(
-                &format!("SELECT count(*) FROM {database}.entry"),
-                [],
-                |row| row.get(0),
-            )?;
-            store.complete(database, "entry", count)?;
             let mut query = store.link.prepare_cached(&format!(
-                "SELECT id FROM {database}.entry NOT INDEXED WHERE kind = ?1 AND solve = ?2 AND state = ?3 ORDER BY id"
+                "SELECT id, CASE WHEN octet_length(kind) <= ?1 THEN kind END,
+                    CASE WHEN octet_length(name) = 64 THEN name END,
+                    CASE WHEN typeof(state) = 'integer' THEN state END,
+                    CASE WHEN typeof(solve) = 'integer' THEN solve END,
+                    CASE WHEN octet_length(recorded) <= 64 THEN recorded END,
+                    CASE WHEN octet_length(digest) = 64 THEN digest END, octet_length(body)
+                 FROM {database}.entry NOT INDEXED ORDER BY id"
             ))?;
-            let mut rows = query.query(rusqlite::params![crate::runs::KIND, solve, state])?;
+            let mut rows = query.query([crate::NAME_BYTES])?;
+            let mut count = 0;
             while let Some(row) = rows.next()? {
+                count += 1;
+                last += 1;
+                if row.get::<_, i64>(0)? != last {
+                    return Err(damaged());
+                }
+                if association(&store, database, row, &mut buffer)? != Some(wanted) {
+                    continue;
+                }
                 if offset > 0 {
                     offset -= 1;
                 } else if names.len() == limit {
-                    return Ok((names, true));
+                    more = true;
                 } else {
-                    names.push(store.entry_name(row.get(0)?)?);
+                    names.push(row.get(2)?);
                 }
             }
+            store.complete(database, "entry", count)?;
         }
-        Ok((names, false))
+        Ok((names, more))
     }
 }

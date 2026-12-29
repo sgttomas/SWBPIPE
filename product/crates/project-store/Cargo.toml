@@ -14,7 +14,7 @@ compare-translations = []
 serde_json = { version = "1", features = ["float_roundtrip"] }
 getrandom = "0.3"
 miniz_oxide = "0.8"
-rusqlite = { version = "0.44", features = ["bundled", "backup", "fallible_uint"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup", "blob", "fallible_uint"] }
 serde = {version = "1", features = ["derive"]}
 sha2 = "0.10"
 swbpipe-model-records = { package = "open_pipe_stress_canonical_json", path = "../model-records" }

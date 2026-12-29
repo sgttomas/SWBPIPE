@@ -18,13 +18,14 @@ type Evaluation = {
 type Rows = {kind:"library"; rows:LibraryUse[]} | {kind:"runs"; rows:RuleRun[]} | {kind:"evaluations"; rows:Evaluation[]};
 export type Page = Rows & {more:boolean};
 export type Request = {
-  session:Session; revision:number; state:string; offset:number; solve?:Job; selected?:RuleRun;
+  session:Session; revision:number; state:string; offset:number; limit?:number; solve?:Job; selected?:RuleRun;
 };
 
 export const pageSize = 4;
 
 function text(s:unknown) {
-  return typeof s === "string" && !!s.trim();
+  // Rust trim follows Unicode White_Space, which includes U+0085 and excludes U+FEFF.
+  return typeof s === "string" && !s.includes("\0") && /\P{White_Space}/u.test(s);
 }
 
 function digest(s:unknown) {
@@ -32,11 +33,12 @@ function digest(s:unknown) {
 }
 
 function leaf(s:string) {
-  return text(s) && ![".", ".."].includes(s.trim()) && !/[\\/\0]/.test(s);
+  // IF-02 file names also count U+FEFF as blank around a dot or double dot.
+  return text(s) && !/[\\/]/.test(s) && !/^[\p{White_Space}\ufeff]*(?:\.{1,2}[\p{White_Space}\ufeff]*)?$/u.test(s);
 }
 
 function source(s:Source) {
-  if (!text(s?.name) || typeof s.version !== "string" || !digest(s.content_sha256)) return false;
+  if (!text(s?.name) || (s.version !== "" && !text(s.version)) || !digest(s.content_sha256)) return false;
   if (s.source === "saved") return leaf(s.file) && !("opened_from" in s);
   return s.source === "draft" && !("file" in s) && (s.opened_from === null ||
     (Array.isArray(s.opened_from) && s.opened_from.length === 2 && leaf(s.opened_from[0]) && digest(s.opened_from[1])));
@@ -70,12 +72,13 @@ function evaluation(row:Evaluation, ordinal:number) {
   return row?.ordinal === ordinal && text(row.rule) && (row.case === null ? row.basis === null :
     text(row.case) && (row.basis === "load_case" || row.basis === "combination"))
     && ["within","exceeding","no_outcome"].includes(row.outcome) && quantity(row.value) && quantity(row.limit)
+    && (row.outcome !== "no_outcome" || (row.value === null && row.limit === null))
     && Array.isArray(row.inputs) && row.inputs.every(input => text(input?.input_id) && source(input.source));
 }
 
-export async function readSources({session, revision, state, solve, selected, offset}:Request):Promise<Page> {
+export async function readSources({session, revision, state, solve, selected, offset, limit=pageSize}:Request):Promise<Page> {
   const kind = selected ? "evaluations" : solve ? "runs" : "library";
-  const query = {kind, offset, limit:pageSize, ...(solve && {solve:solve.solve, revision:solve.revision}),
+  const query = {kind, offset, limit, ...(solve && {solve:solve.solve, revision:solve.revision}),
     ...(selected && {run:selected.run})};
   const data = await session.send("read_project_sources", JSON.stringify({state,query}), {model:revision}) as {
     state:string; current:boolean; project_revision:number; query:Record<string,unknown>;
@@ -87,12 +90,12 @@ export async function readSources({session, revision, state, solve, selected, of
     throw Error("The source page does not match the selected history.");
   }
   const {rows, more} = data;
-  if (!Array.isArray(rows) || typeof more !== "boolean" || rows.length > pageSize
-      || (more && rows.length !== pageSize) || (offset > 0 && !rows.length)) {
+  if (!Array.isArray(rows) || typeof more !== "boolean" || rows.length > limit
+      || (more && rows.length !== limit) || (offset > 0 && !rows.length)) {
     throw Error("Incomplete source page.");
   }
   if (selected) {
-    if (sameSource(data.source, selected.source) && rows.length === Math.min(pageSize, selected.count - offset)
+    if (sameSource(data.source, selected.source) && rows.length === Math.min(limit, selected.count - offset)
         && more === (offset + rows.length < selected.count) && rows.every((row,i) => evaluation(row, offset+i))) {
       return {kind:"evaluations", rows, more};
     }

@@ -7,7 +7,8 @@ use swbpipe_model_records::{
     model::{Origin, Quantity},
 };
 use swbpipe_project_store::{
-    Evaluation, Memory, Need, Project, RunHead, Source, references::library_uses,
+    Evaluation, Memory, Need, Project, RunHead, Source,
+    references::{library_uses, stored_pack_version},
 };
 
 inventory::submit! {
@@ -60,25 +61,56 @@ fn digest(text: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+fn text(value: &str) -> bool {
+    !value.trim().is_empty() && !value.contains('\0')
+}
+
+fn leaf(file: &str) -> bool {
+    is_file_name(file) && !file.contains('\0')
+}
+
 fn checked(source: &Source) -> Result<&Source, String> {
-    let valid = match source {
-        Source::Saved {
-            file,
-            content_sha256,
-            ..
-        } => is_file_name(file) && digest(content_sha256),
-        Source::Draft {
-            opened_from,
-            content_sha256,
-            ..
-        } => {
-            digest(content_sha256)
-                && opened_from
-                    .as_ref()
-                    .is_none_or(|(file, hash)| is_file_name(file) && digest(hash))
-        }
-    };
+    let valid = stored_pack_version(source.version_label()).is_ok()
+        && match source {
+            Source::Saved {
+                name,
+                file,
+                content_sha256,
+                ..
+            } => text(name) && leaf(file) && digest(content_sha256),
+            Source::Draft {
+                name,
+                opened_from,
+                content_sha256,
+                ..
+            } => {
+                text(name)
+                    && digest(content_sha256)
+                    && opened_from
+                        .as_ref()
+                        .is_none_or(|(file, hash)| leaf(file) && digest(hash))
+            }
+        };
     valid.then_some(source).ok_or_else(|| UNAVAILABLE.into())
+}
+
+fn checked_head(head: &RunHead) -> Result<&Source, String> {
+    if !text(&head.recorded)
+        || head.run.rules.iter().any(|r| !text(&r.id))
+        || head
+            .run
+            .cases
+            .iter()
+            .any(|c| !text(&c.id) || !matches!(c.basis.as_str(), "load_case" | "combination"))
+        || head
+            .run
+            .library
+            .iter()
+            .any(|input| !text(&input.input_id) || checked(&input.source).is_err())
+    {
+        return Err(UNAVAILABLE.into());
+    }
+    checked(&head.run.source)
 }
 
 #[derive(Serialize)]
@@ -139,7 +171,7 @@ fn row<'a>(
             }
             inputs.push(Input {
                 input_id: &input.input_id,
-                source: checked(&input.source)?,
+                source: &input.source,
             });
         }
     }
@@ -196,13 +228,34 @@ fn read(context: ProjectRead<'_>, request: &Request) -> Answer {
                 let rows: Vec<_> = uses
                     .by_ref()
                     .take(limit)
-                    .map(|u| LibraryRow {
-                        record: &u.record.id,
-                        record_kind: &u.record.kind,
-                        field: u.field,
-                        origin: &u.source.origin,
+                    .map(|u| {
+                        let Origin::Library {
+                            file,
+                            version,
+                            content_sha256,
+                            record,
+                        } = &u.source.origin
+                        else {
+                            return Err(UNAVAILABLE);
+                        };
+                        if !leaf(file)
+                            || !text(version)
+                            || !text(record)
+                            || !digest(content_sha256)
+                            || !text(&u.record.id)
+                            || !text(&u.record.kind)
+                            || !u.field.is_none_or(text)
+                        {
+                            return Err(UNAVAILABLE);
+                        }
+                        Ok(LibraryRow {
+                            record: &u.record.id,
+                            record_kind: &u.record.kind,
+                            field: u.field,
+                            origin: &u.source.origin,
+                        })
                     })
-                    .collect();
+                    .collect::<Result<_, _>>()?;
                 Ok(json!({"rows":bounded(&rows)?,"more":uses.next().is_some()}))
             })
             .map_err(|_| UNAVAILABLE)??,
@@ -224,17 +277,26 @@ fn read(context: ProjectRead<'_>, request: &Request) -> Answer {
                     identity.revision,
                     Need::Rows(0),
                     memory,
-                    |_| runs(project, memory, state, solve, selected, offset, limit),
+                    // Keep public page refusals separate from private storage errors.
+                    |_| Ok(runs(project, memory, state, solve, selected, offset, limit)),
                 )
-                .map_err(|_| UNAVAILABLE)?
+                .map_err(|_| UNAVAILABLE)??
         }
     };
     reply["state"] = args["state"].clone();
     reply["project_revision"] = context.revision.into();
     reply["current"] = false.into();
     reply["query"] = args["query"].clone();
-    bounded(&reply)
+    let answer = bounded(&reply);
+    #[cfg(test)]
+    if let Some(pause) = stop::PAUSE.take() {
+        pause();
+    }
+    answer
 }
+
+#[cfg(test)]
+mod stop;
 
 fn runs(
     project: &Project,
@@ -259,7 +321,7 @@ fn runs(
                 if head.state != state || head.solve != solve || head.name != name {
                     return Err(UNAVAILABLE.into());
                 }
-                let source = checked(&head.run.source)?;
+                let source = checked_head(&head)?;
                 if selected.is_none() {
                     return bounded(&RunRow {
                         run: &name,
