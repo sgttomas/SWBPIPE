@@ -42,7 +42,11 @@ export function sourceLabel(value:string) {
   const invisible = /(?! )[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{White_Space}]/gu;
   if (!value.startsWith("(escaped) ") && !/^ | $|  /.test(value)
       && !invisible.test(value)) return value;
-  return "(escaped) " + JSON.stringify(value).replace(invisible, c =>
+  // Why: WebKit collapses spaces even inside quotes. Escape only after JSON has protected literal backslashes.
+  const quoted = JSON.stringify(value);
+  const spaced = quoted.replace(/ +/g, (spaces,start) =>
+    spaces.length > 1 || start === 1 || start === quoted.length-2 ? "\\u0020".repeat(spaces.length) : spaces);
+  return "(escaped) " + spaced.replace(invisible, c =>
     c.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")).join(""));
 }
 
