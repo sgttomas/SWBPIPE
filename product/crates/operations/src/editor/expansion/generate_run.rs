@@ -1,8 +1,14 @@
 //! Compute each division from the original leg, without accumulating rounded steps.
 use super::*;
 use crate::editor::transform::{pipe_properties, Run};
-use open_pipe_stress_canonical_json::model::Quantity;
+use crate::editor::{component, write_fields};
+use crate::geometry_operations::vector;
+use open_pipe_stress_canonical_json::{
+    model::{Quantity, Record},
+    records::VectorQuantity,
+};
 use open_pipe_stress_units::Dimension;
+use serde_json::Value;
 
 inventory::submit! { Binding {
     module: module_path!(),
@@ -10,31 +16,20 @@ inventory::submit! { Binding {
     resolve: generate,
 } }
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Point {
-    x: f64,
-    y: f64,
-    z: f64,
-}
-impl Point {
-    fn coords(&self) -> [f64; 3] {
-        [self.x, self.y, self.z]
-    }
-}
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct At {
-    x: f64,
-    y: f64,
-    z: f64,
-    unit: String,
+fn endpoint<S: serde::Serializer>(q: &VectorQuantity, serializer: S) -> Result<S::Ok, S::Error> {
+    serde_json::json!({"x":q.x,"y":q.y,"z":q.z,"unit":q.unit}).serialize(serializer)
 }
 #[derive(Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 enum Geometry {
-    To { to: At },
-    Along { length: Quantity, direction: Point },
+    To {
+        #[serde(serialize_with = "endpoint")]
+        to: VectorQuantity,
+    },
+    Along {
+        length: Quantity,
+        direction: Value,
+    },
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,7 +49,7 @@ struct Leg {
     #[serde(skip_serializing_if = "Option::is_none")]
     material: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    local_y: Option<Point>,
+    local_y: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     properties: Option<Values>,
 }
@@ -123,12 +118,27 @@ impl Leg {
         if let Some(y) = &self.local_y {
             for (k, n) in ["local_y_x", "local_y_y", "local_y_z"]
                 .into_iter()
-                .zip(y.coords())
+                .zip(vector(y).map_err(|e| e.message)?)
             {
                 pipe.insert(k.into(), q(n, "1"));
             }
         }
 
+        // Why: A partial replacement cannot borrow the missing coordinates from the source.
+        let mut input = Record {
+            id: format!("leg {number}"),
+            kind: "pipe".into(),
+            source: model.records().project.source.clone(),
+            fields: Default::default(),
+            kept: Vec::new(),
+        };
+        write_fields(&mut input, &pipe, model.records().project.source.author);
+        component::vector(&input, "offset", false)?;
+        if self.copy_from.is_some() {
+            component::vector(&input, "centre_of_gravity", false)?;
+        } else {
+            component::weight(&input)?;
+        }
         Ok(pipe)
     }
 }
@@ -161,7 +171,7 @@ impl Geometry {
                 if length.value <= 0. {
                     return Err("Nonpositive length".into());
                 }
-                let v = direction.coords();
+                let v = vector(direction).map_err(|e| e.message)?;
                 let dir = crate::editor::transform::unit(v).ok_or("A direction cannot be zero")?;
                 std::array::from_fn(|a| p[a] + length.value * dir[a])
             }
@@ -214,6 +224,9 @@ fn generate(
                 .map(|(k, n)| (k.into(), q(n, unit)))
                 .collect();
             let mut pipe = properties.clone();
+            if j != 0 {
+                pipe.retain(|key, _| !crate::editor::transform::lumped(key));
+            }
             for target in [&part.node, &part.pipe] {
                 if !used.insert(target.clone()) {
                     return Err(format!("Identity {target} already in use"));
@@ -235,7 +248,7 @@ fn generate(
                 arguments: create(&part.node, node, position),
             });
             let (definition, arguments) = if let Some(source) = &leg.copy_from {
-                let run = Run::leg(source, &part.pipe, &from, &part.node, pipe);
+                let run = Run::leg(source, &part.pipe, &from, &part.node, pipe, j == 0);
                 (
                     list.operation("transform_pipe_run")?,
                     Arguments::Transform {

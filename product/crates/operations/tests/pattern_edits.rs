@@ -669,3 +669,6 @@ fn a_mirrored_join_and_public_range_keep_distinct_identities() {
 mod controls;
 #[path = "pattern_edits/joins.rs"]
 mod joins;
+
+#[path = "pattern_edits/legs.rs"]
+mod legs;

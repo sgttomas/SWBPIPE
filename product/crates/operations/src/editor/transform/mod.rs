@@ -11,7 +11,7 @@ pub(super) mod terminals;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
 use crate::load_state_authoring::explicit_weight;
-pub(super) use expanded::pipe_properties;
+pub(super) use expanded::{lumped, pipe_properties};
 pub(super) use motion::Motion;
 use open_pipe_stress_canonical_json::model::{
     definition::{Form, MODEL},

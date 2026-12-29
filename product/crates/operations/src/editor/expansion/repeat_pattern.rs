@@ -27,7 +27,7 @@ struct CopyInput {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Pattern {
-    range: Vec<String>,
+    range: Range,
     placement: Placement,
     copies: Vec<CopyInput>,
 }
@@ -38,6 +38,9 @@ fn repeat(list: &Catalogue, model: &Model, input: ExpansionInput<'_>) -> Result<
         placement,
         copies,
     } = input.decode()?;
+    let Range::Records(range) = range else {
+        return Err("Repeat needs explicit member identities in the pattern range".into());
+    };
     if range.first().map(String::as_str) != Some(input.target) {
         return Err("Target the first member in the pattern".into());
     }

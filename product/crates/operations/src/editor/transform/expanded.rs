@@ -1,21 +1,34 @@
 //! Only native expanders can narrow a copy. Keep resolved inputs on the call that history replays.
 use super::pattern::Pattern;
 use super::{
-    duplicate, selection::Join, write_part, Author, Datum, Draft, Model, Names, Run, RunMode,
-    Value, Values,
+    component, duplicate, fields, selection::Join, weight, write_fields, Author, Datum, Draft,
+    Model, Names, Run, RunMode, Value, Values,
 };
 use crate::editor::{authoring::Transfers, Selection};
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub(super) struct Leg {
+    values: Values,
+    first: bool,
+}
+
+pub(in crate::editor) fn lumped(key: &str) -> bool {
+    matches!(
+        key,
+        "component_weight" | "centre_of_gravity_x" | "centre_of_gravity_y" | "centre_of_gravity_z"
+    )
+}
+
 #[derive(Clone, Debug)]
 pub(super) enum Request {
-    Leg(Values),
+    Leg(Leg),
     Repeat,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Resolved {
-    Leg(Values),
+    Leg(Leg),
     Repeat(Pattern),
 }
 
@@ -53,6 +66,7 @@ impl Run {
         from: &str,
         to: &str,
         mut values: Values,
+        first: bool,
     ) -> Self {
         values.insert("from_node".into(), Datum::Text(from.into()));
         values.insert("to_node".into(), Datum::Text(to.into()));
@@ -62,7 +76,7 @@ impl Run {
             transform: serde_json::json!({"kind":"translate","translation":{"x":0,"y":0,"z":0,"unit":"m"}}),
             identities: Some(Names::from([(source.into(), id.into())])),
             join: None,
-            request: Some(Request::Leg(values)),
+            request: Some(Request::Leg(Leg { values, first })),
             resolved: None,
         }
     }
@@ -118,7 +132,7 @@ pub(super) fn project(
     target: &str,
     id: &str,
     author: Author,
-    values: &Values,
+    leg: &Leg,
     transfers: &mut Transfers,
 ) -> Result<(), String> {
     let source = model
@@ -128,13 +142,22 @@ pub(super) fn project(
     if data.identities().contains(id) {
         return Err(format!("Copy identity {id} is already in use"));
     }
+    let values = &leg.values;
     let mut next = duplicate(source, id, author);
     // Why: A new leg takes pipe properties, never the old connections, label number or line membership.
     next.fields.retain(|key, _| {
         !matches!(key.as_str(), "from_node" | "to_node" | "line" | "ends")
-            && !values.contains_key(key)
+            && (leg.first || !lumped(key))
     });
-    write_part(&mut next, values.clone(), author);
+    data.records.push(next);
+    // Why: The field editor compares the new section, material and weight against the old inputs.
+    fields::modify(data, id, "pipe", values, &[], author, &mut Vec::new())?;
+    let next = data.records.last_mut().unwrap();
+    for key in values.keys() {
+        crate::editor::value(next, key)?.source = super::source(author);
+    }
+    component::vector(next, "offset", false)?;
+    component::weight(next)?;
     let mut missing = Vec::new();
     for key in ["section", "material"] {
         if next.text(key).is_none() {
@@ -153,13 +176,14 @@ pub(super) fn project(
             missing.join(", ")
         ));
     }
+    let turned = weight::projected(model, source, next, values)?;
+    write_fields(next, &turned, author);
     transfers.copies.insert(target.into(), id.into());
     // Why: An explicit input can equal a pending source value without inheriting its confirmation.
     for key in super::MODEL.records["pipe"].fields.keys() {
-        if values.contains_key(key) {
+        if values.contains_key(key) || turned.contains_key(key) {
             transfers.replaced.push((id.into(), key.as_str()));
         }
     }
-    data.records.push(next);
     Ok(())
 }

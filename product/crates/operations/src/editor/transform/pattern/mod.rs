@@ -119,28 +119,72 @@ impl Omissions {
             write_fields(&mut r, &changes, row.source.author);
             Ok(r)
         };
-        for row in rows
-            .iter()
-            .filter(|r| members.contains(&r.id) && r.text("node") == Some(&join.source))
-        {
-            if !matches!(
-                row.kind.as_str(),
-                "support" | "point_load" | "occasional_load"
-            ) {
-                continue;
-            }
+        let mut incoming = Vec::new();
+        for row in rows.iter().filter(|r| {
+            members.contains(&r.id)
+                && r.text("node") == Some(&join.source)
+                && matches!(
+                    r.kind.as_str(),
+                    "support" | "point_load" | "occasional_load"
+                )
+        }) {
             let mut copy = moved(row)?;
             write_fields(
                 &mut copy,
                 &Values::from([("node".into(), Datum::Text(join.target.clone()))]),
                 row.source.author,
             );
+            incoming.push(copy);
+        }
+        // Why: Friction can precede its bearing in storage. Resolve all bearings first.
+        let mut redirects = Names::new();
+        for copy in incoming
+            .iter()
+            .filter(|r| r.kind == "support" && r.text("family") != Some("friction"))
+        {
+            for keep in &there {
+                if keep.kind != "support" || !directions::covers(model, keep, copy) {
+                    continue;
+                }
+                let usable = incoming
+                    .iter()
+                    .filter(|r| r.text("normal_support") == Some(&copy.id))
+                    .all(|shoe| {
+                        let mut trial = shoe.clone();
+                        write_fields(
+                            &mut trial,
+                            &Values::from([(
+                                "normal_support".into(),
+                                Datum::Text(keep.id.clone()),
+                            )]),
+                            shoe.source.author,
+                        );
+                        directions::bearing(model, &trial, keep)
+                    });
+                if usable {
+                    redirects.insert(copy.id.clone(), keep.id.clone());
+                    break;
+                }
+            }
+        }
+        for mut copy in incoming {
+            let row = model.get(&copy.id).unwrap();
             if row.kind == "support" {
-                for keep in &there {
-                    if keep.kind != "support" || !directions::covers(keep, &copy)? {
-                        continue;
+                let replacement = if row.text("family") == Some("friction") {
+                    if let Some(id) = row.text("normal_support").and_then(|id| redirects.get(id)) {
+                        write_fields(
+                            &mut copy,
+                            &Values::from([("normal_support".into(), Datum::Text(id.clone()))]),
+                            row.source.author,
+                        );
                     }
-                    plan.normal.insert(row.id.clone(), keep.id.clone());
+                    there.iter().copied().find(|keep| {
+                        keep.kind == "support" && directions::covers(model, keep, &copy)
+                    })
+                } else {
+                    redirects.get(&row.id).and_then(|id| model.get(id))
+                };
+                if let Some(keep) = replacement {
                     plan.excluded.insert(row.id.clone());
                     plan.show(&copy, keep, None);
                     for dep in rows.iter().filter(|r| {
@@ -153,7 +197,6 @@ impl Omissions {
                         plan.excluded.insert(dep.id.clone());
                         plan.show(&moved(dep)?, keep, None);
                     }
-                    break;
                 }
                 continue;
             }
@@ -166,7 +209,7 @@ impl Omissions {
                 }
                 let mut held = false;
                 for keep in &there {
-                    if loads.contains(&keep.id) && directions::same_action(keep, &copy)? {
+                    if loads.contains(&keep.id) && directions::same_action(keep, &copy) {
                         plan.withheld
                             .entry(case.id.clone())
                             .or_default()
@@ -183,6 +226,7 @@ impl Omissions {
                 plan.excluded.insert(row.id.clone());
             }
         }
+        plan.normal = redirects;
         Ok(plan)
     }
 }

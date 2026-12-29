@@ -66,6 +66,14 @@ Copied values follow the copy rules below. The new pipe has its own
 connections and takes no line membership, terminals, supports or loads
 from the source. A missing required value stops the entire edit.
 
+A changed section or material clears the calculated section weight just as
+a direct edit does. A divided leg carries its component weight and centre
+of gravity on the first pipe only. Per-length quantities apply throughout.
+Give all three coordinates together when supplying an offset or centre of
+gravity. Inherited vectors turn with the chord using the source local Y.
+If that cannot determine the roll, give a complete replacement vector or
+set a usable local Y on the source first.
+
 The [repeat example](declarations/repeat_pattern.json) places a separate
 copy. Supply the selected members in `range` and target the first one.
 Every transform and identity map refers to the original pattern. To join
@@ -75,12 +83,19 @@ reach B, and each later A must reach the preceding copy of B.
 
 Preview lists the values omitted at each joint beside the ones retained.
 One existing support must cover every acting direction and sense with
-at least the same stiffness and no larger gap. Friction compares only
-with friction. An omitted support takes its imposed movements, choices
-and sizing out of the copy. Friction that used its normal reaction
-refers to the retained support. A copied load stays in each case unless
-one load of the same kind there covers both its force and its moment
-in model axes. Fixed weights are distinct from ordinary loads.
+at least the same stiffness and no larger gap. A rigid guide can hold
+an inclined direction in its plane. Snubbers compare only with snubbers.
+A constant-effort load supplies no stiffness. Friction compares by
+coefficient times known normal load, or by coefficient when both use
+the same reaction source. If the retained support cannot supply that
+reaction, the original bearing and friction are copied together.
+Uncertain coverage or conflicting case settings keep both supports.
+
+An omitted support takes its imposed movements, choices and sizing out
+of the copy. A copied load stays in each case unless one load of the same
+kind there covers both its force and its total moment in model axes.
+That moment includes the cross product of eccentricity and force.
+Fixed weights are distinct from ordinary loads.
 The editor derives these decisions and the source of every copied value.
 Use the named edit to request them. Only history replays the native
 decisions in `resolved`.

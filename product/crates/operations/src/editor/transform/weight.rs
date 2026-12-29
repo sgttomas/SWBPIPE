@@ -724,6 +724,26 @@ impl ArmFrame {
         shift: Option<Point>,
         supplied: usize,
     ) -> Result<Values, String> {
+        let incomplete = supplied != 0 || CENTRE.iter().any(|key| row.entered(key).is_none());
+        self.carry_vector(
+            row,
+            after,
+            shift,
+            "centre_of_gravity",
+            "centre of gravity",
+            incomplete,
+        )
+    }
+
+    fn carry_vector(
+        &self,
+        row: &Record,
+        after: &Ends,
+        shift: Option<Point>,
+        group: &str,
+        label: &str,
+        incomplete: bool,
+    ) -> Result<Values, String> {
         let mut changes = Values::new();
         let before = &self.ends;
         if before == after && shift.is_none() {
@@ -735,10 +755,7 @@ impl ArmFrame {
             None => span(after)?,
         };
         let Some((axis, next)) = unit(chord).zip(unit(requested)) else {
-            return Err(format!(
-                "{} needs a chord to turn its centre of gravity",
-                row.id
-            ));
+            return Err(format!("{} needs a chord to turn its {label}", row.id));
         };
         let original = Difference::between(&before[0], &before[1], false)?;
         let change = if let Some(value) = shift {
@@ -761,52 +778,89 @@ impl ArmFrame {
         if dot(axis, next) > 0. && original.along(&change) {
             return Ok(changes);
         }
-        if supplied != 0 || CENTRE.iter().any(|key| row.entered(key).is_none()) {
+        if incomplete {
             return Err(format!(
-                "Give all three coordinates of the centre of gravity on {} or edit it separately from the turn",
+                "Give all three coordinates of the {label} on {} or edit it separately from the turn",
                 row.id
             ));
         }
-        map_vector(
-            row,
-            &mut changes,
-            "centre_of_gravity",
-            Dimension::Length,
-            |v| {
-                if v == [0.; 3] {
-                    return Ok(v);
-                }
-                // Why: A distance along the chord is independent of the unknown roll about it.
-                if original.along(&Difference {
-                    value: v,
-                    error: [0.; 3],
-                }) {
-                    return Ok(scale(next, dot(v, axis)));
-                }
-                // Why: A nearly parallel old local Y can amplify even a tiny true turn.
-                let frames = self
-                    .y
-                    .and_then(|y| frame(chord, y).zip(frame(requested, y)));
-                let Some((before, after)) = frames else {
-                    return Err(format!(
-                        "Cannot turn the centre of gravity on {}. First give a local y across both \
+        map_vector(row, &mut changes, group, Dimension::Length, |v| {
+            if v == [0.; 3] {
+                return Ok(v);
+            }
+            // Why: A distance along the chord is independent of the unknown roll about it.
+            if original.along(&Difference {
+                value: v,
+                error: [0.; 3],
+            }) {
+                return Ok(scale(next, dot(v, axis)));
+            }
+            // Why: A nearly parallel old local Y can amplify even a tiny true turn.
+            let frames = self
+                .y
+                .and_then(|y| frame(chord, y).zip(frame(requested, y)));
+            let Some((before, after)) = frames else {
+                return Err(format!(
+                        "Cannot turn the {label} on {}. First give a local y across both \
                          chords to define the roll, or give all three coordinates with the new connection",
                         row.id
                     ));
-                };
-                let moved = global(after, within(before, v));
-                // Why: A small new component can carry the entire moment about one axis.
-                Ok(std::array::from_fn(|i| {
-                    if (0..3).all(|j| before[j][i] == after[j][i]) {
-                        v[i]
-                    } else {
-                        moved[i]
-                    }
-                }))
-            },
-        )?;
+            };
+            let moved = global(after, within(before, v));
+            // Why: A small new component can carry the entire moment about one axis.
+            Ok(std::array::from_fn(|i| {
+                if (0..3).all(|j| before[j][i] == after[j][i]) {
+                    v[i]
+                } else {
+                    moved[i]
+                }
+            }))
+        })?;
         Ok(changes)
     }
+}
+
+pub(super) fn projected(
+    model: &Model,
+    source: &Record,
+    pipe: &Record,
+    supplied: &Values,
+) -> Result<Values, String> {
+    let find = |id: &str| model.get(id);
+    let mut changes = Values::new();
+    let groups = [
+        ("centre_of_gravity", "centre of gravity"),
+        ("offset", "offset"),
+    ];
+    let inherited = |(group, _): &(&str, &str)| {
+        let x = format!("{group}_x");
+        pipe.entered(&x).is_some() && !supplied.contains_key(&x)
+    };
+    if !groups.iter().any(inherited) {
+        return Ok(changes);
+    }
+    // Why: No old direction exists before the first complete chord.
+    if ["from_node", "to_node"].iter().any(|k| {
+        !source.text(k).and_then(find).is_some_and(|r| {
+            ["x", "y", "z"]
+                .iter()
+                .all(|axis| r.quantity(axis).is_some())
+        })
+    }) {
+        return Ok(changes);
+    }
+    let before = ArmFrame {
+        ends: ends(find, source)?,
+        y: reference(source),
+    };
+    if span(&before.ends)? == [0.; 3] {
+        return Ok(changes);
+    }
+    let after = ends(find, pipe)?;
+    for (group, label) in groups.into_iter().filter(inherited) {
+        changes.extend(before.carry_vector(pipe, &after, None, group, label, false)?);
+    }
+    Ok(changes)
 }
 
 enum Course<'r> {
