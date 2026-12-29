@@ -155,14 +155,26 @@ def ownership(root, sources, prior):
     return len(signatures)
 
 
-RESTORED = {"rules": "product/crates/rules/tests/validator_vocabulary.rs"}
+RESTORED = {
+    "library": "product/crates/libraries/tests/validator_vocabulary.rs",
+    "rules": "product/crates/rules/tests/validator_vocabulary.rs",
+}
+
+
+def vocabulary_tests(root):
+    """Keep the historical comparison from standing in for an active vocabulary test."""
+    for item in root.named_children:
+        if item.type != "function_item" or not any(name == "test" for _, name in hygiene._attributes(item)):
+            continue
+        yield {("." if node.type == "field_identifier" else "") + node.text.decode()
+               for node in hygiene._walk(item.child_by_field_name("body"))
+               if node.type in {"identifier", "type_identifier", "field_identifier"}}
 
 
 def vocabulary(rows, read, present):
     """Hold each half to its terms, at its detached path or in the part that took it back."""
     for owner, name, symbols in (
-        ("DEL-06-03", "library", {"LibraryKind", "REQUIRED_PROVENANCE_FIELDS", "LIBRARY_KINDS",
-                                 "PROVENANCE_RECORD_FIELDS", "from_token", "token"}),
+        ("DEL-06-03", "library", {"LibraryKind", "LIBRARY_KINDS", "from_token", "token"}),
         ("DEL-08-01", "rules", {"compute_rule_pack_checksum", "CHECKSUM_PAYLOAD_EXCLUDES",
                                "RULE_PACK_CHECKSUM_PAYLOAD_EXCLUDES", "RULE_PACK_CHECKSUM_MEMBERS",
                                "validate_historical_slots", "has_blocking", "validate_model_document"}),
@@ -173,14 +185,28 @@ def vocabulary(rows, read, present):
             require(name in RESTORED and file not in present, f"closed {name} half still detached")
             file = RESTORED[name]
             require(file in present, f"missing restored {name} vocabulary check")
-            # Why: The part that took the test back must compare its own vocabulary, not a copy.
-            symbols = symbols | {"swbpipe_" + name}
         else:
             require(row.state == "live" and row.whole == {file}, f"wrong {name} D-9 path")
+            require(file in present and RESTORED[name] not in present, f"wrong detached {name} vocabulary check")
         root = hygiene.parse_source(file, read(file)).root_node
-        used = {node.text.decode() for node in hygiene._walk(root) if node.type in {"identifier", "type_identifier"}}
-        require(symbols <= used and "assert_eq" in used and "test" in used,
-                f"incomplete {name} vocabulary check: {sorted(symbols - used)}")
+        tests = list(vocabulary_tests(root))
+        if row.state == "closed":
+            # Why: The restored test must use the owning crate and the validator through IF-02.
+            crates = ({"swbpipe_libraries", "swbpipe_model_records"} if name == "library"
+                      else {"swbpipe_rules", "open_pipe_stress_canonical_json"})
+            imports = {item.child_by_field_name("argument").text.split(b"::", 1)[0].decode()
+                       for item in hygiene._walk(root) if item.type == "use_declaration"}
+            require(crates <= imports, f"incomplete {name} vocabulary imports: {sorted(crates - imports)}")
+            if name == "library":
+                # IF-11 replaced import admission with per-quantity notes and the opened file's origin.
+                require(any({"PROVENANCE_RECORD_FIELDS", "assert_eq"} <= used for used in tests),
+                        "incomplete library historical provenance check")
+                symbols |= {"Library", "read", ".origin", "Origin", "Model", "open", ".stored", "note"}
+        elif name == "library":
+            symbols |= {"PROVENANCE_RECORD_FIELDS", "REQUIRED_PROVENANCE_FIELDS"}
+        required = symbols | {"assert_eq"}
+        missing = min((required - used for used in tests), key=len, default={"#[test]"})
+        require(not missing, f"incomplete {name} vocabulary check: {sorted(missing)}")
     file = MODEL + "src/document_validator_tests.rs"
     require(b"constraint.schema.json" not in read(file), "constraint vocabulary test moved with the validator")
 

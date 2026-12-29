@@ -30,11 +30,12 @@ fn library_vocabulary_matches_the_record_validator() {
         "Finch":{"kind":"section","values":{"wall_thickness":{"value":0.25,"unit":"in","source":"Invented B"}}},
         "Reed":{"kind":"component","family":"bend","values":{"radius":{"value":153,"unit":"mm","source":"Invented C"}}},
         "Sora":{"kind":"hanger","family":"variable_spring_hanger","values":{"cold_load":{"value":875,"unit":"N","source":"Invented D"}}},
-        "Unknown":{"kind":"support","values":{"cold_load":{"value":875,"unit":"N","source":"Invented E"}}}
+        "Unknown":{"kind":"support","family":"variable_spring_hanger","values":{"cold_load":{"value":875,"unit":"N","source":"Invented E"}}}
     }}"#;
     let library = Library::read("Trial.json", bytes).unwrap();
     assert_eq!(library.unreadable().len(), 1);
     assert_eq!(library.unreadable()[0].name, "Unknown");
+    assert_eq!(library.unreadable()[0].reason, "Missing or unknown library kind");
     assert!(library.origin("Unknown").is_none());
     assert_eq!(LibraryKind::from_token("support"), None);
 
