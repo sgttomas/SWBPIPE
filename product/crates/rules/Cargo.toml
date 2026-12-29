@@ -9,4 +9,4 @@ open_pipe_stress_units = { path = "../units" }
 open_pipe_stress_canonical_json = { path = "../model-records" }
 swbpipe-results = { package = "open_pipe_stress_result_export", path = "../results" }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1", features = ["float_roundtrip", "unbounded_depth"] }
