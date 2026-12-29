@@ -83,7 +83,7 @@ export function checkWindOpening(name,reading,solve) {
   return {document,steps};
 }
 
-function check(reads, name, solve) {
+function check(reads, name, solve, mark) {
   let index = 0, revision = 2;
   let {document,steps}=checkWindOpening(name,reads[0],solve);
   function expect(id) {
@@ -95,13 +95,8 @@ function check(reads, name, solve) {
     assert.equal(model.state,stateOf(document),id+" state");
     assert.deepEqual(history,{model:revision,pack:1,steps},id+" history");
   }
-  function edit(id, owner, additions) {
+  function cycle(id,next,changes) {
     const prior = document;
-    const next = structuredClone(prior);
-    record(next,owner).fields.loads.entered.value.push(additions.at(-1).id);
-    next.records.push(...additions);
-    const changes = additions.map((row,i)=>({id:"entry-"+i,target:row.id,
-      operation:row.kind==="wind_span" ? "create_wind_span" : "create_primitive_load"}));
     const edit = {step:steps.length+1,applied:true,author:"person",request:"window",scope:null,
       documents:{model:true,pack:false},changes};
     steps.push(edit);
@@ -111,6 +106,20 @@ function check(reads, name, solve) {
       revision++;
       expect(id+suffix);
     }
+  }
+  function edit(id, owner, additions) {
+    const next = structuredClone(document);
+    record(next,owner).fields.loads.entered.value.push(additions.at(-1).id);
+    next.records.push(...additions);
+    cycle(id,next,additions.map((row,i)=>({id:"entry-"+i,target:row.id,
+      operation:row.kind==="wind_span" ? "create_wind_span" : "create_primitive_load"})));
+  }
+  function switchSource(id,remove,field,value) {
+    const next = structuredClone(document);
+    const fields = record(next,"flat").fields;
+    delete fields[remove];
+    fields[field]=entered(value);
+    cycle(id,next,[{id:"entry-0",target:"flat",operation:"update_load"}]);
   }
   expect("before");
   if (name===profile) {
@@ -125,6 +134,22 @@ function check(reads, name, solve) {
     }
     edit("profile","hot",[wind("from-levels",{profile:"altitude"},1.15,[0,1,0],{elements:["leg"]})]);
     edit("flat","hot",[wind("flat",{uniform_pressure:q(0.18,"psi")},1.27,[-1,0,0],{elements:["leg"]})]);
+    // Why: Only the replaced pressure loses its mark. The shape factor stays pending throughout.
+    const source={author:"assistant",origin:{kind:"entered_by_assistant"},pending:true};
+    const fields=record(document,"flat").fields;
+    fields.uniform_pressure={entered:{value:q(0.24,"psi"),source}};
+    fields.shape_factor={entered:{value:q(1.33),source}};
+    assert.equal(mark?.name,"update_load");
+    steps.push({step:3,applied:true,author:"assistant",request:"wind-mark-flat",
+      scope:{session:"window",sequence:mark.key.sequence},documents:{model:true,pack:false},
+      changes:[{id:"mark-flat",operation:"update_load",target:"flat"}]});
+    revision++;
+    expect("marked");
+    expect("stale");
+    expect("cancelled");
+    switchSource("link","uniform_pressure","profile","altitude");
+    expect("invalid");
+    switchSource("replace","profile","uniform_pressure",q(-0.375,"kPa"));
   } else if (name===members) {
     edit("crosswind","spare",[
       authored("wind_span","arc",{element:"elbow1",start_fraction:q(0.2),end_fraction:q(0.75)}),
@@ -179,13 +204,14 @@ function scenario(results, name) {
     assert.equal(history.tool?.name,"read_history");
     reads.push({id,model:action.tool.result,history:history.tool.result});
   }
-  assert.equal(reads.length,name===profile ? 7 : name===members ? 4 : 6);
-  check(reads,name,solve);
+  const mark=actions.find(action=>action.id==="mark-flat")?.tool;
+  assert.equal(reads.length,name===profile ? 17 : name===members ? 4 : 6);
+  check(reads,name,solve,mark);
 
   function reject(id,field,alter) {
     const trial = structuredClone(reads.find(read=>read.id===id));
     alter(trial.model.document,trial);
-    assert.throws(()=>check(reads.map(read=>read.id===id ? trial : read),name,solve),
+    assert.throws(()=>check(reads.map(read=>read.id===id ? trial : read),name,solve,mark),
       error=>error instanceof assert.AssertionError && error.message.includes(id+" "+field),id);
   }
   if (name===profile) {
@@ -197,6 +223,16 @@ function scenario(results, name) {
     reject("flat","document",doc=>{record(doc,"flat").fields.profile=entered("altitude");});
     reject("flat-undo","document",doc=>{record(doc,"hot").fields.loads.entered.value.reverse();});
     reject("flat-redo","document",doc=>{record(doc,"flat").fields.uniform_pressure.entered.value.unit="kPa";});
+    reject("stale","history",(_,r)=>{r.history.steps.push({});});
+    reject("cancelled","document",doc=>{delete record(doc,"flat").fields.uniform_pressure;});
+    reject("link","document",doc=>{record(doc,"flat").fields.uniform_pressure=entered(q(0.24,"psi"));});
+    reject("link","document",doc=>{record(doc,"wind").fields.profile.entered.source.pending=true;});
+    reject("link-undo","document",doc=>{record(doc,"flat").fields.uniform_pressure.entered.source.pending=false;});
+    reject("link-redo","history",(_,r)=>{r.history.steps.at(-1).changes[0].target="wind";});
+    reject("invalid","document",doc=>{record(doc,"flat").fields.elements=entered([]);});
+    reject("replace","document",doc=>{record(doc,"flat").fields.uniform_pressure.entered.value.value=0.375;});
+    reject("replace-undo","document",doc=>{record(doc,"top-wind").fields.pressure=entered(q(151,"Pa"));});
+    reject("replace-redo","document",doc=>{record(doc,"flat").fields.shape_factor.entered.source.pending=false;});
   } else if (name===members) {
     reject("crosswind","document",doc=>{record(doc,"arc").fields.element=entered("inlet");});
     reject("crosswind","document",doc=>{record(doc,"crosswind").fields.elements=entered(["inlet"]);});

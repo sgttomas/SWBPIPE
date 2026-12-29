@@ -33,7 +33,7 @@ if (process.argv[2] === "--verified") {
     const omitted = {...results, launches:results.launches.filter(other), steps:results.steps.filter(other)};
     assert.throws(() => verifyWindWindow(omitted), /wind-entry launch/);
     return verifyWindWindow(results);
-  }, 17]);
+  }, 27]);
   const { verifyThermalWindow } = await import("../../../checks/real-window/thermal-interval.mjs");
   comparisons.push([verifyThermalWindow, 11]);
   const { verifySpringOffers } = await import("../../../checks/real-window/spring-offers.mjs");

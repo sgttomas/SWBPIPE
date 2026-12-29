@@ -16,7 +16,8 @@ test("another product launch cannot replace the wind comparison",()=>{
 
 test("every shown wind reading must match its own label, declared value and falsification",()=>{
   for (const [name,id] of [["wind-profile-reference","named-up"],["wind-entry","signed-up"],
-    ["wind-members","valid-span-pipe"],["wind-profile-reference","review-low-speed"]]) {
+    ["wind-members","valid-span-pipe"],["wind-profile-reference","review-low-speed"],
+    ["wind-profile-reference","restored-mark"],["wind-profile-reference","replacement-number"]]) {
     const steps=plan(name).steps.map(({id,read,expect,items,requirements})=>({
       id,items,requirements,status:"passed",falsified:"failed",
       observed:[{label:read,value:expect,expected:expect,falsified:"failed"}]

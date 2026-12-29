@@ -3,7 +3,7 @@ import type {TableRow} from "@swbpipe/tables";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
 import {Commit, Current, Input, numeric, text} from "../entry/controls.js";
 import {orderedElements} from "../model-data/modelDataIntents.js";
-import {canCreateWind, ProfileReadings, windLoad, WindLoadEntry} from "./WindLoadEntry.js";
+import {canCreateWind, ProfileReadings, windLoad, WindLoadEntry, WindPressureChange} from "./WindLoadEntry.js";
 
 // Why: The wind span and whole-member references share the IF-02 element list.
 const memberKinds = new Set(["pipe","bend","tee","branch","reducer","valve","flange",
@@ -35,7 +35,7 @@ export function WindExposureForm(props: EntryProps) {
           {loads.map(row => <option key={row.id}>{row.id}</option>)}
         </select>
       </label>
-      {load ? <ExposureEditor key={load.id} {...props} wind={load}/> : <p>Select a wind load to change its exposure.</p>}
+      {load ? <ExposureEditor key={load.id} {...props} wind={load}/> : <p>Select a wind load to change its pressure source or exposure.</p>}
     </>}
     {props.records.filter(row => row.kind === "wind_span").map(row =>
       <article key={row.id}>
@@ -101,7 +101,7 @@ export function exposureChanges(wind: TableRow | undefined, records: readonly Ta
   return changes;
 }
 
-function ExposureEditor({wind, records, offered}: EntryProps & {wind?:TableRow}) {
+function ExposureEditor({wind, records, offered, revision}: EntryProps & {wind?:TableRow}) {
   const [keys, setKeys] = useState<number[]>([]);
   const [nextKey, setNextKey] = useState(0);
   const inventory = useId();
@@ -110,6 +110,7 @@ function ExposureEditor({wind, records, offered}: EntryProps & {wind?:TableRow})
     {wind && <>
       <Current row={wind} fields={[...new Set([...Object.keys(wind.fields),"uniform_pressure","profile","elements","spans"])]}/>
       <ProfileReadings records={records} id={wind.fields.profile?.entered?.value}/>
+      <WindPressureChange key={revision} wind={wind} records={records} offered={offered}/>
     </>}
     {(!wind || offered.has("update_load")) && <Commit label={wind ? "Apply wind exposure" : "Create wind load"} build={data => exposureChanges(wind, records, data, keys)}>
       {!wind && <WindLoadEntry records={records}/>}
