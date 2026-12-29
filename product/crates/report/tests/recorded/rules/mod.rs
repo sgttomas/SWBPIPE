@@ -942,3 +942,141 @@ fn prepared_sections_hold_only_the_sources_they_are_printing() {
         assert_eq!(pool.0.lock().unwrap().live(), 0, "stopped at grant {stop}");
     }
 }
+
+fn rule_input(p: &Project, id: &Identity, name: &str, missing: bool) -> String {
+    let mut doc = pack(100.).document().clone();
+    let (input, check) = if missing { (3, 5) } else { (0, 0) };
+    doc["required_inputs"][input]["input_id"] = name.into();
+    doc["check_definitions"][check]["required_input_refs"][0]["ref_id"] = name.into();
+    doc["formula_declarations"][check]["input_refs"][0]["ref_id"] = name.into();
+    doc["formula_declarations"][check]["declaration_payload"]["expression_ast"]["variable_id"] =
+        name.into();
+    let checks = doc["check_definitions"].as_array_mut().unwrap();
+    checks.swap(0, check);
+    checks.truncate(1);
+    let pack = swbpipe_rules::pack_file::Pack::draft(&doc).unwrap();
+    let (run, rows, _) = evaluated(p, id, &pack, 1.);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].result.is_err(), missing);
+    keep(p, id, &run, &rows)
+}
+
+#[test]
+fn rule_input_and_unbound_reason_reuse_one_detail_line() {
+    for missing in [false, true] {
+        let p = Project::new().unwrap();
+        let id = solve(&p, &model(1.), "spaces", 90.);
+        let name = format!("start{}end", " ".repeat(64 * 1024));
+        let key = rule_input(&p, &id, &name, missing);
+        cell_memory::check(&p, &id, only(&key), "PDF detail", 253);
+    }
+}
+
+#[test]
+fn rule_input_and_reference_keep_distinct_quotes_through_hard_breaks() {
+    for missing in [false, true] {
+        let p = Project::new().unwrap();
+        let id = solve(&p, &model(1.), "escaped", 90.);
+        let name = format!("{}\"~\\(Δ){}", "a".repeat(117), "é".repeat(132));
+        let key = rule_input(&p, &id, &name, missing);
+        let text = body(&report(&p, &id, only(&key)), &id).replace("~+ ", "");
+        let raw = format!("{}\"~~\\(~{{0394}}){}", "a".repeat(117), "é".repeat(132));
+        let expected = if missing {
+            format!(
+                "Reason {raw}: required rule-check input is not supplied Warnings HOT: SEE_PIPE"
+            )
+        } else {
+            let quoted = raw.replace('"', "\"\"");
+            format!("Inputs {raw}: 90 MPa Result 1 | ID \"normal\" | Input \"{quoted}\" | 90 MPa")
+        };
+        assert!(text.ends_with(&expected), "{text}");
+    }
+}
+
+#[test]
+fn rule_inputs_reserve_before_join_and_release_after_interruption() {
+    use std::sync::atomic::AtomicU64;
+    use swbpipe_report::prepare_recorded_pdf;
+
+    #[derive(Debug)]
+    struct Inputs(Arc<AtomicU64>);
+    impl Lease for Inputs {
+        fn shrink_to(&mut self, bytes: u64) {
+            assert!(bytes > 0 && bytes < self.0.swap(bytes, Ordering::SeqCst));
+        }
+    }
+    impl Drop for Inputs {
+        fn drop(&mut self) {
+            self.0.store(0, Ordering::SeqCst);
+        }
+    }
+    #[derive(Default)]
+    struct Budget {
+        held: Arc<AtomicU64>,
+        limit: u64,
+        stop: bool,
+    }
+    impl Memory for Budget {
+        fn reserve(&self, what: &str, bytes: u64) -> Result<Box<dyn Lease>, String> {
+            if what == "PDF rule inputs" {
+                assert!(bytes > 0);
+                if bytes > self.limit {
+                    return Err("Short".into());
+                }
+                assert_eq!(self.held.swap(bytes, Ordering::SeqCst), 0);
+                return Ok(Box::new(Inputs(self.held.clone())));
+            }
+            let held = self.held.load(Ordering::SeqCst);
+            if self.stop && what == "PDF output" && held > 0 {
+                assert!(held < self.limit);
+                return Err("Interrupted".into());
+            }
+            Available.reserve(what, bytes)
+        }
+    }
+
+    let p = Project::new().unwrap();
+    let id = solve(&p, &model(1.), "entered", 90.);
+    let mut budget = Budget::default();
+    let empty = rule_input(&p, &id, "missing", true);
+    prepare_recorded_pdf(&p, &id, kinds(), only(&empty), &budget).unwrap();
+
+    // Why: A finite number small enough to need 324 decimal places fits in eight stored bytes.
+    let (run, mut rows, _) = evaluated(&p, &id, &pack(100.), 1.);
+    rows.truncate(1);
+    rows[0].entered = (0..512)
+        .map(|i| s::Entered {
+            input_id: format!("slot-{i}"),
+            read: Quantity {
+                value: f64::from_bits(1),
+                unit: "mm".into(),
+            },
+        })
+        .collect();
+    let key = keep(&p, &id, &run, &rows);
+    let prepare = |memory: &dyn Memory| prepare_recorded_pdf(&p, &id, kinds(), only(&key), memory);
+    let previous = prepare(&Available).unwrap();
+    let (denied, peak) = cell_memory::peak_during(|| prepare(&budget));
+    let Err(ProjectError::Memory { what, bytes, .. }) = denied else {
+        panic!("Missing input reservation")
+    };
+    assert_eq!(what, "PDF rule inputs");
+    // Why: Even a refusal after joining all the decimal strings would return the same error.
+    assert!(peak < 512 * 324 * 2, "Denied after using {peak} bytes");
+    assert!(bytes >= 512 * 324 * 2);
+    budget.limit = bytes - 1;
+    assert!(
+        matches!(prepare(&budget), Err(ProjectError::Memory { bytes: n, reason, .. })
+        if n == bytes && reason == "Short")
+    );
+    budget.limit = bytes;
+    budget.stop = true;
+    assert!(
+        matches!(prepare(&budget), Err(ProjectError::Memory { reason, .. })
+        if reason == "Interrupted")
+    );
+    assert_eq!(budget.held.load(Ordering::SeqCst), 0);
+    budget.stop = false;
+    assert!(prepare(&budget).unwrap().chunks().eq(previous.chunks()));
+    assert_eq!(budget.held.load(Ordering::SeqCst), 0);
+}

@@ -1019,7 +1019,13 @@ mod cell_memory {
         Ok(pdf.chunks().flatten().copied().collect())
     }
 
-    fn check(
+    pub(super) fn peak_during<T>(prepare: impl FnOnce() -> T) -> (T, isize) {
+        SAMPLE.set(Some(Sample::default()));
+        let result = prepare();
+        (result, SAMPLE.take().unwrap().peak)
+    }
+
+    pub(super) fn check(
         p: &Project,
         id: &Identity,
         parts: RecordedParts<'_>,

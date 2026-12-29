@@ -149,7 +149,7 @@ enum Detail<'a> {
 
 impl<'a> Detail<'a> {
     // Why: The longest numbered prefix fits in the reserved cell line and ends on the first detail line.
-    fn read(self, table: &mut Table) -> Option<Self> {
+    fn read(self, table: &mut Table) -> Option<&'a str> {
         const DIGITS: usize = usize::MAX.ilog10() as usize + 1;
         debug_assert!(table.detail.line.capacity() >= line_capacity(DETAIL_WIDTH));
         let prefix = &mut table.cell.line;
@@ -172,7 +172,7 @@ impl<'a> Detail<'a> {
         let mut cursor = Wrapped::new(prefix, body);
         cursor.next_line(DETAIL_WIDTH, &mut table.detail.line);
         debug_assert!(cursor.prefix.is_empty());
-        (!cursor.done).then(|| Self::Text(&body[body.len() - cursor.tail.len()..]))
+        (!cursor.done).then(|| &body[body.len() - cursor.tail.len()..])
     }
 
     fn measure(self, table: &mut Table, limit: usize) -> usize {
@@ -183,7 +183,7 @@ impl<'a> Detail<'a> {
                 break;
             }
             count += 1;
-            next = line.read(table);
+            next = line.read(table).map(Self::Text);
         }
         count
     }
@@ -197,7 +197,7 @@ impl<'a> Detail<'a> {
             BODY,
             &table.detail.line,
         )?;
-        Ok(rest)
+        Ok(rest.map(Self::Text))
     }
 }
 
@@ -239,19 +239,40 @@ impl Heading<'_> {
     }
 }
 
+// Why: Generated entries live only until the final page using their text is painted.
+struct Entry {
+    text: std::rc::Rc<String>,
+    start: usize,
+}
+
+impl Entry {
+    fn detail(&self) -> Detail<'_> {
+        Detail::Text(&self.text[self.start..])
+    }
+}
+
 enum Part<'a> {
+    Entry(Option<Entry>),
     Block(std::vec::IntoIter<Line>),
     Detail(Option<Detail<'a>>),
     Indexed(Option<Indexed<'a>>),
 }
 
 enum PageLine<'a> {
+    Entry(Entry),
     Cells(Line),
     Detail(Detail<'a>),
     Indexed(Indexed<'a>),
 }
 
 impl<'a> Part<'a> {
+    fn entry(text: String) -> Self {
+        Self::Entry(Some(Entry {
+            text: std::rc::Rc::new(text),
+            start: 0,
+        }))
+    }
+
     fn block(lines: Block) -> Self {
         Self::Block(lines.into_iter())
     }
@@ -266,6 +287,9 @@ impl<'a> Part<'a> {
 
     fn height_up_to(&self, table: &mut Table, limit: usize) -> usize {
         match self {
+            Self::Entry(next) => next
+                .as_ref()
+                .map_or(0, |e| e.detail().measure(table, limit)),
             Self::Block(lines) => lines.len().min(limit),
             Self::Indexed(cursor) => cursor.map_or(0, |line| line.height_up_to(limit)),
             Self::Detail(cursor) => cursor.map_or(0, |d| d.measure(table, limit)),
@@ -274,6 +298,14 @@ impl<'a> Part<'a> {
 
     fn next(&mut self, table: &mut Table) -> Option<PageLine<'a>> {
         match self {
+            Self::Entry(next) => {
+                let line = next.take()?;
+                *next = line.detail().read(table).map(|rest| Entry {
+                    text: line.text.clone(),
+                    start: line.text.len() - rest.len(),
+                });
+                Some(PageLine::Entry(line))
+            }
             Self::Block(lines) => lines.next().map(PageLine::Cells),
             Self::Indexed(next) => {
                 let line = (*next)?;
@@ -282,7 +314,7 @@ impl<'a> Part<'a> {
             }
             Self::Detail(next) => {
                 let line = (*next)?;
-                *next = line.read(table);
+                *next = line.read(table).map(Detail::Text);
                 Some(PageLine::Detail(line))
             }
         }
@@ -735,12 +767,9 @@ impl<'a> Table<'a> {
         heading: &[Span],
         entries: impl Iterator<Item = String>,
     ) -> Render {
-        self.indexed_blocks(
-            label,
-            number,
-            heading,
-            entries.map(|entry| Part::block(detail(&entry))),
-        )
+        self.detail
+            .reserve(self.memory, "PDF detail", DETAIL_WIDTH)?;
+        self.indexed_blocks(label, number, heading, entries.map(Part::entry))
     }
 
     fn indexed_blocks<'r>(
@@ -1016,6 +1045,9 @@ impl<'a> Table<'a> {
                 PageLine::Cells(line) => self.paint(std::slice::from_ref(line), inset)?,
                 PageLine::Indexed(line) => {
                     line.paint(self, inset)?;
+                }
+                PageLine::Entry(line) => {
+                    line.detail().paint(self, inset)?;
                 }
                 PageLine::Detail(line) => {
                     line.paint(self, inset)?;

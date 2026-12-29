@@ -72,7 +72,7 @@ pub(super) fn append(
                             relation,
                         });
                         view.evaluations.push(evaluation);
-                        print(report, ordinal, &view)?;
+                        print(report, ordinal, &view, memory)?;
                         view.evaluations.clear();
                         view.rules.clear();
                     }
@@ -238,12 +238,60 @@ fn project_row(
     })
 }
 
+// Why: IF-12 joins every input on the evaluation, including the full decimal for a subnormal.
+fn input_bytes(e: &rules::Evaluation) -> Result<u64, ProjectError> {
+    let too_large = crate::buffer::too_large;
+    let n = e
+        .readings
+        .len()
+        .checked_add(e.entered.len())
+        .ok_or_else(too_large)?;
+    if n == 0 {
+        return Ok(0);
+    }
+    let read = e.readings.iter().map(|r| (&r.input_id, &r.read));
+    let entered = e.entered.iter().map(|r| (&r.input_id, &r.read));
+    // Allow the temporary Vec<String> and its minimum non-empty capacity.
+    let mut bytes = n
+        .max(4)
+        .checked_mul(size_of::<String>())
+        .ok_or_else(too_large)?;
+    for (id, amount) in read.chain(entered) {
+        let scalar = crate::table::Scalar::number(amount.value);
+        // IF-12 prints "{id}: {value} {unit}" and separates the inputs with "; ".
+        let length = id
+            .len()
+            .checked_add(amount.unit.len())
+            .and_then(|k| k.checked_add(scalar.as_str().len() + 3))
+            .ok_or_else(too_large)?;
+        // Why: The formatted string can double while the joined destination and its separators are live.
+        bytes = length
+            .max(8)
+            .checked_mul(3)
+            .and_then(|k| k.checked_add(2))
+            .and_then(|k| bytes.checked_add(k))
+            .ok_or_else(too_large)?;
+    }
+    u64::try_from(bytes).map_err(|_| too_large())
+}
+
 fn print(
     report: &mut Table,
     index: usize,
     view: &rules::PackEvaluation,
+    memory: &dyn Memory,
 ) -> Result<(), ProjectError> {
     let e = &view.evaluations[0];
+    let bytes = input_bytes(e)?;
+    let what = "PDF rule inputs";
+    let mut grant = (bytes > 0)
+        .then(|| memory.reserve(what, bytes))
+        .transpose()
+        .map_err(|reason| ProjectError::Memory {
+            what: what.into(),
+            bytes,
+            reason,
+        })?;
     let [
         outcome,
         ratio,
@@ -302,11 +350,16 @@ fn print(
         ("", conversion),
         ("Reason ", reason),
         ("Warnings ", warnings),
-        ("Inputs ", inputs),
     ] {
         if !text.is_empty() {
             details.push(format!("{label}{text}"));
         }
+    }
+    if let Some(held) = &mut grant {
+        let line = format!("Inputs {inputs}");
+        drop(inputs);
+        held.shrink_to(line.capacity() as u64);
+        details.push(line);
     }
     let sources = e.readings.iter().map(|input| {
         format!(
