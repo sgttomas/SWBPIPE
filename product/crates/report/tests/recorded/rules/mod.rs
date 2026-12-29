@@ -1,4 +1,5 @@
 mod fixture;
+mod origins;
 use super::*;
 use fixture::*;
 use swbpipe_project_store as s;
@@ -187,7 +188,7 @@ fn exact_run_after_moving_and_reopening_with_the_same_labels() {
             unreachable!()
         };
         let heading = format!(
-            r#"0 Run {name} Pack "Blue limits" | ID "blue" | Version "v1" {origin} Pack SHA-256 {} Rule language "1.1.0" | Evaluated by SWBPIPE "invented-build" | Recorded "{}" Evaluations 7 | Library inputs 1 1 Library input "extra" | {extra} ksi Library "Blue library" | Version "v3" Saved file "extra.json" Library SHA-256 {content_sha256}"#,
+            r#"0 Run {name} Pack "Blue limits" | ID "blue" | Version "v1" {origin} Pack SHA-256 {} Rule language "1.1.0" | Evaluated by SWBPIPE "invented-build" | Recorded "{}" Evaluations 7 | Library inputs 1 1 Library input "extra" | {extra} ksi Library "Blue library" | Version "v3" Saved file "extra.json" Library SHA-256 {content_sha256} Exact library field unknown (not recorded)."#,
             source.source().content_sha256(),
             head.recorded
         );

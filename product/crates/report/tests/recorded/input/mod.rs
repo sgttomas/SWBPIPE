@@ -1,4 +1,4 @@
-mod extract;
+pub(super) mod extract;
 mod fixture;
 use super::*;
 use extract::{InputRow, rows};

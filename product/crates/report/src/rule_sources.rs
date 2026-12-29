@@ -148,21 +148,34 @@ pub(super) fn print(report: &mut Table, head: &RunHead) -> Result<(), ProjectErr
             input.value.value,
             input.value.unit
         );
-        report.indexed(
-            "Source index",
-            index + 1,
-            &title,
+        let label = version(input.source.version_label());
+        let file = origin(&input.source);
+        let checksum = format!("Library SHA-256 {digest}");
+        let details = if let Some(selected) = &input.origin {
+            let mut record = format!(
+                "Record {} | Field {}",
+                quoted(&selected.record),
+                quoted(&selected.field)
+            );
+            if let Some(axis) = &selected.dof {
+                record.push_str(&format!(" | Supplied axis {axis}"));
+            }
             [
-                format!(
-                    "Library {} | {}",
-                    quoted(name),
-                    version(input.source.version_label())
-                ),
-                origin(&input.source),
-                format!("Library SHA-256 {digest}"),
+                record,
+                format!("{file} | {label}"),
+                checksum,
+                format!("Source note {}", quoted(&selected.note)),
             ]
-            .into_iter(),
-        );
+        } else {
+            // Why: Equal values in the same record can come from different fields.
+            [
+                format!("Library {} | {label}", quoted(name)),
+                file,
+                checksum,
+                "Exact library field unknown (not recorded).".into(),
+            ]
+        };
+        report.indexed("Source index", index + 1, &title, details.into_iter());
     }
     Ok(())
 }

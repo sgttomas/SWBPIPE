@@ -84,13 +84,36 @@ pub fn evaluated(
     pack: &Pack,
     extra: f64,
 ) -> (s::Run, Vec<s::Evaluation>, r::PackEvaluation) {
+    let library = vec![s::LibraryInput {
+        origin: None,
+        input_id: "extra".into(),
+        value: quantity(extra, "ksi"),
+        source: s::Source::Saved {
+            name: "Blue library".into(),
+            file: "extra.json".into(),
+            version: "v3".into(),
+            content_sha256: sha256_hex(format!("extra {extra} ksi").as_bytes()),
+        },
+    }];
+    with_library(project, id, pack, library)
+}
+
+pub fn with_library(
+    project: &Project,
+    id: &Identity,
+    pack: &Pack,
+    library: Vec<s::LibraryInput>,
+) -> (s::Run, Vec<s::Evaluation>, r::PackEvaluation) {
     let model = project.model(&id.state, &Available).unwrap();
     let groups = [STRESS, FORCE].map(|kind| (Some(Basis::new("load_case", "HOT")), kind.into()));
-    let input = r::LibraryValue {
-        input_id: "extra".into(),
-        value: extra,
-        unit: "ksi".into(),
-    };
+    let inputs: Vec<_> = library
+        .iter()
+        .map(|input| r::LibraryValue {
+            input_id: input.input_id.clone(),
+            value: input.value.value,
+            unit: input.value.unit.clone(),
+        })
+        .collect();
     let actual = project
         .table(&id.solve)
         .unwrap()
@@ -99,7 +122,7 @@ pub fn evaluated(
             id.revision,
             Need::Evaluation(groups.into()),
             &Available,
-            |table| pack.evaluate(&model, table, std::slice::from_ref(&input)),
+            |table| pack.evaluate(&model, table, &inputs),
         )
         .unwrap();
     let src = actual.source;
@@ -131,17 +154,7 @@ pub fn evaluated(
         pack: pe.rule_pack.clone(),
         language_version: pack.document()["grammar_version"].as_str().unwrap().into(),
         swbpipe_version: "invented-build".into(),
-        library: vec![s::LibraryInput {
-            origin: None,
-            input_id: input.input_id,
-            value: quantity(extra, "ksi"),
-            source: s::Source::Saved {
-                name: "Blue library".into(),
-                file: "extra.json".into(),
-                version: "v3".into(),
-                content_sha256: sha256_hex(format!("extra {extra} ksi").as_bytes()),
-            },
-        }],
+        library,
         rules: pe
             .rules
             .iter()

@@ -24,7 +24,10 @@ struct Line {
     words: Vec<(i32, String)>,
 }
 
-fn lines(pdf: &[u8]) -> BTreeMap<(usize, i32), Line> {
+pub(in crate::recorded) fn body_words(
+    pdf: &[u8],
+    mut read: impl FnMut(usize, i32, i32, i32, &str),
+) {
     let mac = cfg!(target_os = "macos");
     let raw = if mac {
         extract(
@@ -35,7 +38,6 @@ fn lines(pdf: &[u8]) -> BTreeMap<(usize, i32), Line> {
     } else {
         extract("pdftotext", &["-tsv", "-enc", "UTF-8", "-", "-"], pdf)
     };
-    let mut lines = BTreeMap::new();
     for line in raw.lines() {
         let cols: Vec<_> = line.split('\t').collect();
         let (p, x, y, height, word) = if mac {
@@ -49,20 +51,25 @@ fn lines(pdf: &[u8]) -> BTreeMap<(usize, i32), Line> {
         let y = y.parse::<f64>().unwrap().round() as i32;
         if (103..556).contains(&y) {
             let height = (height.parse::<f64>().unwrap() * 100.).round() as i32;
-            let line = lines
-                .entry((p.parse().unwrap(), y))
-                .or_insert_with(|| Line {
-                    height,
-                    words: vec![],
-                });
-            assert_eq!(line.height, height);
-            line.words.push((x, word.to_owned()));
+            read(p.parse().unwrap(), x, y, height, word);
         }
     }
+}
+
+fn lines(pdf: &[u8]) -> BTreeMap<(usize, i32), Line> {
+    let mut lines = BTreeMap::new();
+    body_words(pdf, |page, x, y, height, word| {
+        let line = lines.entry((page, y)).or_insert_with(|| Line {
+            height,
+            words: vec![],
+        });
+        assert_eq!(line.height, height);
+        line.words.push((x, word.to_owned()));
+    });
     lines
 }
 
-fn decoded(s: &str) -> String {
+pub(in crate::recorded) fn decoded(s: &str) -> String {
     let mut result = String::new();
     let mut chars = s.chars();
     while let Some(c) = chars.next() {
