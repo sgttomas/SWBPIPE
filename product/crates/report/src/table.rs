@@ -2,7 +2,7 @@ use crate::Units;
 use crate::buffer::{Budget, PreparedPdf, Render};
 use crate::pdf::{Page, Pdf, text};
 use std::fmt::Write;
-use swbpipe_project_store::ProjectError;
+use swbpipe_project_store::{Lease, ProjectError};
 use swbpipe_results::reader::{Identity, Place, Row};
 
 const TOP: usize = 510;
@@ -79,23 +79,120 @@ fn detail(s: &str) -> Block {
     lines(s, X[0], BODY, 122).collect()
 }
 
-fn cells(columns: &[Vec<String>], x: &[usize]) -> Block {
-    let height = columns.iter().map(Vec::len).max().unwrap();
-    let mut lines = vec![Vec::new(); height];
-    for (index, column) in columns.iter().enumerate() {
-        for (line, label) in lines.iter_mut().zip(column) {
-            let left = if index == 3 {
-                x[index] - 6 * label.chars().count()
-            } else {
-                x[index]
-            };
-            line.push((left, BOLD, label.clone()));
+struct Column<'a> {
+    x: usize,
+    width: usize,
+    text: Wrapped<'a>,
+}
+
+impl<'a> Column<'a> {
+    fn new(x: usize, width: usize, prefix: &'a str, text: &'a str) -> Self {
+        Self {
+            x,
+            width,
+            text: Wrapped::new(prefix, text),
         }
     }
-    lines
+}
+
+#[derive(Default)]
+struct CellLine {
+    line: String,
+    _grant: Option<Box<dyn Lease>>,
+}
+
+impl CellLine {
+    fn reserve(&mut self, memory: Budget<'_>, width: usize) -> Render {
+        // Why: A printable glyph takes up to two UTF-8 bytes. Wrapping examines one extra glyph, up to ~{10FFFF}.
+        let capacity = 2 * width + 9;
+        if self.line.capacity() >= capacity {
+            return Ok(());
+        }
+        let bytes = capacity as u64;
+        let what = "PDF cell";
+        let error = |reason| ProjectError::Memory {
+            what: what.into(),
+            bytes,
+            reason,
+        };
+        let grant = memory
+            .map(|m| m.reserve(what, bytes))
+            .transpose()
+            .map_err(error)?;
+        let mut line = String::new();
+        line.try_reserve_exact(capacity)
+            .map_err(|e| error(e.to_string()))?;
+        *self = Self {
+            line,
+            _grant: grant,
+        };
+        Ok(())
+    }
+}
+
+struct Cells<'a> {
+    columns: &'a mut [Column<'a>],
+    before: &'a [Line],
+    after: &'a [Line],
+    rows: usize,
+}
+
+impl<'a> Cells<'a> {
+    fn new(columns: &'a mut [Column<'a>], id: &'a [Line]) -> Self {
+        Self {
+            columns,
+            before: &[],
+            after: id,
+            rows: 0,
+        }
+    }
+
+    // Why: Only the sheet height and one more line affect pagination. Painting advances the original cursors.
+    fn measure(&self, room: usize, line: &mut String) -> usize {
+        self.columns
+            .iter()
+            .map(|column| {
+                let mut cursor = column.text;
+                (0..=room)
+                    .take_while(|_| cursor.next_line(column.width, line))
+                    .count()
+            })
+            .max()
+            .unwrap()
+    }
+
+    fn height(&self) -> usize {
+        self.before.len() + self.rows + self.after.len()
+    }
+
+    fn paint(&mut self, table: &mut Table, mut inset: usize) -> Render {
+        table.paint(self.before, inset)?;
+        inset += LEADING * self.before.len();
+        let line = &mut table.cell.line;
+        for _ in 0..self.rows {
+            for column in &mut *self.columns {
+                if column.text.next_line(column.width, line) {
+                    let left = if column.x == X[3] {
+                        column.x - 6 * line.chars().count()
+                    } else {
+                        column.x
+                    };
+                    text(&mut table.stream, left, table.y - inset, BOLD, &*line)?;
+                }
+            }
+            inset += LEADING;
+        }
+        table.paint(self.after, inset)?;
+        self.before = &[];
+        self.after = &[];
+        self.rows = 0;
+        Ok(())
+    }
 }
 
 pub(super) struct Table<'a> {
+    memory: Budget<'a>,
+    cell: CellLine,
     pdf: Pdf<'a>,
     identity: Page<'a>,
     header: Page<'a>,
@@ -133,47 +230,87 @@ fn header_key(label: &str) -> Result<String, String> {
     Ok(first)
 }
 
-// Why: A soft break stands for a space. Mark hard breaks and keep each encoded glyph on one line.
-fn wrapped(mut tail: &str, width: usize) -> impl Iterator<Item = String> + '_ {
-    assert!(
-        width >= 11,
-        "Allow one six-digit Unicode escape and a join marker"
-    );
-    let mut done = false;
-    std::iter::from_fn(move || {
-        if done {
-            return None;
+#[derive(Clone, Copy)]
+struct Wrapped<'a> {
+    prefix: &'a str,
+    tail: &'a str,
+    done: bool,
+}
+
+impl<'a> Wrapped<'a> {
+    fn new(prefix: &'a str, tail: &'a str) -> Self {
+        Self {
+            prefix,
+            tail,
+            done: false,
         }
-        let mut line = String::new();
+    }
+
+    fn next_char(&mut self) -> Option<char> {
+        let source = if self.prefix.is_empty() {
+            &mut self.tail
+        } else {
+            &mut self.prefix
+        };
+        let c = source.chars().next()?;
+        *source = &source[c.len_utf8()..];
+        Some(c)
+    }
+
+    // Why: A soft break stands for a space. Mark hard breaks and keep each encoded glyph on one line.
+    fn next_line(&mut self, width: usize, line: &mut String) -> bool {
+        assert!(
+            width >= 11,
+            "Allow one six-digit Unicode escape and a join marker"
+        );
+        if self.done {
+            return false;
+        }
+        line.clear();
         let mut used = 0;
         let mut space = None;
-        let mut hard = (0, 0);
-        for (i, c) in tail.char_indices() {
+        let mut hard = (0, *self);
+        let mut previous_space = false;
+        while let Some(c) = self.next_char() {
             // Why: PDF readers can collapse repeated spaces and discard whitespace at a line boundary.
-            if c == ' ' && (i == 0 || i + 1 == tail.len() || tail.as_bytes()[i - 1] == b' ') {
+            if c == ' '
+                && (line.is_empty()
+                    || (self.prefix.is_empty() && self.tail.is_empty())
+                    || previous_space)
+            {
                 line.push_str("~{0020}");
                 used += 7;
             } else {
                 if c == ' ' {
-                    space = Some((line.len(), i + 1));
+                    space = Some((line.len(), *self));
                 }
-                used += append_glyph(&mut line, c);
+                used += append_glyph(line, c);
             }
             if used > width {
+                let join = space.is_none();
                 let (end, resume) = space.unwrap_or(hard);
                 line.truncate(end);
-                if space.is_none() {
+                if join {
                     line.push_str("~+");
                 }
-                tail = &tail[resume..];
-                return Some(line);
+                *self = resume;
+                return true;
             }
+            previous_space = c == ' ';
             if used <= width - 2 {
-                hard = (line.len(), i + c.len_utf8());
+                hard = (line.len(), *self);
             }
         }
-        done = true;
-        Some(line)
+        self.done = true;
+        true
+    }
+}
+
+fn wrapped(text: &str, width: usize) -> impl Iterator<Item = String> + '_ {
+    let mut cursor = Wrapped::new("", text);
+    std::iter::from_fn(move || {
+        let mut line = String::new();
+        cursor.next_line(width, &mut line).then_some(line)
     })
 }
 
@@ -218,6 +355,8 @@ impl<'a> Table<'a> {
             "This report is not a statement of code compliance.",
         )?;
         Ok(Self {
+            memory,
+            cell: CellLine::default(),
             pdf: Pdf::new(memory)?,
             identity: header,
             header: Page::new(memory),
@@ -229,6 +368,7 @@ impl<'a> Table<'a> {
     }
 
     fn section(&mut self, title: &str, font: &str, columns: &[(usize, &str)]) -> Render {
+        self.cell = CellLine::default();
         self.header.reset(&self.identity)?;
         text(&mut self.header, 34, 567, font, title)?;
         writeln!(self.header, "0.08 0.24 0.32 rg 32 {TOP} 728 18 re f 1 g")?;
@@ -365,7 +505,7 @@ impl<'a> Table<'a> {
             (!line.is_empty()).then(|| vec![line])
         });
         let owner = detail(&format!("Continued | {field}"));
-        self.draw(row, &group.0, first, parts, &owner)
+        self.draw(row, &group.0, first, parts, &owner, None)
     }
 
     pub fn definitions(&mut self) -> Render {
@@ -417,7 +557,7 @@ impl<'a> Table<'a> {
             detail(&format!("{label} {number}"))
         };
         let parts = std::iter::once(title).chain(entries);
-        self.draw(number, &[], false, parts, &owner)
+        self.draw(number, &[], false, parts, &owner, None)
     }
 
     pub fn empty(&mut self, message: &str) -> Render {
@@ -426,15 +566,16 @@ impl<'a> Table<'a> {
     }
 
     pub fn warning(&mut self, ordinal: usize, case: &str, key: &str, code: &str) -> Render {
-        let data = cells(
-            &[wrapped(case, 54).collect(), wrapped(code, 54).collect()],
-            &[X[0], WARNING_X],
-        );
+        let mut columns = [
+            Column::new(X[0], 54, "", case),
+            Column::new(WARNING_X, 54, "", code),
+        ];
+        let cells = Cells::new(&mut columns, &[]);
         let mut owner = detail(&format!("Warning for {key}"));
         if owner.len() > 8 {
             owner = detail(&format!("Warning row {ordinal}"));
         }
-        self.draw(ordinal, &[], false, std::iter::once(data), &owner)
+        self.draw(ordinal, &[], false, std::iter::empty(), &owner, Some(cells))
     }
 
     fn new_page(&mut self) -> Render {
@@ -465,33 +606,38 @@ impl<'a> Table<'a> {
         (number, unit): (String, String),
     ) -> Render {
         let meta = row.metadata.as_ref();
-        let columns = [
-            format!("{place:?} {}", row.entity_ref),
-            meta.map_or("-", |m| crate::stated(&m.component)).to_owned(),
-            meta.map_or("-", |m| crate::stated(&m.location)).to_owned(),
-            number,
-            unit,
-        ];
-        let wrapped: Vec<_> = columns
-            .iter()
-            .zip(WIDTH)
-            .map(|(cell, width)| wrapped(cell, width).collect())
-            .collect();
-        let mut main = cells(&wrapped, &X);
-        let id = detail(&format!("ID {}", row.id));
-        let mut long_id = None;
-        let owner = if id.len() <= 8 {
-            // Why: A trailing ID on a tall row could split and repeat over its own tail.
-            if main.len() + id.len() > capacity(&group.band) {
-                main.splice(..0, id.iter().cloned());
-            } else {
-                main.extend(id.iter().cloned());
-            }
-            id
-        } else {
-            long_id = Some(id);
-            detail(&format!("Result ordinal {ordinal}"))
+        let prefix = match place {
+            Place::Node => "Node ",
+            Place::Member => "Member ",
+            Place::Support => "Support ",
+            Place::Case => "Case ",
+            Place::Connector => "Connector ",
+            Place::Schedule => "Schedule ",
         };
+        let mut columns = [
+            Column::new(X[0], WIDTH[0], prefix, &row.entity_ref),
+            Column::new(
+                X[1],
+                WIDTH[1],
+                "",
+                meta.map_or("-", |m| crate::stated(&m.component)),
+            ),
+            Column::new(
+                X[2],
+                WIDTH[2],
+                "",
+                meta.map_or("-", |m| crate::stated(&m.location)),
+            ),
+            Column::new(X[3], WIDTH[3], "", &number),
+            Column::new(X[4], WIDTH[4], "", &unit),
+        ];
+        let id = detail(&format!("ID {}", row.id));
+        let (owner, long_id) = if id.len() <= 8 {
+            (id, None)
+        } else {
+            (detail(&format!("Result ordinal {ordinal}")), Some(id))
+        };
+        let cells = Cells::new(&mut columns, if long_id.is_none() { &owner } else { &[] });
         let body = row.component_body.as_ref().map(|b| {
             detail(&format!(
                 "Body {} | Section {} | Stiffness scale {}",
@@ -506,12 +652,12 @@ impl<'a> Table<'a> {
             .iter()
             .enumerate()
             .map(|(i, s)| detail(&format!("Source {i} {s}")));
-        let parts = std::iter::once(main)
-            .chain(long_id)
+        let parts = long_id
+            .into_iter()
             .chain(group.inline.iter().map(|s| detail(s)))
             .chain(body)
             .chain(sources);
-        self.draw(ordinal, &group.band, first, parts, &owner)
+        self.draw(ordinal, &group.band, first, parts, &owner, Some(cells))
     }
 
     fn draw(
@@ -521,6 +667,7 @@ impl<'a> Table<'a> {
         first: bool,
         parts: impl Iterator<Item = Block>,
         owner: &[Line],
+        mut cells: Option<Cells>,
     ) -> Render {
         let capacity = capacity(band);
         // Why: A sheet holds at most this many lines. Move them here and borrow the repeated heading.
@@ -528,15 +675,41 @@ impl<'a> Table<'a> {
         let mut chunk: [Line; LINES] = std::array::from_fn(|_| Line::new());
         let mut used = 0;
         let mut repeated: &[Line] = &[];
+        if let Some(grid) = &mut cells {
+            let width = grid.columns.iter().map(|c| c.width).max().unwrap();
+            self.cell.reserve(self.memory, width)?;
+            loop {
+                let room = capacity - repeated.len() - grid.after.len();
+                let needed = grid.measure(room, &mut self.cell.line);
+                grid.rows = needed.min(room);
+                if needed <= room {
+                    break;
+                }
+                // Why: A trailing ID on a tall row could split and repeat over its own tail.
+                grid.before = std::mem::take(&mut grid.after);
+                self.fragment(ordinal, band, first, repeated, &[], Some(grid))?;
+                repeated = owner;
+            }
+        }
+        let mut leading = cells.as_ref().map_or(0, Cells::height);
         for block in parts {
             let mut rest = block.into_iter();
             while rest.len() > 0 {
-                let room = capacity - repeated.len() - used;
+                let room = capacity - repeated.len() - leading - used;
                 // Why: Start a source on the next sheet when the entire reference will fit there.
-                if rest.len() > room && used != 0 {
-                    self.fragment(ordinal, band, first, repeated, &chunk[..used])?;
+                if rest.len() > room && leading + used != 0 {
+                    self.fragment(
+                        ordinal,
+                        band,
+                        first,
+                        repeated,
+                        &chunk[..used],
+                        cells.as_mut(),
+                    )?;
                     chunk[..used].fill_with(Line::new);
                     used = 0;
+                    leading = 0;
+                    cells = None;
                     repeated = owner;
                     if repeated.len() >= capacity {
                         return Err(ProjectError::Refused(
@@ -544,14 +717,24 @@ impl<'a> Table<'a> {
                         ));
                     }
                 }
-                for line in rest.by_ref().take(capacity - repeated.len() - used) {
+                for line in rest
+                    .by_ref()
+                    .take(capacity - repeated.len() - leading - used)
+                {
                     chunk[used] = line;
                     used += 1;
                 }
             }
         }
-        if used != 0 {
-            self.fragment(ordinal, band, first, repeated, &chunk[..used])?;
+        if leading + used != 0 {
+            self.fragment(
+                ordinal,
+                band,
+                first,
+                repeated,
+                &chunk[..used],
+                cells.as_mut(),
+            )?;
         }
         Ok(())
     }
@@ -563,10 +746,12 @@ impl<'a> Table<'a> {
         first: bool,
         repeated: &[Line],
         chunk: &[Line],
+        cells: Option<&mut Cells>,
     ) -> Render {
+        let leading = cells.as_deref().map_or(0, Cells::height);
         let continued = !repeated.is_empty();
-        let height =
-            PADDING + LEADING * (chunk.len() + repeated.len()).max(if continued { 2 } else { 1 });
+        let height = PADDING
+            + LEADING * (leading + chunk.len() + repeated.len()).max(if continued { 2 } else { 1 });
         let page =
             continued || self.y < BOTTOM + height + if first { band_height(band) } else { 0 };
         if page {
@@ -597,7 +782,10 @@ impl<'a> Table<'a> {
             text(&mut self.stream, 38, self.y - 12 - LEADING, BODY, "(cont.)")?;
         }
         self.paint(repeated, 12)?;
-        self.paint(chunk, 12 + repeated.len() * LEADING)?;
+        if let Some(grid) = cells {
+            grid.paint(self, 12 + repeated.len() * LEADING)?;
+        }
+        self.paint(chunk, 12 + (leading + repeated.len()) * LEADING)?;
         self.y -= height;
         Ok(())
     }

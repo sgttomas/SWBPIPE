@@ -280,3 +280,35 @@ fn a_wrapped_id_is_never_torn_then_repeated_over_its_tail() {
     check_tall_reading(800, &"KEY".repeat(82));
     check_tall_reading(830, &"KEY".repeat(82));
 }
+
+#[test]
+fn six_digit_escapes_move_the_id_only_when_the_last_line_will_not_fit() {
+    let id = identity("boundary", "unicode");
+    // Why: The location column fits two nine-character escapes. A hard join consumes the second slot.
+    for (glyphs, sheets) in [(33, 1), (34, 2)] {
+        let mut row = displacement_rows(1, -1.).pop().unwrap();
+        row.id = "BOUNDARY".into();
+        row.metadata = Some(Metadata {
+            component: "UX".into(),
+            coordinate_system: "global".into(),
+            location: char::MAX.to_string().repeat(glyphs),
+            basis: String::new(),
+            sign_convention: "positive in X".into(),
+        });
+        let pdf = results_pdf(&id, &held(&id, vec![row]), Units::Stored).unwrap();
+        let pages = extracted(&pdf, &id);
+        assert_eq!(pages.len(), sheets);
+        let first = &pages[0];
+        assert_eq!(
+            first.find("ID BOUNDARY").unwrap() < first.find("Node N1").unwrap(),
+            sheets > 1
+        );
+        for (i, page) in pages.iter().enumerate() {
+            assert_eq!(page.matches("ID BOUNDARY").count(), 1);
+            assert_eq!(page.contains("(cont.)"), i > 0);
+        }
+        let text = pages.join(" ");
+        assert_eq!(text.matches("~{10FFFF}").count(), glyphs);
+        assert_eq!(text.matches("-1.00000 mm").count(), 1);
+    }
+}

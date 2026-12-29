@@ -692,3 +692,174 @@ fn prepared_bytes_stay_charged_across_replacement_and_interrupted_writes() {
         assert_eq!(live(), 0);
     }
 }
+
+mod cell_memory {
+    use super::*;
+    use std::{
+        alloc::{GlobalAlloc, Layout, System},
+        cell::Cell,
+    };
+    use swbpipe_report::prepare_recorded_pdf;
+
+    #[derive(Clone, Copy, Default, Debug)]
+    struct Sample {
+        live: isize,
+        peak: isize,
+        requested: u64,
+        buffer_bytes: usize,
+        buffer: usize,
+        output: usize,
+        cancel: bool,
+        releases: usize,
+    }
+    thread_local! {
+        static SAMPLE: Cell<Option<Sample>> = const { Cell::new(None) };
+    }
+
+    fn observe(f: impl FnOnce(&mut Sample)) {
+        let _ = SAMPLE.try_with(|slot| {
+            if let Some(mut s) = slot.get() {
+                f(&mut s);
+                slot.set(Some(s));
+            }
+        });
+    }
+
+    #[global_allocator]
+    static ALLOCATOR: Counted = Counted;
+    struct Counted;
+
+    // SAFETY: Allocation and deallocation forward the unchanged layout and pointer to System.
+    unsafe impl GlobalAlloc for Counted {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            let ptr = unsafe { System.alloc(layout) };
+            if !ptr.is_null() {
+                observe(|s| {
+                    s.live = s.live.wrapping_add(layout.size() as isize);
+                    s.peak = s.peak.max(s.live);
+                    if s.requested != 0 && s.buffer_bytes == 0 {
+                        s.buffer_bytes = layout.size();
+                        s.buffer = ptr as usize;
+                    }
+                });
+            }
+            ptr
+        }
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            observe(|s| {
+                s.live = s.live.wrapping_sub(layout.size() as isize);
+                if ptr as usize == s.buffer {
+                    s.buffer = 0;
+                }
+            });
+            unsafe { System.dealloc(ptr, layout) }
+        }
+    }
+
+    struct Limit(u64);
+    #[derive(Debug)]
+    struct Credit;
+    impl Lease for Credit {
+        fn shrink_to(&mut self, _: u64) {
+            unreachable!()
+        }
+    }
+    impl Drop for Credit {
+        fn drop(&mut self) {
+            observe(|s| {
+                assert_eq!(s.buffer, 0);
+                s.releases += 1;
+            });
+        }
+    }
+    impl Memory for Limit {
+        fn reserve(&self, what: &str, bytes: u64) -> Result<Box<dyn Lease>, String> {
+            if what == "PDF cell" {
+                if bytes > self.0 {
+                    return Err("Cell budget exhausted".into());
+                }
+                observe(|s| {
+                    assert_eq!(s.requested, 0);
+                    s.requested = bytes;
+                });
+                return Ok(Box::new(Credit));
+            }
+            if what == "PDF output" {
+                observe(|s| {
+                    if s.releases == 0 {
+                        if s.requested != 0 {
+                            assert_ne!(s.buffer, 0, "{s:?}");
+                        }
+                        s.output += bytes as usize;
+                    }
+                });
+                if SAMPLE
+                    .get()
+                    .is_some_and(|s| s.cancel && s.output > 128 * 1024)
+                {
+                    return Err("Interrupted".into());
+                }
+            }
+            Available.reserve(what, bytes)
+        }
+    }
+
+    #[test]
+    fn tall_cells_reuse_one_line_until_the_last_continuation() {
+        let p = Project::new().unwrap();
+        let mut rows = displacement_rows(3, 1.);
+        rows[0].value = None;
+        rows[0].metadata = Some(Metadata {
+            component: format!("{}{}", "ÿ".repeat(32), char::MAX),
+            coordinate_system: "global".into(),
+            location: format!("A{}", " ".repeat(65535)),
+            basis: "".into(),
+            sign_convention: "positive in X".into(),
+        });
+        rows[1].entity_ref = format!("{}{}", "ÿ".repeat(24), char::MAX);
+        let code = format!("{}{}{}", "ÿ".repeat(54), char::MAX, " ".repeat(65536));
+        let context = format!(
+            r#"{{"diagnostics":[{{"severity":"warning","code":"{code}","affected_refs":["HOT"]}}]}}"#
+        );
+        let id = record(&p, &model(1.), "tall", 5, rows, &context, vec![]);
+        for (parts, bytes) in [(Results(Units::Stored), 73), (Warnings, 117)] {
+            let prepare = |pool: &dyn Memory| prepare_recorded_pdf(&p, &id, kinds(), parts, pool);
+            let first = prepare(&Available).unwrap();
+            SAMPLE.set(Some(Sample::default()));
+            let pdf = prepare(&Limit(bytes)).unwrap();
+            let measured = SAMPLE.take().unwrap();
+            assert!(first.chunks().eq(pdf.chunks()));
+            // Why: Keeping every wrapped cell used several megabytes beside the PDF. Allow room for the original reader batches.
+            assert!(
+                measured.peak as usize <= pdf.byte_count() + 512 * 1024,
+                "{measured:?}"
+            );
+            assert_eq!(measured.requested, bytes);
+            assert_eq!(measured.buffer_bytes, bytes as usize);
+            // Why: The page directory can request further output after the cell workspace is released.
+            let output: Vec<_> = pdf.chunks().flatten().copied().collect();
+            let marker = b"endstream";
+            let last = output
+                .windows(marker.len())
+                .rposition(|s| s == marker)
+                .unwrap();
+            assert!(last > 128 * 1024 && measured.output >= last + marker.len());
+            assert_eq!(measured.releases, 1);
+            SAMPLE.set(Some(Sample {
+                cancel: true,
+                ..Default::default()
+            }));
+            let stopped = prepare(&Limit(bytes));
+            let cancelled = SAMPLE.take().unwrap();
+            assert!(
+                matches!(stopped, Err(ProjectError::Memory { reason, .. }) if reason == "Interrupted")
+            );
+            assert_eq!(cancelled.releases, 1);
+            let short = prepare(&Limit(bytes - 1));
+            assert!(matches!(
+                short, Err(ProjectError::Memory { what, bytes: n, reason })
+                    if what == "PDF cell" && n == bytes && reason == "Cell budget exhausted"
+            ));
+        }
+    }
+}
