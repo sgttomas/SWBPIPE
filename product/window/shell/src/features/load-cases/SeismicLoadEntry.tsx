@@ -4,7 +4,7 @@ import {Commit, Input, quantity, text} from "../entry/controls.js";
 import type {EntryProps} from "../entry/types.js";
 import {primitiveUnitField} from "./primitiveLoadVocabulary.js";
 
-// IF-02 element_list also admits components that the current solver cannot use.
+// Why: Seismic entry uses the full IF-02 element_list even when a component has no solve mapping.
 const memberKinds = new Set(["pipe","bend","tee","branch","reducer","valve","flange",
   "expansion_joint","rigid","olet","instrument","cap","unclassified"]);
 const direct = "Acceleration";
