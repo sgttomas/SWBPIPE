@@ -36,11 +36,16 @@ unsafe impl GlobalAlloc for Counted {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let now = NOW.fetch_add(layout.size(), Ordering::SeqCst) + layout.size();
         MOST.fetch_max(now, Ordering::SeqCst);
-        unsafe { System.alloc(layout) }
+        let result = unsafe { System.alloc(layout) };
+        if !result.is_null() {
+            support::below::live_change(layout.size(), 0);
+        }
+        result
     }
     unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
         NOW.fetch_sub(layout.size(), Ordering::SeqCst);
         unsafe { System.dealloc(at, layout) }
+        support::below::live_change(0, layout.size());
     }
 }
 
@@ -1803,4 +1808,220 @@ fn warning_classification_fits_the_messages_and_evaluation_grants() {
     cases.extend((0..4096).map(|_| Basis::new("load_case", "0000")));
     check("excess", &rows, &cases, context, 1);
     assert!(excess.is_empty(), "exceeded warning grants by {excess:?}");
+}
+
+#[test]
+fn recording_repeated_blockers_stays_inside_its_grant() {
+    use swbpipe_project_store::{CaseEnd, CaseOutcome};
+
+    let _alone = alone();
+    watch();
+    let mut data = support::complete();
+    let reason = "a\\b\"\n".repeat(16_384);
+    let places = vec!["some".to_string(); 8193];
+    let mut outcomes = Vec::new();
+    for (kind, basis) in [("case", "load_case"), ("combination", "combination")] {
+        let mut matching = data.records.iter().filter(|row| row.kind == kind);
+        let template = matching.next().unwrap().clone();
+        for i in 1 + matching.count()..24 {
+            let mut row = template.clone();
+            row.id = format!("{kind}-{i}");
+            data.records.push(row);
+        }
+        for row in data.records.iter().filter(|row| row.kind == kind) {
+            outcomes.push(CaseOutcome {
+                basis: basis.into(),
+                id: row.id.clone(),
+                result: CaseEnd::NotSolved {
+                    reason: reason.clone(),
+                    places: places.clone(),
+                },
+            });
+        }
+    }
+    let model = Model::from_records(data).unwrap();
+    let state = model.state_id();
+    let context = serde_json::json!({"diagnostics": [{
+        "code":"BLOCK", "severity":"blocking", "message":reason, "affected_refs":places
+    }]})
+    .to_string();
+    let blocked = telling(&context, "blocked", &state, &[], false);
+    let record_blocked = |pool: &Pool, allowed: bool| {
+        let project = Project::new().unwrap();
+        record(&project, &model, "prior", &rows(1.0)[..1]);
+        let prior = project.table("prior").unwrap();
+        let before = project.history(&free()).unwrap();
+        prior
+            .read(kinds(), 3, Need::Rows(1), &free(), |reader| {
+                let page = reader.page(&query(None, 1))?;
+                // Why: The caller already holds the outcomes before the store starts using its grant.
+                let solve = NewSolve {
+                    state: &state,
+                    model: &model,
+                    table: &blocked,
+                    mode: "sparse_interactive",
+                    solver: Solver::Person,
+                    build: "trial",
+                    cases: outcomes.clone(),
+                };
+                cells();
+                let (answer, live) =
+                    support::below::live_peak(|| project.record_solve(solve, pool));
+                assert!(cells().is_empty());
+                if allowed {
+                    answer.unwrap();
+                    println!("Repeated blocker took {}, held {live}", pool.most());
+                    assert!(live <= pool.most());
+                    let history = project.history(&free()).unwrap();
+                    assert_eq!(history[0].solves[1].cases, outcomes);
+                    assert_eq!(history[0].solves[1].rows, 0);
+                    assert_eq!(project.context("blocked", &free()).unwrap(), context);
+                } else {
+                    assert!(matches!(answer, Err(ProjectError::Memory { .. })));
+                    assert!(live < 512 * 1024, "loaded {live} bytes before the grant");
+                    assert_eq!(pool.now(), 0);
+                    assert_eq!(project.history(&free()).unwrap(), before);
+                    assert!(project.table("blocked").is_err());
+                }
+                assert_eq!(page.rows[0].row, reader.page(&query(None, 1))?.rows[0].row);
+                Ok(())
+            })
+            .unwrap();
+    };
+    let measured = free();
+    record_blocked(&measured, true);
+    let taken = measured.most();
+    assert_eq!(measured.now(), 0);
+    record_blocked(&Pool::of(taken), true);
+    record_blocked(&Pool::of(taken - 1), false);
+    record_blocked(&Pool::of(0), false);
+}
+
+fn check_history_grant(project: &Project, check: impl Fn(&swbpipe_project_store::StateHead)) {
+    let read = |pool: &Pool| {
+        cells();
+        let (answer, held) = peak(|| project.history(pool));
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        (answer, held)
+    };
+    let measured = free();
+    let (history, held) = read(&measured);
+    let taken = measured.most();
+    println!("History took {taken}, held {held}");
+    assert!(held <= taken, "history held {held} of {taken}");
+    let history = history.unwrap();
+    assert_eq!(history.len(), 1);
+    check(&history[0]);
+    for limit in [taken - 1, 0] {
+        let (refused, held) = read(&Pool::of(limit));
+        assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+        assert!(held < 512 * 1024, "loaded {held} bytes before the grant");
+    }
+    let (exact, held) = read(&Pool::of(taken));
+    assert!(held <= taken);
+    assert_eq!(exact.unwrap(), history);
+}
+
+#[test]
+fn history_holds_the_places_and_warnings_of_each_case_inside_its_grant() {
+    use swbpipe_project_store::{CaseEnd, CaseOutcome};
+    let _alone = alone();
+    watch();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "prior", &rows(1.0)[..1]);
+    let prior = project.context("prior", &free()).unwrap();
+    // Why: One more item grows the decoded vector while the tagged case still holds its input.
+    let mut places = vec![String::new(); 174_761];
+    let outcomes: Vec<_> = model
+        .records()
+        .records
+        .iter()
+        .filter_map(|row| {
+            let (basis, result) = match row.kind.as_str() {
+                "case" => (
+                    "load_case",
+                    CaseEnd::NotSolved {
+                        reason: "blocked".into(),
+                        places: std::mem::take(&mut places),
+                    },
+                ),
+                "combination" => (
+                    "combination",
+                    CaseEnd::SolvedWithWarning {
+                        warnings: vec!["w".into(); 43_691],
+                    },
+                ),
+                _ => return None,
+            };
+            Some(CaseOutcome {
+                basis: basis.into(),
+                id: row.id.clone(),
+                result,
+            })
+        })
+        .collect();
+    let mut row = rows(1.0).remove(0);
+    row.basis_ref = Some(Basis::new("combination", "combination"));
+    let solved = table("next", &state, &[row], false);
+    project
+        .record_solve(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &solved,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "trial",
+                cases: outcomes.clone(),
+            },
+            &free(),
+        )
+        .unwrap();
+    project.verify("next", &free()).unwrap();
+    let check = |project: &Project, saved| {
+        check_history_grant(project, |head| {
+            assert_eq!(head.state, state);
+            assert_eq!(head.solves.len(), 2);
+            assert_eq!(head.solves[0].cases, cases());
+            assert_eq!(head.solves[1].cases, outcomes);
+            assert_eq!(head.solves[1].rows, 1);
+            assert_eq!(head.solves[1].saved, saved);
+        });
+    };
+    check(&project, false);
+    assert_eq!(project.context("prior", &free()).unwrap(), prior);
+    assert!(cells().is_empty());
+    let folder = Folder::new();
+    let path = folder.file("cases.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    check(&opened, true);
+    assert_eq!(opened.context("prior", &free()).unwrap(), prior);
+    assert!(!cells().is_empty());
+}
+
+#[test]
+fn history_holds_the_growing_list_of_tags_inside_its_grant() {
+    let _alone = alone();
+    watch();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "prior", &rows(1.0)[..1]);
+    let mut label = Annotation {
+        name: "operating".into(),
+        tags: vec![String::new(); 262_144],
+        notes: "first run".into(),
+    };
+    label.tags.push("a".into());
+    project.label_solve("prior", &label, &free()).unwrap();
+    let check = |head: &swbpipe_project_store::StateHead| assert_eq!(head.solves[0].label, label);
+    check_history_grant(&project, check);
+    let folder = Folder::new();
+    let path = folder.file("labels.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    check_history_grant(&opened, check);
 }

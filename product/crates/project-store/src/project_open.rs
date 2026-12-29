@@ -358,13 +358,23 @@ impl Store {
     }
 
     pub(crate) fn added_bytes(&self) -> Result<u64, ProjectError> {
+        Ok(self.workspace_bytes(0)?.0)
+    }
+
+    // Why: The retained bytes and the new payload share the workspace's page size.
+    pub(crate) fn workspace_bytes(&self, payload: u64) -> Result<(u64, u64), ProjectError> {
         let read = |name: &str| {
             self.link
                 .pragma_query_value(Some("main"), name, |row| row.get::<_, u64>(0))
         };
         // Why: The allocator rounds a page up by 1 KiB. SQLite's own list of pages takes the rest.
         const BESIDE: u64 = 1280;
-        Ok(read("page_count")? * (read("page_size")? + BESIDE))
+        let size = read("page_size")?;
+        let held = read("page_count")? * (size + BESIDE);
+        // Why: Each overflow page needs a four-byte link and a five-byte pointer-map entry for incremental vacuum.
+        let pages = payload.div_ceil(size - 4);
+        let maps = pages.div_ceil(size / 5);
+        Ok((held, (pages + maps).saturating_mul(size + BESIDE)))
     }
 
     pub(crate) fn attached<M: FileModel>(
