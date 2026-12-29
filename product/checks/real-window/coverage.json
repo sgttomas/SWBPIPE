@@ -534,6 +534,16 @@
         "support": ["Tags"]
       }
     },
+    "SOW-029": {
+      "parts": {
+        "copy by panel": ["Window layout rows"],
+        "mirror by panel": ["Window layout rows"],
+        "copy by tool": ["Window layout rows"],
+        "mirror by tool": ["Window layout rows"],
+        "rotate": ["Window layout rows"],
+        "split": ["Window layout rows"]
+      }
+    },
     "SOW-044": {
       "parts": {
         "inventory": ["Kind", "Window model records"],
