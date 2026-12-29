@@ -1,0 +1,40 @@
+{
+  "error": "Cannot read DupNul.json. Repeated record Fi\u0000nch at line 4 column 5",
+  "literal": "Cannot read Literal.json. Repeated record Fi\\u0000nch at line 4 column 5",
+  "reply": {
+    "content_sha256": "4af291c677c8489feba2bb33eca75cbf5cb582edb308cfd6034d121e59e0e541",
+    "file": "Mixed.json",
+    "records": [],
+    "unreadable": [
+      {
+        "name": "Finch",
+        "reason": "Invalid unit m\u0000m for wall_thickness"
+      },
+      {
+        "name": "Alder",
+        "reason": "Unknown component family be\u0000nd"
+      },
+      {
+        "name": "Osprey",
+        "reason": "Unknown section quantity wall_\u0000thickness"
+      },
+      {
+        "name": "Pine",
+        "reason": "Unknown component family be\ufeffnd"
+      },
+      {
+        "name": "Cedar",
+        "reason": "Unknown component family be\u0085nd"
+      },
+      {
+        "name": "Elm",
+        "reason": "Unknown component family be\\u0000nd"
+      },
+      {
+        "name": "Ash",
+        "reason": "Unknown component family invented"
+      }
+    ],
+    "version": "Trial"
+  }
+}

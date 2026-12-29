@@ -404,3 +404,88 @@ fn preserves_the_supplied_rate_and_axis_together_or_rejects_the_record() {
     bad["values"]["cold_load"]["dof"] = json!("UX");
     reject(&bad);
 }
+
+const MIXED: &[u8] = br#"{"version":"A\\u0000B","records":{
+  "Finch":{"kind":"section","values":{"wall_thickness":{"value":0.25,"unit":"in","source":"Gauge\u0000E"}}},
+  "Fi\u0000nch":{"kind":"section","values":{"wall_thickness":{"value":0.375,"unit":"in","source":"Other gauge"}}}
+}}"#;
+
+#[test]
+fn nul_in_a_supplied_leaf_is_refused_before_reading_the_bytes() {
+    for name in ["stock\0.json", "\0stock", "stock\0"] {
+        let error = Library::read(name, MIXED).unwrap_err();
+        assert!(error.name.is_empty() && error.reason.contains("NUL"));
+        assert_eq!(Library::read(name, b"not JSON").unwrap_err(), error);
+    }
+}
+
+#[test]
+fn nul_in_a_version_refuses_the_file_without_reinterpreting_literal_text() {
+    let mut document = examples();
+    document["version"] = json!("A\0B");
+    let failure = Library::read("trial.json", document.to_string().as_bytes()).unwrap_err();
+    assert_eq!(failure.name, "trial.json");
+    assert!(failure.reason.contains("version") && failure.reason.contains("NUL"));
+    for label in [r"A\u0000B", "\u{feff}", "A\u{85}B"] {
+        document["version"] = json!(label);
+        let library = Library::read("trial.json", document.to_string().as_bytes()).unwrap();
+        let Some(Origin::Library { version, .. }) = library.origin("Finch") else {
+            panic!()
+        };
+        assert_eq!(version, label);
+    }
+}
+
+#[test]
+fn nul_in_a_key_excludes_only_that_record_and_preserves_the_note_for_both_authors() {
+    use swbpipe_model_records::model::Author;
+    let library = Library::read("trial.json", MIXED).unwrap();
+    assert!(library.origin("Fi\0nch").is_none());
+    assert_eq!(library.unreadable().len(), 1);
+    assert_eq!(library.unreadable()[0].name, "Fi\0nch");
+    assert!(library.unreadable()[0].reason.contains("NUL"));
+    assert_eq!(library.records().len(), 1);
+    let origin = library.origin("Finch").unwrap();
+    assert_eq!(
+        origin,
+        Origin::Library {
+            file: "trial.json".into(),
+            record: "Finch".into(),
+            version: r"A\u0000B".into(),
+            content_sha256: "cfd10f8544a4e0aed81b4088728409993692311b77902738d134e8f83179739e"
+                .into(),
+        }
+    );
+    let q = &library.records()["Finch"].values["wall_thickness"];
+    assert_eq!(q.source, "Gauge\0E");
+    let source = json!({"origin":{"kind":"entered"},"author":"person","pending":false});
+    for author in [Author::Person, Author::Assistant] {
+        let pending = author == Author::Assistant;
+        let entered = json!({"value":{"value":q.value,"unit":q.unit},
+            "source":{"origin":origin,"note":q.source,"author":author,"pending":pending}});
+        let model = Model::open(
+            &json!({
+                "schema_version":"1.0.0",
+                "project":{"id":"project:A","kind":"project","source":source,"fields":{}},
+                "records":[{"id":"section:A","kind":"section","source":source,"fields":{
+                    "wall_thickness":{"entered":entered}
+                }}]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let reopened = Model::open(model.stored()).unwrap();
+        let record = &reopened.records().records[0];
+        let saved = &record.fields["wall_thickness"]
+            .entered
+            .as_ref()
+            .unwrap()
+            .source;
+        assert_eq!(saved.origin, origin);
+        assert_eq!(saved.note.as_deref(), Some("Gauge\0E"));
+        assert_eq!((saved.author, saved.pending), (author, pending));
+        let value = record.quantity("wall_thickness").unwrap();
+        assert_eq!(value.value.to_bits(), 0.25_f64.to_bits());
+        assert_eq!(value.unit, "in");
+    }
+}

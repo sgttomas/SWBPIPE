@@ -1,4 +1,5 @@
 import { useId, useState, useSyncExternalStore } from "react";
+import { escapedText } from "../../escapedText.js";
 import type { DirectCommand, Panel, PanelProps } from "../../panels.js";
 import type { Session } from "../../session.js";
 import registration from "./panel.json" with { type: "json" };
@@ -18,31 +19,30 @@ const kinds = new Map([
 ]);
 // Why: The reader follows Unicode White_Space, which includes U+0085 and excludes U+FEFF.
 const text = (s: unknown): s is string => typeof s === "string" && /\P{White_Space}/u.test(s);
+const identity = (s: unknown): s is string => text(s) && !s.includes("\0");
 
 function fileName(value: unknown) {
-  if (!text(value) || /[/\\]/.test(value)) return false;
+  if (!identity(value) || /[/\\]/.test(value)) return false;
   // Why: The model's file name rule also treats U+FEFF as blank around dot names.
   return !/^[\p{White_Space}\uFEFF]*(?:\.{1,2}[\p{White_Space}\uFEFF]*)?$/u.test(value);
 }
 
 function display(value: string) {
-  if (!/[\uFEFF\u0085]/u.test(value) && /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value)) {
-    return value;
-  }
-  return "(escaped) " + JSON.stringify(value).replace(/[\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,
-    c => c.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")).join(""));
+  // Why: A literal marker could otherwise impersonate an escaped label.
+  if (!value.startsWith('(escaped) "') && !/[\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value)) return value;
+  return escapedText(value);
 }
 
 const familyLabel = (row: Row) => row.family?.replaceAll("_"," ");
 
 function checked(raw: unknown) {
   const file = raw as Library;
-  if (!file || !fileName(file.file) || !text(file.version) ||
+  if (!file || !fileName(file.file) || !identity(file.version) ||
       !/^[a-f0-9]{64}$/.test(file.content_sha256) ||
       !Array.isArray(file.records) || !Array.isArray(file.unreadable) ||
       !(file.records.length + file.unreadable.length) ||
       file.unreadable.some(issue => !text(issue?.name) || !text(issue.reason)) ||
-      file.records.some(row => !text(row?.name) || /^\p{White_Space}|\p{White_Space}$/u.test(row.name) ||
+      file.records.some(row => !identity(row?.name) || /^\p{White_Space}|\p{White_Space}$/u.test(row.name) ||
         !kinds.has(row.kind) ||
         !(row.family === null || text(row.family)) || !Array.isArray(row.values) || !row.values.length ||
         row.values.some(q => !text(q?.field) || !Number.isFinite(q.value) || !text(q.unit) ||
@@ -130,7 +130,7 @@ function Contents({file}: {file: Library}) {
     <Reading label="Records" value={file.records.length + " readable · " + file.unreadable.length + " unreadable"}/>
     {!!file.unreadable.length && <div role="alert" className="issue">
       <strong>Could not read</strong>
-      <ul>{file.unreadable.map(({name,reason},i) => <li key={i}><bdi>{display(name)}</bdi> — {reason}</li>)}</ul>
+      <ul>{file.unreadable.map(({name,reason},i) => <li key={i}><bdi>{display(name)}</bdi> — {display(reason)}</li>)}</ul>
     </div>}
     {!!file.records.length && <label>Find a record
       <input type="search" value={filter} onChange={e => setFilter(e.currentTarget.value)}
@@ -166,7 +166,7 @@ export function LibraryInspection({session,snapshot}: PanelProps) {
     <div><button type="button" className="primary" disabled={!!state.pending || !snapshot.view}
       onClick={choose}>Open library</button></div>
     {state.pending && <p role="status">Choosing a library…</p>}
-    {state.error && <p role="alert" className="issue">{state.error}</p>}
+    {state.error && <p role="alert" className="issue">{display(state.error)}</p>}
     {state.cancelled && <p role="status">{state.file ? "Open cancelled. Showing the previous snapshot." : "Open cancelled."}</p>}
     {state.file ? <Contents file={state.file} key={state.file.content_sha256}/> :
       !state.pending && <p>Choose a JSON library to inspect its contents. The model stays unchanged.</p>}

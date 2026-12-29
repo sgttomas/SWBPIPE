@@ -1,5 +1,6 @@
 import "../../test/dom.js";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { trial, service } from "../../test/session.js";
@@ -8,6 +9,10 @@ import { registerPanels } from "../../panels.js";
 import panel, { LibraryInspection } from "./LibraryInspection.js";
 
 afterEach(cleanup);
+
+// Why: Sharing the capture with the native chooser test keeps the diagnostic text tied to actual replies.
+const diagnostics = JSON.parse(readFileSync(
+  new URL("../tests/fixtures/library-diagnostics.json",import.meta.resolve("@swbpipe/app")),"utf8"));
 
 function sample(value = 7.25) {
   return {
@@ -192,4 +197,90 @@ test("native labels with U+0085 retain their content and a late reply cannot rep
   assert.ok(screen.getByRole("alert").textContent!.includes(String.raw`(escaped) "\u0085Pine"`));
   assert.equal(screen.getByLabelText("wall thickness").textContent,"7.25 mm");
   assert.equal(screen.getByLabelText("Library SHA-256").textContent,current.content_sha256);
+});
+
+test("an embedded NUL in a diagnostic name or source note is visible without altering the snapshot",async()=>{
+  const file=sample();
+  file.unreadable=[{name:"Fi\0nch",reason:"Invalid record name"}];
+  file.records[0].values[0].source="Gauge\0E";
+  const literal=sample(8);
+  literal.records[0].name="Fi\\u0000nch";
+  literal.records[0].values[0].source="Gauge\\u0000E";
+  await inspect(file,null,literal);
+  screen.getByRole("heading",{name:"Finch"});
+  await act(async()=>choose());
+  screen.getByText(/Open cancelled/);
+  screen.getByText(String.raw`(escaped) "Fi\u0000nch"`);
+  screen.getByText(String.raw`(escaped) "Gauge\u0000E"`);
+  assert.equal(file.unreadable[0].name,"Fi\0nch");
+  assert.equal(file.records[0].values[0].source,"Gauge\0E");
+  assert.equal(screen.getByLabelText("Library SHA-256").textContent,file.content_sha256);
+  await act(async()=>choose());
+  screen.getByRole("heading",{name:"Fi\\u0000nch"});
+  screen.getByText("Gauge\\u0000E");
+  assert.equal(screen.getByLabelText("Library SHA-256").textContent,literal.content_sha256);
+});
+
+test("native diagnostic reasons remain distinct after cancelling the next choice",async()=>{
+  await inspect(diagnostics.reply,null);
+  const reasons = () => screen.getAllByRole("listitem").map(item=>item.textContent);
+  const shown = [
+    'Finch — (escaped) "Invalid unit m\\u0000m for wall_thickness"',
+    'Alder — (escaped) "Unknown component family be\\u0000nd"',
+    'Osprey — (escaped) "Unknown section quantity wall_\\u0000thickness"',
+    'Pine — (escaped) "Unknown component family be\\uFEFFnd"',
+    'Cedar — (escaped) "Unknown component family be\\u0085nd"',
+    "Elm — Unknown component family be\\u0000nd",
+    "Ash — Unknown component family invented",
+  ];
+  assert.deepEqual(reasons(),shown);
+  await act(async()=>choose());
+  screen.getByText(/Open cancelled/);
+  assert.deepEqual(reasons(),shown);
+  assert.equal(screen.getByLabelText("Library SHA-256").textContent,diagnostics.reply.content_sha256);
+});
+
+test("native repeated-name errors expose the decoded character and keep literal text intact",async()=>{
+  const errors = [diagnostics.error,diagnostics.literal,"Cannot read Plain.json"];
+  const {session} = await trial(capabilities,()=>{ throw errors.shift(); });
+  render(<LibraryInspection session={session} snapshot={session.snapshot()} close={()=>{}}/>);
+  for (const expected of ["(escaped) "+JSON.stringify(diagnostics.error),diagnostics.literal,"Cannot read Plain.json"]) {
+    await act(async()=>choose());
+    assert.equal(screen.getByRole("alert").textContent,expected);
+    assert.equal(screen.queryByLabelText("Library file"),null);
+  }
+});
+
+test("a response with NUL in a readable identity cannot replace a checked library",async()=>{
+  const record=sample();
+  record.records[0].name="Fi\0nch";
+  await inspect(sample(),{...sample(),file:"Trial\0.json"},{...sample(),version:"A\0B"},record);
+  for (const label of ["file","version","record"]) {
+    await act(async()=>choose());
+    assert.match(screen.getByRole("alert").textContent!,/Incomplete library response/,label);
+    assert.equal(screen.queryByLabelText("Library file"),null);
+  }
+});
+
+test("literal escape markers and mixed invisible characters retain distinguishable labels",async()=>{
+  const file=sample();
+  file.records[0].name='(escaped) "Fi\\u0000nch"';
+  file.unreadable=[{name:"Fi\0nch",reason:"Bad\u200Bfield\u007F"}];
+  await inspect(file);
+  assert.equal(screen.getAllByRole("heading")[0].textContent,"(escaped) "+JSON.stringify(file.records[0].name));
+  assert.equal(screen.getByRole("listitem").textContent,'(escaped) "Fi\\u0000nch" — (escaped) "Bad\\u200Bfield\\u007F"');
+});
+
+test("Commands and the panel show the same decoded NUL error and preserve ordinary failures",async()=>{
+  const errors = [diagnostics.error,diagnostics.literal,"Cannot read Plain.json"];
+  const {session} = await trial(capabilities,()=>{ throw errors.shift(); });
+  const {directCommands} = registerPanels([panel]);
+  const commands = render(<Commands session={session} directCommands={directCommands}/>);
+  const library = render(<LibraryInspection session={session} snapshot={session.snapshot()} close={()=>{}}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Commands"}));
+  for (const expected of ["(escaped) "+JSON.stringify(diagnostics.error),diagnostics.literal,"Cannot read Plain.json"]) {
+    await act(async()=>fireEvent.click(screen.getByRole("menuitem",{name:"Open library"})));
+    assert.equal(commands.container.querySelector('[role="alert"]')?.firstChild?.textContent,expected);
+    assert.equal(library.container.querySelector('[role="alert"]')?.textContent,expected);
+  }
 });
