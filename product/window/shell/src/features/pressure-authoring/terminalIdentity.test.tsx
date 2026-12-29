@@ -1,5 +1,5 @@
-import {fireEvent} from "@testing-library/react";
 import {assert, click, enter, entered, row, screen, test, tick, trial} from "../condition-sets/trial.js";
+import {fireEvent} from "@testing-library/react";
 import {catalogue} from "../entry/catalogue.js";
 import pressure from "./PressureAuthoringPanel.js";
 

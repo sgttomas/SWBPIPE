@@ -1,5 +1,5 @@
-import {fireEvent} from "@testing-library/react";
 import {assert, click, enter, row, screen, test, trial} from "../condition-sets/trial.js";
+import {fireEvent} from "@testing-library/react";
 import {catalogue} from "../entry/catalogue.js";
 import bulk from "./BulkChangePanel.js";
 import {BULK_CHANGE_LABELS} from "./bulkChange.js";
@@ -23,7 +23,7 @@ for (const [kind,change,label,prompt] of [
     const pairs = [
       ["a 1","a 1"],[spaces,"a  1"],[JSON.stringify(spaces),spaces],
       ['"a\\r1"',"a\r1"],[invisible,"\ufeff"],[JSON.stringify(invisible),invisible],
-      [JSON.stringify(prompt),prompt],[JSON.stringify(JSON.stringify(prompt)),JSON.stringify(prompt)],
+      [JSON.stringify(prompt),prompt],[JSON.stringify(JSON.stringify(prompt)).replaceAll(" ","\\u0020"),JSON.stringify(prompt)],
     ];
     const {calls} = trial(bulk,[
       row("pipe","target"),row("pipe","neighbor"),...pairs.map(([,id]) => row(kind,id)),
