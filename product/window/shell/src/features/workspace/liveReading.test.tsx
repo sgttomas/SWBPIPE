@@ -22,10 +22,11 @@ function solve(id:string) {
   ]};
   const value=current ? 44.25372895663593 : -240, unit=current ? "ft*lbf" : "N*m";
   const shown=current ? stored : "-240 N*m", si_value=current ? 60 : -240, si_shown=current ? si : shown;
-  const row={id:"moment",kind,entity_ref:key.id,basis_ref:basis,value,unit,
-    metadata:{component:"Mz",location:"node",coordinate_system:"global"}};
-  const entry={ordinal:5,shown,si_shown,si_value,si_unit:"N*m",row};
   const sign="Positive about model Z";
+  const row={id:"moment",kind,entity_ref:key.id,basis_ref:basis,value,unit,
+    metadata:{component:"Mz",location:"node",coordinate_system:"global",
+      basis:"recovered_from_assembled_support_law",sign_convention:sign}};
+  const entry={ordinal:5,shown,si_shown,si_value,si_unit:"N*m",row};
   const array={identity,current,place:"support",quantity:"Support reaction",combine:"signed_component",sign,entries:[entry]};
   const table=(units:string)=>{
     const [number,label]=(units==="si" ? si_shown : shown).split(" ");
