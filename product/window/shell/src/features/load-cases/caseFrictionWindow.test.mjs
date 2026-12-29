@@ -67,12 +67,34 @@ function check(models) {
   unchanged("run-group-preview");
   edit("run-group",doc=>doc.records.push(choice("run","spring2","as_designed"),choice("run","variable","locked"),
     choice("run","hanger","left_out")));
+  unchanged("override-preview");
+  edit("override",doc=>doc.records.push({kind:"support_choice",id:"exception",source:person,fields:{
+    case:entered("test"),support:entered("slide2"),friction_override:entered(false)
+  }}));
   unchanged("accept-preview");
   const proposal=prior.state+":test-hanger.behaviour";
   edit("accept",doc=>{
     record(doc,"test-hanger").fields.behaviour.entered=entered("as_designed",{...person,origin:{kind:"proposed",proposal}}).entered;
   });
   unchanged("end");
+  edit("metadata",doc=>{
+    const fields=record(doc,"exception").fields;
+    fields.notes=entered("Retain this note",assistant);
+    fields.behaviour=entered("locked",assistant);
+  });
+  unchanged("draft-preview");
+  edit("pending-edit",doc=>{record(doc,"exception").fields.friction_override=entered(true,assistant);});
+  unchanged("late-model");
+  unchanged("retain-preview");
+  edit("retain",doc=>{record(doc,"test").fields.friction_active=entered(false);});
+  unchanged("mixed-preview");
+  edit("mixed",doc=>{
+    record(doc,"test").fields.friction_active=entered(true);
+    delete record(doc,"exception").fields.friction_override;
+  });
+  unchanged("reuse-preview");
+  edit("reuse",doc=>{record(doc,"exception").fields.friction_override=entered(false);});
+  unchanged("final-model");
   assert.equal(queue.length,0);
 }
 
@@ -105,12 +127,19 @@ export function verifyCaseFrictionWindow(result) {
   reject("run-group-redo-model",doc=>{record(doc,"test-variable").fields.behaviour=entered("locked");});
   reject("accept-commit-model",doc=>{record(doc,"run-spring1").fields.behaviour=entered("as_designed");});
   reject("end",doc=>{record(doc,"test-hanger").fields.behaviour.entered.source.origin={kind:"entered"};});
+  reject("override-commit-model",doc=>{record(doc,"exception").fields.support=entered("slide1");});
+  reject("late-model",doc=>{record(doc,"test").fields.friction_active=entered(false);});
+  reject("retain-redo-model",doc=>{record(doc,"exception").fields.friction_override.entered.source.pending=false;});
+  reject("mixed-commit-model",doc=>{record(doc,"exception").fields.friction_override=entered(true);});
+  reject("mixed-commit-model",doc=>{delete record(doc,"exception").fields.notes;});
+  reject("mixed-undo-model",doc=>{record(doc,"exception").fields.behaviour=entered("locked");});
+  reject("reuse-commit-model",doc=>{record(doc,"run").fields.friction_active=entered(true);});
   return models.length;
 }
 
 if (import.meta.main && process.argv[2]==="--verified") {
-  assert.equal(verifyCaseFrictionWindow(JSON.parse(readFileSync(0,"utf8"))),33);
-  console.log("33 complete case and support model readings verified");
+  assert.equal(verifyCaseFrictionWindow(JSON.parse(readFileSync(0,"utf8"))),58);
+  console.log("58 complete case and support model readings verified");
 } else if (import.meta.main) {
   test("an unanswered hanger, a direct answer and an assistant case have distinct sources",()=>{
     assert.deepEqual(choice("test","hanger").fields.behaviour,{offered:"as_designed"});

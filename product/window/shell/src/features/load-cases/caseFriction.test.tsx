@@ -96,3 +96,112 @@ test("case friction, exceptions and assistant provenance remain independent thro
   assert.ok(!screen.queryByText("Confirm support choices"));
   assert.equal(sent.length,0);
 });
+
+const mixed=[...slides,
+  row("case","run",{friction_active:cell(false)}),
+  row("case","test",{hydrostatic:cell(true),friction_active:cell(true,pending)}),
+  row("support_choice","on-run",{case:cell("run"),support:cell("west"),friction_override:cell(true)}),
+  row("support_choice","on-test",{case:cell("test"),support:cell("east"),friction_override:cell(false,pending),
+    behaviour:cell("locked",pending),notes:cell("Keep this")})
+];
+
+function editTest() {
+  enter("Load task","Edit case");
+  enter("Existing case","test");
+}
+
+test("one review distinguishes an unchanged pending override from an equal case setting",async()=>{
+  const {sent}=trial(mixed);
+  editTest();
+  assert.ok(screen.getByText(/solver cannot yet use case friction/));
+  for (const label of ["New case friction","Friction for west","Friction for east"]) assert.equal(field(label).value,"");
+  assert.ok(!screen.queryByLabelText("Friction for guide"));
+  click("Review friction");
+  assert.match(screen.getByRole("alert").textContent!,/Choose a change/);
+  enter("New case friction","Does not act");
+  click("Review friction");
+  assert.equal(text("Case friction preview"),"Does not act");
+  assert.equal(text("west · Friction preview"),"Follows case · Does not act");
+  assert.equal(text("east · Friction preview"),"Individual choice · Pending · Does not act · Entered · assistant");
+  enter("Friction for east","Follow case");
+  assert.ok(!screen.queryByText("Confirm friction"));
+  click("Review friction");
+  assert.equal(text("east · Friction preview"),"Follows case · Does not act");
+  assert.equal(sent.length,0);
+  await submit("Confirm friction");
+  assert.deepEqual(sent.map(({expected,changes})=>({expected,changes})),[{expected:{model:4},changes:[
+    {id:"entry-0",operation:"set_case_friction",arguments:{record:"case",target:"test",values:{friction_active:false}}},
+    {id:"entry-1",operation:"set_case_friction",arguments:{record:"support_choice",target:"on-test",values:{},remove:["friction_override"]}}
+  ]}]);
+});
+
+test("a cleared association is reused and a new override can be explicit even without a case answer",async()=>{
+  const {sent}=trial([...mixed.slice(0,-1),row("support_choice","kept",{
+    case:cell("test"),support:cell("east"),notes:cell("retain"),behaviour:cell("locked",pending)})]);
+  editTest();
+  enter("New case friction","Leave unanswered");
+  enter("Friction for east","Acts");
+  assert.ok(!screen.queryByLabelText("Override ID for east"));
+  click("Review friction");
+  assert.equal(text("Case friction preview"),"Not entered");
+  assert.equal(text("west · Friction preview"),"No case choice");
+  assert.equal(text("east · Friction preview"),"Individual choice · Acts");
+  await submit("Confirm friction");
+  assert.deepEqual(sent[0].changes.map(change=>change.arguments),[
+    {record:"case",target:"test",values:{},remove:["friction_active"]},
+    {record:"support_choice",target:"kept",values:{friction_override:true}}
+  ]);
+});
+
+test("new overrides need distinct IDs and review expires on an ID change, a case switch or a new revision",async()=>{
+  const {sent,publish}=trial(mixed.slice(0,-1));
+  editTest();
+  enter("Friction for west","Acts");
+  enter("Friction for east","Does not act");
+  enter("Override ID for west","first");
+  for (const id of ["study","on-run","first","   "]) {
+    enter("Override ID for east",id);
+    click("Review friction");
+    assert.match(screen.getByRole("alert").textContent!,/unique choice ID for east/);
+    assert.ok(!screen.queryByText("Confirm friction"));
+  }
+  enter("Override ID for east","second");
+  click("Review friction");
+  enter("Override ID for east","last");
+  assert.ok(!screen.queryByText("Confirm friction"));
+  click("Review friction");
+  enter("Existing case","run");
+  assert.ok(!screen.queryByText("Confirm friction"));
+  enter("Friction for west","Follow case");
+  click("Review friction");
+  publish();
+  assert.ok(!screen.queryByText("Confirm friction"));
+  assert.equal(sent.length,0);
+  editTest();
+  for (const id of ["west","east"]) {
+    enter("Friction for "+id,"Acts");
+    enter("Override ID for "+id,"slide-"+id);
+  }
+  click("Review friction");
+  assert.equal(text("Case friction preview"),"Pending · Acts · Entered · assistant");
+  await submit("Confirm friction");
+  assert.deepEqual(sent[0].changes,["west","east"].map((support,i)=>({
+    id:"entry-"+i,operation:"create_friction_override",arguments:{target:"slide-"+support,
+      position:mixed.length-1+i,values:{case:"test",support,friction_override:true}}
+  })));
+});
+
+test("friction permissions are independent of support behaviour and creation",()=>{
+  const offered=new Map(catalogue);
+  offered.delete("set_case_friction");
+  trial(mixed,{offered});
+  editTest();
+  assert.ok(!screen.queryByLabelText("New case friction"));
+  assert.ok(!screen.queryByLabelText("Friction for east"));
+  assert.equal(field("Friction for west").value,"");
+  assert.ok(!screen.queryByText("Remove support choice on-test"));
+  offered.delete("create_friction_override");
+  enter("Existing case","run");
+  assert.ok(!screen.queryByText("Review friction"));
+  assert.equal(text("west · Friction in case"),"Individual choice · Acts · Entered · person");
+});

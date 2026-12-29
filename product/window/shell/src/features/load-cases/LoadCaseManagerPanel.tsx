@@ -320,7 +320,7 @@ function CaseEditor({row,...props}:EntryProps & {row:TableRow}) {
         render:()=>members.map(load=><article key={load.id}><b>{rowName(load)}</b><Current row={load}/></article>)},
       {id:"hydrostatic",title:"Test condition",render:()=><HydrostaticTestControl {...props} loadCase={row}/>},
       {id:"supports",title:"Support behaviour",render:()=><>
-        <CaseFriction records={props.records} loadCase={row}/>
+        <CaseFriction {...props} loadCase={row}/>
         <CaseSupportChoices {...props} loadCase={row}/>
       </>},
       {id:"inputs",title:"Separate inputs",summary:describeTestCondition(row.fields.hydrostatic?.entered?.value),
