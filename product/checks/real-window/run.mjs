@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { callTool } from "./client.mjs";
 import { hasEngineCheck } from "./engine-action.mjs";
-import { choices, validateChoice } from "./choices.mjs";
+import { choices, validateChoice, validateQuit } from "./choices.mjs";
 import { judgedLaunch } from "./judged-launch.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
 import { newNonce } from "./launch-outcome.mjs";
@@ -119,7 +119,7 @@ function validSteps(file, document) {
     ids.add(step.id);
     const product = document.window === "product";
     for (const key of Object.keys(step)) {
-      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "asks", "starts", "ended", "toolCheck", "csvFrom", "holdOutcome"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
+      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "asks", "quit", "starts", "ended", "toolCheck", "csvFrom", "holdOutcome"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
     }
     for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
     if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
@@ -142,7 +142,8 @@ function validSteps(file, document) {
     if (actions.length > 1 || (actions.length && step.call !== undefined)) throw new Error(`${file} ${step.id}: only one action per step`);
     const action = actions[0];
     if (Object.hasOwn(step, "choose")) validateChoice(step, saved);
-    else if (Object.hasOwn(step, "asks")) throw Error(`${file} ${step.id}: only a file choice can be asked about`);
+    else if (Object.hasOwn(step, "quit")) validateQuit(step);
+    else if (Object.hasOwn(step, "asks")) throw Error(`${file} ${step.id}: only a file choice or a quit can be asked about`);
     if (Object.hasOwn(step, "starts")) {
       if (step.starts !== true || step.click !== "Solve" || step.solve || step.holdOutcome) {
         throw Error(`${file} ${step.id}: only a plain Solve click can start a solve to follow`);
@@ -222,8 +223,8 @@ export function falsify(expect, pid) {
 }
 
 /** The webview's instruction. Expected values stay in the parent process. */
-export function actionOf({ id, click, enter, select, scroll, read, call, solve, holdOutcome, starts, ended }) {
-  return { id, click, enter, select, scroll, read, call, solve, holdOutcome, starts, ended };
+export function actionOf({ id, click, enter, select, scroll, read, call, solve, holdOutcome, starts, ended, quit }) {
+  return { id, click, enter, select, scroll, read, call, solve, holdOutcome, starts, ended, quit };
 }
 
 export function judgeRead(step, done, pid, failures) {
@@ -339,8 +340,8 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
             results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures,
               ...(build && { executable: installed.sha256, identity: report?.identity, opened: report?.opened,
                 supplied: report?.supplied,
-                actions: report?.steps?.map(({ id, tool, solve, held, started, ended, choice, table }) => ({
-                  id, tool, solve, held, started, ended, table, choice: failures.length ? undefined : chooser.receipt(id, choice),
+                actions: report?.steps?.map(({ id, tool, solve, held, started, ended, quit, choice, table }) => ({
+                  id, tool, solve, held, started, ended, quit, table, choice: failures.length ? undefined : chooser.receipt(id, choice),
                 })) }) });
             for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
           }

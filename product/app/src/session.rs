@@ -396,11 +396,17 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub fn request_close(&self, kind: CloseKind) -> CloseDecision {
-        self.state().guard().request(kind)
+        let state = self.state();
+        let mut guard = state.guard();
+        let running = files::running(&guard, &self.0.jobs);
+        guard.request(kind, running)
     }
 
     pub fn resolve_close(&self, id: u64, attempt: u64, discard: bool) -> Option<CloseKind> {
-        self.state().guard().resolve(id, attempt, discard)
+        let state = self.state();
+        let mut guard = state.guard();
+        let running = files::running(&guard, &self.0.jobs);
+        guard.resolve(id, attempt, discard, &running)
     }
 
     // Why: A session that cannot say is taken as open, so that the application asks.
@@ -435,8 +441,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     pub(crate) fn close_question(&self, kind: CloseKind) -> Option<CloseQuestion> {
         let state = self.state();
         let mut guard = state.guard();
-        let loss = Loss::of(&guard.outstanding(), 0);
-        let CloseDecision::Ask { request_id, attempt, kind } = guard.request(kind) else {
+        let running = files::running(&guard, &self.0.jobs);
+        let loss = Loss::of(&guard.outstanding(), running.len());
+        let CloseDecision::Ask { request_id, attempt, kind } = guard.request(kind, running) else {
             return None;
         };
         let act = match kind {

@@ -402,7 +402,11 @@ class RunningSolve(WindowTrial):
             read("first", "Revision", "2", click="Solve", starts=True),
             *command("keep-project", "Open project", "Open cancelled", choose={"keep": True}, asks=lost("project", running)),
             *command("keep-model", "Open model", "Open cancelled", choose={"keep": True}, asks=lost("model", running)),
+            *(read("quit-" + way, "Revision", "2", quit=way, asks="Quitting will discard " + running + ".")
+              for way in ("menu", "key", "dock", "logout")),
             read("finished", "Revision", "2", ended="first"),
+            read("quit-finished", "Revision", "2", quit="menu",
+                 asks="Quitting will discard a recorded solve that is not saved."),
             read("panels", "Revision", "2", click="Panels"),
             read("results", "Table status", "Current revision", click="Results"),
             *command("save-result", "Save project", "Saved project, revision 2 ·\nAfter.swbpipe",

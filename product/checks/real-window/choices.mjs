@@ -3,7 +3,16 @@ import { lstatSync, readdirSync, readFileSync, realpathSync, writeFileSync } fro
 import { basename, dirname, join } from "node:path";
 import { refusedPlanPaths } from "./launch-env.mjs";
 
-const mixed = step => ["call", "solve", "enter", "select", "scroll", "starts", "ended"].some(key => Object.hasOwn(step, key));
+const mixed = step => ["call", "solve", "enter", "select", "scroll", "starts", "ended", "quit"].some(key => Object.hasOwn(step, key));
+
+/** A quit that is kept. Without a question the launch would simply end, so the step must name it. */
+export function validateQuit(step) {
+  const others = ["call", "solve", "click", "enter", "select", "scroll", "starts", "ended", "holdOutcome"];
+  if (!["menu", "key", "dock", "logout"].includes(step.quit) || typeof step.asks !== "string" || !step.asks.trim()
+      || others.some(key => Object.hasOwn(step, key))) {
+    throw Error("A quit needs one way of asking and the question it must raise");
+  }
+}
 
 export function validateChoice(step, saved) {
   const choice = step.choose;

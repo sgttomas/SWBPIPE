@@ -408,7 +408,7 @@ fn a_historical_page_needs_room_for_its_rows_and_the_model_lending_their_names()
 fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomic() {
     use std::time::Instant;
     let list = Capabilities::installed().unwrap();
-    for act in ["cancel", "close", "replace", "retention", "save"] {
+    for act in ["cancel", "stop-window", "stop-quit", "close", "replace", "retention", "save"] {
         let (ready, staged) = mpsc::channel();
         let (resume, wait) = mpsc::channel();
         let wait = Mutex::new(wait);
@@ -458,15 +458,40 @@ fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomi
         assert!(session.blocking_command("read_project_history"));
         assert!(!session.blocking_command("read_record"));
         match act {
-            "cancel" => {
+            "cancel" | "stop-window" | "stop-quit" => {
+                let close = match act {
+                    "stop-window" => Some(CloseKind::Window),
+                    "stop-quit" => Some(CloseKind::Quit),
+                    _ => None,
+                };
+                if let Some(kind) = close {
+                    assert!(session.saved(&Work::Model, session.unsaved()[&Work::Model]));
+                    assert!(session.unsaved().is_empty());
+                    let question = session.close_question(kind).unwrap();
+                    assert_eq!(session.answer_close(question.attempt, false), CloseAnswer::Keep);
+                }
                 let token = receipt["backend_cancellation_token"].as_str().unwrap();
                 assert!(jobs.cancel(id, token).unwrap().accepted);
+                if let Some(kind) = close {
+                    // Why: Stop has been accepted but the worker has not returned yet.
+                    assert_eq!(jobs.status(id).unwrap().state, "running");
+                    assert!(session.close_question(kind).is_none());
+                    assert!(session.closed());
+                }
             }
             "close" => {
                 assert!(session.saved(&Work::Model, session.unsaved()[&Work::Model]));
+                let CloseDecision::Ask {
+                    request_id,
+                    attempt,
+                    ..
+                } = session.request_close(CloseKind::Window)
+                else {
+                    panic!("the solve being recorded was not guarded")
+                };
                 assert_eq!(
-                    session.request_close(CloseKind::Window),
-                    CloseDecision::Proceed
+                    session.resolve_close(request_id, attempt, true),
+                    Some(CloseKind::Window)
                 );
             }
             "replace" => {
@@ -526,7 +551,7 @@ fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomi
         resume.send(()).unwrap();
         if act != "replace" {
             let outcome = events.recv_timeout(limit).unwrap();
-            let expected = if act == "cancel" {
+            let expected = if matches!(act, "cancel" | "stop-window" | "stop-quit") {
                 "cancelled"
             } else {
                 "refused"
@@ -577,6 +602,12 @@ fn a_running_solve_is_named_before_it_is_lost_and_keeping_the_work_lets_it_finis
         let keep = |named: Option<&str>| {
             let answer = ask(2, &|question| {
                 assert_eq!(question, named.map(|n| format!("{act} will discard {n}.")));
+                // Why: A quit can arrive while this question is on the screen. It names the same loss.
+                if let Some(named) = named {
+                    let quit = session.close_question(CloseKind::Quit).unwrap();
+                    assert_eq!(quit.text, format!("Quitting will discard {named}."));
+                    assert_eq!(session.answer_close(quit.attempt, false), CloseAnswer::Keep);
+                }
                 Ok(None)
             });
             assert_eq!(answer.unwrap(), Value::Null);
