@@ -4,19 +4,19 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { verifyUnansweredWindow } from "../src/features/load-cases/unansweredWindow.test.mjs";
 
-function compare(bytes, verifyRenumberWindow) {
+if (process.argv[2] === "--verified") {
+  // Only the product run carries the real-window readers and their setup inputs.
+  const { verifyRenumberWindow } = await import("../../../checks/real-window/renumber.mjs");
+  const bytes = readFileSync(0);
   const results = JSON.parse(bytes);
   assert.equal(verifyUnansweredWindow(results), 16);
-  assert.equal(verifyRenumberWindow(results), 10);
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
-if (process.argv[2] === "--verified") {
-  // Why: Only a product run includes the real-window readers in the staged workspace.
-  const { verifyRenumberWindow } = await import("../../../checks/real-window/renumber.mjs");
-  process.stdout.write(compare(readFileSync(0), verifyRenumberWindow));
+  const other = row => row.file !== "steps/DEL-05-04/renumber.json";
+  const omitted = {...results, launches:results.launches.filter(other), steps:results.steps.filter(other)};
+  assert.throws(() => verifyRenumberWindow(omitted), /renumber launch/);
+  assert.equal(verifyRenumberWindow(results), 14);
+  process.stdout.write(createHash("sha256").update(bytes).digest("hex"));
 } else {
   test("a run without the required product launch earns no comparison", () => {
-    assert.throws(() => compare(JSON.stringify({window:"product", launches:[], steps:[]})), assert.AssertionError);
+    assert.throws(() => verifyUnansweredWindow({window:"product", launches:[], steps:[]}), assert.AssertionError);
   });
 }

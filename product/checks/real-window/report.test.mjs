@@ -516,6 +516,13 @@ test("renumbering cannot prove another block edit or borrow a neighbouring outco
   }
   assert.deepEqual(missing(samples, "SOW-030"), []);
   const outstanding = missing(samples, "SOW-032");
+  for (const edit of ["renumber by panel", "renumber by tool", "range by panel"]) {
+    const labels = ["Node a", "Node b", "Node c", "Node spare", "Revision"];
+    assert.deepEqual(coverage["SOW-030"].parts[edit], labels);
+    for (const move of ["undo", "redo"]) {
+      assert.deepEqual(coverage["SOW-032"].parts[move+" "+edit], [...labels, "Window layout rows"]);
+    }
+  }
   for (const edit of ["generate", "repeat", "copy", "mirror", "rotate", "split", "find and change"]) {
     for (const actor of ["panel", "tool"]) {
       for (const move of ["undo", "redo"]) assert.ok(outstanding.includes(move+" "+edit+" by "+actor), edit);
