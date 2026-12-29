@@ -1014,3 +1014,55 @@ fn choosing_the_joint_itself_moves_its_replaced_span_and_copies_the_frame_once()
         }
     }
 }
+
+#[test]
+fn joined_repeat_copies_the_replaced_span_and_one_set_of_connector_inputs_per_placement() {
+    use open_pipe_stress_operation_applier::editor::{History, Travel};
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        apply(
+            &mut editor,
+            actor,
+            &json!([frame(), rod(), span(), placed_joint()]),
+        );
+        let before = editor.model().clone();
+        let place = |id: &str, end: &str, mm: i32| {
+            json!({"identities":{"joint":id,"end":end},
+            "transform":{"kind":"translate","translation":{"x":mm,"y":0,"z":0,"unit":"mm"}}})
+        };
+        let wire =
+            json!({"id":"repeat","operation":"repeat_pattern","arguments":{"target":"joint","run":{
+            "range":["joint"],"placement":{"mode":"joined","start":"origin","end":"end"},
+            "copies":[place("second","mid",2000),place("third","far",4000)]}}})
+            .to_string();
+        let mut h = History::new(editor);
+        let preview = h.check(actor, "repeat", &wire).unwrap();
+        assert_eq!(h.apply(actor, "repeat", &wire).unwrap(), preview);
+        let after = h.model().clone();
+        for (id, a, b, x) in [
+            ("second", "end", "mid", 4000.),
+            ("third", "mid", "far", 6000.),
+        ] {
+            let j = after.get(id).unwrap();
+            let span = after.get(&format!("{id}:span")).unwrap();
+            assert_eq!(j.text("replaces_span"), Some(span.id.as_str()));
+            for r in [j, span] {
+                assert_eq!(r.text("from_node"), Some(a));
+                assert_eq!(r.text("to_node"), Some(b));
+            }
+            assert_eq!(after.get(b).unwrap().quantity("x").unwrap().value, x);
+            assert_eq!(j.list("rods").unwrap(), [format!("{id}:rod")]);
+            assert_eq!(j.text("end_i_axes"), j.text("end_j_axes"));
+            assert_eq!(
+                j.text("end_i_axes"),
+                Some(format!("{id}:spare-frame").as_str())
+            );
+            assert_eq!(j.quantity("work_tx_ry").unwrap().value, 11.25);
+        }
+        h.travel(actor, "back", Travel::Undo).unwrap();
+        assert_eq!(h.model().stored(), before.stored());
+        h.travel(actor, "again", Travel::Redo).unwrap();
+        assert_eq!(h.model().stored(), after.stored());
+    }
+}

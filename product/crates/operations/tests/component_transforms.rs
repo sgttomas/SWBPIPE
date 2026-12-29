@@ -1300,3 +1300,102 @@ fn a_join_uses_the_pivot_scale_only_for_a_rotation() {
 
 #[path = "component_transforms/mirror_copy.rs"]
 mod mirror_copy;
+
+#[test]
+fn repeating_a_fitting_preserves_the_ordinary_reflection_and_all_attachments() {
+    for kind in [
+        "tee",
+        "branch",
+        "reducer",
+        "valve",
+        "flange",
+        "rigid",
+        "olet",
+        "instrument",
+        "cap",
+        "unclassified",
+    ] {
+        let (data, nodes) = fitting(kind);
+        let before = Model::from_records(data).unwrap();
+        let motion = mirror(Y);
+        let direct = copy(&["part"], &nodes, motion.clone());
+        let order = json!({"id":"pattern","operation":"repeat_pattern","arguments":{"target":"part","run":{
+            "range":["part"],"placement":{"mode":"apart"},"copies":[{
+                "identities":direct["arguments"]["run"]["identities"],"transform":motion}]}}});
+        for actor in AUTHORS {
+            let expected = exercise(&before, actor, &direct);
+            let repeated = exercise(&before, actor, &order);
+            assert_eq!(repeated.stored(), expected.stored(), "{kind}");
+            assert_eq!(stored(&repeated, "part2:weight", "force"), [0., 0., -700.]);
+            assert_eq!(stored(&repeated, "part2:thrust", "moment"), [-1., -2., 5.]);
+            if kind == "reducer" {
+                assert_eq!(
+                    stored(&repeated, "part2", "eccentric_offset"),
+                    [0., -25., -8.]
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn joined_branch_uses_only_the_requested_ends_and_keeps_the_other_branch() {
+    let (data, _) = fitting("tee");
+    let before = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let order = json!({"id":"pattern","operation":"repeat_pattern","arguments":{"target":"part","run":{
+            "range":["part"],"placement":{"mode":"joined","start":"F","end":"S"},
+            "copies":[{"identities":{"part":"second","S":"far","G":"through"},"transform":shift([0.3,1.,0.])}]}}});
+        let after = exercise(&before, actor, &order);
+        let tee = after.get("second").unwrap();
+        assert_eq!(tee.text("from_node"), Some("S"));
+        assert_eq!(tee.text("to_node"), Some("through"));
+        assert_eq!(tee.text("branch_node"), Some("far"));
+        assert_eq!(after.get("side"), before.get("side"));
+        assert_eq!(
+            after.get("second:port").unwrap().text("node"),
+            Some("through")
+        );
+        let mut bad = order.clone();
+        bad["arguments"]["run"]["placement"]
+            .as_object_mut()
+            .unwrap()
+            .remove("end");
+        assert!(refused(&before, &bad).is_some());
+        let mut unrelated = order;
+        unrelated["arguments"]["run"]["placement"]["end"] = json!("E");
+        unrelated["arguments"]["run"]["copies"][0]["identities"]["E"] = json!("unrelated");
+        assert!(refused(&before, &unrelated).is_some());
+    }
+}
+
+#[test]
+fn joined_repeat_keeps_the_bend_between_its_tangents_and_refuses_an_interior_end() {
+    let before = elbow();
+    let order = json!({"id":"repeat","operation":"repeat_pattern","arguments":{"target":"first","run":{
+        "range":["first","elbow","next"],"placement":{"mode":"joined","start":"A","end":"B"},
+        "copies":[{"identities":{"first":"incoming","elbow":"arc","next":"outgoing","T1":"in","T2":"out","B":"far"},
+        "transform":shift([5.,6.,0.])}]}}});
+    for actor in AUTHORS {
+        let m = exercise(&before, actor, &order);
+        for (id, a, b) in [
+            ("incoming", "B", "in"),
+            ("arc", "in", "out"),
+            ("outgoing", "out", "far"),
+        ] {
+            let part = m.get(id).unwrap();
+            assert_eq!(part.text("from_node"), Some(a));
+            assert_eq!(part.text("to_node"), Some(b));
+        }
+        assert_eq!(stored(&m, "far", ""), [10., 12., 0.]);
+        assert_eq!(
+            m.get("arc").unwrap().quantity("radius"),
+            before.get("elbow").unwrap().quantity("radius")
+        );
+        assert_eq!(m.get("incoming:pull").unwrap().text("node"), Some("far"));
+    }
+    let mut bad = order;
+    bad["arguments"]["run"]["placement"]["end"] = json!("T1");
+    bad["arguments"]["run"]["copies"][0]["transform"] = shift([4.5, 0., 0.]);
+    assert!(refused(&before, &bad).unwrap().contains("T1"));
+}

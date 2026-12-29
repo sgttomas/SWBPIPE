@@ -43,6 +43,14 @@ impl Run {
     }
 
     pub(super) fn selection<'a>(&self, model: &'a Model) -> Result<Ids, String> {
+        self.select_members(model, false)
+    }
+
+    pub(in crate::editor) fn check_pattern(&self, model: &Model) -> Result<(), String> {
+        self.select_members(model, true).map(drop)
+    }
+
+    fn select_members<'a>(&self, model: &'a Model, first: bool) -> Result<Ids, String> {
         let mut names: Ids = self.pipes.iter().cloned().collect();
         for id in &self.pipes {
             if !model
@@ -120,6 +128,16 @@ impl Run {
             let endpoint = connections_at
                 .get(join.source.as_str())
                 .is_some_and(|owners| owners.len() == 1);
+            if first
+                && !connections_at
+                    .get(join.target.as_str())
+                    .is_some_and(|owners| owners.len() == 1)
+            {
+                return Err(format!(
+                    "{} must be an end of the original pattern",
+                    join.target
+                ));
+            }
             if self.mode != RunMode::Copy
                 || !endpoint
                 || self

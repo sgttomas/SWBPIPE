@@ -1,0 +1,40 @@
+{
+  "name": "generate_run",
+  "description": "Build divided pipe legs.",
+  "effect": {
+    "action": "expand",
+    "fields": [
+      "legs"
+    ]
+  },
+  "example": {
+    "target": "origin",
+    "run": {
+      "legs": [
+        {
+          "parts": [
+            {
+              "node": "east",
+              "pipe": "span"
+            }
+          ],
+          "geometry": {
+            "to": {
+              "x": 3,
+              "y": 0,
+              "z": 0,
+              "unit": "m"
+            }
+          },
+          "section": "section",
+          "material": "material",
+          "local_y": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      ]
+    }
+  }
+}

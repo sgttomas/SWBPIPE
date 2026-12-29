@@ -35,7 +35,7 @@ type Ends = [[Quantity; 3]; 2];
 // Why: At 1e7 m a double coordinate can turn a 0.2 m pipe by 1e-8 rad. Such a move must still work.
 pub(super) const STORED_TURN: f64 = 1e-6;
 
-pub(super) fn unit(v: Point) -> Option<Point> {
+pub(in crate::editor) fn unit(v: Point) -> Option<Point> {
     let largest = v.iter().fold(0_f64, |m, x| m.max(x.abs()));
     if largest == 0. {
         return None;
