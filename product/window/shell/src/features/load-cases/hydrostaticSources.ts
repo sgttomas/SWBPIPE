@@ -7,6 +7,7 @@ export const reuseOptions = [
 ];
 
 export function reuseChoices(records: readonly TableRow[], element: unknown) {
+  if (typeof element!=="string" || !element.trim()) return [];
   const assignments = records.filter(row=>row.kind==="operating_values" && row.fields.element?.entered?.value===element);
   return reuseOptions.map(option=>{
     const sources = assignments.flatMap(row=>{

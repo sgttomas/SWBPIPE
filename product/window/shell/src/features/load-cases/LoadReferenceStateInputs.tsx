@@ -56,6 +56,10 @@ export function testValueChanges(records: readonly TableRow[],caseId: string,lis
   });
 }
 
+function assignmentOptions(sources:readonly {id:string;label:string}[]) {
+  return sources.map(source=><option key={source.id} value={source.id}>{source.label}</option>);
+}
+
 function ElementStates({records,list,onChange}: {records:readonly TableRow[];list:DraftRecord[];onChange:(list:DraftRecord[])=>void}) {
   const targets=pipeOptions(records);
   return <>
@@ -75,8 +79,19 @@ function ElementStates({records,list,onChange}: {records:readonly TableRow[];lis
         <Quantity label={k+" gauge pressure"} dimension="pressure" value={row.pressure} onChange={v=>set("pressure",v)}/>
         <Text label={k+" contents"} value={row.contents_name} onChange={v=>set("contents_name",v)}/>
         <Quantity label={k+" contents density"} dimension="density" value={row.contents_density} onChange={v=>set("contents_density",v)}/>
-        {choices.filter(({link,sources})=>sources.length || row[link]).map(({link,sources})=><Text key={link} label={k+" "+link.replace("_"," ")}
-          value={row[link]} choices={sources.map(source=>source.id)} onChange={v=>set(link,v)}/>)}
+        {choices.map(({link,name,sources})=>{
+          const selected = typeof row[link]==="string" ? row[link] : "";
+          if (!sources.length && !selected) return null;
+          const label = k+" reuse "+name;
+          return <label key={link}>{label}
+            <select aria-label={label} value={selected} onChange={event=>set(link,event.currentTarget.value)}>
+              <option value="">Not provided</option>
+              {assignmentOptions(sources)}
+              {selected && !sources.some(source=>source.id===selected) &&
+                <option value={selected}>{selected} · Incomplete assignment</option>}
+            </select>
+          </label>;
+        })}
         <button type="button" onClick={()=>onChange(list.filter((_,n)=>n!==i))}>Remove {k}</button>
       </fieldset>;
     })}
@@ -111,7 +126,7 @@ function StoredInput({row,records}: {row:TableRow;records:readonly TableRow[]}) 
         <label>Operating assignment
           <select aria-label="Operating assignment" name="assignment" required defaultValue="">
             <option value="">Choose…</option>
-            {reuse.sources.map(source=><option key={source.id} value={source.id}>{source.label}</option>)}
+            {assignmentOptions(reuse.sources)}
           </select>
         </label>
         <small>Use this assignment instead of the separate test {reuse.name}.

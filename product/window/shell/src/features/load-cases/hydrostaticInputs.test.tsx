@@ -110,3 +110,59 @@ test("a copied link to unfinished contents remains visible and can be cleared",(
   enter("Test input 1 reuse contents","");
   assert.ok(!screen.queryByLabelText("Test input 1 reuse contents"));
 });
+
+test("two absent pipe references in unfinished records cannot establish reuse",async()=>{
+  const {sent}=trial([...assigned.slice(0,4),row("condition","cold",{name:cell("Cold")}),
+    row("operating_values","orphan",{condition:cell("cold"),...values}),
+    row("test_values","unfinished",{case:cell("spare"),pressure:values.pressure})]);
+  enter("Load task","Edit case");
+  enter("Existing case","spare");
+  click("Add test input");
+  assert.equal(field("Test input 1 pipe").value,"");
+  assert.ok(!screen.queryByLabelText("Test input 1 reuse temperature"));
+  click("Test input unfinished");
+  assert.ok(!options("Test field").some(name=>name.startsWith("Reuse")));
+  await submit("Apply test inputs");
+  assert.equal(sent.length,0);
+});
+
+test("creation distinguishes repeated condition names, clears all links on retarget and sends assignment IDs",async()=>{
+  const records=[...assigned.slice(0,4),
+    row("condition","cold",{name:cell("Run")}),row("condition","hot",{name:cell("Run")}),
+    row("operating_values","in",{element:cell("inlet"),condition:cell("cold"),...values}),
+    row("operating_values","out",{element:cell("outlet"),condition:cell("cold"),...values}),
+    row("operating_values","second",{element:cell("outlet"),condition:cell("hot"),
+      temperature:cell({value:257,unit:"degF"}),pressure:cell({value:150,unit:"psi"}),
+      contents_name:cell("Oil"),contents_density:cell({value:0.031,unit:"lb/in^3"})})];
+  const {sent}=trial(records);
+  enter("Load task","Edit case");
+  enter("Existing case","spare");
+  click("Add test input");
+  enter("Test input 1 ID","trial");
+  enter("Test input 1 pipe","outlet");
+  const labels=["Test input 1 reuse temperature","Test input 1 reuse gauge pressure","Test input 1 reuse contents"];
+  const choices=(label:string)=>Array.from((field(label) as unknown as HTMLSelectElement).options,
+    option=>[option.value,option.text]);
+  for (const [i,label] of labels.entries()) {
+    assert.equal(field(label).value,"");
+    assert.deepEqual(choices(label),[["","Not provided"],
+      ["out","out · cold · "+["14 degC","620 kPa","Brine · 1045 kg/m^3"][i]],
+      ["second","second · hot · "+["257 degF","150 psi","Oil · 0.031 lb/in^3"][i]]]);
+    enter(label,"second");
+  }
+  enter("Test input 1 pipe","inlet");
+  for (const label of labels) {
+    assert.equal(field(label).value,"");
+    assert.deepEqual(options(label),["","in"]);
+  }
+  await submit("Apply test inputs");
+  assert.equal(sent.length,0);
+  enter("Test input 1 pipe","outlet");
+  for (const label of labels) assert.equal(field(label).value,"");
+  enter(labels[1],"second");
+  assert.equal(sent.length,0);
+  await submit("Apply test inputs");
+  assert.deepEqual(sent.map(call=>call.changes),[[{id:"entry-0",operation:"assign_test_values",arguments:{
+    target:"trial",position:records.length,values:{case:"spare",element:"outlet",reuse_pressure:"second"}
+  }}]]);
+});
