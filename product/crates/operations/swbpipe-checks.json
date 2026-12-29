@@ -1,6 +1,16 @@
 {
   "checks": [
     {
+      "id": "operations.expansion-stamp",
+      "argv": ["python3", "-B", "product/crates/operations/expansion_stamp.py", "{output}"],
+      "inputs": [
+        "product/crates/operations/expansion_stamp.py",
+        "product/crates/operations/src/editor/expansion/**",
+        "product/crates/operations/declarations/**"
+      ],
+      "output": "product/crates/operations/generated/expansion"
+    },
+    {
       "id": "operations-transfer",
       "argv": ["python3", "-B", "-m", "unittest", "product.checks.operation_transfer"],
       "inputs": [

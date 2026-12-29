@@ -703,10 +703,17 @@ impl Catalogue {
     pub fn from_resources(
         resources: impl IntoIterator<Item = (PathBuf, String)>,
     ) -> Result<Self, String> {
-        Self::from_modules(
-            resources,
-            inventory::iter::<Binding<'static>>.into_iter().copied(),
-        )
+        let modules = inventory::iter::<Binding<'static>>.into_iter().copied();
+        let catalogue = Self::from_modules(resources, modules)?;
+        let names = catalogue
+            .operations()
+            .filter(|op| matches!(op.effect, Action::Expand { .. }))
+            .map(|op| op.name.as_str());
+        super::expansion::check_stamp(
+            names,
+            include_str!("../../generated/expansion/modules.sha256"),
+        )?;
+        Ok(catalogue)
     }
 
     pub(super) fn from_modules<'a>(

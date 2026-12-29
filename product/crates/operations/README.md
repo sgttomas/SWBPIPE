@@ -39,6 +39,14 @@ sign of a zero quantity or its unit changes the entry. The receipt identifies
 who made the request. A confirmation identifies the change within that
 request. Its caller supplies distinct change identities within the batch.
 
+An expanded edit gives one receipt under its declared name. Its
+`expansion` holds the original `values`, the ordered `selection` and the
+resolved `operations`. Each operation carries its own arguments and
+receipt, including its target's entries and their sources. The outer
+`records` compare each affected record before and after the whole edit.
+The history step keeps the name, target and original values. Undo and
+redo use the recorded operations without running the selection again.
+
 ## Selecting an existing value
 
 The host can supply a `Sources` value through `Editor::with_sources`.
@@ -846,6 +854,21 @@ must name its choice in `record`. For a fixed kind, omit it. A provider
 extending an existing call can instead declare a `default` and distinct
 `alternatives`. A multi-record field edit can name a `default_record`
 from its declared kinds for the same purpose.
+
+For an edit that expands into existing model operations, pair an
+`expand` declaration with a Rust module of the same stem in
+`src/editor/expansion/`. The module submits a `Binding` with `module_path!()`,
+the declaration bytes read as text with `include_str!` and a deterministic
+resolver. The resolver reads the current model and returns the ordered
+selection and calls, with distinct change identities throughout the batch.
+Calls to another expansion or to the rule pack are refused.
+
+After adding or removing a pair, regenerate the compiler input from the
+repository root with
+`python3 -B product/crates/operations/expansion_stamp.py product/crates/operations/generated/expansion`.
+It contains only a digest of the paired paths. The compiler discovers the
+modules directly. The catalogue checks that the installed declarations
+match the compiled bindings.
 
 The example check builds a native test executable in a disposable copy
 of the workspace. It adds and removes two sample declarations in both

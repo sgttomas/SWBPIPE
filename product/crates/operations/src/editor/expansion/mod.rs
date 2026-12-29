@@ -11,8 +11,7 @@ pub(super) use receipt::resolved;
 #[cfg(test)]
 mod tests;
 
-// Why: Only linked modules can supply a resolver. The installed declaration must still
-// match the one the module compiled against, even when its name has not changed.
+// Why: A name alone cannot tell whether an installed declaration still fits its resolver.
 #[derive(Clone, Copy)]
 pub(super) struct Binding<'a> {
     pub module: &'a str,
@@ -21,6 +20,20 @@ pub(super) struct Binding<'a> {
 }
 
 inventory::collect!(Binding<'static>);
+
+// Why: A new source file is invisible to Cargo until an existing compiler input changes.
+pub(super) fn check_stamp<'a>(
+    names: impl Iterator<Item = &'a str>,
+    stamp: &str,
+) -> Result<(), String> {
+    let paths: String = names
+        .map(|name| format!("declarations/{name}.json\tsrc/editor/expansion/{name}.rs\n"))
+        .collect();
+    if stamp != format!("{}\n", crate::sha256_hex(paths.as_bytes())) {
+        return Err("Stale expansion module stamp".into());
+    }
+    Ok(())
+}
 
 /// A resolver reads the current records and the declared inputs. It must be deterministic
 /// and side-effect free. Only the editor applies the resulting calls.

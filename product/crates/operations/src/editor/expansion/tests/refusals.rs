@@ -250,3 +250,18 @@ fn callers_cannot_supply_the_resolution_or_expand_through_import() {
         assert_eq!(editor.model().stored(), before);
     }
 }
+
+#[test]
+fn a_stamp_from_before_an_addition_or_removal_cannot_validate_the_new_catalogue() {
+    let first = "declarations/alpha.json\tsrc/editor/expansion/alpha.rs\n";
+    let second = "declarations/beta.json\tsrc/editor/expansion/beta.rs\n";
+    let stamp = format!(
+        "{}\n",
+        crate::sha256_hex(format!("{first}{second}").as_bytes())
+    );
+    let check = |names: &[&str]| super::super::check_stamp(names.iter().copied(), &stamp);
+    check(&["alpha", "beta"]).unwrap();
+    assert!(check(&["alpha"]).is_err());
+    assert!(check(&["alpha", "beta", "gamma"]).is_err());
+    assert!(check(&["beta", "gamma"]).is_err());
+}
