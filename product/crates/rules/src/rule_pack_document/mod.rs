@@ -34,6 +34,7 @@ use crate::rule_pack_lifecycle::{
     ProfessionalBoundary, RedistributionStatus, ReviewStatus, RulePackLifecycleRecord,
 };
 
+pub mod file;
 pub mod format;
 pub use format::{
     format_findings, parse_solver_result_ref, plan_check_bases, schema_version_finding, BasisRef,

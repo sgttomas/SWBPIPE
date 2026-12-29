@@ -182,10 +182,33 @@ the order: values that look wrong, then what exceeds, what is within and what
 has no outcome. Numbers show six significant digits, and each input stands as
 it was solved or entered. The place of a ratio is never blank.
 
+## Rule pack files
+
+`pack_file::encode` takes the working document and returns UTF-8 JSON with
+one member, `swbpipe_rule_pack_v1`. Its value is the document, including
+the grammar version, pack metadata, inputs, named limits, expressions,
+case choices, mappings and checks. The person's version label, when given,
+is `metadata.rule_pack_version`. Numbers round-trip as binary64, with their
+units unchanged. The application owns all file access.
+
+`pack_file::decode` takes a leaf file name and the bytes read. It lists
+unreadable declarations by their IDs, or their positions if unnamed.
+It refuses the whole file on a read error. An omitted reading remains
+absent, so a rule needing that reading still gives no outcome.
+
+`Pack::evaluate` returns the evaluation with the source that gave it.
+The working digest is SHA-256 of the canonical working document. For a
+saved file the recorded digest covers every original byte, including
+whitespace. `Pack::edited` gives a draft with its own working digest
+and keeps the original file name and byte digest across edits.
+`Pack::draft` starts without a file. No folder enters either identity.
+
 ## Checks
 
 Run `cargo test -p swbpipe-rules` from `product/`.
 
+- `pack_roundtrip`, `pack_sources` and `pack_unreadable` check file contents,
+  selection on two models, saved and draft outcomes, and refused reads.
 - `bases_run`, `acceptability_relation_run` and `pack_summary` hold a pack to
   outcomes, counts and ratios worked out by the test.
 - `ratio_and_units` holds every reason for no ratio to its words, conversions
