@@ -556,6 +556,7 @@ class Product(unittest.TestCase):
                    runner + "seismic-entry.mjs", runner + "wind-entry.mjs", runner + "wind-entry.test.mjs",
                    runner + "thermal-interval.mjs", runner + "spring-offers.mjs",
                    "product/app/tests/fixtures/entry-choices.json",
+                   "product/crates/model-records/schemas/records.json",
                    "product/crates/operations/declarations/confirm_value.json"}
         sources.update(shell + "src/features/load-cases/" + name + "Window.test.mjs" for name in readers)
         sources.update(runner + "steps/DEL-10-05/" + name + ".json" for name in scenarios)

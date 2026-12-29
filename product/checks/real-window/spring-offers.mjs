@@ -54,6 +54,7 @@ function check(actions,observations,supports) {
     assert.deepEqual(model.tool.result.document,doc,id+" document");
     assert.equal(model.tool.result.state,stateOf(doc),id+" state");
     assert.equal(log.tool.result.model,revision,id);
+    assert.equal(log.tool.result.pack,1,id+" pack revision");
     assert.deepEqual(log.tool.result.steps,history,id+" history");
   }
   function shown(id,label,value) {
@@ -152,6 +153,10 @@ export function verifySpringOffers(results) {
   const supports=population();
   const count=check(actions,observations,supports);
   const rejectedAt = label => error => error instanceof assert.AssertionError && error.message.startsWith(label);
+  const historyIndex=actions.findIndex(a=>a.id==="named-history");
+  const changedPack=structuredClone(actions[historyIndex]);
+  changedPack.tool.result.pack++;
+  assert.throws(()=>check(actions.with(historyIndex,changedPack),observations,supports),rejectedAt("named pack revision"));
   const namedIndex=actions.findIndex(a=>a.id==="named-model");
   for (const support of supports) {
     const id="preserved-"+support;
