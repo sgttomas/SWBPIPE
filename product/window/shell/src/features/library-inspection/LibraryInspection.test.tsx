@@ -10,7 +10,7 @@ import panel, { LibraryInspection } from "./LibraryInspection.js";
 
 afterEach(cleanup);
 
-// The installed native chooser test checks this capture against the actual replies.
+// Why: Sharing the capture with the native chooser test keeps the diagnostic text tied to actual replies.
 const diagnostics = JSON.parse(readFileSync(
   new URL("../tests/fixtures/library-diagnostics.json",import.meta.resolve("@swbpipe/app")),"utf8"));
 

@@ -28,7 +28,7 @@ function fileName(value: unknown) {
 }
 
 function display(value: string) {
-  // Quote a literal marker too, so it cannot impersonate an escaped label.
+  // Why: A literal marker could otherwise impersonate an escaped label.
   if (!value.startsWith('(escaped) "') && !/[\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value)) return value;
   return escapedText(value);
 }
