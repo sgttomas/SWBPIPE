@@ -132,6 +132,7 @@ pub fn evaluated(
         language_version: pack.document()["grammar_version"].as_str().unwrap().into(),
         swbpipe_version: "invented-build".into(),
         library: vec![s::LibraryInput {
+            origin: None,
             input_id: input.input_id,
             value: quantity(extra, "ksi"),
             source: s::Source::Saved {

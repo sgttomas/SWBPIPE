@@ -390,6 +390,7 @@ fn selected_parts_keep_their_order_and_sources_stay_paired() {
         opened_from: Some(("source.json".into(), "b".repeat(64))),
     };
     run.library.push(s::LibraryInput {
+        origin: None,
         input_id: "another".into(),
         value: Quantity {
             value: 4.,
