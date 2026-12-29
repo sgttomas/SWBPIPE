@@ -1,6 +1,6 @@
 //! Replay a document the native side already read and checked, without a file handle.
 use super::{
-    number, states::COPIES, Dependency, Document, History, Opened, Step, Ties, Transaction,
+    number, states::COPIES, Dependency, Document, History, Opened, Step, Ties, Transaction, Undone,
 };
 use std::sync::Arc;
 
@@ -27,7 +27,7 @@ pub struct OpenCost {
     pub retained_open_bytes: usize,
     pub peak_open_bytes: usize,
     largest: usize,
-    step_buffer: usize,
+    buffers: usize,
 }
 
 // Why: The native pool rounds each allocation separately, including both blocks during a resize.
@@ -47,15 +47,6 @@ fn shared<T>() -> Result<usize, String> {
 }
 
 impl<D: Document> History<'_, D> {
-    pub fn retained_open_bytes(&self) -> usize {
-        self.open_cost.retained_open_bytes
-    }
-
-    /// The peak to cover when resuming this history, including its redo steps.
-    pub fn peak_open_bytes(&self) -> usize {
-        self.open_cost.peak_open_bytes
-    }
-
     /// The latest applied open, regardless of subsequent edits or saves.
     pub fn last_open_step(&self) -> Option<u64> {
         self.steps
@@ -66,9 +57,45 @@ impl<D: Document> History<'_, D> {
 }
 
 impl<D: OpenDocument> History<'_, D> {
-    /// Before installing, reserve this peak under the same session lock.
-    /// Separately cover file decoding, ordinary edit data (including growth
-    /// after opening), other live histories and native source associations.
+    /// Before creating a history or carrying a document across a model
+    /// replacement, reserve this peak alongside the still-live old history.
+    pub fn opening_cost(document: &D) -> Result<OpenCost, String> {
+        let copy = document
+            .retained_bytes()
+            .checked_add(shared::<D>()?)
+            .ok_or(OVERFLOW)?;
+        Ok(OpenCost {
+            retained_open_bytes: copy,
+            peak_open_bytes: copy.checked_mul(2 * COPIES + 5).ok_or(OVERFLOW)?,
+            largest: copy,
+            buffers: 0,
+        })
+    }
+
+    /// The opening document remains reachable even if another one replaced it.
+    pub fn current_open_cost(&self) -> Result<OpenCost, String> {
+        match self.open_cost {
+            Some(cost) => Ok(cost),
+            None => Self::opening_cost(self.opening.other()),
+        }
+    }
+
+    /// Includes the original document and all redo steps. MAX means unpriceable.
+    pub fn retained_open_bytes(&self) -> usize {
+        self.current_open_cost()
+            .map_or(usize::MAX, |cost| cost.retained_open_bytes)
+    }
+
+    /// Peak for resuming this history. MAX means unpriceable.
+    pub fn peak_open_bytes(&self) -> usize {
+        self.current_open_cost()
+            .map_or(usize::MAX, |cost| cost.peak_open_bytes)
+    }
+
+    /// Reserve this peak before installing. After releasing a session lock,
+    /// reprice and verify the reservation under lock, even after model-only edits.
+    /// Separately cover decoding, ordinary edits and their growth, model caches,
+    /// other live histories, caller requests, replies and source associations.
     pub fn open_cost(&self, request: &str, document: &D) -> Result<OpenCost, String> {
         self.price_open(request, document, &D::replacement_key())
     }
@@ -86,7 +113,8 @@ impl<D: OpenDocument> History<'_, D> {
             .retained_bytes()
             .checked_add(shared::<D>()?)
             .ok_or(OVERFLOW)?;
-        let largest = self.open_cost.largest.max(copy);
+        let previous = self.current_open_cost()?;
+        let largest = previous.largest.max(copy);
 
         // Why: Vec grows from four slots or doubles. The old buffer may still be live during growth.
         let capacity = self.steps.capacity();
@@ -96,11 +124,18 @@ impl<D: OpenDocument> History<'_, D> {
             capacity
         };
         let buffer = |slots: usize| price(slots.checked_mul(size_of::<Step<D>>()).ok_or(OVERFLOW)?);
-        let step_buffer = buffer(new_capacity)?.max(self.open_cost.step_buffer);
+        // Why: Undo may grow the redo vector to one group per step, including earlier edits.
+        let count = self.steps.len().checked_add(1).ok_or(OVERFLOW)?;
+        let groups = count.checked_mul(2).ok_or(OVERFLOW)?.max(4);
+        let redo = price(groups.checked_mul(size_of::<Undone>()).ok_or(OVERFLOW)?)?;
+        let buffers = buffer(new_capacity)?
+            .checked_add(redo)
+            .ok_or(OVERFLOW)?
+            .max(previous.buffers);
         // Why: Each open retains one dependency tree node and a flag per earlier step.
         let charges = [
             copy,
-            step_buffer - self.open_cost.step_buffer,
+            buffers - previous.buffers,
             shared::<Transaction<D>>()?,
             price(12 * size_of::<((String, String), Dependency)>())?,
             price(key.0.capacity())?,
@@ -108,23 +143,33 @@ impl<D: OpenDocument> History<'_, D> {
             price(PREVIOUS.len())?,
             price(request.len())?,
             price(self.steps.len())?,
+            // Why: A personal open can be undone only as a single step.
+            price(size_of::<usize>())?,
         ];
         let retained_open_bytes = charges
             .into_iter()
-            .try_fold(self.retained_open_bytes(), usize::checked_add)
+            .try_fold(previous.retained_open_bytes, usize::checked_add)
             .ok_or(OVERFLOW)?;
         // Why: Both caches, current, staged and both sides of a write may each hold a full copy.
         let old_buffer = buffer(capacity)?;
-        let peak_open_bytes = largest
-            .checked_mul(2 * COPIES + 4)
-            .and_then(|n| n.checked_add(retained_open_bytes))
-            .and_then(|n| n.checked_add(old_buffer))
+        // Why: Travel also holds the live mask, one writer tree node and a one-step selection.
+        let extra = [
+            largest.checked_mul(2 * COPIES + 4).ok_or(OVERFLOW)?,
+            old_buffer,
+            redo,
+            price(count)?,
+            price(12 * size_of::<(usize, usize)>())?,
+            price(4 * size_of::<usize>())?,
+        ];
+        let peak_open_bytes = extra
+            .into_iter()
+            .try_fold(retained_open_bytes, usize::checked_add)
             .ok_or(OVERFLOW)?;
         Ok(OpenCost {
             retained_open_bytes,
-            peak_open_bytes: peak_open_bytes.max(self.open_cost.peak_open_bytes),
+            peak_open_bytes: peak_open_bytes.max(previous.peak_open_bytes),
             largest,
-            step_buffer,
+            buffers,
         })
     }
 
@@ -155,7 +200,7 @@ impl<D: OpenDocument> History<'_, D> {
         };
         self.current.other = document;
         self.push(record);
-        self.open_cost = cost;
+        self.open_cost = Some(cost);
         Ok(number(self.steps.len() - 1))
     }
 }

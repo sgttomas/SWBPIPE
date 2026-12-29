@@ -296,3 +296,36 @@ fn opening_prices_each_request_allocation_even_when_the_pack_is_tiny() {
     assert!(h.retained_open_bytes() >= 524_288 + 2480);
     assert!(h.peak_open_bytes() >= 527_888);
 }
+
+#[test]
+fn a_root_that_cannot_be_priced_never_reports_an_empty_reservation() {
+    let list = catalogue();
+    let mut root = file(b"carried");
+    root.charge = usize::MAX;
+    assert!(History::opening_cost(&root).is_err());
+    let mut h = History::new(Editor::new(&list, document(), root).unwrap());
+    assert!(h.current_open_cost().is_err());
+    assert_eq!(h.retained_open_bytes(), usize::MAX);
+    assert_eq!(h.peak_open_bytes(), usize::MAX);
+    assert!(h.open_other("tiny", file(b"a")).is_err());
+    assert_eq!(h.steps().count(), 0);
+}
+
+#[test]
+fn an_open_only_branch_still_refuses_to_skip_the_replaced_document() {
+    let list = catalogue();
+    let mut h = start(&list);
+    h.open_other("first", file(b"a")).unwrap();
+    h.open_other("second", file(b"b")).unwrap();
+    let before = snapshot(&h);
+    assert!(h.travel(PERSON, "skip", Travel::UndoStep(1)).is_err());
+    assert_eq!(snapshot(&h), before);
+    h.travel(PERSON, "last", Travel::Undo).unwrap();
+    h.open_other("third", file(b"c")).unwrap();
+    let branch = snapshot(&h);
+    assert!(h.travel(PERSON, "stale", Travel::Redo).is_err());
+    assert_eq!(snapshot(&h), branch);
+    h.travel(PERSON, "back", Travel::Undo).unwrap();
+    h.travel(PERSON, "second", Travel::RedoStep(2)).unwrap();
+    assert_eq!(h.other(), &before.1);
+}

@@ -158,7 +158,7 @@ pub struct History<'a, D> {
     opening: Arc<Editor<'a, D>>,
     current: Editor<'a, D>,
     steps: Vec<Step<D>>,
-    open_cost: OpenCost,
+    open_cost: Option<OpenCost>,
     redo: Vec<Undone>,
     states: States<D>,
 }
@@ -167,7 +167,7 @@ impl<'a, D: Document> History<'a, D> {
     pub fn new(editor: Editor<'a, D>) -> Self {
         Self {
             states: States::new(&editor),
-            open_cost: OpenCost::default(),
+            open_cost: None,
             opening: Arc::new(editor.clone()),
             current: editor,
             steps: Vec::new(),
@@ -412,12 +412,7 @@ impl<'a, D: Document> History<'a, D> {
         for &i in &selected {
             live[i] = action.redo();
         }
-        let mut states = self.states.clone();
-        let restored = self.replay(&live, Some(&mut states));
-        let (restored, _) =
-            restored.map_err(|fault| self.resolve(fault, &selected, action.redo()))?;
-        // Why: The text of the new state must exist before that state replaces the present one.
-        restored.model.stored();
+        self.restore(&live, &selected, action.redo())?;
         let movement = Movement {
             author,
             request: request.to_owned(),
@@ -435,17 +430,22 @@ impl<'a, D: Document> History<'a, D> {
             }
             self.redo.retain(|g| !g.steps.is_empty());
         } else {
-            let before = (0..self.steps.len()).filter(|&i| self.steps[i].applied);
+            // Why: Only a request spanning multiple steps needs its prior selection for advice.
+            let before = if selected.len() > 1 {
+                (0..self.steps.len())
+                    .filter(|&i| self.steps[i].applied)
+                    .collect()
+            } else {
+                Vec::new()
+            };
             self.redo.push(Undone {
                 steps: selected.clone(),
-                before: before.collect(),
+                before,
             });
         }
         for i in selected {
             self.steps[i].applied = action.redo();
         }
-        self.states = states;
-        self.current = restored;
         Ok(movement)
     }
 }

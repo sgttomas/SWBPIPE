@@ -477,7 +477,9 @@ fn opening_prices_key_capacity_flags_and_both_step_buffers_without_a_second_mode
     h.open_other("r", empty).unwrap();
     let next = h.steps.capacity() * size_of_val(&h.steps[0]);
     let initial = 4 * size_of_val(&h.steps[0]);
-    assert_eq!(cost.retained_open_bytes - first.retained_open_bytes, next - initial + 32);
+    let redo = |slots: usize| (slots * size_of::<super::super::Undone>()).next_power_of_two();
+    let added = next - initial + 32 + redo(66_usize) - redo(4);
+    assert_eq!(cost.retained_open_bytes - first.retained_open_bytes, added);
     assert!(cost.peak_open_bytes >= cost.retained_open_bytes + old);
     assert_eq!(h.states.charge(), before);
     assert_eq!(h.states.copies(), 0);
