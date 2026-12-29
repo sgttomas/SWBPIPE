@@ -548,10 +548,12 @@ class Product(unittest.TestCase):
         runner = "product/checks/real-window/"
         readers = ("unanswered", "imposedMotion", "hydrostatic", "caseFriction")
         scenarios = ("keep-unanswered", "spring-choices", "imposed-motion", "hydrostatic-inputs",
+                     "case-categories", "combination-categories",
                      "hydrostatic-reuse", "case-friction", "seismic-entry", "wind-entry", "wind-profile-reference",
                      "wind-members", "thermal-interval", "spring-offers")
         sources = {shell + "test/verified-window.mjs", runner + "product_window.py",
                    runner + "report.test.mjs", runner + "coverage.json", runner + "test_product.py",
+                   runner + "category-history.mjs", runner + "category-history.test.mjs",
                    runner + "report.mjs", runner + "run.mjs", runner + "check.mjs", runner + "engine_action.py",
                    runner + "seismic-entry.mjs", runner + "wind-entry.mjs", runner + "wind-entry.test.mjs",
                    runner + "thermal-interval.mjs", runner + "spring-offers.mjs",

@@ -25,6 +25,8 @@ if (process.argv[2] === "--verified") {
   // Why: Only the product capture includes the runner. Isolated shell tests have just the window packages.
   const { verifySeismicWindow } = await import("../../../checks/real-window/seismic-entry.mjs");
   comparisons.push([verifySeismicWindow, 14]);
+  const { verifyCategoryHistory } = await import("../../../checks/real-window/category-history.mjs");
+  comparisons.push([verifyCategoryHistory, 41]);
   const { verifyWindWindow } = await import("../../../checks/real-window/wind-entry.mjs");
   comparisons.push([function wind(results) {
     const other = row => row.file !== "steps/DEL-10-05/wind-entry.json";
