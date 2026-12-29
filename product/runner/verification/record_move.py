@@ -198,7 +198,7 @@ def vocabulary(rows, read, present):
                        for item in hygiene._walk(root) if item.type == "use_declaration"}
             require(crates <= imports, f"incomplete {name} vocabulary imports: {sorted(crates - imports)}")
             if name == "library":
-                # IF-11 replaced import admission with per-quantity notes and the opened file's origin.
+                # Why: IF-11 carries per-quantity notes and an origin, so the old import fields are historical.
                 require(any({"PROVENANCE_RECORD_FIELDS", "assert_eq"} <= used for used in tests),
                         "incomplete library historical provenance check")
                 symbols |= {"Library", "read", ".origin", "Origin", "Model", "open", ".stored", "note"}

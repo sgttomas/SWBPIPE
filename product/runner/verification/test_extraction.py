@@ -229,7 +229,7 @@ class OwnershipTests(unittest.TestCase):
                 earlier = dict(sources)
                 earlier[old] = earlier.pop(restored)
                 if name == "library":
-                    # The detached comparison predates the per-quantity source note.
+                    # Why: The detached comparison predates the per-quantity source note.
                     earlier[old] = b"""#[test] fn vocabulary() {
                         assert_eq!(PROVENANCE_RECORD_FIELDS, REQUIRED_PROVENANCE_FIELDS);
                         for kind in LIBRARY_KINDS {
