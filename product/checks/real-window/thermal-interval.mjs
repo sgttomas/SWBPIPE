@@ -95,7 +95,7 @@ function solution(solve,arrays,revision,state,kelvin) {
       assert.equal(row.metadata.coordinate_system,"global",label);
       assert.equal(row.unit,"mm",label);
       assert.equal(si_unit,"m",label);
-      // Compare both native numbers and the displayed value at the table's six significant digits.
+      // Why: The table publishes six significant digits in either unit system.
       const mm=(strain*x*1000).toPrecision(6);
       assert.equal(row.value.toPrecision(6),mm,label);
       assert.equal(si_value.toPrecision(6),(strain*x).toPrecision(6),label);
