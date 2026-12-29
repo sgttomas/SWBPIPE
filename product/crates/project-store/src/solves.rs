@@ -3,7 +3,7 @@ use crate::{
     Project, ProjectError, Store,
     digests::Stream,
     format::{check_name, nameable, shown},
-    memory::{self, Memory},
+    memory::{self, Lease, Memory},
     model_document_shape::FileModel,
     results_write::Written,
     states::{self, check_save},
@@ -248,8 +248,11 @@ impl Store {
         Ok(saves)
     }
 
-    fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
-        let _held = memory::measured(memory, "the history", || self.history_price())?;
+    fn history(
+        &self,
+        memory: &dyn Memory,
+    ) -> Result<(Vec<StateHead>, Box<dyn Lease>), ProjectError> {
+        let held = memory::measured(memory, "the history", || self.history_price())?;
         let (mut solves, mut saves) = (self.solves()?, self.saves()?);
         let mut states = Vec::new();
         for database in self.databases() {
@@ -275,7 +278,7 @@ impl Store {
                 });
             }
         }
-        Ok(states)
+        Ok((states, held))
     }
 
     fn annotate(
@@ -406,7 +409,26 @@ impl Project {
 
     /// List every state with the solves recorded against it, in the order they were recorded.
     pub fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
-        self.ready()?.history(memory)
+        Ok(self.ready()?.history(memory)?.0)
+    }
+
+    /// Read one solve's history record under the history grant, without reading result values.
+    pub fn with_solve_head<T>(
+        &self,
+        solve: &str,
+        memory: &dyn Memory,
+        read: impl FnOnce(&SolveHead) -> T,
+    ) -> Result<T, ProjectError> {
+        let leased = self.ready()?.history(memory)?;
+        let head = leased
+            .0
+            .into_iter()
+            .flat_map(|state| state.solves)
+            .find(|head| head.solve == solve)
+            .ok_or_else(|| {
+                ProjectError::Refused(format!("The history has no solve {}.", shown(solve)))
+            })?;
+        Ok(read(&head))
     }
 
     pub fn label_state(

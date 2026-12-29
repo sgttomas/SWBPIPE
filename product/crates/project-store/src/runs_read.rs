@@ -3,7 +3,7 @@ use crate::{
     Project, ProjectError, Store,
     digests::Mark,
     format::shown,
-    memory::{self, Memory},
+    memory::{self, Lease, Memory},
     results_read::Need,
     runs::{
         Body, Detail, ENTERED, Entered, Evaluation, Judged, KIND, Outcome, PLACE, Place, READING,
@@ -664,9 +664,22 @@ impl Project {
         count: u64,
         memory: &dyn Memory,
     ) -> Result<RunPage, ProjectError> {
-        self.read_run(name, memory, |all| {
+        self.with_run_page(name, first, count, memory, |page| page)
+    }
+
+    /// Hold the page's grant while the caller consumes its evaluations and result rows.
+    pub fn with_run_page<T>(
+        &self,
+        name: &str,
+        first: u64,
+        count: u64,
+        memory: &dyn Memory,
+        read: impl FnOnce(RunPage) -> T,
+    ) -> Result<T, ProjectError> {
+        let leased = self.read_run(name, memory, |all| {
             first.min(all)..first.saturating_add(count).min(all)
-        })
+        })?;
+        Ok(read(leased.0))
     }
 
     /// Read these evaluations in the order asked for.
@@ -676,7 +689,7 @@ impl Project {
         ordinals: &[u64],
         memory: &dyn Memory,
     ) -> Result<RunPage, ProjectError> {
-        self.read_run(name, memory, |_| ordinals.iter().copied())
+        Ok(self.read_run(name, memory, |_| ordinals.iter().copied())?.0)
     }
 
     fn read_run<I: Iterator<Item = u64> + Clone>(
@@ -684,7 +697,7 @@ impl Project {
         name: &str,
         memory: &dyn Memory,
         ordinals: impl FnOnce(u64) -> I,
-    ) -> Result<RunPage, ProjectError> {
+    ) -> Result<(RunPage, Box<dyn Lease>), ProjectError> {
         let (id, ordinals, solve, bytes, readings) = {
             let store = self.ready()?;
             let (_, id) = store.run_row(name)?;
@@ -706,7 +719,7 @@ impl Project {
             table.sound_in(&store, memory)?;
             most = most.saturating_add(table.price(&Need::Rows(readings))?);
         }
-        let _held = memory::take(memory, "evaluations of a run", most)?;
+        let held = memory::take(memory, "evaluations of a run", most)?;
         let evaluations: Result<Vec<_>, _> = ordinals.map(|at| store.evaluation(id, at)).collect();
         let evaluations = evaluations.map_err(|error| store.of_run(id, error))?;
         let read = evaluations.iter().flat_map(|one| &one.readings);
@@ -715,7 +728,7 @@ impl Project {
             Some(table) => table.rows_in(&store, &read)?,
             None => BTreeMap::new(),
         };
-        Ok(RunPage { evaluations, rows })
+        Ok((RunPage { evaluations, rows }, held))
     }
 
     /// What each evaluation came to, in the order of the run, and whether a reason has this code.

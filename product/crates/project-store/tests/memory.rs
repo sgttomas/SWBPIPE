@@ -185,6 +185,12 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     metered("opening a model file", |pool| Project::open(&old, pool));
     let project = Project::open(&path, &free()).unwrap().project;
     metered("the history", |pool| project.history(pool));
+    metered("one solve in the history", |pool| {
+        project.with_solve_head("run", pool, |head| {
+            assert!(pool.now() > 0);
+            assert_eq!(head.solve, "run");
+        })
+    });
     metered("the messages", |pool| project.context("run", pool));
     metered("a state's model", |pool| project.model(&state, pool));
     metered("checking a solve", |pool| project.verify("run", pool));
@@ -424,6 +430,12 @@ fn each_act_on_a_run_holds_no_more_than_it_took() {
         });
         metered(&format!("a page of {what}"), |pool| {
             project.run_page(&name, 0, 1000, pool)
+        });
+        metered(&format!("consuming a page of {what}"), |pool| {
+            project.with_run_page(&name, 0, 1000, pool, |page| {
+                assert!(pool.now() > 0);
+                assert_eq!(page.evaluations.len(), count);
+            })
         });
         metered(&format!("two of {what}"), |pool| {
             project.run_at(&name, &last, pool)

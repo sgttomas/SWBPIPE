@@ -6,7 +6,7 @@ use std::cell::Cell;
 use support::{
     below::{cells, watch},
     exchange::{draft, import, saved},
-    history::{Folder, changed, damage, every_row, free, record, rows},
+    history::{Folder, Pool, changed, damage, every_row, free, record, rows},
     runs::{amount, evaluations, reason, run, selected},
 };
 use swbpipe_model_records::model::Model;
@@ -99,6 +99,115 @@ fn a_run_comes_back_whole_before_and_after_saving_and_moving() {
     assert!(heads[0].readable);
     let refusal = opened.project.entry(&kept.name, &free()).unwrap_err();
     assert!(refusal.to_string().contains("is a run"), "{refusal}");
+}
+
+#[test]
+fn held_grants_cover_nested_reads_of_the_selected_solve_and_run() {
+    watch();
+    let folder = Folder::new();
+    let (project, model, state) = solved();
+    let name = keep(&project, &run(), &evaluations(), &state).name;
+    let later = changed(&model, 4.0);
+    record(&project, &later, "three", &rows(3.0));
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &later, &free()).unwrap();
+    drop(project);
+    let moved = folder.file("sent.swbpipe");
+    std::fs::rename(path, &moved).unwrap();
+    let project = Project::open(&moved, &free()).unwrap().project;
+
+    let history = free();
+    let states = project.history(&history).unwrap();
+    project
+        .with_solve_head("three", &history, |head| {
+            assert_eq!(head, &states[1].solves[0]);
+        })
+        .unwrap();
+    assert_eq!(history.now(), 0);
+    // Why: The first page checks the run and solve under separate grants.
+    project.run_page(&name, 0, 1, &free()).unwrap();
+    let page = free();
+    drop(cells());
+    let expected = project.run_page(&name, 0, 1, &page).unwrap();
+    let values = cells();
+    assert!(!values.is_empty());
+    assert_eq!(page.now(), 0);
+    let both = history.most() + page.most();
+    let pool = Pool::of(both);
+    let result = project
+        .with_solve_head("one", &pool, |head| {
+            assert_eq!(pool.now(), history.most());
+            assert_eq!(head, &states[0].solves[0]);
+            assert_eq!(head.state, state);
+            assert!(cells().is_empty());
+            project
+                .with_model(&head.state, &free(), |stored| {
+                    assert_eq!(stored.stored(), model.stored());
+                })
+                .unwrap();
+            let result = project
+                .with_run_page(&name, 0, 1, &pool, |held| {
+                    assert_eq!(cells(), values);
+                    assert_eq!(held, expected);
+                    std::thread::scope(|scope| {
+                        scope.spawn(|| assert_eq!(pool.now(), both));
+                    });
+                    let table = project.table(&head.solve).unwrap();
+                    assert_eq!(table.len() as u64, head.rows);
+                    project
+                        .with_run(&name, &free(), |run| {
+                            assert_eq!(run.solve, head.solve);
+                            assert_eq!(run.state, head.state);
+                        })
+                        .unwrap();
+                    Err::<(), _>("reader stopped")
+                })
+                .unwrap();
+            assert_eq!(pool.now(), history.most());
+            result
+        })
+        .unwrap();
+    assert_eq!(result, Err("reader stopped"));
+    assert_eq!(pool.now(), 0);
+
+    let short = Pool::of(both - 1);
+    let refusal = project
+        .with_solve_head("one", &short, |_| {
+            project.with_run_page(&name, 0, 1, &short, |_| panic!("page read without grant"))
+        })
+        .unwrap();
+    assert!(matches!(refusal, Err(ProjectError::Memory { .. })));
+    assert!(cells().is_empty());
+    assert_eq!(short.now(), 0);
+
+    let stopped = std::panic::catch_unwind(|| {
+        project.with_solve_head("one", &pool, |_| {
+            project.with_run_page(&name, 0, 1, &pool, |_| panic!("reader panicked"))
+        })
+    });
+    assert!(stopped.is_err());
+    assert_eq!(pool.now(), 0);
+}
+
+#[test]
+fn selecting_a_solve_preserves_history_errors_and_releases_the_grant() {
+    let folder = Folder::new();
+    let (project, model, _) = solved();
+    let pool = free();
+    let missing = project.with_solve_head("absent", &pool, |_| panic!("absent solve"));
+    assert!(matches!(missing, Err(ProjectError::Refused(_))));
+    assert_eq!(pool.now(), 0);
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    damage(&path, "UPDATE solve SET head = '{}' WHERE name = 'two'");
+    let project = Project::open(&path, &free()).unwrap().project;
+    let expected = project.history(&pool).unwrap_err();
+    let error = project
+        .with_solve_head("one", &pool, |_| panic!("damaged history"))
+        .unwrap_err();
+    assert!(matches!(error, ProjectError::Damaged(_)));
+    assert_eq!(error.to_string(), expected.to_string());
+    assert_eq!(pool.now(), 0);
 }
 
 #[test]
@@ -402,6 +511,12 @@ fn a_run_reads_its_results_from_a_solve_that_is_still_the_one_recorded() {
         "UPDATE result SET value = 5.0 WHERE solve = 1 AND ordinal = 3",
     );
     let opened = Project::open(&path, &free()).unwrap().project;
+    let pool = free();
+    let error = opened
+        .with_run_page(&name, 0, 5, &pool, |_| panic!("altered result"))
+        .unwrap_err();
+    assert!(matches!(error, ProjectError::Damaged(_)), "{error}");
+    assert_eq!(pool.now(), 0);
     let refusal = opened
         .run_page(&name, 0, 5, &free())
         .unwrap_err()
