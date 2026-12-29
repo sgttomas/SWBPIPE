@@ -38,7 +38,9 @@
 //! - **The node total** of each node and DOF that nonlinear supports act on is
 //!   the publication basis's reaction vector at that DOF (the loop's reactions,
 //!   or the confirmed state's certified reactions where the case publishes
-//!   those), the solved equilibrium's residual there. A spring's rate and a
+//!   those). For a refined free row without a shared or sliding force the
+//!   support total is zero. Check the published forces independently against
+//!   the unmodified equilibrium residual as well. A spring's rate and a
 //!   variable spring hanger's rate are assembled into the stiffness, and a variable
 //!   spring hanger's cold load and a constant-effort support's force are loads in
 //!   the case's force (DEL-04-11 REQ-014), so the residual there is the nonlinear
@@ -92,6 +94,8 @@ pub(crate) struct Formed<'a> {
     pub preview: Option<&'a preview_physics::CaseRecord>,
     /// The reaction vector the case's rows were published from.
     pub reactions: &'a [f64],
+    // Why: The original free-row imbalance must remain independently checkable after physical attribution.
+    pub equilibrium_reactions: Option<&'a [f64]>,
     /// Whether this is a held-status solve, and the supports its report names as
     /// held against its solution.
     pub held: bool,
@@ -154,6 +158,8 @@ pub struct GateCall {
     pub bounds: Vec<(String, Option<f64>)>,
     /// Each node total the gate judged against: node, DOF token, value (`None` not formable).
     pub totals: Vec<(String, &'static str, Option<f64>)>,
+    /// The separate raw equilibrium readings at nonlinear nodes on a refined loop basis.
+    pub equilibrium_totals: Vec<(String, &'static str, Option<f64>)>,
     /// Each judged support: id, node, DOF token, state, friction capacity (where its
     /// normal is published) and free-row bound.
     pub supports: Vec<(String, String, &'static str, &'static str, Option<f64>, Option<f64>)>,
@@ -449,12 +455,20 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
         });
     }
     let mut totals: Vec<law::NodeTotal<'_>> = Vec::new();
+    let mut equilibrium = Vec::new();
     for p in &placed {
         let dof = law_dof(p.support.dof);
         if totals.iter().any(|t| t.node == p.node && t.dof == dof) {
             continue;
         }
-        totals.push(law::NodeTotal { node: p.node, dof, total: fact(law::Fact::Total, p) });
+        let total = fact(law::Fact::Total, p);
+        if let Some(raw) = formed.equilibrium_reactions {
+            let residual = read(&judged, raw, source(law::Fact::Total, p, formed.held, formed.case_id, rigid(p)).as_ref());
+            #[cfg(test)]
+            let residual = super::support_law_gate_tests::perturb_residual(p.global, residual);
+            equilibrium.push(law::NodeTotal { node: p.node, dof, total: residual });
+        }
+        totals.push(law::NodeTotal { node: p.node, dof, total });
     }
     // A linear normal source's reaction total at its degree of freedom: what its
     // derived normal is compared with where the route withholds the source's force
@@ -490,7 +504,13 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
     // one number (the module declares none; its docs, "Where `phi` lives").
     let capacity_fraction = open_pipe_stress_nonlinear_integration::SLIDING_FORCE_CAPACITY_FRACTION;
     let case = law::Case { id: formed.case_id, held: formed.held, supports, holders, totals, scale, rows, free_row_report, capacity_fraction };
-    let findings = law::check(&case);
+    let mut findings = law::check(&case);
+    // Why: The physical total alone cannot reveal a bad free-row residual. Both readings must pass the same law.
+    if findings.is_empty() && !case.totals.starts_with(&equilibrium) {
+        let mut raw = case.clone();
+        raw.totals[..equilibrium.len()].copy_from_slice(&equilibrium);
+        findings = law::check(&raw);
+    }
     #[cfg(any(test, feature = "support-law-probe"))]
     RECORD.with(|r| {
         let one = |read: law::Read| read.one();
@@ -501,6 +521,7 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
             facts: findings.iter().filter_map(|x| match x.quantity { law::Quantity::Fact(f) => Some(f), _ => None }).collect(),
             bounds: case.supports.iter().map(|s| (s.id.to_string(), one(s.free_row_bound))).collect(),
             totals: case.totals.iter().map(|t| (t.node.to_string(), t.dof.token(), one(t.total))).collect(),
+            equilibrium_totals: equilibrium.iter().map(|t| (t.node.to_string(), t.dof.token(), one(t.total))).collect(),
             supports: case
                 .supports
                 .iter()

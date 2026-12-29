@@ -8,10 +8,11 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from product.checks import changeset, structure
-from product.reference.archive import DATA, encode
-from . import d4_compare, d4_removal as removal, held
+from product.reference.archive import DATA, encode, identity, inventory
+from . import contact_change, d4_compare, d4_removal as removal, held
 
 CASES, KERNEL = "product/crates/case-solving/src/", "product/crates/solver-kernel/src/"
 LIB, ROUTE, DRIVER = CASES + "lib.rs", CASES + "old/route.rs", "product/runner/verification/driver.py"
@@ -72,6 +73,15 @@ class History(unittest.TestCase):
         with redirect_stdout(output):
             removal.main(self.root, ["--measured", measured, "--base", base, "--head", head])
         return json.loads(output.getvalue())
+
+    def test_only_two_pre_repair_revisions_can_use_the_original_population(self):
+        old = self.commit(self.open, self.live)
+        base = self.commit(self.open, dict(self.live, measured="report"), old)
+        repaired = self.commit(self.open, dict(self.live, repair="contact"), base)
+        with patch.object(contact_change, "BASE", base):
+            self.assertTrue(d4_compare.historical(self.root, old, base))
+            self.assertFalse(d4_compare.historical(self.root, base, repaired))
+            self.assertFalse(d4_compare.historical(self.root, repaired, old))
 
     def test_only_a_complete_removal_passes(self):
         measured = self.commit(self.open, self.live)
@@ -153,6 +163,119 @@ class Replies(unittest.TestCase):
                                ("value", Build(value + b" ", typed)), ("value", Build(b"", typed))):
             with self.assertRaisesRegex(ValueError, entry + ": changed reply"):
                 d4_compare.check(row, {}, (original, changed))
+
+
+class CallIdentities(unittest.TestCase):
+    def test_each_entry_keeps_its_own_calls_and_solves(self):
+        sparse = "326cf013db9cd4e3a37870229c395ec8426ba84034e0e0dab96a35aad1707672", "sparse_interactive"
+        self.assertEqual(contact_change.ADDED, sparse)
+        dense = sparse[0], "dense_scrutiny"
+        pairs = [(row["id"], mode) for row in inventory() if row.get("reason") != "typed only"
+                 for mode in ("sparse_interactive", "dense_scrutiny")]
+        self.assertEqual(len(pairs), 9220)
+        self.assertEqual(identity(sorted(pairs)), contact_change.INPUTS)
+        others = sorted(set(pairs) - {sparse, dense})
+        value = set(others[1:7632]) | {dense}
+        typed = value - {others[2]} | set(others[7632:7685])
+
+        def trials(entry, solves):
+            return [(entry, pair, pair in solves) for pair in pairs]
+
+        with patch.multiple(contact_change, ORIGINAL=identity(sorted(value)), TYPED=identity(sorted(typed))):
+            old = trials("value", value) + trials("typed", typed)
+            self.assertEqual(d4_compare.account(old, True), dict(solved=7632, typed_solved=7684))
+            with self.assertRaisesRegex(ValueError, "sparse contact"):
+                d4_compare.account(old, False)
+            current = dict(value=value | {sparse}, typed=typed | {sparse})
+            calls = trials("value", current["value"]) + trials("typed", current["typed"])
+            self.assertEqual(d4_compare.account(calls, False), dict(solved=7633, typed_solved=7685))
+            with self.assertRaisesRegex(ValueError, "sparse contact"):
+                d4_compare.account(calls, True)
+            swap = {others[2], others[7632]}
+            exchanged = trials("value", current["value"] ^ swap) + trials("typed", current["typed"] ^ swap)
+            with self.assertRaisesRegex(ValueError, "changed original solves"):
+                d4_compare.account(exchanged, False)
+            for entry, other in (("value", "typed"), ("typed", "value")):
+                intact = trials(other, current[other])
+                opposite_mode = current[entry] - {others[1]} | {others[0]}
+                self.assertEqual(others[0][0], others[1][0])
+                with self.assertRaisesRegex(ValueError, entry + " changed original solves"):
+                    d4_compare.account(intact + trials(entry, opposite_mode), False)
+                for lost in (sparse, dense):
+                    for replacement in (set(), {others[-1]}):
+                        changed = current[entry] - {lost} | replacement
+                        with self.subTest(entry=entry, lost=lost, replacement=replacement), self.assertRaisesRegex(
+                                ValueError, entry + " (changed original solves|wrong sparse contact)"):
+                            d4_compare.account(intact + trials(entry, changed), False)
+                refused = others[-1]
+                changed = trials(entry, current[entry])
+                for source, pair in ((other, refused), (entry, others[-2]), (entry, (refused[0], "wrong_mode"))):
+                    changed[pairs.index(refused)] = (source, pair, False)
+                    with self.assertRaisesRegex(ValueError, "changed calls"):
+                        d4_compare.account(intact + changed, False)
+
+    def test_matching_wrong_contact_fails_at_either_entry(self):
+        from .test_four_kinds import Overhang
+
+        row = next(r for r in inventory() if r["id"] == contact_change.TIE)
+        with self.assertRaisesRegex(ValueError, "must remain unbound"):
+            d4_compare.check(dict(row, group="G3"), {}, ())
+        case = Overhang()
+        case.tie = row["request"]
+        good = dict(case.reading(), status=dict(mechanics="MECHANICS_SOLVED"), diagnostics=[])
+        bad = deepcopy(good)
+        next(r for r in bad["results"] if r["id"] == "support:rest")["value"] = 0
+
+        def run(value, typed):
+            build = Build(encode([dict(Ok=[[], []]), dict(Ok=value)]), encode(typed))
+            calls = []
+            d4_compare.check(row, {}, (build, build), calls)
+            return calls
+
+        # Why: The hand calculation supplies mechanics without the solver's numerical evidence.
+        with patch.object(d4_compare.contact_bytes, "inspect") as inspect:
+            calls = run(good, good)
+            self.assertEqual(inspect.call_count, 2)
+            for entry, value, typed in (("value", bad, good), ("typed", good, bad)):
+                self.assertIn((entry, contact_change.ADDED, True), calls)
+                with self.assertRaisesRegex(ValueError, "sparse_interactive " + entry + ".*failed overhang"):
+                    run(value, typed)
+
+    def test_equal_bad_replies_and_a_substituted_input_fail(self):
+        row = next(r for r in inventory() if r["packages"] and r.get("reason") != "typed only")
+        key = row["id"]
+        refused = dict(status=dict(mechanics="MODEL_INCOMPLETE"), results=[], diagnostics=[])
+        value = encode([dict(Ok=[[], []]), dict(Ok=refused)])
+        typed = encode(refused)
+        original = Build(value, typed)
+        with self.assertRaisesRegex(ValueError, "changed input"):
+            d4_compare.check(row, {key: dict(row["request"], materials=["other"])}, (original, original))
+        calls = []
+        d4_compare.check(row, {key: row["request"]}, (original, original), calls)
+        self.assertCountEqual(calls, [(entry, (key, mode), False) for entry in ("value", "typed")
+                                      for mode in ("sparse_interactive", "dense_scrutiny")])
+        refused_before_solve = Build(encode([dict(Err="parse")] * 2), typed)
+        self.assertEqual(d4_compare.check(row, {key: row["request"]}, (refused_before_solve, refused_before_solve)),
+                         Counter(value=2, typed=2))
+        duplicate = b'{"status":{},' + typed[1:]
+        for entry in ("value", "typed"):
+            for bad in (b"", b"null", b"{}", b"{", duplicate, typed if entry == "value" else value):
+                build = Build(value, typed)
+                build.replies[entry] = bad
+                with self.subTest(entry=entry, bad=bad), self.assertRaisesRegex(ValueError, entry + ":"):
+                    d4_compare.check(row, {key: row["request"]}, (build, build))
+
+    def test_nonfinite_calls_still_require_matching_typed_refusals(self):
+        rows = [r for r in inventory() if r.get("reason") == "typed only"]
+        refused = Build(None, encode(dict(status=dict(mechanics="MODEL_INCOMPLETE"), results=[], diagnostics=[])))
+        count = sum(d4_compare.check(r, {}, (refused, refused))["nonfinite"] for r in rows)
+        self.assertEqual(count, 12)
+        changed = Build(None, refused.replies["typed"] + b" ")
+        with self.assertRaisesRegex(ValueError, "typed: changed reply"):
+            d4_compare.check(rows[0], {}, (refused, changed))
+        solved = Build(None, encode(dict(status=dict(mechanics="MECHANICS_SOLVED"), results=[{}], diagnostics=[])))
+        with self.assertRaisesRegex(ValueError, "lost nonfinite refusal"):
+            d4_compare.check(rows[0], {}, (solved, solved))
 
 
 class Held(unittest.TestCase):
