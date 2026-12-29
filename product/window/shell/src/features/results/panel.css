@@ -91,11 +91,13 @@
   overflow: visible;
   overflow-wrap: anywhere;
 }
-.support-load-stepper button { white-space: normal; max-width: 100%; }
+.support-load-stepper button { white-space: normal; max-width: 100%; padding-block: var(--space-2); }
 .support-load-stepper select { max-width: 100%; min-width: 0; }
 .support-load-stepper output { color: var(--text-secondary); font-size: var(--type-size-chip); }
-/* When the support controls wrap, let the scrollable rows give way before the reading and actions. */
-.results-workspace:has(.support-load-stepper) { display: flex; flex-direction: column; height: 100%; }
+/* Keep the bottom gutter with the final action when its controls extend past the panel. */
+.results-workspace:has(.support-load-stepper) { display: flex; flex-direction: column; height: 100%; padding-bottom: 0; }
+.result-detail:has(.support-load-stepper) .result-save { padding-bottom: var(--gutter); }
 .result-detail:has(.support-load-stepper) { display: flex; flex-direction: column; min-height: 0; }
 .result-detail:has(.support-load-stepper) > :not(.results-grid) { flex-shrink: 0; }
-.result-detail:has(.support-load-stepper) .results-grid { min-height: 100px; max-height: 25vh; }
+/* Allow for the sticky heading, a wrapped support sign and the horizontal scrollbar. */
+.result-detail:has(.support-load-stepper) .results-grid { min-height: 9lh; max-height: 25vh; }

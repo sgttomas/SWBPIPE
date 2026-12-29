@@ -338,6 +338,12 @@ holds a `steps` list:
 - In a product step, `{"list": "results messages"}` reads all displayed
   lines in the body of the Results panel, skipping blank lines. This
   catches a stale notice or an error after opening a project without solves.
+- In a product step, `"read": {"list": "result row"}` expects two nonempty
+  strings in order, the component and sign convention of the first body
+  row in **Solved results**. The whole row must fit below the sticky
+  header and above the scrollbar. The driver checks each line in both
+  cells against the panel and window edges and tests for covers. It may
+  scroll the grid horizontally to read each cell, then restores its position.
 - In a product step, `{"list": "layout rows"}` reads the first eight
   cells of every displayed layout row in order, from the element ID to
   the signed offsets in metres. `{"list": "drawing nodes"}` reads the

@@ -90,6 +90,89 @@
     });
   }
 
+  function resultViewport(grid) {
+    const root = document.documentElement;
+    let left = 0, top = 0, right = root.clientWidth, bottom = root.clientHeight;
+    // Why: The horizontal scrollbar consumes space inside the border box that a row cannot use.
+    for (let node = grid; node && node !== root; node = node.parentElement) {
+      const box = node.getBoundingClientRect();
+      const style = window.getComputedStyle(node);
+      if (node === grid || style.overflowX !== "visible") {
+        const x = box.left + node.clientLeft;
+        left = Math.max(left, x);
+        right = Math.min(right, x + node.clientWidth);
+      }
+      if (node === grid || style.overflowY !== "visible") {
+        const y = box.top + node.clientTop;
+        top = Math.max(top, y);
+        bottom = Math.min(bottom, y + node.clientHeight);
+      }
+    }
+    return { left, right, top, bottom };
+  }
+
+  function resultText(grid, row, headers, cell) {
+    const view = resultViewport(grid);
+    const before = cell.getBoundingClientRect();
+    if (before.left < view.left || before.right > view.right) {
+      if (!["auto", "scroll"].includes(window.getComputedStyle(grid).overflowX)) throw Error("Cannot scroll results");
+      grid.scrollBy({ left: (before.left + before.right - view.left - view.right) / 2, behavior: "instant" });
+    }
+    const box = cell.getBoundingClientRect();
+    const body = row.getBoundingClientRect();
+    // Why: Sticky cells can move independently of the header row.
+    const top = Math.max(view.top, ...headers.map(header => header.getBoundingClientRect().bottom));
+    if (!(body.top >= top && body.bottom <= view.bottom && box.top >= body.top && box.bottom <= body.bottom)) {
+      throw Error("Clipped result row");
+    }
+    const value = cell.innerText;
+    if (!value.trim() || cell.children.length || value !== cell.textContent) throw Error("Missing result text");
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    const lines = [...range.getClientRects()];
+    if (!lines.length) throw Error("Missing result lines");
+    const objects = elements("body *").map(item => ({
+      item, rect: item.getBoundingClientRect(), passive: window.getComputedStyle(item).pointerEvents === "none",
+    }));
+    for (const line of lines) {
+      if (!(line.width > 0 && line.height > 0 && line.left >= Math.max(view.left, box.left)
+          && line.right <= Math.min(view.right, box.right) && line.top >= box.top && line.bottom <= box.bottom)) {
+        throw Error("Clipped result text");
+      }
+      visibleArea(cell, (x, y) => document.elementFromPoint(x, y) === cell, objects, line);
+    }
+    return value;
+  }
+
+  function resultRow() {
+    const table = single(elements('table[aria-label="Solved results"]'), "results table");
+    const grid = table.closest(".results-grid");
+    const body = single([...table.tBodies], "results body");
+    const row = body.rows[0];
+    const headers = [...single([...(table.tHead?.rows ?? [])], "results heading").cells];
+    if (!grid || !row || ![grid, body, row, ...headers, ...row.cells].every(drawn)
+        || !headers.length || headers.length !== row.cells.length) throw Error("Incomplete result row");
+    displayedSolve();
+    const cells = [["component", "Component"], ["sign_convention", "Sign convention"]].map(([key, label]) => {
+      const cell = single([...row.cells].filter(c => c.dataset.column === key), key);
+      if (!cell.matches("td") || text(headers[cell.cellIndex]).replace(/\s*[↑↓↕]$/, "") !== label) {
+        throw Error("Mislabelled result column");
+      }
+      return cell;
+    });
+    const start = grid.scrollLeft;
+    const initial = cells.map(cell => cell.innerText);
+    try {
+      const values = cells.map(cell => resultText(grid, row, headers, cell));
+      if (body.rows[0] !== row || cells.some((cell, i) => !cell.isConnected || cell.innerText !== initial[i] || values[i] !== initial[i])) {
+        throw Error("Result row changed while scrolling");
+      }
+      return values;
+    } finally {
+      grid.scrollLeft = start;
+    }
+  }
+
   function drawingNodes(scene) {
     const positions = new Map();
     for (const mesh of scene.meshes) {
@@ -108,8 +191,7 @@
     return [["revision", String(scene.revision)], ...rows];
   }
 
-  function visibleArea(element, visible, objects) {
-    const box = element.getBoundingClientRect();
+  function visibleArea(element, visible, objects, box = element.getBoundingClientRect()) {
     const { clientWidth, clientHeight } = document.documentElement;
     if (!(box.width > 0 && box.height > 0 && box.left >= 0 && box.top >= 0
       && box.right <= clientWidth && box.bottom <= clientHeight)) throw Error("Work area outside window");
@@ -285,6 +367,7 @@
       const body = single(elements('aside[aria-label="Results"] .panel-body'), "Results panel");
       return { label: "Window results messages", value: JSON.stringify(text(body).split(/\n+/)) };
     }
+    if (list === "result row") return { label: "Window result row", value: JSON.stringify(resultRow()) };
     if (list === "layout rows") return { label: "Window layout rows", value: JSON.stringify(layoutRows()) };
     if (list.startsWith("drawing ")) return { label: "Window " + list, value: JSON.stringify(drawingInventory(list)) };
     const entries = list === "controls" ? controls()
@@ -388,7 +471,7 @@
     return { columns, rows };
   }
 
-  function displayedTable() {
+  function displayedSolve() {
     // Why: An edit can advance the open model while this table still shows an earlier solve.
     const picker = single(elements('select[aria-label="Result solve"]'), "result picker");
     const heading = single(elements(".result-state > span[title]"), "displayed solve");
@@ -401,6 +484,11 @@
         || text(heading.previousElementSibling) !== `Revision ${revision}`) {
       throw Error("The displayed solve and revision disagree with the selection");
     }
+    return { solve, revision };
+  }
+
+  function displayedTable() {
+    const { solve, revision } = displayedSolve();
     const { columns, rows } = tableContents();
     return { solve, revision, columns, rows: rows.map(row => row.map(text)), range: read("Result rows").value };
   }

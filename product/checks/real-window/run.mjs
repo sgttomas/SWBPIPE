@@ -21,7 +21,7 @@ const PIECE = /^DEL-\d{2}-\d{2}$/;
 const ENDINGS = new Set(["quit", "kill"]);
 const INVENTORIES = new Set(["controls", "regions", "unclassified"]);
 const PRODUCT_INVENTORIES = new Set(["results messages", "layout rows", "drawing nodes", "drawing spans", "drawing symbols", "drawing shape",
-  "drawing reactions", "drawing peak", "model selection", "model records", "inspector editor"]);
+  "drawing reactions", "drawing peak", "model selection", "model records", "inspector editor", "result row"]);
 const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select", "scroll"]);
 const nonempty = value => typeof value === "string" && value.trim() !== "";
 
@@ -234,6 +234,9 @@ function validSteps(file, document) {
       const inventory = INVENTORIES.has(step.read?.list) || (product && PRODUCT_INVENTORIES.has(step.read?.list));
       if (!nonempty(step.read) && !(inventory && Object.keys(step.read).length === 1 && Array.isArray(step.expect))) {
         throw new Error(`${file} ${step.id}: expected a label or a window list with an expected array`);
+      }
+      if (step.read.list === "result row" && (step.expect.length !== 2 || !step.expect.every(nonempty))) {
+        throw Error(`${file} ${step.id}: expected component and sign convention text`);
       }
       observedSince = true;
     }

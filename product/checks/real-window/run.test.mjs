@@ -28,6 +28,29 @@ test("only product steps can request a view or layout inventory", t => {
   }
 });
 
+test("only a product step can compare a result row, with both strings kept out of the window", t => {
+  const record = read("row", { list: "result row" }, ["Fx", "Positive along X"]);
+  const load = (step, window = "product") => discover(steps(t, {
+    "DEL-07-02/row.json": { window, steps: [step] },
+  }));
+  const [file] = load(record);
+  assert.deepEqual(JSON.parse(JSON.stringify(actionOf(file.steps[0]))), { id: "row", read: record.read });
+  assert.throws(() => load(record, "purpose-built"), /window list/);
+  assert.throws(() => load({ ...record, read: { ...record.read, column: "value" } }), /window list/);
+  for (const expect of [null, "Fx", [], ["Fx"], [...record.expect, "more"], [" ", "sign"], ["Fx", 1], [["Fx"], "sign"]]) {
+    assert.throws(() => load({ ...record, expect }), /expected/);
+  }
+  const entry = values => ({ label: "Window result row", value: JSON.stringify(values) });
+  const judge = (...observed) => judgeRead(record, { observed }, 11, []);
+  const exact = entry(record.expect);
+  assert.equal(judge(exact).passed, true);
+  assert.equal(judge(exact).falsified, "failed");
+  for (const wrong of [[], [exact, exact], [entry(["Fy", record.expect[1]])], [entry(["Fx", "Positive"])],
+    [entry(record.expect.toReversed())], [{ ...exact, label: "Window results messages" }]]) {
+    assert.equal(judge(...wrong).passed, false);
+  }
+});
+
 test("extra inspections have their own steps and cannot stand in for product coverage", t => {
   const ordinary = read("enter", "Elements", "1");
   const trial = read("before", "Revision", "1");
