@@ -21,6 +21,7 @@ pub fn readings(client: &mut Client, session: &Desktop) -> BTreeSet<String> {
         assert_eq!(entry, &commands[name], "{name}");
     }
     let mut read = |name, args| compare(client, session, name, args);
+    assert_eq!(read("read_open_library", json!({"query":{}})), Value::Null);
     assert_eq!(read("read_history", json!({}))["model"], revision);
     assert_eq!(read("read_pack", json!({}))["revision"], 1);
     for (record, x) in [("a", 0.), ("b", 2.)] {

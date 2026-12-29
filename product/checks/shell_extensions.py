@@ -271,6 +271,7 @@ inventory::submit! {
                 actions.append(read("expand-" + name, {"list": "regions"}, OPEN, click="Commands"))
                 choice = {"open_model": {"fixture": "cantilever-properties.json"},
                           "open_library": {"fixture": "library-inspection.json"},
+                          "open_library_for_use": {"fixture": "library-inspection.json"},
                           "save_model": {"save": "Command trial.json"},
                           "save_project": {"save": "Command trial.swbpipe"},
                           "open_project": {"reopen": "Command trial.swbpipe"}}.get(name)

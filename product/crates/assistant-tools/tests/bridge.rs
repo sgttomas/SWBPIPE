@@ -539,3 +539,7 @@ async fn request_boundaries_survive_personal_edits_and_invalid_revision_tokens()
     assert_eq!(ids, ["first", "own", "second"].into());
     next.close("B ended").await.unwrap();
 }
+
+#[cfg(feature = "native-smoke")]
+#[path = "support/library.rs"]
+mod library;

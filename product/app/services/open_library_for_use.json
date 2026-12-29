@@ -1,0 +1,7 @@
+{
+  "name": "open_library_for_use",
+  "description": "Choose a library to keep open for you and the assistant in this project.",
+  "handler": "choose_open",
+  "layers": ["window"],
+  "arguments": {}
+}

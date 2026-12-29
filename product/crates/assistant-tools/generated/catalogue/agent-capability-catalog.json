@@ -9053,6 +9053,64 @@
       "name": "read_model"
     },
     {
+      "description": "Give expected.model. Query {} then {after:next} to list open instances. Query {instance,offset:0} for contents, optionally with record name or zero-based ordinal. Join text using next as offset. Stop at null.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "additionalProperties": false,
+            "properties": {
+              "query": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "read_open_library"
+    },
+    {
       "description": "Read the open working pack and its revision.",
       "inputSchema": {
         "additionalProperties": false,

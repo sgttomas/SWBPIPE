@@ -1,0 +1,7 @@
+{
+  "name": "read_open_library",
+  "description": "Give expected.model. Query {} then {after:next} to list open instances. Query {instance,offset:0} for contents, optionally with record name or zero-based ordinal. Join text using next as offset. Stop at null.",
+  "handler": "session_read",
+  "layers": ["window", "assistant"],
+  "arguments": {"query": "object"}
+}

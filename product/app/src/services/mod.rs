@@ -1,5 +1,6 @@
 //! Compiled additions to the native session. A module and its declaration have the same stem.
 use crate::{Argument, Handler, Layer, Service, close_guard::Loss, command_ingress::Request};
+use crate::memory_pool::Lease;
 use serde_json::Value;
 use std::{
     any::{Any, TypeId},
@@ -118,11 +119,19 @@ pub(crate) enum DocumentFile {
     Persist(Dialog, fn(&Path, &swbpipe_project_store::Project, &Snapshot) -> Result<Receipt, String>),
 }
 
+pub(crate) struct Retention {
+    pub reply: Lease,
+    pub publish: Box<dyn FnOnce(&mut State) -> Answer>,
+}
+
 #[derive(Debug)]
 pub(crate) enum Implementation {
     Document(DocumentFile),
     ReadProject(fn(ProjectRead<'_>, &Request) -> Answer),
     Read(fn(Context<'_>, &Request) -> Answer),
+    ReadGranted(fn(Context<'_>, &Request, &mut Lease) -> Answer),
+    Release(fn(Context<'_>, &Request) -> Answer),
+    Retain(SourceDialog, fn(&Path, Lease) -> Result<Retention, String>),
     ChooseOpen(SourceDialog, fn(&Path, &mut crate::memory_pool::Lease) -> Answer),
     ChooseSave(Dialog, fn(Context<'_>, &Request) -> Result<Save, String>),
 }
@@ -143,8 +152,9 @@ impl Registration {
         match self.implementation {
             Implementation::Document(DocumentFile::Replace(..)) => Handler::ReplaceDocument,
             Implementation::Document(DocumentFile::Persist(..) | DocumentFile::SaveProject(..)) => Handler::PersistDocument,
-            Implementation::Read(_) | Implementation::ReadProject(_) => Handler::SessionRead,
-            Implementation::ChooseOpen(..) => Handler::ChooseOpen,
+            Implementation::Read(_) | Implementation::ReadGranted(_) | Implementation::ReadProject(_) => Handler::SessionRead,
+            Implementation::Release(_) => Handler::ReleaseSource,
+            Implementation::ChooseOpen(..) | Implementation::Retain(..) => Handler::ChooseOpen,
             Implementation::ChooseSave(..) => Handler::ChooseSave,
         }
     }
@@ -184,7 +194,7 @@ fn bind_modules(
         }
     }
     for service in services.values() {
-        if (service.handler == Handler::SessionRead || service.handler.chooser())
+        if (matches!(service.handler, Handler::SessionRead | Handler::ReleaseSource) || service.handler.chooser())
             && !found.contains_key(service.name.as_str())
         {
             return Err(format!(
@@ -209,7 +219,7 @@ mod tests {
     };
 
     fn declarations(handler: Handler) -> BTreeMap<String, Service> {
-        let layers = if handler.chooser() {
+        let layers = if handler.chooser() || handler == Handler::ReleaseSource {
             vec![Layer::Window]
         } else {
             vec![Layer::Window, Layer::Assistant]
@@ -228,6 +238,7 @@ mod tests {
     fn a_declared_read_or_pathless_save_requires_an_implementation() {
         for handler in [
             Handler::SessionRead,
+            Handler::ReleaseSource,
             Handler::ChooseOpen,
             Handler::ChooseSave,
             Handler::PersistDocument,

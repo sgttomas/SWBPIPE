@@ -648,13 +648,25 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             };
             return match binding.implementation {
                 services::Implementation::Read(read) => read(context, &call),
+                services::Implementation::ReadGranted(read) => {
+                    let mut grant = _lease;
+                    let result = read(context, &call, &mut grant);
+                    if let Some((_, reply)) = choice {
+                        *reply = Some(grant);
+                    }
+                    result
+                }
+                services::Implementation::Release(release) => {
+                    let _active = self.claim_picker()?;
+                    release(context, &call)
+                }
                 services::Implementation::ReadProject(_) => unreachable!(),
                 services::Implementation::Document(action) => {
                     let answer = self.document_file(open, action, call.expected.model, choose);
                     Events::deliver(&self.0.events);
                     answer
                 }
-                services::Implementation::ChooseOpen(dialog, inspect) => {
+                services::Implementation::ChooseOpen(dialog, _) | services::Implementation::Retain(dialog, _) => {
                     let (choose, reply) = choice.ok_or(dialog.unavailable)?;
                     let _active = self.claim_picker()?;
                     check_revision("model", call.expected.model, open.revision)?;
@@ -666,14 +678,27 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     let current = || {
                         let state = self.state();
                         if state.guard().closing {
-                            return Err("The application is closing".into());
+                            return Err("The application is closing".to_owned());
                         }
-                        check_revision("model", call.expected.model, state.revision)
+                        check_revision("model", call.expected.model, state.revision)?;
+                        Ok(state)
                     };
-                    current()?;
-                    let answer = inspect(&path, reply.insert(_lease))?;
-                    current()?;
-                    Ok(answer)
+                    drop(current()?);
+                    match binding.implementation {
+                        services::Implementation::ChooseOpen(_, inspect) => {
+                            let answer = inspect(&path, reply.insert(_lease))?;
+                            drop(current()?);
+                            Ok(answer)
+                        }
+                        services::Implementation::Retain(_, prepare) => {
+                            let pending = prepare(&path, _lease)?;
+                            // Why: Project replacement must not interleave the final check and installation.
+                            let mut state = current()?;
+                            *reply = Some(pending.reply);
+                            (pending.publish)(&mut state.services)
+                        }
+                        _ => unreachable!(),
+                    }
                 }
                 services::Implementation::ChooseSave(dialog, prepare) => {
                     let choose = choose.ok_or(dialog.unavailable)?;

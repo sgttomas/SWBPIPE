@@ -29,7 +29,7 @@ pub(super) fn working(bound: ingress::IngressBound) -> Option<u64> {
     tree.checked_add(text)
 }
 
-pub(super) fn retained(library: &Library) -> Option<u64> {
+pub(in crate::services) fn retained(library: &Library) -> Option<u64> {
     let mut objects = 1_u64;
     let mut text = 0_u64;
     let mut string = |s: &str| {
@@ -64,7 +64,7 @@ pub(super) fn retained(library: &Library) -> Option<u64> {
     objects.checked_mul(2048)?.checked_add(text)
 }
 
-pub(super) fn serialization(value: &Value) -> Option<u64> {
+pub(in crate::services) fn serialization(value: &Value) -> Option<u64> {
     struct Length(u64);
     impl std::io::Write for Length {
         fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {

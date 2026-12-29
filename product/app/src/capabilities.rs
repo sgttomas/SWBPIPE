@@ -58,6 +58,7 @@ pub enum Handler {
     CheckDocument,
     PreviewConditionSource,
     SessionRead,
+    ReleaseSource,
     ChooseOpen,
     ChooseSave,
     ReplaceDocument,
@@ -109,12 +110,14 @@ impl Handler {
             | Self::DeleteFile
             | Self::Provider
             | Self::Key
+            | Self::ReleaseSource
             | Self::Stop => true,
             _ => self.chooser(),
         }
     }
     pub(crate) fn extension(self) -> bool {
-        self == Self::Read || (self.personal() && self != Self::Stop && !self.chooser())
+        self == Self::Read
+            || (self.personal() && !matches!(self, Self::Stop | Self::ReleaseSource) && !self.chooser())
     }
 }
 
@@ -157,7 +160,9 @@ impl Service {
             {
                 return Err(format!("Invalid argument {}.{key}", self.name));
             }
-            if (!self.handler.personal() || self.handler.chooser())
+            if (!self.handler.personal()
+                || self.handler.chooser()
+                || self.handler == Handler::ReleaseSource)
                 && (*kind == Argument::Path || key == "path" || key.ends_with("_path"))
             {
                 return Err(format!("{} cannot name a file", self.name));
@@ -336,6 +341,25 @@ impl Capabilities {
             .map(Capability::Service)
             .ok_or_else(|| format!("Unknown or unavailable capability {name}"))
     }
+}
+
+#[test]
+fn release_is_personal_and_cannot_be_bound_as_a_path_or_host_extension() {
+    let mut service = Service {
+        name: "release_trial".into(),
+        layers: vec![Layer::Window],
+        handler: Handler::ReleaseSource,
+        arguments: BTreeMap::from([("instance".into(), Argument::Text)]),
+        description: "Release a trial source".into(),
+    };
+    service.validate().unwrap();
+    assert!(!service.handler.extension());
+    assert!(!service.handler.chooser());
+    service.layers.push(Layer::Assistant);
+    assert!(service.validate().is_err());
+    service.layers.pop();
+    service.arguments.insert("instance".into(), Argument::Path);
+    assert!(service.validate().is_err());
 }
 
 #[test]

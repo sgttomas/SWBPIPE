@@ -293,6 +293,12 @@ fn exercise_service<D: open_pipe_stress_operation_applier::editor::Document + se
         assert!(exercised.insert(name.to_owned()));
         return Value::String(refusal);
     }
+    if matches!(name, "open_library_for_use" | "release_library") {
+        assert!(actor.is_none());
+        let refusal = command(session, None, name, &valid).unwrap_err();
+        assert!(exercised.insert(name.to_owned()));
+        return Value::String(refusal);
+    }
     if matches!(name, "open_model" | "save_model" | "open_project" | "save_project") {
         assert!(actor.is_none());
         let refusal = command(session, None, name, &valid).unwrap_err();
@@ -600,8 +606,11 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         let sources = call("read_project_sources", json!({"state":snapshot.state_id(),"query":query}));
         assert_eq!(sources, json!({"state":snapshot.state_id(),"query":query,
             "project_revision":8,"current":false,"rows":[],"more":false}));
+        assert_eq!(call("read_open_library", json!({"query":{}})), Value::Null);
         if !automated {
             assert_eq!(call("open_library", json!({})), "Use the window to choose a library file");
+            assert_eq!(call("open_library_for_use", json!({})), "Use the window to choose a library for use");
+            assert_eq!(call("release_library", json!({"instance":"unopened"})), "That library is not open in this project");
             for action in ["open_model", "save_model", "open_project", "save_project"] {
                 let answer = call(action, json!({}));
                 #[cfg(feature = "native-smoke")]

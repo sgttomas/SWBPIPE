@@ -242,6 +242,21 @@ pub enum DocumentChoice {
 
 #[cfg(feature = "native-smoke")]
 impl<D: Document + Serialize> Session<'_, D> {
+    /// Substitute the personal picker for an inspection or deliberate source open.
+    pub fn native_smoke_source(
+        &self,
+        name: &str,
+        raw: &str,
+        pick: &dyn Fn() -> services::Choice,
+    ) -> Answer {
+        if !matches!(self.0.list.resolve(Layer::Window, name),
+            Ok(Capability::Service(service)) if service.handler == Handler::ChooseOpen)
+        {
+            return Err("Expected a source choice".into());
+        }
+        self.window_with_dialog(name, raw, &|_| pick())
+    }
+
     /// Substitute only the document chooser in an isolated trial with a real solve process.
     pub fn native_smoke_document(
         &self,

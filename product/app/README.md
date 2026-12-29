@@ -305,6 +305,33 @@ the chosen path to the reader, which uses the command's capped memory grant.
 The session checks the revision and close state before and after the read.
 Cancellation returns `null`. Inspection leaves the model and history intact.
 
+### Using a library in the open project
+
+All three commands require `expected.model`. The person calls
+`open_library_for_use` with empty arguments. Each successful choice returns
+the inspection plus a new opaque `instance`, even for identical bytes. A
+choice with no readable records reports the named issues and a null
+instance. Cancellation returns `null`. None of these choices replaces an
+earlier open. The separate `open_library` inspection grants no access.
+
+The person and the assistant can call `read_open_library` with one `query`
+object. Use `{}` to start listing open instances. Each summary gives
+`instance`, `content_sha256`, the counts `records` and `unreadable`, and
+`next`. Use `{"after": next}` to continue. An empty list returns `null`.
+
+For contents, start with `{"instance": id, "offset": 0}`. To read one
+record, also supply either its exact `record` name or its zero-based
+`ordinal` among readable records in that snapshot. Join the returned
+`text` fragments before parsing the JSON. Keep the same selector and use
+each `next` byte offset as `offset`. In both lists and contents, a null
+`next` ends the reading. Each page checks the open instance again.
+
+The person calls `release_library` with `{"instance": id}` to release one
+snapshot. Opening another model or project releases them all. Stopping
+an assistant request ends its access while the person's libraries stay open.
+
+### Document choices
+
 A document service uses `Implementation::Document`. Pair
 `replace_document` with `DocumentFile::Replace`. Pair `persist_document`
 with `DocumentFile::Persist` for a model or `DocumentFile::SaveProject`

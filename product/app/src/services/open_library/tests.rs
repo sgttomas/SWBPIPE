@@ -614,3 +614,4 @@ fn library_diagnostic_captures() {
     .unwrap();
     assert_eq!(capture, panel);
 }
+mod use_in_project;

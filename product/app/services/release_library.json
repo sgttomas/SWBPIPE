@@ -1,0 +1,7 @@
+{
+  "name": "release_library",
+  "description": "Release one open library by its instance from Read open library.",
+  "handler": "release_source",
+  "layers": ["window"],
+  "arguments": {"instance": "text"}
+}

@@ -8,7 +8,7 @@ use std::path::Path;
 use swbpipe_libraries::Library;
 use swbpipe_model_records::document_validator::is_file_name;
 
-mod prices;
+pub(super) mod prices;
 
 inventory::submit! {
     Registration {
@@ -26,6 +26,18 @@ inventory::submit! {
 }
 
 fn inspect(path: &Path, grant: &mut Lease) -> Answer {
+    with_file(path, grant, read)
+}
+
+pub(super) fn load(path: &Path, grant: &mut Lease) -> Result<Library, String> {
+    with_file(path, grant, parse)
+}
+
+fn with_file<T>(
+    path: &Path,
+    grant: &mut Lease,
+    read: impl FnOnce(&mut std::fs::File, &str, u64, &mut Lease) -> Result<T, String>,
+) -> Result<T, String> {
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -50,7 +62,7 @@ fn inspect(path: &Path, grant: &mut Lease) -> Answer {
         .map_err(|reason| format!("Cannot read {name}. {reason}"))
 }
 
-fn read(file: &mut impl Read, name: &str, size: u64, grant: &mut Lease) -> Answer {
+fn parse(file: &mut impl Read, name: &str, size: u64, grant: &mut Lease) -> Result<Library, String> {
     let too_large = "The library is too large to inspect";
     let changed = "The file changed during the read. Choose it again.";
     let request = grant.bytes();
@@ -73,8 +85,19 @@ fn read(file: &mut impl Read, name: &str, size: u64, grant: &mut Lease) -> Answe
         .map_err(|error| format!("{} at byte {}", error.reason, error.offset))?;
     let working = prices::working(bound).ok_or(too_large)?;
     reserve(working)?;
-    let library = Library::read(name, &bytes).map_err(|issue| issue.reason)?;
-    drop(bytes);
+    Library::read(name, &bytes).map_err(|issue| issue.reason)
+}
+
+fn read(file: &mut impl Read, name: &str, size: u64, grant: &mut Lease) -> Answer {
+    let request = grant.bytes();
+    let library = parse(file, name, size, grant)?;
+    let too_large = "The library is too large to inspect";
+    let working = grant.bytes() - request;
+    let mut reserve = |bytes: u64| {
+        grant
+            .grow_to(request.checked_add(bytes).ok_or(too_large)?)
+            .map_err(|_| "Memory unavailable for this library")
+    };
     let retained = prices::retained(&library).ok_or(too_large)?;
     reserve(working.checked_add(retained).ok_or(too_large)?)?;
     let reply = snapshot(&library);
@@ -85,7 +108,7 @@ fn read(file: &mut impl Read, name: &str, size: u64, grant: &mut Lease) -> Answe
     Ok(reply)
 }
 
-fn snapshot(library: &Library) -> Value {
+pub(super) fn snapshot(library: &Library) -> Value {
     let records: Vec<_> = library
         .records()
         .iter()
