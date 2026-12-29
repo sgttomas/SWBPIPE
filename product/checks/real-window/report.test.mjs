@@ -594,6 +594,55 @@ function blockSamples(name) {
   }));
 }
 
+// Why: The expected edits must be independent of the declarations and of the steps earning credit.
+function historyParts(...edits) {
+  return edits.flatMap(edit => (edit === "range" ? ["panel"] : ["panel", "tool"]).flatMap(actor =>
+    ["undo", "redo", "connections after"].map(phase => phase + " " + edit + " by " + actor)));
+}
+
+function layoutParts(...edits) {
+  return edits.flatMap(edit => ["panel", "tool"].flatMap(actor =>
+    [edit + " by " + actor, "undo " + edit + " by " + actor]));
+}
+
+const otherHistory = ["generate", "repeat joined", "repeat apart", "copy", "find and change", "quantity change"];
+
+function exactParts(actual, expected) {
+  assert.deepEqual([...actual].sort(), [...expected].sort());
+}
+
+test("a missing, extra or substituted history cannot hide behind another edit", () => {
+  const { items: coverage } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url)));
+  const parts = coverage["SOW-032"].parts;
+  const expected = historyParts("renumber", "range", "mirror", "rotate", "split", ...otherHistory);
+  exactParts(Object.keys(parts), expected);
+  const rows = ["renumber", "component-copy", "rotate-split"].flatMap(blockSamples);
+  function outstanding(samples, declarations = parts) {
+    const items = {...coverage, "SOW-032": {parts:declarations}};
+    const result = check(samples, {...real, coverage:items});
+    return result.unproved.find(r => r.id === "REQ-092").missing.find(g => g.item === "SOW-032").missingParts;
+  }
+  const pending = historyParts(...otherHistory);
+  exactParts(outstanding(rows), pending);
+  const omitted = "redo repeat joined by tool";
+  const extra = "redo unnamed by tool";
+  const reduced = {...parts};
+  delete reduced[omitted];
+  const remaining = pending.filter(part => part !== omitted);
+  exactParts(outstanding(rows, reduced), remaining);
+  exactParts(outstanding(rows, {...parts, [extra]:parts[omitted]}), [...pending, extra]);
+  const renamed = outstanding(rows, {...reduced, [extra]:parts[omitted]});
+  assert.throws(() => exactParts(renamed, pending), assert.AssertionError);
+  const missing = rows.filter(row => row.id !== "rotate-tool-redone");
+  const duplicate = rows.find(row => row.id === "split-tool-redone");
+  exactParts(outstanding([...missing, duplicate]), [...pending, "redo rotate by tool"]);
+  const borrowed = rows.map(row => ({...row, items:row.items.map(item =>
+    item.part === "undo mirror by panel" ? {...item, part:"undo copy by panel"} : item)}));
+  const swapped = outstanding(borrowed);
+  exactParts(swapped, [...pending.filter(part => part !== "undo copy by panel"), "undo mirror by panel"]);
+  assert.throws(() => exactParts(swapped, pending), assert.AssertionError);
+});
+
 test("joined mirror owns six history and connection clauses and keeps its shared layout evidence", () => {
   const { items: coverage } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url)));
   const mirror = blockSamples("component-copy");
@@ -611,10 +660,11 @@ test("joined mirror owns six history and connection clauses and keeps its shared
     ["undo mirror by tool", "engine-undone", "after-engine-undo-layout"],
     ["redo mirror by tool", "engine-restored", "redo-count-layout"],
   ];
-  const pending = gaps([], "SOW-032").filter(part => !clauses.some(([name]) => name === part));
-  assert.equal(pending.length, 36);
-  assert.deepEqual(gaps(mirror, "SOW-032"), pending);
+  const pending = historyParts(...otherHistory, "rotate", "split");
+  exactParts(gaps([], "SOW-032"), [...pending, ...historyParts("mirror")]);
+  exactParts(gaps(mirror, "SOW-032"), pending);
   const remaining = gaps(mirror, "SOW-029");
+  exactParts(remaining, layoutParts("copy", "mirror", "rotate", "split"));
   assert.ok(remaining.every(part => !part.includes("joined mirror")));
   const reopened = rows => gaps(rows, "SOW-032").filter(part => !pending.includes(part));
   for (const [part, ...ids] of clauses) {
@@ -644,10 +694,10 @@ test("rotation and split each need their own connected layout, undo and redo fro
     const result = check([...neighbours, ...rows], { ...real, coverage });
     return result.unproved.find(row => row.id === "REQ-092").missing.find(g => g.item === item).missingParts;
   }
-  const outstanding = gaps(samples, "SOW-032");
-  const layout = gaps(samples, "SOW-029");
-  assert.equal(outstanding.length, 24);
-  assert.equal(layout.length, 8);
+  const outstanding = historyParts(...otherHistory);
+  const layout = layoutParts("copy", "mirror");
+  exactParts(gaps(samples, "SOW-032"), outstanding);
+  exactParts(gaps(samples, "SOW-029"), layout);
   for (const edit of ["rotate", "split"]) {
     for (const actor of ["panel", "tool"]) {
       const name = edit + " by " + actor;
