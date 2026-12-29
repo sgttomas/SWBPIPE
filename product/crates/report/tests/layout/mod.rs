@@ -231,3 +231,52 @@ fn an_id_containing_the_name_separator_is_distinct_and_spaces_round_trip() {
     assert!(text.contains("Node N ~{0020}1"));
     assert!(text.contains("ID id~{0009}~{0394} (x)\\~~"));
 }
+
+fn check_tall_reading(entity_len: usize, key: &str) {
+    let id = identity("tall", "cells");
+    let mut row = displacement_rows(1, 1.).remove(0);
+    row.id = key.to_owned();
+    row.entity_ref = (0..entity_len)
+        .map(|i| char::from(b'A' + (i % 26) as u8))
+        .collect();
+    let pdf = results_pdf(&id, &held(&id, vec![row.clone()]), Units::Stored).unwrap();
+    let docs = extracted(&pdf, &id);
+    assert!(docs.len() >= 2);
+    let mut entity = String::new();
+    for (i, page) in docs.iter().enumerate() {
+        let (_, reading) = page.split_once("Sign Positive along model X. 0 ").unwrap();
+        let (reading, _) = reading.split_once(" Recorded units").unwrap();
+        assert_eq!(reading.matches("ID ").count(), 1, "{reading}");
+        assert_eq!(reading.contains("(cont.)"), i > 0);
+        let flat = reading
+            .replace("(cont.)", "")
+            .split_whitespace()
+            .collect::<String>()
+            .replace("~+", "");
+        let part = flat
+            .strip_prefix(&format!("ID{key}"))
+            .unwrap_or_else(|| panic!("{flat}"));
+        let part = if i == 0 {
+            part.strip_prefix("Node")
+                .unwrap()
+                .strip_prefix("--1.00000mm")
+                .unwrap()
+        } else {
+            part
+        };
+        entity.push_str(part);
+    }
+    assert_eq!(entity, row.entity_ref);
+}
+
+#[test]
+fn tall_columns_keep_one_owner_before_each_fragment() {
+    check_tall_reading(915, "R-SHORT");
+    check_tall_reading(2000, "R-THREE");
+}
+
+#[test]
+fn a_wrapped_id_is_never_torn_then_repeated_over_its_tail() {
+    check_tall_reading(800, &"KEY".repeat(82));
+    check_tall_reading(830, &"KEY".repeat(82));
+}

@@ -16,6 +16,8 @@ pub enum RecordedParts {
 /// The caller supplies the selection and the product's result declarations.
 /// Results use the same bounded grouping and publication ordinals as
 /// [crate::results_pdf]. Names come from the solved model, when present.
+/// The PDF identifies the application version that wrote it. The recorded
+/// solve's build identifies the solver that originally produced its rows.
 /// No file is opened or saved by the report writer.
 pub fn recorded_pdf(
     project: &Project,
@@ -72,6 +74,7 @@ pub fn recorded_pdf(
             let ty = match item.kind.as_str() {
                 "case" => "load_case",
                 "combination" => "combination",
+                "envelope" => "envelope",
                 _ => continue,
             };
             keys.insert((ty.to_owned(), item.id.clone()));

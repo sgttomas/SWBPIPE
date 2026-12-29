@@ -102,12 +102,13 @@ fn append_glyph(line: &mut String, c: char) -> usize {
     }
 }
 
-fn printable(label: &str) -> String {
-    let mut result = String::new();
-    for c in label.chars() {
-        append_glyph(&mut result, c);
+fn header_key(label: &str) -> Result<String, String> {
+    let mut lines = wrapped(label, 118);
+    let first = lines.next().unwrap();
+    if lines.next().is_some() {
+        return Err("The model or solve identifier is too long for the page header.".into());
     }
-    result
+    Ok(first)
 }
 
 // Why: A soft break stands for a space. Mark hard breaks and keep each encoded glyph on one line.
@@ -163,11 +164,8 @@ impl Table {
             identity.revision
         );
         text(&mut header, 275, 568, BODY, &version);
-        let state = printable(&identity.state);
-        let solve = printable(&identity.solve);
-        if state.chars().count() > 118 || solve.chars().count() > 118 {
-            return Err("The model or solve identifier is too long for the page header.".into());
-        }
+        let state = header_key(&identity.state)?;
+        let solve = header_key(&identity.solve)?;
         text(&mut header, 34, 546, BODY, &format!("Model state  {state}"));
         text(&mut header, 34, 532, BODY, &format!("Solve        {solve}"));
         text(
@@ -315,16 +313,26 @@ impl Table {
             .collect();
         let mut main = cells(&wrapped, &X);
         let id = detail(&format!("ID {}", row.id));
-        main.extend(id.iter().cloned());
+        let mut long_id = None;
         let owner = if id.len() <= 8 {
+            // Why: If the columns span sheets, put the complete ID above them on
+            // every sheet. A trailing ID could split and repeat over its own tail.
+            if main.len() + id.len() > capacity(&group.band) {
+                main.splice(..0, id.iter().cloned());
+            } else {
+                main.extend(id.iter().cloned());
+            }
             id
         } else {
+            long_id = Some(id);
             detail(&format!("Result ordinal {ordinal}"))
         };
         let body = row.component_body.as_ref().map(|b| {
             detail(&format!(
                 "Body {} | Section {} | Stiffness scale {}",
-                b.component_ref, b.section_role, b.stiffness_scale
+                crate::field(&b.component_ref),
+                crate::field(&b.section_role),
+                b.stiffness_scale
             ))
         });
         // Why: Keep one source at a time alongside the current page, even for an envelope with many operands.
@@ -334,6 +342,7 @@ impl Table {
             .enumerate()
             .map(|(i, s)| detail(&format!("Source {i} {s}")));
         let parts = std::iter::once(main)
+            .chain(long_id)
             .chain(group.inline.iter().map(|s| detail(s)))
             .chain(body)
             .chain(sources);
@@ -348,7 +357,7 @@ impl Table {
         parts: impl Iterator<Item = Block>,
         owner: &[Line],
     ) {
-        let capacity = (TOP - BOTTOM - band_height(band) - PADDING) / LEADING;
+        let capacity = capacity(band);
         let mut chunk = Vec::new();
         let mut continued = false;
         for block in parts {
@@ -436,6 +445,10 @@ impl Table {
         self.pdf.page(&self.stream);
         self.pdf.finish()
     }
+}
+
+fn capacity(band: &[Line]) -> usize {
+    (TOP - BOTTOM - band_height(band) - PADDING) / LEADING
 }
 
 fn band_height(lines: &[Line]) -> usize {

@@ -1,20 +1,24 @@
 use super::*;
 
 fn named_model(shared: &str, sum: &str, idle: Option<&str>) -> Model {
+    model_with_bases(&[
+        ("case", "HOT", Some(shared)),
+        ("case", "COLD", Some(shared)),
+        ("case", "IDLE", idle),
+        ("combination", "C", Some(sum)),
+    ])
+}
+
+fn model_with_bases(bases: &[(&str, &str, Option<&str>)]) -> Model {
     let mut draft = model(1.).records().clone();
-    draft.records.push(Record {
-        kind: "combination".into(),
-        id: "C".into(),
-        source: draft.project.source.clone(),
-        fields: Default::default(),
-        kept: vec![],
-    });
-    for item in &mut draft.records {
-        let name = match item.id.as_str() {
-            "COLD" | "HOT" => Some(shared),
-            "C" => Some(sum),
-            "IDLE" => idle,
-            _ => None,
+    draft.records.retain(|item| item.kind != "case");
+    for &(kind, id, name) in bases {
+        let mut item = Record {
+            kind: kind.into(),
+            id: id.into(),
+            source: draft.project.source.clone(),
+            fields: Default::default(),
+            kept: vec![],
         };
         if let Some(name) = name {
             item.fields.insert(
@@ -28,13 +32,13 @@ fn named_model(shared: &str, sum: &str, idle: Option<&str>) -> Model {
                 },
             );
         }
+        draft.records.push(item);
     }
     Model::from_records(draft).unwrap()
 }
 
 // Why: Same-named cases can share a page and readings can be grouped out of publication order.
 fn matches_groups(text: &str) -> bool {
-    let quantity = "Nodal displacement X";
     let expected = [
         ("load_case COLD / Run (A)", "0 Node N1 - - 1.00000 mm ID d1"),
         ("load_case HOT / Run (A)", "1 Node N2 - - 2.00000 mm ID d2"),
@@ -44,8 +48,13 @@ fn matches_groups(text: &str) -> bool {
         ),
         ("load_case IDLE", "3 Node N4 - - 4.00000 mm ID d4"),
     ];
+    matches_displacements(text, &expected)
+}
+
+fn matches_displacements(text: &str, expected: &[(&str, &str)]) -> bool {
+    let quantity = "Nodal displacement X";
     text.matches(quantity).count() == expected.len()
-        && expected.into_iter().all(|(label, row)| {
+        && expected.iter().all(|(label, row)| {
             text.split_once(&format!("{label} {quantity} "))
                 .is_some_and(|(_, rest)| {
                     let group = rest.split(quantity).next().unwrap();
@@ -104,6 +113,73 @@ fn moved_project_prints_the_solved_names_and_ids_in_results_and_warnings() {
         let altered = identified(&changed(&results, from, to), &id);
         assert!(!matches_groups(&altered.join(" ")), "{from}");
     }
+}
+
+#[test]
+fn slashes_at_the_id_or_name_boundary_keep_rows_and_warnings_distinct() {
+    let project = Project::new().unwrap();
+    let solved = model_with_bases(&[
+        ("case", "case /", Some("run")),
+        ("case", "case", Some("/ run")),
+    ]);
+    let mut rows = displacement_rows(2, 1.);
+    rows[0].basis_ref = Some(Basis::new("load_case", "case /"));
+    rows[1].basis_ref = Some(Basis::new("load_case", "case"));
+    let diagnostics = r#"{"diagnostics":[
+        {"code":"W_ONE","severity":"warning","affected_refs":["case /"]},
+        {"code":"W_TWO","severity":"warning","affected_refs":["case"]}
+    ]}"#;
+    let cases = vec![case("case /", &["W_ONE"]), case("case", &["W_TWO"])];
+    let id = record(&project, &solved, "slashes", 1, rows, diagnostics, cases);
+    let pdf = report(&project, &id, ResultsAndWarnings(Units::Stored));
+    let pages = identified(&pdf, &id);
+    let (warnings, results) = pages.split_last().unwrap();
+    let expected = [
+        (
+            r#"load_case "case /" / run"#,
+            "0 Node N1 - - 1.00000 mm ID d1",
+        ),
+        (
+            r#"load_case case / "/ run""#,
+            "1 Node N2 - - 2.00000 mm ID d2",
+        ),
+    ];
+    let text = results.join(" ");
+    assert!(matches_displacements(&text, &expected), "{text}");
+    assert_eq!(
+        warning_rows(warnings),
+        r#"1 load_case case / "/ run" W_TWO 2 load_case "case /" / run W_ONE"#
+    );
+}
+
+#[test]
+fn envelope_names_follow_result_and_rowless_warning_targets() {
+    let project = Project::new().unwrap();
+    let solved = model_with_bases(&[
+        ("envelope", "ENV1", Some("Support Peak Envelope")),
+        ("envelope", "ENV2", Some("/")),
+    ]);
+    let mut rows = displacement_rows(1, 1.);
+    rows[0].basis_ref = Some(Basis::new("envelope", "ENV1"));
+    let diagnostics = r#"{"diagnostics":[
+        {"code":"PEAK","severity":"warning","affected_refs":["d1"]},
+        {"code":"ROWLESS","severity":"warning","affected_refs":["ENV2"]},
+        {"code":"GENERAL","severity":"warning"}
+    ]}"#;
+    let id = record(&project, &solved, "envelopes", 1, rows, diagnostics, vec![]);
+    let pdf = report(&project, &id, ResultsAndWarnings(Units::Stored));
+    let pages = identified(&pdf, &id);
+    let (warnings, results) = pages.split_last().unwrap();
+    let expected = [(
+        "envelope ENV1 / Support Peak Envelope",
+        "0 Node N1 - - 1.00000 mm ID d1",
+    )];
+    let text = results.join(" ");
+    assert!(matches_displacements(&text, &expected), "{text}");
+    assert_eq!(
+        warning_rows(warnings),
+        r#"1 envelope ENV1 / Support Peak Envelope PEAK 2 envelope ENV2 / "/" ROWLESS 3 No case named GENERAL"#
+    );
 }
 
 #[test]

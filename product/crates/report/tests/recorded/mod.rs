@@ -484,3 +484,43 @@ fn a_very_long_warning_repeats_its_case_key_on_each_continuation() {
     }
     assert_eq!(recovered, code);
 }
+
+#[test]
+fn distinct_solve_and_state_spacing_survives_page_extraction() {
+    let project = Project::new().unwrap();
+    let solved = model(7.);
+    let diagnostics =
+        r#"{"diagnostics":[{"code":"HOT_NOTE","severity":"warning","affected_refs":["HOT"]}]}"#;
+    for (solve, printed) in [
+        ("run 1", "run 1"),
+        ("run  1", "run ~{0020}1"),
+        (" run 1 ", "~{0020}run 1~{0020}"),
+        ("run ~{0020}1", "run ~~{0020}1"),
+    ] {
+        let rows = displacement_rows(2, 1.);
+        let mut id = record(
+            &project,
+            &solved,
+            solve,
+            3,
+            rows.clone(),
+            diagnostics,
+            vec![],
+        );
+        let both = report(&project, &id, ResultsAndWarnings(Units::Stored));
+        let docs = pages(&both);
+        assert_eq!(docs.len(), 2);
+        for page in docs {
+            let page = words(&page);
+            assert!(page.contains(&format!("Solve {printed} ")), "{page}");
+            assert!(!page.contains("recorded-build"));
+        }
+        id.state = solve.into();
+        let direct = results_pdf(&id, &held(&id, rows), Units::Stored).unwrap();
+        let page = words(&pages(&direct)[0]);
+        assert!(
+            page.contains(&format!("Model state {printed} Solve {printed} ")),
+            "{page}"
+        );
+    }
+}

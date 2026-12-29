@@ -1,7 +1,7 @@
 mod converted;
 
 use super::*;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 use swbpipe_results::reader::{Counts, DisplayUnits, Rows, Wanted};
 
 fn example(kind: &str) -> Row {
@@ -164,27 +164,29 @@ fn a_space_at_the_column_boundary_still_distinguishes_the_item() {
 
 #[derive(Debug)]
 struct Store {
-    first: Row,
-    next: Row,
-    reads: AtomicUsize,
+    rows: Vec<Row>,
+    next: Option<Row>,
+    reads: Mutex<Vec<usize>>,
     shrink: bool,
 }
 
 impl Rows for Store {
     fn count(&self) -> usize {
-        if self.shrink && self.reads.load(Ordering::Relaxed) > 0 {
+        if self.shrink && !self.reads.lock().unwrap().is_empty() {
             0
         } else {
-            1
+            self.rows.len()
         }
     }
     fn row(&self, ordinal: usize) -> Result<Row, String> {
-        assert_eq!(ordinal, 0);
-        Ok(if self.reads.fetch_add(1, Ordering::Relaxed) == 0 {
-            self.first.clone()
-        } else {
-            self.next.clone()
-        })
+        let mut reads = self.reads.lock().unwrap();
+        reads.push(ordinal);
+        if reads.len() > 1 {
+            if let Some(next) = &self.next {
+                return Ok(next.clone());
+            }
+        }
+        Ok(self.rows[ordinal].clone())
     }
     fn context(&self) -> Result<String, String> {
         unreachable!()
@@ -207,9 +209,9 @@ impl Rows for Store {
 fn stored(first: Row, next: Row, shrink: bool) -> Result<Vec<u8>, String> {
     let id = identity("stored", "one");
     let store = Store {
-        first,
-        next,
-        reads: AtomicUsize::new(0),
+        rows: vec![first],
+        next: Some(next),
+        reads: Mutex::default(),
         shrink,
     };
     let reader = Held::stored(id.clone(), Arc::new(store), kinds()).unwrap();
@@ -259,4 +261,148 @@ fn equal_values_and_sources_cannot_borrow_another_rows_sign() {
         }
         assert!(stored(a.clone(), other, false).is_err(), "{field}");
     }
+}
+
+#[test]
+fn changing_only_the_method_or_convention_cannot_substitute_a_sign() {
+    let first = combination(
+        "C1",
+        "explicit_user_absolute_sum",
+        "unsigned value: the absolute sum",
+    );
+    let next = combination(
+        "C1",
+        "explicit_user_result_state_subtraction",
+        "positive value follows explicit user result-state subtraction",
+    );
+    let reader = held(
+        &identity("control", "signs"),
+        vec![first.clone(), next.clone()],
+    );
+    let signs = table_signs(&reader);
+    assert!(signs[0].starts_with("Absolute sum.") && signs[1].starts_with("Difference"));
+    for (method, sign) in [(true, true), (false, true), (true, false)] {
+        let mut changed = first.clone();
+        let meta = changed.metadata.as_mut().unwrap();
+        let other = next.metadata.as_ref().unwrap();
+        if method {
+            meta.basis.clone_from(&other.basis);
+        }
+        if sign {
+            meta.sign_convention.clone_from(&other.sign_convention);
+        }
+        if let Ok(pdf) = stored(first.clone(), changed, false) {
+            panic!("changed row accepted: {}", words(&pages(&pdf)[0]));
+        }
+    }
+}
+
+#[test]
+fn frame_matches_the_reader_for_bom_and_next_line() {
+    let id = identity("frames", "one");
+    let mut rows = vec![combination("C1", "explicit_user_linear_combination", LINEAR); 2];
+    rows[1].id.push('2');
+    for (row, frame) in rows.iter_mut().zip(["\u{feff}", "\u{85}"]) {
+        row.metadata.as_mut().unwrap().coordinate_system = frame.into();
+    }
+    let reader = held(&id, rows);
+    let table = reader
+        .table(
+            &Query {
+                offset: 0,
+                limit: 2,
+                filter: Default::default(),
+                sort: None,
+                locate: None,
+            },
+            DisplayUnits::Stored,
+        )
+        .unwrap();
+    let pdf = results_pdf(&id, &reader, Units::Stored).unwrap();
+    let text = extracted(&pdf, &id).join(" ");
+    let frames: Vec<_> = text
+        .split("Frame ")
+        .skip(1)
+        .map(|s| s.split_whitespace().next().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        frames,
+        table
+            .rows
+            .iter()
+            .map(|r| printed_key(&r.cells[4]))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn body_and_section_cannot_impersonate_each_other() {
+    let id = identity("components", "body");
+    let mut rows = displacement_rows(2, 1.);
+    for (row, (component, section)) in rows
+        .iter_mut()
+        .zip([("A | Section B", "C"), ("A", "B | Section C")])
+    {
+        row.component_body = Some(swbpipe_results::reader::ComponentBody {
+            component_ref: component.into(),
+            section_role: section.into(),
+            stiffness_scale: 0.5,
+        });
+    }
+    let pdf = results_pdf(&id, &held(&id, rows), Units::Stored).unwrap();
+    let text = extracted(&pdf, &id).join(" ");
+    assert!(
+        text.contains(r#"ID d1 Body "A | Section B" | Section C | Stiffness scale 0.5"#),
+        "{text}"
+    );
+    assert!(
+        text.contains(r#"ID d2 Body A | Section "B | Section C" | Stiffness scale 0.5"#),
+        "{text}"
+    );
+}
+
+#[test]
+fn checking_raw_rows_distinguishes_zero_signs_and_component_details() {
+    let mut row = displacement_rows(1, 1.).remove(0);
+    row.value = Some(0.);
+    row.component_body = Some(swbpipe_results::reader::ComponentBody {
+        component_ref: "elbow".into(),
+        section_role: "pipe".into(),
+        stiffness_scale: 0.,
+    });
+    assert!(stored(row.clone(), row.clone(), false).is_ok());
+    for field in ["value", "scale", "role", "reference", "sources"] {
+        let mut next = row.clone();
+        let body = next.component_body.as_mut().unwrap();
+        match field {
+            "value" => next.value = Some(-0.),
+            "scale" => body.stiffness_scale = -0.,
+            "role" => body.section_role.push('2'),
+            "reference" => body.component_ref.push('2'),
+            "sources" => next.source_result_refs.push("added".into()),
+            _ => unreachable!(),
+        }
+        assert!(stored(row.clone(), next, false).is_err(), "{field}");
+    }
+}
+
+#[test]
+fn stored_rows_are_checked_twice_per_batch_with_no_extra_sign_reads() {
+    let id = identity("stored", "bounded");
+    let rows = displacement_rows(263, 1.);
+    let expected = held(&id, rows.clone());
+    let store = Arc::new(Store {
+        rows,
+        next: None,
+        reads: Mutex::default(),
+        shrink: false,
+    });
+    let reader = Held::stored(id.clone(), store.clone(), kinds()).unwrap();
+    let pdf = results_pdf(&id, &reader, Units::Stored).unwrap();
+    let order: Vec<_> = [0..128, 128..256, 256..263]
+        .into_iter()
+        .flat_map(|batch| batch.clone().chain(batch))
+        .collect();
+    assert_eq!(*store.reads.lock().unwrap(), order);
+    assert!(results_match(&pdf, &expected));
 }

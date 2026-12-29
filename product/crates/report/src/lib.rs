@@ -9,8 +9,7 @@ pub use recorded::{RecordedParts, recorded_pdf};
 
 use swbpipe_model_records::model::Model;
 use swbpipe_results::reader::{
-    Combination, Declaration, DisplayUnits, Held, Identity, Query, Row, Section, TableRow, rounded,
-    text_label,
+    Combination, Declaration, Held, Identity, Query, Row, Section, rounded,
 };
 use swbpipe_units::{Dimension, UnitId, convert_for_dimension, unit_by_symbol};
 use table::{Group, Table};
@@ -63,7 +62,6 @@ fn add_results(
         locate: None,
     };
     while query.offset < count {
-        // Why: The table supplies row-specific signs. Original keys and section metadata precede spreadsheet quoting.
         let page = results.page(&query)?;
         for source in &page.rows {
             let row = &source.row;
@@ -79,21 +77,22 @@ fn add_results(
                 ));
             }
         }
-        let display = results.table(&query, DisplayUnits::Stored)?;
+        // Why: A changing store can substitute a different operation while every displayed key still matches.
+        let checked = results.page(&query)?;
         let expected = query.limit.min(count - query.offset);
         if page.identity != selected
-            || display.identity != selected
+            || checked.identity != selected
             || page.total != count
-            || display.total != count
+            || checked.total != count
             || page.rows.len() != expected
-            || display.rows.len() != expected
+            || checked.rows.len() != expected
         {
             return Err("The result selection changed while preparing the report.".into());
         }
-        for (i, (source, shown)) in page.rows.iter().zip(&display.rows).enumerate() {
+        for (i, (source, again)) in page.rows.iter().zip(&checked.rows).enumerate() {
             if source.ordinal != query.offset + i
-                || shown.ordinal != source.ordinal
-                || !same_reading(&source.row, shown)
+                || again.ordinal != source.ordinal
+                || !same_reading(&source.row, &again.row)
             {
                 return Err(format!(
                     "Result {} changed while preparing the report.",
@@ -102,7 +101,14 @@ fn add_results(
             }
         }
 
-        // Why: Borrow both checked pages. Grouping needs one flag per slot and never retains another batch.
+        drop(checked);
+
+        // Why: Bind every sign to the exact row used for grouping and printing.
+        let signs = page
+            .rows
+            .iter()
+            .map(|item| results.reading_sign(&item.row))
+            .collect::<Result<Vec<_>, _>>()?;
         let mut printed = [false; BATCH];
         for (first, source) in page.rows.iter().enumerate() {
             if printed[first] {
@@ -110,10 +116,10 @@ fn add_results(
             }
             let row = &source.row;
             let kind = results.kinds().get(&row.kind)?;
-            let sign = &display.rows[first].sign;
+            let sign = &signs[first];
             let group = heading(row, kind, sign, model)?;
             for (i, item) in page.rows.iter().enumerate().skip(first) {
-                if !printed[i] && same_group(row, &item.row) && display.rows[i].sign == *sign {
+                if !printed[i] && same_group(row, &item.row) && signs[i] == *sign {
                     let reading = reading(&item.row, kind, units)?;
                     report.add(
                         item.ordinal,
@@ -132,49 +138,16 @@ fn add_results(
     Ok(())
 }
 
-// Why: Equal numbers and source links can denote distinct operations with opposite sign meanings.
-fn same_reading(row: &Row, shown: &TableRow) -> bool {
-    let meta = row.metadata.as_ref();
-    let component = meta.map_or("", |m| &m.component);
-    let location = meta.map_or("", |m| &m.location);
-    let frame = meta.map_or("", |m| &m.coordinate_system);
-    let frame = if frame
-        .chars()
-        .all(|c| c == '\u{feff}' || (c != '\u{0085}' && c.is_whitespace()))
-    {
-        "unstated"
-    } else {
-        frame
+// Why: Row equality compares both numbers numerically and would accept a changed sign of zero.
+fn same_reading(row: &Row, again: &Row) -> bool {
+    let scale = |r: &Row| {
+        r.component_body
+            .as_ref()
+            .map(|b| b.stiffness_scale.to_bits())
     };
-    let case = row.basis_ref.as_ref().map_or_else(
-        || "unstated".into(),
-        |b| format!("{}:{}", b.ref_type, b.ref_id),
-    );
-    let [
-        _,
-        entity,
-        basis,
-        station,
-        axes,
-        part,
-        _,
-        unit,
-        _,
-        kind,
-        id,
-        _,
-    ] = &shown.cells;
-    let same = |cell: &String, raw: &str| *cell == text_label(raw.into());
-    shown.value.map(f64::to_bits) == row.value.map(f64::to_bits)
-        && shown.sources == row.source_result_refs
-        && same(id, &row.id)
-        && same(kind, &row.kind)
-        && same(unit, &row.unit)
-        && same(entity, &row.entity_ref)
-        && same(basis, &case)
-        && same(station, location)
-        && same(axes, frame)
-        && same(part, component)
+    row == again
+        && row.value.map(f64::to_bits) == again.value.map(f64::to_bits)
+        && scale(row) == scale(again)
 }
 
 fn reading(row: &Row, kind: &Declaration, units: Units) -> Result<(String, String), String> {
@@ -266,7 +239,9 @@ fn case_label(
                 .filter(|record| {
                     matches!(
                         (b.ref_type.as_str(), record.kind.as_str()),
-                        ("load_case", "case") | ("combination", "combination")
+                        ("load_case", "case")
+                            | ("combination", "combination")
+                            | ("envelope", "envelope")
                     )
                 })
                 .and_then(|r| r.text("name"))
@@ -283,7 +258,11 @@ fn case_label(
 
 // Why: A slash separating an ID and name, or a vertical bar between fields, can also occur inside a label.
 fn field(value: &str) -> String {
-    if value.contains(" / ") || value.contains(['|', '"']) || value.trim() != value {
+    if value.split(' ').any(|word| word == "/")
+        || value.contains(['|', '"'])
+        || value.starts_with(' ')
+        || value.ends_with(' ')
+    {
         format!("\"{}\"", value.replace('"', "\"\""))
     } else {
         value.into()
@@ -298,7 +277,17 @@ fn heading(
 ) -> Result<Group, String> {
     let case = case_label(model, row.basis_ref.as_ref())?;
     let meta = row.metadata.as_ref();
-    let frame = meta.map_or("-", |m| stated(&m.coordinate_system));
+    // Match the IF-04 frame label before spreadsheet quoting.
+    let frame = meta.map_or("-", |m| {
+        if m.coordinate_system
+            .chars()
+            .all(|c| c == '\u{feff}' || (c != '\u{0085}' && c.is_whitespace()))
+        {
+            "unstated"
+        } else {
+            m.coordinate_system.as_str()
+        }
+    });
     let title = format!(
         "{} | Kind {} | Axes {} | Frame {}",
         field(&kind.label),
