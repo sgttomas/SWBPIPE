@@ -34,7 +34,8 @@ impl Catalog {
                 .as_str()
                 .ok_or("Missing capability description")?
                 .to_owned();
-            let input_schema = input(&item, definitions)?;
+            let mut input_schema = input(&item, definitions)?;
+            inline_single_use_fields(&mut input_schema);
             tools.push(AppTool {
                 name,
                 description,
@@ -151,6 +152,72 @@ fn input(item: &Value, model: &Value) -> Result<Value, String> {
         schema["$defs"] = Value::Object(defs);
     }
     Ok(schema)
+}
+
+// Only operation() emits definitions, with one bare local reference per distinct
+// values property. Keep those identities through domain checks, then save offer
+// bytes where a definition has just one use. Never relocate a reference graph.
+fn inline_single_use_fields(schema: &mut Value) {
+    fn dollar_keys(value: &Value) -> usize {
+        match value {
+            Value::Object(map) => map
+                .iter()
+                .map(|(key, v)| usize::from(key.starts_with('$')) + dollar_keys(v))
+                .sum(),
+            Value::Array(items) => items.iter().map(dollar_keys).sum(),
+            _ => 0,
+        }
+    }
+
+    let Some(defs) = schema.get("$defs").and_then(Value::as_object) else {
+        return;
+    };
+    if !defs.iter().all(|(domain, shape)| {
+        !domain.is_empty()
+            && domain
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            && shape.is_object()
+    }) {
+        return;
+    }
+    const FIELDS: &str = "/properties/arguments/properties/values/properties";
+    let Some(fields) = schema.pointer(FIELDS).and_then(Value::as_object) else {
+        return;
+    };
+    let mut single = BTreeMap::new();
+    for (name, rule) in fields {
+        let Some(domain) = rule["$ref"]
+            .as_str()
+            .and_then(|r| r.strip_prefix("#/$defs/"))
+        else {
+            return;
+        };
+        if rule.as_object().is_none_or(|r| r.len() != 1) || !defs.contains_key(domain) {
+            return;
+        }
+        single
+            .entry(domain.to_owned())
+            .and_modify(|one| *one = None)
+            .or_insert(Some(name.clone()));
+    }
+    // The root $defs and each checked $ref must account for every such key.
+    // An extra reference, anchor or change of scope leaves the whole input intact.
+    if dollar_keys(schema) != 1 + fields.len() {
+        return;
+    }
+    let mut remaining = std::mem::take(schema["$defs"].as_object_mut().unwrap());
+    let fields = schema.pointer_mut(FIELDS).unwrap();
+    for (domain, name) in single {
+        if let Some(name) = name {
+            fields[name] = remaining.remove(&domain).unwrap();
+        }
+    }
+    if remaining.is_empty() {
+        schema.as_object_mut().unwrap().remove("$defs");
+    } else {
+        schema["$defs"] = Value::Object(remaining);
+    }
 }
 
 fn operation(item: &Value, model: &Value, defs: &mut Map<String, Value>) -> Result<Value, String> {
@@ -307,6 +374,146 @@ fn operation(item: &Value, model: &Value, defs: &mut Map<String, Value>) -> Resu
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_complete_offer_matches_the_named_schemas_after_resolution() {
+        fn resolved(mut schema: Value) -> Value {
+            let defs = schema
+                .as_object_mut()
+                .unwrap()
+                .remove("$defs")
+                .unwrap_or_default();
+            if let Some(fields) =
+                schema.pointer_mut("/properties/arguments/properties/values/properties")
+            {
+                for rule in fields.as_object_mut().unwrap().values_mut() {
+                    if let Some(reference) = rule["$ref"].as_str() {
+                        let domain = reference.strip_prefix("#/$defs/").unwrap();
+                        assert_eq!(rule, &json!({"$ref":reference}));
+                        *rule = defs.get(domain).unwrap().clone();
+                    }
+                }
+            }
+            schema
+        }
+
+        let entries = swbpipe_app::Capabilities::installed()
+            .unwrap()
+            .descriptions(swbpipe_app::Layer::Assistant);
+        let model: Value = serde_json::from_str(MODEL).unwrap();
+        let offer = Catalog::from_descriptions(entries.clone()).unwrap();
+        assert_eq!(offer.0.tools.len(), entries.len());
+        for (tool, (name, item)) in offer.0.tools.into_iter().zip(entries) {
+            assert_eq!(tool.name, name);
+            assert_eq!(item["description"], tool.description);
+            let named = input(&item, &model["$defs"]).unwrap();
+            assert_eq!(resolved(tool.input_schema), resolved(named), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_full_offer_still_fits_with_the_three_preparation_extensions() {
+        // The 114-tool offer fit alone but exceeded the bridge limit with the
+        // file controls. Exercise that boundary without depending on new operations.
+        let mut entries = BTreeMap::new();
+        for i in 0..114 {
+            let name = format!("fixture_{i:03}");
+            entries.insert(name.clone(), json!({
+                "name":name, "description":"Enter a point in the open model.", "layers":["assistant"],
+                "operation":{"action":"create","record":"node","fields":["x","y","number","source_frame"]},
+                "example":{"values":{}}
+            }));
+        }
+        for name in ["prepare_print", "prepare_export", "prepare_save"] {
+            entries.insert(
+                name.to_owned(),
+                json!({
+                    "name":name, "description":"An invented capability supplied by the host.",
+                    "layers":["assistant"], "arguments":{}
+                }),
+            );
+        }
+        let model: Value = serde_json::from_str(MODEL).unwrap();
+        let offer = Catalog::from_descriptions(entries.clone()).unwrap();
+        let mut named = offer.declarations();
+        for (tool, item) in named["tools"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .zip(entries.values())
+        {
+            tool["inputSchema"] = input(item, &model["$defs"]).unwrap();
+        }
+        let published = offer.declarations();
+        assert_eq!(published["tools"].as_array().unwrap().len(), 117);
+        assert!(serde_json::to_vec(&named).unwrap().len() > crate::protocol::CATALOG_BYTES);
+        assert!(serde_json::to_vec(&published).unwrap().len() <= crate::protocol::CATALOG_BYTES);
+    }
+
+    #[test]
+    fn only_plain_unshared_domains_move() {
+        let item =
+            json!({"operation":{"action":"create","record":"point"},"example":{"values":{}}});
+        let model = json!({
+            "Record_point":{"properties":{"fields":{"properties":{
+                "name":{"$ref":"#/$defs/Field_label"},
+                "x":{"$ref":"#/$defs/Field_length"},
+                "y":{"$ref":"#/$defs/Field_length"}
+            }}}},
+            "Field_label":{"properties":{"entered":{"properties":{"value":{"type":"string"}}}}},
+            "Field_length":{"properties":{"entered":{"properties":{"value":{"type":"number"}}}}}
+        });
+        let mut schema = input(&item, &model).unwrap();
+        inline_single_use_fields(&mut schema);
+        assert_eq!(schema["$defs"], json!({"length":{"type":"number"}}));
+        assert_eq!(
+            schema["properties"]["arguments"]["properties"]["values"]["properties"],
+            json!({"name":{"type":"string"},"x":{"$ref":"#/$defs/length"},"y":{"$ref":"#/$defs/length"}})
+        );
+
+        let original = input(&item, &model).unwrap();
+        let unchanged = |mut candidate: Value| {
+            let before = candidate.clone();
+            inline_single_use_fields(&mut candidate);
+            assert_eq!(candidate, before);
+        };
+        let mut missing = original.clone();
+        missing["properties"]["arguments"] = json!({});
+        unchanged(missing);
+        let mut linked = original.clone();
+        linked["properties"]["other"] = json!({"items":{"$ref":"#/$defs/label"}});
+        unchanged(linked);
+        for rule in [
+            json!({"$ref":"external#/$defs/length"}),
+            json!({"$ref":"#/$defs/unknown"}),
+            json!({"$ref":"#/$defs/length","title":"retain"}),
+        ] {
+            let mut candidate = original.clone();
+            candidate["properties"]["arguments"]["properties"]["values"]["properties"]["x"] = rule;
+            unchanged(candidate);
+        }
+        for shape in [
+            json!({"items":{"$ref":"#/$defs/label"}}),
+            json!({"anyOf":[{"$ref":"#/$defs/absent"}]}),
+            json!({"$anchor":"here"}),
+            json!({"$id":"nested"}),
+            json!({"$dynamicRef":"#here"}),
+            json!({"$dynamicAnchor":"here"}),
+        ] {
+            for domain in ["Field_length", "Field_label"] {
+                let mut modified = model.clone();
+                modified[domain]["properties"]["entered"]["properties"]["value"] = shape.clone();
+                unchanged(input(&item, &modified).unwrap());
+            }
+        }
+        for domain in ["", "a/b", "a~1b", "%6cabel"] {
+            let mut candidate = original.clone();
+            candidate["$defs"][domain] = json!({"type":"string"});
+            candidate["properties"]["arguments"]["properties"]["values"]["properties"]["x"] =
+                json!({"$ref":format!("#/$defs/{domain}")});
+            unchanged(candidate);
+        }
+    }
 
     #[test]
     fn unlisted_layers_bad_names_and_unreadable_inputs_are_refused_before_startup() {
