@@ -218,6 +218,7 @@ fn substitute(session: &swbpipe_app::Desktop) {
     let _ = session.window_with_chooser("save", "{}", &|| Ok(Some("picked-by-code".into())));
     let _ = session.window_with_dialog("save", "{}", &|_| Ok(None));
     let _ = session.native_smoke_document("open", "{}", &|_| Ok(None));
+    let _ = session.native_smoke_source("open_library_for_use", "{}", &|| Ok(None));
     let _ = session.native_smoke_save_table("{}", &|| Ok(Some("picked-by-code".into())));
     let _ = session.native_smoke_save_outcomes("{}", &|| Ok(Some("picked-by-code".into())));
     let _ = swbpipe_app::Desktop::native_smoke_impossible_magnitude();
@@ -235,7 +236,7 @@ fn substitute(session: &swbpipe_app::Desktop) {
               and r["message"].get("code")]
     private = {e["message"] for e in errors if e["code"]["code"] == "E0624"}
     missing = [e["message"] for e in errors if e["code"]["code"] == "E0599"]
-    hooks = ("native_smoke_document", "native_smoke_save_table", "native_smoke_save_outcomes",
+    hooks = ("native_smoke_document", "native_smoke_source", "native_smoke_save_table", "native_smoke_save_outcomes",
              "native_smoke_impossible_magnitude")
     if (run.returncode == 0 or len(errors) != len(calls) + len(hooks)
             or private != {f"method `{name}` is private" for name in calls}
