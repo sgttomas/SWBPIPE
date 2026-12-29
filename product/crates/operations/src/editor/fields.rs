@@ -256,8 +256,7 @@ pub(super) fn check(
         "support_choice" if remove.iter().any(|key| key == "behaviour") => {
             return Err(creation::missing(row, "behaviour"));
         }
-        // Why: A reopened choice can retain an override after its support changed family.
-        // Removing just that answer or editing labels needs the links, not a new engineering answer.
+        // Why: Labels and removing a leftover override require the links even after a family change.
         "support_choice" if labels_only() || clears_override(values, remove) => {
             return super::inputs::choice_support(row).map(drop);
         }

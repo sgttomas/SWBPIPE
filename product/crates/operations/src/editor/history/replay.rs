@@ -17,8 +17,7 @@ pub(super) struct Input {
     cleared_override: Option<(String, Option<String>)>,
 }
 
-// Why: A live override and a leftover override can both be removed, but the
-// person or assistant acted on a particular support in a particular family.
+// Why: A clear belongs to the support and family seen when the override was removed.
 fn cleared_override(model: &Model, call: &Call) -> Option<(String, Option<String>)> {
     let Arguments::Modify {
         target,

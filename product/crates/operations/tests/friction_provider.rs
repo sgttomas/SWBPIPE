@@ -1,4 +1,6 @@
 //! Exercise the provider independently of any installed friction operations.
+#[path = "support/isolated.rs"]
+mod isolated;
 #[path = "support/native.rs"]
 mod native;
 use native::*;
@@ -13,18 +15,20 @@ fn provider() -> Catalogue {
         "example":{"target":"pair","record":"support_choice","values":{"friction_override":true}}});
     let base = catalogue();
     Catalogue::from_resources(
-        [
-            create,
-            edit,
-            json!(base.operation("update_support").unwrap()),
-            json!(base.operation("set_field").unwrap()),
-        ]
-        .map(|d| {
-            (
-                format!("{}.json", d["name"].as_str().unwrap()).into(),
-                d.to_string(),
-            )
-        }),
+        isolated::expansions().chain(
+            [
+                create,
+                edit,
+                json!(base.operation("update_support").unwrap()),
+                json!(base.operation("set_field").unwrap()),
+            ]
+            .map(|d| {
+                (
+                    format!("{}.json", d["name"].as_str().unwrap()).into(),
+                    d.to_string(),
+                )
+            }),
+        ),
     )
     .unwrap()
 }
@@ -121,8 +125,7 @@ fn override_only_choices_consult_the_current_family_on_creation_edit_clear_and_r
             history
                 .apply(t.actor, "family", &friction.to_string())
                 .unwrap();
-            // Why: Undoing the family change would replay a live clear on a guide.
-            // Redoing it would replay an orphan repair on a friction support.
+            // Why: Selective travel must not exchange a live clear and an orphan repair.
             let action = if undo_first {
                 history.travel(t.actor, "undo", Travel::Undo).unwrap();
                 Travel::RedoStep(1)
