@@ -21,16 +21,20 @@ pub(crate) fn split(name: &str) -> (&str, &str) {
 }
 
 pub(crate) fn shape_of(row: &Row) -> Shape {
+    shape_fields(row).map(|field| field.map(str::to_owned))
+}
+
+pub(crate) fn shape_fields(row: &Row) -> [Option<&str>; 8] {
     let m = row.metadata.as_ref();
     [
-        Some(row.kind.clone()),
-        Some(row.unit.clone()),
-        row.basis_ref.as_ref().map(|b| b.ref_type.clone()),
-        m.map(|m| m.component.clone()),
-        m.map(|m| m.coordinate_system.clone()),
-        m.map(|m| m.location.clone()),
-        m.map(|m| m.basis.clone()),
-        m.map(|m| m.sign_convention.clone()),
+        Some(row.kind.as_str()),
+        Some(row.unit.as_str()),
+        row.basis_ref.as_ref().map(|b| b.ref_type.as_str()),
+        m.map(|m| m.component.as_str()),
+        m.map(|m| m.coordinate_system.as_str()),
+        m.map(|m| m.location.as_str()),
+        m.map(|m| m.basis.as_str()),
+        m.map(|m| m.sign_convention.as_str()),
     ]
 }
 
@@ -470,13 +474,15 @@ impl Store {
         let rows = table.len() as u64;
         let size = table.text_size().map_err(ProjectError::Refused)?;
         let page = rows.min(MAX_PAGE_ROWS as u64);
+        // Cuts::finish drops its shape cache before we check existing names and blocks.
+        let working = crate::digests::SHAPE_BYTES.max(self.known_price(rows, size)?);
         // Why: Names not seen before, and each cache of names, hold at most the solved table's text.
         let most = (table.bytes() as u64)
             .saturating_mul(4)
             .saturating_add(rows.saturating_mul(128))
             .saturating_add((size.links as u64).saturating_mul(96))
             .saturating_add(page.saturating_mul(memory::text(size.longest as u64) + 1024))
-            .saturating_add(self.known_price(rows, size)?)
+            .saturating_add(working)
             .saturating_add(memory::text(text))
             .saturating_add(memory::FIXED);
         let lease = memory::take(memory, "recording the solve", most)?;

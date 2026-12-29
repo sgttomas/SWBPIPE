@@ -1613,3 +1613,42 @@ fn warning_codes_and_shared_references_are_covered_even_without_result_rows() {
         assert_eq!(stored.price(&Need::Rows(1)).unwrap(), ordinary);
     }
 }
+
+#[test]
+fn recording_many_distinct_shapes_stays_within_the_grant() {
+    let _alone = alone();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let mut row = rows(1.0).swap_remove(10);
+    let mut all = Vec::new();
+    for i in 0..1025 {
+        row.id = i.to_string();
+        let m = row.metadata.as_mut().unwrap();
+        m.component = format!("{i:0257}");
+        m.coordinate_system = "y".repeat(129);
+        m.location = "z".repeat(129);
+        m.sign_convention = "s".repeat(65);
+        all.push(row.clone());
+    }
+    row.metadata.as_mut().unwrap().basis = "x".repeat(32769);
+    all.push(row);
+    all.push(all[0].clone());
+    let solved = table("distinct", &state, &all, false);
+    let write = |project: &Project, pool: &Pool| {
+        let solve = NewSolve {
+            state: &state,
+            model: &model,
+            table: &solved,
+            mode: "sparse_interactive",
+            solver: Solver::Person,
+            build: "0.0.0",
+            cases: cases(),
+        };
+        project.record_solved_state(solve, pool)
+    };
+    prepared("distinct shapes", || Project::new().unwrap(), write);
+    let project = Project::new().unwrap();
+    write(&project, &free()).unwrap();
+    project.verify("distinct", &free()).unwrap();
+    assert_eq!(every_row(&project.table("distinct").unwrap()), all);
+}
