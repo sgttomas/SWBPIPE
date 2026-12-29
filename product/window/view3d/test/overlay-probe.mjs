@@ -28,6 +28,7 @@ async function observeDrawing(report, commands) {
   }
   const mark = () => ({
     keys: canvas().drawnKeys, selected: window.selectionTrial.selected,
+    points: canvas().selectionPoints,
     revision: canvas().drawingObservation.revision, sequence: canvas().drawingObservation.sequence,
     pressed: elements('.figure-labels button[aria-pressed="true"]').map(nameOf),
   });
@@ -57,6 +58,8 @@ async function observeDrawing(report, commands) {
     for (const part of details) part.open = true;
     await settle();
     const legend = text(single(elements(".view-legend"), "result sources"));
+    const definitions = elements(".view-legend details fieldset").map(part =>
+      [...part.children].filter(drawn).map(text));
     const sources = elements(".view-components details li").map(row =>
       [...row.querySelectorAll("code")].filter(drawn).map(text));
     const peak = elements(".drawing-key details code").map(text);
@@ -74,20 +77,23 @@ async function observeDrawing(report, commands) {
     for (const part of details) part.open = false;
     await settle();
     const {sequence,image}=canvas().revisionFrame;
-    return {mark:mark(), labels, si, body, legend, sources, peak, scene:canvas().drawingObservation,sequence,image};
+    const support = single(fields("Drawing support"), "support picker").value;
+    return {mark:mark(), support, labels, si, body, legend, definitions, sources, peak, scene:canvas().drawingObservation,sequence,image};
   }
-  async function pickPipe(id) {
+  async function pickSymbol(kind, id) {
     await click("Labels");
     await settle();
-    // Why: The projected midpoint tests the canvas hit target independently of label placement.
+    // Why: Labels can be hidden in a crowded view. Pick the pipe midpoint or a point inside the anchor.
     const c = canvas(), scene = c.drawingObservation;
-    const member = single(scene.meshes.filter(m => m.layer === "model" && m.key === JSON.stringify(["pipe", id])), id);
+    const mesh = single(scene.meshes.filter(m => m.layer === "model" && m.key === JSON.stringify([kind, id])), id);
+    const target = mesh.matrix.slice(12);
+    if (kind === "support") target[1] -= .2;
     const transform = (m, v) => [0,1,2,3].map(i => v.reduce((s, k, j) => s + m[i + j*4]*k, 0));
-    const [x,y,,w] = transform(scene.projection, transform(scene.view, member.matrix.slice(12)));
+    const [x,y,,w] = transform(scene.projection, transform(scene.view, target));
     const rect = c.getBoundingClientRect();
     const pointer = {pointerId:1, isPrimary:true, bubbles:true, button:0,
       clientX:rect.left + rect.width*(1+x/w)/2, clientY:rect.top + rect.height*(1-y/w)/2};
-    if (document.elementFromPoint(pointer.clientX, pointer.clientY) !== c) throw Error("Pipe midpoint is covered");
+    if (document.elementFromPoint(pointer.clientX, pointer.clientY) !== c) throw Error("Covered drawing target " + id);
     for (const type of ["pointerdown", "pointerup"]) c.parentElement.dispatchEvent(new PointerEvent(type, pointer));
     await settle();
     await click("Labels");
@@ -150,7 +156,7 @@ async function observeDrawing(report, commands) {
     window.selectionTrial.select({kind, id});
     const given = await highlighted(kind, id);
     const other = kind[0] + (kind === "support" ? "14" : "13");
-    if (kind === "pipe") await pickPipe(other);
+    if (kind === "pipe") await pickSymbol(kind, other);
     else await click("Select " + kind + " " + other + " in drawing");
     await settle();
     report.selections.push({given, returned:await highlighted(kind, other)});
@@ -180,7 +186,8 @@ async function observeDrawing(report, commands) {
   await settle();
   report.images = await compareImages();
   report.groups = {};
-  for (const id of ["load_case:west","combination:sum","combination:abs","combination:rss","envelope:peak","load_case:east"]) {
+  for (const id of ["load_case:west","combination:sum","combination:abs","combination:rss","combination:nested",
+    "envelope:peak","load_case:east"]) {
     await choose("Drawing case", id);
     await choose("Drawing support", "s10");
     await choose("Drawing node", "n15");
@@ -188,8 +195,8 @@ async function observeDrawing(report, commands) {
   }
   await click("Return to model");
   await settle();
-  window.selectionTrial.select({kind:"node", id:"n12"});
-  await highlighted("node", "n12");
+  window.selectionTrial.select({kind:"node", id:"n11"});
+  await highlighted("node", "n11");
   report.changes = [];
   for (const [name, args] of commands) {
     const before = await request("read_model");
@@ -197,15 +204,24 @@ async function observeDrawing(report, commands) {
     await until(() => latest()?.drawingObservation?.revision === before.revision + 1, SETTLE_MS, "edit revision");
     await settle();
     const current = await request("read_model");
+    const live = await highlighted("node", "n11");
     await click("Show results on model");
     await settle();
-    await choose("Drawing support", "s10");
+    await choose("Drawing support", "s11");
+    await highlighted("support", "s11");
+    const spring = await inspect();
+    await pickSymbol("support", "s10");
+    await settle();
     await highlighted("support", "s10");
     const snapshot = await inspect();
-    const after = await request("read_model");
+    await choose("Drawing case", "combination:nested");
+    const nested = await inspect();
+    const inspected = await request("read_model");
     await click("Return to model");
     await settle();
-    const back = await highlighted("node", "n12");
-    report.changes.push({current, after, snapshot, back});
+    const back = await highlighted("node", "n11");
+    const scene = canvas().drawingObservation;
+    const after = await request("read_model");
+    report.changes.push({current, live, spring, snapshot, nested, inspected, back, scene, after});
   }
 }

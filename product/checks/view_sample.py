@@ -25,6 +25,7 @@ MODES = {
     "rss": ("srss", "explicit_user_srss",
             "unsigned value: the square root of the sum of squares of factor × source result over explicit user terms; not an equilibrium state"),
 }
+MODES["nested"] = MODES["rss"]
 SUPPORT_SIGN = "support-on-pipe; positive global force and right-hand couple about attached node; force and moment norms remain separate"
 
 
@@ -44,6 +45,10 @@ def model():
             attributes.update(restraints=["RX"], rotational_stiffness=amount(800, "N*m/rad"))
         if family == "variable_spring_hanger":
             attributes["stiffness_axis"] = "UY"
+        if support == "s11":
+            attributes.update(restraints=[], hanger_type=family, spring_stiffness=amount(14200, "N/m"),
+                              installed_load=amount(250, "N"), cold_load=amount(220, "N"), hot_load=amount(190, "N"),
+                              travel=amount(.25, "m"), source_reference="Example spring")
         rows.append(entered("support", support, attributes))
     for case in TIP:
         rows.append(entered("case", case, dict(category="Invented drawing check", loads=[], pressure_regions=[])))
@@ -51,7 +56,8 @@ def model():
         rows.append(entered("support_choice", support + "-east", dict(case="east", support=support, behaviour=behaviour)))
     for name, (method, _, _) in MODES.items():
         rows.append(entered("combination", name, dict(method=method)))
-        for case, factor in (("east", 2), ("west", -1)):
+        terms = (("sum", -.5), ("abs", 1.25)) if name == "nested" else (("east", 2), ("west", -1))
+        for case, factor in terms:
             rows.append(entered("term", name + "-" + case,
                                 dict(combination=name, operand=case, factor=amount(factor, "1"))))
     rows.append(entered("envelope", "peak", dict(operands=list(TIP))))
@@ -88,6 +94,8 @@ def readings():
         yield component("sum", place, key, 2*east - west, TIP)
         yield component("abs", place, key, 2*abs(east) + abs(west), TIP)
         yield component("rss", place, key, hypot(2*east, west), TIP)
+        # Why: At n15 the Y operands are -7 and +7 mm. Swapping them leaves the SRSS unchanged.
+        yield component("nested", place, key, hypot(-.5*(2*east-west), 1.25*(2*abs(east)+abs(west))), ["sum", "abs"])
         source = "east" if abs(east) >= abs(west) else "west"
         yield component("peak", place, key, east if source == "east" else west, [source])
 
@@ -131,7 +139,17 @@ def install(product, after):
   }, [navigation.pick, navigation.selected]);""")
     after(product / "window/view3d/src/display.ts",
           "this.binding.afterFrame(resource.contextSnapshot.generation,this.generation,sequence);", """
+        const points: number[][]=[];
+        resource.scene.getObjectByName("viewport-selected-authored-primitives")?.traverseVisible(object=>{
+          if (!(object instanceof THREE.Points) || !object.material.visible || !object.material.colorWrite) return;
+          const {start,count}=object.geometry.drawRange;
+          const positions=object.geometry.getAttribute("position");
+          for (let i=start;i<Math.min(start+count,positions.count);i++) {
+            points.push(new THREE.Vector3().fromBufferAttribute(positions,i).applyMatrix4(object.matrixWorld).toArray());
+          }
+        });
         Object.assign(resource.renderer.domElement, {
+          selectionPoints:points,
           drawnKeys:this.binding.current(resource.contextSnapshot.generation, this.generation, sequence)?.orderedKeys
         });
         if (Reflect.get(window, "samplePixels")) {
