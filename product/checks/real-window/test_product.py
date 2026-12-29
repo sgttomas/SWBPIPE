@@ -450,6 +450,19 @@ class Product(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 reader.check_choice(dict(click="Save project", choose={"cancel": True}), dict(choice=receipt), Path(), {})
 
+    def test_a_kept_quit_must_have_raised_its_exact_question(self):
+        lost = "Quitting will discard unsaved model changes."
+        def check(step, **action):
+            launch = dict(file="example", pid=3, actions=[dict(action, id="quit")])
+            reader.check_actions(launch, {("example", "quit"): step}, False, Path(), {})
+        step = dict(quit="menu", asks=lost)
+        check(step, quit=dict(how="menu", question=lost))
+        for bad in ({}, dict(quit=None), dict(quit=dict(how="key", question=lost)), dict(quit=dict(how="menu", question=None))):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check(step, **bad)
+        with self.assertRaises(ValueError):
+            check({}, quit=dict(how="menu", question=lost))
+
     def test_a_followed_solve_must_end_as_itself(self):
         begin, end = dict(click="Solve", starts=True), dict(ended="start")
         complete = dict(job="J", state="completed", available=True, current=True)
@@ -466,6 +479,101 @@ class Product(unittest.TestCase):
                 check(first, last)
         with self.assertRaises(ValueError):
             check(started, dict(ended=complete), steps=({}, {}))
+
+    def test_running_revision_and_job_identity_in_both_readers(self):
+        state = "a"*64
+        start = dict(id="start", read="Revision", expect="2", click="Solve", starts=True)
+        keep = dict(id="keep", quit="menu", asks="Quitting will discard a solve that is still running.")
+        end = dict(id="end", ended="start")
+
+        def follow(job="J", revision=2):
+            return [(start, dict(started=dict(job=job, revision=revision))),
+                    (keep, dict(quit=dict(how="menu", question=keep["asks"]))),
+                    (end, dict(ended=dict(job=job, state="completed", available=True, current=True)))]
+
+        def full(job, delayed=False):
+            status = dict(id=job, revision=2, current=not delayed, phase="completed")
+            native = dict(status, current=True, modelState=state, solved=2, worker=8, available=True,
+                          status=status, progress=[dict(revision=2, state="queued")])
+            result = dict(job=job, native=native, revision="2", outcome="Completed",
+                          panel=f"Job {job} Completed", progress=["Queued"])
+            if not delayed:
+                return dict(id="full", click="Solve", solve={}), dict(solve=result)
+            link = dict(start="hold", target="pull", field="force_y")
+            amount = dict(value=850, unit="N")
+            result["preview"] = "Earlier revision"
+            native["delivery"] = dict(link, job=job, order=[0, 1, 2, 3], author="person", model=3, revision=3,
+                                      state="b"*64, kind="point_load", entered=amount, visible=amount,
+                                      source=dict(solve=job, revision=2, state=state, current=False,
+                                                  target="pull", value=dict(value=1, unit="kN")))
+            return dict(id="late", solve=dict(delayed=link)), dict(solve=result)
+
+        def hold(job):
+            return dict(id="hold", holdOutcome=True, click="Solve"), dict(held=dict(job=job, revision=2, modelState=state))
+
+        held = [full("A"), hold("H"), full("H", True)]
+        cases = []
+
+        def case(name, valid, pairs):
+            steps = [s for s, _ in pairs]
+            actions = [dict(a, id=s["id"]) for s, a in pairs]
+            cases.append((name, valid, steps, actions))
+
+        case("keep and finish", True, follow())
+        case("discard without waiting", True, follow()[:1])
+        case("start before full", True, [*follow(), *held])
+        case("start after full", True, [full("A"), *follow()])
+        for job in ("J", "K"):
+            again = dict(start, id="again"), follow(job)[0][1]
+            case(f"second start {job}", job == "K", [*follow(), again])
+        case("wrong finish", False, [*follow()[:2], follow("K")[-1]])
+        case("second finish", False, [*follow(), (dict(end, id="again"), follow()[-1][1])])
+        for revision in (0, True, 2**53):
+            case(f"no display, revision {revision}", False,
+                 [(dict(id="other", click="Solve", starts=True), follow(revision=revision)[0][1])])
+        for revision in (1, 3, 0, -1, True, None, "2", 2.5, 2**53):
+            case(f"revision {revision!r}", False, follow(revision=revision))
+        absent = follow()
+        del absent[0][1]["started"]["revision"]
+        case("missing revision", False, absent)
+        for job in ("", "  ", 12):
+            case(f"job {job!r}", False, follow(job))
+            case(f"full job {job!r}", False, [full(job)])
+            case(f"held job {job!r}", False, [full("A"), hold(job), full(job, True)])
+        case("start reuses full", False, [full("J"), *follow()])
+        case("full reuses start", False, [*follow(), full("J")])
+        case("held reuses start", False, [*follow("H"), *held])
+        case("start during hold", False, [*held[:2], *follow("H"), held[-1]])
+        case("start after delivery", False, [*held, *follow("H")])
+        step, action = full("A")
+        case("replay after another job", False, [full("A"), *follow(), (dict(step, id="again"), action)])
+
+        module = Path(reader.__file__).with_name("product.mjs").as_uri()
+        script = f"""
+            import {{readFileSync}} from "node:fs";
+            import {{productFailures}} from {json.dumps(module)};
+            const cases = JSON.parse(readFileSync(0, "utf8"));
+            const identity = {{title:"SWBPIPE", capabilities:["read_capabilities"]}};
+            console.log(JSON.stringify(cases.map(([, , steps, actions]) => {{
+                const rows = actions.map((a, i) => ({{...a, observed:[{{label:steps[i].read, value:steps[i].expect}}]}}));
+                return productFailures({{steps}}, {{identity, steps:rows}}, 3);
+            }})));
+        """
+        answers = subprocess.check_output(["node", "--input-type=module", "-e", script], input=json.dumps(cases), text=True)
+        for (name, valid, steps, actions), failures in zip(cases, json.loads(answers), strict=True):
+            with self.subTest(case=name, reader="Node"):
+                if valid:
+                    self.assertEqual(failures, [])
+                else:
+                    self.assertRegex(failures[0] if failures else "", "PRODUCT-SOLVE")
+            with self.subTest(case=name, reader="Python"):
+                launch = dict(file="test", pid=3, actions=actions)
+                expected = {("test", step["id"]): step for step in steps}
+                if valid:
+                    reader.check_actions(launch, expected, False, Path(), {})
+                else:
+                    with self.assertRaises(ValueError):
+                        reader.check_actions(launch, expected, False, Path(), {})
 
     def test_file_choice_requires_a_single_named_click(self):
         plan = dict(click="Save", choose={"save": "Beam.json"})
