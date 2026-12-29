@@ -315,7 +315,7 @@ fn case_outcomes(
         .status
         .as_ref()
         .is_some_and(|status| status.mechanics == "MECHANICS_SOLVED");
-    let quantities = table.quantities()?;
+    let quantities = table.case_quantities()?;
     let mut outcomes = Vec::new();
     for case in cases {
         // Why: A withheld subtraction or range can still carry its operands' modulus basis records.

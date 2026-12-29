@@ -1,4 +1,6 @@
 //! The temporary observation build runs this test through the same worker and native session.
+#[path = "bend.rs"]
+mod bend;
 use super::{solve, support::*};
 use std::{
     collections::BTreeMap,
@@ -325,6 +327,28 @@ fn check_recording(events: Vec<Read>, count: usize) {
     }
 }
 
+fn check_mixed_recording(catalog: &Capabilities) {
+    let session = start(catalog, bend::elbow(catalog, false));
+    let (revision, model) = session.current();
+    let original = solve_straight_model(&model, PreviewSolverMode::SparseInteractive).unwrap();
+    let count = original.results.len();
+    let inputs = original
+        .results
+        .iter()
+        .filter(|row| row.basis_ref.is_none());
+    assert_eq!(
+        inputs.map(|row| row.kind.as_str()).collect::<Vec<_>>(),
+        ["curved_bend_macro_element_review"; 2]
+    );
+    assert!(original.results.iter().any(|row| row.basis_ref.is_some()));
+    observed::begin(original.results.iter().map(|row| row.value.to_bits()));
+    drop(original);
+    let id = solve(&session, revision);
+    session.solved(&id, revision).unwrap().check_storage();
+    check_recording(observed::events(), count);
+    observed::end();
+}
+
 #[test]
 fn one_worker_frame_supplies_limited_reads_and_a_bounded_stream() {
     let catalog = catalogue();
@@ -376,6 +400,7 @@ fn one_worker_frame_supplies_limited_reads_and_a_bounded_stream() {
     result.check_storage();
     assert!(observed::samples() - recorded > count);
     observed::end();
+    check_mixed_recording(&catalog);
     println!(
         "Observed one worker frame, {count} rows, {} arrays and streams of {global} and {count} rows",
         places.len()

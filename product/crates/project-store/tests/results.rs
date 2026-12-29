@@ -125,6 +125,12 @@ fn an_array_or_a_search_by_name_reads_no_value_outside_its_answer() {
     assert_eq!(model, (1, 1));
     let quantities = read(Need::Quantities, &|held| held.quantities().unwrap().len());
     assert!(quantities.0 > 50 && quantities.1 == 0, "{quantities:?}");
+    let cases = read(Need::Quantities, &|held| {
+        let groups = held.case_quantities().unwrap();
+        assert!(groups.iter().all(|group| group.basis.is_some()));
+        groups.len()
+    });
+    assert_eq!(cases, (quantities.0 - 1, 0));
     let named = read(Need::Search(1000), &|held| {
         let mut query = page(0, 1000);
         query.filter.entities = vec!["node:2".into()];

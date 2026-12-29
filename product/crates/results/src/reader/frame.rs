@@ -483,7 +483,7 @@ impl Frame {
         })
     }
 
-    pub(super) fn counts(&self) -> Result<Counts<'_>, String> {
+    pub(super) fn counts(&self, include_model: bool) -> Result<Counts<'_>, String> {
         let mut groups = BTreeMap::new();
         let mut indexed = 0;
         self.visit_groups(|(ty, id, kind), words| {
@@ -495,7 +495,7 @@ impl Frame {
             Ok(())
         })?;
         // Why: Model-level readings have no basis and are absent from the array directory.
-        if indexed < self.count {
+        if include_model && indexed < self.count {
             for i in self.model_rows() {
                 *groups.entry((None, self.text(i, Kind)?)).or_default() += 1;
             }
@@ -687,6 +687,10 @@ mod tests {
         );
         assert_eq!(groups[0].count, 3);
         assert!(groups[0].basis.is_none());
+        assert_eq!(
+            serde_json::json!(table.case_quantities().unwrap()),
+            serde_json::json!(&groups[1..])
+        );
         let model = table.model_view_array(groups[0].kind).unwrap();
         let entries = model
             .entries
@@ -775,9 +779,20 @@ mod tests {
         bytes[index + 12..index + 16].copy_from_slice(&0u32.to_le_bytes());
         let invalid = held(bytes, registry.clone());
         assert!(invalid.quantities().is_err());
+        assert!(invalid.case_quantities().is_err());
         assert!(invalid
             .model_view_array("global_nodal_displacement_x")
             .is_err());
+
+        // Why: Distinct directory offsets can still spell the same case and kind.
+        let (mut duplicate, _) = frame();
+        let start = read_word(&duplicate, slot(1, Kind)) as usize * WORD + WORD;
+        let axis = start + "global_nodal_displacement_".len();
+        assert_eq!(duplicate[axis], b'y');
+        duplicate[axis] = b'x';
+        let ambiguous = held(duplicate, registry.clone());
+        assert!(ambiguous.quantities().is_err());
+        assert!(ambiguous.case_quantities().is_err());
 
         let mut unknown = registry
             .get("global_nodal_displacement_x")
@@ -785,6 +800,9 @@ mod tests {
             .example
             .clone();
         unknown.kind = "unlisted".into();
+        assert!(held(single(unknown.clone()), registry.clone())
+            .case_quantities()
+            .is_err());
         assert!(held(single(unknown.clone()), registry.clone())
             .quantities()
             .is_err());
