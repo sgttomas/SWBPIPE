@@ -340,7 +340,7 @@ impl<'a, D: Document> History<'a, D> {
         let (start, seed) = self.start(first);
         let mut result = match seed {
             Seed::Editor(editor) => editor.clone(),
-            Seed::Cached(state) => state.restore(&self.opening),
+            Seed::Cached(state) => state.restore(&self.current),
         };
         let mut replayed = 0;
         let mut writers = BTreeMap::new();

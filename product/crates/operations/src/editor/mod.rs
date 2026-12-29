@@ -32,6 +32,7 @@ use open_pipe_stress_canonical_json::model::{
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::Arc;
 
 fn input(text: &str) -> Result<Canonical, String> {
     Canonical::declared(text, |path| match path {
@@ -164,9 +165,10 @@ impl Document for () {
 #[derive(Clone)]
 pub struct Editor<'a, D> {
     operations: &'a Catalogue,
-    model: Model,
+    // Why: Model edits replace the whole model. The other document can change without copying it.
+    model: Arc<Model>,
     other: D,
-    sources: std::sync::Arc<Sources>,
+    sources: Arc<Sources>,
 }
 
 impl<'a, D: Document> Editor<'a, D> {
@@ -176,7 +178,7 @@ impl<'a, D: Document> Editor<'a, D> {
         model.stored();
         Ok(Self {
             operations,
-            model,
+            model: Arc::new(model),
             other,
             sources: Default::default(),
         })
@@ -416,7 +418,7 @@ impl<'a, D: Document> Editor<'a, D> {
             change.affected_loads.extend(swung);
         }
         let entries = history::Entries::new(&self.model, &next, changes.transfers);
-        self.model = next;
+        self.model = Arc::new(next);
         change.entries = changes.entries;
         Ok(entries)
     }

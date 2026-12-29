@@ -9,6 +9,7 @@ use std::fs;
 
 #[path = "../../../../../model-records/tests/support/cantilever.rs"]
 mod beam;
+mod reuse;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const LOW: usize = 15_000;

@@ -181,16 +181,40 @@ impl<D: Document> State<D> {
             + fresh.map(|row| row.weight).sum::<usize>()
     }
 
-    pub(super) fn restore<'a>(&self, editor: &Editor<'a, D>) -> Editor<'a, D> {
+    // Why: The index and stored text both derive from these records in this order.
+    fn matches(&self, data: &Draft) -> bool {
+        let Draft {
+            schema_version,
+            project,
+            records,
+        } = data;
+        self.schema == *schema_version
+            && self.records.len() == records.len()
+            && same(&self.project.record, project)
+            && self
+                .records
+                .iter()
+                .zip(records)
+                .all(|(held, row)| same(&held.record, row))
+    }
+
+    fn model(&self, current: &Arc<Model>) -> Arc<Model> {
+        if self.matches(current.records()) {
+            return Arc::clone(current);
+        }
         let data = Draft {
             schema_version: self.schema.clone(),
             project: self.project.record.clone(),
             records: self.records.iter().map(|r| r.record.clone()).collect(),
         };
+        // Why: These records passed the same validation when this state was made.
+        Arc::new(Model::from_records(data).unwrap())
+    }
+
+    pub(super) fn restore<'a>(&self, editor: &Editor<'a, D>) -> Editor<'a, D> {
         Editor {
             operations: editor.operations,
-            // Why: These records passed the same validation when this state was made.
-            model: Model::from_records(data).unwrap(),
+            model: self.model(&editor.model),
             other: (*self.other).clone(),
             sources: Arc::clone(&editor.sources),
         }
