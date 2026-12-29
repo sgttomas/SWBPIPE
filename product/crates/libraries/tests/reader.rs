@@ -48,7 +48,7 @@ fn examples() -> Value {
             "Plover":{"kind":"hanger","family":"variable_spring_hanger","values":{
                 "cold_load":q(875.0,"N","trial L"),
                 "travel_range":q(23.75,"mm","travel M"),
-                "spring_stiffness":q(7100.0,"N/m","spring M"),
+                "spring_stiffness":{"value":7100.0,"unit":"N/m","dof":"UY","source":"Invented spring M"},
                 "variation_limit":q(0.1875,"1","limit N")}},
             "Sora":{"kind":"hanger","family":"constant_effort_support","values":{
                 "constant_load":q(231.5,"lbf","trial P"),
@@ -80,6 +80,7 @@ fn compare(name: &str, expected: &Value, actual: &Record) {
         );
         assert_eq!(got.unit, value["unit"], "{name}.{field}");
         assert_eq!(got.source, value["source"], "{name}.{field}");
+        assert_eq!(got.dof.as_deref(), value["dof"].as_str(), "{name}.{field}");
     }
 }
 
@@ -308,7 +309,7 @@ fn checks_hardware_as_supplied_without_filtering_for_a_selection() {
             "hot_load":q(90.0,"N","hot"),
             "working_load_minimum":q(71.0,"N","lower"),
             "working_load_maximum":q(99.0,"N","upper"),
-            "spring_stiffness":q(17.25,"lbf/in","spring"),
+            "spring_stiffness":{"value":17.25,"unit":"lbf/in","dof":"UZ","source":"Invented spring"},
             "travel_range":q(1.5,"in","travel"),
             "movement_limit":q(23.0,"mm","stop"),
             "variation_limit":q(0.2,"1","criterion")
@@ -359,6 +360,47 @@ fn checks_hardware_as_supplied_without_filtering_for_a_selection() {
     row["source_reference"] = json!("Invented old record source");
     rejected(&row, "unrecognized record metadata");
     let mut row = hardware;
-    row["values"]["spring_stiffness"]["dof"] = json!("UX");
+    row["values"]["spring_stiffness"]["extra"] = json!("UX");
     rejected(&row, "unrecognized quantity metadata");
+}
+
+#[test]
+fn preserves_the_supplied_rate_and_axis_together_or_rejects_the_record() {
+    let read = |row: &Value| {
+        let input = json!({"version":"test","records":{"Plover":row}});
+        Library::read("Rates.json", input.to_string().as_bytes()).unwrap()
+    };
+    let mut row = examples()["records"]["Plover"].clone();
+    for axis in ["UX", "UY", "UZ"] {
+        row["values"]["spring_stiffness"]["dof"] = json!(axis);
+        let library = read(&row);
+        assert_eq!(library.unreadable(), []);
+        compare("Plover", &row, &library.records()["Plover"]);
+    }
+    let reject = |bad: &Value| {
+        let library = read(bad);
+        assert!(library.records().is_empty(), "{bad}");
+        assert_eq!(library.unreadable().len(), 1);
+        assert_eq!(library.unreadable()[0].name, "Plover");
+        assert!(library.origin("Plover").is_none());
+    };
+    for missing in ["dof", "value", "unit", "source"] {
+        let mut bad = row.clone();
+        bad["values"]["spring_stiffness"]
+            .as_object_mut()
+            .unwrap()
+            .remove(missing);
+        reject(&bad);
+    }
+    for axis in [json!("RX"), json!(""), json!("ux"), json!(1), Value::Null] {
+        let mut bad = row.clone();
+        bad["values"]["spring_stiffness"]["dof"] = axis;
+        reject(&bad);
+    }
+    let mut bad = row.clone();
+    bad["values"]["spring_stiffness"]["unit"] = json!("N");
+    reject(&bad);
+    let mut bad = row;
+    bad["values"]["cold_load"]["dof"] = json!("UX");
+    reject(&bad);
 }

@@ -71,6 +71,18 @@ pub(super) fn record(text: &str) -> Result<Record, String> {
         if quantity.source.trim().is_empty() {
             return Err(format!("Missing source for {field}"));
         }
+        if kind == LibraryKind::Hanger && field == "spring_stiffness" {
+            let axis = &MODEL.records["support"].fields["stiffness_axis"];
+            if !quantity
+                .dof
+                .as_ref()
+                .is_some_and(|dof| MODEL.types[axis].of.contains(dof))
+            {
+                return Err("Supply a valid dof with spring_stiffness".into());
+            }
+        } else if raw.get("dof").is_some() {
+            return Err(format!("Unexpected dof on {field}"));
+        }
         let target = family.as_deref().unwrap_or(kind.token());
         if kind == LibraryKind::Hanger {
             check_hanger(field, &quantity)?;

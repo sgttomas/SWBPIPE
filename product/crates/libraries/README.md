@@ -23,6 +23,7 @@ A file can mix all four kinds. This example uses invented quantities.
       "kind": "hanger",
       "family": "variable_spring_hanger",
       "values": {
+        "spring_stiffness": {"value": 7100, "unit": "N/m", "dof": "UY", "source": "Invented rate M"},
         "variation_limit": {"value": 0.1875, "unit": "1", "source": "Invented limit N"}
       }
     }
@@ -46,6 +47,12 @@ converts quantities nor supplies missing fields.
   load is a nonnegative fraction with unit `1`. Other hardware quantities
   are positive. Give both working load limits in the same unit, with the
   minimum below the maximum, or leave both out.
+  A `spring_stiffness` quantity must include its supplied `dof` (`UX`, `UY`
+  or `UZ`). Its source covers the rate and axis together. No other quantity
+  accepts a `dof`. This describes the hardware and leaves placement open.
+  A record without the spring rate and axis, working range or travel can
+  still supply a stated criterion for inspection. The reader makes no
+  selection and supplies none of the missing data.
 
 A file error names the file. A record error appears in `unreadable()` under
 the record name and excludes the entire record from `records()`. Other

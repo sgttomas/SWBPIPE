@@ -49,6 +49,8 @@ pub struct SourcedQuantity {
     pub value: f64,
     pub unit: String,
     pub source: String,
+    /// The supplied axis of a hanger spring rate, independent of placement.
+    pub dof: Option<String>,
 }
 
 #[derive(Debug)]
