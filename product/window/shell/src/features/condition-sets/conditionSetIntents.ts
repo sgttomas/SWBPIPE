@@ -68,7 +68,10 @@ export const marks = ["use_added_weight", "use_wind_exposure"] as const;
 export function conditionUseIntent(target: string, data: FormData | null): Change {
   if (!data) return {operation: "clear_load_case_condition_use", arguments: {target}};
   const values: Values = {};
-  for (const key of choices) if (data.get(key)) values[key] = text(data, key);
+  for (const key of choices) {
+    const id = data.get(key);
+    if (id) values[key] = identityValue(id);
+  }
   for (const key of marks) {
     const choice = data.get(key);
     if (choice === "Yes" || choice === "No") values[key] = choice === "Yes";
