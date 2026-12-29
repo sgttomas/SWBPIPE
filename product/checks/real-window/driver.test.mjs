@@ -74,6 +74,25 @@ function drive(plan, { document, driver = DRIVER, transformCallback, timer = set
 
 const plan = (steps, ending = "quit") => ({ nonce: "n", head: "h", launch: 1, ending, steps });
 
+test("a quit waits for the native question and fails if it never arrives", async () => {
+  const step = {id:"quit", quit:"key"};
+  const question = "Quitting will discard a solve that is still running.";
+  for (const answer of [question, null]) {
+    let elapsed = 0;
+    const trial = {...page(), clock: {now: () => elapsed}};
+    const {report, calls} = await drive({window:"product", ...plan([step])}, trial, name => {
+      if (name === "read_capabilities") return {};
+      if (name === "native_smoke_pause") elapsed += 1000;
+      if (name === "native_smoke_question") return elapsed < 2000 ? null : answer;
+    });
+    const presses = calls.filter(([name]) => name === "native_smoke_press_quit");
+    assert.deepEqual(JSON.parse(JSON.stringify(presses)), [["native_smoke_press_quit", {how:"key", keep:true}]]);
+    assert.equal(report.completed, !!answer);
+    if (answer) assert.deepEqual(report.steps[0].quit, {how:"key", question});
+    else assert.match(report.steps[0].error, /No question after a quit by key/);
+  }
+});
+
 test("the solve step reads only the job whose outcome it received, even with another preview open", async () => {
   const trial = page();
   const lists = "ol,ul,[role=list]";

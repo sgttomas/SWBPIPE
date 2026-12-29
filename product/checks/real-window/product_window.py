@@ -208,8 +208,15 @@ def check_actions(launch, expected, setup, fixtures, known):
                 changed = action["tool"]["after"]["revision"]
         elif "toolCheck" in step:
             raise ValueError("Unexpected Engine verification")
-        if action.get("quit") != (dict(how=step["quit"], question=step["asks"]) if "quit" in step else None):
+        if ("quit" in step) != ("quit" in action):
             raise ValueError("Missing or wrong question for a quit")
+        if "quit" in step:
+            asks = step.get("asks")
+            if (step["quit"] not in ("menu", "key", "dock", "logout") or not isinstance(asks, str)
+                    or not asks.strip() or action["quit"] != dict(how=step["quit"], question=asks)
+                    or {"call", "solve", "click", "enter", "select", "scroll", "choose", "starts", "ended",
+                        "holdOutcome"}.intersection(step)):
+                raise ValueError("Missing or wrong question for a quit")
         if ("starts" in step) != ("started" in action) or ("ended" in step) != ("ended" in action):
             raise ValueError("Missing or unexpected running solve")
         if "started" in action:

@@ -462,6 +462,12 @@ class Product(unittest.TestCase):
                 check(step, **bad)
         with self.assertRaises(ValueError):
             check({}, quit=dict(how="menu", question=lost))
+        with self.assertRaises(ValueError):
+            check({}, quit=None)
+        for wrong in (dict(quit="menu"), dict(quit="menu", asks=" "), dict(quit="exit", asks=lost),
+                      dict(step, click="Solve"), dict(step, ended="first")):
+            with self.subTest(step=wrong), self.assertRaises(ValueError):
+                check(wrong, quit=dict(how=wrong["quit"], question=wrong.get("asks")))
 
     def test_a_followed_solve_must_end_as_itself(self):
         begin, end = dict(click="Solve", starts=True), dict(ended="start")
