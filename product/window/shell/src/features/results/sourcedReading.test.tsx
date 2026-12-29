@@ -206,7 +206,7 @@ example("a sourced SI reading rejects an inverted sign but permits conversion un
   const tiny = "-0." + "0".repeat(323) + "5";
   assert.equal(Number(tiny), -Number.MIN_VALUE);
   assert.equal((await lookup(-Number.MIN_VALUE, tiny + " mm", -0, "-0.00000"))?.reading?.value, "-0.00000 m");
-  // The native conversion can add a zero offset after scaling a negative subnormal to zero.
+  // Why: The native conversion can add a zero offset after scaling a negative subnormal to zero.
   assert.equal((await lookup(-Number.MIN_VALUE, tiny + " mm", 0, "0.00000"))?.reading?.value, "0.00000 m");
   await assert.rejects(lookup(-Number.MIN_VALUE, tiny + " mm", 0, "-0.00000"), /disagree/);
   await assert.rejects(lookup(-Number.MIN_VALUE, tiny + " mm", -0, "0.00000"), /disagree/);

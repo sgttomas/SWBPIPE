@@ -9,7 +9,7 @@ export function tablePlace(page:ResultTable, item:ResultRow) {
   return resultPlace(page.names,filterKey(page,item,"entity"),filterKey(page,item,"kind"),filterKey(page,item,"station"));
 }
 
-// The model's element_ref records other than straight pipes are drawn as components.
+// Why: The model's element_ref records other than straight pipes are drawn as components.
 const components = new Set(["bend", "tee", "branch", "reducer", "valve", "flange", "expansion_joint",
   "rigid", "olet", "instrument", "cap", "unclassified"]);
 
@@ -17,7 +17,6 @@ function matchesSI({ row, si_unit, si_value, si_shown }: ViewReading) {
   if (row.value === null || si_value === null || !Number.isFinite(si_value)) return false;
   if ((row.value === 0 || row.unit === si_unit) && !Object.is(si_value, row.value)) return false;
   // Why: Scaling can underflow and the reader's zero offset can remove a negative sign.
-  // Use the published SI zero, including its sign, without repeating the conversion.
   if (si_value === 0) return si_shown === (Object.is(si_value, -0) ? "-0.00000 " : "0.00000 ") + si_unit;
   return (row.value < 0) === (si_value < 0);
 }

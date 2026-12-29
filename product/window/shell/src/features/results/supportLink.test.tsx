@@ -4,7 +4,7 @@ import { useModelSelection } from "../workspace/modelSelection.js";
 import { ResultsPanel } from "./ResultsPanel.js";
 import { locateResult } from "./locateResult.js";
 
-// The supplied range-envelope preview has a sliding support and a hanger governed by two cases.
+// Why: The supplied range-envelope preview has a sliding support and a hanger governed by two cases.
 const entity = "support:NL-130-FRIC";
 const basis = { ref_type: "load_case", ref_id: "load:L-100" };
 const nonlinear = [
