@@ -26,6 +26,8 @@ fn model() -> Model {
     rows.retain(|row| {
         row["id"] != "unused-node"
             && row["id"] != "example-spring"
+            && row["id"] != "example-bearing"
+            && row["id"] != "example-friction"
             && matches!(
                 row["kind"].as_str().unwrap(),
                 "pipe"
@@ -156,6 +158,9 @@ fn prerequisites(
             ..
         } => match kind.as_str() {
             "pressure_region" => (&["inlet-end", "outlet-end"], None),
+            "support_choice" if op.name == "create_friction_override" => {
+                (&["example-bearing", "example-friction"], None)
+            }
             "support_choice" => (
                 &["example-spring"],
                 Some("support[example-spring].family linear_spring has no straight static mapping"),
@@ -453,6 +458,7 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
     let mut unavailable = Vec::new();
     let mut unproved = Vec::new();
     let mut linked_solves = 0;
+    let mut friction_solves = std::collections::BTreeSet::new();
     // Why: An edit of the open pack leaves the model and its solve current. tests/evaluate_rules.rs holds that.
     let of_the_model = || editor.operations().filter(|op| !matches!(op.effect, Action::Other { .. }));
     let trials = of_the_model().flat_map(|op| {
@@ -550,9 +556,12 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
                     unavailable.push(format!("{name}: unattached node"));
                 }
             } else {
+                if name == "create_friction_override" {
+                    assert!(friction_solves.insert((command_name, by_assistant)));
+                }
                 if command_name == name {
                     solved_count += 1;
-                } else {
+                } else if name != "create_friction_override" {
                     linked_solves += 1;
                 }
             }
@@ -601,10 +610,20 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
         "Successful pre-edit solves {solved_count}. No completed mechanics before these edits {unavailable:?}"
     );
     println!(
-        "Unproved individual pre-edit comparisons {unproved:?}. Separately solved linked creations {linked_solves}"
+        "Unproved individual pre-edit comparisons {unproved:?}. Separately solved linked creations {linked_solves}. Friction comparisons (command, assistant) {friction_solves:?}"
     );
     assert_eq!(unproved.len(), 2);
     assert_eq!(linked_solves, 4);
+    if editor.operation("create_friction_override").is_ok() {
+        for command in ["create_friction_override", "apply_changes"] {
+            for assistant in [false, true] {
+                assert!(
+                    friction_solves.contains(&(command, assistant)),
+                    "Missing pre-edit solve for friction via {command}, assistant={assistant}"
+                );
+            }
+        }
+    }
     assert_eq!(
         solved_count + 2 * (unavailable.len() + unproved.len()),
         2 * of_the_model().count()

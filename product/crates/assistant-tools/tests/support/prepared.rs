@@ -148,6 +148,17 @@ pub fn prepared() -> Desktop {
             json!({"name":"Example pack","version":"1","checksum":"a".repeat(64),
             "redistribution_status":"invented_non_engineering_example"}),
         ),
+        (
+            "support",
+            "example-bearing",
+            json!({"node":"end","family":"guide","restraints":["UZ"]}),
+        ),
+        (
+            "support",
+            "example-friction",
+            json!({"node":"end","family":"friction","restraints":["UY"],
+            "normal_support":"example-bearing","friction_coefficient":q(0.3,"1")}),
+        ),
     ] {
         let mut fields = serde_json::Map::new();
         for (name, value) in values.as_object().unwrap() {

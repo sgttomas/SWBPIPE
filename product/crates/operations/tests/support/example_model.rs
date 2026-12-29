@@ -109,6 +109,17 @@ pub fn example_document() -> Model {
             "spare-envelope",
             json!({"operands":["base-case","run-case"]}),
         ),
+        (
+            "support",
+            "example-bearing",
+            json!({"node":"end","family":"guide","restraints":["UZ"]}),
+        ),
+        (
+            "support",
+            "example-friction",
+            json!({"node":"end","family":"friction","restraints":["UY"],
+            "normal_support":"example-bearing","friction_coefficient":q(0.3,"1")}),
+        ),
     ] {
         let fields: Value = values
             .as_object()
