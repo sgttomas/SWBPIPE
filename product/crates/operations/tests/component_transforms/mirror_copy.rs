@@ -187,7 +187,9 @@ fn a_mirrored_reducer_keeps_its_join_and_fixed_weight_across_independent_edits()
         assert_eq!(stored(&after, "A2", ""), [2., 1., 3.]);
         assert_eq!(stored(&after, "R2", "local_y"), X);
         assert_eq!(stored(&after, "R2", "eccentric_offset"), [0.125, 0., -0.25]);
+        let loads = after.get("case").unwrap().list("loads").unwrap();
         for id in ["AB2:force", "AB2:weight"] {
+            assert_eq!(loads.iter().filter(|name| *name == id).count(), 1);
             let load = after.get(id).unwrap();
             assert_eq!(load.text("element"), Some("R2"));
             assert_eq!(load.quantity("distance").unwrap().value, 1.5);
@@ -196,7 +198,7 @@ fn a_mirrored_reducer_keeps_its_join_and_fixed_weight_across_independent_edits()
         assert_eq!(stored(&after, "AB2:force", "force"), [3., 2., -4.]);
         assert_eq!(stored(&after, "AB2:force", "moment"), [6., -5., -7.]);
         assert_eq!(stored(&after, "AB2:weight", "force"), [0., -8., 0.]);
-        // The lever arm from A2 is (-0.5, 5.75, 0.75) m for both actions.
+        // Why: Both actions have the same arm from A2, (-0.5, 5.75, 0.75) m. Only the ordinary force turns.
         assert_eq!(
             root_moment(&after, "AB2:force", "A2"),
             [-18.5, -4.75, -25.25]
