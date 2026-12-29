@@ -17,6 +17,7 @@ import {
   termsDraftProblem, type TermDraft
 } from "./combinationAuthoring.js";
 import {SeismicTemplateSection} from "./SeismicTemplateSection.js";
+import {canEnterSeismicLoad, seismicFields, SeismicLoadEntry, SeismicSolveStatus} from "./SeismicLoadEntry.js";
 import {SEISMIC_TEMPLATE_LABEL} from "./seismicTemplate.js";
 import {CaseSectionList, More, basisLabel, categoryLabel, directionLabel, plural} from "./LoadsPageParts.js";
 import {buildDeleteCombinationIntent, buildDeleteCombinationTermIntent, combinationReferencePaths} from "./combinationDelete.js";
@@ -25,7 +26,7 @@ import {Text, NumberText, replaceAt} from "./loadStateAuthoring.js";
 import {EverySourceFill} from "./BulkFillControls.js";
 
 type Records = readonly TableRow[];
-const tasks = ["New load","New case","Edit case","Edit load","New combination","Edit combination","New envelope","Edit envelope",SEISMIC_TEMPLATE_LABEL];
+const tasks = ["New load","New seismic load","New case","Edit case","Edit load","New combination","Edit combination","New envelope","Edit envelope",SEISMIC_TEMPLATE_LABEL];
 const ids = (records:Records,kind:string)=>records.filter(row=>row.kind===kind).map(row=>row.id);
 
 function choose(title:string, value:string, choices:readonly string[], set:(item:string)=>void,
@@ -187,7 +188,7 @@ function PrimitiveEditor({row,...props}:EntryProps & {row:TableRow}) {
   });
   const command = editRoute(props,row,field);
   return <>
-    <Current row={row}/>
+    <Current row={row} fields={row.kind==="seismic_load" ? seismicFields(row) : undefined}/>
     {cases.length>0 && <p>Used by {cases.join(", ")}. {options.length>0
       ? "A change applies in every case using this load." : "It can only be deleted here."}</p>}
     {options.length>0 && choose("Component",field,options,setField,label)}
@@ -433,6 +434,8 @@ function LoadCaseManagerPanelForDocument(props:EntryProps) {
   const kind = task.slice(5);
   const choices = records.filter(row=>kind==="load" ? row.kind.endsWith("_load") || row.kind==="imposed_motion" : row.kind===kind);
   const row=choices.find(item=>item.id===id);
+  const seismic = canEnterSeismicLoad(props.offered);
+  const addingSeismic = seismic && task==="New seismic load";
   return <>
     <div>
       <span id={inventory}>Load inventory</span>{" "}
@@ -448,7 +451,10 @@ function LoadCaseManagerPanelForDocument(props:EntryProps) {
       props.draft?.clear();
       setTask(event.currentTarget.value);
       setId("");
-    }}>{tasks.filter(name=>!name.includes("envelope") || props.offered.has("create_envelope")).map(name=><option key={name}>{name}</option>)}</select></label>
+    }}>{tasks.filter(name=>name==="New seismic load" ? seismic :
+      !name.includes("envelope") || props.offered.has("create_envelope")).map(name=><option key={name}>{name}</option>)}</select></label>
+    <SeismicSolveStatus records={records} adding={addingSeismic}/>
+    {addingSeismic && <SeismicLoadEntry records={records}/>}
     {task==="New envelope" && <Envelope {...props}/>}
     {row && task==="Edit envelope" && <Envelope key={row.id} {...props} row={row}/>}
     {task==="New load" && <NewLoad {...props}/>}
