@@ -13,13 +13,18 @@ for (let p=0; p<pdf.pageCount; p++) {
     const tokens=/\S+/g;
     while ((match=tokens.exec(text))) {
         const box=page.selectionForRange($.NSMakeRange(match.index,match[0].length)).boundsForPage(page);
-        lines += [p+1,box.origin.x,612-box.origin.y-box.size.height,match[0]].join("\t")+"\n";
+        lines += [p+1,box.origin.x,612-box.origin.y-box.size.height,box.size.height,match[0]].join("\t")+"\n";
     }
     $.NSFileHandle.fileHandleWithStandardOutput.writeData($(lines).dataUsingEncoding($.NSUTF8StringEncoding));
 }
 "#;
 
-fn lines(pdf: &[u8]) -> BTreeMap<(usize, i32), Vec<(i32, String)>> {
+struct Line {
+    height: i32,
+    words: Vec<(i32, String)>,
+}
+
+fn lines(pdf: &[u8]) -> BTreeMap<(usize, i32), Line> {
     let mac = cfg!(target_os = "macos");
     let raw = if mac {
         extract(
@@ -33,20 +38,25 @@ fn lines(pdf: &[u8]) -> BTreeMap<(usize, i32), Vec<(i32, String)>> {
     let mut lines = BTreeMap::new();
     for line in raw.lines() {
         let cols: Vec<_> = line.split('\t').collect();
-        let (p, x, y, word) = if mac {
-            (cols[0], cols[1], cols[2], cols[3])
+        let (p, x, y, height, word) = if mac {
+            (cols[0], cols[1], cols[2], cols[3], cols[4])
         } else if cols[0] == "5" {
-            (cols[1], cols[6], cols[7], cols[11])
+            (cols[1], cols[6], cols[7], cols[9], cols[11])
         } else {
             continue;
         };
         let x = x.parse::<f64>().unwrap().round() as i32;
         let y = y.parse::<f64>().unwrap().round() as i32;
         if (103..556).contains(&y) {
-            lines
+            let height = (height.parse::<f64>().unwrap() * 100.).round() as i32;
+            let line = lines
                 .entry((p.parse().unwrap(), y))
-                .or_insert_with(Vec::new)
-                .push((x, word.to_owned()));
+                .or_insert_with(|| Line {
+                    height,
+                    words: vec![],
+                });
+            assert_eq!(line.height, height);
+            line.words.push((x, word.to_owned()));
         }
     }
     lines
@@ -82,23 +92,41 @@ pub(super) struct InputRow {
 pub(super) fn rows(pdf: &[u8]) -> Vec<InputRow> {
     let mut rows: Vec<InputRow> = vec![];
     let mut group = String::new();
-    let mut header = false;
+    // Why: A wrapped ID may start with any row marker. Measure the first heading in the finished PDF.
+    let lines = lines(pdf);
+    let heading_height = lines
+        .first_key_value()
+        .expect("Missing input listing")
+        .1
+        .height;
+    let mut in_heading = false;
+    let mut continued = false;
     let mut page = 0;
-    for ((next, _), mut tokens) in lines(pdf) {
+    for ((next, _), line) in lines {
+        let header = line.height == heading_height;
+        let mut tokens = line.words;
         tokens.sort();
         let (x, first) = &tokens[0];
         if page != next {
-            assert_eq!(first, "Record");
+            assert!(header && !in_heading);
             page = next;
         }
-        if *x < 90 {
-            if first == "Record" {
+        if header {
+            assert!(!continued && *x < 90);
+            if !in_heading {
+                assert_eq!(first, "Record");
                 group.clear();
-                header = true;
-            } else if first == "(cont.)" {
+            }
+            in_heading = true;
+        } else {
+            assert!(!in_heading || *x < 90);
+            in_heading = false;
+            if continued {
+                assert!(*x < 90 && first == "(cont.)");
+                continued = false;
                 tokens.remove(0);
-            } else if let Ok(index) = first.parse::<usize>() {
-                header = false;
+            } else if *x < 90 {
+                let index = first.parse::<usize>().expect("Missing input row number");
                 tokens.remove(0);
                 if index == rows.len() {
                     assert_eq!(rows.last().unwrap().group, decoded(&group));
@@ -110,6 +138,7 @@ pub(super) fn rows(pdf: &[u8]) -> Vec<InputRow> {
                         .collect::<Vec<_>>()
                         .join(" ");
                     assert_eq!(decoded(&key), decoded(&rows.last().unwrap().columns[0]));
+                    continued = true;
                     continue;
                 }
                 assert_eq!(index, rows.len() + 1);
@@ -137,6 +166,7 @@ pub(super) fn rows(pdf: &[u8]) -> Vec<InputRow> {
             dst.push_str(&token);
         }
     }
+    assert!(!in_heading && !continued);
     for row in &mut rows {
         for col in &mut row.columns {
             *col = decoded(col);

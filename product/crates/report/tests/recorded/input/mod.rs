@@ -418,3 +418,57 @@ fn oversized_identity_has_a_named_row_on_every_continuation() {
     assert_eq!(input[2].columns[0], "x [length]");
     assert_eq!(input[2].columns[1], "7 [mm]");
 }
+
+fn wrapped_band(second: &str) {
+    let mut data = model(7.).records().clone();
+    data.records.retain(|r| r.kind == "node");
+    let node = &mut data.records[0];
+    let prefix = "A".repeat(99);
+    node.id = format!("{prefix} {second} end");
+    node.fields
+        .get_mut("x")
+        .unwrap()
+        .entered
+        .as_mut()
+        .unwrap()
+        .source
+        .note = Some("survey line ".repeat(200));
+    let original = Model::from_records(data).unwrap();
+    let project = Project::new().unwrap();
+    let id = record(&project, &original, "band", 2, vec![], "{}", vec![]);
+    let pdf = report(&project, &id, ONLY);
+    let sheets = pages(&pdf);
+    let heading = [
+        format!("Record 2 | node \"{prefix}"),
+        format!("{second} end\""),
+    ];
+    for sheet in &sheets {
+        let lines: Vec<_> = sheet.lines().map(words).collect();
+        assert!(lines.windows(2).any(|pair| pair == heading), "{sheet}");
+    }
+    assert!(
+        sheets
+            .iter()
+            .any(|page| words(page).contains("Continued | x [length]"))
+    );
+    verify(&original, &pdf);
+    let wrong = changed(&pdf, "7 [mm]", "8 [mm]");
+    let errors = differences(&original, &rows(&wrong));
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].contains("x [length]"));
+}
+
+#[test]
+fn wrapped_band_can_start_with_a_number() {
+    wrapped_band("23456");
+}
+
+#[test]
+fn wrapped_band_can_start_with_a_continuation_marker() {
+    wrapped_band("(cont.)");
+}
+
+#[test]
+fn wrapped_band_can_start_with_record() {
+    wrapped_band("Record");
+}
