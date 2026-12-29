@@ -539,3 +539,54 @@ test("renumbering cannot prove another block edit or borrow a neighbouring outco
     assert.ok(missing([...others, altered], item).includes(part), part);
   }
 });
+
+test("joined mirror owns six history and connection clauses and keeps its shared layout evidence", () => {
+  const { items: coverage } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url)));
+  function samples(name) {
+    const file = "steps/DEL-05-04/" + name + ".json";
+    const { steps } = JSON.parse(readFileSync(new URL(file, import.meta.url)));
+    return steps.filter(s => s.items.length).map(({ id, items, requirements, read, expect }) => ({
+      ...step("REQ-092", items[0], "DEL-05-04", typeof read === "string"
+        ? observation(read, expect) : observation("Window " + read.list, JSON.stringify(expect))),
+      file, id, items, requirements,
+    }));
+  }
+  const mirror = samples("component-copy");
+  const others = samples("renumber");
+  function gaps(rows, item) {
+    const result = check([...others, ...rows], { ...real, coverage });
+    const missing = result.unproved.find(row => row.id === "REQ-092").missing;
+    return missing.find(g => g.item === item).missingParts;
+  }
+  const clauses = [
+    ["connections after mirror by panel", "panel-count-layout"],
+    ["undo mirror by panel", "panel-undone", "after-panel-undo-layout"],
+    ["redo mirror by panel", "panel-restored-history", "panel-restored-count-layout"],
+    ["connections after mirror by tool", "engine-count-layout"],
+    ["undo mirror by tool", "engine-undone", "after-engine-undo-layout"],
+    ["redo mirror by tool", "engine-restored", "redo-count-layout"],
+  ];
+  const pending = gaps([], "SOW-032").filter(part => !clauses.some(([name]) => name === part));
+  assert.equal(pending.length, 36);
+  assert.deepEqual(gaps(mirror, "SOW-032"), pending);
+  const remaining = gaps(mirror, "SOW-029");
+  assert.ok(remaining.every(part => !part.includes("joined mirror")));
+  const reopened = rows => gaps(rows, "SOW-032").filter(part => !pending.includes(part));
+  for (const [part, ...ids] of clauses) {
+    const strip = mirror.map(row => ({ ...row, items: row.items.filter(item => item.part !== part) }));
+    assert.deepEqual(reopened(strip), [part]);
+    assert.deepEqual(gaps(strip, "SOW-029"), remaining);
+    for (const id of ids) {
+      const row = mirror.find(s => s.id === id);
+      assert.ok(row.items.some(item => item.item === "SOW-032" && item.part === part));
+      const omitted = mirror.filter(s => s !== row);
+      const altered = structuredClone(row);
+      altered.observed[0].value = "wrong";
+      for (const trial of [omitted, [...omitted, altered]]) {
+        assert.deepEqual(reopened(trial), [part]);
+        const shared = row.items.filter(item => item.item === "SOW-029").map(item => item.part);
+        assert.deepEqual(gaps(trial, "SOW-029").filter(name => !remaining.includes(name)), shared);
+      }
+    }
+  }
+});
