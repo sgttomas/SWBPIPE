@@ -251,14 +251,14 @@ fn input_bytes(e: &rules::Evaluation) -> Result<u64, ProjectError> {
     }
     let read = e.readings.iter().map(|r| (&r.input_id, &r.read));
     let entered = e.entered.iter().map(|r| (&r.input_id, &r.read));
-    // Allow the temporary Vec<String> and its minimum non-empty capacity.
+    // Why: The join holds a temporary vector of strings, even for a single input.
     let mut bytes = n
         .max(4)
         .checked_mul(size_of::<String>())
         .ok_or_else(too_large)?;
     for (id, amount) in read.chain(entered) {
         let scalar = crate::table::Scalar::number(amount.value);
-        // IF-12 prints "{id}: {value} {unit}" and separates the inputs with "; ".
+        // Why: IF-12 adds a colon and two spaces to each input, then separates inputs with a semicolon and space.
         let length = id
             .len()
             .checked_add(amount.unit.len())
