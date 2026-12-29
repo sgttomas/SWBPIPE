@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
+import {basename} from "node:path";
 
 const file="steps/DEL-10-04/retained-fields.json";
+const declaration=new URL("../../crates/operations/declarations/find_and_change.json",import.meta.url);
+const replacement=JSON.parse(readFileSync(declaration,"utf8"));
+assert.equal(replacement.name,basename(declaration.pathname,".json"));
+assert.deepEqual(replacement.effect,{action:"expand",fields:["range","field","find","replace"]});
 const fixture=JSON.parse(readFileSync(new URL("../../app/tests/fixtures/retained-fields.json",import.meta.url)));
 const records=fixture.records.filter(row=>row.kept?.length);
 
@@ -38,7 +43,7 @@ function check(steps,actions) {
     const {tool}=actions.get(id);
     const field="kept."+attr.key;
     const find=Buffer.from(attr.bytes).toString("utf8");
-    assert.equal(tool.name,"find_and_change",id);
+    assert.equal(tool.name,replacement.name,id);
     assert.deepEqual(tool.input.arguments,{target:record.id,run:{range:[record.id],field,find,replace:"Changed"}},id+" request");
     assert.deepEqual(tool.input.expected,{model:2},id);
     assert.deepEqual(tool.refusal,{reason:"kept_attribute"},id+" refusal");
@@ -101,4 +106,7 @@ export function verifyRetainedWindow(results) {
   const stale=structuredClone(calls);
   stale.get("refuse-gate").tool.refusal.reason="stale";
   assert.throws(()=>check(steps,stale),/refuse-gate refusal/);
+  const wrong=structuredClone(calls);
+  wrong.get("refuse-leg").tool.name="read_record";
+  assert.throws(()=>check(steps,wrong),/refuse-leg/);
 }

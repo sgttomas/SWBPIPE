@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {copyFileSync,readdirSync,readFileSync} from "node:fs";
-import {join} from "node:path";
+import {basename,join} from "node:path";
 import {distant,inventory,junction,pairs,places,results} from "./navigation-cases.mjs";
 
 const edits=[
@@ -169,18 +169,28 @@ export async function checkNavigation(work, run, runner, schema) {
   const original=JSON.parse(readFileSync(join(work,file)));
   // Why: Reading only fields the inspector rendered would miss an omitted, unentered property.
   const declarations=join(work,"product/crates/operations/declarations");
+  const path=join(work,"product/crates/operations/declarations/assign_section.json");
+  const assignment=JSON.parse(readFileSync(path));
+  assert.equal(assignment.name,basename(path,".json"));
+  assert.deepEqual(assignment.effect,{action:assignment.name});
+  assert.deepEqual(Object.keys(assignment.example).sort(),["section","target"]);
+  const pipe=schema.records.pipe;
+  const fields=Object.assign({},...pipe.groups.map(group=>schema.groups[group]),pipe.fields);
+  assert.deepEqual(schema.types[fields.section],{form:"reference",of:["section"]});
   const effects=readdirSync(declarations).filter(path=>path.endsWith(".json"))
     .map(path=>JSON.parse(readFileSync(join(declarations,path))).effect);
   const editable=kind=>effects.flatMap(edit=>{
     if (edit.action==="modify") return edit.records[kind] ?? [];
     if (edit.action==="enter" && edit.record===kind) return edit.fields;
-    return edit.action==="assign_section" && kind==="pipe" ? ["section"] : [];
+    return edit.action===assignment.effect.action && kind==="pipe" ? ["section"] : [];
   });
   checkRetained(retained,original,editable);
-  const missing=structuredClone(retained);
-  const leg=missing["read-leg"].navigation;
-  leg.fields=leg.fields.filter(([field])=>field!=="material");
-  assert.throws(()=>checkRetained(missing,original,editable),/missing field material/);
+  for (const name of ["material","section"]) {
+    const missing=structuredClone(retained);
+    const leg=missing["read-leg"].navigation;
+    leg.fields=leg.fields.filter(([field])=>field!==name);
+    assert.throws(()=>checkRetained(missing,original,editable),new RegExp("missing field "+name));
+  }
   const swapped=structuredClone(retained);
   swapped["read-leg"].navigation.fileSource=swapped["read-gate"].navigation.fileSource;
   assert.throws(()=>checkRetained(swapped,original,editable),/read-leg displayed origin/);
