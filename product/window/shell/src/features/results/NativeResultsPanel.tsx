@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { PanelProps } from "../../panels.js";
 import type { Location } from "../workspace/modelSelection.js";
+import { SupportLoadSummaryPanel, supportComponent, supportMismatch, useSolvedSupports } from "./SupportLoadSummaryPanel.js";
 import { locateResult, tablePlace } from "./locateResult.js";
 import type { Run, Session } from "../../session.js";
 import { firstView, type Filter, type ResultRow, type ResultTable, type View } from "../result-export/csvTable.js";
@@ -54,7 +55,13 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   }, [session, solve, solved, view]);
 
   const answer = response?.view === view ? response : undefined;
-  const page = answer?.page;
+  const canInspect = revision !== undefined && session.offered.has("read_solved_view");
+  const inspecting = canInspect && view.filter.kinds?.[0] === supportComponent;
+  const membership = useSolvedSupports(session, solve, solved, inspecting ? revision : undefined);
+  const supports = membership?.supports;
+  const chosenId = view.filter.entities?.[0];
+  const mismatch = supports && answer?.page && supportMismatch(supports, answer.page, chosenId);
+  const page = inspecting && (!supports || mismatch) ? undefined : answer?.page;
   const current = !!page?.current && !!run.outcome?.current;
   const canLocate = onLocateResult && session.offered.has("read_view_array");
   const [notice, setNotice] = useState<string>();
@@ -146,7 +153,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   ] as const;
   const units = view.units;
 
-  return <div className="result-detail" aria-busy={!answer || locating}>
+  return <div className="result-detail" aria-busy={!answer || locating || (inspecting && !membership)}>
     <div className="result-state">
       {page && <span className={current && revision === solved ? "active-state" : ""}>
         <Reading label="Table status" value={resultAge(current, solved, revision)} />
@@ -181,6 +188,8 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
           <option value="stored">Stored</option><option value="si">SI</option>
         </select>
       </label>
+      {canInspect && !inspecting && <button type="button" onClick={() =>
+        filter({ family: "reaction", kinds: [supportComponent], entities: undefined })}>Support components</button>}
       <button type="button" onClick={() => { select(undefined); request(firstView()); }}>Reset</button>
     </div>
     {rowFilters.some(([, , value]) => value !== undefined) && <div className="result-filters">
@@ -189,6 +198,10 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
         <button type="button" onClick={() => filter({ [key]: undefined })}>Clear {label.toLowerCase()} filter</button>
       </div>)}
     </div>}
+    {supports && <SupportLoadSummaryPanel nodes={supports.nodes} chosenId={chosenId}
+      focusedId={revision === solved && record?.kind === "support" ? record.id : undefined}
+      choose={id => filter({ entities: id ? [id] : undefined })} />}
+    {(membership?.failure || mismatch) && <p className="issue" role="alert">{membership?.failure || mismatch}</p>}
     {answer?.failure && <p className="issue" role="alert">{answer.failure}</p>}
     {page && <>
       <div className="result-count">
