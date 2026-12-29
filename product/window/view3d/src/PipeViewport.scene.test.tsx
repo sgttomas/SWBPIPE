@@ -1036,12 +1036,42 @@ test("a units refresh updates only the linked row and cannot restore a cleared r
   assert.ok(!screen.queryByLabelText("Table reading"));
 });
 
+for (const fault of ["wrong solve","wrong state","unaccepted live selection"]) {
+  test("a units refresh with "+fault+" cannot displace an earlier solve",async()=>{
+    document.documentElement.dataset.theme="light";
+    const key={kind:"support",id:"fixed"};
+    const earlier={solve:"A",revision:3,state:"state-A"};
+    const old={...cantilever(),...earlier,current:false,geometry:{...cantilever().geometry,revision:3}};
+    const {host}=testHost();
+    const read:ViewHost={...host,async send(name,raw,expected){
+      if (JSON.parse(raw).solve!==earlier.solve) return host.send(name,raw,expected);
+      if (name==="read_solved_view") return old;
+      return {...await host.send(name,raw,expected) as object,identity:earlier,current:false};
+    }};
+    const reading={ordinal:5,kind:reactionKind,quantity:"Support reaction",component:"Mz",
+      station:"node",frame:"global",value:"-2000 N*m"};
+    const display=(locate:Locate)=><Viewport host={read} revision={4} selected={{kind:"node",id:"b"}}
+      previews={[identity,earlier]} locate={locate} onSelect={()=>assert.fail("selection changed")}/>;
+    const ui=render(display({key,basis,source:earlier,reading}));
+    await waitFor(()=>assert.equal(revision(),"3"));
+    const source=fault==="wrong solve" ? {...identity,solve:"other"} :
+      fault==="wrong state" ? {...identity,state:"other"} : identity;
+    ui.rerender(display({key,basis,source,refresh:true,reading:{...reading,value:"60 N*m"}}));
+    assert.equal(screen.getByLabelText("Drawing results").textContent,"Earlier revision");
+    assert.equal(screen.getByLabelText("Table reading").textContent,"-2000 N*m");
+    assert.equal(screen.getByLabelText("3D Mz").textContent,"-2000 N*m");
+    assert.equal(revision(),"3");
+    assert.ok(!screen.queryByRole("alert"));
+    assert.ok(selectedMarker().position.distanceTo(new Vector3(-1,-.26,0))<1e-6);
+  });
+}
+
 for (const discard of [false,true]) for (const si of [false,true]) {
   test(`return to the ${si ? "SI" : "stored"} reading after ${discard ? "discarding" : "leaving"} an earlier solve`,async()=>{
     document.documentElement.dataset.theme="light";
     const key={kind:"support",id:"fixed"};
     function sample(solve:string,revision:number,node:string,moment:number) {
-      const model=fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:2,y:0,z:0}]]),[
+      const model=fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:100,y:0,z:0}]]),[
         {kind:"pipe",id:"span",nodes:{from_node:"a",to_node:"b"}},{...key,nodes:{node}},
       ],[record("support","fixed",{family:"anchor",node})],revision);
       const view={...model,solve,state:"state-"+solve,current:revision===2};
@@ -1054,15 +1084,18 @@ for (const discard of [false,true]) for (const si of [false,true]) {
       const data=solve==="A" ? earlier : current;
       if (name==="read_solved_view") return data.view;
       assert.equal(name,"read_view_array");
-      return {...data.arrays.get(kind),identity:data.view,current:data.view.current};
+      const array=data.arrays.get(kind)!;
+      const entries=array.entries.map(entry=>data===current && kind===reactionKind && entry.ordinal===5 ?
+        {...entry,shown:"44.2537 ft*lbf",row:{...entry.row,value:44.25372895663593,unit:"ft*lbf"}} : entry);
+      return {...array,entries,identity:data.view,current:data.view.current};
     }};
     const reading={ordinal:5,kind:reactionKind,quantity:"Support reaction component",component:"Mz",
-      station:"node",frame:"global",value:"60 N*m"};
+      station:"node",frame:"global",value:"44.2537 ft*lbf"};
     const live={source:current.view,key,basis,reading};
     const display=(locate:Locate,removed=false)=><Viewport host={host} revision={2} selected={key} locate={locate}
       previews={removed ? [current.view] : [current.view,earlier.view]} onSelect={()=>assert.fail("selection changed")}/>;
-    async function check(current:boolean) {
-      const node=current ? "b" : "a", value=current ? "60 N*m" : "-240 N*m";
+    async function check(current:boolean,value:string) {
+      const node=current ? "b" : "a";
       await waitFor(()=>assert.equal(screen.getByLabelText("Drawing results").textContent,
         current ? "Current revision" : "Earlier revision"));
       await waitFor(()=>assert.equal(revision(),current ? "2" : "1"));
@@ -1070,23 +1103,32 @@ for (const discard of [false,true]) for (const si of [false,true]) {
       assert.ok(screen.getByText(current ? "state-B" : "state-A"));
       assert.ok(!screen.queryByText(current ? "state-A" : "state-B"));
       assert.equal(screen.getByLabelText("Table reading").textContent,value);
-      assert.equal(screen.getByLabelText("3D Mz").textContent,value);
+      assert.equal(screen.getByLabelText("3D Mz").textContent,current ? "44.2537 ft*lbf" : "-240 N*m");
       assert.equal(screen.getByLabelText("Reaction node").textContent,node);
       assert.equal(labels("support fixed").textContent,"support fixed · node "+node+"Mz "+value);
-      assert.ok(selectedMarker().position.distanceTo(new Vector3(current ? 1 : -1,-.26,0))<1e-6);
+      assert.ok(selectedMarker().position.distanceTo(new Vector3(current ? 50 : -50,-.26,0))<1e-6);
     }
     const ui=render(display(live));
-    await check(true);
-    const retained=si ? {...live,refresh:true} : live;
+    await check(true,"44.2537 ft*lbf");
+    const retained=si ? {...live,link:live,reading:{...reading,value:"60 N*m"}} : live;
     if (si) {
+      click("Fit load arrows");
+      const gpu=WebGLRenderer.last, pose=gpu.camera!.position.clone();
       ui.rerender(display(retained));
-      await check(true);
+      await check(true,"60 N*m");
+      assert.ok(gpu.camera!.position.equals(pose));
+      assert.ok(gpu.scene!.getObjectByName("support-attachment"));
     }
     ui.rerender(display({source:earlier.view,key,basis,reading:{...reading,value:"-240 N*m"}}));
-    await check(false);
+    await check(false,"-240 N*m");
+    click("Front");
+    visibilityCommand("Fit selection");
+    const gpu=WebGLRenderer.last;
+    fireEvent.wheel(gpu.domElement,{deltaY:-100,clientX:450,clientY:300});
+    assert.ok(new Vector3(50,-.26,0).project(gpu.camera!).x>1);
     // Why: A non-drawable earlier row and a discarded preview both expose the retained live request.
     ui.rerender(display(retained,discard));
-    await check(true);
+    await check(true,si ? "60 N*m" : "44.2537 ft*lbf");
   });
 }
 

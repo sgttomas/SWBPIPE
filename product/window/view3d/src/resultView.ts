@@ -14,6 +14,8 @@ export type Locate = Readonly<{
   source?: SolveIdentity;
   // Why: A units change updates only a still-linked label, retiring it if its row is unavailable.
   refresh?: boolean;
+  // Why: A confirmed units update belongs to the original row selection, even across further updates.
+  link?: Locate;
   basis?: ResultBasis;
   reading?: Readonly<{ordinal?:number; kind: string; quantity: string; value: string; station: string; component: string; frame: string;
     row?:ViewReading["row"]}>;
@@ -235,9 +237,9 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   // Why: Apply the instruction before a frame can combine the new selection with the previous solve.
   if (previous!==locate) {
     remember(locate);
-    // Why: Leaving an earlier solve restores the live request, which may still carry its last units refresh.
-    const returning=expected && expected.revision!==revision && locate?.source?.revision===revision;
-    if (locate?.refresh && !returning) {
+    // Why: On first mount or return from another selection the drawing needs the whole accepted request.
+    const inPlace=locate?.link && locate.link===(previous?.link ?? previous);
+    if (locate?.refresh || inPlace) {
       // Why: The original request owns the camera and any later selection within an earlier solve.
       if (choice && expected && locate.source && sameSolve(locate.source,expected) && reading) {
         if (!locate.reading) choose(released(choice));
@@ -245,7 +247,7 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
           choose({...choice,reading:{...reading,value:locate.reading.value}});
         }
       }
-    } else if (locate?.source) {
+    } else if (locate?.source && (!locate.link || locate.reading)) {
       const {solve}=locate.source;
       // Why: A model input belongs to no case, so following it leaves the chosen case alone.
       const basis=locate.basis ? caseName(locate.basis) : choice?.solve===solve ? choice.basis : undefined;
