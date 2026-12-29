@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { PanelProps } from "../../panels.js";
 import type { Location } from "../workspace/modelSelection.js";
 import { SupportLoadSummaryPanel, supportComponent, supportMismatch, useSolvedSupports } from "./SupportLoadSummaryPanel.js";
+import { StressSection } from "./StressSection.js";
 import { locateResult, tablePlace } from "./locateResult.js";
 import type { Run, Session } from "../../session.js";
 import { firstView, type Filter, type ResultRow, type ResultTable, type View } from "../result-export/csvTable.js";
@@ -258,6 +259,9 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
           <Reading label="Frame" value={cell(page, row, "frame")} />
           <Reading label="Component" value={cell(page, row, "component")} />
           <Reading label="Location" value={cell(page, row, "station")} />
+          {revision !== undefined && row.value !== null && filterKey(page, row, "kind").split("_").includes("stress") &&
+            <StressSection key={row.ordinal} session={session} page={page} item={row} revision={revision}
+              pending={locating} available={linked} />}
         </div>
         <p><Reading label="Sign convention" value={row.sign} /></p>
         {notice && <div className="result-reading">
