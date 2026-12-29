@@ -181,7 +181,9 @@ case. The solve keeps the text.
 
 **As a table.** `PackEvaluation::cells` gives the words of one row under
 `COLUMNS`, and `write_csv` writes the same rows to a file. The window, the
-file and the assistant all take their words from there. `worst_first` gives
+file and the assistant use these cells with spreadsheet formula protection.
+For a report, `original_cells` gives the same row with the original labels,
+including any apostrophes the person entered. `worst_first` gives
 the order: values that look wrong, then what exceeds, what is within and what
 has no outcome. Numbers show six significant digits, and each input stands as
 it was solved or entered. The place of a ratio is never blank.
