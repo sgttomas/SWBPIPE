@@ -8,6 +8,7 @@ if (process.argv[2] === "--verified") {
   // Why: Only the product run carries the real-window readers and their setup inputs.
   const { verifyRenumberWindow } = await import("../../../checks/real-window/renumber.mjs");
   const { verifyJoinedMirrorWindow } = await import("../../../checks/real-window/joined-mirror.mjs");
+  const { verifyRotateSplitWindow } = await import("../../../checks/real-window/rotate-split.mjs");
   const bytes = readFileSync(0);
   const results = JSON.parse(bytes);
   assert.equal(verifyUnansweredWindow(results), 16);
@@ -16,6 +17,7 @@ if (process.argv[2] === "--verified") {
   assert.throws(() => verifyRenumberWindow(omitted), /renumber launch/);
   assert.equal(verifyRenumberWindow(results), 14);
   assert.equal(verifyJoinedMirrorWindow(results), 8);
+  assert.equal(verifyRotateSplitWindow(results), 17);
   process.stdout.write(createHash("sha256").update(bytes).digest("hex"));
 } else {
   test("a run without the required product launch earns no comparison", () => {
