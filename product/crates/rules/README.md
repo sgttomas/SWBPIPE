@@ -132,6 +132,7 @@ yet, and it has no outcome.
 | `solver_result` | the result `solver_result_ref` names |
 | `model_input` | the field `model_value_ref` names, of a record, of the record at the place, or of the case; `section.wall_thickness` follows one record to another |
 | `user_supplied_rule_value` | `supplied_value` in the pack |
+| `owner_design_basis` | `supplied_value` in the pack |
 | `private_library_value` | the library value handed in with the pack |
 
 A pressure of the model is read as `gauge` or `absolute`, whichever the rule
@@ -188,13 +189,20 @@ it was solved or entered. The place of a ratio is never blank.
 one member, `swbpipe_rule_pack_v1`. Its value is the document, including
 the grammar version, pack metadata, inputs, named limits, expressions,
 case choices, mappings and checks. The optional `metadata.rule_pack_version`
-is the person's nonblank version label. Numbers round-trip as binary64, with their
+is the person's nonblank version label. A missing label remains absent.
+The reader keeps a nonblank label exactly, including surrounding spaces.
+It compares categories as typed. Pack names and identifiers must have no
+leading or trailing whitespace, so the name on the outcome and the names
+used to look up entries agree. Numbers round-trip as binary64, with their
 units unchanged. The application owns all file access.
 
 `pack_file::decode` takes a leaf file name and the bytes read. It lists
 unreadable declarations by their IDs, or their positions if unnamed.
-It refuses the whole file on a read error. An omitted reading remains
-absent, so a rule needing that reading still gives no outcome.
+The leaf name must have no control characters or surrounding whitespace.
+Unknown fields and malformed values prevent opening the file. An omitted
+reading remains absent, so a rule needing it still gives no outcome.
+An empty list of checks can be saved as unfinished work. Evaluation
+requires at least one check.
 
 `Pack::evaluate` returns the evaluation with the source that gave it.
 The working digest is SHA-256 of the canonical working document. For a

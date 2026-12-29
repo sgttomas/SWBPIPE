@@ -1,6 +1,7 @@
 //! IF-13. The application chooses files and performs the person's open and save.
 //! This module handles only a file's bytes and the working document they represent.
 
+use crate::expression_evaluator::DEEPEST_PART;
 use crate::rule_check_runner::{
     LibraryValue, PackEvaluation, RunInput, entries, evaluate_rule_pack,
 };
@@ -10,6 +11,7 @@ use open_pipe_stress_canonical_json::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::cell::Cell;
 use swbpipe_results::reader::Held;
 
 #[derive(Serialize, Deserialize)]
@@ -104,7 +106,11 @@ pub fn encode(document: &Value) -> Result<Vec<u8>, Unreadable> {
 /// Read the original text before turning it into values. In particular, duplicate
 /// members and numbers that underflow to zero must not disappear during parsing.
 pub fn decode(file: &str, bytes: &[u8]) -> Result<Pack, Unreadable> {
-    if !is_file_name(file) || file.contains(['\0', ':']) {
+    if !is_file_name(file)
+        || file.contains(':')
+        || file.trim() != file
+        || file.chars().any(char::is_control)
+    {
         return Err(Unreadable {
             file: None,
             entries: vec!["file name".into()],
@@ -115,12 +121,38 @@ pub fn decode(file: &str, bytes: &[u8]) -> Result<Pack, Unreadable> {
         entries: vec![reason],
     };
     let text = std::str::from_utf8(bytes).map_err(|error| bad(error.to_string()))?;
-    Canonical::parse(text).map_err(bad)?;
-    let File::V1(document) = serde_json::from_str(text).map_err(|error| bad(error.to_string()))?;
+    // Why: Five steps to the expression, two per aggregate and four to a table cell can exceed the JSON default.
+    const MAX_PATH: usize = 5 + 2 * DEEPEST_PART + 4;
+    let refusal = Cell::new(None);
+    Canonical::declared(text, |path| {
+        if path.len() > MAX_PATH {
+            refusal.set(Some("the document nests too deeply for a rule pack"));
+        }
+        // Why: With the application's raw_value feature this key would reinterpret a string as another document.
+        if path
+            .last()
+            .is_some_and(|key| key == "$serde_json::private::RawValue")
+        {
+            refusal.set(Some("unknown member $serde_json::private::RawValue"));
+        }
+        None
+    })
+    .map_err(bad)?;
+    if let Some(reason) = refusal.get() {
+        return Err(bad(reason.into()));
+    }
+
+    // Why: The iterative check bounds parsing and drop before any recursive value exists.
+    let mut reader = serde_json::Deserializer::from_str(text);
+    reader.disable_recursion_limit();
+    let File::V1(document) =
+        File::deserialize(&mut reader).map_err(|error| bad(error.to_string()))?;
+    reader.end().map_err(|error| bad(error.to_string()))?;
     let identity = FileIdentity {
         file: file.to_owned(),
         sha256: sha256_hex(bytes),
     };
+    check(Some(file), &document)?;
     Pack::new(Origin::Saved(identity), document)
 }
 
@@ -139,11 +171,13 @@ fn check(file: Option<&str>, document: &Value) -> Result<(), Unreadable> {
 impl Pack {
     /// A working document that has never had a file.
     pub fn draft(document: &Value) -> Result<Self, Unreadable> {
+        check(None, document)?;
         Self::new(Origin::Draft { opened_from: None }, document.clone())
     }
 
     /// Keep the original file through successive edits, even if its bytes change on disk.
     pub fn edited(&self, document: &Value) -> Result<Self, Unreadable> {
+        check(None, document)?;
         let opened_from = self.source.original().cloned();
         Self::new(Origin::Draft { opened_from }, document.clone())
     }
@@ -153,7 +187,6 @@ impl Pack {
             Origin::Saved(saved) => Some(saved.file.as_str()),
             Origin::Draft { .. } => None,
         };
-        check(file, &document)?;
         let canonical = Canonical::parse(&document.to_string()).map_err(|reason| Unreadable {
             file: file.map(str::to_owned),
             entries: vec![reason],

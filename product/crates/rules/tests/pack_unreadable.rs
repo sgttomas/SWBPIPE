@@ -110,6 +110,8 @@ fn a_file_that_cannot_be_read_is_named_and_no_folder_can_be_recorded() {
         "folder/pack.json",
         r"folder\pack.json",
         "C:pack.json",
+        "pack\n.json",
+        "  pack.json  ",
     ] {
         assert!(decode(path, good.as_bytes()).is_err());
     }
@@ -158,4 +160,97 @@ fn the_earlier_format_is_refused_even_inside_the_new_wrapper() {
     let document: Value = serde_json::from_slice(old).unwrap();
     assert!(decode("labels.json", &bytes(&document)).is_err());
     assert!(encode(&document).is_err());
+}
+
+#[test]
+fn a_pack_cannot_name_one_source_and_evaluate_under_another() {
+    let mut document = invented();
+    document["metadata"]["rule_pack_version"] = json!(" 1.0.0 ");
+    let model = model(vec![case("case", "A", "Blue")]);
+    let results = held(&model, &[stress("A", "pipe", 11.0)]);
+    let opened = decode("clouds.json", &bytes(&document)).unwrap();
+    for pack in [opened, Pack::draft(&document).unwrap()] {
+        let run = pack.evaluate(&model, &results, &[]).unwrap();
+        assert_eq!(run.source.name, run.evaluation.rule_pack);
+        assert_eq!(run.source.version.as_deref(), Some(" 1.0.0 "));
+        assert!(
+            run.evaluation
+                .evaluations
+                .iter()
+                .all(|row| row.result.is_ok())
+        );
+    }
+
+    document["metadata"]["name"] = json!(" Clouds ");
+    if let Ok(opened) = decode("clouds.json", &bytes(&document)) {
+        let run = opened.evaluate(&model, &results, &[]).unwrap();
+        panic!(
+            "Accepted padded name {:?}, evaluated as {:?}",
+            run.source.name, run.evaluation.rule_pack
+        );
+    }
+    assert_eq!(encode(&document).unwrap_err().entries, ["metadata.name"]);
+    assert!(Pack::draft(&document).is_err());
+}
+
+#[test]
+fn a_file_must_not_hide_a_lookup_mismatch_by_trimming_ids() {
+    let control = invented();
+    for path in [
+        "/required_load_cases/0/required_load_case_id",
+        "/required_load_cases/1/basis_ref/ref_id",
+        "/load_case_mappings/0/required_load_case_refs/0/ref_id",
+        "/load_case_mappings/0/category_ref/ref_id",
+        "/metadata/rule_pack_id",
+        "/required_inputs/0/input_id",
+        "/required_inputs/0/solver_result_ref/record_kind",
+        "/value_slots/0/slot_id",
+        "/formula_declarations/0/formula_id",
+        "/formula_declarations/0/input_refs/0/ref_id",
+        "/formula_declarations/0/declaration_payload/expression_ast/variable_id",
+        "/check_definitions/0/check_id",
+        "/check_definitions/0/formula_ref/ref_id",
+        "/check_definitions/0/required_input_refs/0/ref_id",
+        "/check_definitions/0/value_slot_refs/0/ref_id",
+    ] {
+        let mut bad = control.clone();
+        let field = bad.pointer_mut(path).unwrap();
+        *field = json!(format!(" {} ", field.as_str().unwrap()));
+        if let Ok(opened) = decode("clouds.json", &bytes(&bad)) {
+            let model = model(vec![case("case", "A", "Blue")]);
+            let results = held(&model, &[stress("A", "pipe", 11.0)]);
+            let run = opened.evaluate(&model, &results, &[]).unwrap();
+            panic!(
+                "Accepted {path}, first outcome {:?}",
+                run.evaluation.evaluations[0].result
+            );
+        }
+        assert!(encode(&bad).is_err(), "{path}");
+        assert!(Pack::draft(&bad).is_err(), "{path}");
+    }
+}
+
+#[test]
+fn unfinished_entries_remain_missing_and_only_bad_data_is_rejected() {
+    let mut document = invented();
+    document["value_slots"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("supplied_value");
+    let read = |document: &Value| decode("unfinished.json", &encode(document).unwrap()).unwrap();
+    let model = model(vec![case("case", "A", "Blue")]);
+    let results = held(&model, &[stress("A", "pipe", 11.0)]);
+    let pack = read(&document);
+    assert_eq!(pack.document(), &document);
+    let run = pack.evaluate(&model, &results, &[]).unwrap();
+    assert!(run.evaluation.evaluations[0].result.is_err());
+    assert!(run.evaluation.evaluations[1].result.is_ok());
+    document["check_definitions"] = json!([]);
+    assert!(read(&document).evaluate(&model, &results, &[]).is_err());
+    let slot = document["value_slots"][0].clone();
+    document["value_slots"] = json!([slot, slot, slot]);
+    assert_eq!(
+        decode("bad.json", &bytes(&document)).unwrap_err().entries,
+        ["value_slots: upper"]
+    );
 }
