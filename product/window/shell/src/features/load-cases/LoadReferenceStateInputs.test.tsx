@@ -161,10 +161,12 @@ test("a submitted unanswered value cannot clear a stored choice or enter a group
 
 test("without the create marker the three answers and a stored offer remain available",async()=>{
   const offered=structuredClone(catalogue);
-  const creation=[...offered.values()].find(({operation})=>{
+  const creators=[...offered].filter(([, {operation}])=>{
     const op=operation as {action?:string;record?:string;fields?:string[]}|undefined;
     return op?.action==="create" && op.record==="support_choice" && op.fields?.includes("behaviour");
-  })!.operation as {unanswered?:string};
+  });
+  assert.deepEqual(creators.map(([name])=>name),["create_support_choice"]);
+  const creation=creators[0][1].operation as {unanswered?:string};
   assert.equal(creation.unanswered,"behaviour");
   delete creation.unanswered;
   const {sent}=trial(twoOffers(),{offered});
