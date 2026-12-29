@@ -35,7 +35,7 @@ impl Catalog {
                 .ok_or("Missing capability description")?
                 .to_owned();
             let mut input_schema = input(&item, definitions)?;
-            inline_single_use_fields(&mut input_schema);
+            compact_fields(&mut input_schema);
             tools.push(AppTool {
                 name,
                 description,
@@ -154,8 +154,48 @@ fn input(item: &Value, model: &Value) -> Result<Value, String> {
     Ok(schema)
 }
 
+const FIELDS: &str = "/properties/arguments/properties/values/properties";
+
+fn compact_fields(schema: &mut Value) {
+    let shared = inline_single_use_fields(schema);
+    if shared.is_empty()
+        || shared
+            .keys()
+            .enumerate()
+            .any(|(i, domain)| format!("{i:x}").len() > domain.len())
+    {
+        return;
+    }
+    // Why: A fresh map lets a tool reuse a short key even when another domain had that name.
+    let mut defs = Map::new();
+    let mut remaining = std::mem::take(schema["$defs"].as_object_mut().unwrap());
+    let fields = schema.pointer_mut(FIELDS).unwrap();
+    for (domain, names) in shared {
+        let shape = remaining.remove(&domain).unwrap();
+        let key = format!("{:x}", defs.len());
+        let reference = object([("$ref", format!("#/$defs/{key}").into())]);
+        // Why: Both forms need one shape. Sharing also costs each reference, key, two quotes, colon and comma.
+        let copies = names.len();
+        let linked = copies * reference.to_string().len() + key.len() + 4;
+        let rule = if shape.to_string().len() <= linked / (copies - 1) {
+            shape
+        } else {
+            defs.insert(key, shape);
+            reference
+        };
+        for name in names {
+            fields[name] = rule.clone();
+        }
+    }
+    if defs.is_empty() {
+        schema.as_object_mut().unwrap().remove("$defs");
+    } else {
+        schema["$defs"] = Value::Object(defs);
+    }
+}
+
 // Why: The offer saves space by inlining single-use fields only after checking domain identities.
-fn inline_single_use_fields(schema: &mut Value) {
+fn inline_single_use_fields(schema: &mut Value) -> BTreeMap<String, Vec<String>> {
     fn dollar_keys(value: &Value) -> usize {
         match value {
             Value::Object(map) => map
@@ -168,7 +208,7 @@ fn inline_single_use_fields(schema: &mut Value) {
     }
 
     let Some(defs) = schema.get("$defs").and_then(Value::as_object) else {
-        return;
+        return BTreeMap::new();
     };
     if !defs.iter().all(|(domain, shape)| {
         !domain.is_empty()
@@ -177,44 +217,45 @@ fn inline_single_use_fields(schema: &mut Value) {
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_')
             && shape.is_object()
     }) {
-        return;
+        return BTreeMap::new();
     }
-    const FIELDS: &str = "/properties/arguments/properties/values/properties";
     let Some(fields) = schema.pointer(FIELDS).and_then(Value::as_object) else {
-        return;
+        return BTreeMap::new();
     };
-    let mut single = BTreeMap::new();
+    let mut uses = BTreeMap::<String, Vec<String>>::new();
     for (name, rule) in fields {
         let Some(domain) = rule["$ref"]
             .as_str()
             .and_then(|r| r.strip_prefix("#/$defs/"))
         else {
-            return;
+            return BTreeMap::new();
         };
         if rule.as_object().is_none_or(|r| r.len() != 1) || !defs.contains_key(domain) {
-            return;
+            return BTreeMap::new();
         }
-        single
-            .entry(domain.to_owned())
-            .and_modify(|one| *one = None)
-            .or_insert(Some(name.clone()));
+        uses.entry(domain.to_owned())
+            .or_default()
+            .push(name.clone());
     }
     // Why: Beyond the root $defs and checked $refs, another keyword could introduce a reference, anchor or scope.
-    if dollar_keys(schema) != 1 + fields.len() {
-        return;
+    if uses.len() != defs.len() || dollar_keys(schema) != 1 + fields.len() {
+        return BTreeMap::new();
     }
     let mut remaining = std::mem::take(schema["$defs"].as_object_mut().unwrap());
     let fields = schema.pointer_mut(FIELDS).unwrap();
-    for (domain, name) in single {
-        if let Some(name) = name {
-            fields[name] = remaining.remove(&domain).unwrap();
+    uses.retain(|domain, names| {
+        if let [name] = names.as_slice() {
+            fields[name] = remaining.remove(domain).unwrap();
+            return false;
         }
-    }
+        true
+    });
     if remaining.is_empty() {
         schema.as_object_mut().unwrap().remove("$defs");
     } else {
         schema["$defs"] = Value::Object(remaining);
     }
+    uses
 }
 
 fn operation(item: &Value, model: &Value, defs: &mut Map<String, Value>) -> Result<Value, String> {
@@ -372,28 +413,28 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    #[test]
-    fn the_complete_offer_matches_the_named_schemas_after_resolution() {
-        fn resolved(mut schema: Value) -> Value {
-            let defs = schema
-                .as_object_mut()
-                .unwrap()
-                .remove("$defs")
-                .unwrap_or_default();
-            if let Some(fields) =
-                schema.pointer_mut("/properties/arguments/properties/values/properties")
-            {
-                for rule in fields.as_object_mut().unwrap().values_mut() {
-                    if let Some(reference) = rule["$ref"].as_str() {
-                        let domain = reference.strip_prefix("#/$defs/").unwrap();
-                        assert_eq!(rule, &json!({"$ref":reference}));
-                        *rule = defs.get(domain).unwrap().clone();
-                    }
+    fn resolved(mut schema: Value) -> Value {
+        let defs = schema
+            .as_object_mut()
+            .unwrap()
+            .remove("$defs")
+            .unwrap_or_default();
+        if let Some(fields) =
+            schema.pointer_mut("/properties/arguments/properties/values/properties")
+        {
+            for rule in fields.as_object_mut().unwrap().values_mut() {
+                if let Some(reference) = rule["$ref"].as_str() {
+                    let domain = reference.strip_prefix("#/$defs/").unwrap();
+                    assert_eq!(rule, &json!({"$ref":reference}));
+                    *rule = defs.get(domain).unwrap().clone();
                 }
             }
-            schema
         }
+        schema
+    }
 
+    #[test]
+    fn the_complete_offer_matches_the_named_schemas_after_resolution() {
         let entries = swbpipe_app::Capabilities::installed()
             .unwrap()
             .descriptions(swbpipe_app::Layer::Assistant);
@@ -404,6 +445,12 @@ mod tests {
             assert_eq!(tool.name, name);
             assert_eq!(item["description"], tool.description);
             let named = input(&item, &model["$defs"]).unwrap();
+            let mut previous = named.clone();
+            inline_single_use_fields(&mut previous);
+            assert!(
+                tool.input_schema.to_string().len() <= previous.to_string().len(),
+                "{name}"
+            );
             assert_eq!(resolved(tool.input_schema), resolved(named), "{name}");
         }
     }
@@ -420,6 +467,27 @@ mod tests {
                 "example":{"values":{}}
             }));
         }
+        check_preparation_extensions(entries, 117);
+    }
+
+    #[test]
+    fn repeated_coordinate_and_label_fields_fit_with_the_preparation_extensions() {
+        // Why: Every domain is shared here, so moving single-use fields cannot make room for the controls.
+        let mut entries = BTreeMap::new();
+        for i in 0..108 {
+            let name = format!("add_point_{i:03}");
+            entries.insert(name.clone(), json!({
+                "name":name, "description":"Create a node at the entered coordinates.", "layers":["assistant"],
+                "operation":{"action":"create","record":"node","fields":["x","y","z","name","notes"]},
+                "example":{"target":format!("point_{i:03}"),"position":0,"values":{
+                    "x":{"value":i+1,"unit":"m"},"y":{"value":0,"unit":"mm"},"z":{"value":0,"unit":"in"}
+                }}
+            }));
+        }
+        check_preparation_extensions(entries, 111);
+    }
+
+    fn check_preparation_extensions(mut entries: BTreeMap<String, Value>, expected: usize) {
         for name in ["prepare_print", "prepare_export", "prepare_save"] {
             entries.insert(
                 name.to_owned(),
@@ -441,9 +509,64 @@ mod tests {
             tool["inputSchema"] = input(item, &model["$defs"]).unwrap();
         }
         let published = offer.declarations();
-        assert_eq!(published["tools"].as_array().unwrap().len(), 117);
+        assert_eq!(published["tools"].as_array().unwrap().len(), expected);
         assert!(serde_json::to_vec(&named).unwrap().len() > crate::protocol::CATALOG_BYTES);
-        assert!(serde_json::to_vec(&published).unwrap().len() <= crate::protocol::CATALOG_BYTES);
+        let bytes = serde_json::to_vec(&published).unwrap().len();
+        assert!(
+            bytes <= crate::protocol::CATALOG_BYTES,
+            "{bytes} bytes for {expected} tools"
+        );
+    }
+
+    #[test]
+    fn compact_keys_keep_shared_metadata_distinct_and_inline_small_shapes() {
+        let mut schema = envelope(json!({"properties":{"values":{"properties":{
+            "x":{"$ref":"#/$defs/1"},"y":{"$ref":"#/$defs/1"},
+            "p":{"$ref":"#/$defs/pressure"},"q":{"$ref":"#/$defs/pressure"},
+            "a":{"$ref":"#/$defs/switch"},"b":{"$ref":"#/$defs/switch"},
+            "r":{"$ref":"#/$defs/text"},"s":{"$ref":"#/$defs/text"},"t":{"$ref":"#/$defs/text"}
+        }}}}));
+        schema["$defs"] = json!({
+            "1":{"type":"number","x-dimensions":["length"],"description":"Measured distance"},
+            "pressure":{"type":"number","x-dimensions":["pressure"],"description":"Gauge pressure"},
+            "switch":{"type":"boolean"},
+            "text":{"pattern":"\\S","type":"string"}
+        });
+        let original = schema.clone();
+        compact_fields(&mut schema);
+        let fields = schema.pointer(FIELDS).unwrap();
+        assert_eq!(schema["$defs"].as_object().unwrap().len(), 3);
+        // Why: With the escaped pattern, three inline copies would cost one byte more than sharing.
+        assert_eq!(fields["r"]["$ref"], "#/$defs/2");
+        assert_eq!(fields["x"], fields["y"]);
+        assert_eq!(fields["p"], fields["q"]);
+        assert_eq!(fields["x"]["$ref"], "#/$defs/0");
+        assert_eq!(fields["p"]["$ref"], "#/$defs/1");
+        assert_eq!(fields["a"], typed("boolean"));
+        assert_eq!(fields["a"], fields["b"]);
+        assert!(schema.to_string().len() < original.to_string().len());
+        assert_eq!(resolved(schema), resolved(original));
+    }
+
+    #[test]
+    fn widening_a_short_key_cannot_grow_the_offer() {
+        let mut fields = Map::new();
+        let mut defs = Map::new();
+        for key in 'a'..='q' {
+            let reference = json!({"$ref":format!("#/$defs/{key}")});
+            fields.insert(format!("start_{key}"), reference.clone());
+            fields.insert(format!("end_{key}"), reference);
+            defs.insert(
+                key.to_string(),
+                json!({"type":"number","description":format!("Distance along {key}")}),
+            );
+        }
+        let mut schema = envelope(json!({"properties":{"values":{"properties":fields}}}));
+        schema["$defs"] = Value::Object(defs);
+        let original = schema.clone();
+        compact_fields(&mut schema);
+        assert!(schema.to_string().len() <= original.to_string().len());
+        assert_eq!(resolved(schema), resolved(original));
     }
 
     #[test]
@@ -468,11 +591,24 @@ mod tests {
         );
 
         let original = input(&item, &model).unwrap();
+        let mut compact = original.clone();
+        compact_fields(&mut compact);
+        assert!(compact.get("$defs").is_none());
+        assert_eq!(resolved(compact), resolved(original.clone()));
+
         let unchanged = |mut candidate: Value| {
             let before = candidate.clone();
             inline_single_use_fields(&mut candidate);
             assert_eq!(candidate, before);
+            compact_fields(&mut candidate);
+            assert_eq!(candidate, before);
         };
+        let mut unused = original.clone();
+        unused["$defs"]["spare"] = typed("number");
+        unchanged(unused);
+        let mut invalid = original.clone();
+        invalid["$defs"]["length"] = Value::Null;
+        unchanged(invalid);
         let mut missing = original.clone();
         missing["properties"]["arguments"] = json!({});
         unchanged(missing);
@@ -480,6 +616,7 @@ mod tests {
         linked["properties"]["other"] = json!({"items":{"$ref":"#/$defs/label"}});
         unchanged(linked);
         for rule in [
+            json!({"type":"number"}),
             json!({"$ref":"external#/$defs/length"}),
             json!({"$ref":"#/$defs/unknown"}),
             json!({"$ref":"#/$defs/length","title":"retain"}),
@@ -495,6 +632,8 @@ mod tests {
             json!({"$id":"nested"}),
             json!({"$dynamicRef":"#here"}),
             json!({"$dynamicAnchor":"here"}),
+            json!({"items":[{"$schema":"other"}]}),
+            json!({"$unknown":"future"}),
         ] {
             for domain in ["Field_length", "Field_label"] {
                 let mut modified = model.clone();

@@ -4,7 +4,7 @@
       "description": "Record the identity, version, checksum and status of an existing rule pack.",
       "inputSchema": {
         "$defs": {
-          "text": {
+          "0": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -62,10 +62,10 @@
                     "type": "string"
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "redistribution_status": {
                     "enum": [
@@ -77,7 +77,7 @@
                     ]
                   },
                   "source_notice": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "tags": {
                     "items": {
@@ -88,7 +88,7 @@
                     "uniqueItems": true
                   },
                   "version": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   }
                 },
                 "type": "object"
@@ -251,7 +251,7 @@
       "description": "Assign operating values to an element, or remove the named assignment by giving only its target.",
       "inputSchema": {
         "$defs": {
-          "text": {
+          "0": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -338,7 +338,7 @@
                     ]
                   },
                   "contents_name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "element": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -360,10 +360,10 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "pressure": {
                     "additionalProperties": false,
@@ -525,14 +525,14 @@
       "description": "Enter independent test values or name the operating values to reuse on the same element. Supply only the target to remove the assignment.",
       "inputSchema": {
         "$defs": {
-          "condition_source": {
+          "0": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
             "x-record-kinds": [
               "operating_values"
             ]
           },
-          "text": {
+          "1": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -615,7 +615,7 @@
                     ]
                   },
                   "contents_name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "element": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -637,10 +637,10 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "pressure": {
                     "additionalProperties": false,
@@ -671,13 +671,13 @@
                     "x-pressure-basis": "gauge"
                   },
                   "reuse_contents": {
-                    "$ref": "#/$defs/condition_source"
+                    "$ref": "#/$defs/0"
                   },
                   "reuse_pressure": {
-                    "$ref": "#/$defs/condition_source"
+                    "$ref": "#/$defs/0"
                   },
                   "reuse_temperature": {
-                    "$ref": "#/$defs/condition_source"
+                    "$ref": "#/$defs/0"
                   },
                   "tags": {
                     "items": {
@@ -1307,7 +1307,7 @@
       "description": "Connect two nodes using the specified material, section and local y reference.",
       "inputSchema": {
         "$defs": {
-          "density": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -1329,7 +1329,7 @@
               "density"
             ]
           },
-          "dimensionless": {
+          "1": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -1350,7 +1350,7 @@
               "dimensionless"
             ]
           },
-          "length": {
+          "2": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -1374,7 +1374,7 @@
               "length"
             ]
           },
-          "linear_weight": {
+          "3": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -1403,14 +1403,14 @@
               "force_per_length"
             ]
           },
-          "node_ref": {
+          "4": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
             "x-record-kinds": [
               "node"
             ]
           },
-          "text": {
+          "5": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -1517,19 +1517,19 @@
                     ]
                   },
                   "centre_of_gravity_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "centre_of_gravity_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "centre_of_gravity_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "coating_density": {
-                    "$ref": "#/$defs/density"
+                    "$ref": "#/$defs/0"
                   },
                   "coating_thickness": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "component_weight": {
                     "additionalProperties": false,
@@ -1596,16 +1596,16 @@
                     "uniqueItems": true
                   },
                   "entered_weight": {
-                    "$ref": "#/$defs/linear_weight"
+                    "$ref": "#/$defs/3"
                   },
                   "exposed_to_wind": {
                     "type": "boolean"
                   },
                   "from_node": {
-                    "$ref": "#/$defs/node_ref"
+                    "$ref": "#/$defs/4"
                   },
                   "imported_weight": {
-                    "$ref": "#/$defs/linear_weight"
+                    "$ref": "#/$defs/3"
                   },
                   "installation_temperature": {
                     "additionalProperties": false,
@@ -1633,10 +1633,10 @@
                     ]
                   },
                   "insulation_density": {
-                    "$ref": "#/$defs/density"
+                    "$ref": "#/$defs/0"
                   },
                   "insulation_thickness": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "line": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -1646,19 +1646,19 @@
                     ]
                   },
                   "lining_density": {
-                    "$ref": "#/$defs/density"
+                    "$ref": "#/$defs/0"
                   },
                   "lining_thickness": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "local_y_x": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/1"
                   },
                   "local_y_y": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/1"
                   },
                   "local_y_z": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/1"
                   },
                   "material": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -1668,22 +1668,22 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/5"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/5"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/5"
                   },
                   "offset_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "offset_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "offset_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "section": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -1693,7 +1693,7 @@
                     ]
                   },
                   "section_weight": {
-                    "$ref": "#/$defs/linear_weight"
+                    "$ref": "#/$defs/3"
                   },
                   "tags": {
                     "items": {
@@ -1704,7 +1704,7 @@
                     "uniqueItems": true
                   },
                   "to_node": {
-                    "$ref": "#/$defs/node_ref"
+                    "$ref": "#/$defs/4"
                   }
                 },
                 "type": "object"
@@ -1800,7 +1800,7 @@
       "description": "Create a combination and state its arithmetic method.",
       "inputSchema": {
         "$defs": {
-          "text": {
+          "0": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -1861,13 +1861,13 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "tags": {
                     "items": {
@@ -1912,12 +1912,6 @@
     {
       "description": "Create a term by naming its combination, operand and any entered factor.",
       "inputSchema": {
-        "$defs": {
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
-          }
-        },
         "additionalProperties": false,
         "oneOf": [
           {
@@ -1995,10 +1989,12 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "operand": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -2053,7 +2049,7 @@
       "description": "Name a new operating condition. Its values are specific to each assigned element.",
       "inputSchema": {
         "$defs": {
-          "text": {
+          "0": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -2102,13 +2098,13 @@
               "values": {
                 "properties": {
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "tags": {
                     "items": {
@@ -2154,7 +2150,7 @@
       "description": "Identify an end by its node, element and kind.",
       "inputSchema": {
         "$defs": {
-          "length": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -2178,7 +2174,7 @@
               "length"
             ]
           },
-          "text": {
+          "1": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -2248,7 +2244,7 @@
                     ]
                   },
                   "equipment_name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "kind": {
                     "enum": [
@@ -2261,7 +2257,7 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "node": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -2271,7 +2267,7 @@
                     ]
                   },
                   "nominal_size": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "nominal_system": {
                     "enum": [
@@ -2280,10 +2276,10 @@
                     ]
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "nozzle_name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "source_frame": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -2301,13 +2297,13 @@
                     "uniqueItems": true
                   },
                   "x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/0"
                   },
                   "y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/0"
                   },
                   "z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/0"
                   }
                 },
                 "type": "object"
@@ -2345,7 +2341,7 @@
       "description": "Name the cases, combinations or envelopes in an envelope without factors.",
       "inputSchema": {
         "$defs": {
-          "text": {
+          "0": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -2401,13 +2397,13 @@
                     "type": "string"
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "operands": {
                     "items": {
@@ -2466,7 +2462,7 @@
       "description": "Supply a pair of intensification factors and their location. Only whole_bend covers a bend's full arc and both ends. It takes no distance and cannot overlap another pair on that bend.",
       "inputSchema": {
         "$defs": {
-          "dimensionless": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -2486,10 +2482,6 @@
             "x-dimensions": [
               "dimensionless"
             ]
-          },
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -2588,16 +2580,18 @@
                     ]
                   },
                   "in_plane": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "out_of_plane": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "place": {
                     "enum": [
@@ -2653,7 +2647,7 @@
       "description": "Record joint axes or a tie rod as an independent input to an expansion joint.",
       "inputSchema": {
         "$defs": {
-          "dimensionless": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -2674,7 +2668,7 @@
               "dimensionless"
             ]
           },
-          "length": {
+          "1": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -2698,7 +2692,7 @@
               "length"
             ]
           },
-          "text": {
+          "2": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -2794,34 +2788,34 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/2"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/2"
                   },
                   "offset_i_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/1"
                   },
                   "offset_i_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/1"
                   },
                   "offset_i_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/1"
                   },
                   "offset_j_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/1"
                   },
                   "offset_j_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/1"
                   },
                   "offset_j_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/1"
                   },
                   "reference_extension": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/1"
                   },
                   "source_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/2"
                   },
                   "stiffness": {
                     "additionalProperties": false,
@@ -2858,31 +2852,31 @@
                     "uniqueItems": true
                   },
                   "xx": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "xy": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "xz": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "yx": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "yy": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "yz": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "zx": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "zy": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "zz": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   }
                 },
                 "type": "object"
@@ -2920,7 +2914,7 @@
       "description": "Create a line with its ordered elements.",
       "inputSchema": {
         "$defs": {
-          "text": {
+          "0": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -2996,13 +2990,13 @@
                     "uniqueItems": true
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "source_frame": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -3055,17 +3049,14 @@
       "description": "Create an empty case with the given pressure-region selection.",
       "inputSchema": {
         "$defs": {
-          "condition_ref": {
+          "0": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
             "x-record-kinds": [
               "condition"
             ]
           },
-          "switch": {
-            "type": "boolean"
-          },
-          "text": {
+          "1": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -3120,13 +3111,13 @@
                     "type": "string"
                   },
                   "contents_condition": {
-                    "$ref": "#/$defs/condition_ref"
+                    "$ref": "#/$defs/0"
                   },
                   "friction_active": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "hydrostatic": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "loads": {
                     "items": {
@@ -3180,13 +3171,13 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "omit_lifted_in": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -3196,10 +3187,10 @@
                     ]
                   },
                   "pressure_condition": {
-                    "$ref": "#/$defs/condition_ref"
+                    "$ref": "#/$defs/0"
                   },
                   "pressure_elongation": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "pressure_regions": {
                     "items": {
@@ -3232,7 +3223,7 @@
                     "uniqueItems": true
                   },
                   "snubbers_active": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "tags": {
                     "items": {
@@ -3243,13 +3234,13 @@
                     "uniqueItems": true
                   },
                   "temperature_condition": {
-                    "$ref": "#/$defs/condition_ref"
+                    "$ref": "#/$defs/0"
                   },
                   "use_added_weight": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "use_wind_exposure": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   }
                 },
                 "type": "object"
@@ -3287,7 +3278,7 @@
       "description": "Create a material with explicit elastic properties.",
       "inputSchema": {
         "$defs": {
-          "stress": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -3314,7 +3305,7 @@
               "stress"
             ]
           },
-          "text": {
+          "1": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -3423,7 +3414,7 @@
                     ]
                   },
                   "elastic_modulus": {
-                    "$ref": "#/$defs/stress"
+                    "$ref": "#/$defs/0"
                   },
                   "expansion_coefficient": {
                     "additionalProperties": false,
@@ -3457,13 +3448,13 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/1"
                   },
                   "poisson_ratio": {
                     "additionalProperties": false,
@@ -3487,7 +3478,7 @@
                     ]
                   },
                   "shear_modulus": {
-                    "$ref": "#/$defs/stress"
+                    "$ref": "#/$defs/0"
                   },
                   "tags": {
                     "items": {
@@ -3532,12 +3523,6 @@
     {
       "description": "Name a shared basis for material properties.",
       "inputSchema": {
-        "$defs": {
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
-          }
-        },
         "additionalProperties": false,
         "oneOf": [
           {
@@ -3582,10 +3567,12 @@
               "values": {
                 "properties": {
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "tags": {
                     "items": {
@@ -3631,7 +3618,7 @@
       "description": "Enter material properties at a temperature or on a named basis.",
       "inputSchema": {
         "$defs": {
-          "dimensionless": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -3652,7 +3639,7 @@
               "dimensionless"
             ]
           },
-          "stress": {
+          "1": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -3678,10 +3665,6 @@
             "x-dimensions": [
               "stress"
             ]
-          },
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -3765,10 +3748,10 @@
                     ]
                   },
                   "elastic_modulus": {
-                    "$ref": "#/$defs/stress"
+                    "$ref": "#/$defs/1"
                   },
                   "engineering_strain": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "expansion_coefficient": {
                     "additionalProperties": false,
@@ -3801,16 +3784,18 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "poisson_ratio": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "shear_modulus": {
-                    "$ref": "#/$defs/stress"
+                    "$ref": "#/$defs/1"
                   },
                   "tags": {
                     "items": {
@@ -3881,7 +3866,7 @@
       "description": "Create a node at the entered coordinates.",
       "inputSchema": {
         "$defs": {
-          "length": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -3904,10 +3889,6 @@
             "x-dimensions": [
               "length"
             ]
-          },
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -3966,10 +3947,12 @@
               "values": {
                 "properties": {
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "number": {
                     "pattern": "\\S",
@@ -3991,13 +3974,13 @@
                     "uniqueItems": true
                   },
                   "x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/0"
                   },
                   "y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/0"
                   },
                   "z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/0"
                   }
                 },
                 "type": "object"
@@ -4034,12 +4017,6 @@
     {
       "description": "Enter pressure and its basis for members between two ordered ends.",
       "inputSchema": {
-        "$defs": {
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
-          }
-        },
         "additionalProperties": false,
         "oneOf": [
           {
@@ -4118,10 +4095,12 @@
                     "uniqueItems": true
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "pressure": {
                     "additionalProperties": false,
@@ -4212,7 +4191,7 @@
       "description": "Create an action and attach it to the named case.",
       "inputSchema": {
         "$defs": {
-          "acceleration": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4233,7 +4212,7 @@
               "acceleration"
             ]
           },
-          "angle": {
+          "1": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4255,7 +4234,7 @@
               "angle"
             ]
           },
-          "dimensionless": {
+          "2": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4276,7 +4255,7 @@
               "dimensionless"
             ]
           },
-          "force": {
+          "3": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4299,7 +4278,7 @@
               "force"
             ]
           },
-          "force_per_length": {
+          "4": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4325,7 +4304,7 @@
               "force_per_length"
             ]
           },
-          "length": {
+          "5": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4349,7 +4328,7 @@
               "length"
             ]
           },
-          "moment": {
+          "6": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4372,13 +4351,6 @@
             "x-dimensions": [
               "moment"
             ]
-          },
-          "switch": {
-            "type": "boolean"
-          },
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -4450,13 +4422,13 @@
               "values": {
                 "properties": {
                   "acceleration_x": {
-                    "$ref": "#/$defs/acceleration"
+                    "$ref": "#/$defs/0"
                   },
                   "acceleration_y": {
-                    "$ref": "#/$defs/acceleration"
+                    "$ref": "#/$defs/0"
                   },
                   "acceleration_z": {
-                    "$ref": "#/$defs/acceleration"
+                    "$ref": "#/$defs/0"
                   },
                   "axes": {
                     "enum": [
@@ -4465,25 +4437,25 @@
                     ]
                   },
                   "direction_x": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/2"
                   },
                   "direction_y": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/2"
                   },
                   "direction_z": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/2"
                   },
                   "distance": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "eccentricity_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "eccentricity_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "eccentricity_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "element": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -4528,28 +4500,28 @@
                     "uniqueItems": true
                   },
                   "end": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "force_x": {
-                    "$ref": "#/$defs/force"
+                    "$ref": "#/$defs/3"
                   },
                   "force_y": {
-                    "$ref": "#/$defs/force"
+                    "$ref": "#/$defs/3"
                   },
                   "force_z": {
-                    "$ref": "#/$defs/force"
+                    "$ref": "#/$defs/3"
                   },
                   "g_x": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/2"
                   },
                   "g_y": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/2"
                   },
                   "g_z": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/2"
                   },
                   "gravity": {
-                    "$ref": "#/$defs/acceleration"
+                    "$ref": "#/$defs/0"
                   },
                   "interval": {
                     "additionalProperties": false,
@@ -4577,28 +4549,29 @@
                     ]
                   },
                   "is_weight": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "moment_x": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/6"
                   },
                   "moment_y": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/6"
                   },
                   "moment_z": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/6"
                   },
                   "movement_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "movement_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "movement_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "node": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -4608,10 +4581,11 @@
                     ]
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "occasional": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "parts": {
                     "items": {
@@ -4635,16 +4609,16 @@
                     ]
                   },
                   "rotation_x": {
-                    "$ref": "#/$defs/angle"
+                    "$ref": "#/$defs/1"
                   },
                   "rotation_y": {
-                    "$ref": "#/$defs/angle"
+                    "$ref": "#/$defs/1"
                   },
                   "rotation_z": {
-                    "$ref": "#/$defs/angle"
+                    "$ref": "#/$defs/1"
                   },
                   "shape_factor": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/2"
                   },
                   "spans": {
                     "items": {
@@ -4658,7 +4632,7 @@
                     "uniqueItems": true
                   },
                   "start": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "support": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -4729,13 +4703,13 @@
                     "x-pressure-basis": "not_applicable"
                   },
                   "x": {
-                    "$ref": "#/$defs/force_per_length"
+                    "$ref": "#/$defs/4"
                   },
                   "y": {
-                    "$ref": "#/$defs/force_per_length"
+                    "$ref": "#/$defs/4"
                   },
                   "z": {
-                    "$ref": "#/$defs/force_per_length"
+                    "$ref": "#/$defs/4"
                   }
                 },
                 "type": "object"
@@ -4773,7 +4747,7 @@
       "description": "Create a section retaining each entered dimension.",
       "inputSchema": {
         "$defs": {
-          "length": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4797,7 +4771,7 @@
               "length"
             ]
           },
-          "second_moment_area": {
+          "1": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4820,7 +4794,7 @@
               "second_moment_area"
             ]
           },
-          "section_modulus": {
+          "2": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -4843,7 +4817,7 @@
               "section_modulus"
             ]
           },
-          "text": {
+          "3": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -4926,7 +4900,7 @@
                     ]
                   },
                   "corrosion_allowance": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/0"
                   },
                   "mill_tolerance": {
                     "additionalProperties": false,
@@ -4955,16 +4929,16 @@
                     ]
                   },
                   "modulus_y": {
-                    "$ref": "#/$defs/section_modulus"
+                    "$ref": "#/$defs/2"
                   },
                   "modulus_z": {
-                    "$ref": "#/$defs/section_modulus"
+                    "$ref": "#/$defs/2"
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/3"
                   },
                   "nominal_size": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/3"
                   },
                   "nominal_system": {
                     "enum": [
@@ -4973,19 +4947,19 @@
                     ]
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/3"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/3"
                   },
                   "outside_diameter": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/0"
                   },
                   "second_moment_y": {
-                    "$ref": "#/$defs/second_moment_area"
+                    "$ref": "#/$defs/1"
                   },
                   "second_moment_z": {
-                    "$ref": "#/$defs/second_moment_area"
+                    "$ref": "#/$defs/1"
                   },
                   "tags": {
                     "items": {
@@ -4996,10 +4970,10 @@
                     "uniqueItems": true
                   },
                   "torsion_constant": {
-                    "$ref": "#/$defs/second_moment_area"
+                    "$ref": "#/$defs/1"
                   },
                   "wall_thickness": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/0"
                   }
                 },
                 "type": "object"
@@ -5037,7 +5011,7 @@
       "description": "Create a restraint on an existing node.",
       "inputSchema": {
         "$defs": {
-          "dimensionless": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -5058,7 +5032,7 @@
               "dimensionless"
             ]
           },
-          "force": {
+          "1": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -5081,7 +5055,7 @@
               "force"
             ]
           },
-          "length": {
+          "2": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -5105,7 +5079,7 @@
               "length"
             ]
           },
-          "linear_stiffness": {
+          "3": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -5131,7 +5105,7 @@
               "linear_stiffness"
             ]
           },
-          "text": {
+          "4": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -5189,19 +5163,19 @@
               "values": {
                 "properties": {
                   "cold_load": {
-                    "$ref": "#/$defs/force"
+                    "$ref": "#/$defs/1"
                   },
                   "constant_load": {
-                    "$ref": "#/$defs/force"
+                    "$ref": "#/$defs/1"
                   },
                   "direction_x": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "direction_y": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "direction_z": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "family": {
                     "enum": [
@@ -5220,10 +5194,10 @@
                     ]
                   },
                   "friction_coefficient": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "gap": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "hanger_type": {
                     "enum": [
@@ -5233,22 +5207,22 @@
                     ]
                   },
                   "hardware": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/4"
                   },
                   "hot_load": {
-                    "$ref": "#/$defs/force"
+                    "$ref": "#/$defs/1"
                   },
                   "installed_load": {
-                    "$ref": "#/$defs/force"
+                    "$ref": "#/$defs/1"
                   },
                   "load_side_review_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/4"
                   },
                   "movement_limit": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/4"
                   },
                   "node": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -5265,13 +5239,13 @@
                     ]
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/4"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/4"
                   },
                   "reference_load": {
-                    "$ref": "#/$defs/force"
+                    "$ref": "#/$defs/1"
                   },
                   "restraints": {
                     "items": {
@@ -5322,7 +5296,7 @@
                     ]
                   },
                   "snubber_stiffness": {
-                    "$ref": "#/$defs/linear_stiffness"
+                    "$ref": "#/$defs/3"
                   },
                   "source_frame": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -5332,16 +5306,16 @@
                     ]
                   },
                   "source_name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/4"
                   },
                   "source_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/4"
                   },
                   "source_symbol": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/4"
                   },
                   "spring_stiffness": {
-                    "$ref": "#/$defs/linear_stiffness"
+                    "$ref": "#/$defs/3"
                   },
                   "stiffness_axis": {
                     "enum": [
@@ -5359,7 +5333,7 @@
                     "uniqueItems": true
                   },
                   "travel": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/2"
                   }
                 },
                 "type": "object"
@@ -5396,12 +5370,6 @@
     {
       "description": "Give case and support. Enter behaviour or set unanswered to behaviour to keep As designed as an offer for a spring or hanger.",
       "inputSchema": {
-        "$defs": {
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
-          }
-        },
         "additionalProperties": false,
         "oneOf": [
           {
@@ -5466,10 +5434,12 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "support": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -5522,7 +5492,7 @@
       "description": "Specify a wind exposure between two fractions of an element.",
       "inputSchema": {
         "$defs": {
-          "dimensionless": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -5542,10 +5512,6 @@
             "x-dimensions": [
               "dimensionless"
             ]
-          },
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -5619,16 +5585,18 @@
                     ]
                   },
                   "end_fraction": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "start_fraction": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/0"
                   },
                   "tags": {
                     "items": {
@@ -7437,7 +7405,7 @@
       "description": "Place a component using its actual typed endpoints, geometry and entered modifiers.",
       "inputSchema": {
         "$defs": {
-          "angle": {
+          "0": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -7459,7 +7427,7 @@
               "angle"
             ]
           },
-          "area": {
+          "1": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -7482,14 +7450,14 @@
               "area"
             ]
           },
-          "axes_ref": {
+          "2": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
             "x-record-kinds": [
               "joint_axes"
             ]
           },
-          "density": {
+          "3": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -7511,7 +7479,7 @@
               "density"
             ]
           },
-          "dimensionless": {
+          "4": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -7532,7 +7500,7 @@
               "dimensionless"
             ]
           },
-          "length": {
+          "5": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -7556,7 +7524,7 @@
               "length"
             ]
           },
-          "linear_stiffness": {
+          "6": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -7582,7 +7550,7 @@
               "linear_stiffness"
             ]
           },
-          "linear_weight": {
+          "7": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -7611,7 +7579,7 @@
               "force_per_length"
             ]
           },
-          "moment": {
+          "8": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -7635,14 +7603,14 @@
               "moment"
             ]
           },
-          "node_ref": {
+          "9": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
             "x-record-kinds": [
               "node"
             ]
           },
-          "rotational_stiffness": {
+          "a": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -7663,17 +7631,14 @@
               "rotational_stiffness"
             ]
           },
-          "section_ref": {
+          "b": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
             "x-record-kinds": [
               "section"
             ]
           },
-          "switch": {
-            "type": "boolean"
-          },
-          "temperature": {
+          "c": {
             "additionalProperties": false,
             "properties": {
               "unit": {
@@ -7698,7 +7663,7 @@
               "temperature"
             ]
           },
-          "text": {
+          "d": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -7779,16 +7744,16 @@
               "values": {
                 "properties": {
                   "angle": {
-                    "$ref": "#/$defs/angle"
+                    "$ref": "#/$defs/0"
                   },
                   "angular_y": {
-                    "$ref": "#/$defs/rotational_stiffness"
+                    "$ref": "#/$defs/a"
                   },
                   "angular_z": {
-                    "$ref": "#/$defs/rotational_stiffness"
+                    "$ref": "#/$defs/a"
                   },
                   "axial": {
-                    "$ref": "#/$defs/linear_stiffness"
+                    "$ref": "#/$defs/6"
                   },
                   "bare_basis": {
                     "enum": [
@@ -7798,13 +7763,13 @@
                     ]
                   },
                   "basis_transform_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "branch_node": {
-                    "$ref": "#/$defs/node_ref"
+                    "$ref": "#/$defs/9"
                   },
                   "branch_section": {
-                    "$ref": "#/$defs/section_ref"
+                    "$ref": "#/$defs/b"
                   },
                   "calibration": {
                     "enum": [
@@ -7812,22 +7777,22 @@
                     ]
                   },
                   "centre": {
-                    "$ref": "#/$defs/node_ref"
+                    "$ref": "#/$defs/9"
                   },
                   "centre_of_gravity_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "centre_of_gravity_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "centre_of_gravity_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "coating_density": {
-                    "$ref": "#/$defs/density"
+                    "$ref": "#/$defs/3"
                   },
                   "coating_thickness": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "component_weight": {
                     "additionalProperties": false,
@@ -7856,10 +7821,10 @@
                     ]
                   },
                   "connection_angle": {
-                    "$ref": "#/$defs/angle"
+                    "$ref": "#/$defs/0"
                   },
                   "connection_type": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "conversion_basis": {
                     "enum": [
@@ -7889,46 +7854,46 @@
                     ]
                   },
                   "eccentric_offset_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "eccentric_offset_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "eccentric_offset_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "effective_area": {
-                    "$ref": "#/$defs/area"
+                    "$ref": "#/$defs/1"
                   },
                   "end_a_size": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "end_b_size": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "end_i_axes": {
-                    "$ref": "#/$defs/axes_ref"
+                    "$ref": "#/$defs/2"
                   },
                   "end_i_offset_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "end_i_offset_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "end_i_offset_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "end_j_axes": {
-                    "$ref": "#/$defs/axes_ref"
+                    "$ref": "#/$defs/2"
                   },
                   "end_j_offset_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "end_j_offset_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "end_j_offset_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "ends": {
                     "items": {
@@ -7942,25 +7907,25 @@
                     "uniqueItems": true
                   },
                   "entered_weight": {
-                    "$ref": "#/$defs/linear_weight"
+                    "$ref": "#/$defs/7"
                   },
                   "exposed_to_wind": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "flexibility_factor": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/4"
                   },
                   "flexibility_in_plane": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/4"
                   },
                   "flexibility_out_of_plane": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/4"
                   },
                   "from_node": {
-                    "$ref": "#/$defs/node_ref"
+                    "$ref": "#/$defs/9"
                   },
                   "geometry_source": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "hardware": {
                     "enum": [
@@ -7969,40 +7934,40 @@
                     ]
                   },
                   "hardware_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "header_size": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "imported_weight": {
-                    "$ref": "#/$defs/linear_weight"
+                    "$ref": "#/$defs/7"
                   },
                   "includes_pressure_dependent_tangent": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "installation_temperature": {
-                    "$ref": "#/$defs/temperature"
+                    "$ref": "#/$defs/c"
                   },
                   "installed_geometry": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "installed_reference_temperature": {
-                    "$ref": "#/$defs/temperature"
+                    "$ref": "#/$defs/c"
                   },
                   "insulation_density": {
-                    "$ref": "#/$defs/density"
+                    "$ref": "#/$defs/3"
                   },
                   "insulation_thickness": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "joint_axes": {
-                    "$ref": "#/$defs/axes_ref"
+                    "$ref": "#/$defs/2"
                   },
                   "lateral_y": {
-                    "$ref": "#/$defs/linear_stiffness"
+                    "$ref": "#/$defs/6"
                   },
                   "lateral_z": {
-                    "$ref": "#/$defs/linear_stiffness"
+                    "$ref": "#/$defs/6"
                   },
                   "line": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -8012,25 +7977,25 @@
                     ]
                   },
                   "linear_stiffness": {
-                    "$ref": "#/$defs/linear_stiffness"
+                    "$ref": "#/$defs/6"
                   },
                   "lining_density": {
-                    "$ref": "#/$defs/density"
+                    "$ref": "#/$defs/3"
                   },
                   "lining_thickness": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "local_y_x": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/4"
                   },
                   "local_y_y": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/4"
                   },
                   "local_y_z": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/4"
                   },
                   "manufacturer_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "material": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -8040,10 +8005,10 @@
                     ]
                   },
                   "measurement_restraints": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "modifier_source": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "motion_basis": {
                     "enum": [
@@ -8051,34 +8016,34 @@
                     ]
                   },
                   "movement_limit": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "offset_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "offset_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "offset_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "outlet_outside_diameter": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "outlet_section": {
-                    "$ref": "#/$defs/section_ref"
+                    "$ref": "#/$defs/b"
                   },
                   "outlet_wall_thickness": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "pressure_model": {
                     "enum": [
@@ -8087,19 +8052,19 @@
                     ]
                   },
                   "pressure_thrust_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "radius": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "reference_rotation_x": {
-                    "$ref": "#/$defs/angle"
+                    "$ref": "#/$defs/0"
                   },
                   "reference_rotation_y": {
-                    "$ref": "#/$defs/angle"
+                    "$ref": "#/$defs/0"
                   },
                   "reference_rotation_z": {
-                    "$ref": "#/$defs/angle"
+                    "$ref": "#/$defs/0"
                   },
                   "reference_state": {
                     "enum": [
@@ -8108,16 +8073,16 @@
                     ]
                   },
                   "reference_translation_x": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "reference_translation_y": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "reference_translation_z": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "reinforcement_area": {
-                    "$ref": "#/$defs/area"
+                    "$ref": "#/$defs/1"
                   },
                   "replaces_span": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -8127,7 +8092,7 @@
                     ]
                   },
                   "rigid_body_length": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "rods": {
                     "items": {
@@ -8141,34 +8106,34 @@
                     "uniqueItems": true
                   },
                   "rotation_scale": {
-                    "$ref": "#/$defs/angle"
+                    "$ref": "#/$defs/0"
                   },
                   "rotational_stiffness": {
-                    "$ref": "#/$defs/rotational_stiffness"
+                    "$ref": "#/$defs/a"
                   },
                   "run_node": {
-                    "$ref": "#/$defs/node_ref"
+                    "$ref": "#/$defs/9"
                   },
                   "run_size": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "section": {
-                    "$ref": "#/$defs/section_ref"
+                    "$ref": "#/$defs/b"
                   },
                   "section_weight": {
-                    "$ref": "#/$defs/linear_weight"
+                    "$ref": "#/$defs/7"
                   },
                   "source_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "stiffness_basis_transform_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "stiffness_behaviour_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "stiffness_measurement_restraints": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "stiffness_representation": {
                     "enum": [
@@ -8176,10 +8141,10 @@
                     ]
                   },
                   "stiffness_scale": {
-                    "$ref": "#/$defs/dimensionless"
+                    "$ref": "#/$defs/4"
                   },
                   "stiffness_source_reference": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "tags": {
                     "items": {
@@ -8190,7 +8155,7 @@
                     "uniqueItems": true
                   },
                   "tangent": {
-                    "$ref": "#/$defs/node_ref"
+                    "$ref": "#/$defs/9"
                   },
                   "temperature_applicability": {
                     "enum": [
@@ -8203,82 +8168,82 @@
                     ]
                   },
                   "to_node": {
-                    "$ref": "#/$defs/node_ref"
+                    "$ref": "#/$defs/9"
                   },
                   "torsional": {
-                    "$ref": "#/$defs/rotational_stiffness"
+                    "$ref": "#/$defs/a"
                   },
                   "translation_scale": {
-                    "$ref": "#/$defs/length"
+                    "$ref": "#/$defs/5"
                   },
                   "use_pipe_section": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "validity_statement": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/d"
                   },
                   "work_rx_rx": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_rx_ry": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_rx_rz": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_ry_ry": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_ry_rz": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_rz_rz": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_tx_rx": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_tx_ry": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_tx_rz": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_tx_tx": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_tx_ty": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_tx_tz": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_ty_rx": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_ty_ry": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_ty_rz": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_ty_ty": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_ty_tz": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_tz_rx": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_tz_ry": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_tz_rz": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   },
                   "work_tz_tz": {
-                    "$ref": "#/$defs/moment"
+                    "$ref": "#/$defs/8"
                   }
                 },
                 "type": "object"
@@ -9460,12 +9425,6 @@
     {
       "description": "Change a line's number, name or tags.",
       "inputSchema": {
-        "$defs": {
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
-          }
-        },
         "additionalProperties": false,
         "oneOf": [
           {
@@ -9503,10 +9462,12 @@
               "values": {
                 "properties": {
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "tags": {
                     "items": {
@@ -9638,12 +9599,6 @@
     {
       "description": "Change a support's number, name or tags.",
       "inputSchema": {
-        "$defs": {
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
-          }
-        },
         "additionalProperties": false,
         "oneOf": [
           {
@@ -9681,10 +9636,12 @@
               "values": {
                 "properties": {
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "tags": {
                     "items": {
@@ -9808,15 +9765,12 @@
       "description": "Select each condition and each added load input independently for this case.",
       "inputSchema": {
         "$defs": {
-          "condition_ref": {
+          "0": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
             "x-record-kinds": [
               "condition"
             ]
-          },
-          "switch": {
-            "type": "boolean"
           }
         },
         "additionalProperties": false,
@@ -9852,19 +9806,19 @@
               "values": {
                 "properties": {
                   "contents_condition": {
-                    "$ref": "#/$defs/condition_ref"
+                    "$ref": "#/$defs/0"
                   },
                   "pressure_condition": {
-                    "$ref": "#/$defs/condition_ref"
+                    "$ref": "#/$defs/0"
                   },
                   "temperature_condition": {
-                    "$ref": "#/$defs/condition_ref"
+                    "$ref": "#/$defs/0"
                   },
                   "use_added_weight": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "use_wind_exposure": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   }
                 },
                 "type": "object"
@@ -10746,7 +10700,7 @@
       "description": "Change the ordered members or labels of a line.",
       "inputSchema": {
         "$defs": {
-          "text": {
+          "0": {
             "pattern": "\\S",
             "type": "string"
           }
@@ -10813,13 +10767,13 @@
                     "uniqueItems": true
                   },
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "notes": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "number": {
-                    "$ref": "#/$defs/text"
+                    "$ref": "#/$defs/0"
                   },
                   "tags": {
                     "items": {
