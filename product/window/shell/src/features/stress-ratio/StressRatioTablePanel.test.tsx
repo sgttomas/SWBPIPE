@@ -90,7 +90,7 @@ example("only a current solve on the open state and pack can select a place", as
     const { unmount } = render(<StressRatioTablePanel {...props} onSelect={key => picked.push(key)} />);
     const cell = within(await table()).getByText("0.967523");
     if (answer.current && answer !== wrongState && answer !== otherPack) {
-      // The native view advances before React has replaced the table.
+      // Why: The native view can advance before React replaces the table.
       props.session.snapshot = () => ({ ...props.snapshot, view: { ...props.snapshot.view!, revision: 3 } });
     }
     fireEvent.click(cell);

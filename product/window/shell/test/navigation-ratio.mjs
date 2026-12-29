@@ -20,7 +20,7 @@ export function ratioScenario(original) {
   const args=JSON.parse(entry.text);
   const pack=JSON.parse(args.values.text);
   const [input]=pack.required_inputs;
-  // Ask the same rule at every node. Both free ends exceed the tight limit, the fixed end does not.
+  // Why: The tight limit separates both free ends from the fixed end.
   input.solver_result_ref={result_kind:"displacement_magnitude",record_kind:"node"};
   pack.check_definitions=pack.check_definitions.filter(check=>check.check_id==="tight");
   args.values.text=JSON.stringify(pack);
