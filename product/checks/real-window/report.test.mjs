@@ -355,8 +355,7 @@ test("CSV coverage needs the filtered table and the save receipts in both unit s
   }
 });
 
-// Why: These readings demonstrate individual edits. Other defaults and other kinds of change
-// still need their own witnesses (DEL-10-05 VER-009/012 and DEL-10-08 VER-005).
+// Why: Other defaults and other kinds of change still need their own observations.
 for (const [req, item, readings] of [
   ["REQ-003", "SOW-014", [
     ["loads-direct", "blank-target", "blank", "Target node", "Choose…"],
@@ -400,7 +399,7 @@ for (const [req, item, readings] of [
       return result.unproved.find(row => row.id === req)?.missing.find(row => row.item === item);
     };
 
-    // Replay the old declaration in isolation. Each of its readings must still count.
+    // Why: Replaying the old declaration checks that each original reading still counts.
     const original = { [item]: { parts } };
     assert.equal(gap(samples, original), undefined);
     for (const sample of samples) {
