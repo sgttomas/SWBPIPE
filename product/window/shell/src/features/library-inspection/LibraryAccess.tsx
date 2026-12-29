@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { DirectCommand } from "../../panels.js";
+import type { CommandNotice, DirectCommand } from "../../panels.js";
 import type { Session } from "../../session.js";
 import { checked, display, Reading, RecordDetails, type Library, type Row } from "./LibraryReading.js";
 import { instanceId, reader, requireReply, type Copy } from "./openCopies.js";
@@ -21,8 +21,6 @@ function copiesFor(read: Session["snapshot"]) {
   const openedAt = read().openedAt;
   let store = windows.get(read);
   if (!store || store.openedAt!==openedAt) {
-    const previous = store?.notice;
-    if (previous) queueMicrotask(()=>previous.abort());
     store = {openedAt,sequence:store?.sequence ?? 0,numbers:new Map(),names:new Map(),choice:{}};
     windows.set(read,store);
   }
@@ -41,24 +39,36 @@ export const openForUse: DirectCommand = read=>{
   if (store.choice.pending) throw Error("A library choice is in progress.");
   store.notice?.abort();
   const notice = new AbortController();
-  const until = notice.signal;
+  function feedback(message:string, detail?:string):CommandNotice {
+    return {message,detail,until:notice.signal,update(snapshot) {
+      // Why: Commands observes the session even without a mounted panel. Abort after React renders.
+      if (snapshot.openedAt!==store.openedAt) queueMicrotask(()=>notice.abort());
+      return {};
+    }};
+  }
   const revision = read().view?.revision;
   function publish(choice:Choice) {
-    store.choice = choice;
+    // Why: Keep an undelivered result for the next mount, but never replay one the panel has seen.
+    store.choice = choice.pending || !store.notify ? choice : {};
     store.notify?.(choice);
     if (!choice.pending) store.notice = notice;
   }
   publish({pending:true});
   return {
     complete(reply) {
-      if (store!==copiesFor(read) || revision!==read().view?.revision) {
-        publish({});
-        return {message:"The model changed. Refresh open copies.",until};
+      if (read().openedAt!==store.openedAt) {
+        notice.abort();
+        return feedback("The project changed.");
+      }
+      if (revision!==read().view?.revision) {
+        const message = "The model changed. Refresh open copies.";
+        publish({message});
+        return feedback(message);
       }
       if (reply===null) {
         const message = "Open for use cancelled";
         publish({message});
-        return {message,until};
+        return feedback(message);
       }
       const file = checked(reply);
       const {instance} = reply as {instance:unknown};
@@ -66,16 +76,17 @@ export const openForUse: DirectCommand = read=>{
         requireReply(instance===null);
         const message = "Nothing opened. No readable records.";
         publish({rejected:file});
-        return {message,detail:display(file.unreadable[0].name),until};
+        return feedback(message,display(file.unreadable[0].name));
       }
       requireReply(instanceId(instance));
       store.names.set(instance,file.file);
       const message = "Copy #"+copyNumber(store,instance)+" opened";
       publish({selected:instance});
-      return {message,detail:display(file.file),until};
+      const counts = file.unreadable.length ? " · "+file.records.length+" readable · "+file.unreadable.length+" unreadable" : "";
+      return feedback(message+counts,display(file.file));
     },
     fail(error) {
-      publish(read().view?.revision===revision ? {error:reason(error)} : {});
+      if (read().openedAt===store.openedAt) publish({error:reason(error)});
     },
   };
 };
@@ -160,14 +171,18 @@ export function LibraryAccess({session,revision}:{session:Session;revision:numbe
       if (next.pending) {
         reset();
         setChoice(next);
-      } else if (next.message || next.error || next.rejected) setChoice(next);
-      else void refresh(next.selected);
+      } else if (!copies || next.selected) {
+        // Why: A panel mounted during a chooser still needs its first discovery after cancellation or failure.
+        void refresh(next.selected,next);
+      } else setChoice(next);
     };
-    if (!store.choice.pending) void refresh("",store.choice);
-    return ()=>{
-      ++generation.current;
-      delete store.notify;
-    };
+    return ()=>{delete store.notify;};
+  },[store,copies]);
+
+  useLayoutEffect(()=>{
+    const initial = store.choice;
+    if (!initial.pending) void refresh(initial.selected,initial);
+    return ()=>{++generation.current;};
   },[store]);
 
   async function choose() {
@@ -205,7 +220,7 @@ export function LibraryAccess({session,revision}:{session:Session;revision:numbe
   const problem = error || choice.error;
   return <section className="library-access" aria-label="Open for this project" aria-busy={waiting}>
     <strong>Open for this project</strong>
-    <p>The assistant can read copies you open here until you close them or leave this project. Hiding this panel keeps them open.</p>
+    <p>Opening a copy lets the assistant read it until you close it or leave the project. Hiding this panel keeps it open.</p>
     <div className="library-actions">
       <button type="button" className="primary" disabled={waiting} onClick={choose}>Open for use…</button>
       <button type="button" disabled={waiting} onClick={()=>refresh(selected?.instance)}>Refresh</button>
@@ -214,6 +229,7 @@ export function LibraryAccess({session,revision}:{session:Session;revision:numbe
     {choice.rejected && <><p>Nothing opened. No readable records.</p><Issues file={choice.rejected}/></>}
     {problem && <p role="alert" className="issue">{display(problem)}</p>}
     <Reading label="Copies at last check" value={copies ? String(copies.length) : busy ? "Checking…" : "Unknown"}/>
+    <small>Refresh to check for copies closed through Commands.</small>
     <label>Open copy
       <select value={selected?.instance ?? ""} disabled={!copies?.length || !!choice.pending} onChange={e=>refresh(e.currentTarget.value)}>
         <option value="">Choose a copy</option>

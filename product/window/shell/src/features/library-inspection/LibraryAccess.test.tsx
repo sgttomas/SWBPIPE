@@ -2,6 +2,7 @@ import "../../test/dom.js";
 import assert from "node:assert/strict";
 import {afterEach, test} from "node:test";
 import {act, cleanup, fireEvent, render, screen} from "@testing-library/react";
+import {Window} from "../../Window.js";
 import {Commands} from "../../Commands.js";
 import {registerPanels} from "../../panels.js";
 import {service, trial, view} from "../../test/session.js";
@@ -34,6 +35,7 @@ const copy = ()=>screen.getByLabelText("Open copy") as HTMLSelectElement;
 
 async function setup(...choices:unknown[]) {
   const held = new Set<string>();
+  const stock={...file,unreadable:[] as {name:string;reason:string}[]};
   const releases:string[]=[];
   const reads:object[]=[];
   const hooks:{page?:(page:object)=>unknown}={};
@@ -45,7 +47,7 @@ async function setup(...choices:unknown[]) {
       const choice=choices.shift();
       if(typeof choice!=="string")return choice;
       held.add(choice);
-      return {...file,instance:choice};
+      return {...stock,instance:choice};
     }
     if(name==="release_library"){
       releases.push(args.instance);
@@ -59,16 +61,16 @@ async function setup(...choices:unknown[]) {
       const ids=[...held].sort();
       const index=q.after ? ids.indexOf(q.after)+1 : 0;
       const instance=ids[index];
-      return instance?{instance,records:2,unreadable:0,content_sha256:file.content_sha256,
+      return instance?{instance,records:2,unreadable:stock.unreadable.length,content_sha256:stock.content_sha256,
         next:ids[index+1]?instance:null}:null;
     }
     if(!held.has(q.instance))throw Error("That library is not open in this project");
-    const value=q.record===undefined?{...file,instance:q.instance}:file.records.find(r=>r.name===q.record);
+    const value=q.record===undefined?{...stock,instance:q.instance}:file.records.find(r=>r.name===q.record);
     const page={instance:q.instance,offset:q.offset,text:JSON.stringify(value),next:null};
     return q.record!==undefined && hooks.page ? hooks.page(page) : page;
   });
   const element=()=><LibraryInspection session={host.session} snapshot={host.session.snapshot()} close={()=>{}}/>;
-  return {...host,held,hooks,reads,releases,element};
+  return {...host,held,hooks,reads,releases,element,stock};
 }
 
 test("two identical opens remain independently readable and closing does not pick a survivor",async()=>{
@@ -257,4 +259,156 @@ test("a close that finishes after replacement never publishes its message in the
   assert.equal(copy().options[1].value,second);
   assert.ok(!screen.queryByText(/Closed copy/));
   assert.equal(copy().value,"");
+});
+
+function pendingChoice() {
+  let resolve!:(value:unknown)=>void;
+  let reject!:(reason:Error)=>void;
+  const promise=new Promise<unknown>((yes,no)=>{resolve=yes;reject=no;});
+  return {promise,resolve,reject};
+}
+
+const menuOpen=async()=>{
+  await click("Commands");
+  await act(async()=>{fireEvent.click(screen.getByRole("menuitem",{name:"Open library for use"}));});
+};
+const showLibrary=async()=>{
+  await click("Panels");
+  await click("Library");
+};
+
+test("the toolbar drops the previous project's notice without mounting Library",async()=>{
+  const h=await setup(first);
+  const ui=render(<Window session={h.session} additions={[panel]}/>);
+  const toolbar=()=>ui.container.querySelector(".commands .notice")!.textContent!;
+  await menuOpen();
+  assert.match(toolbar(),/Copy #1 opened.*Stock.json/);
+  await act(async()=>h.emit({event:"view",view:view(2)}));
+  assert.match(toolbar(),/Copy #1 opened/);
+  h.held.clear();
+  await act(async()=>h.emit({event:"view",view:view(3),opened_at:3}));
+  assert.equal(toolbar(),"");
+  assert.equal(h.reads.length,0);
+});
+
+for (const result of ["refusal","late success"]) {
+  test("a same-project edit reports a chooser "+result+" and rediscovers earlier copies",async()=>{
+    const pending=pendingChoice();
+    const h=await setup(pending.promise);
+    h.held.add(first);
+    render(<Window session={h.session} additions={[panel]}/>);
+    await showLibrary();
+    await open();
+    await act(async()=>h.emit({event:"view",view:view(2)}));
+    await act(async()=>{
+      if(result==="refusal")pending.reject(Error("Expected model revision 1, found 2"));
+      else pending.resolve({...file,instance:second});
+    });
+    if(result==="refusal")assert.equal(screen.getByRole("alert").textContent,"Expected model revision 1, found 2");
+    else screen.getByText(/The model changed/);
+    assert.equal(reading("Copies at last check"),"1");
+    assert.equal(copy().value,"");
+    assert.equal(copy().options[1].value,first);
+  });
+}
+
+for (const outcome of ["cancel","unreadable","failure"]) {
+  test("mount during a menu choice discovers existing copies after "+outcome+" and consumes its feedback once",async()=>{
+    const pending=pendingChoice();
+    const h=await setup(pending.promise);
+    h.held.add(first);
+    const ui=render(<Window session={h.session} additions={[panel]}/>);
+    await menuOpen();
+    await showLibrary();
+    await act(async()=>{
+      if(outcome==="failure")pending.reject(Error("No file"));
+      else pending.resolve(outcome==="cancel"?null:broken);
+    });
+    const content=()=>ui.container.querySelector(".library-access")!.textContent!;
+    const message=outcome==="failure"?"No file":outcome==="cancel"?"Open for use cancelled":"No kind";
+    assert.ok(content().includes(message));
+    assert.equal(reading("Copies at last check"),"1");
+    assert.equal(copy().disabled,false);
+    await select("Open copy",first);
+    assert.equal(reading("Copy file"),"Stock.json");
+    await click("Close panel");
+    await showLibrary();
+    assert.ok(!content().includes(message));
+  });
+}
+
+test("an already delivered failure is not replayed after remount or edit",async()=>{
+  const h=await setup(broken,null);
+  const ui=render(<Window session={h.session} additions={[panel]}/>);
+  const content=()=>ui.container.querySelector(".library-access")!.textContent!;
+  await showLibrary();
+  await open();
+  assert.ok(content().includes("No kind"));
+  await click("Close panel");
+  await showLibrary();
+  assert.ok(!content().includes("No kind"));
+  await open();
+  assert.ok(content().includes("cancelled"));
+  await act(async()=>h.emit({event:"view",view:view(2)}));
+  assert.ok(!content().includes("cancelled"));
+});
+
+test("opening mixed records in Commands reports counts and shows the named issues on first mount",async()=>{
+  const h=await setup(first);
+  h.stock.file="Mixed.json";
+  h.stock.unreadable=[{name:"Elm",reason:"No unit"},{name:"Ash",reason:"No kind"}];
+  const ui=render(<Window session={h.session} additions={[panel]}/>);
+  await menuOpen();
+  assert.match(ui.container.querySelector(".commands .notice")!.textContent!,/2 readable · 2 unreadable/);
+  await showLibrary();
+  assert.equal(copy().value,first);
+  assert.match(screen.getByRole("alert").textContent!,/Mixed.json.*Elm.*No unit.*Ash.*No kind/);
+  await click("Close panel");
+  await showLibrary();
+  assert.equal(copy().value,"");
+});
+
+test("discovery can end after a concurrent release of the final copy",async()=>{
+  const h=await setup();
+  h.held.add(first);
+  h.held.add(second);
+  const send=h.session.send;
+  h.session.send=async(name,args,expected)=>{
+    const reply=await send(name,args,expected);
+    if(name==="read_open_library" && JSON.parse(args).query.after===undefined)h.held.delete(second);
+    return reply;
+  };
+  await act(async()=>{render(h.element());});
+  assert.deepEqual(h.reads,[{},{after:first}]);
+  assert.equal(reading("Copies at last check"),"1");
+  assert.equal(copy().options[1].value,first);
+  assert.ok(!screen.queryByRole("alert"));
+});
+
+test("a refusal from the old chooser does not obscure a different project",async()=>{
+  const pending=pendingChoice();
+  const h=await setup(pending.promise);
+  render(<Window session={h.session} additions={[panel]}/>);
+  await showLibrary();
+  await open();
+  h.held.add(second);
+  await act(async()=>h.emit({event:"view",view:view(2),opened_at:2}));
+  await act(async()=>pending.reject(Error("Old chooser failed")));
+  assert.ok(!screen.queryByRole("alert"));
+  assert.equal(copy().options[1].value,second);
+  assert.equal(copy().value,"");
+});
+
+test("a mixed copy released before the panel mounts cannot select a survivor or publish its issues",async()=>{
+  const h=await setup(first);
+  h.stock.unreadable=[{name:"Elm",reason:"No unit"}];
+  render(<Window session={h.session} additions={[panel]}/>);
+  await menuOpen();
+  h.held.delete(first);
+  h.held.add(second);
+  await showLibrary();
+  assert.match(screen.getByRole("alert").textContent!,/no longer open/);
+  assert.ok(!screen.queryByText("Elm"));
+  assert.equal(copy().value,"");
+  assert.equal(copy().options[1].value,second);
 });

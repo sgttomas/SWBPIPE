@@ -28,7 +28,8 @@ export function reader(session: Session, revision: number, current: ()=>boolean)
     let after: string | undefined;
     do {
       const item = await query({after}) as (Copy & {next:string|null}) | null;
-      if (item === null && !after) break;
+      // Why: The last copy can be released after the previous page advertised a successor.
+      if (item === null) break;
       requireReply(item && instanceId(item.instance) && !copies.has(item.instance)
         && typeof item.content_sha256==="string" && /^[a-f0-9]{64}$/.test(item.content_sha256)
         && Number.isSafeInteger(item.records) && item.records>0
