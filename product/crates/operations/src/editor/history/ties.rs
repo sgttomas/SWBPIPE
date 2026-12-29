@@ -15,8 +15,8 @@ pub(super) struct Ties {
 
 impl Ties {
     pub(super) fn new(changes: &[Change], applied: Vec<bool>) -> Self {
-        let turned = changes.iter().flat_map(|c| c.turned.iter().cloned());
-        let weighed = changes.iter().flat_map(|c| c.relied.iter().cloned());
+        let turned = super::resolved(changes).flat_map(|c| c.turned.iter().cloned());
+        let weighed = super::resolved(changes).flat_map(|c| c.relied.iter().cloned());
         Self {
             turned: turned.collect(),
             weighed: weighed.collect(),

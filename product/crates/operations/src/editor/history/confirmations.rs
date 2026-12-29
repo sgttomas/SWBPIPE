@@ -110,7 +110,7 @@ impl<D: Document> History<'_, D> {
                 break;
             }
             let tx = &step.transaction;
-            for (change, input) in tx.changes.iter().zip(&tx.inputs).rev() {
+            for (change, input) in super::resolved(&tx.changes).rev().zip(tx.inputs.iter().rev()) {
                 if !looking.is_empty() {
                     self.check_entries(change, &input.captured.entries, i, live[i], &mut looking)?;
                 }

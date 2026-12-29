@@ -373,13 +373,13 @@ impl<'a, D: Document> History<'a, D> {
             let only_splits = |id: &str, field: &str| {
                 moved
                     .clone()
-                    .flat_map(|tx| tx.inputs.iter().zip(&tx.changes))
+                    .flat_map(|tx| tx.inputs.iter().zip(super::resolved(&tx.changes)))
                     .all(|(input, edit)| {
                         matches!(input.call.arguments, Arguments::Split { .. })
                             || !writes_list(edit, id, field)
                     })
             };
-            for (input, change) in tx.inputs.iter().zip(&tx.changes) {
+            for (input, change) in tx.inputs.iter().zip(super::resolved(&tx.changes)) {
                 let noted = restated(change, result.model());
                 let expected = noted.filter(|_| settled(&change.target));
                 let expected = expected.as_ref().unwrap_or(change);

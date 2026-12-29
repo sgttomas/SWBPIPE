@@ -5,7 +5,7 @@ mod states;
 mod ties;
 pub(super) use confirmations::Entries;
 
-use super::{Change, Document, Editor, Model};
+use super::{expansion::resolved, Change, Document, Editor, Model, Values};
 use open_pipe_stress_canonical_json::model::Author;
 use replay::Input;
 use serde::Serialize;
@@ -50,7 +50,7 @@ pub struct Documents {
 
 impl Documents {
     fn include(&mut self, changes: &[Change]) {
-        for change in changes {
+        for change in resolved(changes) {
             if change.records.is_empty() {
                 self.pack = true;
             } else {
@@ -77,6 +77,8 @@ pub struct EditInfo<'a> {
     pub id: &'a str,
     pub operation: &'a str,
     pub target: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub values: Option<&'a Values>,
 }
 
 /// The initiating actor and request are separate from the original changes.
@@ -107,7 +109,7 @@ struct Dependency {
 
 impl Transaction {
     fn edits(&self, id: &str) -> bool {
-        self.changes.iter().any(|change| {
+        resolved(&self.changes).any(|change| {
             let mut rows = change.records.iter().filter_map(|r| r.after.as_ref().or(r.before.as_ref()));
             rows.any(|s| s.record.id == id) && !change.corrected.iter().any(|c| c == id)
         })
@@ -183,6 +185,7 @@ impl<'a, D: Document> History<'a, D> {
                         id: &change.id,
                         operation: &change.operation,
                         target: &change.target,
+                        values: change.expansion.as_ref().map(|edit| &edit.values),
                     })
                     .collect(),
             }
@@ -234,7 +237,7 @@ impl<'a, D: Document> History<'a, D> {
                 step.applied && step.transaction.dependencies.get(key).is_some_and(|d| d.written)
             })
         };
-        for change in changes.iter().filter(|c| c.records.is_empty()) {
+        for change in resolved(&changes).filter(|c| c.records.is_empty()) {
             for field in change.entries.keys() {
                 let key = D::history_key(&change.operation, &change.target, field);
                 let parent = D::history_parent(&change.operation, &change.target, field);

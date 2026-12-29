@@ -1,4 +1,5 @@
 //! Definitions are data supplied by the application when it opens the editor.
+use super::expansion::Binding;
 use open_pipe_stress_canonical_json::model::{
     definition::{RecordType, MODEL},
     Datum, Quantity,
@@ -111,6 +112,9 @@ pub enum Action {
     Note {},
     RemoveNote {},
     Confirm {},
+    Expand {
+        fields: Vec<String>,
+    },
     Other {
         fields: Vec<String>,
     },
@@ -238,6 +242,7 @@ pub(super) enum ModelEdit<'a> {
 pub(super) enum Edit<'a> {
     Model(ModelEdit<'a>),
     Selected(super::sources::Selection<'a>),
+    Expand(&'a Values),
     Other(&'a Values),
 }
 
@@ -400,7 +405,7 @@ impl Definition {
                 record.check()?;
                 None
             }
-            Action::Other { fields } => Some(fields),
+            Action::Expand { fields } | Action::Other { fields } => Some(fields),
             _ => None,
         };
         if let Some(fields) = fields {
@@ -626,6 +631,11 @@ impl Definition {
                 values,
                 require_change.unwrap_or(false),
             ))),
+            (Action::Expand { fields }, Arguments::Enter { values, .. })
+                if allowed(fields, values) =>
+            {
+                Ok(Edit::Expand(values))
+            }
             (Action::Other { fields }, Arguments::Enter { values, .. })
                 if allowed(fields, values) =>
             {
@@ -649,9 +659,15 @@ impl Definition {
     }
 }
 
+#[derive(Debug)]
+pub(super) struct Registered {
+    pub definition: Definition,
+    pub expand: Option<super::Expander>,
+}
+
 /// A deterministic set of declarations, independent of resource enumeration order.
 #[derive(Debug)]
-pub struct Catalogue(BTreeMap<String, Definition>);
+pub struct Catalogue(BTreeMap<String, Registered>);
 
 impl Catalogue {
     /// Read only application resources. Operation calls cannot select this directory.
@@ -687,16 +703,48 @@ impl Catalogue {
     pub fn from_resources(
         resources: impl IntoIterator<Item = (PathBuf, String)>,
     ) -> Result<Self, String> {
+        Self::from_modules(
+            resources,
+            inventory::iter::<Binding<'static>>.into_iter().copied(),
+        )
+    }
+
+    pub(super) fn from_modules<'a>(
+        resources: impl IntoIterator<Item = (PathBuf, String)>,
+        modules: impl IntoIterator<Item = Binding<'a>>,
+    ) -> Result<Self, String> {
+        let mut bindings = BTreeMap::new();
+        for module in modules {
+            let name = module.module.rsplit("::").next().unwrap();
+            if bindings.insert(name, module).is_some() {
+                return Err(format!("Duplicate expansion for {name}"));
+            }
+        }
         let mut definitions = BTreeMap::new();
         for (path, text) in resources {
             let definition: Definition = super::parse(&text)?;
             definition.check()?;
-            if definitions
-                .insert(definition.name.clone(), definition)
-                .is_some()
-            {
+            let name = &definition.name;
+            if definitions.contains_key(name) {
                 return Err(format!("Duplicate operation in {}", path.display()));
             }
+            let expand = if matches!(definition.effect, Action::Expand { .. }) {
+                let binding = bindings
+                    .remove(name.as_str())
+                    .ok_or_else(|| format!("Missing expansion for {name}"))?;
+                if path.file_name().and_then(|s| s.to_str()) != Some(&format!("{name}.json"))
+                    || binding.declaration != text
+                {
+                    return Err(format!("Incompatible expansion declaration for {name}"));
+                }
+                Some(binding.resolve)
+            } else {
+                None
+            };
+            definitions.insert(name.clone(), Registered { definition, expand });
+        }
+        if let Some(name) = bindings.keys().next() {
+            return Err(format!("No expansion declaration for {name}"));
         }
         if definitions.is_empty() {
             return Err("No operation declarations".into());
@@ -704,15 +752,19 @@ impl Catalogue {
         Ok(Self(definitions))
     }
 
-    /// Applications and history checks receive the same definitions and examples.
-    pub fn operations(&self) -> impl Iterator<Item = &Definition> {
-        self.0.values()
-    }
-
-    pub fn operation(&self, name: &str) -> Result<&Definition, String> {
+    pub(super) fn registered(&self, name: &str) -> Result<&Registered, String> {
         self.0
             .get(name)
             .ok_or_else(|| format!("Unknown operation {name}"))
+    }
+
+    /// Applications and history checks receive the same definitions and examples.
+    pub fn operations(&self) -> impl Iterator<Item = &Definition> {
+        self.0.values().map(|op| &op.definition)
+    }
+
+    pub fn operation(&self, name: &str) -> Result<&Definition, String> {
+        Ok(&self.registered(name)?.definition)
     }
 }
 

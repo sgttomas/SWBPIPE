@@ -5,6 +5,7 @@ mod catalogue;
 mod choices;
 mod component;
 mod creation;
+mod expansion;
 mod fields;
 mod history;
 mod inputs;
@@ -21,6 +22,7 @@ pub use split::Split;
 pub use transform::{Run, RunMode};
 mod support;
 use catalogue::{Edit, ModelEdit};
+pub use expansion::{Expanded, Expander, Expansion, ExpansionInput, Resolved, Selection};
 pub use history::{Documents, EditInfo, History, Movement, RequestScope, StepInfo, Travel};
 pub(crate) use sources::RecordProvider;
 pub use sources::Sources;
@@ -61,12 +63,21 @@ enum Batch {
     Many(Vec<Call>),
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Call {
-    id: String,
-    operation: String,
-    arguments: Arguments,
+pub struct Call {
+    pub id: String,
+    pub operation: String,
+    pub arguments: Arguments,
+}
+
+fn check_ids(ids: &mut HashSet<String>, calls: &[Call]) -> Result<(), String> {
+    for call in calls {
+        if call.id.trim().is_empty() || !ids.insert(call.id.clone()) {
+            return Err(format!("Blank or repeated change identity {}", call.id));
+        }
+    }
+    Ok(())
 }
 
 /// A position is zero-based in the record list. The project is outside that list.
@@ -108,6 +119,8 @@ pub struct Change {
     pub entries: BTreeMap<String, Entry>,
     pub records: Vec<RecordChange>,
     pub affected_loads: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expansion: Option<Box<Expanded>>,
     // Why: Replay derives a correction again, so it needs to know which records were not entered.
     #[serde(skip)]
     pub(crate) corrected: Vec<String>,
@@ -224,20 +237,34 @@ impl<'a, D: Document> Editor<'a, D> {
             return Err("Give the request and at least one operation".into());
         }
         let mut ids = HashSet::new();
-        for call in calls {
-            if call.id.trim().is_empty() || !ids.insert(&call.id) {
-                return Err(format!("Blank or repeated change identity {}", call.id));
-            }
-        }
+        check_ids(&mut ids, calls)?;
         let mut changes = Vec::with_capacity(calls.len());
         let next = crate::atomic_batch::staged(self, calls, |editor, _, call| {
-            let effect = &editor.operations.operation(&call.operation)?.effect;
-            let before = matches!(effect, Action::Other { .. }).then(|| editor.other.clone());
-            let (change, captured) = editor.step(author, request, call, None, None)?;
-            if let Some(before) = before {
-                editor.other.validate_change(&before, &change)?;
-            }
-            observe(&editor.model, call, captured);
+            let op = editor.operations.registered(&call.operation)?;
+            let definition = &op.definition;
+            let change = if let Some(expand) = op.expand {
+                let Edit::Expand(values) = definition.resolve(&call.arguments)? else {
+                    return Err(format!("Invalid expansion for {}", call.operation));
+                };
+                let input = ExpansionInput {
+                    id: &call.id,
+                    target: call.arguments.target(),
+                    values,
+                };
+                let plan = expand(editor.operations, &editor.model, input)?;
+                // Why: A confirmation identifies its change even when another part made it.
+                check_ids(&mut ids, &plan.calls)?;
+                editor.expand(author, request, call, values, plan, &mut observe)?
+            } else {
+                let before =
+                    matches!(definition.effect, Action::Other { .. }).then(|| editor.other.clone());
+                let (change, captured) = editor.step(author, request, call, None, None)?;
+                if let Some(before) = before {
+                    editor.other.validate_change(&before, &change)?;
+                }
+                observe(&editor.model, call, captured);
+                change
+            };
             changes.push(change);
             Ok::<_, String>(())
         })?;
@@ -256,19 +283,7 @@ impl<'a, D: Document> Editor<'a, D> {
     ) -> Result<(Change, history::Capture), String> {
         let definition = self.operations.operation(&call.operation)?;
         let target = call.arguments.target();
-        let mut change = Change {
-            id: call.id.clone(),
-            operation: call.operation.clone(),
-            request: request.into(),
-            author,
-            target: target.into(),
-            entries: BTreeMap::new(),
-            records: Vec::new(),
-            affected_loads: Vec::new(),
-            corrected: Vec::new(),
-            turned: BTreeSet::new(),
-            relied: Vec::new(),
-        };
+        let mut change = Change::new(call, author, request);
         let mut captured = history::Capture::default();
         match (definition.resolve(&call.arguments)?, imported) {
             (Edit::Other(values), None) => {

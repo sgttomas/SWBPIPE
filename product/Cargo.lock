@@ -3333,6 +3333,8 @@ dependencies = [
 name = "swbpipe-operations"
 version = "0.1.0"
 dependencies = [
+ "automod",
+ "inventory",
  "open_pipe_stress_canonical_json",
  "open_pipe_stress_nonlinear_integration",
  "open_pipe_stress_product_physics",

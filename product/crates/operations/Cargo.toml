@@ -14,6 +14,8 @@ name = "open_pipe_stress_operation_applier"
 path = "src/lib.rs"
 
 [dependencies]
+automod = "1.0.17"
+inventory = "0.3.25"
 open_pipe_stress_product_physics = { path = "../case-solving" }
 open_pipe_stress_canonical_json = { path = "../model-records" }
 open_pipe_stress_units = { path = "../units" }
