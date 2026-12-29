@@ -4,7 +4,7 @@ import type { Session } from "../../session.js";
 import { checked, display, Reading, RecordDetails, type Library, type Row } from "./LibraryReading.js";
 import { instanceId, reader, requireReply, type Copy } from "./openCopies.js";
 
-type Choice = {pending?:boolean; selected?:string; message?:string; issues?:Library["unreadable"]; error?:string};
+type Choice = {pending?:boolean; selected?:string; message?:string; rejected?:Library; error?:string};
 type WindowCopies = {
   openedAt?:number;
   sequence:number;
@@ -65,7 +65,7 @@ export const openForUse: DirectCommand = read=>{
       if (!file.records.length) {
         requireReply(instance===null);
         const message = "Nothing opened. No readable records.";
-        publish({message,issues:file.unreadable});
+        publish({rejected:file});
         return {message,detail:display(file.unreadable[0].name),until};
       }
       requireReply(instanceId(instance));
@@ -79,6 +79,14 @@ export const openForUse: DirectCommand = read=>{
     },
   };
 };
+
+function Issues({file}:{file:Library}) {
+  return <div role="alert" className="issue">
+    <strong>Could not read from <bdi>{display(file.file)}</bdi></strong>
+    <ul>{file.unreadable.map(({name,reason},i)=>
+      <li key={i}><bdi>{display(name)}</bdi> — {display(reason)}</li>)}</ul>
+  </div>;
+}
 
 type Selected = {instance:string; file:Library};
 type Result = {row:Row; time:string};
@@ -152,7 +160,7 @@ export function LibraryAccess({session,revision}:{session:Session;revision:numbe
       if (next.pending) {
         reset();
         setChoice(next);
-      } else if (next.message || next.error) setChoice(next);
+      } else if (next.message || next.error || next.rejected) setChoice(next);
       else void refresh(next.selected);
     };
     if (!store.choice.pending) void refresh("",store.choice);
@@ -195,7 +203,6 @@ export function LibraryAccess({session,revision}:{session:Session;revision:numbe
   const file = selected?.file;
   const waiting = busy || !!choice.pending;
   const problem = error || choice.error;
-  const issues = choice.issues ?? file?.unreadable;
   return <section className="library-access" aria-label="Open for this project" aria-busy={waiting}>
     <strong>Open for this project</strong>
     <p>The assistant can read copies you open here until you close them or leave this project. Hiding this panel keeps them open.</p>
@@ -204,6 +211,7 @@ export function LibraryAccess({session,revision}:{session:Session;revision:numbe
       <button type="button" disabled={waiting} onClick={()=>refresh(selected?.instance)}>Refresh</button>
     </div>
     {choice.message && <p role="status">{choice.message}</p>}
+    {choice.rejected && <><p>Nothing opened. No readable records.</p><Issues file={choice.rejected}/></>}
     {problem && <p role="alert" className="issue">{display(problem)}</p>}
     <Reading label="Copies at last check" value={copies ? String(copies.length) : busy ? "Checking…" : "Unknown"}/>
     <label>Open copy
@@ -219,8 +227,7 @@ export function LibraryAccess({session,revision}:{session:Session;revision:numbe
       <Reading label="Copy version" value={display(selected.file.version)}/>
       <Reading label="Copy SHA-256" value={selected.file.content_sha256}/>
     </div>}
-    {!!issues?.length && <ul className="issue">{issues.map(({name,reason},i)=>
-      <li key={i}><bdi>{display(name)}</bdi> — {display(reason)}</li>)}</ul>}
+    {!!file?.unreadable.length && <Issues file={file}/>}
     {file && <>
       <label>Record to read
         <select value={record} disabled={!!choice.pending} onChange={e=>{reset();setRecord(e.currentTarget.value);}}>

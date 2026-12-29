@@ -224,3 +224,37 @@ for(const fault of [{offset:7},{instance:second},{next:0},{text:JSON.stringify(h
     assert.equal(copy().value,"");
   });
 }
+
+test("unreadable-only diagnostics name the failed choice separately from the still-selected copy",async()=>{
+  const h=await setup(first,{...broken,file:"Bad.json"});
+  await act(async()=>{render(h.element());});
+  await open();
+  await open();
+  assert.equal(reading("Copy file"),"Stock.json");
+  const alert=screen.getByRole("alert");
+  assert.match(alert.textContent!,/Bad.json.*Broken.*No kind/);
+  assert.equal(copy().value,first);
+});
+
+test("a close that finishes after replacement never publishes its message in the new project",async()=>{
+  const h=await setup(first);
+  const send=h.session.send;
+  let done!:()=>void;
+  h.session.send=async(name,args,expected)=>{
+    const reply=await send(name,args,expected);
+    if(name==="release_library")await new Promise<void>(resolve=>{done=resolve;});
+    return reply;
+  };
+  const ui=render(h.element());
+  await act(async()=>{});
+  await open();
+  await click("Close this copy");
+  assert.deepEqual(h.releases,[first]);
+  h.emit({event:"view",view:view(2),opened_at:2});
+  h.held.add(second);
+  ui.rerender(h.element());
+  await act(async()=>done());
+  assert.equal(copy().options[1].value,second);
+  assert.ok(!screen.queryByText(/Closed copy/));
+  assert.equal(copy().value,"");
+});
