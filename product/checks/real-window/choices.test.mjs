@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { choices, validateChoice } from "./choices.mjs";
+import { choices, validateChoice, validateQuit } from "./choices.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
 import { productFailures, challenge } from "./product.mjs";
 import { discover } from "./run.mjs";
@@ -204,4 +204,21 @@ test("a solve that keeps running is followed from its start to its own completed
     assert.match(productFailures(plan, bad, 7)[0], /PRODUCT-SOLVE/);
   }
   assert.match(productFailures({steps:[{id:"start"}, {id:"end"}]}, good, 7)[0], /PRODUCT-SOLVE/);
+});
+
+test("a kept quit names its way and its exact question", () => {
+  const lost = "Quitting will discard a solve that is still running.";
+  const step = {id:"quit", quit:"menu", asks:lost};
+  validateQuit(step);
+  for (const change of [{quit:"exit"}, {quit:true}, {asks:null}, {asks:""}, {click:"Solve"}, {ended:"first"}]) {
+    assert.throws(() => validateQuit({...step, ...change}), /quit/);
+  }
+  const report = quit => ({identity:{title:"SWBPIPE",capabilities:["read_capabilities"]}, steps:[{id:"quit", ...(quit && {quit})}]});
+  const good = report({how:"menu", question:lost});
+  assert.deepEqual(productFailures({steps:[step]}, good, 7), []);
+  challenge({steps:[step]}, good, 7);
+  for (const bad of [report(), report({how:"key", question:lost}), report({how:"menu", question:null})]) {
+    assert.match(productFailures({steps:[step]}, bad, 7)[0], /PRODUCT-QUIT/);
+  }
+  assert.match(productFailures({steps:[{id:"quit"}]}, good, 7)[0], /PRODUCT-QUIT/);
 });

@@ -464,9 +464,17 @@ fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomi
             }
             "close" => {
                 assert!(session.saved(&Work::Model, session.unsaved()[&Work::Model]));
+                let CloseDecision::Ask {
+                    request_id,
+                    attempt,
+                    ..
+                } = session.request_close(CloseKind::Window)
+                else {
+                    panic!("the solve being recorded was not guarded")
+                };
                 assert_eq!(
-                    session.request_close(CloseKind::Window),
-                    CloseDecision::Proceed
+                    session.resolve_close(request_id, attempt, true),
+                    Some(CloseKind::Window)
                 );
             }
             "replace" => {
@@ -577,6 +585,12 @@ fn a_running_solve_is_named_before_it_is_lost_and_keeping_the_work_lets_it_finis
         let keep = |named: Option<&str>| {
             let answer = ask(2, &|question| {
                 assert_eq!(question, named.map(|n| format!("{act} will discard {n}.")));
+                // Why: A quit can arrive while this question is on the screen. It names the same loss.
+                if let Some(named) = named {
+                    let quit = session.close_question(CloseKind::Quit).unwrap();
+                    assert_eq!(quit.text, format!("Quitting will discard {named}."));
+                    assert_eq!(session.answer_close(quit.attempt, false), CloseAnswer::Keep);
+                }
                 Ok(None)
             });
             assert_eq!(answer.unwrap(), Value::Null);

@@ -215,9 +215,9 @@ uses it. Full model views already include the records and case membership
 in `document`. The names do not alter the stored result or CSV cells.
 
 The close guard records outstanding work by kind and version. A save
-acknowledgement clears only the matching version. Closing the window
-or quitting asks one question that names what would be lost. With
-nothing to lose the application closes.
+acknowledgement clears only the matching version. A running solve counts
+as well. Closing the window or quitting asks one question that names what
+would be lost. With nothing to lose the application closes.
 
 macOS asks an application before it ends it for the Quit menu item, its
 key, the Dock, a log out, a restart or a shut down. The window library
@@ -225,7 +225,7 @@ does not answer, and macOS takes that for consent. `quit_request` answers
 for every one of these. Startup fails if a later library answers first,
 because the question about unsaved work would then be bypassed.
 
-- Keep working leaves everything as it was.
+- Keep working leaves everything as it was, a running solve included.
 - A second request while the question is open cannot add work to the
   answer. If Quit arrives during a window close, Keep working cancels
   both. Discard asks about quitting if there is still work to lose.
