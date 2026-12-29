@@ -154,9 +154,7 @@ fn input(item: &Value, model: &Value) -> Result<Value, String> {
     Ok(schema)
 }
 
-// Only operation() emits definitions, with one bare local reference per distinct
-// values property. Keep those identities through domain checks, then save offer
-// bytes where a definition has just one use. Never relocate a reference graph.
+// Why: The offer saves space by inlining single-use fields only after checking domain identities.
 fn inline_single_use_fields(schema: &mut Value) {
     fn dollar_keys(value: &Value) -> usize {
         match value {
@@ -201,8 +199,7 @@ fn inline_single_use_fields(schema: &mut Value) {
             .and_modify(|one| *one = None)
             .or_insert(Some(name.clone()));
     }
-    // The root $defs and each checked $ref must account for every such key.
-    // An extra reference, anchor or change of scope leaves the whole input intact.
+    // Why: Beyond the root $defs and checked $refs, another keyword could introduce a reference, anchor or scope.
     if dollar_keys(schema) != 1 + fields.len() {
         return;
     }
@@ -413,8 +410,7 @@ mod tests {
 
     #[test]
     fn a_full_offer_still_fits_with_the_three_preparation_extensions() {
-        // The 114-tool offer fit alone but exceeded the bridge limit with the
-        // file controls. Exercise that boundary without depending on new operations.
+        // Why: The 114-tool offer fit alone but exceeded the bridge limit with the file controls.
         let mut entries = BTreeMap::new();
         for i in 0..114 {
             let name = format!("fixture_{i:03}");
