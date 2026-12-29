@@ -192,6 +192,15 @@ A later step in the same launch can wait for that solve with
 `"ended": "<start step ID>"`. Its own result must then be complete,
 available and current. A solve that is discarded has no such step.
 
+`"quit": "menu"` presses the Quit item in the real application menu.
+`"key"` delivers Command-Q to the window. `"dock"` and `"logout"` send the
+application the quit event that the Dock and a log out send. The step gives
+the question in `asks` and answers Keep working. `native_launch.mjs` tests
+each route with nothing to lose and with Discard for an unsaved edit.
+It also saves a long cantilever, starts a solve and discards it while its
+worker is running. Each route and window close must name that loss alone,
+exit cleanly, leave no worker and preserve the bytes of the saved project.
+
 For a CSV step the complete selection must fit on the displayed page.
 The driver reads the columns and cells before the click. After exit the
 parent reads the file. The independent reader checks the file digest,

@@ -1,6 +1,6 @@
 //! Closing a window and quitting use the same native record of acknowledged work.
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -94,6 +94,7 @@ struct Pending {
     request_id: u64,
     attempt: u64,
     kind: CloseKind,
+    running: BTreeSet<String>,
 }
 
 #[derive(Debug, Default)]
@@ -135,13 +136,14 @@ impl CloseGuard {
         true
     }
 
-    pub fn request(&mut self, kind: CloseKind) -> CloseDecision {
-        if self.closing || self.unsaved.is_empty() {
+    pub fn request(&mut self, kind: CloseKind, running: BTreeSet<String>) -> CloseDecision {
+        if self.closing || (self.unsaved.is_empty() && running.is_empty()) {
             self.closing = true;
             return CloseDecision::Proceed;
         }
         if let Some(pending) = self.pending.as_mut() {
             pending.attempt += 1;
+            pending.running = running;
             if kind == CloseKind::Quit {
                 pending.kind = CloseKind::Quit;
             }
@@ -157,6 +159,7 @@ impl CloseGuard {
             request_id,
             attempt: 1,
             kind,
+            running,
         });
         CloseDecision::Ask {
             request_id,
@@ -165,14 +168,28 @@ impl CloseGuard {
         }
     }
 
-    pub fn resolve(&mut self, request_id: u64, attempt: u64, discard: bool) -> Option<CloseKind> {
+    #[cfg(test)]
+    fn attempt(&self, request_id: u64) -> Option<u64> {
+        let pending = self.pending.as_ref()?;
+        (pending.request_id == request_id).then_some(pending.attempt)
+    }
+
+    pub fn resolve(
+        &mut self,
+        request_id: u64,
+        attempt: u64,
+        discard: bool,
+        running: &BTreeSet<String>,
+    ) -> Option<CloseKind> {
         let pending = self.pending.as_ref()?;
         if pending.request_id != request_id || pending.attempt != attempt {
             return None;
         }
         let kind = pending.kind;
+        // Why: The person agreed to lose the solves that were named, not one that started since.
+        let named = running.is_subset(&pending.running);
         self.pending = None;
-        if !discard {
+        if !discard || !named {
             return None;
         }
         self.closing = true;
@@ -193,16 +210,16 @@ mod tests {
                 request_id,
                 attempt,
                 ..
-            } = guard.request(kind)
+            } = guard.request(kind, BTreeSet::new())
             else {
                 panic!()
             };
             let second = guard.changed(Work::Model);
             assert!(!guard.saved(&Work::Model, first));
-            assert_eq!(guard.resolve(request_id, attempt, true), None);
+            assert_eq!(guard.resolve(request_id, attempt, true, &BTreeSet::new()), None);
             assert!(!guard.closing);
             assert!(guard.saved(&Work::Model, second));
-            assert_eq!(guard.request(kind), CloseDecision::Proceed);
+            assert_eq!(guard.request(kind, BTreeSet::new()), CloseDecision::Proceed);
         }
     }
 
@@ -211,7 +228,7 @@ mod tests {
         let mut guard = CloseGuard::default();
         guard.changed(Work::Pack);
         assert_eq!(
-            guard.request(CloseKind::Window),
+            guard.request(CloseKind::Window, BTreeSet::new()),
             CloseDecision::Ask {
                 request_id: 1,
                 attempt: 1,
@@ -219,7 +236,7 @@ mod tests {
             }
         );
         assert_eq!(
-            guard.request(CloseKind::Quit),
+            guard.request(CloseKind::Quit, BTreeSet::new()),
             CloseDecision::Ask {
                 request_id: 1,
                 attempt: 2,
@@ -227,26 +244,26 @@ mod tests {
             }
         );
         assert_eq!(
-            guard.request(CloseKind::Window),
+            guard.request(CloseKind::Window, BTreeSet::new()),
             CloseDecision::Ask {
                 request_id: 1,
                 attempt: 3,
                 kind: CloseKind::Quit
             }
         );
-        assert_eq!(guard.resolve(1, 1, true), None);
-        assert_eq!(guard.resolve(1, 3, false), None);
+        assert_eq!(guard.resolve(1, 1, true, &BTreeSet::new()), None);
+        assert_eq!(guard.resolve(1, 3, false, &BTreeSet::new()), None);
         assert!(!guard.closing);
         assert_eq!(
-            guard.request(CloseKind::Window),
+            guard.request(CloseKind::Window, BTreeSet::new()),
             CloseDecision::Ask {
                 request_id: 2,
                 attempt: 1,
                 kind: CloseKind::Window
             }
         );
-        assert_eq!(guard.resolve(2, 1, true), Some(CloseKind::Window));
-        assert_eq!(guard.resolve(2, 1, true), None);
+        assert_eq!(guard.resolve(2, 1, true, &BTreeSet::new()), Some(CloseKind::Window));
+        assert_eq!(guard.resolve(2, 1, true, &BTreeSet::new()), None);
     }
 }
 
@@ -257,21 +274,21 @@ mod concurrent_close {
     #[test]
     fn another_request_or_attempt_cannot_answer_a_pending_close() {
         let mut guard = CloseGuard::default();
-        assert_eq!(guard.resolve(1, 1, true), None);
+        assert_eq!(guard.resolve(1, 1, true, &BTreeSet::new()), None);
         guard.changed(Work::Pack);
         let CloseDecision::Ask {
             request_id,
             attempt,
             ..
-        } = guard.request(CloseKind::Window)
+        } = guard.request(CloseKind::Window, BTreeSet::new())
         else {
             panic!("dirty pack")
         };
-        assert_eq!(guard.resolve(request_id + 1, attempt, true), None);
-        assert_eq!(guard.resolve(request_id, attempt + 1, true), None);
+        assert_eq!(guard.resolve(request_id + 1, attempt, true, &BTreeSet::new()), None);
+        assert_eq!(guard.resolve(request_id, attempt + 1, true, &BTreeSet::new()), None);
         assert!(!guard.closing);
         assert_eq!(
-            guard.resolve(request_id, attempt, true),
+            guard.resolve(request_id, attempt, true, &BTreeSet::new()),
             Some(CloseKind::Window)
         );
         assert!(guard.closing);
@@ -287,23 +304,23 @@ fn saving_one_document_with_a_question_open_invalidates_the_answer_for_the_other
         request_id,
         attempt,
         ..
-    } = guard.request(CloseKind::Window)
+    } = guard.request(CloseKind::Window, BTreeSet::new())
     else {
         panic!("missing prompt")
     };
     assert!(guard.saved(&Work::Model, stamp));
-    assert_eq!(guard.resolve(request_id, attempt, true), None);
+    assert_eq!(guard.resolve(request_id, attempt, true, &BTreeSet::new()), None);
     assert!(!guard.closing);
     let CloseDecision::Ask {
         request_id: next,
         attempt,
         ..
-    } = guard.request(CloseKind::Quit)
+    } = guard.request(CloseKind::Quit, BTreeSet::new())
     else {
         panic!("missing prompt")
     };
     assert_ne!(next, request_id);
-    assert_eq!(guard.resolve(next, attempt, true), Some(CloseKind::Quit));
+    assert_eq!(guard.resolve(next, attempt, true, &BTreeSet::new()), Some(CloseKind::Quit));
 }
 
 #[test]
@@ -341,5 +358,27 @@ fn a_question_names_exactly_what_would_be_lost() {
             loss.sentence("Opening another project"),
             named.map(|named| format!("Opening another project will discard {named}."))
         );
+    }
+}
+
+#[test]
+fn a_running_solve_holds_a_close_and_consent_covers_only_the_solves_that_were_named() {
+    let run = |names: &[&str]| -> BTreeSet<String> { names.iter().map(|n| (*n).into()).collect() };
+    for kind in [CloseKind::Window, CloseKind::Quit] {
+        let mut guard = CloseGuard::default();
+        let mut ask = |guard: &mut CloseGuard, running| match guard.request(kind, run(running)) {
+            CloseDecision::Ask { request_id, attempt, .. } => (request_id, attempt),
+            CloseDecision::Proceed => panic!("a running solve was not guarded"),
+        };
+        let (id, attempt) = ask(&mut guard, &["A"]);
+        assert_eq!(guard.resolve(id, attempt, false, &run(&["A"])), None);
+        let (id, attempt) = ask(&mut guard, &["A"]);
+        assert_eq!(guard.attempt(id), Some(attempt));
+        assert_eq!(guard.resolve(id, attempt, true, &run(&["A", "B"])), None);
+        assert!(!guard.closing && guard.attempt(id).is_none());
+        let (id, attempt) = ask(&mut guard, &["A", "B"]);
+        assert_eq!(guard.resolve(id, attempt, true, &run(&["B"])), Some(kind));
+        let mut idle = CloseGuard::default();
+        assert_eq!(idle.request(kind, run(&[])), CloseDecision::Proceed);
     }
 }

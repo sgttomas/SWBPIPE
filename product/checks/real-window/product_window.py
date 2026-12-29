@@ -174,6 +174,12 @@ def check_actions(launch, expected, setup, fixtures, known):
     jobs = set()
     running = {}
     latest = held = None
+
+    def claim(job):
+        if not isinstance(job, str) or not job.strip() or job in jobs:
+            raise ValueError("Invalid or repeated solve identity")
+        jobs.add(job)
+
     for action in launch["actions"]:
         step = expected.get((launch["file"], action["id"]))
         if step is None or ("call" in step) != ("tool" in action) or ("solve" in step) != ("solve" in action):
@@ -202,16 +208,32 @@ def check_actions(launch, expected, setup, fixtures, known):
                 changed = action["tool"]["after"]["revision"]
         elif "toolCheck" in step:
             raise ValueError("Unexpected Engine verification")
+        if ("quit" in step) != ("quit" in action):
+            raise ValueError("Missing or wrong question for a quit")
+        if "quit" in step:
+            asks = step.get("asks")
+            if (step["quit"] not in ("menu", "key", "dock", "logout") or not isinstance(asks, str)
+                    or not asks.strip() or action["quit"] != dict(how=step["quit"], question=asks)
+                    or {"call", "solve", "click", "enter", "select", "scroll", "choose", "starts", "ended",
+                        "holdOutcome"}.intersection(step)):
+                raise ValueError("Missing or wrong question for a quit")
         if ("starts" in step) != ("started" in action) or ("ended" in step) != ("ended" in action):
             raise ValueError("Missing or unexpected running solve")
         if "started" in action:
-            job = action["started"]["job"]
-            if step["starts"] is not True or step.get("click") != "Solve" or not job or job in running or job in jobs:
-                raise ValueError("Missing or repeated running solve")
+            start = action["started"]
+            if step["starts"] is not True or step.get("click") != "Solve" or not isinstance(start, dict):
+                raise ValueError("Missing running solve")
+            job, revision = start.get("job"), start.get("revision")
+            claim(job)
+            # Why: verify checks the displayed text independently against this same expectation.
+            if (type(revision) is not int or not 0 < revision < 2**53
+                    or (step.get("read") == "Revision" and step.get("expect") != str(revision))):
+                raise ValueError("Missing or wrong running solve revision")
             running[job] = action["id"]
         if "ended" in action:
             end = action["ended"]
-            if (running.get(end["job"]) != step["ended"] or end["state"] != "completed"
+            if (not isinstance(end, dict) or not isinstance(end.get("job"), str)
+                    or running.pop(end["job"], None) != step["ended"] or end["state"] != "completed"
                     or end["available"] is not True or end["current"] is not True):
                 raise ValueError("The running solve did not finish")
         if ("holdOutcome" in step) != ("held" in action):
@@ -219,9 +241,11 @@ def check_actions(launch, expected, setup, fixtures, known):
         if "held" in action:
             pending = action["held"]
             if (held or step["holdOutcome"] is not True or step.get("click") != "Solve" or not latest
-                    or pending["job"] in jobs or not engine_action.same(pending["revision"], solves[latest][1])
+                    or not isinstance(pending, dict)
+                    or not engine_action.same(pending["revision"], solves[latest][1])
                     or pending["modelState"] != solves[latest][2]):
                 raise ValueError("Expected a distinct solve on the same revision")
+            claim(pending.get("job"))
             held = dict(pending, start=step["id"])
         if "solve" in step:
             solve = action["solve"]
@@ -242,9 +266,8 @@ def check_actions(launch, expected, setup, fixtures, known):
                     or native["phase"] != "completed" or not native["id"] or native["id"] != solve["job"]
                     or solve["revision"] != str(revision) or solve["outcome"] != "Completed"):
                 raise ValueError("Wrong native or displayed outcome")
-            if not isinstance(solve["job"], str) or solve["job"] in jobs:
-                raise ValueError("Invalid or repeated solve identity")
-            jobs.add(solve["job"])
+            if not delayed:
+                claim(solve["job"])
             panel = solve.get("panel")
             if (not isinstance(panel, str) or solve["job"] not in panel or solve["outcome"] not in panel
                     or re.search(r"\b(standing|numerical health|not assessed|sensitive|quality unresolved|solve failed|"
