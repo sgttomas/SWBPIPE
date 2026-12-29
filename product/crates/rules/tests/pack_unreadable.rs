@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use serde_json::{Value, json};
-use swbpipe_rules::pack_file::{decode, encode};
+use swbpipe_rules::pack_file::{Pack, decode, encode};
 
 fn invented() -> Value {
     pack(
@@ -116,20 +116,46 @@ fn a_file_that_cannot_be_read_is_named_and_no_folder_can_be_recorded() {
 }
 
 #[test]
-fn an_absent_label_is_distinct_from_an_invalid_one_and_the_earlier_format_is_refused() {
+fn file_and_draft_sources_require_a_nonblank_version_only_when_one_is_given() {
     let mut document = invented();
-    let read = |value: &Value| decode("labels.json", &bytes(value));
-    assert_eq!(read(&document).unwrap().source().version, None);
+    let saved = decode("labels.json", &encode(&document).unwrap()).unwrap();
+    let model = model(vec![case("case", "A", "Blue")]);
+    let results = held(&model, &[stress("A", "pipe", 11.0)]);
+    for version in [None, Some("Edition 1")] {
+        if let Some(label) = version {
+            document["metadata"]["rule_pack_version"] = json!(label);
+        }
+        let bytes = encode(&document).unwrap();
+        for snapshot in [
+            decode("labels.json", &bytes).unwrap(),
+            Pack::draft(&document).unwrap(),
+            saved.edited(&document).unwrap(),
+        ] {
+            let run = snapshot.evaluate(&model, &results, &[]).unwrap();
+            assert_eq!(run.source.version.as_deref(), version);
+            assert_eq!(run.evaluation.evaluations.len(), 2);
+        }
+    }
     for label in [json!(""), json!("  "), json!(7), Value::Null] {
         document["metadata"]["rule_pack_version"] = label;
-        assert_eq!(
-            read(&document).unwrap_err().entries,
-            ["metadata.rule_pack_version"]
-        );
+        // IF-12 permits unfinished work, even when it cannot be made a file source.
+        assert_eq!(run(&document, &model, &results).evaluations.len(), 2);
+        for problem in [
+            encode(&document).unwrap_err(),
+            decode("labels.json", &bytes(&document)).unwrap_err(),
+            Pack::draft(&document).unwrap_err(),
+            saved.edited(&document).unwrap_err(),
+        ] {
+            assert_eq!(problem.entries, ["metadata.rule_pack_version"]);
+        }
     }
+}
+
+#[test]
+fn the_earlier_format_is_refused_even_inside_the_new_wrapper() {
     let old = include_bytes!("../../../../examples/rule_packs/invented_demo.yaml");
     assert!(decode("invented_demo.yaml", old).is_err());
     let document: Value = serde_json::from_slice(old).unwrap();
-    assert!(read(&document).is_err());
+    assert!(decode("labels.json", &bytes(&document)).is_err());
     assert!(encode(&document).is_err());
 }
