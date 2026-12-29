@@ -29,7 +29,7 @@ pub(super) fn check_stamp<'a>(
     let paths: String = names
         .map(|name| format!("declarations/{name}.json\tsrc/editor/expansion/{name}.rs\n"))
         .collect();
-    if stamp != format!("{}\n", crate::sha256_hex(paths.as_bytes())) {
+    if stamp != format!("{}\n", crate::sha256_hex(&paths)) {
         return Err("Stale expansion module stamp".into());
     }
     Ok(())
