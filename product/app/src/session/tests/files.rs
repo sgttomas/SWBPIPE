@@ -408,7 +408,7 @@ fn a_historical_page_needs_room_for_its_rows_and_the_model_lending_their_names()
 fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomic() {
     use std::time::Instant;
     let list = Capabilities::installed().unwrap();
-    for act in ["cancel", "close", "replace", "retention", "save"] {
+    for act in ["cancel", "stop-window", "stop-quit", "close", "replace", "retention", "save"] {
         let (ready, staged) = mpsc::channel();
         let (resume, wait) = mpsc::channel();
         let wait = Mutex::new(wait);
@@ -458,9 +458,26 @@ fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomi
         assert!(session.blocking_command("read_project_history"));
         assert!(!session.blocking_command("read_record"));
         match act {
-            "cancel" => {
+            "cancel" | "stop-window" | "stop-quit" => {
+                let close = match act {
+                    "stop-window" => Some(CloseKind::Window),
+                    "stop-quit" => Some(CloseKind::Quit),
+                    _ => None,
+                };
+                if let Some(kind) = close {
+                    assert!(session.saved(&Work::Model, session.unsaved()[&Work::Model]));
+                    assert!(session.unsaved().is_empty());
+                    let question = session.close_question(kind).unwrap();
+                    assert_eq!(session.answer_close(question.attempt, false), CloseAnswer::Keep);
+                }
                 let token = receipt["backend_cancellation_token"].as_str().unwrap();
                 assert!(jobs.cancel(id, token).unwrap().accepted);
+                if let Some(kind) = close {
+                    // Why: Stop has been accepted but the worker has not returned yet.
+                    assert_eq!(jobs.status(id).unwrap().state, "running");
+                    assert!(session.close_question(kind).is_none());
+                    assert!(session.closed());
+                }
             }
             "close" => {
                 assert!(session.saved(&Work::Model, session.unsaved()[&Work::Model]));
@@ -534,7 +551,7 @@ fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomi
         resume.send(()).unwrap();
         if act != "replace" {
             let outcome = events.recv_timeout(limit).unwrap();
-            let expected = if act == "cancel" {
+            let expected = if matches!(act, "cancel" | "stop-window" | "stop-quit") {
                 "cancelled"
             } else {
                 "refused"
