@@ -446,11 +446,15 @@ impl Frame {
         })
     }
 
+    pub(super) fn checked_directory(&self) -> Result<(), String> {
+        self.directory.clone()
+    }
+
     fn visit_groups<'a>(
         &'a self,
         mut visit: impl FnMut(Group<'a>, &'a [u8]) -> Result<(), String>,
     ) -> Result<(), String> {
-        self.directory.clone()?;
+        self.checked_directory()?;
         let mut remaining = &self.data[self.index..];
         // Why: The complete directory was checked on these immutable bytes before any lookup.
         while !remaining.is_empty() {
@@ -502,7 +506,7 @@ impl Frame {
     }
 
     pub(super) fn model_group(&self, kind: &str) -> Result<Vec<usize>, String> {
-        self.directory.clone()?;
+        self.checked_directory()?;
         let mut ordinals = Vec::new();
         for i in self.model_rows() {
             if self.text(i, Kind)? == kind {

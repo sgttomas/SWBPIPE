@@ -1613,3 +1613,194 @@ fn warning_codes_and_shared_references_are_covered_even_without_result_rows() {
         assert_eq!(stored.price(&Need::Rows(1)).unwrap(), ordinary);
     }
 }
+
+#[test]
+fn warning_classification_fits_the_messages_and_evaluation_grants() {
+    use serde_json::json;
+
+    let _alone = alone();
+    watch();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let folder = Folder::new();
+    let kinds = kinds();
+    let example = &kinds.get("displacement_magnitude").unwrap().example;
+    let mut excess = Vec::new();
+    let mut check = |name: &str, rows: &[Row], cases: &[Basis], context: String, count: usize| {
+        let fresh = telling(&context, name, &state, rows, false);
+        let before = NOW.load(Ordering::SeqCst);
+        let (expected, high) = peak(|| fresh.warnings(cases).unwrap());
+        let retained = NOW.load(Ordering::SeqCst) - before;
+        println!("{name} frame retained {retained}, peak {high}");
+        if let Some(first) = rows.first() {
+            // Why: Raising the grant cannot fix a reader that still builds the product of cases and codes.
+            let bytes: usize = expected
+                .of(first.basis_ref.as_ref().unwrap())
+                .map(str::len)
+                .sum();
+            assert!(
+                high < (rows.len() * bytes) as u64,
+                "{name} expanded all codes"
+            );
+        }
+        let path = folder.file(name);
+        let project = Project::new().unwrap();
+        project.record_state(&model, &free()).unwrap();
+        project
+            .record_solve(
+                NewSolve {
+                    state: &state,
+                    model: &model,
+                    table: &fresh,
+                    mode: "",
+                    solver: Solver::Person,
+                    build: "trial",
+                    cases: vec![],
+                },
+                &free(),
+            )
+            .unwrap();
+        project.save(&path, &model, &free()).unwrap();
+        drop(project);
+        let opened = Project::open(&path, &free()).unwrap();
+        let stored = opened.project.table(name).unwrap();
+        // Why: The integrity check is a separate act, paid for once before either reading.
+        cells();
+        stored
+            .read(kinds.clone(), 3, Need::Rows(0), &free(), |_| Ok(()))
+            .unwrap();
+        assert_eq!(cells().len(), rows.len());
+        let groups = rows
+            .iter()
+            .map(|row| (row.basis_ref.clone(), row.kind.clone()))
+            .collect();
+        for need in [Need::Messages, Need::Evaluation(groups)] {
+            let what = if need == Need::Messages {
+                "messages"
+            } else {
+                "evaluation"
+            };
+            let price = stored.price(&need).unwrap();
+            let short = Pool::of(price - 1);
+            assert!(matches!(
+                stored.read(
+                    kinds.clone(),
+                    3,
+                    need.clone(),
+                    &short,
+                    |_| -> Result<(), String> { panic!("read warnings without their grant") }
+                ),
+                Err(ProjectError::Memory { .. })
+            ));
+            assert_eq!(short.now(), 0);
+            let pool = Pool::of(price);
+            let (answer, measured) = peak(|| {
+                stored.read(kinds.clone(), 3, need, &pool, |held| {
+                    assert_eq!(held.identity(), fresh.identity());
+                    held.warnings(cases)
+                })
+            });
+            let warnings = answer.unwrap();
+            assert_eq!(warnings, expected);
+            assert!(cells().is_empty(), "classification fetched result values");
+            assert_eq!(pool.most(), price);
+            assert_eq!(pool.now(), 0);
+            println!("{name} {what} took {price}, held {measured}");
+            if measured > price {
+                excess.push((name.to_owned(), what, measured - price));
+            }
+            assert_eq!(warnings.of_no_case.len(), usize::from(count == 0));
+            if rows.is_empty() {
+                for case in cases {
+                    assert_eq!(warnings.of(case).count(), count);
+                }
+            } else {
+                for row in rows {
+                    assert_eq!(warnings.of(row.basis_ref.as_ref().unwrap()).count(), count);
+                }
+            }
+        }
+    };
+
+    let shared = |n: usize, width: usize, codes: usize, padding: usize| {
+        let id = format!("result{}", "y".repeat(padding));
+        let cases: Vec<_> = (0..n)
+            .map(|i| {
+                let kind = if i % 2 == 0 {
+                    "load_case"
+                } else {
+                    "combination"
+                };
+                Basis::new(kind, format!("{}{:04}", "x".repeat(padding), i))
+            })
+            .collect();
+        let rows: Vec<_> = cases
+            .iter()
+            .map(|case| Row {
+                id: id.clone(),
+                basis_ref: Some(case.clone()),
+                ..example.clone()
+            })
+            .collect();
+        let diagnostics: Vec<_> = (0..codes)
+            .map(|i| {
+                json!({
+                    "code": format!("{i:04}{}", "W".repeat(width-4)),
+                    "severity": "warning", "affected_refs": [&id]
+                })
+            })
+            .collect();
+        (rows, cases, json!({"diagnostics":diagnostics}).to_string())
+    };
+    for (name, n, width, codes, padding) in [
+        ("shared", 256, 16384, 1, 0),
+        ("long-code", 256, 40960, 1, 0),
+        ("many-codes", 256, 12, 768, 0),
+        ("long-names", 64, 8192, 2, 1024),
+    ] {
+        let (rows, cases, context) = shared(n, width, codes, padding);
+        check(name, &rows, &cases, context, codes);
+    }
+
+    let one_warning = |refs: Vec<String>| {
+        json!({"diagnostics":[{
+            "severity":"warning", "code":"MODEL", "affected_refs":refs
+        }]})
+        .to_string()
+    };
+    check(
+        "repeated",
+        &[],
+        &[],
+        one_warning(vec![String::new(); 262_145]),
+        0,
+    );
+    check(
+        "distinct",
+        &[],
+        &[],
+        one_warning((0..262_145).map(|i| format!("{i:x}")).collect()),
+        0,
+    );
+    let named: Vec<_> = (0..8192).map(|i| format!("{i:x}")).collect();
+    let both: Vec<_> = named
+        .iter()
+        .flat_map(|id| ["load_case", "combination"].map(|ty| Basis::new(ty, id)))
+        .collect();
+    check("direct", &[], &both, one_warning(named), 1);
+    let absent: Vec<_> = (0..4096)
+        .map(|i| Basis::new("load_case", format!("{i}{}", "x".repeat(3072))))
+        .collect();
+    check(
+        "unrelated",
+        &[],
+        &absent,
+        one_warning(vec!["unknown".into()]),
+        0,
+    );
+    let (rows, mut cases, context) = shared(16, 16_384, 1, 0);
+    cases.extend(absent);
+    cases.extend((0..4096).map(|_| Basis::new("load_case", "0000")));
+    check("excess", &rows, &cases, context, 1);
+    assert!(excess.is_empty(), "exceeded warning grants by {excess:?}");
+}

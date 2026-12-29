@@ -128,3 +128,88 @@ fn unassigned_warnings_are_classified_per_occurrence_before_codes_are_combined()
     assert_eq!(unassigned, warnings.of_no_case);
     assert_eq!(unassigned.into_iter().collect::<Vec<_>>(), ["BOTH"]);
 }
+
+#[test]
+fn shared_names_preserve_typed_membership_and_classify_each_occurrence() {
+    let load = Basis::new("load_case", "A");
+    let sum = Basis::new("combination", "A");
+    let other = Basis::new("load_case", "B");
+    let extra = Basis::new("other", "A");
+    let ignored = Basis::new("unknown", "A");
+    let rows = [
+        ("shared", &load),
+        ("shared", &sum),
+        ("shared", &load),
+        ("A", &other),
+        ("only-load", &load),
+        ("unasked", &ignored),
+    ];
+    let results = held(
+        &rows,
+        json!([
+            give("Z", "warning", json!(["A", "A", "absent"])),
+            give("Z", "warning", json!(["absent"])),
+            give("A", "warning", json!(["shared", "shared"])),
+            give("A", "warning", json!(["only-load"])),
+            give("LOAD", "warning", json!(["only-load"])),
+            give("UNASKED", "warning", json!(["unasked"])),
+            give("NOTE", "info", json!(["A"])),
+            give("STOP", "blocking", json!([])),
+        ]),
+    );
+    let all = [
+        load.clone(),
+        sum.clone(),
+        other.clone(),
+        extra.clone(),
+        load.clone(),
+    ];
+    let warnings = results.warnings(&all).unwrap();
+    assert_eq!(codes(&warnings, &load), ["A", "LOAD", "Z"]);
+    assert_eq!(codes(&warnings, &sum), ["A", "Z"]);
+    assert_eq!(codes(&warnings, &other), ["Z"]);
+    assert_eq!(codes(&warnings, &extra), ["Z"]);
+    assert!(codes(&warnings, &ignored).is_empty());
+    assert_eq!(warnings.of_no_case.iter().collect::<Vec<_>>(), ["UNASKED", "Z"]);
+    let equivalent = held(
+        &rows,
+        json!([
+            give("Z", "warning", json!([])),
+            give("LOAD", "warning", json!(["only-load"])),
+            give("A", "warning", json!(["shared"])),
+            give("Z", "warning", json!(["A"])),
+            give("UNASKED", "warning", json!([])),
+        ]),
+    );
+    assert_eq!(warnings, equivalent.warnings(&[other, sum, load, extra]).unwrap());
+    assert_ne!(warnings, results.warnings(&all[..3]).unwrap());
+}
+
+#[test]
+fn a_named_result_still_has_to_belong_to_a_declared_kind_and_unit() {
+    let kinds = Arc::new(Kinds::discover(&Path::new(env!("CARGO_MANIFEST_DIR")).join("kinds")).unwrap());
+    let context = json!({"diagnostics": [give("W", "warning", json!(["named"]))]}).to_string();
+    for field in ["kind", "unit"] {
+        let mut row = kinds.get("displacement_magnitude").unwrap().example.clone();
+        row.id = "named".into();
+        if field == "kind" {
+            row.kind = "unknown".into();
+        } else {
+            row.unit = "unknown".into();
+        }
+        let mut builder = Builder::with_context(1, usize::MAX, context.clone()).unwrap();
+        builder.push(row).unwrap();
+        let identity = Identity {
+            solve: "S".into(),
+            state: "V".into(),
+            revision: 1,
+        };
+        let held = Held::new(
+            identity,
+            Frame::open(builder.finish().unwrap()).unwrap(),
+            kinds.clone(),
+        )
+        .unwrap();
+        assert!(held.warnings(&[]).is_err(), "{field}");
+    }
+}

@@ -491,7 +491,8 @@ impl SolveTable {
             }
         };
         let messages = match need.messages() {
-            true => self.with(|store| store.context_bytes(self.solve, false))?,
+            // Why: Classification allows 96 bytes per distinct name, with at least four context bytes per name.
+            true => self.with(|store| store.message_bytes(self.solve, 96 / 4))?,
             false => 0,
         };
         Ok(price(self.size, rows.min(self.count), compared)
@@ -1213,14 +1214,17 @@ impl Store {
     }
 
     pub(crate) fn context_bytes(&self, solve: i64, warnings: bool) -> Result<u64, ProjectError> {
+        self.message_bytes(solve, if warnings { 64 } else { 0 })
+    }
+
+    fn message_bytes(&self, solve: i64, per_byte: u64) -> Result<u64, ProjectError> {
         let database = self.holder("solve", solve);
         let (bytes, packed): (u64, u64) = self.link.query_row(
             &format!("SELECT bytes, octet_length(context) FROM {database}.solve WHERE id = ?1"),
             [solve],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
-        // Why: Even a short reference needs a string slot, a tree entry and case indices beside the reply.
-        let classification = if warnings { bytes.saturating_mul(64) } else { 0 };
+        let classification = bytes.saturating_mul(per_byte);
         Ok(memory::text(bytes)
             .saturating_add(classification)
             .saturating_add(memory::text(packed))
