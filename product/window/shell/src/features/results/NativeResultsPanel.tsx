@@ -76,13 +76,13 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
         linked.current = undefined;
       }
     }
-    // Why: A new page can supersede an array read before it confirms the displayed units.
+    // Why: A replacement page can exclude the linked row even when the display units stay the same.
     const prior = linked.current;
-    if (prior && prior.units !== view.units) {
+    if (prior) {
       const updated = prior.location.source && sameSource(page.identity, prior.location.source) &&
         page.rows.find(item=>item.ordinal===prior.ordinal);
-      if (updated) void choose(updated, prior.location);
-      else unlink(prior.location);
+      if (!updated) unlink(prior.location);
+      else if (prior.units !== view.units) void choose(updated, prior.location);
     }
   }, [record, page, current, revision, solved, view.units]);
   const row = selected===null ? undefined : selectedRow(page, selected);
