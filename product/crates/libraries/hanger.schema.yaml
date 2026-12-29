@@ -1,0 +1,15 @@
+{
+  "families": ["variable_spring_hanger", "constant_effort_support"],
+  "fields": {
+    "installed_load": "force",
+    "cold_load": "force",
+    "hot_load": "force",
+    "constant_load": "force",
+    "working_load_minimum": "force",
+    "working_load_maximum": "force",
+    "spring_stiffness": "linear_stiffness",
+    "travel_range": "length",
+    "movement_limit": "length",
+    "variation_limit": "dimensionless"
+  }
+}

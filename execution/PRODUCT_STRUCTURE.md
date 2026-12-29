@@ -89,7 +89,7 @@ its build unit, which marks it built.
 | MOD-08 | Combinations and proposed cases | `product/crates/combinations/` | built |
 | MOD-09 | Operations and history | `product/crates/operations/` | built |
 | MOD-10 | Model audit | `product/crates/model-audit/` | planned |
-| MOD-11 | Libraries | `product/crates/libraries/` | planned |
+| MOD-11 | Libraries | `product/crates/libraries/` | built |
 | MOD-12 | Rules | `product/crates/rules/` | built |
 | MOD-13 | Hanger sizing | `product/crates/hanger-sizing/` | planned |
 | MOD-14 | Project store | `product/crates/project-store/` | built |

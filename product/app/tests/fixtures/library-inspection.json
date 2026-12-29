@@ -1,0 +1,33 @@
+{
+  "version": "Invented trial A",
+  "records": {
+    "Alder": {
+      "kind": "material",
+      "values": {
+        "elastic_modulus": {"value": 147.5, "unit": "GPa", "source": "Invented coupon A"}
+      }
+    },
+    "Finch": {
+      "kind": "section",
+      "values": {
+        "outside_diameter": {"value": 138.5, "unit": "mm", "source": "Invented sketch D"},
+        "wall_thickness": {"value": 0.25, "unit": "in", "source": "Invented gauge E"}
+      }
+    },
+    "Oriole": {
+      "kind": "component",
+      "family": "bend",
+      "values": {
+        "radius": {"value": 171.25, "unit": "mm", "source": "Invented bend"}
+      }
+    },
+    "Plover": {
+      "kind": "hanger",
+      "family": "variable_spring_hanger",
+      "values": {
+        "spring_stiffness": {"value": 7100, "unit": "N/m", "dof": "UY", "source": "Invented rate M"},
+        "variation_limit": {"value": 0.1875, "unit": "1", "source": "Invented limit N"}
+      }
+    }
+  }
+}

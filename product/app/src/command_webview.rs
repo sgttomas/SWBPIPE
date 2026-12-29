@@ -201,17 +201,20 @@ fn respond<R: Runtime>(invoke: Invoke<R>, show: Show<R>, open: Open<R>) {
         tauri::ipc::InvokeBody::Raw(raw) => std::str::from_utf8(raw).map_err(|e| e.to_string()),
         _ => Err("Submit the original UTF-8 request bytes".to_string()),
     };
+    // Why: The synchronous resolver still needs the grant while serializing the reply.
+    let mut reply_lease = None;
     let reply = input.and_then(|raw| {
         use crate::services::Prompt;
-        desktop.window_with_dialog(invoke.message.command(), raw, &|prompt| match prompt {
+        desktop.window_with_reply(invoke.message.command(), raw, &|prompt| match prompt {
             Prompt::Save(dialog) => choose(view.app_handle(), dialog, show),
             Prompt::Open { dialog, loss } => open(view.app_handle(), dialog, loss),
-        })
+        }, &mut reply_lease)
     });
     match reply {
         Ok(value) => invoke.resolver.resolve(value),
         Err(reason) => invoke.resolver.reject(reason),
     }
+    drop(reply_lease);
 }
 
 pub(crate) fn choose<R: Runtime>(

@@ -549,7 +549,17 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         raw: &str,
         choose: &services::Picker<'_>,
     ) -> Result<Value, String> {
-        self.invoke(None, name, raw, Some(choose))
+        self.window_with_reply(name, raw, choose, &mut None)
+    }
+
+    pub(crate) fn window_with_reply(
+        &self,
+        name: &str,
+        raw: &str,
+        choose: &services::Picker<'_>,
+        reply: &mut Option<crate::memory_pool::Lease>,
+    ) -> Result<Value, String> {
+        self.invoke(None, name, raw, Some((choose, reply)))
     }
 
     pub fn solved(&self, job: &str, revision: u64) -> Result<Arc<SolveBytes>, String> {
@@ -593,8 +603,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         assistant: Option<&RequestKey>,
         name: &str,
         raw: &str,
-        choose: Option<&services::Picker<'_>>,
+        choice: Option<(&services::Picker<'_>, &mut Option<crate::memory_pool::Lease>)>,
     ) -> Result<Value, String> {
+        let choose = choice.as_ref().map(|(picker, _)| *picker);
         let (layer, writer) = if assistant.is_some() {
             (Layer::Assistant, Author::Assistant)
         } else {
@@ -642,6 +653,27 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     let answer = self.document_file(open, action, call.expected.model, choose);
                     Events::deliver(&self.0.events);
                     answer
+                }
+                services::Implementation::ChooseOpen(dialog, inspect) => {
+                    let (choose, reply) = choice.ok_or(dialog.unavailable)?;
+                    let _active = self.claim_picker()?;
+                    check_revision("model", call.expected.model, open.revision)?;
+                    drop(open);
+                    let prompt = services::Prompt::Open { dialog, loss: Loss::default() };
+                    let Some(path) = choose(prompt).map_err(|_| dialog.unavailable.to_owned())? else {
+                        return Ok(Value::Null);
+                    };
+                    let current = || {
+                        let state = self.state();
+                        if state.guard().closing {
+                            return Err("The application is closing".into());
+                        }
+                        check_revision("model", call.expected.model, state.revision)
+                    };
+                    current()?;
+                    let answer = inspect(&path, reply.insert(_lease))?;
+                    current()?;
+                    Ok(answer)
                 }
                 services::Implementation::ChooseSave(dialog, prepare) => {
                     let choose = choose.ok_or(dialog.unavailable)?;

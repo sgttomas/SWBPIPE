@@ -1,0 +1,15 @@
+.library-inspection { display: grid; gap: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
+.library-inspection p, .library-inspection h3 { margin: 0; }
+.library-inspection label { display: grid; gap: var(--space-2); }
+.library-inspection input { min-width: 0; }
+.library-identity { padding: var(--space-4); background: var(--surface-sunken); display: grid; gap: var(--space-2); }
+.library-identity > :first-child output { font-weight: bold; }
+.library-identity > :last-child { display: block; }
+.library-identity > :last-child output { display: block; font-family: var(--font-mono); text-align: left; }
+.library-record { border-top: var(--border-width-hairline) solid var(--border-hairline); padding-top: var(--space-4); }
+.library-record h3 { font-size: inherit; }
+.library-record > span, .library-record small { color: var(--text-secondary); }
+.library-property { margin-top: var(--space-3); }
+.library-reading { display: flex; justify-content: space-between; gap: var(--space-3); }
+.library-reading span { color: var(--text-secondary); }
+.library-reading output { text-align: right; font-variant-numeric: tabular-nums; }
