@@ -1,0 +1,6 @@
+{
+  "id": "repeat-pattern",
+  "title": "Repeat pattern",
+  "example": "Repeat a run from end to end or place separate copies of the original.",
+  "entry": "RepeatPatternPanel.tsx"
+}

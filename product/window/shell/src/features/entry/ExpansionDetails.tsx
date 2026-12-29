@@ -10,7 +10,7 @@ function Fields({values}: {values: Record<string,Parameters<typeof shown>[0]>}) 
 
 export function ExpansionDetails({edit}: {edit: Expansion}) {
   const operations=useId(), shared=useId();
-  const matching=useId();
+  const matching=useId(), join=useId();
   const matches=edit.selection.filter(item=>item.kind==="match");
   const numbers=edit.selection.filter(item=>item.kind==="shared_number");
   return <div>
@@ -36,9 +36,9 @@ export function ExpansionDetails({edit}: {edit: Expansion}) {
         case "match":
         case "shared_number": return null;
         case "omitted": return <table key={index}>
-          <caption>At the join</caption>
+          <caption id={join+index}>At the join · {item.record} → {item.retained}</caption>
           <thead><tr><th>Omitted · {item.record}</th><th>Retained · {item.retained}</th></tr></thead>
-          <tbody><tr><td><Fields values={item.omitted_values}/></td><td><Fields values={item.retained_values}/></td></tr></tbody>
+          <tbody aria-labelledby={join+index}><tr><td><Fields values={item.omitted_values}/></td><td><Fields values={item.retained_values}/></td></tr></tbody>
         </table>;
       }
     })}

@@ -540,9 +540,9 @@
         "preview generate by panel": ["Resolved operations"],
         "generate by panel": ["Window layout rows", "Revision"],
         "generate by tool": ["Window layout rows", "Revision"],
-        "repeat joined by panel": ["Window layout rows", "Revision"],
+        "repeat joined by panel": ["Window layout rows", "Revision", "Change refused", "Resolved operations", "At the join · guide-a → guide-b", "At the join · pull-a → pull-b", "At the join · guide-a → bc:guide-b", "At the join · pull-a → bc:pull-b"],
         "repeat joined by tool": ["Window layout rows", "Revision"],
-        "repeat apart by panel": ["Window layout rows", "Revision"],
+        "repeat apart by panel": ["Window layout rows", "Revision", "Change refused", "Resolved operations"],
         "repeat apart by tool": ["Window layout rows", "Revision"]
       }
     },
