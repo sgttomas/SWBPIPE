@@ -27,12 +27,12 @@ export function ConditionUseControl(props: EntryProps) {
         </select>
       </label>
       {loadCase && <div key={caseId}>
-        <Current recordPrompt="Choose a case…" row={loadCase} fields={[...choices,...marks]}/>
+        <Current recordPrompt="Choose a case…" row={loadCase} fields={[...choices,...marks]} referenceFields={choices}/>
         <Commit label="Apply condition use" build={data => conditionUseIntent(caseId, data)}>
           <p>Leave a choice blank to keep its current value.</p>
-          <Input label="Temperature condition key" {...choice("temperature_condition")} options={keys}/>
-          <Input label="Pressure condition key" {...choice("pressure_condition")} options={keys}/>
-          <Input label="Contents condition key" {...choice("contents_condition")} options={keys}/>
+          <Input label="Temperature condition key" {...choice("temperature_condition")} options={keys} recordIds/>
+          <Input label="Pressure condition key" {...choice("pressure_condition")} options={keys} recordIds/>
+          <Input label="Contents condition key" {...choice("contents_condition")} options={keys} recordIds/>
           {keys.length === 0 ? <p className="muted" data-testid="load-condition-use-no-keys">No condition set states a condition key yet.</p> : null}
           <Input label="Added weight from condition sets" {...choice("use_added_weight")} options={["Yes","No"]}/>
           <Input label="Wind exposure from condition sets" {...choice("use_wind_exposure")} options={["Yes","No"]}/>
