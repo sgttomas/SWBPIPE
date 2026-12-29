@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { deliverables, ledger, registers, report, requirements } from "./report.mjs";
-import { discover, judgeRead } from "./run.mjs";
+import { discover, falsify, judgeRead } from "./run.mjs";
 
 const window = "purpose-built";
 const empty = { window, unproved: [], missingAssignments: [], coverageProblems: [] };
@@ -297,6 +297,97 @@ test("malformed register text is refused, not read as empty", () => {
   assert.throws(() => deliverables("DeliverableID,Name\nDEL-01-01\n"), /Invalid CSV row/);
 });
 
+// Why: The window examples exercise only part of each commitment.
+for (const [req, item, readings] of [
+  ["REQ-002", "SOW-012", [
+    ["records-and-notes", ["person-X"], "person", "X source note", "Sample east datum"],
+    ["records-and-notes", ["person-Y"], "person", "Y source note", "Sample north datum"],
+    ["records-and-notes", ["person-Z"], "person", "Z origin", "Entered · person"],
+    ["records-and-notes", ["assistant-X", "saved-datum"], "assistant", "X source note", "Reference point A"],
+    ["records-and-notes", ["assistant-Y", "saved-datum-y"], "assistant", "Y source note", "Reference point B"],
+    ["records-and-notes", ["assistant-Z"], "assistant", "Z origin", "Entered · person"],
+  ]],
+  ["REQ-003", "SOW-014", [
+    ["loads-direct", ["blank-target"], "blank", "Target node", "Choose…"],
+    ["loads-direct", ["blank-magnitude"], "blank", "Magnitude", ""],
+    ["loads-direct", ["missing-target"], "missing target", "Revision", "5"],
+    ["loads-direct", ["missing-magnitude"], "missing magnitude", "Revision", "5"],
+    ["loads-direct", ["reopened-target"], "reopened", "Target node", "Choose…"],
+    ["loads-direct", ["reopened-magnitude"], "reopened", "Magnitude", ""],
+    ["settings", ["observe-7"], "offered", "Offered default", "5 mm"],
+    ["settings", ["observe-8"], "offered", "study · Near node distance", "Not entered"],
+    ["settings", ["observe-10"], "chosen", "study · Near node distance", "5 mm"],
+    ["settings", ["observe-12"], "undone", "study · Near node distance", "Not entered"],
+    ["settings", ["observe-14"], "redone", "study · Near node distance", "5 mm"],
+  ]],
+  ["REQ-007", "SOW-022", [
+    ["records-and-notes", ["original-name"], "person undo", "Name", "Bypass"],
+    ["records-and-notes", ["new-name"], "person redo", "Name", "Sample return"],
+    ["records-and-notes", ["prior-name"], "assistant undo", "Name", "Sample return"],
+    ["records-and-notes", ["tool-title"], "assistant redo", "Name", "Sample branch"],
+  ]],
+  ["REQ-071", "SOW-147", [
+    ["records-and-notes", ["mark", "proposal-mark"], "pending", "Name review", "Pending"],
+    ["records-and-notes", ["cleared"], "personal change", "Name origin", "Entered · person"],
+    ["records-and-notes", ["undo-change-mark", "proposal-restored", "saved-pending"], "restored", "Name review",
+      "Pending"],
+    ["records-and-notes", ["decision", "saved-confirmation"], "personal confirmation", "Name review",
+      "Confirmed by person"],
+    ["records-and-notes", ["kept-origin", "saved-origin"], "personal confirmation", "Name origin",
+      "Proposed · assistant · Review tag · Confirmed by person"],
+  ]],
+]) {
+  test(`${item} stays open with only the original DEL-10-08 readings`, () => {
+    const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+    const plans = discover(fileURLToPath(new URL("./steps", import.meta.url)));
+    const parts = {};
+    const groups = readings.map(([scenario, ids, part, label, value]) => {
+      const file = `steps/DEL-10-08/${scenario}.json`;
+      const plan = plans.find(row => row.file === file);
+      assert.equal(plan?.target, "product", file);
+      (parts[part] ??= []).push(label);
+      const witnesses = ids.map(id => {
+        const reading = plan.steps.find(row => row.id === id);
+        assert.ok(reading?.requirements.includes(req), id);
+        assert.ok(reading.items.some(ref => ref.item === item && ref.part === part), id);
+        const judged = judgeRead(reading, { observed: [{ label, value }] }, undefined, []);
+        assert.ok(judged.passed, id);
+        return { ...reading, file, piece: plan.piece, status: "passed", ...judged };
+      });
+      return { part, witnesses };
+    });
+    const samples = groups.flatMap(group => group.witnesses);
+    const gap = (steps, coverage, requirement = req) => {
+      const result = report({ ...real, coverage, results: { ...results(steps), window: "product" } });
+      assert.deepEqual(result.coverageProblems, []);
+      return result.unproved.find(row => row.id === requirement)?.missing.find(row => row.item === item);
+    };
+
+    // Why: Isolate each witness so another reading of the same field cannot conceal a failed comparison.
+    const examples = { [item]: { parts } };
+    assert.equal(gap(samples, examples), undefined);
+    for (const { part, witnesses } of groups) {
+      const missing = { item, reason: "missing clauses", missingParts: [part] };
+      const rest = samples.filter(row => !witnesses.includes(row));
+      assert.deepEqual(gap(rest, examples), missing, part);
+      for (const sample of witnesses) {
+        assert.equal(gap([...rest, sample], examples), undefined, sample.id);
+        const [reading] = sample.observed;
+        for (const changed of [{ falsified: "passed" }, { value: falsify(reading.value) }]) {
+          const invalid = { ...sample, observed: [{ ...reading, ...changed }] };
+          assert.deepEqual(gap([...rest, invalid], examples), missing, sample.id);
+        }
+        if (witnesses.length > 1) {
+          assert.equal(gap(samples.filter(row => row !== sample), examples), undefined, sample.id);
+        }
+      }
+    }
+    for (const requirement of realRows.find(row => row.item === item).requirements) {
+      assert.ok(gap(samples, items, requirement), `${requirement} credited ${item} for partial evidence`);
+    }
+  });
+}
+
 test("a plain claim of an item whose clauses are declared earns nothing until every clause is shown", () => {
   const coverage = { "SOW-001": { parts: { "first end": ["Count"], "second end": ["Count"] } } };
   assert.deepEqual(check([witness], { coverage }), { ...empty, unproved: [{ ...count, missing: [{ item: "SOW-001", reason: "missing clauses", missingParts: ["first end", "second end"] }] }] });
@@ -354,65 +445,6 @@ test("CSV coverage needs the filtered table and the save receipts in both unit s
     assert.ok(save.items.some(item => item.item === "SOW-154"));
   }
 });
-
-// Why: Other defaults and other kinds of change still need their own observations.
-for (const [req, item, readings] of [
-  ["REQ-003", "SOW-014", [
-    ["loads-direct", "blank-target", "blank", "Target node", "Choose…"],
-    ["loads-direct", "blank-magnitude", "blank", "Magnitude", ""],
-    ["loads-direct", "missing-target", "missing target", "Revision", "5"],
-    ["loads-direct", "missing-magnitude", "missing magnitude", "Revision", "5"],
-    ["loads-direct", "reopened-target", "reopened", "Target node", "Choose…"],
-    ["loads-direct", "reopened-magnitude", "reopened", "Magnitude", ""],
-    ["settings", "observe-7", "offered", "Offered default", "5 mm"],
-    ["settings", "observe-8", "offered", "study · Near node distance", "Not entered"],
-    ["settings", "observe-10", "chosen", "study · Near node distance", "5 mm"],
-    ["settings", "observe-12", "undone", "study · Near node distance", "Not entered"],
-    ["settings", "observe-14", "redone", "study · Near node distance", "5 mm"],
-  ]],
-  ["REQ-007", "SOW-022", [
-    ["records-and-notes", "original-name", "person undo", "Name", "Bypass"],
-    ["records-and-notes", "new-name", "person redo", "Name", "Sample return"],
-    ["records-and-notes", "prior-name", "assistant undo", "Name", "Sample return"],
-    ["records-and-notes", "tool-title", "assistant redo", "Name", "Sample branch"],
-  ]],
-]) {
-  test(`${item} stays open with only the original DEL-10-08 readings`, () => {
-    const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
-    const plans = discover(fileURLToPath(new URL("./steps", import.meta.url)));
-    const parts = {};
-    const samples = readings.map(([scenario, id, part, label, value]) => {
-      const file = `steps/DEL-10-08/${scenario}.json`;
-      const plan = plans.find(row => row.file === file);
-      assert.equal(plan?.target, "product", file);
-      const reading = plan.steps.find(row => row.id === id);
-      assert.ok(reading?.requirements.includes(req), id);
-      assert.ok(reading.items.some(ref => ref.item === item && ref.part === part), id);
-      const judged = judgeRead(reading, { observed: [{ label, value }] }, undefined, []);
-      assert.ok(judged.passed, id);
-      (parts[part] ??= []).push(label);
-      return { ...reading, file, piece: plan.piece, status: "passed", ...judged };
-    });
-    const gap = (steps, coverage) => {
-      const result = report({ ...real, coverage, results: { ...results(steps), window: "product" } });
-      assert.deepEqual(result.coverageProblems, []);
-      return result.unproved.find(row => row.id === req)?.missing.find(row => row.item === item);
-    };
-
-    // Why: Replaying the old declaration checks that each original reading still counts.
-    const original = { [item]: { parts } };
-    assert.equal(gap(samples, original), undefined);
-    for (const sample of samples) {
-      const { part } = sample.items.find(ref => ref.item === item);
-      const missing = { item, reason: "missing clauses", missingParts: [part] };
-      const rest = samples.filter(row => row !== sample);
-      assert.deepEqual(gap(rest, original), missing, sample.id);
-      const observed = [{ ...sample.observed[0], falsified: "passed" }];
-      assert.deepEqual(gap([...rest, { ...sample, observed }], original), missing, sample.id);
-    }
-    assert.ok(gap(samples, items), `${item} received full credit for partial evidence`);
-  });
-}
 
 test("the product declarations alone prove nothing and a direct edit needs both observations", () => {
   const declared = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
