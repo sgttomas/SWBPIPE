@@ -58,11 +58,16 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   const current = !!page?.current && !!run.outcome?.current;
   const canLocate = onLocateResult && session.offered.has("read_view_array");
   const [notice, setNotice] = useState<string>();
+  const noticeLabel = useId();
+  const [locating, setLocating] = useState(false);
   const requested = useRef(0);
   useLayoutEffect(() => {
-    if (record || !page) setNotice(undefined);
+    setLocating(false);
     return () => { requested.current++; };
   }, [page, revision, record, onLocateResult]);
+  useLayoutEffect(() => {
+    setNotice(undefined);
+  }, [page, revision, record?.kind, record?.id]);
   useLayoutEffect(() => {
     if (!page) return;
     const previous = priorRecord.current;
@@ -95,16 +100,15 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   }
   async function choose(item: ResultRow, refreshOf?: Location) {
     const sequence = ++requested.current;
-    if (!refreshOf && solved === revision) linked.current = undefined;
+    if (!refreshOf) linked.current = undefined;
     select(item.ordinal);
     setNotice(undefined);
     if (!page || !onLocateResult || !canLocate || !revision) return;
+    setLocating(true);
     function failedLookup() {
-      // Why: A failed lookup in an earlier solve must never dismiss the live model's selection.
+      // Why: The earlier drawing can outlive the panel that opened it. Only the shell knows which reading is active.
       if (refreshOf || solved === revision) return unlink(refreshOf);
-      const prior = linked.current;
-      linked.current = undefined;
-      if (prior) onLocateResult?.(undefined, prior.location);
+      onLocateResult?.(undefined, undefined, "earlier-only");
     }
     try {
       const target = await locateResult(session, page, item, revision);
@@ -121,12 +125,14 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
         failedLookup();
         setNotice(error instanceof Error ? error.message : String(error));
       }
+    } finally {
+      if (requested.current === sequence) setLocating(false);
     }
   }
   const filter = (patch: Filter) => request({ ...view, offset: 0, filter: { ...view.filter, ...patch } });
   const units = view.units;
 
-  return <div className="result-detail" aria-busy={!answer}>
+  return <div className="result-detail" aria-busy={!answer || locating}>
     <div className="result-state">
       {page && <span className={current && revision === solved ? "active-state" : ""}>
         <Reading label="Table status" value={resultAge(current, solved, revision)} />
@@ -221,7 +227,10 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
           <Reading label="Location" value={cell(page, row, "station")} />
         </div>
         <p><Reading label="Sign convention" value={row.sign} /></p>
-        {notice && <p role="status">{notice}</p>}
+        {notice && <div className="result-reading">
+          <span id={noticeLabel}>Result location</span>
+          <p role="status" aria-labelledby={noticeLabel}>{notice}</p>
+        </div>}
         <div className="result-filters">
           {canLocate && row.value !== null && <button type="button" onClick={() => void choose(row)}>Show in model</button>}
           <button type="button" onClick={() => filter({ entities: [filterKey(page, row, "entity")] })}>This entity</button>
