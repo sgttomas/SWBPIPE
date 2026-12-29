@@ -164,7 +164,8 @@ impl Store {
     /// Read the model a state holds and check it against the state's hash.
     pub fn model(&self, hash: &str, memory: &dyn Memory) -> Result<Model, ProjectError> {
         let id = self.state_known(hash)?;
-        self.model_row(id, memory)
+        let sizes = self.measure_model_sizes(id, memory, "a model")?;
+        self.read_model(id, sizes, memory)
     }
 
     // Why: Pricing precedes the grant. Only the subsequent model check needs the hash.
@@ -191,12 +192,13 @@ impl Store {
         memory::unpack(&packed, bytes)
     }
 
-    pub(crate) fn model_text_price(
+    fn measure_model_sizes(
         &self,
         id: i64,
         memory: &dyn Memory,
-    ) -> Result<u64, ProjectError> {
-        // Why: Reaching the model size past an oversized field can fill the page cache before the solve is priced.
+        what: &str,
+    ) -> Result<(u64, u64, u64), ProjectError> {
+        // Why: Reaching the model size past an oversized field can fill the page cache before the read is priced.
         let database = self.holder("state", id);
         let needs_cache: bool = self
             .link
@@ -212,9 +214,17 @@ impl Store {
             .optional()?
             .ok_or_else(|| ProjectError::Damaged("The model's state is missing.".into()))?;
         let _measuring = needs_cache
-            .then(|| memory::take(memory, "checking a solve", memory::FIXED))
+            .then(|| memory::take(memory, what, memory::FIXED))
             .transpose()?;
-        let (bytes, _, packed) = self.model_sizes(id)?;
+        self.model_sizes(id)
+    }
+
+    pub(crate) fn model_text_price(
+        &self,
+        id: i64,
+        memory: &dyn Memory,
+    ) -> Result<u64, ProjectError> {
+        let (bytes, _, packed) = self.measure_model_sizes(id, memory, "checking a solve")?;
         Ok(memory::text(bytes).saturating_add(memory::text(packed)))
     }
 
@@ -233,7 +243,16 @@ impl Store {
     }
 
     pub(crate) fn model_row(&self, id: i64, memory: &dyn Memory) -> Result<Model, ProjectError> {
-        let (bytes, weight, packed) = self.model_sizes(id)?;
+        // Why: Opening the file already holds the grant for measuring this row.
+        self.read_model(id, self.model_sizes(id)?, memory)
+    }
+
+    fn read_model(
+        &self,
+        id: i64,
+        (bytes, weight, packed): (u64, u64, u64),
+        memory: &dyn Memory,
+    ) -> Result<Model, ProjectError> {
         let needed = [weight, bytes, memory::text(packed), memory::FIXED]
             .into_iter()
             .fold(0, u64::saturating_add);

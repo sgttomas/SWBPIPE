@@ -259,6 +259,81 @@ fn an_older_solve_never_copies_an_oversized_state_hash() {
 }
 
 #[test]
+fn reading_an_older_model_takes_the_cache_before_measuring_the_row() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("models.swbpipe");
+    let earlier = Model::from_records(support::complete()).unwrap();
+    let latest = changed(&earlier, 44.0);
+    let state = earlier.state_id();
+    {
+        let project = Project::new().unwrap();
+        project.save(&path, &earlier, &free()).unwrap();
+        project.save(&path, &latest, &free()).unwrap();
+    }
+    let sound = folder.file("sound.swbpipe");
+    std::fs::copy(&path, &sound).unwrap();
+    let read = |limit| {
+        let opened = Project::open(&path, &free()).unwrap();
+        assert_eq!(opened.model.stored(), latest.stored());
+        let pool = Pool::of(limit);
+        cells();
+        let (answer, held) = support::below::live_peak(|| opened.project.model(&state, &pool));
+        let taken = pool.most();
+        println!("Earlier model limit {limit}, took {taken}, held {held}");
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        if taken == 0 {
+            assert!(held < 512 * 1024, "model held {held} before its grant");
+        } else {
+            assert!(held <= taken, "model held {held} of {taken}");
+        }
+        (answer, taken)
+    };
+    let (model, price) = read(u64::MAX);
+    assert_eq!(model.unwrap().stored(), earlier.stored());
+    assert!(price > FIXED);
+    // Why: A damaged history time leaves the earlier model intact.
+    for fields in [
+        &["recorded"][..],
+        &["bytes"],
+        &["weight"],
+        &["recorded", "bytes"],
+    ] {
+        std::fs::copy(&sound, &path).unwrap();
+        for field in fields {
+            damage(
+                &path,
+                &format!(
+                    "UPDATE state SET {field} = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1"
+                ),
+            );
+        }
+        for limit in [0, FIXED - 1] {
+            let (refused, taken) = read(limit);
+            assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+            assert_eq!(taken, 0);
+        }
+        if fields == ["recorded"] {
+            assert!(matches!(
+                read(price - 1).0,
+                Err(ProjectError::Memory { .. })
+            ));
+            let (valid, taken) = read(price);
+            assert_eq!(valid.unwrap().stored(), earlier.stored());
+            assert_eq!(taken, price);
+        } else {
+            for limit in [FIXED, u64::MAX] {
+                let (refused, taken) = read(limit);
+                assert!(matches!(refused, Err(ProjectError::Database(_))));
+                assert_eq!(taken, FIXED);
+            }
+        }
+    }
+}
+
+#[test]
 fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     let _alone = alone();
     let folder = Folder::new();
