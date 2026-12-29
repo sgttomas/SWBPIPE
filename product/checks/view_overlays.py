@@ -2,6 +2,7 @@
 from copy import deepcopy
 from hashlib import sha256
 import json
+from math import dist
 
 from .view_readings import binary, displayed, require
 from .view_sample import AXES, NODES, REACTION, SUPPORTS, model, readings
@@ -116,25 +117,53 @@ def visible(sample, basis, support, entries, identity, *, earlier=False, focus=N
     directions(sample["scene"], forces, focus=focus)
 
 
+def marker(mark, scene, expected):
+    require(mark["sequence"] == scene["sequence"] and len(mark["points"]) == 1, "missing selection marker")
+    point = [value + scene["origin"][axis] for axis, value in zip("xyz", mark["points"][0], strict=True)]
+    require(dist(point, expected) <= 2**-20, "selection marker at wrong position")
+
+
+def earlier_support(sample, support, basis, entries, identity):
+    scene = sample["scene"]
+    node, family, _ = SUPPORTS[support]
+    require(sample["support"] == support and sample["labels"]["Reaction node"] == node, "wrong earlier attachment")
+    selected(sample["mark"], "support", support, open_key={"kind":"node","id":"n11"})
+    symbols = [position(scene, m) for m in scene["meshes"] if json.loads(m["key"]) == ["support", support]
+               and m["layer"] == "model" and m["name"] == "symbol-" + family]
+    require(symbols == [list(NODES[node])], "wrong earlier support symbol")
+    # Why: Support cues sit below the attachment along the model's positive Y up axis.
+    x, y, z = NODES[node]
+    marker(sample["mark"], scene, [x, y - .26, z])
+    require(("Locked in this case" in sample["body"][-1]) == (support == "s11"), "wrong earlier lock state")
+    visible(sample, basis, support, entries, identity, earlier=True)
+
+
 def earlier_solves(report, entries, identity):
     document = model()
+    rows = document["records"]
     for number, trial in enumerate(report["changes"], 2):
-        anchor = next(row for row in document["records"] if row["id"] == "s10")
         if number == 2:
-            anchor["fields"]["node"]["entered"]["value"] = "n15"
+            rows.remove(next(row for row in rows if row["id"] == "s11-east"))
+            for support, node in (("s10", "n15"), ("s11", "n14")):
+                row = next(row for row in rows if row["id"] == support)
+                row["fields"]["node"]["entered"]["value"] = node
         else:
-            document["records"].remove(anchor)
+            rows[:] = [row for row in rows if row["id"] not in ("s10", "s11")]
         current = trial["current"]
-        require(current == trial["after"] and current["revision"] == number and current["document"] == document,
+        require(current == trial["inspected"] == trial["after"] and current["revision"] == number and
+                current["document"] == document,
                 "inspecting an old result changed the open revision")
-        sample = trial["snapshot"]
-        require(sample["labels"]["Reaction node"] == "n10", "moved the earlier support")
-        selected(sample["mark"], "support", "s10", open_key={"kind":"node","id":"n12"})
-        visible(sample, "load_case:east", "s10", entries, identity, earlier=True)
-        nested = trial["nested"]
-        require(nested["labels"]["Reaction node"] == "n10", "moved the earlier combination support")
-        visible(nested, "combination:nested", "s10", entries, identity, earlier=True)
-        selected(trial["back"], "node", "n12", revision=number)
+        selected(trial["live"], "node", "n11", revision=number)
+        earlier_support(trial["spring"], "s11", "load_case:east", entries, identity)
+        earlier_support(trial["snapshot"], "s10", "load_case:east", entries, identity)
+        earlier_support(trial["nested"], "s10", "combination:nested", entries, identity)
+        selected(trial["back"], "node", "n11", revision=number)
+        scene = trial["scene"]
+        marker(trial["back"], scene, NODES["n11"])
+        live = {json.loads(m["key"])[1]: position(scene, m) for m in scene["meshes"]
+                if m["layer"] == "model" and m["name"].startswith("symbol-") and json.loads(m["key"])[1] in ("s10", "s11")}
+        require(live == ({"s10":[10,0,0], "s11":[8,0,0]} if number == 2 else {}), "stale support on return")
+        require(not any(m["layer"] == "result" for m in scene["meshes"]), "stale result on return")
     require(len(report["changes"]) == 2, "both the move and deletion are required")
 
 
@@ -213,5 +242,18 @@ def check_overlays(work):
     reject("selected spring pixels", lambda t, _: t["images"]["selected"]["pixels"].clear())
     reject("open selection", lambda t, _: t["changes"][1]["back"]["selected"].update(id="s10"))
     reject("earlier support", lambda t, _: t["changes"][0]["snapshot"]["labels"].update({"Reaction node":"n15"}))
-    print("Checked drawing selections, Show all, two earlier model views, six support states, seven bases and 22 false outcomes")
+    def move_marker(trial, _):
+        trial["changes"][0]["spring"]["mark"]["points"][0][0] += 6
+    reject("marker at moved spring", move_marker)
+    def lose_lock(trial, _):
+        body = trial["changes"][1]["spring"]["body"]
+        body[-1] = body[-1].replace("Locked in this case", "")
+    reject("lost earlier lock", lose_lock)
+    reject("stale spring picker", lambda t, _: t["changes"][0]["snapshot"].update(support="s11"))
+    reject("replaced live selection", lambda t, _: t["changes"][1]["spring"]["mark"].update(
+        selected={"kind":"support", "id":"s11"}))
+    def swap_zero_source(trial, _):
+        trial["changes"][1]["spring"]["sources"][3][0] = "east/s12/Fx"
+    reject("other support's zero", swap_zero_source)
+    print("Checked drawing selections, Show all, two earlier model views, six support states, seven bases and 27 false outcomes")
     return 1
