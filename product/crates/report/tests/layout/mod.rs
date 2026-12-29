@@ -1,0 +1,233 @@
+use super::*;
+
+fn displayed_order(pdf: &[u8]) -> Vec<usize> {
+    pages(pdf)
+        .iter()
+        .flat_map(|page| page.lines())
+        .filter_map(|line| {
+            let mut cells = line.split_whitespace();
+            let ordinal = cells.next()?.parse().ok()?;
+            (cells.next()? == "Node").then_some(ordinal)
+        })
+        .collect()
+}
+
+#[test]
+fn grouped_readings_recover_reader_order_at_every_batch_boundary() {
+    let id = identity("batch", "nearby");
+    let table = held(&id, displacement_rows(263, -1.));
+    let pdf = results_pdf(&id, &table, Units::Stored).unwrap();
+    assert!(results_match(&pdf, &table));
+    let order = displayed_order(&pdf);
+    assert_eq!(order.len(), 263);
+    for (batch, block) in order.chunks(128).enumerate() {
+        let start = batch * 128;
+        let end = start + block.len();
+        let expected: Vec<_> = (start..end)
+            .step_by(2)
+            .chain((start + 1..end).step_by(2))
+            .collect();
+        assert_eq!(block, expected);
+    }
+    let mut all = displacement_rows(60, -1.);
+    for r in &mut all {
+        r.basis_ref = Some(Basis::new("load_case", "COLD"));
+    }
+    let reader = held(&id, all);
+    let packed = results_pdf(&id, &reader, Units::Stored).unwrap();
+    assert!(results_match(&packed, &reader));
+    assert_eq!(displayed_order(&packed), (0..60).collect::<Vec<_>>());
+    assert!(pages(&packed).len() <= 5);
+    for (from, to) in [
+        ("Td (0) Tj", "Td (1) Tj"),
+        ("COLD", "WARM"),
+        ("Positive", "Negative"),
+        ("Axes model", "Axes other"),
+    ] {
+        assert!(
+            !results_match(&changed(&packed, from, to), &reader),
+            "{from}"
+        );
+    }
+}
+
+#[test]
+fn never_establishes_a_section_from_malformed_or_duplicated_clauses() {
+    let id = identity("basis", "section");
+    let mut row = kinds()
+        .get("element_local_axial_normal_stress")
+        .unwrap()
+        .example
+        .clone();
+    let bad = [
+        "; section_basis=nominal_section",
+        "   ; section_basis=reduced_section",
+        "recovery; section_basis=nominal_section; section_basis=reduced_section",
+        "explicit_user_srss; section_basis=nominal_section",
+        "section_basis=nominal_section",
+    ];
+    let mut rows = Vec::new();
+    for (i, basis) in bad.iter().enumerate() {
+        row.id = format!("r{i}");
+        row.metadata = Some(Metadata {
+            component: "AX".into(),
+            coordinate_system: "local".into(),
+            location: "end_i".into(),
+            basis: basis.to_string(),
+            sign_convention: "positive in tension".into(),
+        });
+        rows.push(row.clone());
+    }
+    let reader = held(&id, rows);
+    let text = extracted(&results_pdf(&id, &reader, Units::Stored).unwrap(), &id).join(" ");
+    assert_eq!(
+        text.matches("Section basis unstated").count(),
+        bad.len(),
+        "{text}"
+    );
+    for basis in bad {
+        assert!(text.contains(&words(basis)), "{basis}");
+    }
+}
+
+#[test]
+fn keeps_whole_sources_and_the_owning_id_even_when_a_group_continues() {
+    let id = identity("owner", "long");
+    let mut row = displacement_rows(1, 1.).pop().unwrap();
+    row.id = "pipe(1)\\A~Δ".into();
+    row.source_result_refs = (0..49)
+        .map(|i| format!("ref-{i:02} {} END-{i:02}", "A".repeat(108)))
+        .collect();
+    let pdf = results_pdf(&id, &held(&id, vec![row.clone()]), Units::Stored).unwrap();
+    let docs = extracted(&pdf, &id);
+    assert!(docs.len() >= 3);
+    let mut n = 0;
+    for (page, text) in docs.iter().enumerate() {
+        assert!(text.contains("load_case COLD Nodal displacement X"));
+        assert!(text.contains("Sign Positive along model X."));
+        assert!(
+            text.contains(&format!("ID {}", printed_key(&row.id))),
+            "{text}"
+        );
+        assert_eq!(text.contains("(cont.)"), page > 0);
+        for src in text.split("Source ").skip(1) {
+            assert!(
+                src.starts_with(&format!("{n} {} ", row.source_result_refs[n])),
+                "{src}"
+            );
+            n += 1;
+        }
+    }
+    assert_eq!(n, row.source_result_refs.len());
+}
+
+#[test]
+fn oversized_group_and_id_use_the_original_ordinal_as_a_continuation_key() {
+    let id = identity("overflow", "large");
+    let mut row = displacement_rows(1, 1.).pop().unwrap();
+    row.id = "ITEM".repeat(500);
+    let method = "LONG".repeat(1250);
+    row.metadata = Some(Metadata {
+        component: "X".into(),
+        coordinate_system: "model".into(),
+        location: "node".into(),
+        basis: method.clone(),
+        sign_convention: String::new(),
+    });
+    let pdf = results_pdf(&id, &held(&id, vec![row.clone()]), Units::Stored).unwrap();
+    let docs = extracted(&pdf, &id);
+    assert!(docs.len() >= 3);
+    let mut restored = String::new();
+    for (page, text) in docs.iter().enumerate() {
+        let (_, body) = text
+            .split_once("Full group details follow each result ID 0 ")
+            .unwrap();
+        let (data, _) = body.split_once(" Recorded units").unwrap();
+        if page > 0 {
+            assert!(
+                data.contains("(cont.)") && data.contains("Result ordinal 0"),
+                "{data}"
+            );
+        }
+        restored.push_str(&data.replace("(cont.)", "").replace("Result ordinal 0", ""));
+        restored.push(' ');
+    }
+    let merged = restored
+        .replace("~+", "")
+        .split_whitespace()
+        .collect::<String>();
+    assert!(merged.contains(&row.id));
+    assert!(merged.contains(&method));
+    assert!(merged.contains("SignPositivealongmodelX."));
+}
+
+#[test]
+fn adjacent_rows_with_distinct_frames_or_checked_signs_never_share_a_heading() {
+    let id = identity("contexts", "signed");
+    let mut rows = displacement_rows(4, 1.);
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.basis_ref = Some(Basis::new("combination", "C"));
+        row.metadata = Some(Metadata {
+            component: "X".into(),
+            coordinate_system: if i == 2 {
+                "local".into()
+            } else {
+                "global".into()
+            },
+            location: "node".into(),
+            basis: "explicit_user_srss".into(),
+            sign_convention: if i == 1 {
+                "positive value follows explicit user linear combination".into()
+            } else {
+                "unsigned value: the square root of the sum of squares".into()
+            },
+        });
+    }
+    let reader = held(&id, rows);
+    let signs = reader
+        .table(
+            &Query {
+                offset: 0,
+                limit: 4,
+                filter: Default::default(),
+                sort: None,
+                locate: None,
+            },
+            swbpipe_results::reader::DisplayUnits::Stored,
+        )
+        .unwrap()
+        .rows;
+    assert_ne!(signs[0].sign, signs[1].sign);
+    let pdf = results_pdf(&id, &reader, Units::Stored).unwrap();
+    let text = extracted(&pdf, &id).join(" ");
+    let groups: Vec<_> = text
+        .split("combination C Nodal displacement X")
+        .skip(1)
+        .collect();
+    assert_eq!(groups.len(), 3, "{text}");
+    for (part, ordinal, frame) in [
+        (0, 0, "global"),
+        (0, 3, "global"),
+        (1, 1, "global"),
+        (2, 2, "local"),
+    ] {
+        let group = groups[part];
+        assert!(group.contains(&format!("Frame {frame}")));
+        assert!(group.contains(&format!("Sign {}", signs[ordinal].sign)));
+        assert!(group.contains(&format!("{ordinal} Node N{} X node", ordinal + 1)));
+    }
+}
+
+#[test]
+fn an_id_containing_the_name_separator_is_distinct_and_spaces_round_trip() {
+    let id = identity("labels", "quoted");
+    let mut row = displacement_rows(1, 1.).pop().unwrap();
+    row.basis_ref = Some(Basis::new("load_case", "HOT / Run"));
+    row.entity_ref = "N  1".into();
+    row.id = "id\tΔ (x)\\~".into();
+    let pdf = results_pdf(&id, &held(&id, vec![row]), Units::Stored).unwrap();
+    let text = extracted(&pdf, &id).join(" ");
+    assert!(text.contains("load_case \"HOT / Run\""));
+    assert!(text.contains("Node N ~{0020}1"));
+    assert!(text.contains("ID id~{0009}~{0394} (x)\\~~"));
+}

@@ -14,6 +14,8 @@ pub enum RecordedParts {
 
 /// Read the selected solve from this project, even if another model is open.
 /// The caller supplies the selection and the product's result declarations.
+/// Results use the same bounded grouping and publication ordinals as
+/// [crate::results_pdf]. Names come from the solved model, when present.
 /// No file is opened or saved by the report writer.
 pub fn recorded_pdf(
     project: &Project,
@@ -50,7 +52,7 @@ pub fn recorded_pdf(
             record.revision,
             Need::Rows(2 * BATCH),
             memory,
-            |reader| add_results(&mut report, selected, reader, units),
+            |reader| add_results(&mut report, selected, reader, units, Some(&model)),
         )?;
     }
     if matches!(
@@ -96,7 +98,7 @@ pub fn recorded_pdf(
             if reader.identity() != selected {
                 return Err("The warning messages do not belong to the selected solve.".into());
             }
-            add_warnings(&mut report, reader, &record, &cases)
+            add_warnings(&mut report, reader, &record, &cases, &model)
         })?;
     }
     report.finish().map_err(ProjectError::Refused)
@@ -107,6 +109,7 @@ fn add_warnings(
     reader: &Held,
     record: &SolveHead,
     cases: &[Basis],
+    model: &swbpipe_model_records::model::Model,
 ) -> Result<(), String> {
     let warnings = reader.warnings(cases)?;
     for case in &record.cases {
@@ -122,28 +125,29 @@ fn add_warnings(
         if !consistent {
             return Err(format!(
                 "The warnings of {} disagree with its recorded outcome.",
-                case_label(Some(&basis))?
+                case_label(Some(model), Some(&basis))?
             ));
         }
     }
     report.warnings();
     let mut ordinal = 0;
-    let mut print = |case: &str, code: &str| -> Result<(), String> {
+    let mut print = |case: &str, key: &str, code: &str| -> Result<(), String> {
         if code.trim().is_empty() {
             return Err("The solve contains an unnamed warning.".into());
         }
         ordinal += 1;
-        report.warning(ordinal, case, code);
+        report.warning(ordinal, case, key, code);
         Ok(())
     };
     for case in cases {
-        let label = case_label(Some(case))?;
+        let label = case_label(Some(model), Some(case))?;
+        let key = case_label(None, Some(case))?;
         for code in warnings.of(case) {
-            print(&label, code)?;
+            print(&label, &key, code)?;
         }
     }
     for code in &warnings.of_no_case {
-        print("No case named", code)?;
+        print("No case named", "No case named", code)?;
     }
     if ordinal == 0 {
         report.no_warnings();

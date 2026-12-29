@@ -76,40 +76,46 @@ fn expected(reader: &Held, values: [&str; 9]) -> String {
         let row = &item.row;
         let kind = reader.kinds().get(&row.kind).unwrap();
         let basis = row.basis_ref.as_ref().unwrap();
-        let (first, rest) = match kind.label.as_str() {
-            "Nonlinear support active set state code" => {
-                ("Nonlinear support active set", " state code")
+        let meta = row.metadata.as_ref();
+        if row.id != "R3" {
+            lines.push(format!(
+                "{} {} {} | Kind {} | Axes {} | Frame {}",
+                basis.ref_type,
+                basis.ref_id,
+                kind.label,
+                row.kind,
+                kind.axes,
+                meta.map_or("-", |m| &m.coordinate_system)
+            ));
+            match row.id.as_str() {
+                "R8" => lines.push(
+                    "Basis recovery; section_basis=nominal_section Section basis nominal_section"
+                        .into(),
+                ),
+                "R9" => lines.push("Basis explicit_user_range_envelope".into()),
+                _ => {}
             }
-            "Nonlinear support free dof work residual" => {
-                ("Nonlinear support free dof work", " residual")
+            lines.push(format!("Sign {}", signs[item.ordinal]));
+            if row.id == "R9" {
+                lines.push("Governing source unavailable. References do not identify the selected operand.".into());
             }
-            title => (title, ""),
-        };
+        }
         lines.push(format!(
-            "{} {} {} {first} {:?} {} {value}{rest} ID {} | Kind {} | Axes {}",
-            item.ordinal + 1,
-            basis.ref_type,
-            basis.ref_id,
+            "{} {:?} {} {} {} {value} ID {}",
+            item.ordinal,
             kind.place,
             row.entity_ref,
-            row.id,
-            row.kind,
-            kind.axes
+            meta.map_or("-", |m| &m.component),
+            meta.map_or("-", |m| &m.location),
+            row.id
         ));
-        match row.id.as_str() {
-            "R8"=>lines.push("Component AX | Frame local | Location end_i Basis recovery; section_basis=nominal_section Section basis nominal_section Body elbow-E | Section reference_pipe_section | Stiffness scale 0.25".into()),
-            "R9"=>lines.push("Component Fx | Frame global | Location node Basis explicit_user_range_envelope".into()),
-            _=>{}
-        }
-        lines.push(format!("Sign {}", signs[item.ordinal]));
-        if row.id == "R9" {
+        if row.id == "R8" {
             lines.push(
-                "Governing source unavailable. References do not identify the selected operand."
-                    .into(),
+                "Body elbow-E | Section reference_pipe_section | Stiffness scale 0.25".into(),
             );
-            for source in &row.source_result_refs {
-                lines.push(format!("Source reference {source}"));
-            }
+        }
+        for (i, source) in row.source_result_refs.iter().enumerate() {
+            lines.push(format!("Source {i} {source}"));
         }
     }
     lines.join(" ")
@@ -161,6 +167,9 @@ fn final_si_and_customary_rows_match_in_both_directions_including_states_section
             ("2.00000) Tj", "3.00000) Tj"),
             ("nominal_section", "reduced_section"),
             ("skew:Fx", "skew:Fy"),
+            ("Source 1 ", "Source 0 "),
+            ("ID R7", "ID R6"),
+            ("Frame local", "Frame other"),
             ("Maximum", "Minimum"),
             ("end_i", "end_j"),
             ("0.25) Tj", "0.75) Tj"),

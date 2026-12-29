@@ -1,4 +1,5 @@
 mod adverse;
+mod layout;
 mod recorded;
 mod support;
 
@@ -110,7 +111,7 @@ fn extracted(bytes: &[u8], selected: &Identity) -> Vec<String> {
     let pages = identified(bytes, selected);
     for page in &pages {
         assert!(
-            page.contains("Row Case / combination Quantity Place / item Value Unit"),
+            page.contains("Ordinal Place / item Component Location Value Unit"),
             "{page}"
         );
         assert!(
@@ -173,52 +174,71 @@ fn displacement_rows(count: usize, direction: f64) -> Vec<Row> {
 
 fn results_match(pdf: &[u8], reader: &Held) -> bool {
     let pages = extracted(pdf, reader.identity());
-    let mut seen = 0;
+    let mut seen = vec![false; reader.len()];
+    let mut count = 0;
     for page in pages {
         let (_, body) = page.split_once("Value Unit ").unwrap();
         let (mut body, _) = body.split_once(" Recorded units").unwrap();
-        if body.is_empty() {
-            return false;
-        }
+        let mut heading = String::new();
         while !body.is_empty() {
+            let new_group = body.starts_with("load_case ");
+            let Some((prefix, tail)) = body.split_once(" Node ") else {
+                return false;
+            };
+            let ordinal = if let Some((group, number)) = prefix.rsplit_once(' ') {
+                if !new_group {
+                    return false;
+                }
+                heading = group.to_string();
+                number
+            } else {
+                prefix
+            };
+            let Ok(index) = ordinal.parse::<usize>() else {
+                return false;
+            };
+            if index >= seen.len() || seen[index] || index / 128 != count / 128 {
+                return false;
+            }
             let query = Query {
-                offset: seen,
+                offset: index,
                 limit: 1,
                 filter: Default::default(),
                 sort: None,
                 locate: None,
             };
             let rows = reader.page(&query).unwrap().rows;
-            let Some(source) = rows.first() else {
-                return false;
-            };
-            let row = &source.row;
+            let row = &rows[0].row;
             let kind = reader.kinds().get(&row.kind).unwrap();
             let basis = row.basis_ref.as_ref().unwrap();
+            let group = format!(
+                "{} {} {} | Kind {} | Axes {} | Frame - Sign {}",
+                basis.ref_type, basis.ref_id, kind.label, row.kind, kind.axes, kind.sign
+            );
+            if heading != group {
+                return false;
+            }
             let integer = row.value.unwrap() as i32;
             let digits = 6 - integer.abs().to_string().len();
             let expected = format!(
-                "{} {} {} {} Node {} {integer}.{zeros} {} ID {} | Kind {} | Axes {} Sign {}",
-                source.ordinal + 1,
-                basis.ref_type,
-                basis.ref_id,
-                kind.label,
+                "{} - - {integer}.{zeros} {} ID {}",
                 row.entity_ref,
                 row.unit,
                 row.id,
-                row.kind,
-                kind.axes,
-                kind.sign,
                 zeros = "0".repeat(digits)
             );
-            let Some(rest) = body.strip_prefix(&expected) else {
+            let Some(rest) = tail.strip_prefix(&expected) else {
                 return false;
             };
+            if !rest.is_empty() && !rest.starts_with(' ') {
+                return false;
+            }
+            seen[index] = true;
             body = rest.trim_start();
-            seen += 1;
+            count += 1;
         }
     }
-    seen == reader.len()
+    seen.iter().all(|present| *present)
 }
 
 #[test]
@@ -335,7 +355,8 @@ fn shows_member_section_station_support_state_and_conversions() {
             "Member member-1",
             "Support support-1",
             "2.00000 state_code",
-            "Component AXIAL | Frame local | Location end_j",
+            "Frame local",
+            "Member member-1 AXIAL end_j",
             "section_basis=reduced_section",
             "Zero means inactive, one active, two sticking and three sliding.",
             "Positive normal stress is tension",
@@ -446,9 +467,11 @@ fn model_result_and_customary_load_remain_distinct_on_the_same_page() {
     let pdf = results_pdf(&id, &table, Units::UsCustomary).unwrap();
     let matches = |pdf: &[u8]| {
         let text = extracted(pdf, &id).join(" ");
-        text.contains("Model Nodal displacement X Node N1 -1.00000 in")
-            && text.contains("load_case Example Local axial force Member member-1 -1.00000 lbf")
-            && text.contains("Source reference F1")
+        text.contains("Model Nodal displacement X")
+            && text.contains("0 Node N1 - - -1.00000 in")
+            && text.contains("load_case Example Local axial force")
+            && text.contains("1 Member member-1 - - -1.00000 lbf")
+            && text.contains("Source 0 F1")
     };
     assert!(matches(&pdf));
     assert!(!matches(&changed(&pdf, "F1) Tj", "F2) Tj")));

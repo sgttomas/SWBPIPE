@@ -85,12 +85,13 @@ fn combined_magnitudes_and_conflicting_metadata_only_print_the_reader_sign() {
 fn a_one_line_continuation_clears_the_following_row_fill() {
     let id = identity("continuation", "two");
     let mut rows = displacement_rows(2, 1.);
-    rows[0].source_result_refs = (1..=35).map(|i| format!("S{i}")).collect();
+    rows[1].basis_ref = rows[0].basis_ref.clone();
+    rows[0].source_result_refs = (1..=32).map(|i| format!("S{i}")).collect();
     let bytes = results_pdf(&id, &held(&id, rows), Units::Stored).unwrap();
     let pages = extracted(&bytes, &id);
     assert_eq!(pages.len(), 2);
-    assert!(pages[0].contains("Source reference S34") && !pages[0].contains("S35"));
-    for phrase in ["(cont.)", "Source reference S35", "2 load_case HOT"] {
+    assert!(pages[0].contains("Source 30 S31") && !pages[0].contains("S32"));
+    for phrase in ["(cont.)", "Source 31 S32", "1 Node N2", "ID d1"] {
         assert!(pages[1].contains(phrase));
     }
     // Why: An opaque fill can hide the label even though a PDF reader still extracts its text.
@@ -131,11 +132,8 @@ fn an_operation_or_blank_metadata_is_not_a_section() {
     assert_eq!(text.matches("Section basis unstated").count(), 2, "{text}");
     assert!(text.contains("Basis explicit_user_absolute_sum"));
     assert!(!text.contains("Section basis explicit_user"));
-    assert_eq!(
-        text.matches("Component unstated | Frame unstated | Location unstated")
-            .count(),
-        2
-    );
+    assert_eq!(text.matches("Frame unstated").count(), 2);
+    assert_eq!(text.matches("Member member-1 unstated unstated").count(), 2);
 }
 
 fn named_pdf(name: &str) -> Vec<u8> {

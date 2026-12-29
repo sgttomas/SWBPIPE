@@ -1,3 +1,4 @@
+mod names;
 use super::*;
 use std::{
     fs,
@@ -431,7 +432,11 @@ fn a_quiet_solve_has_no_warning_rows_and_memory_refusals_are_returned() {
             .iter()
             .all(|page| page.contains("SWBPIPE / Results"))
     );
-    assert!(results.last().unwrap().contains("137 load_case COLD"));
+    assert!(
+        results
+            .iter()
+            .any(|p| p.contains("136 Node N137 - - -137.000 mm ID d137"))
+    );
     struct Denied;
     impl Memory for Denied {
         fn reserve(&self, _: &str, _: u64) -> Result<Box<dyn Lease>, String> {
@@ -443,4 +448,39 @@ fn a_quiet_solve_has_no_warning_rows_and_memory_refusals_are_returned() {
         reason.to_string().contains("Trial memory limit"),
         "{reason}"
     );
+}
+
+#[test]
+fn a_very_long_warning_repeats_its_case_key_on_each_continuation() {
+    let project = Project::new().unwrap();
+    let code = "NOTE".repeat(1500);
+    let context = format!(
+        r#"{{"diagnostics":[{{"severity":"warning","code":"{code}","affected_refs":["HOT"]}}]}}"#
+    );
+    let id = record(
+        &project,
+        &model(6.),
+        "continued",
+        9,
+        vec![],
+        &context,
+        vec![case("HOT", &[&code])],
+    );
+    let pdf = report(&project, &id, Warnings);
+    let pages = identified(&pdf, &id);
+    assert!(pages.len() > 1);
+    let mut recovered = String::new();
+    for (i, page) in pages.iter().enumerate() {
+        let data = warning_rows(page);
+        assert!(data.contains("load_case HOT"));
+        if i > 0 {
+            assert!(data.contains("Warning for load_case HOT") && data.contains("(cont.)"));
+        }
+        for token in data.split_whitespace() {
+            if token.starts_with("NOTE") {
+                recovered.push_str(token.trim_end_matches("~+"));
+            }
+        }
+    }
+    assert_eq!(recovered, code);
 }

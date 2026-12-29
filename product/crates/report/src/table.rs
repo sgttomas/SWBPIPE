@@ -1,19 +1,76 @@
 use crate::Units;
 use crate::pdf::{Pdf, text};
 use std::fmt::Write;
-use swbpipe_results::reader::Identity;
+use swbpipe_results::reader::{Identity, Place, Row};
 
 const TOP: usize = 510;
 const BOTTOM: usize = 56;
 const LEADING: usize = 12;
 const BODY: &str = "/F1 9";
 const BOLD: &str = "/F2 10";
-const X: [usize; 5] = [92, 248, 460, 676, 692];
-const WIDTH: [usize; 5] = [24, 33, 21, 13, 11];
+const X: [usize; 5] = [92, 277, 480, 676, 692];
+const WARNING_X: usize = 428;
+const WIDTH: [usize; 5] = [29, 32, 18, 13, 11];
+const PADDING: usize = 6;
+const MAX_BAND: usize = 12;
 
-pub(super) struct Entry {
-    pub cells: [String; 5],
-    pub details: Vec<String>,
+type Line = Vec<(usize, &'static str, String)>;
+type Block = Vec<Line>;
+
+pub(super) struct Group {
+    band: Block,
+    inline: Vec<String>,
+}
+
+impl Group {
+    pub fn new(case: String, title: String, details: Vec<String>) -> Self {
+        let headings = [&case, &title]
+            .into_iter()
+            .flat_map(|s| lines(s, 38, BOLD, 118));
+        let notes = details.iter().flat_map(|s| lines(s, 38, BODY, 132));
+        let band: Block = headings.chain(notes).take(MAX_BAND + 1).collect();
+        // Why: A very long label or sign cannot be repeated as a header and still leave room for a reading.
+        if band.len() > MAX_BAND {
+            Self {
+                band: lines("Full group details follow each result ID", 38, BOLD, 118).collect(),
+                inline: [case, title].into_iter().chain(details).collect(),
+            }
+        } else {
+            Self {
+                band,
+                inline: vec![],
+            }
+        }
+    }
+}
+
+fn lines<'a>(
+    s: &'a str,
+    x: usize,
+    font: &'static str,
+    width: usize,
+) -> impl Iterator<Item = Line> + 'a {
+    wrapped(s, width).map(move |line| vec![(x, font, line)])
+}
+
+fn detail(s: &str) -> Block {
+    lines(s, X[0], BODY, 122).collect()
+}
+
+fn cells(columns: &[Vec<String>], x: &[usize]) -> Block {
+    let height = columns.iter().map(Vec::len).max().unwrap();
+    let mut lines = vec![Vec::new(); height];
+    for (index, column) in columns.iter().enumerate() {
+        for (line, label) in lines.iter_mut().zip(column) {
+            let left = if index == 3 {
+                x[index] - 6 * label.chars().count()
+            } else {
+                x[index]
+            };
+            line.push((left, BOLD, label.clone()));
+        }
+    }
+    lines
 }
 
 pub(super) struct Table {
@@ -23,6 +80,7 @@ pub(super) struct Table {
     stream: String,
     page: usize,
     y: usize,
+    shade: bool,
 }
 
 // Why: Keep keys reversible when a standard PDF font lacks a glyph. Never substitute a question mark.
@@ -53,39 +111,47 @@ fn printable(label: &str) -> String {
 }
 
 // Why: A soft break stands for a space. Mark hard breaks and keep each encoded glyph on one line.
-fn wrap(mut tail: &str, width: usize) -> Vec<String> {
+fn wrapped(mut tail: &str, width: usize) -> impl Iterator<Item = String> + '_ {
     assert!(
         width >= 11,
         "Allow one six-digit Unicode escape and a join marker"
     );
-    let mut lines = Vec::new();
-    'line: loop {
+    let mut done = false;
+    std::iter::from_fn(move || {
+        if done {
+            return None;
+        }
         let mut line = String::new();
         let mut used = 0;
         let mut space = None;
         let mut hard = (0, 0);
         for (i, c) in tail.char_indices() {
-            if c == ' ' && i > 0 {
-                space = Some((line.len(), i + 1));
+            // Why: PDF readers can collapse repeated spaces and discard whitespace at a line boundary.
+            if c == ' ' && (i == 0 || i + 1 == tail.len() || tail.as_bytes()[i - 1] == b' ') {
+                line.push_str("~{0020}");
+                used += 7;
+            } else {
+                if c == ' ' {
+                    space = Some((line.len(), i + 1));
+                }
+                used += append_glyph(&mut line, c);
             }
-            used += append_glyph(&mut line, c);
             if used > width {
                 let (end, resume) = space.unwrap_or(hard);
                 line.truncate(end);
                 if space.is_none() {
                     line.push_str("~+");
                 }
-                lines.push(line);
                 tail = &tail[resume..];
-                continue 'line;
+                return Some(line);
             }
             if used <= width - 2 {
                 hard = (line.len(), i + c.len_utf8());
             }
         }
-        lines.push(line);
-        return lines;
-    }
+        done = true;
+        Some(line)
+    })
 }
 
 impl Table {
@@ -125,6 +191,7 @@ impl Table {
             stream: String::new(),
             page: 0,
             y: 0,
+            shade: false,
         })
     }
 
@@ -136,21 +203,29 @@ impl Table {
             text(&mut self.header, x, TOP + 5, "/F3 10", name);
         }
         self.y = 0;
+        self.shade = false;
     }
 
     pub fn results(&mut self, units: Units) {
         self.section(
             "SWBPIPE   /   Results",
             &[
-                (38, "Row"),
-                (X[0], "Case / combination"),
-                (X[1], "Quantity"),
-                (X[2], "Place / item"),
+                (38, "Ordinal"),
+                (X[0], "Place / item"),
+                (X[1], "Component"),
+                (X[2], "Location"),
                 (645, "Value"),
                 (X[4], "Unit"),
             ],
         );
         self.header.push_str("0.08 0.18 0.25 rg\n");
+        text(
+            &mut self.header,
+            485,
+            39,
+            BODY,
+            "Ordinal = original row, starting at 0",
+        );
         let system = match units {
             Units::Stored => "Recorded units",
             Units::Si => "SI units",
@@ -171,7 +246,7 @@ impl Table {
             &[
                 (38, "Row"),
                 (X[0], "Case / combination"),
-                (330, "Warning code"),
+                (WARNING_X, "Warning code"),
             ],
         );
     }
@@ -187,13 +262,16 @@ impl Table {
         );
     }
 
-    pub fn warning(&mut self, ordinal: usize, case: &str, code: &str) {
-        self.draw(
-            ordinal,
-            &[X[0], 330],
-            &[wrap(case, 37), wrap(code, 70)],
-            &[],
+    pub fn warning(&mut self, ordinal: usize, case: &str, key: &str, code: &str) {
+        let data = cells(
+            &[wrapped(case, 54).collect(), wrapped(code, 54).collect()],
+            &[X[0], WARNING_X],
         );
+        let mut owner = detail(&format!("Warning for {key}"));
+        if owner.len() > 8 {
+            owner = detail(&format!("Warning row {ordinal}"));
+        }
+        self.draw(ordinal, &[], false, std::iter::once(data), &owner);
     }
 
     fn new_page(&mut self) {
@@ -213,72 +291,157 @@ impl Table {
         self.y = TOP;
     }
 
-    pub fn add(&mut self, ordinal: usize, row: Entry) {
-        let columns: Vec<_> = row
-            .cells
+    pub fn add(
+        &mut self,
+        ordinal: usize,
+        group: &Group,
+        first: bool,
+        row: &Row,
+        place: Place,
+        (number, unit): (String, String),
+    ) {
+        let meta = row.metadata.as_ref();
+        let columns = [
+            format!("{place:?} {}", row.entity_ref),
+            meta.map_or("-", |m| crate::stated(&m.component)).to_owned(),
+            meta.map_or("-", |m| crate::stated(&m.location)).to_owned(),
+            number,
+            unit,
+        ];
+        let wrapped: Vec<_> = columns
             .iter()
             .zip(WIDTH)
-            .map(|(cell, width)| wrap(cell, width))
+            .map(|(cell, width)| wrapped(cell, width).collect())
             .collect();
-        let details: Vec<_> = row.details.iter().flat_map(|s| wrap(s, 122)).collect();
-        self.draw(ordinal, &X, &columns, &details);
+        let mut main = cells(&wrapped, &X);
+        let id = detail(&format!("ID {}", row.id));
+        main.extend(id.iter().cloned());
+        let owner = if id.len() <= 8 {
+            id
+        } else {
+            detail(&format!("Result ordinal {ordinal}"))
+        };
+        let body = row.component_body.as_ref().map(|b| {
+            detail(&format!(
+                "Body {} | Section {} | Stiffness scale {}",
+                b.component_ref, b.section_role, b.stiffness_scale
+            ))
+        });
+        // Why: Keep one source at a time alongside the current page, even for an envelope with many operands.
+        let sources = row
+            .source_result_refs
+            .iter()
+            .enumerate()
+            .map(|(i, s)| detail(&format!("Source {i} {s}")));
+        let parts = std::iter::once(main)
+            .chain(group.inline.iter().map(|s| detail(s)))
+            .chain(body)
+            .chain(sources);
+        self.draw(ordinal, &group.band, first, parts, &owner);
     }
 
     fn draw(
         &mut self,
         ordinal: usize,
-        x_positions: &[usize],
-        columns: &[Vec<String>],
-        details: &[String],
+        band: &[Line],
+        first: bool,
+        parts: impl Iterator<Item = Block>,
+        owner: &[Line],
     ) {
-        let height = columns.iter().map(Vec::len).max().unwrap();
-        let total = height + details.len();
-        let mut line = 0;
-        while line < total {
-            if self.y < BOTTOM + 10 + (total - line) * LEADING {
-                self.new_page();
-            }
-            let take = (total - line).min((self.y - BOTTOM - 10) / LEADING);
-            let lines = if line == 0 { take } else { take.max(2) };
-            let block = lines * LEADING + 10;
-            let bottom = self.y - block;
-            if ordinal.is_multiple_of(2) {
-                writeln!(
-                    self.stream,
-                    "0.94 0.96 0.97 rg 32 {bottom} 728 {block} re f"
-                )
-                .unwrap();
-            }
-            self.stream.push_str("0.08 0.18 0.25 rg\n");
-            self.y -= 14;
-            text(&mut self.stream, 38, self.y, BODY, &ordinal.to_string());
-            if line > 0 {
-                text(&mut self.stream, 38, self.y - LEADING, BODY, "(cont.)");
-            }
-            for i in line..line + take {
-                if i < height {
-                    for (index, column) in columns.iter().enumerate() {
-                        if let Some(cell) = column.get(i) {
-                            let x = if index == 3 {
-                                x_positions[index] - 6 * cell.chars().count()
-                            } else {
-                                x_positions[index]
-                            };
-                            text(&mut self.stream, x, self.y, BOLD, cell);
-                        }
-                    }
-                } else {
-                    text(&mut self.stream, X[0], self.y, BODY, &details[i - height]);
+        let capacity = (TOP - BOTTOM - band_height(band) - PADDING) / LEADING;
+        let mut chunk = Vec::new();
+        let mut continued = false;
+        for block in parts {
+            let mut rest = block.into_iter();
+            while rest.len() > 0 {
+                let room = capacity - chunk.len();
+                // Why: Start a source on the next sheet when the entire reference will fit there.
+                if rest.len() > room
+                    && !chunk.is_empty()
+                    && (!continued || chunk.len() > owner.len())
+                {
+                    self.fragment(ordinal, band, first, continued, &chunk);
+                    continued = true;
+                    chunk.clear();
+                    chunk.extend_from_slice(owner);
                 }
-                self.y -= LEADING;
+                chunk.extend(rest.by_ref().take(capacity - chunk.len()));
             }
-            self.y = bottom;
-            line += take;
+        }
+        if !chunk.is_empty() {
+            self.fragment(ordinal, band, first, continued, &chunk);
+        }
+    }
+
+    fn fragment(
+        &mut self,
+        ordinal: usize,
+        band: &[Line],
+        first: bool,
+        continued: bool,
+        chunk: &[Line],
+    ) {
+        let height = PADDING + LEADING * chunk.len().max(if continued { 2 } else { 1 });
+        let page =
+            continued || self.y < BOTTOM + height + if first { band_height(band) } else { 0 };
+        if page {
+            self.new_page();
+        }
+        if !band.is_empty() && (page || first) {
+            let size = band_height(band);
+            writeln!(
+                self.stream,
+                "0.855 0.916 0.936 rg 32 {} 728 {size} re f 0.05 0.21 0.27 rg",
+                self.y - size
+            )
+            .unwrap();
+            self.paint(band, 13);
+            self.y -= size;
+            self.shade = false;
+        }
+        if self.shade {
+            writeln!(
+                self.stream,
+                "0.94 0.96 0.97 rg 32 {} 728 {height} re f",
+                self.y - height
+            )
+            .unwrap();
+        }
+        self.shade = !self.shade;
+        self.stream.push_str("0.08 0.18 0.25 rg\n");
+        text(
+            &mut self.stream,
+            38,
+            self.y - 12,
+            BODY,
+            &ordinal.to_string(),
+        );
+        if continued {
+            text(&mut self.stream, 38, self.y - 12 - LEADING, BODY, "(cont.)");
+        }
+        self.paint(chunk, 12);
+        self.y -= height;
+    }
+
+    fn paint(&mut self, lines: &[Line], inset: usize) {
+        for (n, line) in lines.iter().enumerate() {
+            let baseline = self.y - inset - n * LEADING;
+            for (x, font, label) in line {
+                text(&mut self.stream, *x, baseline, font, label);
+            }
         }
     }
 
     pub fn finish(mut self) -> Result<Vec<u8>, String> {
         self.pdf.page(&self.stream);
         self.pdf.finish()
+    }
+}
+
+fn band_height(lines: &[Line]) -> usize {
+    if lines.is_empty() {
+        0
+    } else {
+        lines.len() * LEADING + 8
     }
 }
