@@ -10,6 +10,11 @@ needs:
       MOD-04 single holding, IF-04, IF-05, IF-19 and reader checks. Extend the
       carried P-37a table in MOD-25 and preserve the reader guarantees
       (AC-011, AC-013).
+  - from: DEL-06-01
+    condition: >-
+      In the carried Results panel, preserve the notice of recorded solves
+      and the direction to History when extending the table (DEL-06-01
+      AC-014 and VER-014, DL-87).
   - from: DEL-07-01
     condition: >-
       IF-04, the result reader: pages of rows of every kind of result for each

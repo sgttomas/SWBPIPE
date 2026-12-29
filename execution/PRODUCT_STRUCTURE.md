@@ -483,7 +483,9 @@ same code. Treatments:
 - **MOD-25 Window shell:** one order for each group of files that several
   pieces of work change, so that panels that share no file wait on no other.
   The shell, order: DEL-10-06 > DEL-10-04 > DEL-10-08. The carried results
-  table, order: DEL-07-01 > DEL-07-02. The model file's panels, order: DEL-06-04 > DEL-06-01.
+  table, order: DEL-07-01 > DEL-06-01 > DEL-07-02. DEL-06-01 changes only
+  the notice of recorded solves in Results (DL-87). The model file's panels,
+  order: DEL-06-04 > DEL-06-01.
   The forms, order: DEL-10-08 > DEL-10-05 > DEL-05-05. DEL-10-08 removes
   the load prefill at the move. DEL-10-05 retests the changed forms.
   The conversation panel, order: DEL-11-04 > DEL-11-03.
