@@ -58,19 +58,23 @@ function Outcomes({ session, snapshot, run, onSelect }: Pick<PanelProps, "sessio
   const current = page.current && !!run.outcome?.current;
   const row = page.rows.find(item => item.position === chosen) ?? page.rows[0];
   const model = snapshot.view;
-  const places = (item: RatioRow) => current && model?.revision === revision &&
-    model.state === page.identity.state && page.pack.revision === snapshot.pack
-    ? recordsOf(page, item).filter(record => hasDrawingPlace(model.geometry, record)) : [];
+  const places = (item: RatioRow) => {
+    const resolved = current && model?.revision === revision &&
+      model.state === page.identity.state && page.pack.revision === snapshot.pack
+      ? recordsOf(page, item).filter(record => hasDrawingPlace(model.geometry, record)) : [];
+    // Why: Several stations can belong to one member. A missing station must never make a row look unambiguous.
+    const records = new Map(resolved.map(record => [JSON.stringify([record.kind, record.id]), record]));
+    const target = resolved.length === item.places.length && records.size === 1 ? resolved[0] : undefined;
+    return { records, target };
+  };
   const show = (record: SelectionKey) => {
     const live = session.snapshot();
     if (live.view === model && live.pack === snapshot.pack && live.runs.includes(run)) onSelect?.(record);
   };
   const activate = (item: RatioRow) => {
     choose(item.position);
-    // Why: Resolving only one of several places would silently choose it over the missing ones.
-    if (item.places.length !== 1) return;
-    const [record] = places(item);
-    if (record) show(record);
+    const { target } = places(item);
+    if (target) show(target);
   };
   const columns = shownColumns(page);
   const save = async () => {
@@ -114,7 +118,7 @@ function Outcomes({ session, snapshot, run, onSelect }: Pick<PanelProps, "sessio
     <small>Worst first. 6 significant digits. Choose a row for its inputs.</small>
     {row && <section className="ratio-detail" aria-label="Chosen row">
       <Chosen page={page} row={row} />
-      {onSelect && places(row).map(record => <button type="button" key={record.id}
+      {onSelect && Array.from(places(row).records, ([key, record]) => <button type="button" key={key}
         onClick={() => show(record)}>Show {record.id} in model</button>)}
     </section>}
     {session.offered.has("save_rule_outcomes") && <div className="ratio-save" aria-busy={!!saved.busy}>

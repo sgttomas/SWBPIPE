@@ -63,9 +63,29 @@ example("equal ratios use the activated row's raw place on click, Enter and Spac
     { kind: "bend", id: "B-1" }, { kind: "pipe", id: "P-0" }]);
 });
 
+example("two stations on one pipe retain both readings and offer one drawing action", async () => {
+  const ends = ["end_i", "end_j"];
+  const both = {
+    ...row(4, "within", { rule: "Both ends", ratio: "0.00000", place: "P-0 at end_i; P-0 at end_j" }),
+    places: ends.map(location => ({ entity_ref: "P-0", location })),
+    readings: ends.map(input_id => ({ input_id, row_id: "force-" + input_id, read: { value: 0, unit: "N" } })),
+  };
+  const { props } = await client(() => page({ rows: [rows[1], both], total: 2 }));
+  const picked: unknown[] = [];
+  render(<StressRatioTablePanel {...props} onSelect={key => picked.push(key)} />);
+  const member = within(await table()).getAllByRole("row")[2];
+  fireEvent.click(within(member).getByText("0.00000"));
+  assert.equal(screen.getByLabelText("Place").textContent, "P-0 at end_i; P-0 at end_j");
+  for (const end of ends) assert.equal(screen.getByLabelText("Input " + end).textContent, "0 N, solved as force-" + end);
+  assert.deepEqual(picked.splice(0), [{ kind: "pipe", id: "P-0" }]);
+  click("Show P-0 in model");
+  assert.deepEqual(picked, [{ kind: "pipe", id: "P-0" }]);
+});
+
 example("an unresolved, non-spatial or ambiguous outcome opens its details without choosing a target", async () => {
   const names = { ...page().names, material: { kind: "material" }, gone: { kind: "pipe" } };
-  const items = [[], ["unknown"], ["material"], ["gone"], ["P-0", "unknown"], ["P-0", "P-1"]].map((ids, i) => ({
+  const items = [[], ["unknown"], ["material"], ["gone"], ["P-0", "unknown"], ["P-0", "material"],
+    ["P-0", "gone"], ["P-0", "P-0", "unknown"], ["P-0", "P-1"]].map((ids, i) => ({
     ...row(i, "within", { rule: "Rule " + i, ratio: "1" }), places: ids.map(entity_ref => ({ entity_ref })),
   }));
   const { props } = await client(() => page({ names, rows: items, total: items.length }));
