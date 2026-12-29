@@ -671,9 +671,11 @@
         "restored": ["Name review"]
       }
     },
-    "SOW-121": {
+    "SOW-122": {
       "parts": {
-        "a rule without its limit": ["Rows shown", "Outcome", "Ratio", "Rule"]
+        "solve": ["Preview"],
+        "signed tip displacement": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Shown value", "Sign convention"],
+        "no rule pack": ["Rule outcomes"]
       }
     },
     "SOW-123": {
