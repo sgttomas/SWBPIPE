@@ -1,0 +1,6 @@
+{
+  "id": "renumber-nodes",
+  "title": "Renumber nodes",
+  "example": "Choose a starting node, follow a run, then preview the number sequence and any shared numbers.",
+  "entry": "RenumberPanel.tsx"
+}
