@@ -7,10 +7,10 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
   const state = async () => ({view:await request("read_model"),history:await request("read_history")});
   const o = outcome.navigation = {};
   if (step.id==="solve-both") {
-    window.followSolve={solve:outcome.solve.job,revision:outcome.solve.native.revision};
+    globalThis.followSolve={solve:outcome.solve.job,revision:outcome.solve.native.revision};
     o.native=await state();
   }
-  const following=window.followSolve;
+  const following=globalThis.followSolve;
   if (following && (["enter-node","apply","check-move","load-in-live","delete-clamp","switch-SI","restored-reaction"].includes(step.id)
       || /^(sort|see|read-signed|leave|live-load)-(moved|removed)$/.test(step.id))) {
     o.native=await state();
