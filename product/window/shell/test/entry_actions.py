@@ -140,7 +140,7 @@ def entry_actions(plans, declarations):
     plan, form = "conditions-wind", "Wind exposure"
     require("wind-apply", "Apply wind exposure", "wind-exposure/WindExposureForm.tsx",
             ("declarations/update_load.json", "gust"),
-            choice=("Whole exposed pipes", "span"))
+            choice=("Whole exposed members", "span"))
     require("add-interval-apply", "Apply wind exposure", "wind-exposure/WindExposureForm.tsx",
             ("declarations/create_wind_span.json", "middle"),
             ("declarations/update_load.json", "gust"),
@@ -531,7 +531,7 @@ class EntryActions(unittest.TestCase):
             ("parts-components", "Centre of gravity X", "1"),
             ("parts-components", "Component weight", "45"),
             ("geometry-bulk", "Change", "Add a tag"),
-            ("conditions-wind", "Whole exposed pipes", "span"),
+            ("conditions-wind", "Whole exposed members", "span"),
             ("conditions-load-notes", "Annotation target", "run"),
         ]:
             changed = [s for s in plans[name] if (s.get("enter") or s.get("select")) != {"label": field, "text": value}]

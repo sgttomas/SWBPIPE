@@ -548,11 +548,13 @@ class Product(unittest.TestCase):
         runner = "product/checks/real-window/"
         readers = ("unanswered", "imposedMotion", "hydrostatic", "caseFriction")
         scenarios = ("keep-unanswered", "spring-choices", "imposed-motion", "hydrostatic-inputs",
-                     "hydrostatic-reuse", "case-friction", "seismic-entry", "wind-entry", "wind-profile-reference")
+                     "hydrostatic-reuse", "case-friction", "seismic-entry", "wind-entry", "wind-profile-reference",
+                     "wind-members")
         sources = {shell + "test/verified-window.mjs", runner + "product_window.py",
                    runner + "report.test.mjs", runner + "coverage.json", runner + "test_product.py",
                    runner + "report.mjs", runner + "run.mjs", runner + "check.mjs", runner + "engine_action.py",
-                   runner + "seismic-entry.mjs", runner + "wind-entry.mjs",
+                   runner + "seismic-entry.mjs", runner + "wind-entry.mjs", runner + "wind-entry.test.mjs",
+                   "product/app/tests/fixtures/entry-choices.json",
                    "product/crates/operations/declarations/confirm_value.json"}
         sources.update(shell + "src/features/load-cases/" + name + "Window.test.mjs" for name in readers)
         sources.update(runner + "steps/DEL-10-05/" + name + ".json" for name in scenarios)
@@ -582,6 +584,8 @@ class Product(unittest.TestCase):
              "person", [("create_primitive_load", "push")]),
             ("wind-entry", ("gust-history", "gust-undo-history", "gust-redo-history"),
              "person", [("create_wind_span", "portion"), ("create_primitive_load", "gust")]),
+            ("wind-members", ("crosswind-history", "crosswind-undo-history", "crosswind-redo-history"),
+             "person", [("create_wind_span", "arc"), ("create_primitive_load", "crosswind")]),
             ("wind-profile-reference", ("profile-history", "profile-undo-history", "profile-redo-history"),
              "person", [("create_primitive_load", "from-levels")]),
             ("wind-profile-reference", ("flat-history", "flat-undo-history", "flat-redo-history"),

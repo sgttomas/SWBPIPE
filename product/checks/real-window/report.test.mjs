@@ -364,6 +364,7 @@ test("the load comparisons use product steps and a single reading cannot cover t
     ["imposed-motion", "anchor-move-committed", "SOW-049", ["REQ-010"]],
     ["seismic-entry", "direct-model", "SOW-051", ["REQ-010"]],
     ["wind-entry", "gust-model", "SOW-050", ["REQ-010"]],
+    ["wind-members", "crosswind-model", "SOW-050", ["REQ-010"]],
     ["wind-profile-reference", "profile-model", "SOW-050", ["REQ-010"]],
     ["keep-unanswered", "before", "SOW-065", ["REQ-016"]],
     ["spring-choices", "chosen", "SOW-065", ["REQ-016"]],

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 const person = {author:"person", origin:{kind:"entered"}, pending:false};
@@ -25,11 +26,66 @@ function stateOf(document) {
   return createHash("sha256").update(text).digest("hex");
 }
 
-function check(reads, profile) {
+const profile = "wind-profile-reference";
+const uniform = "wind-entry";
+const members = "wind-members";
+const read = name => JSON.parse(readFileSync(new URL(name,import.meta.url)));
+const plans = new Map([uniform,profile,members].map(name=>[name,read("./steps/DEL-10-05/"+name+".json")]));
+
+// Why: The fixture supplies the project and every starting field independently of the native observations.
+function opening(name) {
+  if (name===profile) {
+    const file=plans.get(name).steps.find(step=>step.id==="open-choices").choose.fixture;
+    assert.equal(file,"entry-choices.json");
+    return {document:read("../../app/tests/fixtures/"+file),steps:[]};
+  }
+  const document={schema_version:"1.0.0",project:authored("project","project",{}),records:[]};
+  const kinds={create_material:"material",create_section:"section",create_node:"node",connect_pipe_run:"pipe",
+    create_support:"support",create_load_case:"case",create_primitive_load:"point_load",create_wind_span:"wind_span"};
+  const changes=plans.get(name).setup.map(({id,operation,arguments:args})=>{
+    const {target,position,values}=args;
+    if (operation==="set_model_setting") {
+      assert.equal(target,document.project.id);
+      Object.assign(document.project.fields,authored("project",target,values).fields);
+    } else {
+      const kind=operation==="insert_component_symbol" ? args.record : kinds[operation];
+      assert.ok(kind,operation);
+      assert.equal(position,document.records.length);
+      document.records.push(authored(kind,target,structuredClone(values)));
+      if (args.case) record(document,args.case).fields.loads.entered.value.push(target);
+    }
+    return {id,operation,target};
+  });
+  return {document,steps:[{step:1,applied:true,author:"person",request:"fixture",scope:null,
+    documents:{model:true,pack:false},changes}]};
+}
+
+export function checkWindOpening(name,reading,solve) {
+  const {document,steps}=opening(name);
+  assert.deepEqual(document.project.fields.up,name===profile ? undefined : entered(name===members ? "-Y" : "+Z"));
+  assert.deepEqual(reading.model.document,document,name+" opening document");
+  assert.equal(reading.model.state,stateOf(document),name+" opening state");
+  assert.equal(reading.model.revision,2);
+  assert.deepEqual(reading.history,{model:2,pack:1,steps},name+" opening history");
+  if (name===uniform) {
+    assert.ok(solve?.job, "initial wind-free solve");
+    const {native,job}=solve;
+    assert.equal(solve.outcome,"Completed");
+    assert.equal(native.modelState,reading.model.state);
+    assert.equal(native.id,job);
+    assert.equal(native.revision,2);
+    assert.equal(native.solved,2);
+    assert.equal(native.available,true);
+    assert.equal(native.current,true);
+    assert.equal(native.phase,"completed");
+    assert.deepEqual(native.status,{current:true,id:job,phase:"completed",revision:2});
+  } else assert.equal(solve,undefined);
+  return {document,steps};
+}
+
+function check(reads, name, solve) {
   let index = 0, revision = 2;
-  let document = reads[0].model.document;
-  const steps = [...reads[0].history.steps];
-  assert.equal(steps.length, profile ? 0 : 1);
+  let {document,steps}=checkWindOpening(name,reads[0],solve);
   function expect(id) {
     const reading = reads[index++];
     assert.equal(reading?.id,id);
@@ -37,8 +93,7 @@ function check(reads, profile) {
     assert.equal(model.revision,revision,id+" revision");
     assert.deepEqual(model.document,document,id+" document");
     assert.equal(model.state,stateOf(document),id+" state");
-    assert.equal(history.model,revision,id+" history revision");
-    assert.deepEqual(history.steps,steps,id+" history");
+    assert.deepEqual(history,{model:revision,pack:1,steps},id+" history");
   }
   function edit(id, owner, additions) {
     const prior = document;
@@ -58,7 +113,7 @@ function check(reads, profile) {
     }
   }
   expect("before");
-  if (profile) {
+  if (name===profile) {
     assert.deepEqual(record(document,"hot").fields.loads,entered(["dead","wind"]));
     assert.deepEqual(record(document,"altitude").fields.datum_elevation,entered(q(5,"ft")));
     for (const [id,height,pressure] of [["base-wind",5,100],["top-wind",40,150]]) {
@@ -70,6 +125,11 @@ function check(reads, profile) {
     }
     edit("profile","hot",[wind("from-levels",{profile:"altitude"},1.15,[0,1,0],{elements:["leg"]})]);
     edit("flat","hot",[wind("flat",{uniform_pressure:q(0.18,"psi")},1.27,[-1,0,0],{elements:["leg"]})]);
+  } else if (name===members) {
+    edit("crosswind","spare",[
+      authored("wind_span","arc",{element:"elbow1",start_fraction:q(0.2),end_fraction:q(0.75)}),
+      wind("crosswind",{uniform_pressure:q(0.95,"kPa")},1.3,[0,-1,0],{elements:["elbow0"],spans:["arc"]})
+    ]);
   } else {
     assert.deepEqual(record(document,"standby").fields.loads,entered(["base"]));
     assert.deepEqual(record(document,"spare").fields.loads,entered(["tip"]));
@@ -78,19 +138,37 @@ function check(reads, profile) {
       authored("wind_span","portion",{element:"outlet",start_fraction:q(0.2),end_fraction:q(0.75)}),
       wind("gust",{uniform_pressure:q(0.95,"kPa")},1.3,[0,-1,0],{elements:["inlet"],spans:["portion"]})
     ]);
+    expect("blocked");
   }
   assert.equal(index,reads.length);
 }
 
-function scenario(results, name, profile) {
+export function checkWindSteps(name,steps) {
+  const plan=plans.get(name);
+  assert.deepEqual(steps.map(s=>s.id),plan.steps.map(s=>s.id),name+" steps");
+  for (const [i,expected] of plan.steps.entries()) {
+    const {observed,status,falsified,requirements,items}=steps[i];
+    assert.equal(status,"passed",expected.id);
+    assert.equal(falsified,"failed",expected.id);
+    assert.deepEqual(requirements,expected.requirements,expected.id);
+    assert.deepEqual(items,expected.items,expected.id);
+    assert.deepEqual(observed,[{label:expected.read,value:expected.expect,expected:expected.expect,
+      falsified:"failed"}],expected.id+" reading");
+  }
+}
+
+function scenario(results, name) {
   const file = "steps/DEL-10-05/"+name+".json";
   const launches = results.launches.filter(launch => launch.file === file);
-  assert.equal(launches.length, 1);
+  assert.equal(launches.length, 1, name+" launch");
   const [{actions, failures}] = launches;
   assert.deepEqual(failures, []);
   const steps = results.steps.filter(step => step.file === file);
   assert.deepEqual(steps.map(step => step.id), actions.map(action => action.id));
-  assert.ok(steps.every(step => step.status === "passed" && step.falsified === "failed"));
+  checkWindSteps(name,steps);
+  const jobs=actions.filter(a=>a.solve);
+  assert.deepEqual(jobs.map(a=>a.id),name===uniform ? ["initial-solve"] : [],name+" solve");
+  const solve=jobs[0]?.solve;
   const reads = [];
   for (const [i, action] of actions.entries()) {
     if (action.tool?.name !== "read_model") continue;
@@ -101,16 +179,16 @@ function scenario(results, name, profile) {
     assert.equal(history.tool?.name,"read_history");
     reads.push({id,model:action.tool.result,history:history.tool.result});
   }
-  assert.equal(reads.length,profile ? 7 : 5);
-  check(reads,profile);
+  assert.equal(reads.length,name===profile ? 7 : name===members ? 4 : 6);
+  check(reads,name,solve);
 
   function reject(id,field,alter) {
     const trial = structuredClone(reads.find(read=>read.id===id));
     alter(trial.model.document,trial);
-    assert.throws(()=>check(reads.map(read=>read.id===id ? trial : read),profile),
+    assert.throws(()=>check(reads.map(read=>read.id===id ? trial : read),name,solve),
       error=>error instanceof assert.AssertionError && error.message.includes(id+" "+field),id);
   }
-  if (profile) {
+  if (name===profile) {
     reject("profile","document",doc=>{record(doc,"from-levels").fields.uniform_pressure=entered(q(8.8,"psi"));});
     reject("profile","document",doc=>{record(doc,"top-wind").fields.pressure=entered(q(100,"Pa"));});
     reject("profile","document",doc=>{record(doc,"wind").fields.profile.entered.source.pending=true;});
@@ -119,7 +197,13 @@ function scenario(results, name, profile) {
     reject("flat","document",doc=>{record(doc,"flat").fields.profile=entered("altitude");});
     reject("flat-undo","document",doc=>{record(doc,"hot").fields.loads.entered.value.reverse();});
     reject("flat-redo","document",doc=>{record(doc,"flat").fields.uniform_pressure.entered.value.unit="kPa";});
+  } else if (name===members) {
+    reject("crosswind","document",doc=>{record(doc,"arc").fields.element=entered("inlet");});
+    reject("crosswind","document",doc=>{record(doc,"crosswind").fields.elements=entered(["inlet"]);});
+    reject("crosswind-undo","document",doc=>{doc.project.fields.up=entered("+Y");});
+    reject("crosswind-redo","history",(_,r)=>{r.history.steps.at(-1).changes.shift();});
   } else {
+    reject("blocked","history",(_,r)=>{r.history.steps.push({});});
     reject("refused","document",doc=>{doc.records.push(record(reads[2].model.document,"portion"));});
     reject("refused","history",(_,read)=>{read.history.steps.push({});});
     reject("gust","document",doc=>{record(doc,"portion").fields.start_fraction=entered(q(0));});
@@ -134,5 +218,5 @@ function scenario(results, name, profile) {
 
 export function verifyWindWindow(results) {
   assert.equal(results.window,"product");
-  return scenario(results,"wind-entry",false) + scenario(results,"wind-profile-reference",true);
+  return scenario(results,uniform) + scenario(results,profile) + scenario(results,members);
 }

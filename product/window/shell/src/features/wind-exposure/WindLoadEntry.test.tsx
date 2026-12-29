@@ -33,7 +33,7 @@ test("a new wind load starts with no case, pressure, direction, exposure or assu
   await click("New wind load");
   assert.deepEqual(options("Wind pressure source"),["","Uniform pressure"]);
   assert.deepEqual(options("Axes"),["","model"]);
-  for (const key of ["Load case","Wind load ID","Wind pressure source","Axes","Whole exposed pipes","Existing span identities"]) {
+  for (const key of ["Load case","Wind load ID","Wind pressure source","Axes","Whole exposed members","Existing span identities"]) {
     assert.equal(field(key).value,"");
   }
   for (const key of ["Shape factor","Wind direction X","Wind direction Y","Wind direction Z"]) {
@@ -74,7 +74,7 @@ test("missing units, pressure, direction or exposure never send half of a wind a
   enter("Uniform wind pressure unit","Pa");
   await submit();
   assert.match(screen.getByRole("alert").textContent!,/whole members or partial spans/);
-  enter("Whole exposed pipes","second");
+  enter("Whole exposed members","second");
   enter("Wind direction Z","");
   await submit();
   enter("Wind direction Z","0");
@@ -91,18 +91,18 @@ test("partial exposure alone commits its ordered spans and the linked action in 
   for (const [index,start,end] of [[1,"0.4","0.9"],[2,"0.2","0.6"]]) {
     await click("Add exposure span");
     enter("Span "+index+" id","span-"+index);
-    enter("Span "+index+" pipe","second");
+    enter("Span "+index+" member","second");
     enter("Span "+index+" start fraction (1)",String(start));
     enter("Span "+index+" end fraction (1)",String(end));
   }
   await submit();
   assert.match(screen.getByRole("alert").textContent!,/overlap/);
   enter("Span 2 end fraction (1)","0.4");
-  enter("Whole exposed pipes","second");
+  enter("Whole exposed members","second");
   await submit();
-  assert.match(screen.getByRole("alert").textContent!,/whole-pipe or partial/);
+  assert.match(screen.getByRole("alert").textContent!,/whole or partial/);
   assert.equal(calls.length,0);
-  enter("Whole exposed pipes","");
+  enter("Whole exposed members","");
   await submit();
   assert.equal(calls.length,1);
   assert.equal(calls[0].name,"apply_changes");
@@ -118,7 +118,7 @@ for (const useProfile of [true,false]) test("only the chosen pressure source sur
     (useProfile?"a named profile":"a uniform pressure"),async()=>{
   const {calls}=trial(wind,[...records,...profiles],{offered:catalogue});
   await draft();
-  enter("Whole exposed pipes","second, first");
+  enter("Whole exposed members","second, first");
   enter("Wind pressure source","Uniform pressure");
   amount("Uniform wind pressure","5","psi");
   enter("Wind pressure source","Existing profile");
@@ -141,4 +141,82 @@ for (const useProfile of [true,false]) test("only the chosen pressure source sur
   assert.deepEqual(calls[0].changes[0].arguments.values,{elements:["second","first"],axes:"model",
     shape_factor:{value:1.1,unit:"1"},direction_x:{value:-1,unit:"1"},direction_y:{value:0,unit:"1"},
     direction_z:{value:0,unit:"1"},...(useProfile ? {profile:"coast"} : {uniform_pressure:{value:0.25,unit:"psi"}})});
+});
+
+test("every IF-02 member is visible and selectable for partial exposure, including bends and valves",async()=>{
+  const kinds=["pipe","bend","tee","branch","reducer","valve","flange","expansion_joint","rigid",
+    "olet","instrument","cap","unclassified"];
+  const members=kinds.map(kind=>"part-"+kind);
+  const {calls}=trial(wind,[...kinds.map((kind,i)=>row(kind,members[i])),row("support","fixed"),
+    row("case","working"),row("node","joint")],{offered:catalogue,selected:{kind:"bend",id:"part-bend"}});
+  await draft();
+  assert.equal(field("study · Up").textContent,"+Z");
+  assert.equal(field("Available members").textContent,members.join(", "));
+  enter("Wind pressure source","Uniform pressure");
+  amount("Uniform wind pressure","210","Pa");
+  enter("Whole exposed members","part-valve");
+  await click("Add exposure span");
+  assert.deepEqual(options("Span 1 member"),["",...members]);
+  assert.equal(field("Span 1 member").value,"");
+  enter("Span 1 id","arc");
+  enter("Span 1 member","part-bend");
+  enter("Span 1 start fraction (1)","0.15");
+  enter("Span 1 end fraction (1)","0.8");
+  await submit();
+  const [span,load]=calls[0].changes;
+  assert.deepEqual(span.arguments.values,{element:"part-bend",start_fraction:{value:0.15,unit:"1"},end_fraction:{value:0.8,unit:"1"}});
+  assert.deepEqual(load.arguments.values,{elements:["part-valve"],spans:["arc"],uniform_pressure:{value:210,unit:"Pa"},
+    shape_factor:{value:1.1,unit:"1"},axes:"model",direction_x:{value:-1,unit:"1"},
+    direction_y:{value:0,unit:"1"},direction_z:{value:0,unit:"1"}});
+});
+
+test("stored pressure and speed are alternatives and missing heights and up are named in place",async()=>{
+  const {calls,publish}=trial(wind,[...records,...profiles,
+    row("wind_level","ridge",{profile:entered("valley"),speed:entered({value:22,unit:"m/s"})})],
+    {offered:catalogue,project:row("project","site")});
+  await draft();
+  enter("Wind pressure source","Existing profile");
+  enter("Wind profile","valley");
+  for (const label of ["site · Up","valley · Datum elevation","valley · Reference density","valley · Drag coefficient",
+    "valley-low · Elevation","valley-low · Speed","ridge · Elevation","ridge · Pressure"]) {
+    assert.equal(field(label).textContent,"Not entered",label);
+  }
+  assert.equal(field("valley-low · Pressure").textContent,"175 Pa");
+  assert.equal(field("ridge · Speed").textContent,"22 m/s");
+  assert.equal(field("ridge · Profile").textContent,"valley");
+  enter("Whole exposed members","first");
+  await submit();
+  const values=calls[0].changes[0].arguments.values as Record<string,unknown>;
+  assert.equal(values.profile,"valley");
+  for (const key of ["uniform_pressure","up","speed","pressure","elevation"]) assert.ok(!(key in values));
+  publish(records);
+  await click("New wind load");
+  assert.equal(field("Wind pressure source").value,"");
+  assert.equal(screen.queryByLabelText("Wind profile"),null);
+  assert.equal(screen.queryByLabelText("ridge · Speed"),null);
+});
+
+for (const kind of ["wind_span","wind_profile","wind_level"]) test(kind+" alone already prevents solving",async()=>{
+  trial(wind,[...records,row(kind,"unused")],{offered:catalogue});
+  const notice=field("Wind solve availability");
+  assert.match(notice.textContent!,/Solve is unavailable/);
+  await click("New wind load");
+  assert.match(field("Wind solve availability").textContent!,/Solve is unavailable/);
+});
+
+test("span, deletion and exposure controls follow the installed commands",async()=>{
+  const offered=new Map(catalogue);
+  for (const name of ["create_wind_span","delete_wind_span","update_load"]) offered.delete(name);
+  offered.set("create_primitive_load",{...offered.get("create_primitive_load")!,operation:{
+    action:"create",record:{default:"wind_load"}
+  }});
+  trial(wind,[...records,row("wind_span","unused"),row("wind_load","gust")],{offered});
+  enter("Wind load","gust");
+  assert.equal(field("gust · Elements").textContent,"Not entered");
+  for (const name of ["Add exposure span","Remove unused span unused","Apply wind exposure"]) {
+    assert.equal(screen.queryByRole("button",{name}),null);
+  }
+  await click("New wind load");
+  assert.equal(screen.queryByRole("button",{name:"Add exposure span"}),null);
+  assert.ok(screen.getByRole("button",{name:"Create wind load"}));
 });

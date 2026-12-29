@@ -26,7 +26,12 @@ if (process.argv[2] === "--verified") {
   const { verifySeismicWindow } = await import("../../../checks/real-window/seismic-entry.mjs");
   comparisons.push([verifySeismicWindow, 14]);
   const { verifyWindWindow } = await import("../../../checks/real-window/wind-entry.mjs");
-  comparisons.push([verifyWindWindow, 12]);
+  comparisons.push([function wind(results) {
+    const other = row => row.file !== "steps/DEL-10-05/wind-entry.json";
+    const omitted = {...results, launches:results.launches.filter(other), steps:results.steps.filter(other)};
+    assert.throws(() => verifyWindWindow(omitted), /wind-entry launch/);
+    return verifyWindWindow(results);
+  }, 17]);
   process.stdout.write(compare(readFileSync(0)));
 } else {
   for (const [read] of comparisons) {

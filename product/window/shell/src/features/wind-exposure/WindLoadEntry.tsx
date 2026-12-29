@@ -10,8 +10,8 @@ const units = (field:string)=>primitiveUnitField({kind:"wind_load",fields:{}},fi
 
 export function canCreateWind(offered:EntryProps["offered"]) {
   const op = offered.get("create_primitive_load")?.operation as
-    {action?:string; record?:{alternatives?:string[]}}|undefined;
-  return op?.action==="create" && op.record?.alternatives?.includes("wind_load")===true;
+    {action?:string; record?:{default?:string;alternatives?:string[]}}|undefined;
+  return op?.action==="create" && (op.record?.default==="wind_load" || op.record?.alternatives?.includes("wind_load")===true);
 }
 
 export function windLoad(data:FormData, position:number, exposure:Record<string,string[]>):Change {
@@ -30,8 +30,11 @@ export function ProfileReadings({records,id}:{records:readonly TableRow[];id:unk
   if (!source) return null;
   const levels = records.filter(row=>row.kind==="wind_level" && row.fields.profile?.entered?.value===id);
   return <>
-    <Current row={source}/>
-    {levels.length ? levels.map(row=><Current key={row.id} row={row}/>) : <p>No levels recorded for this profile.</p>}
+    <Current row={source} fields={[...new Set([...Object.keys(source.fields),"datum_elevation","reference_density","drag_coefficient"])]}/>
+    <small>Each level can specify pressure or speed. Elevations follow the signed project up direction.</small>
+    {levels.length ? levels.map(row=><Current key={row.id} row={row}
+      fields={[...new Set([...Object.keys(row.fields),"profile","elevation","pressure","speed"])]}/>) :
+      <p>No levels recorded for this profile.</p>}
   </>;
 }
 
