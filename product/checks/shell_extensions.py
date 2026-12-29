@@ -395,6 +395,7 @@ class RunningSolve(WindowTrial):
                     read(name, "Commands", expect, click=label, **choice)]
 
         running = "a solve that is still running"
+        declared = "The file lists 1 recorded solve. Open History to inspect the results."
         kept = "1 recorded solve is kept in this project. Open History to inspect the results."
         actions = [
             *command("save", "Save project", "Saved project, revision 2 ·\nBefore.swbpipe", choose={"save": "Before.swbpipe"}),
@@ -408,7 +409,7 @@ class RunningSolve(WindowTrial):
                      choose={"save": "After.swbpipe"}),
             read("second", "Revision", "2", click="Solve", starts=True),
             read("menu-discard", "Revision", "2", click="Commands"),
-            read("discard", "Commands", "Opened project, revision 3 ·\nAfter.swbpipe\n" + kept, click="Open project",
+            read("discard", "Commands", "Opened project, revision 3 ·\nAfter.swbpipe\n" + declared, click="Open project",
                  choose={"reopen": "After.swbpipe"}, asks=lost("project", running)),
             read("panels-after", "Revision", "3", click="Panels"),
             read("no-live-result", "Recorded solves", kept, click="Results"),

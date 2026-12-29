@@ -1,4 +1,4 @@
-import { example, assert, render, screen, waitFor, outcome } from "./test/window.js";
+import { act, example, assert, render, screen, waitFor, outcome, view } from "./test/window.js";
 import { ResultsPanel } from "./ResultsPanel.js";
 import { cleanup } from "@testing-library/react";
 import { service, trial } from "../../test/session.js";
@@ -28,6 +28,25 @@ example("a project with no recorded solve keeps the ordinary invitation", async 
   await results(() => ({revision:1, states:[{solves:[]}]}));
   assert.equal(screen.queryByLabelText("Recorded solves"), null);
   assert.ok(screen.getByText(PROMPT));
+});
+
+example("the same Results panel drops the prior count on an empty or damaged replacement", async () => {
+  let revision = 1;
+  const {emit, again, asked} = await results(() => {
+    if (revision === 3) throw Error("It has 2 of its 3 solve records.");
+    return {revision, states:[{solves:revision === 2 ? [] : [{saved:true}]}]};
+  });
+  assert.match(screen.getByLabelText("Recorded solves").textContent!, /1 recorded solve is kept/);
+  for (revision of [2, 3]) {
+    await act(async () => {
+      emit({event:"view", view:view(revision), opened_at:revision});
+      again();
+    });
+    assert.equal(screen.queryByLabelText("Recorded solves"), null);
+    if (revision === 2) assert.equal(screen.queryByRole("alert"), null);
+    else assert.match(screen.getByRole("alert").textContent!, /2 of its 3 solve records/);
+  }
+  assert.deepEqual(asked().map(call => JSON.parse(call.source).expected.model), [1, 2, 3]);
 });
 
 example("a solve that is only in the open session is never called kept", async () => {

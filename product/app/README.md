@@ -104,23 +104,25 @@ does not write a project file or provide recovery after process loss.
 
 The person chooses a file with `save_project` or `open_project`. Each command
 takes empty arguments and the expected model revision. Saving the project
-includes every recorded solve and leaves unsaved pack edits alone.
+includes all project records and leaves unsaved pack edits alone.
 `save_model` writes only the model and refuses the open project's file,
-including another name for the same file. Any unsaved solves still need
+including another name for the same file. Unsaved project records still need
 a project save. A save during a solve does not wait for it.
 
 Opening another project or model asks first when it would lose unsaved
-model changes, recorded solves that are not saved or a solve that is
-still running. The question names what is lost. `close_guard::Loss` owns
+model changes, project history changes, imports, export records, recorded
+solves or a running solve. The question names the loss. `close_guard::Loss` owns
 its words. Keeping the open work leaves a running solve to finish. The
-open rule pack stays in either case. If the model is edited or a solve
-starts or finishes during the file choice, the command is refused and
-says which. Every refused open leaves the open work unchanged.
+open rule pack stays in either case. A change to the project records, a
+model edit or a solve starting or finishing during the choice stops the
+replacement. Every refused open leaves the open work unchanged.
 
 The window shows the file name, a cancelled choice and an unconfirmed
 folder sync for all four file commands. After opening a project it says
-how many recorded solves the file holds. Open **Project** for the save record or
-**History** to inspect a solve in its original model state. The app keeps no backup of a file it replaces
+how many solves the file lists and warns if the last records are missing.
+**Project**, **History** and the **Results** notice use the history read,
+which checks that count before displaying it. Open **History** to inspect
+a solve in its original model state. The app keeps no backup of a file it replaces
 until DEL-06-02 adds one. An open rule pack is not part of a project.
 
 Each completed solve enters the project with its original model before
@@ -307,7 +309,7 @@ returns the revision with the receipt. The window never supplies a
 file path. A document choice and a table export cannot overlap.
 
 When opening a replacement, the session asks about unsaved model
-changes and recorded solves before choosing a source. It waits for a valid
+and project work and running solves before choosing a source. It waits for a valid
 replacement before ending the active request, retiring old jobs and clearing
 history and service state. The working pack keeps its own revision
 and unsaved edits. A model save writes a snapshot outside the session

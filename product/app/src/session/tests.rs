@@ -17,6 +17,7 @@ use solve_wait::wait_for_job;
 mod example;
 mod combinations;
 mod files;
+mod project_guard;
 mod recorded_warnings;
 use example::{construction, properties, request};
 

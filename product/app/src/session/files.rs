@@ -37,13 +37,15 @@ impl Stamp {
     }
 }
 
-// Why: Pack edits belong to another file. Saving a model alone never clears a solve.
+// Why: A model save covers only model edits. The pack stays open even on project replacement.
 fn pending(guard: &CloseGuard, action: DocumentFile) -> BTreeMap<Work, u64> {
     let mut pending = guard.outstanding();
     pending.retain(|work, _| match work {
         Work::Model => true,
-        Work::Solve(_) => !matches!(action, DocumentFile::Persist(..)),
-        _ => false,
+        Work::Pack => false,
+        Work::History | Work::Import(_) | Work::Export(_) | Work::Solve(_) => {
+            !matches!(action, DocumentFile::Persist(..))
+        }
     });
     pending
 }

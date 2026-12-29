@@ -1,4 +1,9 @@
-/** Both the open receipt and the Results panel point to the saved readings. */
+/** Opening checks the file's declaration. Only a history read checks that every solve is present. */
+export function declaredSolves(count: number) {
+  return "The file lists " + count + (count === 1 ? " recorded solve." : " recorded solves.")
+    + " Open History to inspect the results.";
+}
+
 export function recordedText(count: number, unsaved = 0) {
   const one = count === 1;
   const subject = count + (one ? " recorded solve is " : " recorded solves are ");

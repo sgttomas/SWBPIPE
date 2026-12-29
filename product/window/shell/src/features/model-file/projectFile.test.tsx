@@ -8,7 +8,7 @@ import { Window } from "../../Window.js";
 const study = {...file, name:"Study.swbpipe", sha256:"c".repeat(64)};
 const kept = {revision:1, file:study, replaced:true, durability:"synced"};
 const reopened = {revision:2, file:{...study, sha256:null}, missing:[], solves:2};
-const HISTORY = "2 recorded solves are kept in this project. Open History to inspect the results.";
+const HISTORY = "The file lists 2 recorded solves. Open History to inspect the results.";
 
 async function command(name:string) {
   press("Commands");
@@ -59,7 +59,7 @@ example("an uncertain folder sync is a warning beside a successful save",async()
   assert.equal(toolbar.getByRole("alert").textContent,"Saved. The folder sync is unconfirmed.");
 });
 
-example("opening a project says how many solves it holds and where to read them",async()=>{
+example("opening a project reports the file’s declared solve count before History has checked it",async()=>{
   const {status,send}=await open([null,reopened]);
   await command("Open project");
   assert.equal(status.textContent,"Open cancelled");
@@ -87,8 +87,12 @@ example("one recorded solve reads as one, and lost records are a warning",async(
   const lost="The last solve records of this project are missing.";
   const {status,toolbar}=await open([{...reopened,solves:1,missing:[lost]}]);
   await command("Open project");
-  assert.ok(status.textContent?.includes("1 recorded solve is kept in this project. Open History to inspect the results."));
+  assert.ok(status.textContent?.includes("The file lists 1 recorded solve. Open History to inspect the results."));
   assert.equal(toolbar.getByRole("alert").textContent,lost);
+  press("Panels");
+  press("Model file");
+  assert.equal(await read("Recorded solves"),"The file lists 1 recorded solve. Open History to inspect the results.");
+  assert.deepEqual(screen.getAllByRole("alert").map(alert=>alert.textContent),[lost,lost]);
 });
 
 example("a refused open shows the reason and claims no success",async()=>{

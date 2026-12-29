@@ -1,7 +1,7 @@
 import type { DirectCommand } from "../../panels.js";
 import type { Session, Snapshot } from "../../session.js";
 import { diagnosticList } from "./diagnosticList.js";
-import { recordedText } from "./recordedSolves.js";
+import { declaredSolves } from "./recordedSolves.js";
 import { confirmed, confirmedProject, type ProjectIdentity, type ProjectReceipt, type Receipt } from "./storedDocumentExport.js";
 
 type Confirmation = {
@@ -137,7 +137,7 @@ export function fileCommand(opening: boolean, project = false): DirectCommand {
         const solves = result.project?.solves;
         return {...notice, detail:result.file.name, update:(snapshot: Snapshot) => {
           const update = fileUpdate(result, snapshot);
-          return {...update, note:update.note ?? (solves ? recordedText(solves) : undefined)};
+          return {...update, note:update.note ?? (solves ? declaredSolves(solves) : undefined)};
         }};
       },
       fail: action.fail,

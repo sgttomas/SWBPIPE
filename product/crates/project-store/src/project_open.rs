@@ -519,7 +519,7 @@ pub struct OpenedProject {
     pub file: ProjectFile,
     /// What the project once held and no longer does, in words for the person.
     pub missing: Vec<String>,
-    /// The recorded solves the file still holds.
+    /// The file's declared solve total. Reading history checks for missing records.
     pub solves: u64,
 }
 
@@ -653,11 +653,9 @@ impl Project {
             return Self::from_model_file(Origin::open(path).map_err(ProjectError::Read)?);
         }
         let (project, model, file, missing) = Self::open_database(path, memory)?;
-        let solves = project.lock().link.query_row(
-            "SELECT count(*) FROM saved.solve",
-            [],
-            |row| row.get(0),
-        )?;
+        // Why: examine already checked the declared totals under the opening grant.
+        let solves = u64::try_from(project.lock().last("solve"))
+            .map_err(|_| ProjectError::Damaged("The solve count is negative.".into()))?;
         Ok(OpenedProject {
             project,
             model,

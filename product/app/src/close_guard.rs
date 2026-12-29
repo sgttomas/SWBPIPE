@@ -35,25 +35,27 @@ pub enum Work {
 pub(crate) struct Loss {
     model: bool,
     pack: bool,
-    other: bool,
+    history: bool,
+    imports: usize,
+    exports: usize,
     solves: usize,
     running: usize,
 }
 
 impl Loss {
     pub(crate) fn of(unsaved: &BTreeMap<Work, u64>, running: usize) -> Self {
-        Self {
-            model: unsaved.contains_key(&Work::Model),
-            pack: unsaved.contains_key(&Work::Pack),
-            other: unsaved
-                .keys()
-                .any(|work| matches!(work, Work::History | Work::Import(_) | Work::Export(_))),
-            solves: unsaved
-                .keys()
-                .filter(|work| matches!(work, Work::Solve(_)))
-                .count(),
-            running,
+        let mut loss = Self { running, ..Self::default() };
+        for work in unsaved.keys() {
+            match work {
+                Work::Model => loss.model = true,
+                Work::Pack => loss.pack = true,
+                Work::History => loss.history = true,
+                Work::Import(_) => loss.imports += 1,
+                Work::Export(_) => loss.exports += 1,
+                Work::Solve(_) => loss.solves += 1,
+            }
         }
+        loss
     }
 
     pub(crate) fn any(self) -> bool {
@@ -64,7 +66,11 @@ impl Loss {
         let names: Vec<_> = [
             (self.model, "unsaved model changes"),
             (self.pack, "unsaved rule pack changes"),
-            (self.other, "other unsaved work"),
+            (self.history, "unsaved project history changes"),
+            (self.imports == 1, "an unsaved import"),
+            (self.imports > 1, "unsaved imports"),
+            (self.exports == 1, "an unsaved export record"),
+            (self.exports > 1, "unsaved export records"),
             (self.solves == 1, "a recorded solve that is not saved"),
             (self.solves > 1, "recorded solves that are not saved"),
             (self.running == 1, "a solve that is still running"),
@@ -308,7 +314,15 @@ fn a_question_names_exactly_what_would_be_lost() {
     for (work, running, named) in [
         (vec![], 0, None),
         (vec![pack.clone()], 0, Some("unsaved rule pack changes")),
-        (vec![(Work::Import("I".into()), 1), (Work::History, 2)], 0, Some("other unsaved work")),
+        (vec![(Work::History, 1)], 0, Some("unsaved project history changes")),
+        (vec![(Work::Import("I".into()), 1)], 0, Some("an unsaved import")),
+        (vec![(Work::Export("E".into()), 1)], 0, Some("an unsaved export record")),
+        (
+            vec![(Work::History, 1), (Work::Import("A".into()), 2), (Work::Import("B".into()), 3),
+                (Work::Export("C".into()), 4), (Work::Export("D".into()), 5), solve(1)],
+            1,
+            Some("unsaved project history changes, unsaved imports, unsaved export records, a recorded solve that is not saved and a solve that is still running"),
+        ),
         (vec![model.clone()], 0, Some("unsaved model changes")),
         (vec![solve(1)], 0, Some("a recorded solve that is not saved")),
         (vec![solve(1), solve(2)], 0, Some("recorded solves that are not saved")),

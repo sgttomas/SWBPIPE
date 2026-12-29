@@ -650,6 +650,40 @@ fn an_altered_time_or_label_is_refused_by_name_and_the_project_still_opens() {
 }
 
 #[test]
+fn the_open_receipt_reports_the_declared_total_even_if_the_history_has_gaps() {
+    let folder = Folder::new();
+    let path = folder.file("study.swbpipe");
+    let broken = folder.file("damaged.swbpipe");
+    let project = Project::new().unwrap();
+    let model = Model::from_records(support::complete()).unwrap();
+    for count in 0..=3 {
+        if count > 0 {
+            record(&project, &model, &format!("solve {count}"), &[]);
+        }
+        project.save(&path, &model, &free()).unwrap();
+        let opened = Project::open(&path, &free()).unwrap();
+        assert_eq!(opened.solves, count);
+        assert!(opened.missing.is_empty());
+        assert_eq!(opened.project.history(&free()).unwrap()[0].solves.len() as u64, count);
+    }
+    for (which, remaining, tail) in [
+        ("id = 2", 2, false),
+        ("id = 3", 2, true),
+        ("id >= 2", 1, true),
+        ("id != 2", 1, true),
+        ("id > 0", 0, true),
+    ] {
+        fs::copy(&path, &broken).unwrap();
+        damage(&broken, &format!("DELETE FROM solve WHERE {which}"));
+        let opened = Project::open(&broken, &free()).unwrap();
+        assert_eq!(opened.solves, 3, "{which}");
+        assert_eq!(opened.missing.iter().any(|line| line.contains("solve")), tail);
+        let refused = opened.project.history(&free()).unwrap_err();
+        assert!(refused.to_string().contains(&format!("{remaining} of its 3 solve records")), "{refused}");
+    }
+}
+
+#[test]
 fn a_lost_last_save_is_refused_and_any_other_lost_last_record_is_said() {
     let folder = Folder::new();
     let path = folder.file("line.swbpipe");

@@ -3,7 +3,7 @@ import type { Panel, PanelProps } from "../../panels.js";
 import { diagnosticList } from "./diagnosticList.js";
 import { overview, type Overview } from "./modelDocumentShape.js";
 import { chooseModel, fileActions, fileCommand, fileUpdate } from "./modelDocumentSave.js";
-import { recordedText } from "./recordedSolves.js";
+import { declaredSolves } from "./recordedSolves.js";
 import registration from "./panel.json" with { type: "json" };
 
 function Reading({label, text}: {label:string; text:string}) {
@@ -67,7 +67,7 @@ export function ModelDocumentSaveDialog({session, snapshot}: PanelProps) {
       <Reading label="File name" text={note.file.name}/>
       {update?.note && (waiting ? <p role="status">{update.note}</p>
         : <Reading label="File comparison" text={update.note}/>)}
-      {!!note.project?.solves && <Reading label="Recorded solves" text={recordedText(note.project.solves)}/>}
+      {!!note.project?.solves && <Reading label="Recorded solves" text={declaredSolves(note.project.solves)}/>}
       {update?.warning && <p role="alert">{update.warning}</p>}
     </div>}
     {!waiting && loadError && <Errors items={loadError}/>}

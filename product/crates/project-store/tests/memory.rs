@@ -687,6 +687,37 @@ fn middle(mut runs: Vec<u64>) -> (u64, u64) {
 }
 
 #[test]
+fn opening_a_project_does_not_scan_the_solve_name_index() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let mut made = 0;
+    let pages = [1, 16, 256, 1024].map(|count| {
+        for n in made..count {
+            // Why: Short names can hide a scan of the entire index in a few pages.
+            record(&project, &model, &format!("run {n:0209}"), &[]);
+        }
+        made = count;
+        let path = folder.file(&format!("{count}.swbpipe"));
+        project.save(&path, &model, &free()).unwrap();
+        let reads = (0..5).map(|_| {
+            forget_connections();
+            let opened = Project::open(&path, &free()).unwrap();
+            assert_eq!(opened.solves, count);
+            let pages = pages_fetched(1);
+            drop(opened);
+            pages
+        });
+        middle(reads.collect())
+    });
+    println!("Open pages (median, spread) for 1, 16, 256, 1024 solves: {pages:?}");
+    assert!(pages[2].0 <= pages[1].0 + 12, "{pages:?}");
+    assert!(pages[3].0 <= pages[2].0 + 12, "{pages:?}");
+}
+
+#[test]
 fn memory_and_pages_read_do_not_grow_with_the_number_of_solves() {
     let _alone = alone();
     watch();

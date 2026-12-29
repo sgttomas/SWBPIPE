@@ -54,7 +54,10 @@ project whose last save is gone is refused, because it could not say which
 model was open. It is also refused if the state that was open is gone. If another
 last state, or the last solve or record, is gone the project opens, and
 `OpenedProject::missing` says so in words for the person. One lost from the middle
-is noticed by the list it belongs to.
+is noticed by the list it belongs to. `OpenedProject::solves` gives the file's
+declared total even if records are missing. Opening checks that declaration
+without scanning the solve index. The metered history read checks the
+actual number of records against it.
 
 What has been recorded since the last save is held in memory. It reaches a
 file only through `save`. An assistant's work is therefore in the file only
