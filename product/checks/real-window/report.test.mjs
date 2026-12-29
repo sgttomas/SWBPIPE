@@ -539,3 +539,47 @@ test("renumbering cannot prove another block edit or borrow a neighbouring outco
     assert.ok(missing([...others, altered], item).includes(part), part);
   }
 });
+
+test("find results, history, connections and refusals need separate witnesses for each actor and range", () => {
+  const { items: coverage } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url)));
+  const samples = ["kept", "quantity", "refusal", "refusal-tool"].flatMap(name => {
+    const file = "steps/DEL-05-04/find-" + name + ".json";
+    const { steps } = JSON.parse(readFileSync(new URL(file, import.meta.url)));
+    return steps.filter(s => s.items.length).map(({id, requirements, items, read, expect}) => ({
+      ...step("REQ-092", items[0], "DEL-05-04", typeof read === "string"
+        ? observation(read, expect) : observation("Window " + read.list, JSON.stringify(expect))),
+      file, id, requirements, items, name,
+    }));
+  });
+  const missing = (rows, item) => {
+    const gap = check(rows, { ...real, coverage }).unproved.find(r => r.id === "REQ-092").missing.find(g => g.item === item);
+    return gap?.missingParts ?? (gap ? [gap.reason] : []);
+  };
+  assert.deepEqual(missing(samples, "SOW-031"), []);
+  assert.deepEqual(missing(samples, "SOW-234"), ["line", "pipe", "support", "valve"]);
+  for (const actor of ["panel", "tool"]) {
+    for (const [name, edit] of [["kept", "find and change"], ["quantity", "quantity change"]]) {
+      const without = samples.filter(row => row.name !== name);
+      for (const phase of ["undo", "redo", "connections after"]) {
+        const part = phase + " " + edit + " by " + actor;
+        assert.ok(!missing(samples, "SOW-032").includes(part));
+        assert.ok(missing(without, "SOW-032").includes(part));
+      }
+    }
+    for (const match of ["matching", "absent"]) {
+      const part = "refuse " + match + " kept field by " + actor;
+      assert.ok(Object.hasOwn(coverage["SOW-031"].parts, part));
+      assert.ok(Object.hasOwn(coverage["SOW-234"].parts, part));
+    }
+  }
+  for (const sample of samples) {
+    const others = samples.filter(row => row !== sample);
+    const altered = structuredClone(sample);
+    altered.observed[0].value = "wrong";
+    for (const {item, part} of sample.items) {
+      assert.ok(!missing(samples, item).includes(part), part);
+      assert.ok(missing(others, item).includes(part), part);
+      assert.ok(missing([...others, altered], item).includes(part), part);
+    }
+  }
+});

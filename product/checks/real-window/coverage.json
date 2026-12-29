@@ -578,7 +578,9 @@
         "change quantity by panel": ["Current field values", "Revision"],
         "change quantity by tool": ["Current field values", "Revision"],
         "refuse matching kept field by panel": ["Change refused"],
-        "refuse absent kept field by panel": ["Change refused"]
+        "refuse absent kept field by panel": ["Change refused"],
+        "refuse matching kept field by tool": ["Revision"],
+        "refuse absent kept field by tool": ["Revision"]
       }
     },
     "SOW-032": {
@@ -806,7 +808,9 @@
         "select by kept attribute in panel": ["Current field values", "Revision"],
         "select by kept attribute through tool": ["Current field values", "Revision"],
         "refuse matching kept field by panel": ["Change refused"],
-        "refuse absent kept field by panel": ["Change refused"]
+        "refuse absent kept field by panel": ["Change refused"],
+        "refuse matching kept field by tool": ["Revision"],
+        "refuse absent kept field by tool": ["Revision"]
       }
     }
   }

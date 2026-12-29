@@ -15,7 +15,7 @@ if (process.argv[2] === "--verified") {
   const omitted = {...results, launches:results.launches.filter(other), steps:results.steps.filter(other)};
   assert.throws(() => verifyRenumberWindow(omitted), /renumber launch/);
   assert.equal(verifyRenumberWindow(results), 14);
-  assert.equal(verifyFindWindow(results), 26);
+  assert.equal(verifyFindWindow(results), 32);
   process.stdout.write(createHash("sha256").update(bytes).digest("hex"));
 } else {
   test("a run without the required product launch earns no comparison", () => {
