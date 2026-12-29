@@ -21,7 +21,9 @@ function matchesReading(page: ResultTable, item: ResultRow, entry: ViewReading, 
       !Object.is(Number(amount), row.value)) return false;
 
   const si = page.columns.some(([key]) => key === "si_unit");
+  // Why: Positive unit scales preserve sign, but a nonzero value can underflow to zero.
   if (si && (!Number.isFinite(entry.si_value) ||
+      (row.value && entry.si_value && (row.value < 0) !== (entry.si_value < 0)) ||
       ((entry.si_unit === row.unit || row.value === 0) && !Object.is(entry.si_value, row.value)))) return false;
   const axes = row.metadata?.coordinate_system;
   return (si ? entry.si_unit === cell(page, item, "si_unit") : row.unit === cell(page, item, "unit")) &&
@@ -88,11 +90,13 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
   const bend = kind === "curved_bend_macro_element_review";
   const id = resultPlace(data.names,row.entity_ref,kind,row.metadata?.location);
   const record = data.names && Object.hasOwn(data.names, row.entity_ref) ? data.names[row.entity_ref].kind : undefined;
+  const tableRecord = page.names && Object.hasOwn(page.names, row.entity_ref) ? page.names[row.entity_ref].kind : undefined;
   const target = data.place === "member" || data.place === "connector" ? record : data.place;
   if (bend && (record !== "bend" || id !== filterKey(page, item, "station"))) {
     throw Error("The bend input and its member disagree in this solve.");
   }
-  if (!target || !id || tablePlace(page,item)!==id || (record && record !== target)) {
+  if (!target || !id || tablePlace(page,item)!==id || (record && record !== target)
+      || (tableRecord && tableRecord !== target)) {
     throw Error("The selected reading has no matching record in this solve.");
   }
   const reading = {ordinal: item.ordinal, kind, quantity: data.quantity, value: displayed(page, item),

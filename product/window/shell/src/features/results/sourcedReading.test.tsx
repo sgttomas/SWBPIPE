@@ -147,3 +147,95 @@ for (const earlier of [false, true]) {
     assert.equal(calls, 6);
   });
 }
+
+for (const model of [false, true]) {
+  example("a sourced bend " + (model ? "input" : "case stress") + " requires the declared sign", async () => {
+    const { session } = await client();
+    const entity = "component:5:elbow";
+    const names = { [entity]: { kind: "bend", member: "elbow" } };
+    const kind = model ? "curved_bend_macro_element_review" : "component_equal_factor_intensified_bending_stress_v1";
+    const label = model ? "Curved bend macro element review" : "Component equal factor intensified bending stress";
+    const convention = model ? "The value is the entered flexibility factor for the bend." :
+      "Nonnegative bending stress magnitude at the stated end or governing station, with the published intensification factors.";
+    const unit = model ? "unitless" : "Pa";
+    const location = model ? "elbow" : "end_i";
+    const frame = model ? "component_local_preview" : "pipe_section";
+    const component = model ? "curved_bend_flexibility" : "equal_factor_intensified_bending_stress";
+    const refs = model ? ["result:bend:input:1"] : ["result:moment:elbow:my:end-i", "result:moment:elbow:mz:end-i"];
+    const raw = { id: "bend-result", kind, entity_ref: entity, value: 2, unit, source_result_refs: refs,
+      basis_ref: model ? undefined : { ref_type: "load_case", ref_id: "case:A" },
+      metadata: { location, coordinate_system: frame, component } };
+    const item = { ordinal: 0, value: 2, sign: convention, sources: refs, cells: [
+      label, entity, model ? "unstated" : "load_case:case:A", location, frame, component,
+      "2.00000", unit, "2 " + unit, kind, raw.id, convention,
+    ] };
+    const shown = "2.00000 " + unit;
+    const t = page({ names, rows: [item], columns: table(true).columns });
+    const lookup = (statement: string, siValue = 2) => locateResult({ ...session, send: async () => ({
+      identity, current: true, place: "member", names, quantity: label, sign: statement,
+      entries: [{ ordinal: 0, row: raw, shown, si_shown: shown, si_value: siValue, si_unit: unit }],
+    }) }, t, item, 2);
+    assert.deepEqual((await lookup(convention))?.key, { kind: "bend", id: "elbow" });
+    await assert.rejects(lookup(convention, 2.0000001), /disagree/);
+    await assert.rejects(lookup("Positive is compression."), /disagree/);
+  });
+}
+
+example("a known table node cannot become a support when the array omits names", async () => {
+  const { session } = await client();
+  const t = { ...table(false), names: { B: { kind: "node" } } };
+  const lookup = (place: string) => locateResult({ ...session, send: async () => ({ ...array, place }) }, t, t.rows[0], 2);
+  assert.deepEqual((await lookup("node"))?.key, { kind: "node", id: "B" });
+  await assert.rejects(lookup("support"), /no matching record/);
+});
+
+example("a sourced SI reading rejects an inverted sign but permits conversion underflow", async () => {
+  const { session } = await client();
+  const t = table(true);
+  const lookup = (value: number, source: string, siValue: number, shown: string) => {
+    const cells = [...t.rows[0].cells];
+    cells[6] = shown;
+    cells[8] = source;
+    const item = { ...t.rows[0], value, cells };
+    const reading = { ...entry, row: { ...row, value }, si_value: siValue, si_shown: shown + " m" };
+    return locateResult({ ...session, send: async () => ({ ...array, sign: "Group convention", entries: [reading] }) }, t, item, 2);
+  };
+  const tiny = "-0." + "0".repeat(323) + "5";
+  assert.equal(Number(tiny), -Number.MIN_VALUE);
+  assert.equal((await lookup(-Number.MIN_VALUE, tiny + " mm", -0, "-0.00000"))?.reading?.value, "-0.00000 m");
+  for (const source of [close + " mm", row.value + " m", " mm"]) {
+    await assert.rejects(lookup(row.value, source, entry.si_value, "-2.64703e-6"), /disagree/);
+  }
+  await assert.rejects(lookup(row.value, row.value + " mm", -entry.si_value, "-2.64703e-6"), /disagree/);
+});
+
+example("switching to SI clears a contradictory link until a successful retry", async () => {
+  const { props } = await client((_, args) => table(args.units === "si"));
+  let reply = entry;
+  const session = { ...props.session, snapshot: () => props.snapshot,
+    offered: new Map([...props.session.offered, ["read_view_array", service("Read")]]),
+    send: async (name: string, text: string) => name === "read_view_array"
+      ? { ...array, entries: [reply] } : props.session.send(name, text) };
+  function Host() {
+    const nav = useModelSelection(session, props.snapshot);
+    return <>
+      <output aria-label="Linked">{nav.request?.reading?.value}</output>
+      <ResultsPanel {...props} session={session} selected={nav.selected} onLocateResult={nav.locate}/>
+    </>;
+  }
+  render(<Host/>);
+  const selected = async () => within(await ready()).getAllByRole("row")[1];
+  const linked = () => screen.getByLabelText("Linked").textContent;
+  fireEvent.click(await selected());
+  await waitFor(() => assert.equal(linked(), entry.shown));
+  reply = { ...entry, si_value: -entry.si_value };
+  fireEvent.change(screen.getByLabelText("Display units"), { target: { value: "si" } });
+  assert.match((await screen.findByLabelText("Result location")).textContent!, /disagree/);
+  assert.equal(linked(), "");
+  assert.equal((await selected()).getAttribute("aria-selected"), "true");
+  assert.equal(screen.getByLabelText("Shown value").textContent, entry.si_shown);
+  reply = entry;
+  click("Show in model");
+  await waitFor(() => assert.equal(linked(), entry.si_shown));
+  assert.equal(screen.queryByLabelText("Result location"), null);
+});
