@@ -6,6 +6,30 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
   const request = name => call(name,new TextEncoder().encode(JSON.stringify({id:"inspect",request:"window",arguments:{}})));
   const state = async () => ({view:await request("read_model"),history:await request("read_history")});
   const o = outcome.navigation = {};
+  if (step.id==="find-reaction") {
+    const [row,...others]=list(".results-grid tbody tr");
+    if (!row || others.length) throw Error("Expected one filtered result");
+    const grid=row.closest(".results-grid");
+    const sign=row.querySelector('[data-column="sign_convention"]');
+    const start=grid.scrollLeft;
+    try {
+      grid.scrollLeft=grid.scrollWidth;
+      // Why: The sticky header and a horizontal scrollbar can leave less than a full row in view.
+      const bounds=grid.getBoundingClientRect();
+      const top=grid.querySelector("thead th").getBoundingClientRect().bottom;
+      const bottom=bounds.top+grid.clientTop+grid.clientHeight;
+      const body=row.getBoundingClientRect();
+      const range=document.createRange();
+      range.selectNodeContents(sign);
+      const lines=[...range.getClientRects()];
+      const visible=lines.length>0 && lines.every(line=>line.width>0 && line.height>0 &&
+        [line.top+1,line.bottom-1].every(y=>sign.contains(document.elementFromPoint(line.left+line.width/2,y))));
+      o.result={component:row.querySelector('[data-column="component"]').innerText,sign:sign.innerText,
+        complete:body.top>=top && body.bottom<=bottom && visible};
+    } finally {
+      grid.scrollLeft=start;
+    }
+  }
   if (step.id==="enumerate" || step.id.startsWith("only-")) {
     o.inventory=list(".record-list [data-record-id]").filter(drawn).map(r=>[r.dataset.recordKind,r.dataset.recordId]);
   }

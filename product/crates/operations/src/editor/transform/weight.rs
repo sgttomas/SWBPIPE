@@ -542,7 +542,8 @@ fn model_axis(model: &Model, row: &Record, force: Point) -> Result<Point, String
         _ => None,
     }
     .ok_or_else(|| format!("weight {} needs model or local axes", row.id))?;
-    let chord = ends(|id| model.get(id), member)
+    let find = |id: &str| model.get(id);
+    let chord = ends(find, located(find, member))
         .and_then(|e| span(&e))
         .map_err(|reason| format!("weight {} has no usable frame: {reason}", row.id))?;
     let axes = match (reference(member), unit(chord)) {
@@ -620,8 +621,11 @@ fn carried<'m>(
         .text("element")
         .and_then(|id| model.get(id))
         .ok_or_else(|| format!("Local weight {} needs a member", row.id))?;
-    let before = ends(|id| model.get(id), member)
-        .map_err(|reason| format!("Weight {} on {reason}", row.id))?;
+    // Why: A joint can take its ends from the pipe it replaces while keeping its own local y.
+    let find = |id: &str| model.get(id);
+    let placement = located(find, member);
+    let before =
+        ends(find, placement).map_err(|reason| format!("Weight {} on {reason}", row.id))?;
     let after = [motion.landed(&before[0])?, motion.landed(&before[1])?];
     Ok((member, span(&before)?, span(&after)?))
 }
@@ -631,9 +635,12 @@ pub(super) fn attached(motion: &Motion, model: &Model, row: &Record) -> Result<V
         return Ok(Values::new());
     }
     let local = row.text("axes") == Some("local");
-    let spans = local.then(|| carried(motion, model, row));
     // Why: A shift needs nothing from a weight whose member keeps its frame or has none.
-    if motion.translated() && !matches!(&spans, Some(Ok((_, old, new))) if old != new) {
+    if motion.translated() && (!local || !attached_to_nodes(model, row)) {
+        return Ok(Values::new());
+    }
+    let spans = local.then(|| carried(motion, model, row));
+    if motion.translated() && matches!(&spans, Some(Ok((_, old, new))) if old == new) {
         return Ok(Values::new());
     }
     let offset = row.kind == "point_load" && acts(row, "eccentricity", Dimension::Length)?;

@@ -162,8 +162,11 @@ export async function checkNavigation(work, run, runner, schema) {
   original.records.find(row=>row.id==="leg").kept[0].bytes[0]^=1;
   assert.throws(()=>checkRetained(retained,original),assert.AssertionError);
 
+  const reading=scenario("follow-a-reading");
   const readings=results();
-  const linked=await observe(scenario("follow-a-reading"),readings);
+  const linked=await observe(reading,readings);
+  const sign=reading.steps.find(step=>step.id==="reaction-body").expect;
+  assert.deepEqual(linked["find-reaction"].navigation.result,{component:"Fy",sign,complete:true});
   const member=linked["read-p1"].navigation;
   for (const fault of [{near:member.near.with(0,1)},{added:member.added.with(0,0)},{added:member.added.slice(1)}]) {
     assert.throws(()=>checkPlace({...member,...fault},readings["read-p1"]),assert.AssertionError);
