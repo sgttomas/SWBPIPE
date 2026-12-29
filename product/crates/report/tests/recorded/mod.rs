@@ -1,0 +1,446 @@
+use super::*;
+use std::{
+    fs,
+    path::PathBuf,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+use swbpipe_model_records::{
+    binary64::engineering::Canonical,
+    model::{Datum, Entry, Field, Quantity},
+};
+use swbpipe_project_store::{
+    CaseEnd, CaseOutcome, Lease, Memory, Need, NewSolve, Project, ProjectError, Solver,
+};
+use swbpipe_report::{
+    RecordedParts::{self, *},
+    recorded_pdf,
+};
+
+#[derive(Debug)]
+struct Available;
+impl Lease for Available {
+    fn shrink_to(&mut self, _: u64) {}
+}
+impl Memory for Available {
+    fn reserve(&self, _: &str, _: u64) -> Result<Box<dyn Lease>, String> {
+        Ok(Box::new(Available))
+    }
+}
+
+struct Trial(PathBuf);
+
+impl Trial {
+    fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let path = std::env::temp_dir().canonicalize().unwrap().join(format!(
+            "report-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+    fn file(&self) -> PathBuf {
+        self.0.join("trial.swbpipe")
+    }
+}
+
+impl Drop for Trial {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+fn model(x: f64) -> Model {
+    let person = Attribution {
+        origin: Origin::Entered {},
+        author: Author::Person,
+        pending: false,
+        confirmation: None,
+        note: None,
+    };
+    let row = |kind: &str, id: &str| Record {
+        kind: kind.into(),
+        id: id.into(),
+        fields: Default::default(),
+        source: person.clone(),
+        kept: vec![],
+    };
+    let mut node = row("node", "N1");
+    node.fields.insert(
+        "x".into(),
+        Field {
+            entered: Some(Entry {
+                value: Datum::Quantity(Quantity {
+                    value: x,
+                    unit: "mm".into(),
+                }),
+                source: person.clone(),
+            }),
+            offered: None,
+        },
+    );
+    Model::from_records(Draft {
+        schema_version: MODEL.version.clone(),
+        project: row("project", "P"),
+        records: vec![
+            node,
+            row("case", "HOT"),
+            row("case", "COLD"),
+            row("case", "IDLE"),
+        ],
+    })
+    .unwrap()
+}
+
+fn case(name: &str, codes: &[&str]) -> CaseOutcome {
+    let result = if codes.is_empty() {
+        CaseEnd::Solved {}
+    } else {
+        CaseEnd::SolvedWithWarning {
+            warnings: codes.iter().map(|c| c.to_string()).collect(),
+        }
+    };
+    CaseOutcome {
+        basis: "load_case".into(),
+        id: name.into(),
+        result,
+    }
+}
+
+fn record(
+    project: &Project,
+    model: &Model,
+    name: &str,
+    revision: u64,
+    rows: Vec<Row>,
+    diagnostics: &str,
+    cases: Vec<CaseOutcome>,
+) -> Identity {
+    let state = project.record_state(model, &Available).unwrap();
+    assert_eq!(state, Canonical::parse(model.stored()).unwrap().sha256());
+    let id = Identity {
+        solve: name.into(),
+        state,
+        revision,
+    };
+    let mut frame = Builder::with_context(rows.len(), usize::MAX, diagnostics.into()).unwrap();
+    for row in rows {
+        frame.push(row).unwrap();
+    }
+    let table = Held::new(
+        id.clone(),
+        Frame::open(frame.finish().unwrap()).unwrap(),
+        kinds(),
+    )
+    .unwrap();
+    project
+        .record_solve(
+            NewSolve {
+                state: &id.state,
+                model,
+                table: &table,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "recorded-build",
+                cases,
+            },
+            &Available,
+        )
+        .unwrap();
+    id
+}
+
+fn report(project: &Project, id: &Identity, parts: RecordedParts) -> Vec<u8> {
+    recorded_pdf(project, id, kinds(), parts, &Available).unwrap()
+}
+
+fn check_selection(project: &Project, id: &Identity, original: &Model, expected_code: &str) {
+    let history = project.history(&Available).unwrap();
+    let state = history
+        .iter()
+        .find(|state| state.state == id.state)
+        .unwrap();
+    let selected = state.solves.iter().find(|s| s.solve == id.solve).unwrap();
+    assert!(state.saved && selected.saved);
+    assert_eq!(selected.revision, id.revision);
+    assert_eq!(selected.state, state.state);
+    assert_eq!(
+        selected.state,
+        Canonical::parse(original.stored()).unwrap().sha256()
+    );
+    assert_eq!(
+        project.model(&state.state, &Available).unwrap().stored(),
+        original.stored()
+    );
+    let results = report(project, id, Results(Units::Stored));
+    let all = report(project, id, ResultsAndWarnings(Units::Stored));
+    let warnings = report(project, id, Warnings);
+    let result_pages = extracted(&results, id);
+    assert!(!result_pages.join(" ").contains(expected_code));
+    let combined = identified(&all, id);
+    assert_eq!(&combined[..result_pages.len()], result_pages);
+    let warning_pages = identified(&warnings, id);
+    assert_eq!(warning_pages.len(), 1);
+    assert_eq!(combined.len(), result_pages.len() + 1);
+    let expected = format!("1 load_case HOT {expected_code}");
+    for page in [&warning_pages[0], combined.last().unwrap()] {
+        assert!(page.contains("SWBPIPE / Warnings"));
+        assert!(!page.contains("Quantity") && !page.contains("recorded-build"));
+        assert_eq!(warning_rows(page), expected);
+    }
+    project
+        .table(&id.solve)
+        .unwrap()
+        .read(
+            kinds(),
+            selected.revision,
+            Need::Rows(1),
+            &Available,
+            |reader| {
+                assert_eq!(reader.identity(), id);
+                assert!(results_match(&results, reader));
+                Ok(())
+            },
+        )
+        .unwrap();
+}
+
+fn warning_rows(page: &str) -> &str {
+    page.split_once("Warning code ")
+        .unwrap()
+        .1
+        .split_once(" Text key:")
+        .unwrap()
+        .0
+}
+
+#[test]
+fn reopens_original_and_repeat_solves_after_a_coordinate_change() {
+    let trial = Trial::new();
+    let first = model(1.);
+    let changed = model(2.);
+    let project = Project::new().unwrap();
+    let add = |model: &Model, name: &str, revision: u64, scale: f64, code: &str| {
+        let context = format!(
+            r#"{{"diagnostics":[{{"code":"{code}","severity":"warning","affected_refs":["d2"]}}]}}"#
+        );
+        record(
+            &project,
+            model,
+            name,
+            revision,
+            displacement_rows(4, scale),
+            &context,
+            vec![case("HOT", &[code]), case("COLD", &[])],
+        )
+    };
+    let a = add(&first, "solve-A", 11, -1., "OLD_ONLY");
+    project.save(&trial.file(), &changed, &Available).unwrap();
+    {
+        let opened = Project::open(&trial.file(), &Available).unwrap();
+        assert_eq!(opened.model.state_id(), changed.state_id());
+        check_selection(&opened.project, &a, &first, "OLD_ONLY");
+    }
+    let b = add(&changed, "solve-B", 12, 2., "SECOND_ONLY");
+    let c = add(&changed, "solve-C", 12, 3., "THIRD_ONLY");
+    assert_eq!(b.state, c.state);
+    assert_ne!(a.state, b.state);
+    project.save(&trial.file(), &changed, &Available).unwrap();
+    drop(project);
+    let original = fs::read(trial.file()).unwrap();
+    let opened = Project::open(&trial.file(), &Available).unwrap();
+    for (id, model, code) in [
+        (&a, &first, "OLD_ONLY"),
+        (&b, &changed, "SECOND_ONLY"),
+        (&c, &changed, "THIRD_ONLY"),
+    ] {
+        check_selection(&opened.project, id, model, code);
+    }
+    for wrong in [
+        Identity {
+            state: b.state.clone(),
+            ..a.clone()
+        },
+        Identity {
+            state: a.state.clone(),
+            ..b.clone()
+        },
+        Identity {
+            revision: 12,
+            ..a.clone()
+        },
+        Identity {
+            solve: "absent".into(),
+            ..b.clone()
+        },
+    ] {
+        for parts in [
+            Results(Units::Stored),
+            Warnings,
+            ResultsAndWarnings(Units::Si),
+        ] {
+            let reason =
+                recorded_pdf(&opened.project, &wrong, kinds(), parts, &Available).unwrap_err();
+            assert!(matches!(reason, ProjectError::Refused(_)), "{reason}");
+        }
+    }
+    assert_eq!(fs::read(trial.file()).unwrap(), original);
+}
+
+#[test]
+fn warnings_follow_result_ids_unrepresented_cases_and_combinations_without_recorded_outcomes() {
+    let project = Project::new().unwrap();
+    let mut rows = displacement_rows(3, 1.);
+    rows[2].basis_ref = Some(Basis::new("combination", "SUM"));
+    let context = r#"{"diagnostics":[
+        {"code":"HIGH","severity":"warning","affected_refs":["d2","d3"]},
+        {"code":"HIGH","severity":"warning","affected_refs":["HOT"]},
+        {"code":"OPERATING_CONDITION_VALUES_NOT_USED","severity":"warning","affected_refs":["condition","IDLE"]},
+        {"code":"NOTE","severity":"info","affected_refs":["COLD"]},
+        {"code":"GENERAL","severity":"warning"}
+    ]}"#;
+    let id = record(&project, &model(3.), "mixed", 1, rows, context, vec![]);
+    let pdf = report(&project, &id, Warnings);
+    let text = identified(&pdf, &id);
+    assert_eq!(text.len(), 1);
+    let expected = "1 combination SUM HIGH 2 load_case HOT HIGH 3 load_case IDLE OPERATING_CONDITION_VALUES_NOT_USED 4 No case named GENERAL";
+    assert_eq!(warning_rows(&text[0]), expected);
+    for (good, bad) in [("HOT", "ICE"), ("HIGH", "NONE"), ("GENERAL", "ALTERED")] {
+        assert_ne!(
+            warning_rows(&identified(&changed(&pdf, good, bad), &id)[0]),
+            expected
+        );
+    }
+}
+
+#[test]
+fn refuses_contradictory_or_unreadable_warning_records_without_affecting_results() {
+    let project = Project::new().unwrap();
+    let model = model(4.);
+    let warning =
+        r#"{"diagnostics":[{"code":"ONLY","severity":"warning","affected_refs":["HOT"]}]}"#;
+    for (name, context, cases) in [
+        (
+            "missing",
+            r#"{"diagnostics":[]}"#,
+            vec![case("HOT", &["ONLY"])],
+        ),
+        (
+            "wrong",
+            warning,
+            vec![case("COLD", &["ONLY"]), case("HOT", &[])],
+        ),
+        ("unexpected", warning, vec![case("HOT", &[])]),
+        (
+            "duplicate",
+            warning,
+            vec![case("HOT", &["ONLY"]), case("HOT", &["ONLY"])],
+        ),
+        ("unreadable", "{}", vec![]),
+        (
+            "blank",
+            r#"{"diagnostics":[{"code":" ","severity":"warning"}]}"#,
+            vec![],
+        ),
+    ] {
+        let id = record(
+            &project,
+            &model,
+            name,
+            2,
+            displacement_rows(2, 1.),
+            context,
+            cases,
+        );
+        for parts in [Warnings, ResultsAndWarnings(Units::Stored)] {
+            assert!(
+                recorded_pdf(&project, &id, kinds(), parts, &Available).is_err(),
+                "{name}"
+            );
+        }
+        assert!(
+            extracted(&report(&project, &id, Results(Units::Si)), &id)[0]
+                .contains("Nodal displacement X")
+        );
+    }
+}
+
+#[test]
+fn warning_pages_keep_every_code_including_when_the_solve_has_no_result_rows() {
+    let project = Project::new().unwrap();
+    let model = model(6.);
+    let codes: Vec<_> = (0..47).map(|i| format!("ADVISORY_{i:02}")).collect();
+    let diagnostics = codes
+        .iter()
+        .map(|code| format!(r#"{{"severity":"warning","code":"{code}","affected_refs":["HOT"]}}"#))
+        .collect::<Vec<_>>()
+        .join(",");
+    let id = record(
+        &project,
+        &model,
+        "warnings",
+        8,
+        vec![],
+        &format!(r#"{{"diagnostics":[{diagnostics}]}}"#),
+        vec![case(
+            "HOT",
+            &codes.iter().map(String::as_str).collect::<Vec<_>>(),
+        )],
+    );
+    let pdf = report(&project, &id, Warnings);
+    let pages = identified(&pdf, &id);
+    assert!(pages.len() > 1);
+    let printed = pages
+        .iter()
+        .map(|page| warning_rows(page))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let expected = codes
+        .iter()
+        .enumerate()
+        .map(|(i, code)| format!("{} load_case HOT {code}", i + 1))
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert_eq!(printed, expected);
+    for parts in [Results(Units::Si), ResultsAndWarnings(Units::Si)] {
+        let reason = recorded_pdf(&project, &id, kinds(), parts, &Available).unwrap_err();
+        assert!(reason.to_string().contains("no result rows"), "{reason}");
+    }
+}
+
+#[test]
+fn a_quiet_solve_has_no_warning_rows_and_memory_refusals_are_returned() {
+    let project = Project::new().unwrap();
+    let id = record(
+        &project,
+        &model(7.),
+        "quiet",
+        3,
+        displacement_rows(137, -1.),
+        r#"{"diagnostics":[]}"#,
+        vec![case("COLD", &[]), case("HOT", &[])],
+    );
+    let pdf = report(&project, &id, ResultsAndWarnings(Units::Stored));
+    let pages = identified(&pdf, &id);
+    let (last, results) = pages.split_last().unwrap();
+    assert_eq!(warning_rows(last), "No warnings recorded.");
+    assert!(results.len() > 1);
+    assert!(
+        results
+            .iter()
+            .all(|page| page.contains("SWBPIPE / Results"))
+    );
+    assert!(results.last().unwrap().contains("137 load_case COLD"));
+    struct Denied;
+    impl Memory for Denied {
+        fn reserve(&self, _: &str, _: u64) -> Result<Box<dyn Lease>, String> {
+            Err("Trial memory limit".into())
+        }
+    }
+    let reason = recorded_pdf(&project, &id, kinds(), Warnings, &Denied).unwrap_err();
+    assert!(
+        reason.to_string().contains("Trial memory limit"),
+        "{reason}"
+    );
+}

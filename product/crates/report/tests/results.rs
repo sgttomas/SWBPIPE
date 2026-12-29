@@ -1,4 +1,5 @@
 mod adverse;
+mod recorded;
 mod support;
 
 use std::sync::Arc;
@@ -106,6 +107,21 @@ fn catches_punctuated_or_inflected_claims() {
 }
 
 fn extracted(bytes: &[u8], selected: &Identity) -> Vec<String> {
+    let pages = identified(bytes, selected);
+    for page in &pages {
+        assert!(
+            page.contains("Row Case / combination Quantity Place / item Value Unit"),
+            "{page}"
+        );
+        assert!(
+            page.contains("Values rounded to six significant digits"),
+            "{page}"
+        );
+    }
+    pages
+}
+
+fn identified(bytes: &[u8], selected: &Identity) -> Vec<String> {
     let pages = pages(bytes);
     assert!(!pages.is_empty());
     pages
@@ -114,13 +130,11 @@ fn extracted(bytes: &[u8], selected: &Identity) -> Vec<String> {
         .map(|(i, page)| {
             let text = words(page);
             for phrase in [
-                format!("Page {}", i + 1),
-                format!("Version {}", env!("CARGO_PKG_VERSION")),
-                format!("Revision {}", selected.revision),
-                format!("Model state {}", printed_key(&selected.state)),
-                format!("Solve {}", printed_key(&selected.solve)),
-                "Row Case / combination Quantity Place / item Value Unit".into(),
-                "Values rounded to six significant digits".into(),
+                format!("Page {} ", i + 1),
+                format!("Version {} ", env!("CARGO_PKG_VERSION")),
+                format!("Revision {} ", selected.revision),
+                format!("Model state {} ", printed_key(&selected.state)),
+                format!("Solve {} ", printed_key(&selected.solve)),
                 "This report is not a statement of code compliance.".into(),
             ] {
                 assert!(

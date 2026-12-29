@@ -2,7 +2,10 @@
 #![forbid(unsafe_code)]
 
 mod pdf;
+mod recorded;
 mod table;
+
+pub use recorded::{RecordedParts, recorded_pdf};
 
 use swbpipe_results::reader::{
     Combination, Declaration, DisplayUnits, Held, Identity, Query, Row, Section, TableRow, rounded,
@@ -22,7 +25,22 @@ pub enum Units {
 /// Render all rows in publication order. Supply the identity requested by the
 /// person independently of the table made available for that request.
 /// The state is the original canonical model identifier carried by the reader.
+/// For a selection in a project's history use [recorded_pdf], which also
+/// verifies the model and revision against the selected project.
 pub fn results_pdf(selected: &Identity, results: &Held, units: Units) -> Result<Vec<u8>, String> {
+    let mut report = Table::new(selected)?;
+    add_results(&mut report, selected, results, units)?;
+    report.finish()
+}
+
+const BATCH: usize = 128;
+
+fn add_results(
+    report: &mut Table,
+    selected: &Identity,
+    results: &Held,
+    units: Units,
+) -> Result<(), String> {
     if results.identity() != selected {
         return Err("The results do not belong to the selected solve and model revision.".into());
     }
@@ -30,10 +48,10 @@ pub fn results_pdf(selected: &Identity, results: &Held, units: Units) -> Result<
     if count == 0 {
         return Err("The selected solve has no result rows.".into());
     }
-    let mut report = Table::new(selected, units)?;
+    report.results(units);
     let mut query = Query {
         offset: 0,
-        limit: 128,
+        limit: BATCH,
         filter: Default::default(),
         sort: None,
         locate: None,
@@ -83,7 +101,7 @@ pub fn results_pdf(selected: &Identity, results: &Held, units: Units) -> Result<
             report.add(query.offset, entry);
         }
     }
-    report.finish()
+    Ok(())
 }
 
 // Why: Equal numbers and source links can denote distinct operations with opposite sign meanings.
@@ -184,23 +202,24 @@ fn published_section(basis: &str) -> Option<&str> {
     .then_some(section)
 }
 
-fn entry(row: &Row, kind: &Declaration, sign: &str, units: Units) -> Result<Entry, String> {
-    let (number, unit) = reading(row, kind, units)?;
-    let case = match &row.basis_ref {
-        None => "Model".into(),
+fn case_label(basis: Option<&swbpipe_results::reader::Basis>) -> Result<String, String> {
+    match basis {
+        None => Ok("Model".into()),
         Some(b)
             if b.ref_type.is_empty()
                 || b.ref_type.contains(':')
                 || b.ref_type.contains(char::is_whitespace)
                 || b.ref_id.trim().is_empty() =>
         {
-            return Err(format!(
-                "Result {} has an incomplete or ambiguous case reference.",
-                row.id
-            ));
+            Err("The solve has an incomplete or ambiguous case reference.".into())
         }
-        Some(b) => format!("{} {}", b.ref_type, b.ref_id),
-    };
+        Some(b) => Ok(format!("{} {}", b.ref_type, b.ref_id)),
+    }
+}
+
+fn entry(row: &Row, kind: &Declaration, sign: &str, units: Units) -> Result<Entry, String> {
+    let (number, unit) = reading(row, kind, units)?;
+    let case = case_label(row.basis_ref.as_ref())?;
     let mut details = vec![format!(
         "ID {} | Kind {} | Axes {}",
         row.id, row.kind, kind.axes

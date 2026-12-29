@@ -18,6 +18,7 @@ pub(super) struct Entry {
 
 pub(super) struct Table {
     pdf: Pdf,
+    identity: String,
     header: String,
     stream: String,
     page: usize,
@@ -88,9 +89,8 @@ fn wrap(mut tail: &str, width: usize) -> Vec<String> {
 }
 
 impl Table {
-    pub fn new(identity: &Identity, units: Units) -> Result<Self, String> {
+    pub fn new(identity: &Identity) -> Result<Self, String> {
         let mut header = String::from("0.08 0.18 0.25 rg\n");
-        text(&mut header, 34, 567, "/F3 17", "SWBPIPE   /   Results");
         let version = format!(
             "Version {}    Revision {}",
             env!("CARGO_PKG_VERSION"),
@@ -104,18 +104,6 @@ impl Table {
         }
         text(&mut header, 34, 546, BODY, &format!("Model state  {state}"));
         text(&mut header, 34, 532, BODY, &format!("Solve        {solve}"));
-        let system = match units {
-            Units::Stored => "Recorded units",
-            Units::Si => "SI units",
-            Units::UsCustomary => "US customary where available",
-        };
-        text(
-            &mut header,
-            34,
-            39,
-            BODY,
-            &format!("{system}   |   Values rounded to six significant digits"),
-        );
         text(
             &mut header,
             34,
@@ -130,24 +118,82 @@ impl Table {
             "/F3 10",
             "This report is not a statement of code compliance.",
         );
-        writeln!(header, "0.08 0.24 0.32 rg 32 {TOP} 728 18 re f 1 g").unwrap();
-        for (x, title) in [
-            (38, "Row"),
-            (X[0], "Case / combination"),
-            (X[1], "Quantity"),
-            (X[2], "Place / item"),
-            (645, "Value"),
-            (X[4], "Unit"),
-        ] {
-            text(&mut header, x, TOP + 5, "/F3 10", title);
-        }
         Ok(Self {
             pdf: Pdf::new(),
-            header,
+            identity: header,
+            header: String::new(),
             stream: String::new(),
             page: 0,
             y: 0,
         })
+    }
+
+    fn section(&mut self, title: &str, columns: &[(usize, &str)]) {
+        self.header.clone_from(&self.identity);
+        text(&mut self.header, 34, 567, "/F3 17", title);
+        writeln!(self.header, "0.08 0.24 0.32 rg 32 {TOP} 728 18 re f 1 g").unwrap();
+        for &(x, name) in columns {
+            text(&mut self.header, x, TOP + 5, "/F3 10", name);
+        }
+        self.y = 0;
+    }
+
+    pub fn results(&mut self, units: Units) {
+        self.section(
+            "SWBPIPE   /   Results",
+            &[
+                (38, "Row"),
+                (X[0], "Case / combination"),
+                (X[1], "Quantity"),
+                (X[2], "Place / item"),
+                (645, "Value"),
+                (X[4], "Unit"),
+            ],
+        );
+        self.header.push_str("0.08 0.18 0.25 rg\n");
+        let system = match units {
+            Units::Stored => "Recorded units",
+            Units::Si => "SI units",
+            Units::UsCustomary => "US customary where available",
+        };
+        text(
+            &mut self.header,
+            34,
+            39,
+            BODY,
+            &format!("{system}   |   Values rounded to six significant digits"),
+        );
+    }
+
+    pub fn warnings(&mut self) {
+        self.section(
+            "SWBPIPE   /   Warnings",
+            &[
+                (38, "Row"),
+                (X[0], "Case / combination"),
+                (330, "Warning code"),
+            ],
+        );
+    }
+
+    pub fn no_warnings(&mut self) {
+        self.new_page();
+        text(
+            &mut self.stream,
+            38,
+            TOP - 21,
+            BODY,
+            "No warnings recorded.",
+        );
+    }
+
+    pub fn warning(&mut self, ordinal: usize, case: &str, code: &str) {
+        self.draw(
+            ordinal,
+            &[X[0], 330],
+            &[wrap(case, 37), wrap(code, 70)],
+            &[],
+        );
     }
 
     fn new_page(&mut self) {
@@ -174,8 +220,18 @@ impl Table {
             .zip(WIDTH)
             .map(|(cell, width)| wrap(cell, width))
             .collect();
-        let height = columns.iter().map(Vec::len).max().unwrap();
         let details: Vec<_> = row.details.iter().flat_map(|s| wrap(s, 122)).collect();
+        self.draw(ordinal, &X, &columns, &details);
+    }
+
+    fn draw(
+        &mut self,
+        ordinal: usize,
+        x_positions: &[usize],
+        columns: &[Vec<String>],
+        details: &[String],
+    ) {
+        let height = columns.iter().map(Vec::len).max().unwrap();
         let total = height + details.len();
         let mut line = 0;
         while line < total {
@@ -204,9 +260,9 @@ impl Table {
                     for (index, column) in columns.iter().enumerate() {
                         if let Some(cell) = column.get(i) {
                             let x = if index == 3 {
-                                X[index] - 6 * cell.chars().count()
+                                x_positions[index] - 6 * cell.chars().count()
                             } else {
-                                X[index]
+                                x_positions[index]
                             };
                             text(&mut self.stream, x, self.y, BOLD, cell);
                         }
