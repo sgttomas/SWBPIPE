@@ -53,7 +53,7 @@ fn read_word(data: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes(field(data, offset))
 }
 
-fn finite(value: f64) -> Result<f64, String> {
+pub(super) fn finite(value: f64) -> Result<f64, String> {
     value
         .is_finite()
         .then_some(value)
@@ -145,14 +145,8 @@ impl Builder {
         if self.written >= self.count {
             return Err("Too many published results".into());
         }
-        let number = row
-            .value
-            .map(finite)
-            .transpose()?
-            .map_or(ABSENT, f64::to_bits);
-        if let Some(body) = &row.component_body {
-            finite(body.stiffness_scale)?;
-        }
+        let number = row.amount()?.map_or(ABSENT, f64::to_bits);
+        row.check_scale()?;
         let at = HEADER + self.written * WIDTH;
         self.data[at..at + 8].copy_from_slice(&number.to_le_bytes());
         self.label(Id, row.id)?;
