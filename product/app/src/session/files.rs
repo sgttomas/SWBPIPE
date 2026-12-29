@@ -1,6 +1,5 @@
 //! The session owns the choice, the checked snapshot and the transition after a successful file act.
 use super::*;
-use crate::close_guard::Loss;
 use crate::services::{Answer, DocumentFile, Picker, Prompt, Snapshot};
 
 // Why: The person agreed to lose this work only. Anything added during the choice stops the act.

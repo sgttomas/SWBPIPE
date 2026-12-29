@@ -213,9 +213,35 @@ uses it. Full model views already include the records and case membership
 in `document`. The names do not alter the stored result or CSV cells.
 
 The close guard records outstanding work by kind and version. A save
-acknowledgement clears only the matching version. Window close and quit
-hold the original request before asking about unsaved work. A reply to
-an obsolete prompt cannot discard a later edit.
+acknowledgement clears only the matching version. Closing the window
+or quitting asks one question that names what would be lost. With
+nothing to lose the application closes.
+
+macOS asks an application before it ends it for the Quit menu item, its
+key, the Dock, a log out, a restart or a shut down. The window library
+does not answer, and macOS takes that for consent. `quit_request` answers
+for every one of these. Startup fails if a later library answers first,
+because the question about unsaved work would then be bypassed.
+
+- Keep working leaves everything as it was.
+- A second request while the question is open cannot add work to the
+  answer. If Quit arrives during a window close, Keep working cancels
+  both. Discard asks about quitting if there is still work to lose.
+- If the work changes while the question is open, Discard asks again with
+  the present loss.
+- A quit during a save, or while a finished solve is being recorded, waits
+  for that write and then asks about what is still unsaved.
+- If the session cannot say what would be lost, the application asks and
+  does not close by itself.
+- A quit while the question about opening a file is on the screen asks its
+  own question. Each answer stands alone.
+- While a file panel is open macOS passes no quit on and nothing closes.
+  After the panel closes a quit asks as usual.
+
+Apple's archived guide says that a log out, restart or shut down waits 45
+seconds for an application and is then cancelled, which leaves the work
+open. That limit has not been tried here. A forced quit, a kill or a loss
+of power gives no chance to ask.
 
 ## Add and check a capability
 

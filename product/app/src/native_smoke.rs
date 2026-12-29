@@ -23,7 +23,9 @@ pub enum Answer {
 #[derive(Default)]
 pub struct SmokeState {
     chosen: Mutex<VecDeque<Answer>>,
-    asked: Mutex<Option<String>>,
+    pub(crate) asked: Mutex<Option<String>>,
+    keep: std::sync::atomic::AtomicBool,
+    pressing: std::sync::atomic::AtomicBool,
     driver_started: Mutex<bool>,
     delivery: Mutex<Delivery>,
 }
@@ -192,10 +194,15 @@ pub fn scripted_choice<R: Runtime>(
     }
 }
 
-/// The question the last scripted file command asked, taken once.
+/// The question the last scripted file command or quit asked, taken once.
 #[tauri::command]
 pub fn native_smoke_question(app: AppHandle) -> Option<String> {
-    app.state::<SmokeState>().asked.lock().unwrap().take()
+    let state = app.state::<SmokeState>();
+    // Why: macOS ignores a new quit until it has finished with the one that was just answered.
+    if state.pressing.load(std::sync::atomic::Ordering::SeqCst) {
+        return None;
+    }
+    state.asked.lock().unwrap().take()
 }
 
 /// Ends the app in strict chooser mode, naming the chooser and the reason (never a path).
@@ -518,7 +525,7 @@ pub fn native_smoke_clear_choices(app: AppHandle) -> Result<usize, String> {
 pub fn native_smoke_request_close(app: AppHandle, kind: String) -> Result<(), String> {
     match kind.as_str() {
         "quit" => {
-            crate::close_command::request_quit(&app);
+            crate::close_command::request_exit(&app);
             Ok(())
         }
         "window" => {
@@ -803,9 +810,118 @@ pub fn native_smoke_tool(
     session.scripted_turn(calls)
 }
 
+pub(crate) fn asked<R: Runtime>(app: &AppHandle<R>, question: &str) {
+    eprintln!("[native-smoke] asked before closing: {question}");
+    *app.state::<SmokeState>().asked.lock().unwrap() = Some(question.into());
+}
+
+/// Ask this application to quit exactly as macOS does, never through our own exit call.
+/// `keep` answers the next question with Keep working, whatever the plan says.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn native_smoke_press_quit(app: AppHandle, how: String, keep: bool) -> Result<(), String> {
+    if !["menu", "key", "dock", "logout", "restart", "shutdown"].contains(&how.as_str()) {
+        return Err(format!("Unknown way to quit: {how}"));
+    }
+    use std::sync::atomic::Ordering::SeqCst;
+    app.state::<SmokeState>().keep.store(keep, SeqCst);
+    app.state::<SmokeState>().pressing.store(true, SeqCst);
+    // Why: macOS sends each of these from outside every callback of the window library.
+    crate::quit_request::on_main_loop(move || {
+        unsafe { press::quit(&how) };
+        app.state::<SmokeState>().pressing.store(false, SeqCst);
+    });
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+mod press {
+    use objc2::{Encode, Encoding, class, msg_send, rc::autoreleasepool, runtime::AnyObject, sel};
+    use std::ptr::null_mut;
+
+    #[repr(C)]
+    struct Point(f64, f64);
+    unsafe impl Encode for Point {
+        const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
+    }
+
+    fn code(name: &[u8; 4]) -> u32 {
+        u32::from_be_bytes(*name)
+    }
+
+    unsafe fn text(value: &std::ffi::CStr) -> *mut AnyObject {
+        unsafe { msg_send![class!(NSString), stringWithUTF8String: value.as_ptr()] }
+    }
+
+    pub(super) unsafe fn quit(how: &str) {
+        autoreleasepool(|_| unsafe {
+            let shared: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let main: *mut AnyObject = msg_send![shared, mainMenu];
+            match how {
+                "menu" => {
+                    let first: *mut AnyObject = msg_send![main, itemAtIndex: 0isize];
+                    let menu: *mut AnyObject = msg_send![first, submenu];
+                    let _: () = msg_send![menu, update];
+                    let none = null_mut::<AnyObject>();
+                    let at: isize = msg_send![menu, indexOfItemWithTarget: none, andAction: sel!(terminate:)];
+                    assert!(at >= 0, "the application menu has no Quit item");
+                    let _: () = msg_send![menu, performActionForItemAtIndex: at];
+                }
+                "key" => {
+                    let letter = text(c"q");
+                    let window: *mut AnyObject = msg_send![shared, mainWindow];
+                    let number: isize = if window.is_null() { 0 } else { msg_send![window, windowNumber] };
+                    let (down, command, q) = (10usize, 1usize << 20, 12u16);
+                    let event: *mut AnyObject = msg_send![class!(NSEvent),
+                        keyEventWithType: down, location: Point(0.0, 0.0), modifierFlags: command,
+                        timestamp: 0.0f64, windowNumber: number, context: null_mut::<AnyObject>(),
+                        characters: letter, charactersIgnoringModifiers: letter,
+                        isARepeat: false, keyCode: q];
+                    // Why: A hidden window passes no key on, so there the menu matches the key itself.
+                    let shown: bool = !window.is_null() && msg_send![window, isVisible];
+                    if !shown {
+                        let matched: bool = msg_send![main, performKeyEquivalent: event];
+                        assert!(matched, "no menu item answers Command-Q");
+                    } else {
+                        let _: () = msg_send![shared, sendEvent: event];
+                    }
+                }
+                _ => {
+                    let target: *mut AnyObject = msg_send![class!(NSAppleEventDescriptor), currentProcessDescriptor];
+                    let (any, transaction) = (-1i16, 0i32);
+                    let event: *mut AnyObject = msg_send![class!(NSAppleEventDescriptor),
+                        appleEventWithEventClass: code(b"aevt"), eventID: code(b"quit"),
+                        targetDescriptor: target, returnID: any, transactionID: transaction];
+                    // Why: The Dock sends the bare event. A log out names its reason.
+                    let reason = match how {
+                        "logout" => Some(b"rlgo"),
+                        "restart" => Some(b"rest"),
+                        "shutdown" => Some(b"shut"),
+                        _ => None,
+                    };
+                    if let Some(reason) = reason {
+                        let value: *mut AnyObject = msg_send![class!(NSAppleEventDescriptor),
+                            descriptorWithEnumCode: code(reason)];
+                        let _: () = msg_send![event, setAttributeDescriptor: value, forKeyword: code(b"why?")];
+                    }
+                    let (no_reply, seconds) = (1usize, 5.0f64);
+                    let mut problem: *mut AnyObject = null_mut();
+                    let _: *mut AnyObject = msg_send![event, sendEventWithOptions: no_reply,
+                        timeout: seconds, error: &mut problem];
+                    assert!(problem.is_null(), "the quit event was not sent");
+                }
+            }
+        });
+    }
+}
+
 pub(crate) fn close_display<R: Runtime>(
+    app: &AppHandle<R>,
     native: crate::close_command::Display<R>,
 ) -> crate::close_command::Display<R> {
+    if app.state::<SmokeState>().keep.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return choose_display(native, Some(false));
+    }
     let reply = native_smoke_plan().ok().and_then(|plan| plan["discard"].as_bool());
     choose_display(native, reply)
 }

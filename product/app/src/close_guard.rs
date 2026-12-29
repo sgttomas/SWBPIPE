@@ -34,6 +34,8 @@ pub enum Work {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Loss {
     model: bool,
+    pack: bool,
+    other: bool,
     solves: usize,
     running: usize,
 }
@@ -42,6 +44,10 @@ impl Loss {
     pub(crate) fn of(unsaved: &BTreeMap<Work, u64>, running: usize) -> Self {
         Self {
             model: unsaved.contains_key(&Work::Model),
+            pack: unsaved.contains_key(&Work::Pack),
+            other: unsaved
+                .keys()
+                .any(|work| matches!(work, Work::History | Work::Import(_) | Work::Export(_))),
             solves: unsaved
                 .keys()
                 .filter(|work| matches!(work, Work::Solve(_)))
@@ -57,6 +63,8 @@ impl Loss {
     pub(crate) fn sentence(self, act: &str) -> Option<String> {
         let names: Vec<_> = [
             (self.model, "unsaved model changes"),
+            (self.pack, "unsaved rule pack changes"),
+            (self.other, "other unsaved work"),
             (self.solves == 1, "a recorded solve that is not saved"),
             (self.solves > 1, "recorded solves that are not saved"),
             (self.running == 1, "a solve that is still running"),
@@ -299,18 +307,18 @@ fn a_question_names_exactly_what_would_be_lost() {
     let pack = (Work::Pack, 8);
     for (work, running, named) in [
         (vec![], 0, None),
-        // Why: A rule pack stays open, so replacing the model does not lose it.
-        (vec![pack.clone()], 0, None),
+        (vec![pack.clone()], 0, Some("unsaved rule pack changes")),
+        (vec![(Work::Import("I".into()), 1), (Work::History, 2)], 0, Some("other unsaved work")),
         (vec![model.clone()], 0, Some("unsaved model changes")),
         (vec![solve(1)], 0, Some("a recorded solve that is not saved")),
         (vec![solve(1), solve(2)], 0, Some("recorded solves that are not saved")),
-        (vec![pack.clone()], 1, Some("a solve that is still running")),
+        (vec![], 1, Some("a solve that is still running")),
         (vec![], 2, Some("solves that are still running")),
         (vec![model.clone()], 1, Some("unsaved model changes and a solve that is still running")),
         (
             vec![model, pack, solve(1)],
             1,
-            Some("unsaved model changes, a recorded solve that is not saved and a solve that is still running"),
+            Some("unsaved model changes, unsaved rule pack changes, a recorded solve that is not saved and a solve that is still running"),
         ),
     ] {
         let loss = Loss::of(&work.into_iter().collect(), running);

@@ -205,16 +205,15 @@ fn a_solve_before_the_first_save_keeps_its_actor_rows_and_labels_after_an_edit_a
     let (other, events) = submit(&s, Some(&actor));
     completed(&s, &other, &events);
     assert_eq!(s.unsaved().len(), 1);
-    let CloseDecision::Ask {
-        request_id,
-        attempt,
-        ..
-    } = s.request_close(CloseKind::Window)
-    else {
-        panic!("unguarded solve")
-    };
-    assert_eq!(s.resolve_close(request_id, attempt, false), None);
     let unpaid = s.unsaved();
+    assert!(unpaid.contains_key(&Work::Solve(other.clone())));
+    for kind in [CloseKind::Window, CloseKind::Quit] {
+        let CloseDecision::Ask { request_id, attempt, .. } = s.request_close(kind) else {
+            panic!("unguarded solve")
+        };
+        assert_eq!(s.resolve_close(request_id, attempt, false), None);
+        assert_eq!(s.unsaved(), unpaid);
+    }
     let pending = history(&s);
     assert_eq!(pending[1]["solves"][0]["solve"], other);
     assert!(

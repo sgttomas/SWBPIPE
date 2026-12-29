@@ -3226,10 +3226,12 @@ name = "swbpipe-app"
 version = "0.0.0"
 dependencies = [
  "automod",
+ "block2",
  "getrandom 0.3.4",
  "glob",
  "inventory",
  "libc",
+ "objc2",
  "open_pipe_stress_canonical_json",
  "open_pipe_stress_load_case_algebra",
  "open_pipe_stress_primitive_loads",

@@ -7,7 +7,7 @@ pub use files::DocumentChoice;
 #[cfg(test)]
 mod recorded_pages;
 use crate::capabilities::{Capabilities, Capability, Handler, Layer, Service};
-use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Work};
+use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Loss, Work};
 use crate::command_ingress::{Request, admit_raw};
 use crate::solve_jobs::{SolveBytes, SolveJobRegistry};
 use crate::wire::{Changes, Event, HistoryView, Outcome, Pack, Step, value};
@@ -205,6 +205,26 @@ impl crate::Desktop {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct CloseAttempt {
+    request_id: u64,
+    attempt: u64,
+}
+
+pub(crate) struct CloseQuestion {
+    pub attempt: CloseAttempt,
+    pub kind: CloseKind,
+    pub text: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CloseAnswer {
+    Close(CloseKind),
+    Keep,
+    // Why: The work changed while the question was open, so it named the wrong loss.
+    AskAgain,
+}
+
 /// A private in-memory copy of acknowledged work, without jobs or active requests.
 pub struct Checkpoint<'a, D> {
     list: &'a Capabilities,
@@ -381,6 +401,58 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
 
     pub fn resolve_close(&self, id: u64, attempt: u64, discard: bool) -> Option<CloseKind> {
         self.state().guard().resolve(id, attempt, discard)
+    }
+
+    // Why: A session that cannot say is taken as open, so that the application asks.
+    pub(crate) fn closed(&self) -> bool {
+        let Ok(state) = self.0.open.lock() else {
+            return false;
+        };
+        state.close.lock().is_ok_and(|guard| guard.closing)
+    }
+
+    // Why: A save must not start between checking for a writer and committing to close.
+    pub(crate) fn try_writer(&self) -> std::sync::TryLockResult<MutexGuard<'_, ()>> {
+        self.0.project_writer.try_lock()
+    }
+
+    pub(crate) fn finish_writing(&self) {
+        drop(self.0.project_writer.lock());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn while_writing(&self, act: impl FnOnce()) {
+        let _writer = self.0.project_writer.lock().unwrap();
+        act();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_while_locked(&self) {
+        let _state = self.state();
+        panic!("a command failed while it held the session");
+    }
+
+    pub(crate) fn close_question(&self, kind: CloseKind) -> Option<CloseQuestion> {
+        let state = self.state();
+        let mut guard = state.guard();
+        let loss = Loss::of(&guard.outstanding(), 0);
+        let CloseDecision::Ask { request_id, attempt, kind } = guard.request(kind) else {
+            return None;
+        };
+        let act = match kind {
+            CloseKind::Window => "Closing the window",
+            CloseKind::Quit => "Quitting",
+        };
+        let text = loss.sentence(act).expect("a held close has something to lose");
+        Some(CloseQuestion { attempt: CloseAttempt { request_id, attempt }, kind, text })
+    }
+
+    pub(crate) fn answer_close(&self, shown: CloseAttempt, discard: bool) -> CloseAnswer {
+        match self.resolve_close(shown.request_id, shown.attempt, discard) {
+            Some(kind) => CloseAnswer::Close(kind),
+            None if discard => CloseAnswer::AskAgain,
+            None => CloseAnswer::Keep,
+        }
     }
 
     pub fn begin(&self, session: &str, request: &str) -> Result<Assistant<'a, D>, String> {
