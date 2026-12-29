@@ -1,5 +1,6 @@
 import type {TableRow} from "@swbpipe/tables";
 import {numeric, text} from "../entry/controls.js";
+import {keptKey} from "../ordered-range/keptLabel.js";
 
 type Records = readonly TableRow[];
 type Kind = "quantity" | "text" | "list" | "flag";
@@ -26,8 +27,8 @@ export function byAttribute(records:Records) {
 
 export function fieldsFor(rows:Records) {
   const fields=new Map<string,Choice>();
-  function add(key:string,kind:Kind) {
-    fields.set(key+" · "+kind,{key,kind});
+  function add(key:string,kind:Kind,title=key) {
+    fields.set(title+" · "+kind,{key,kind});
   }
   for (const row of rows) {
     for (const [key,cell] of Object.entries(row.fields)) {
@@ -37,7 +38,7 @@ export function fieldsFor(rows:Records) {
     }
     for (const attribute of row.kept ?? []) {
       add("kept","text");
-      add("kept."+attribute.key,"text");
+      add("kept."+attribute.key,"text","kept."+keptKey(attribute.key));
     }
   }
   return fields;

@@ -6,6 +6,7 @@ import {Commit,Input} from "../entry/controls.js";
 import type {EntryProps} from "../entry/types.js";
 import {TextField} from "../geometry-tools/batchFormSupport.js";
 import {appendRange,moveInRange,nodeRanges} from "../ordered-range/orderedRange.js";
+import {keptLabel} from "../ordered-range/keptLabel.js";
 import {byAttribute,fieldsFor,replacement,type Choice} from "./selection.js";
 import registration from "./panel.json" with {type:"json"};
 
@@ -71,7 +72,7 @@ export function Find({project,records,selected,offered}:EntryProps) {
           }}>
             <option value="">Explicit list</option>
             {[...attributes].map(([value,{kept}])=><option key={value} value={value}>
-              {kept.name+" = "+JSON.stringify(kept.text)}
+              {keptLabel(kept.name,kept.text)}
             </option>)}
           </select>
         </label>
