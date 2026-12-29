@@ -367,6 +367,7 @@ impl<'a, D: Document> History<'a, D> {
             replayed += 1;
             if let Some(opened) = &tx.opened {
                 result.other = opened.document.clone();
+                continue;
             }
             let moved = (0..i)
                 .filter(|&j| live[j] != tx.ties.applied(j))

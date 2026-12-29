@@ -4,6 +4,7 @@ use super::{
 };
 use std::sync::Arc;
 
+const OVERFLOW: &str = "The opened document history is too large to price";
 const PREVIOUS: &str = "the previous document";
 
 /// A native document whose file can be opened beside the model.
@@ -12,8 +13,10 @@ pub trait OpenDocument: Document {
     /// confirmations read as their parent, even without a registered writer.
     fn replacement_key() -> (String, String);
 
-    /// Conservative bytes for one full copy, including D and all heap data
-    /// even if shared. Return usize::MAX if the bound cannot be represented.
+    /// Bound the heap of one full detached copy, including shared data.
+    /// Sum the pool prices of the individual allocations at capacity, each
+    /// rounded up to a power of two with a minimum of 16 bytes. History
+    /// prices the Arc holding D. Return usize::MAX if pricing overflows.
     fn retained_bytes(&self) -> usize;
 }
 
@@ -24,6 +27,23 @@ pub struct OpenCost {
     pub retained_open_bytes: usize,
     pub peak_open_bytes: usize,
     largest: usize,
+    step_buffer: usize,
+}
+
+// Why: The native pool rounds each allocation separately, including both blocks during a resize.
+fn price(bytes: usize) -> Result<usize, String> {
+    if bytes == 0 {
+        return Ok(0);
+    }
+    bytes
+        .checked_next_power_of_two()
+        .map(|p| p.max(16))
+        .ok_or_else(|| OVERFLOW.into())
+}
+
+fn shared<T>() -> Result<usize, String> {
+    let header = (2 * size_of::<usize>()).max(align_of::<T>());
+    price(size_of::<T>().checked_add(header).ok_or(OVERFLOW)?)
 }
 
 impl<D: Document> History<'_, D> {
@@ -50,44 +70,61 @@ impl<D: OpenDocument> History<'_, D> {
     /// Separately cover file decoding, ordinary edit data (including growth
     /// after opening), other live histories and native source associations.
     pub fn open_cost(&self, request: &str, document: &D) -> Result<OpenCost, String> {
+        self.price_open(request, document, &D::replacement_key())
+    }
+
+    fn price_open(
+        &self,
+        request: &str,
+        document: &D,
+        key: &(String, String),
+    ) -> Result<OpenCost, String> {
         if request.trim().is_empty() {
             return Err("Identify the open request".into());
         }
-        let overflow = "The opened document history is too large to price";
-        // Why: The Arc header must also align the following document.
-        let header = (2 * size_of::<usize>()).max(align_of::<D>());
         let copy = document
             .retained_bytes()
-            .max(size_of::<D>())
-            .checked_add(header)
-            .ok_or(overflow)?;
+            .checked_add(shared::<D>()?)
+            .ok_or(OVERFLOW)?;
         let largest = self.open_cost.largest.max(copy);
+
+        // Why: Vec grows from four slots or doubles. The old buffer may still be live during growth.
+        let capacity = self.steps.capacity();
+        let new_capacity = if self.steps.len() == capacity {
+            capacity.checked_mul(2).ok_or(OVERFLOW)?.max(4)
+        } else {
+            capacity
+        };
+        let buffer = |slots: usize| price(slots.checked_mul(size_of::<Step<D>>()).ok_or(OVERFLOW)?);
+        let step_buffer = buffer(new_capacity)?.max(self.open_cost.step_buffer);
         // Why: Each open retains one dependency tree node and a flag per earlier step.
-        let key = D::replacement_key();
         let charges = [
             copy,
-            2 * size_of::<Step<D>>(),
-            size_of::<Transaction<D>>() + 2 * size_of::<usize>(),
-            12 * size_of::<((String, String), Dependency)>(),
-            key.0.capacity(),
-            key.1.capacity(),
-            PREVIOUS.len(),
-            request.len(),
-            self.steps.len(),
+            step_buffer - self.open_cost.step_buffer,
+            shared::<Transaction<D>>()?,
+            price(12 * size_of::<((String, String), Dependency)>())?,
+            price(key.0.capacity())?,
+            price(key.1.capacity())?,
+            price(PREVIOUS.len())?,
+            price(request.len())?,
+            price(self.steps.len())?,
         ];
         let retained_open_bytes = charges
             .into_iter()
             .try_fold(self.retained_open_bytes(), usize::checked_add)
-            .ok_or(overflow)?;
+            .ok_or(OVERFLOW)?;
         // Why: Both caches, current, staged and both sides of a write may each hold a full copy.
+        let old_buffer = buffer(capacity)?;
         let peak_open_bytes = largest
             .checked_mul(2 * COPIES + 4)
             .and_then(|n| n.checked_add(retained_open_bytes))
-            .ok_or(overflow)?;
+            .and_then(|n| n.checked_add(old_buffer))
+            .ok_or(OVERFLOW)?;
         Ok(OpenCost {
             retained_open_bytes,
-            peak_open_bytes,
+            peak_open_bytes: peak_open_bytes.max(self.open_cost.peak_open_bytes),
             largest,
+            step_buffer,
         })
     }
 
@@ -95,9 +132,9 @@ impl<D: OpenDocument> History<'_, D> {
     /// caller checks authority, expected revision and memory admission first.
     /// No operation, value attribution or confirmation is generated.
     pub fn open_other(&mut self, request: &str, document: D) -> Result<u64, String> {
-        let cost = self.open_cost(request, &document)?;
-        document.validate()?;
         let key = D::replacement_key();
+        let cost = self.price_open(request, &document, &key)?;
+        document.validate()?;
         let dependency = Dependency {
             written: true,
             since: None,

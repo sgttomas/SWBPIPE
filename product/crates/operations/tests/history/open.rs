@@ -134,7 +134,7 @@ fn open_is_a_personal_step_even_for_identical_values_and_never_an_operation() {
 }
 
 #[test]
-fn a_checkpoint_replays_evicted_opens_without_losing_a_mixed_request_or_confirmation() {
+fn a_checkpoint_replays_opens_without_losing_a_mixed_request_or_confirmation() {
     let list = catalogue();
     let mut h = start(&list);
     let scope = RequestScope {
@@ -275,4 +275,24 @@ fn opening_starts_a_new_chain_for_the_same_slot_and_keeps_undone_snapshots_price
         assert!(h.travel(PERSON, "stale", Travel::RedoStep(step)).is_err());
         assert_eq!(snapshot(&h), replaced);
     }
+}
+
+#[test]
+fn opening_prices_each_request_allocation_even_when_the_pack_is_tiny() {
+    let list = catalogue();
+    let mut h = start(&list);
+    let mut small = file(b"A");
+    small.charge = 2480;
+    let price = |n| h.open_cost(&"r".repeat(n), &small).unwrap();
+    assert_eq!(price(1), price(16));
+    for boundary in [16, 32, 256, 262_144] {
+        let at = price(boundary);
+        let over = price(boundary + 1);
+        assert_eq!(over.retained_open_bytes - at.retained_open_bytes, boundary);
+        assert_eq!(over.peak_open_bytes - at.peak_open_bytes, boundary);
+    }
+    let request = "r".repeat(262_145);
+    h.open_other(&request, small).unwrap();
+    assert!(h.retained_open_bytes() >= 524_288 + 2480);
+    assert!(h.peak_open_bytes() >= 527_888);
 }

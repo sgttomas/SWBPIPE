@@ -326,7 +326,10 @@ impl<'a, D: Document> History<'a, D> {
             transaction: Arc::new(record),
         });
         let step = self.steps.len() - 1;
-        self.states.add(step, &self.current);
+        // Why: An open already holds its snapshot. Caching it again would also copy the model index.
+        if self.steps[step].transaction.opened.is_none() {
+            self.states.add(step, &self.current);
+        }
     }
 
     fn applied(&self) -> Vec<bool> {
