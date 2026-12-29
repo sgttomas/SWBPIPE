@@ -161,7 +161,7 @@ export function Commit({label,build,children}: {
     }
   }
   return <form className="entry-edit" aria-busy={busy} onChange={invalidate} onClickCapture={event => {
-    if (preview && (event.target as Element).closest('button[type="button"]')) invalidate();
+    if ((preview || failure) && (event.target as Element).closest('button[type="button"]')) invalidate();
   }} onSubmit={event => {
     event.preventDefault();
     void submit(event.currentTarget);

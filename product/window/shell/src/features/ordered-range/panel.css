@@ -15,6 +15,7 @@
 .node-numbers :is(th,td) {
   padding: var(--space-2);
   text-align: left;
+  overflow-wrap: anywhere;
   vertical-align: top;
   border-bottom: 1px solid var(--border-hairline);
 }

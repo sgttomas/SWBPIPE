@@ -31,7 +31,7 @@ function renumber(range:string[],first:string,step:string) {
 
 export function Renumber({records,selected,offered}:EntryProps) {
   const {nodes,lines,members,attached}=useMemo(()=>nodeRanges(records),[records]);
-  const attributes=useMemo(()=>keptRanges(records),[records]);
+  const attributes=useMemo(()=>keptRanges(records.filter(row=>attached(row.id).length)),[records,attached]);
   const [range,setRange]=useState<string[]>([]);
   const order=useId();
   const [first,setFirst]=useState("");

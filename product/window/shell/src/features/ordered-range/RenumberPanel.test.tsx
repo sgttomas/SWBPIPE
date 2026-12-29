@@ -28,13 +28,13 @@ const answer={model:1,changes:[{id:edit.id,operation:edit.operation,target:"A",r
   expansion:{operations:["A","B","C"].map((target,i)=>({...renamed(target,i),target})),
     selection:[{kind:"shared_number",number:"30",nodes:["C","D"]}]}}]};
 
-async function start(perform:()=>unknown=()=>answer) {
+async function start(perform:()=>unknown=()=>answer,rows=records) {
   const state=await trial(offered,perform);
   const {session}=state;
   const tree=(id:string)=>{
-    const selected={kind:"node",id};
+    const selected={kind:rows.find(r=>r.id===id)!.kind,id};
     return <CommitContext.Provider value={{session,revision:1,selected}}>
-      <Renumber {...props(records)} selected={selected} offered={session.offered}/>
+      <Renumber {...props(rows)} selected={selected} offered={session.offered}/>
     </CommitContext.Provider>;
   };
   const mounted=render(tree("A"));
@@ -142,4 +142,94 @@ test("the panel cannot fall back to an unguarded call if the expansion is absent
   render(<Renumber {...props(records)} offered={new Map()}/>);
   assert.equal(screen.queryByRole("button",{name:"Renumber nodes"}),null);
   assert.ok(screen.getByText(/unavailable/));
+});
+
+test("terminal connections supply the line, selection, branch choices and kept ranges",async()=>{
+  const marked=(item:ReturnType<typeof row>,tag:string)=>({...item,kept:[{
+    key:"TAG",id:"attribute",file:"sample",kind:"free_text",source_record:item.id,bytes:[...new TextEncoder().encode(tag)],
+  }]});
+  const rows=[...records.slice(0,4),pipe("AB","A","B"),
+    marked(row("cap","CAP",{closed_end:"port"}),"CAP-ONLY"),row("end","port",{node:"B"}),
+    marked(row("unclassified","U1",{ends:["e1","e2","e3"]}),"UNCLASS"),
+    row("end","e3",{node:"D",element:"U1"}),row("end","e2",{node:"C"}),row("end","e1",{node:"B"}),
+    row("end","reverse",{node:"C",element:"CAP2"}),row("cap","CAP2"),
+    marked(row("line","L1",{elements:["AB","CAP"]}),"LINE-WITH-CAP"),
+    marked(row("cap","dangling",{closed_end:"missing"}),"EMPTY")];
+  const {attached}=nodeRanges(rows);
+  assert.deepEqual(attached("CAP"),["B"]);
+  assert.deepEqual(attached("U1"),["B","C","D"]);
+  assert.deepEqual(attached("CAP2"),["C"]);
+  assert.deepEqual(attached("L1"),["A","B"]);
+  const {session,select}=await start(undefined,rows);
+  select("L1");
+  await click("Add nodes from selection");
+  assert.equal(order(),"A → B");
+  screen.getByRole("option",{name:"C via U1"});
+  screen.getByRole("option",{name:"D via U1"});
+  await click("Clear range");
+  pick("Add line","L1");
+  assert.equal(order(),"A → B");
+  const label="Add nodes by kept attribute";
+  assert.doesNotMatch(screen.getByLabelText(label).textContent!,/EMPTY/);
+  for(const [tag,nodes] of [["CAP-ONLY","B"],["UNCLASS","B → C → D"],["LINE-WITH-CAP","A → B"]]){
+    await click("Clear range");
+    pick(label,'"TAG" = "'+tag+'"');
+    assert.equal(order(),nodes);
+  }
+  session.close();
+});
+
+test("a line follows its joints even with backwards members",()=>{
+  const rows=[...records.slice(0,4),pipe("BA","B","A"),pipe("CB","C","B"),pipe("DC","D","C"),
+    row("line","backwards",{elements:["BA","CB","DC"]})];
+  assert.deepEqual(nodeRanges(rows).attached("backwards"),["A","B","C","D"]);
+});
+
+test("button edits clear alerts, missing numerals stay local and zero reaches the checker",async()=>{
+  let refused=false;
+  const {session,calls}=await start(()=>{
+    if (refused) throw Error("Invalid whole number");
+    return answer;
+  });
+  await click("Renumber nodes");
+  assert.match(screen.getByRole("alert").textContent!,/at least one node/);
+  await click("Add nodes from selection");
+  assert.ok(!screen.queryByRole("alert"));
+  for(const [first,step] of [["","0"],["0",""]]){
+    pick("First number",first);
+    pick("Number step",step);
+    await click("Renumber nodes");
+    assert.match(screen.getByRole("alert").textContent!,/first number and the step/);
+  }
+  assert.ok(!calls.some(c=>c.name==="check_changes"));
+  pick("Number step","0");
+  await click("Renumber nodes");
+  assert.deepEqual(JSON.parse(calls.at(-1)!.source).arguments.changes[0].arguments.run,
+    {range:["A"],first:"0",step:"0"});
+  screen.getByText("Commit Renumber nodes");
+  refused=true;
+  pick("First number","1.2");
+  await click("Renumber nodes");
+  assert.match(screen.getByRole("alert").textContent!,/Invalid whole number/);
+  assert.equal(screen.queryByText("Commit Renumber nodes"),null);
+  assert.ok(!calls.some(c=>c.name==="apply_changes"));
+  session.close();
+});
+
+test("both checks and the installed expansion are necessary, and pending numbers are marked",()=>{
+  for(const name of ["check_changes","apply_changes","renumber_nodes"]){
+    const available=new Map(catalogue);
+    if(name==="renumber_nodes") available.set(name,catalogue.get("rename_node")!);
+    else available.delete(name);
+    const mounted=render(<Renumber {...props(records)} offered={available}/>);
+    screen.getByText(/unavailable/);
+    mounted.unmount();
+  }
+  const node=row("node","A",{number:"0"});
+  const entry=node.fields.number.entered!;
+  render(<Renumber {...props([{...node,fields:{number:{entered:{...entry,source:{
+    author:"assistant",origin:{kind:"entered_by_assistant"},pending:true,
+  }}}}}])}/>);
+  assert.equal(screen.getByLabelText("Node A").textContent,"0");
+  screen.getByText(/Pending ·/);
 });
