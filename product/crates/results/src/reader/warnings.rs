@@ -1,5 +1,5 @@
 //! The warnings a solve gave, by code. Their text can run to megabytes and is never copied.
-use super::{Basis, Filter, Held, Query, MAX_PAGE_ROWS};
+use super::{frame::Field, Basis, Held, Table, Wanted};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,67 +41,91 @@ impl Held {
     /// A warning is about a case that it names, or whose result it names. One that names an
     /// id they share is about each of them.
     pub fn warnings(&self, cases: &[Basis]) -> Result<Warnings, String> {
-        let context: Context =
+        self.classify(cases, true)
+    }
+
+    /// Only retain whether a name belongs to any of the supplied cases. A shared
+    /// row ID need not expand into a list of every case for each warning.
+    pub fn warnings_of_no_case(&self, cases: &[Basis]) -> Result<BTreeSet<String>, String> {
+        Ok(self.classify(cases, false)?.of_no_case)
+    }
+
+    fn classify(&self, cases: &[Basis], include_cases: bool) -> Result<Warnings, String> {
+        let mut context: Context =
             serde_json::from_str(&self.context()?).map_err(|error| error.to_string())?;
-        let given = context.diagnostics.into_iter();
-        let given: Vec<Diagnostic> = given.filter(|one| one.severity == "warning").collect();
-        let mut about: BTreeMap<&str, BTreeSet<(String, String)>> = BTreeMap::new();
-        for case in cases {
-            about.entry(&case.ref_id).or_default().insert(key(case));
+        context.diagnostics.retain(|one| one.severity == "warning");
+        let given = context.diagnostics;
+        let mut about: BTreeMap<&str, BTreeSet<usize>> = given
+            .iter()
+            .flat_map(|one| one.affected_refs.iter())
+            .map(|name| (name.as_str(), BTreeSet::new()))
+            .collect();
+        let mut asked = BTreeMap::new();
+        for (index, case) in cases.iter().enumerate() {
+            asked.insert((case.ref_type.as_str(), case.ref_id.as_str()), index);
+            if let Some(owners) = about.get_mut(case.ref_id.as_str()) {
+                owners.insert(index);
+            }
         }
-        // Why: A case and a result may share an id, so every name is looked for among both.
-        let named: BTreeSet<&String> = given.iter().flat_map(|one| &one.affected_refs).collect();
-        let results = self.cases_of_results(&named)?;
-        let asked: BTreeSet<(String, String)> = cases.iter().map(key).collect();
-        for (id, case) in results.iter().filter(|(_, case)| asked.contains(case)) {
-            about.entry(id).or_default().insert(case.clone());
+        // Why: The same id can name both a case and results from other cases.
+        if !about.is_empty() {
+            self.visit_bases(|id, kind, case| {
+                let Some(owners) = about.get_mut(id) else {
+                    return;
+                };
+                if !include_cases && !owners.is_empty() {
+                    return;
+                }
+                if let Some(index) = asked.get(&(kind, case)) {
+                    owners.insert(*index);
+                }
+            })?;
         }
         let mut warnings = Warnings::default();
         for one in &given {
-            let named = one.affected_refs.iter().filter_map(|name| about.get(name.as_str()));
-            let named: BTreeSet<&(String, String)> = named.flatten().collect();
-            if named.is_empty() {
-                warnings.of_no_case.insert(one.code.clone());
+            let mut assigned = false;
+            for name in &one.affected_refs {
+                for &index in &about[name.as_str()] {
+                    assigned = true;
+                    if include_cases {
+                        warnings
+                            .by_case
+                            .entry(key(&cases[index]))
+                            .or_default()
+                            .insert(one.code.clone());
+                    }
+                }
             }
-            for case in named {
-                let codes = warnings.by_case.entry(case.clone()).or_default();
-                codes.insert(one.code.clone());
+            if !assigned {
+                warnings.of_no_case.insert(one.code.clone());
             }
         }
         Ok(warnings)
     }
 
-    fn cases_of_results(
-        &self,
-        names: &BTreeSet<&String>,
-    ) -> Result<Vec<(String, (String, String))>, String> {
-        let mut found = Vec::new();
-        let names: Vec<&String> = names.iter().copied().collect();
-        for some in names.chunks(MAX_PAGE_ROWS) {
-            let mut query = Query {
-                filter: Filter {
-                    ids: some.iter().map(|name| name.to_string()).collect(),
-                    ..Filter::default()
-                },
-                sort: None,
-                offset: 0,
-                limit: MAX_PAGE_ROWS,
-                locate: None,
-            };
-            loop {
-                let page = self.page(&query)?;
-                query.offset += page.rows.len();
-                let last = page.rows.is_empty() || query.offset >= page.total;
-                for one in page.rows {
-                    if let Some(case) = one.row.basis_ref {
-                        found.push((one.row.id, key(&case)));
+    fn visit_bases(&self, mut see: impl FnMut(&str, &str, &str)) -> Result<(), String> {
+        match &self.table {
+            Table::Frame(frame) => {
+                for i in 0..frame.count {
+                    if let Some(kind) = frame.optional_text(i, Field::BasisType)? {
+                        see(frame.text(i, Field::Id)?, kind, frame.text(i, Field::Set)?);
                     }
                 }
-                if last {
-                    break;
-                }
+                Ok(())
             }
+            Table::Stored(rows) => rows.visit(
+                Wanted {
+                    id: true,
+                    value: false,
+                    sources: false,
+                },
+                &mut |_, row| {
+                    if let Some(basis) = &row.basis_ref {
+                        see(&row.id, &basis.ref_type, &basis.ref_id);
+                    }
+                    Ok(())
+                },
+            ),
         }
-        Ok(found)
     }
 }

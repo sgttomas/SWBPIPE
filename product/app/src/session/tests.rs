@@ -15,7 +15,10 @@ use solve_wait::wait_for_job;
 
 #[path = "../../tests/support/example.rs"]
 mod example;
+mod combinations;
 mod files;
+mod project_guard;
+mod recorded_warnings;
 use example::{construction, properties, request};
 
 const MODE: &str = "sparse_interactive";
@@ -754,7 +757,7 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
         .lock()
         .unwrap()
         .sources
-        .insert(id.clone(), Held::Records(blank()));
+        .insert(id.clone(), Arc::new(Held::Records(blank())));
     let query = json!({"solve":id,"revision":2,"query":{"offset":0,"limit":1}});
     let mut table = query.clone();
     table["units"] = json!("si");
@@ -872,7 +875,7 @@ fn an_archived_source_keeps_its_identity_without_becoming_a_model() {
     let source = "recorded-cantilever";
     let state = Open::new(Held::Archived(source.into()), 1);
     let session: Session<'_, ()> = Session::resume(
-        Checkpoint { list: &list, state },
+        Checkpoint::initial(&list, state),
         SolveJobRegistry::native().unwrap(),
         Bindings::new(),
     )
@@ -1231,7 +1234,7 @@ fn a_window_can_read_while_publishing_and_a_second_writer_cannot_overtake_its_ch
 }
 
 #[test]
-fn only_the_two_model_files_and_the_two_result_exports_use_native_dialogs() {
+fn only_model_and_project_files_and_the_two_result_exports_use_native_dialogs() {
     let list = Capabilities::installed().unwrap();
     let session = build(&list, SolveJobRegistry::native().unwrap());
     for name in list.descriptions(Layer::Window).keys() {
@@ -1239,7 +1242,8 @@ fn only_the_two_model_files_and_the_two_result_exports_use_native_dialogs() {
             session.opens_file_dialog(name),
             matches!(
                 name.as_str(),
-                "open_model" | "save_model" | "save_result_table" | "save_rule_outcomes"
+                "open_model" | "save_model" | "open_project" | "save_project"
+                    | "save_result_table" | "save_rule_outcomes"
             ),
             "{name}"
         );
@@ -1346,11 +1350,11 @@ fn opening_cannot_partly_reset_the_session_on_revision_exhaustion_or_pack_refusa
         let args = request(json!({}), revision).to_string();
         assert_eq!(
             s.window_with_dialog("open_model", &args, &|choice| {
-                assert!(matches!(choice, services::Prompt::Open { unsaved: false, .. }));
+                assert!(matches!(choice, services::Prompt::Open { loss, .. } if !loss.any()));
                 Ok(Some(file.clone()))
             })
             .unwrap_err(),
-            reason
+            format!("{reason}\nThe open work is unchanged.")
         );
         assert_eq!(s.current().0, revision);
         assert_eq!(s.current().1.state_id(), prior);

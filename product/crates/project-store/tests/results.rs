@@ -163,3 +163,76 @@ fn every_result_is_stored_once_as_a_number_with_its_own_bits() {
             .any(|w| w == distinct.as_bytes())
     );
 }
+
+#[test]
+fn warnings_check_only_the_selected_solve_then_read_no_values_even_for_shared_result_ids() {
+    use support::history::{cases, telling};
+    use swbpipe_project_store::{NewSolve, Solver};
+
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("warnings.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "other", &rows(2.0));
+    let state = project.record_state(&model, &free()).unwrap();
+    let mut all = rows(1.0);
+    let last = all.len() - 1;
+    all[last].id = "shared".into();
+    all[last].basis_ref = Some(Basis::new("combination", "SUS:1"));
+    all[0].id = "shared".into();
+    all[0].basis_ref = Some(Basis::new("load_case", "SUS:1"));
+    let context = serde_json::json!({"diagnostics":[
+        {"code":"LINK","severity":"warning","affected_refs":["shared"]},
+        {"code":"PLACED","severity":"warning","affected_refs":["Δ hot"]},
+        {"code":"UNASSIGNED","severity":"warning","affected_refs":["node:1"]},
+        {"code":"NOTE","severity":"info","affected_refs":[]}
+    ]});
+    let held = telling(&context.to_string(), "chosen", &state, &all, false);
+    project
+        .record_solve(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &held,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "trial",
+                cases: cases(),
+            },
+            &free(),
+        )
+        .unwrap();
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+
+    cells();
+    let opened = Project::open(&path, &free()).unwrap();
+    let table = opened.project.table("chosen").unwrap();
+    let bases = [
+        Basis::new("combination", "SUS:1"),
+        Basis::new("load_case", "Δ hot"),
+    ];
+    assert!(cells().is_empty());
+    let read = || {
+        table
+            .read(kinds(), 3, Need::Warnings, &free(), |reader| {
+                reader.warnings_of_no_case(&bases)
+            })
+            .unwrap()
+    };
+    assert_eq!(read().into_iter().collect::<Vec<_>>(), ["UNASSIGNED"]);
+    same_values(&all, &cells());
+    assert_eq!(read(), held.warnings(&bases).unwrap().of_no_case);
+    assert!(cells().is_empty(), "warning lookup read result values");
+    let both = [bases[0].clone(), Basis::new("load_case", "SUS:1")];
+    let warnings = table
+        .read(kinds(), 3, Need::Messages, &free(), |r| r.warnings(&both))
+        .unwrap();
+    for case in both {
+        assert_eq!(warnings.of(&case).collect::<Vec<_>>(), ["LINK"]);
+    }
+    assert!(cells().is_empty());
+    let page = read_page(&table, 0, 1);
+    same_values(&page, &cells());
+}

@@ -7,6 +7,10 @@ def selected(root, base, head):
     paths = (
         "product/checks/result_selection.py",
         "product/app/src/native_replay_tests.rs",
+        "product/app/src/native_replay_tests/project.rs",
+        "product/app/src/session/project.rs",
+        "product/crates/project-store/src",
+        "product/crates/project-store/Cargo.toml",
         "product/app/src/session/recorded_pages.rs",
         "product/app/tests/support/published.rs",
         "product/reference/browser/readback.py",

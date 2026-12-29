@@ -1,0 +1,6 @@
+{
+  "id": "history",
+  "title": "History",
+  "example": "Choose a recorded solve to inspect its results at the model state that produced it.",
+  "entry": "HistoryPanel.tsx"
+}

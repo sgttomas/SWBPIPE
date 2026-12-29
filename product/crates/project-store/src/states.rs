@@ -3,7 +3,8 @@ use crate::{
     ProjectError, Store,
     digests::Stream,
     format::{nameable, shown},
-    memory::{self, Memory, Weight},
+    memory::{self, Lease, Memory, Weight},
+    model_document_shape::FileModel,
 };
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
@@ -108,9 +109,9 @@ impl Store {
     }
 
     /// Add the model to the history. The same model is always the same state.
-    pub fn record_state(
+    pub(crate) fn record_state(
         &mut self,
-        model: &Model,
+        model: &impl FileModel,
         memory: &dyn Memory,
     ) -> Result<String, ProjectError> {
         let hash = model.state_id();
@@ -122,29 +123,41 @@ impl Store {
         let most = memory::text(bytes).saturating_add(memory::FIXED);
         let lease = memory::take(memory, "a model state", most)?;
         let before = self.added_bytes()?;
+        self.insert_state(model, &hash, &now()?)?;
+        self.keep(lease, before)?;
+        Ok(hash)
+    }
+
+    pub(crate) fn insert_state(
+        &self,
+        model: &impl FileModel,
+        hash: &str,
+        recorded: &str,
+    ) -> Result<i64, ProjectError> {
         let packed = memory::pack(model.stored().as_bytes());
         let id = self.next("state")?;
-        let recorded = now()?;
         self.link.execute(
             "INSERT INTO main.state VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 id,
                 hash,
                 recorded,
-                bytes,
+                model.stored().len() as u64,
                 Weight::of(model.stored().as_bytes()).price(),
                 packed,
-                state_digest(&hash, &recorded)
+                state_digest(hash, recorded)
             ],
         )?;
-        self.keep(lease, before)?;
-        Ok(hash)
+        Ok(id)
     }
 
     /// Read the model a state holds and check it against the state's hash.
-    pub fn model(&self, hash: &str, memory: &dyn Memory) -> Result<Model, ProjectError> {
-        let id = self.state_known(hash)?;
-        self.model_row(id, memory)
+    pub(crate) fn model(
+        &self,
+        hash: &str,
+        memory: &dyn Memory,
+    ) -> Result<(Model, Box<dyn Lease>), ProjectError> {
+        self.model_row(self.state_known(hash)?, memory)
     }
 
     fn model_sizes(&self, id: i64) -> Result<(String, u64, u64, u64), ProjectError> {
@@ -187,25 +200,32 @@ impl Store {
         )))
     }
 
-    pub(crate) fn model_row(&self, id: i64, memory: &dyn Memory) -> Result<Model, ProjectError> {
+    pub(crate) fn model_row<M: FileModel>(
+        &self,
+        id: i64,
+        memory: &dyn Memory,
+    ) -> Result<(M, Box<dyn Lease>), ProjectError> {
         let (hash, bytes, weight, packed) = self.model_sizes(id)?;
         let needed = [weight, bytes, memory::text(packed), memory::FIXED]
             .into_iter()
             .fold(0, u64::saturating_add);
-        let _held = memory::take(memory, "a model", needed)?;
+        let held = memory::take(memory, "a model", needed)?;
         let text = self.model_text(id, bytes)?;
         if Weight::of(text.as_bytes()).price() > weight {
             return Err(ProjectError::Damaged(
                 "A model needs more memory than its state gives.".into(),
             ));
         }
-        let model = Model::open(&text).map_err(ProjectError::Invalid)?;
+        let model = M::parse(&text).map_err(|error| match error {
+            crate::FileError::Invalid(issues) => ProjectError::Invalid(issues),
+            other => ProjectError::File(other),
+        })?;
         if model.stored() != text || model.state_id() != hash {
             return Err(ProjectError::Damaged(format!(
                 "The model of state {hash} is not the one recorded."
             )));
         }
-        Ok(model)
+        Ok((model, held))
     }
 }
 

@@ -102,3 +102,29 @@ fn a_solve_that_says_nothing_of_how_it_went_is_refused() {
     }
     assert_eq!(results(Some(r#"{"diagnostics": []}"#)).unwrap(), Warnings::default());
 }
+
+#[test]
+fn unassigned_warnings_are_classified_per_occurrence_before_codes_are_combined() {
+    let load = Basis::new("load_case", "A");
+    let sum = Basis::new("combination", "A");
+    let results = held(
+        &[("shared", &load), ("shared", &sum)],
+        json!([
+            give("BOTH", "warning", json!(["shared"])),
+            give("BOTH", "warning", json!(["member"])),
+            give("BOTH", "warning", json!(["node"])),
+            give("CASE_ONLY", "warning", json!(["A", "member"])),
+            give("ROW_ONLY", "warning", json!(["shared"])),
+            give("INFO", "info", json!([])),
+            give("BLOCK", "blocking", json!([]))
+        ]),
+    );
+    let all = [load, sum];
+    let warnings = results.warnings(&all).unwrap();
+    for case in &all {
+        assert_eq!(codes(&warnings, case), ["BOTH", "CASE_ONLY", "ROW_ONLY"]);
+    }
+    let unassigned = results.warnings_of_no_case(&all).unwrap();
+    assert_eq!(unassigned, warnings.of_no_case);
+    assert_eq!(unassigned.into_iter().collect::<Vec<_>>(), ["BOTH"]);
+}

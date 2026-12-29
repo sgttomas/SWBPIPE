@@ -14,10 +14,12 @@ rules, and the model that was open when it was saved. It reads no result.
 
 - `record_state` adds the model under its IF-02 hash. The same model is
   always the same state.
-- `record_solve` takes a solved table, the model it solved and the state
-  it belongs to. It refuses a solve whose model does not hash to that
-  state, and a name already used. The status and messages are those the table
-  itself holds.
+- `record_solved_state` records a completed solve and its model state together.
+  It reuses an existing state. If recording fails, neither a new state nor
+  a solve enters the history. `record_solve` requires the state to be in the
+  history already. Both refuse a name already used, a model that does not
+  hash to the named state or a table from another state. The table supplies
+  the status and messages.
 - `record_run` adds a run of a rule pack on a recorded solve, with every
   evaluation. See [Runs of a rule pack](#runs-of-a-rule-pack).
 - `record_entry` adds an export, an import with its numbers or a comparison.
@@ -52,7 +54,10 @@ project whose last save is gone is refused, because it could not say which
 model was open. It is also refused if the state that was open is gone. If another
 last state, or the last solve or record, is gone the project opens, and
 `OpenedProject::missing` says so in words for the person. One lost from the middle
-is noticed by the list it belongs to.
+is noticed by the list it belongs to. `OpenedProject::solves` gives the file's
+declared total even if records are missing. Opening checks that declaration
+without scanning the solve index. The metered history read checks the
+actual number of records against it.
 
 What has been recorded since the last save is held in memory. It reaches a
 file only through `save`. An assistant's work is therefore in the file only
@@ -96,8 +101,12 @@ check has read values and the page has read none.
 An act whose size grows with the project asks for memory through `Memory`
 before it loads anything, and gives it back when it ends. A refusal loads
 nothing. A reading that wants the solve's messages asks with
-`Need::Messages`, because they can be larger than its rows. One that evaluates a
-rule pack names every group of rows it will read with `Need::Evaluation`, and
+`Need::Messages`, because they can be larger than its rows. `Need::Warnings`
+reserves space for the context, warning classification and codes for a
+single solve. After the initial integrity check, the lookup visits row IDs
+and case or combination references without fetching numerical values.
+The caller reserves the solved model and its case names separately.
+A rule pack evaluation names every group of rows it will read with `Need::Evaluation`, and
 gets the messages as well. A reading refuses a group it did not name. One that lists the
 quantities asks with `Need::Quantities`, which takes more memory as it finds them. Unsaved work
 keeps the memory it added until it is saved. SQLite's page cache has a fixed
@@ -117,6 +126,12 @@ or saved it, or that changes, appears or goes while the save runs. It looks
 again immediately before the rename. It also refuses a name with another
 program's `-journal` or `-wal` file beside it, because SQLite would apply
 that file to the new project.
+
+`Project::save_model` checks the chosen destination before writing and
+again before replacement. It refuses the open project's file under any
+name. To keep just the current model after an outside program has written
+over the project, save a model file elsewhere. Opening that model starts
+with an empty history.
 
 If another program writes over the open file itself, nothing more is read or
 saved from it, wherever the file then moves. The size, the time of the last

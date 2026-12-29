@@ -22,10 +22,11 @@ function adapter() {
       report.opened = await revision();
       await pause();
     }
-    if (!plan.steps.some(step => step.solve || step.call)) return {};
+    if (!plan.steps.some(step => step.solve || step.call || step.starts)) return {};
     const events = [];
     let afterTool = 0;
     let held;
+    const running = new Map();
     const event = "session-change";
     const handler = window.__TAURI_INTERNALS__.transformCallback(message => events.push(message.payload));
     await invoke("plugin:event|listen", { event, target: { kind: "WebviewWindow", label: "main" }, handler });
@@ -63,6 +64,21 @@ function adapter() {
           (e.event === "change" && e.change.author === "person") ||
           (e.event === "history" && e.movement.author === "person"));
         return { revision: current.revision, modelState: current.state, start: events.length, laterPersonEdit: person?.model };
+      },
+      async started(step, before) {
+        const progress = () => events.slice(before.start).find(e => e.event === "progress");
+        await until(progress, 15000, "the solve to start");
+        const {solve:job, revision} = progress();
+        running.set(step, job);
+        return {job, revision};
+      },
+      async ended(step) {
+        const job = running.get(step);
+        const outcome = () => events.find(e => e.event === "outcome" && e.report.job_id === job);
+        await until(outcome, 60000, "the running solve to end");
+        await pause();
+        const {current, report:{state, result_available:available}} = outcome();
+        return {job, state, available, current};
       },
       async hold(step) {
         held = {...await this.before(), step};

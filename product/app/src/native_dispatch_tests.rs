@@ -411,11 +411,11 @@ fn only_a_revision_checked_main_window_can_reach_a_model_picker() {
                     SAVES.fetch_add(1, Ordering::SeqCst);
                     None
                 },
-                |_, dialog, unsaved| {
+                |_, dialog, loss| {
                     assert_eq!(dialog.title, "Open model");
                     assert_eq!(dialog.warning, "Open another model?");
-                    assert!(dialog.message.contains("discard unsaved model changes"));
-                    assert!(!unsaved);
+                    assert_eq!(dialog.act, "Opening another model");
+                    assert!(!loss.any());
                     OPENS.fetch_add(1, Ordering::SeqCst);
                     Ok(None)
                 },

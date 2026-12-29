@@ -106,6 +106,8 @@ mod choices {
         command(&first, Some(&who), "apply_changes", &construction()).unwrap();
         let (revision, built) = first.current();
         let (id, pid, before) = solve(&first);
+        let recorded = Work::Solve(id.clone());
+        let solve_stamp = first.unsaved()[&recorded];
         let stamp = first.acknowledged(Work::Pack).unwrap();
         let saved = first
             .native_smoke_document(SAVE, &packet(revision), &|choice| {
@@ -127,7 +129,7 @@ mod choices {
         assert_eq!(again["replaced"], true);
         assert_eq!(
             first.unsaved().into_iter().collect::<Vec<_>>(),
-            [(Work::Pack, stamp)]
+            [(Work::Pack, stamp), (recorded, solve_stamp)]
         );
         assert_eq!(fs::read(&path).unwrap(), built.stored().as_bytes());
         published::compare(
@@ -335,7 +337,7 @@ mod choices {
             assert!(
                 result
                     .unwrap_err()
-                    .contains("Expected the current model revision 2")
+                    .contains("The model was edited while you were choosing a file.")
             );
             assert_eq!(s.current().0, 2);
             assert!(s.current().1.get("pull").is_some());
@@ -344,10 +346,14 @@ mod choices {
                 s.acknowledged(Work::Model).unwrap();
                 Ok(Some(dir.file()))
             });
-            assert_eq!(
-                result.unwrap_err(),
-                "The unsaved work changed while choosing a file"
-            );
+            let mut reason =
+                "The model was edited while you were choosing a file. Choose it again.".to_owned();
+            reason.push_str(if name == OPEN {
+                "\nThe open work is unchanged."
+            } else {
+                "\nNothing was saved. Any earlier file is as it was."
+            });
+            assert_eq!(result.unwrap_err(), reason);
             assert!(s.unsaved().contains_key(&Work::Model));
             assert_eq!(s.current().1.stored(), before);
             assert_eq!(

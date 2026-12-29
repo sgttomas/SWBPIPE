@@ -179,13 +179,13 @@ pub(crate) fn dispatch_with<R: Runtime>(invoke: Invoke<R>, show: Show<R>) -> boo
     route(invoke, show, source)
 }
 
-type Open<R> = fn(&tauri::AppHandle<R>, crate::services::SourceDialog, bool) -> crate::services::Choice;
+type Open<R> = fn(&tauri::AppHandle<R>, crate::services::SourceDialog, crate::close_guard::Loss) -> crate::services::Choice;
 
 pub(crate) fn route<R: Runtime>(invoke: Invoke<R>, show: Show<R>, open: Open<R>) -> bool {
     use tauri::Manager;
     let view = invoke.message.webview_ref();
     let desktop = view.state::<crate::Desktop>();
-    if desktop.opens_file_dialog(invoke.message.command()) {
+    if desktop.blocking_command(invoke.message.command()) {
         tauri::async_runtime::spawn_blocking(move || respond(invoke, show, open));
     } else {
         respond(invoke, show, open);
@@ -205,7 +205,7 @@ fn respond<R: Runtime>(invoke: Invoke<R>, show: Show<R>, open: Open<R>) {
         use crate::services::Prompt;
         desktop.window_with_dialog(invoke.message.command(), raw, &|prompt| match prompt {
             Prompt::Save(dialog) => choose(view.app_handle(), dialog, show),
-            Prompt::Open { dialog, unsaved } => open(view.app_handle(), dialog, unsaved),
+            Prompt::Open { dialog, loss } => open(view.app_handle(), dialog, loss),
         })
     });
     match reply {
@@ -221,8 +221,8 @@ pub(crate) fn choose<R: Runtime>(
 ) -> crate::services::Choice {
     use tauri_plugin_dialog::DialogExt;
     #[cfg(feature = "native-smoke")]
-    if let Some(path) = crate::native_smoke::take_chosen_path(app, dialog.title) {
-        return Ok(Some(path));
+    if let Some(answer) = crate::native_smoke::take_chosen_path(app, dialog.title) {
+        return crate::native_smoke::scripted_choice(app, answer, None);
     }
     let builder = app.dialog().file().set_title(dialog.title)
         .add_filter(dialog.filter, &[dialog.extension]).set_file_name(dialog.file);
@@ -232,12 +232,12 @@ pub(crate) fn choose<R: Runtime>(
 pub(crate) fn source<R: Runtime>(
     app: &tauri::AppHandle<R>,
     dialog: crate::services::SourceDialog,
-    unsaved: bool,
+    loss: crate::close_guard::Loss,
 ) -> crate::services::Choice {
     pick_source(
         app,
         dialog,
-        unsaved,
+        loss,
         tauri_plugin_dialog::FileDialogBuilder::blocking_pick_file,
         tauri_plugin_dialog::MessageDialogBuilder::blocking_show,
     )
@@ -246,27 +246,25 @@ pub(crate) fn source<R: Runtime>(
 fn pick_source<R: Runtime>(
     app: &tauri::AppHandle<R>,
     dialog: crate::services::SourceDialog,
-    unsaved: bool,
+    loss: crate::close_guard::Loss,
     pick: Show<R>,
     confirm: fn(tauri_plugin_dialog::MessageDialogBuilder<R>) -> bool,
 ) -> crate::services::Choice {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let question = loss.sentence(dialog.act);
     #[cfg(feature = "native-smoke")]
-    if let Some(path) = crate::native_smoke::take_chosen_path(app, dialog.title) {
-        if unsaved && crate::native_smoke::native_smoke_plan()?["discard"] != true {
-            return Ok(None);
-        }
-        return Ok(Some(path));
+    if let Some(answer) = crate::native_smoke::take_chosen_path(app, dialog.title) {
+        return crate::native_smoke::scripted_choice(app, answer, question);
     }
-    if unsaved
+    if let Some(question) = question
         && !confirm(
             app.dialog()
-                .message(dialog.message)
+                .message(question)
                 .title(dialog.warning)
                 .kind(MessageDialogKind::Warning)
                 .buttons(MessageDialogButtons::OkCancelCustom(
-                    "Discard changes".into(),
-                    "Keep editing".into(),
+                    "Discard and open".into(),
+                    "Keep working".into(),
                 )),
         )
     {
@@ -286,7 +284,7 @@ fn a_dirty_replacement_requires_consent_before_choosing_a_local_source() {
         filter: "Input",
         extension: "json",
         warning: "Discard edits?",
-        message: "A change is waiting.",
+        act: "Inspecting a sample",
         unavailable: "Use the window",
     };
     let app = mock_builder()
@@ -300,11 +298,13 @@ fn a_dirty_replacement_requires_consent_before_choosing_a_local_source() {
         Some(FilePath::Path("/chosen sample.json".into()))
     };
     let never = |_| panic!("unexpected prompt");
-    assert_eq!(pick_source(app.handle(), dialog, true, |_| panic!("unconfirmed"), |_| false).unwrap(), None);
+    let lost = crate::close_guard::Loss::of(&Default::default(), 1);
+    let nothing = crate::close_guard::Loss::default();
+    assert_eq!(pick_source(app.handle(), dialog, lost, |_| panic!("unconfirmed"), |_| false).unwrap(), None);
     let path = Some("/chosen sample.json".into());
-    assert_eq!(pick_source(app.handle(), dialog, true, pick, |_| true).unwrap(), path);
-    assert_eq!(pick_source(app.handle(), dialog, false, pick, never).unwrap(), path);
-    assert!(pick_source(app.handle(), dialog, false, |_| Some(FilePath::Url(
+    assert_eq!(pick_source(app.handle(), dialog, lost, pick, |_| true).unwrap(), path);
+    assert_eq!(pick_source(app.handle(), dialog, nothing, pick, never).unwrap(), path);
+    assert!(pick_source(app.handle(), dialog, nothing, |_| Some(FilePath::Url(
         "https://invalid.invalid/sample.json".parse().unwrap()
     )), never).is_err());
 }

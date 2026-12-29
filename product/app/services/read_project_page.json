@@ -1,0 +1,7 @@
+{
+  "name": "read_project_page",
+  "description": "Read a historical result page. Use the solve, state and original revision from read_project_history, the current model revision in expected, and the same query as read_result_page.",
+  "handler": "session_read",
+  "layers": ["window", "assistant"],
+  "arguments": {"solve": "text", "state": "text", "revision": "integer", "query": "object"}
+}

@@ -10,6 +10,7 @@ use swbpipe_model_records::model::{Author, Model, Record, definition::MODEL};
 
 #[path = "../tests/support/published.rs"]
 mod published;
+mod project;
 
 #[path = "../../crates/operations/tests/support/editor.rs"]
 mod fixture;
@@ -504,8 +505,17 @@ fn translated_request_comparison() {
     let kinds = published::kinds();
     let mut messages = 0;
     for line in std::io::stdin().lock().lines() {
+        let line = line.unwrap();
+        let (project, line) = match line.split_once('\t') {
+            Some((route @ ("project" | "project-check" | "s6-value"), body)) => (Some(route), body),
+            _ => (None, line.as_str()),
+        };
         let (revision, mode, request): (u64, String, Value) =
-            serde_json::from_str(&line.unwrap()).unwrap();
+            serde_json::from_str(line).unwrap();
+        if project.is_some() {
+            assert!(!typed);
+            assert_eq!(mode, "sparse_interactive");
+        }
         assert!(PreviewSolverMode::from_wire(&mode).is_some());
         assert_eq!(revision, messages + 1);
         let request = Arc::new(request);
@@ -566,15 +576,24 @@ fn translated_request_comparison() {
             );
             assert_eq!(route == "reopened", check.is_ok());
             assert_eq!(check.is_ok(), reopened.is_some());
-            let published = match (actual, original()) {
+            let (route, published) = match (actual, original()) {
                 (Ok(saved), Ok(prior)) => {
                     assert_eq!(saved.state, reopened.unwrap().state);
                     let text = published::compare(&saved, prior.context(), kinds.clone());
-                    format!("{{\"Ok\":{text}}}")
+                    let (route, text) = if let Some(path) = project {
+                        let reopened = project::compare(
+                            &request, &saved, &native, kinds.clone(), &text, path == "project-check",
+                        );
+                        (path, reopened)
+                    } else {
+                        (route, text)
+                    };
+                    (route, format!("{{\"Ok\":{text}}}"))
                 }
                 (Err(error), Err(original)) => {
                     assert_eq!(error, original);
-                    serde_json::to_string(&Result::<(), _>::Err(error)).unwrap()
+                    assert!(project.is_none(), "A recorded case failed to solve");
+                    (route, serde_json::to_string(&Result::<(), _>::Err(error)).unwrap())
                 }
                 _ => panic!("The application and reference worker disagreed on publication"),
             };

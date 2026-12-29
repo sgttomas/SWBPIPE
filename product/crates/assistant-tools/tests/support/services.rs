@@ -86,6 +86,21 @@ pub fn solved(client: &mut Client, session: &Desktop, job: &str) {
     let revision = session.current().0;
     let mut read = |name, args| compare(client, session, name, args);
     let result = read("read_results", json!({"solve":job,"revision":revision}));
+    let history = read("read_project_history", json!({}));
+    let recorded = &history["states"][0]["solves"][0];
+    assert_eq!(recorded["solve"], job);
+    assert_eq!(recorded["state"], result["state"]);
+    assert_eq!(recorded["solver"], "assistant");
+    let query = json!({"kind":"library","offset":0,"limit":4});
+    let sources = read("read_project_sources", json!({"state":recorded["state"],"query":query}));
+    assert_eq!(sources, json!({"state":recorded["state"],"query":query,"project_revision":revision,
+        "current":false,"rows":[],"more":false}));
+    let source = json!({"solve":job,"state":recorded["state"],"revision":revision});
+    let warnings = read("read_project_warnings", source.clone());
+    assert_eq!(warnings["identity"], source);
+    assert_eq!(warnings["current"], false);
+    assert_eq!(warnings["project_revision"], revision);
+    assert!(warnings["warnings_of_no_case"].is_array());
     assert_eq!(result["current"], true);
     assert_eq!(result["revision"], revision);
     assert_eq!(result["state"], session.current().1.state_id());
@@ -116,6 +131,12 @@ pub fn solved(client: &mut Client, session: &Desktop, job: &str) {
             json!({"solve":job,"revision":revision,
             "query":{"offset":0,"limit":1,"filter":{"kinds":[kind],"entities":[entity]}}}),
         );
+        let saved = read("read_project_page", json!({"solve":job,"revision":revision,
+            "state":result["state"],
+            "query":{"offset":0,"limit":1,"filter":{"kinds":[kind],"entities":[entity]}}}));
+        assert_eq!(saved["current"], false);
+        assert_eq!(saved["identity"], page["identity"]);
+        assert_eq!(saved["rows"], page["rows"]);
         assert_eq!(page["identity"], array["identity"]);
         assert_eq!(page["total"], 1);
         let entry = &page["rows"][0];
@@ -148,6 +169,18 @@ pub fn discard(client: &mut Client, session: &Desktop, job: &str) {
         "read_solved_view",
         packet("gone", revision, json!({"solve":job,"revision":revision})),
     );
+    let page = compare(client, session, "read_project_page", json!({"solve":job,"revision":revision,
+        "state":session.current().1.state_id(),"query":{"offset":0,"limit":128}}));
+    assert_eq!(page["identity"]["solve"], job);
+    assert_eq!(page["current"], false);
+    assert!(page.to_string().len() > 64 * 1024 / 3);
+}
+
+pub fn historical_cursor(client: &mut Client, revision: u64, original: &Value) -> Value {
+    let args = packet("historical", revision, original.clone());
+    let first = client.send(json!({"name":"read_project_page","raw":args.to_string(),"first":true}));
+    let reply: Value = serde_json::from_str(first["ok"].as_str().unwrap()).unwrap();
+    json!({"next":reply["swbpipe_page"]["next"].as_str().unwrap()})
 }
 
 pub fn travel_and_weight(client: &mut Client, session: &Desktop) {

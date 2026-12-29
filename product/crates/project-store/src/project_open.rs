@@ -6,6 +6,7 @@ use crate::{
     format,
     memory::{self, Lease, Memory, Weight},
     model_document_file,
+    model_document_shape::FileModel,
     results_read::Piece,
 };
 use rusqlite::{Connection, OptionalExtension, ToSql};
@@ -27,6 +28,9 @@ pub enum ProjectError {
     Invalid(Vec<DocumentDiagnostic>),
     /// The file is a database, but not a SWBPIPE project.
     Foreign,
+    Empty,
+    /// The file starts like neither a project nor a model.
+    Unknown,
     Newer {
         found: i32,
     },
@@ -56,7 +60,7 @@ impl fmt::Display for ProjectError {
         match self {
             Self::Read(reason) if reason.kind() == io::ErrorKind::StorageFull => write!(
                 out,
-                "The disk is full. Nothing was saved, and any earlier file is as it was."
+                "The disk is full. Free some space or choose another disk."
             ),
             Self::Read(reason) => write!(out, "Could not use the project file. {reason}"),
             Self::File(reason) => reason.fmt(out),
@@ -67,6 +71,12 @@ impl fmt::Display for ProjectError {
                 Ok(())
             }
             Self::Foreign => write!(out, "This file is not a SWBPIPE project."),
+            Self::Empty => write!(out, "This file is empty."),
+            Self::Unknown => write!(
+                out,
+                "SWBPIPE does not recognise this file. It is not a project or a model, or its \
+                 beginning is damaged."
+            ),
             Self::Newer { found } => write!(
                 out,
                 "A newer SWBPIPE wrote this project (format {found}). This one reads format {}. \
@@ -82,8 +92,9 @@ impl fmt::Display for ProjectError {
             Self::Rewritten => write!(
                 out,
                 "Another program wrote over the open project file, so its history can no longer \
-                 be trusted. Put the file back and open it again, or save the model as a new \
-                 project."
+                 be trusted. Restore and reopen the original file. To keep only the model, use \
+                 Save model at a new location, then Open model and Save project. That new project \
+                 will have no earlier history."
             ),
             Self::Memory {
                 what,
@@ -119,13 +130,25 @@ impl ProjectError {
 
 impl From<rusqlite::Error> for ProjectError {
     fn from(error: rusqlite::Error) -> Self {
-        use rusqlite::ErrorCode::{DatabaseCorrupt, DiskFull, NotADatabase};
+        use rusqlite::ErrorCode::{
+            DatabaseBusy, DatabaseCorrupt, DatabaseLocked, DiskFull, NotADatabase,
+        };
         match &error {
             rusqlite::Error::SqliteFailure(failure, _) if failure.code == DatabaseCorrupt => {
-                Self::Damaged(error.to_string())
+                // Why: The library's own words can carry the internal address of the file.
+                Self::Damaged("Part of it cannot be read.".into())
             }
+            // Why: Only a file that starts as a database gets this far.
             rusqlite::Error::SqliteFailure(failure, _) if failure.code == NotADatabase => {
-                Self::Foreign
+                Self::Damaged("Its description of itself cannot be read.".into())
+            }
+            rusqlite::Error::SqliteFailure(failure, _)
+                if [DatabaseBusy, DatabaseLocked].contains(&failure.code) =>
+            {
+                Self::Refused(
+                    "Another program is using this project file. Close the file there, then try again."
+                        .into(),
+                )
             }
             rusqlite::Error::SqliteFailure(failure, _) if failure.code == DiskFull => {
                 Self::Read(io::ErrorKind::StorageFull.into())
@@ -153,7 +176,12 @@ pub struct ProjectFile {
 }
 
 impl ProjectFile {
-    pub(crate) fn describe(path: &Path, bytes: u64, sha256: Option<String>, model: &Model) -> Self {
+    pub(crate) fn describe(
+        path: &Path,
+        bytes: u64,
+        sha256: Option<String>,
+        model: &impl FileModel,
+    ) -> Self {
         Self {
             name: path
                 .file_name()
@@ -163,12 +191,12 @@ impl ProjectFile {
             bytes,
             sha256,
             state: model.state_id(),
-            schema_version: model.records().schema_version.clone(),
+            schema_version: model.schema_version().to_owned(),
         }
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Base {
     pub(crate) database: &'static str,
     pub(crate) last: BTreeMap<&'static str, i64>,
@@ -231,17 +259,17 @@ impl Store {
     }
 
     // Why: Unsaved work stays in memory until the person saves.
-    pub(crate) fn keep(
-        &mut self,
-        mut lease: Box<dyn Lease>,
-        before: u64,
-    ) -> Result<(), ProjectError> {
+    pub(crate) fn keep(&mut self, lease: Box<dyn Lease>, before: u64) -> Result<(), ProjectError> {
         let added = self.added_bytes()?.saturating_sub(before);
+        self.retain(lease, added);
+        Ok(())
+    }
+
+    pub(crate) fn retain(&mut self, mut lease: Box<dyn Lease>, added: u64) {
         lease.shrink_to(added);
         if added > 0 {
             self.held.push(lease);
         }
-        Ok(())
     }
 
     pub(crate) fn databases(&self) -> impl Iterator<Item = &'static str> + use<> {
@@ -339,10 +367,10 @@ impl Store {
         Ok(read("page_count")? * (read("page_size")? + BESIDE))
     }
 
-    pub(crate) fn attached(
+    pub(crate) fn attached<M: FileModel>(
         path: &Path,
         memory: &dyn Memory,
-    ) -> Result<(Self, Model, u64), ProjectError> {
+    ) -> Result<(Self, M, u64), ProjectError> {
         let fixed = memory::take(memory, "opening the project", memory::FIXED)?;
         changed_file::settled(path).map_err(ProjectError::Read)?;
         plain(path)?;
@@ -352,10 +380,10 @@ impl Store {
         Ok(opened)
     }
 
-    pub(crate) fn attached_to(
+    pub(crate) fn attached_to<M: FileModel>(
         origin: Origin,
         memory: &dyn Memory,
-    ) -> Result<(Self, Model, u64), ProjectError> {
+    ) -> Result<(Self, M, u64), ProjectError> {
         let path = origin.path.clone();
         let mut store = Self::empty()?;
         format::attach(&store.link, &path, "saved", false)?;
@@ -365,7 +393,7 @@ impl Store {
         let base = store.examine("saved")?;
         store.base = Some(base);
         let state = store.open_state()?;
-        let model = store.model_row(state, memory)?;
+        let (model, _held) = store.model_row(state, memory)?;
         let bytes = store.origin.as_ref().map_or(0, Origin::bytes);
         store.trusted()?;
         Ok((store, model, bytes))
@@ -466,6 +494,24 @@ pub struct Project {
     pub(crate) store: Arc<Mutex<Store>>,
 }
 
+/// A private copy of unsaved work, with a separate read-only attachment to the same saved file.
+#[derive(Debug)]
+pub struct ProjectSnapshot {
+    store: Store,
+    bytes: u64,
+}
+
+impl ProjectSnapshot {
+    /// Admit the retained pages to the new session before releasing the original grant.
+    pub fn resume(mut self, memory: &dyn Memory) -> Result<Project, ProjectError> {
+        self.store.trusted()?;
+        let lease = memory::take(memory, "resuming the project", self.bytes)?;
+        self.store.held.clear();
+        self.store.retain(lease, self.bytes);
+        Ok(Project::over(self.store))
+    }
+}
+
 #[derive(Debug)]
 pub struct OpenedProject {
     pub project: Project,
@@ -473,6 +519,8 @@ pub struct OpenedProject {
     pub file: ProjectFile,
     /// What the project once held and no longer does, in words for the person.
     pub missing: Vec<String>,
+    /// The file's declared solve total. Reading history checks for missing records.
+    pub solves: u64,
 }
 
 const DATABASE: &[u8; 16] = b"SQLite format 3\0";
@@ -480,7 +528,16 @@ const DATABASE: &[u8; 16] = b"SQLite format 3\0";
 fn plain(path: &Path) -> Result<(), ProjectError> {
     let mut header = [0; 20];
     let mut file = fs::File::open(path).map_err(ProjectError::Read)?;
-    file.read_exact(&mut header).map_err(ProjectError::Read)?;
+    file.read_exact(&mut header)
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::UnexpectedEof => ProjectError::Damaged("It ends too soon.".into()),
+            _ => ProjectError::Read(error),
+        })?;
+    if !header[18..].iter().all(|mode| [1, 2].contains(mode)) {
+        return Err(ProjectError::Damaged(
+            "Its description of itself cannot be read.".into(),
+        ));
+    }
     // Why: Merely opening a file in write-ahead mode makes SQLite create two others beside it.
     if header[18..] != [1, 1] {
         return Err(ProjectError::Refused(
@@ -510,14 +567,25 @@ fn weigh(path: &Path) -> Result<Option<Weight>, ProjectError> {
     let mut file = fs::File::open(path).map_err(ProjectError::Read)?;
     let mut buffer = vec![0; 64 * 1024];
     let mut weight = Weight::default();
-    let mut start = true;
+    let (mut start, mut blank) = (true, true);
     loop {
         let count = file.read(&mut buffer).map_err(ProjectError::Read)?;
         if count == 0 {
-            return Ok(Some(weight));
+            return match (start, blank) {
+                (true, _) => Err(ProjectError::Empty),
+                (false, true) => Err(ProjectError::Unknown),
+                (false, false) => Ok(Some(weight)),
+            };
         }
         if start && buffer[..count].starts_with(DATABASE) {
             return Ok(None);
+        }
+        // Why: Every model is one JSON object. The model reader allows any blank space before it.
+        if blank && let Some(first) = buffer[..count].trim_ascii_start().first() {
+            if *first != b'{' {
+                return Err(ProjectError::Unknown);
+            }
+            blank = false;
         }
         start = false;
         weight.add(&buffer[..count]);
@@ -534,6 +602,37 @@ impl Project {
     /// A project the person has not saved yet.
     pub fn new() -> Result<Self, ProjectError> {
         Store::empty().map(Self::over)
+    }
+
+    /// Copy only unsaved pages. No checkpoint bytes are written to disk.
+    pub fn checkpoint(&self, memory: &dyn Memory) -> Result<ProjectSnapshot, ProjectError> {
+        let source = self.ready()?;
+        let bytes = source.added_bytes()?;
+        let lease = memory::take(
+            memory,
+            "copying the project",
+            bytes.saturating_add(memory::FIXED),
+        )?;
+        let mut store = Store::empty()?;
+        rusqlite::backup::Backup::new(&source.link, &mut store.link)?.run_to_completion(
+            1024,
+            std::time::Duration::ZERO,
+            None,
+        )?;
+        if let Some(origin) = &source.origin {
+            let origin = origin.try_clone().map_err(ProjectError::Read)?;
+            if let Some(base) = &source.base {
+                // Why: Reopening the path later could attach a replacement with different solves.
+                unmoved(&origin)?;
+                changed_file::settled(&origin.path).map_err(ProjectError::Read)?;
+                format::attach(&store.link, &origin.path, base.database, false)?;
+                unmoved(&origin)?;
+                store.base = Some(base.clone());
+            }
+            store.origin = Some(origin);
+        }
+        store.retain(lease, bytes);
+        Ok(ProjectSnapshot { store, bytes })
     }
 
     // Why: Whatever reads or adds to the history first asks whether the file is still ours.
@@ -553,16 +652,30 @@ impl Project {
             let _held = memory::take(memory, "opening the model", weight.price())?;
             return Self::from_model_file(Origin::open(path).map_err(ProjectError::Read)?);
         }
-        let (store, model, bytes) = Store::attached(path, memory)?;
+        let (project, model, file, missing) = Self::open_database(path, memory)?;
+        // Why: examine already checked the declared totals under the opening grant.
+        let solves = u64::try_from(project.lock().last("solve"))
+            .map_err(|_| ProjectError::Damaged("The solve count is negative.".into()))?;
         Ok(OpenedProject {
-            missing: store
-                .base
-                .as_ref()
-                .map_or_else(Vec::new, |base| base.missing.clone()),
-            file: ProjectFile::describe(path, bytes, None, &model),
-            project: Self::over(store),
+            project,
             model,
+            file,
+            missing,
+            solves,
         })
+    }
+
+    pub(crate) fn open_database<M: FileModel>(
+        path: &Path,
+        memory: &dyn Memory,
+    ) -> Result<(Self, M, ProjectFile, Vec<String>), ProjectError> {
+        let (store, model, bytes) = Store::attached(path, memory)?;
+        let missing = store
+            .base
+            .as_ref()
+            .map_or_else(Vec::new, |base| base.missing.clone());
+        let file = ProjectFile::describe(path, bytes, None, &model);
+        Ok((Self::over(store), model, file, missing))
     }
 
     pub(crate) fn from_model_file(origin: Origin) -> Result<OpenedProject, ProjectError> {
@@ -582,6 +695,7 @@ impl Project {
             model: opened.model,
             file,
             missing: Vec::new(),
+            solves: 0,
         })
     }
 
@@ -591,6 +705,17 @@ impl Project {
 
     /// Read the model a state holds.
     pub fn model(&self, state: &str, memory: &dyn Memory) -> Result<Model, ProjectError> {
-        self.ready()?.model(state, memory)
+        self.ready()?.model(state, memory).map(|(model, _)| model)
+    }
+
+    /// Keep the model's grant until the caller has finished reading the state.
+    pub fn with_model<T>(
+        &self,
+        state: &str,
+        memory: &dyn Memory,
+        read: impl FnOnce(&Model) -> T,
+    ) -> Result<T, ProjectError> {
+        let leased = self.ready()?.model(state, memory)?;
+        Ok(read(&leased.0))
     }
 }

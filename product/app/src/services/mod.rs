@@ -1,5 +1,5 @@
 //! Compiled additions to the native session. A module and its declaration have the same stem.
-use crate::{Argument, Handler, Layer, Service, command_ingress::Request};
+use crate::{Argument, Handler, Layer, Service, close_guard::Loss, command_ingress::Request};
 use serde_json::Value;
 use std::{
     any::{Any, TypeId},
@@ -38,6 +38,36 @@ pub(crate) struct Context<'a> {
     pub state: &'a mut State,
 }
 
+pub(crate) struct ProjectRead<'a> {
+    pub project: Option<&'a swbpipe_project_store::Project>,
+    pub memory: &'a dyn swbpipe_project_store::Memory,
+    pub catalogue: &'a crate::Capabilities,
+    pub revision: u64,
+}
+
+impl<'a> ProjectRead<'a> {
+    pub(crate) fn recorded(
+        &self,
+        args: &Value,
+    ) -> Result<
+        (&'a swbpipe_project_store::Project, swbpipe_project_store::SolveTable, swbpipe_results::reader::Identity),
+        String,
+    > {
+        let project = self
+            .project
+            .ok_or("No solve is recorded in this project.")?;
+        let solve = args["solve"].as_str().ok_or("Name a solve.")?;
+        let table = project.table(solve).map_err(|e| e.to_string())?;
+        let identity = table
+            .recorded_identity(self.memory)
+            .map_err(|e| e.to_string())?;
+        if args["revision"] != identity.revision || args["state"] != identity.state {
+            return Err("The solve does not belong to this state and revision.".into());
+        }
+        Ok((project, table, identity))
+    }
+}
+
 pub(crate) type Answer = Result<Value, String>;
 pub(crate) type Choice = Result<Option<PathBuf>, String>;
 pub(crate) type Save = Box<dyn FnOnce(&dyn Fn() -> Choice) -> Answer + Send>;
@@ -58,6 +88,7 @@ pub(crate) struct Snapshot {
 pub(crate) type Receipt = serde_json::Map<String, Value>;
 
 pub(crate) struct Opened {
+    pub project: swbpipe_project_store::Project,
     pub snapshot: Snapshot,
     pub receipt: Receipt,
 }
@@ -68,27 +99,29 @@ pub(crate) struct SourceDialog {
     pub filter: &'static str,
     pub extension: &'static str,
     pub warning: &'static str,
-    pub message: &'static str,
+    pub act: &'static str,
     pub unavailable: &'static str,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Prompt {
     Save(Dialog),
-    Open { dialog: SourceDialog, unsaved: bool },
+    Open { dialog: SourceDialog, loss: Loss },
 }
 
 pub(crate) type Picker<'a> = dyn Fn(Prompt) -> Choice + 'a;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum DocumentFile {
-    Replace(SourceDialog, fn(&Path) -> Result<Opened, String>),
-    Persist(Dialog, fn(&Path, &Snapshot) -> Result<Receipt, String>),
+    Replace(SourceDialog, fn(&Path, &dyn swbpipe_project_store::Memory) -> Result<Opened, String>),
+    SaveProject(Dialog, fn(&Path, &swbpipe_project_store::Project, &Model, &dyn swbpipe_project_store::Memory) -> Result<Receipt, String>),
+    Persist(Dialog, fn(&Path, &swbpipe_project_store::Project, &Snapshot) -> Result<Receipt, String>),
 }
 
 #[derive(Debug)]
 pub(crate) enum Implementation {
     Document(DocumentFile),
+    ReadProject(fn(ProjectRead<'_>, &Request) -> Answer),
     Read(fn(Context<'_>, &Request) -> Answer),
     ChooseSave(Dialog, fn(Context<'_>, &Request) -> Result<Save, String>),
 }
@@ -108,8 +141,8 @@ impl Registration {
     fn handler(&self) -> Handler {
         match self.implementation {
             Implementation::Document(DocumentFile::Replace(..)) => Handler::ReplaceDocument,
-            Implementation::Document(DocumentFile::Persist(..)) => Handler::PersistDocument,
-            Implementation::Read(_) => Handler::SessionRead,
+            Implementation::Document(DocumentFile::Persist(..) | DocumentFile::SaveProject(..)) => Handler::PersistDocument,
+            Implementation::Read(_) | Implementation::ReadProject(_) => Handler::SessionRead,
             Implementation::ChooseSave(..) => Handler::ChooseSave,
         }
     }

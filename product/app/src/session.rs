@@ -1,12 +1,13 @@
 //! Both callers enter one serialized state transition. The window receives copies, never an editable document.
 mod document;
 mod files;
+mod project;
 #[cfg(feature = "native-smoke")]
 pub use files::DocumentChoice;
 #[cfg(test)]
 mod recorded_pages;
 use crate::capabilities::{Capabilities, Capability, Handler, Layer, Service};
-use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Work};
+use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Loss, Work};
 use crate::command_ingress::{Request, admit_raw};
 use crate::solve_jobs::{SolveBytes, SolveJobRegistry};
 use crate::wire::{Changes, Event, HistoryView, Outcome, Pack, Step, value};
@@ -46,7 +47,8 @@ struct Open<'a, D> {
     pack_revision: u64,
     active: Option<ActiveRequest>,
     next_request: u64,
-    close: CloseGuard,
+    close: Arc<Mutex<CloseGuard>>,
+    project: Option<swbpipe_project_store::Project>,
     solved: BTreeMap<String, u64>,
     services: services::State,
 }
@@ -59,7 +61,8 @@ impl<'a, D> Open<'a, D> {
             pack_revision: 1,
             active: None,
             next_request: 0,
-            close: CloseGuard::default(),
+            close: Arc::default(),
+            project: None,
             solved: BTreeMap::new(),
             services: services::State::default(),
         }
@@ -98,10 +101,10 @@ impl<'a, D> Open<'a, D> {
         self.pack_revision = versions.1;
         events.model_revision = self.revision;
         if documents.model {
-            self.close.changed(Work::Model);
+            self.guard().changed(Work::Model);
         }
         if documents.pack {
-            self.close.changed(Work::Pack);
+            self.guard().changed(Work::Pack);
         }
     }
 }
@@ -117,7 +120,7 @@ struct Events {
     model_revision: u64,
     opened_at: u64,
     readers: Vec<mpsc::Sender<Value>>,
-    sources: BTreeMap<String, Held<Model>>,
+    sources: BTreeMap<String, Arc<Held<Model>>>,
     announced: BTreeSet<String>,
     window: Option<Arc<dyn Fn(Value) + Send + Sync>>,
     pending: VecDeque<Value>,
@@ -171,6 +174,7 @@ struct Core<'a, D> {
     jobs: SolveJobRegistry,
     bindings: Bindings,
     picker: Mutex<()>,
+    project_writer: Arc<Mutex<()>>,
     #[cfg(feature = "native-smoke")]
     client: std::sync::OnceLock<WindowClient>,
 }
@@ -201,10 +205,37 @@ impl crate::Desktop {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct CloseAttempt {
+    request_id: u64,
+    attempt: u64,
+}
+
+pub(crate) struct CloseQuestion {
+    pub attempt: CloseAttempt,
+    pub kind: CloseKind,
+    pub text: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CloseAnswer {
+    Close(CloseKind),
+    Keep,
+    // Why: The work changed while the question was open, so it named the wrong loss.
+    AskAgain,
+}
+
 /// A private in-memory copy of acknowledged work, without jobs or active requests.
 pub struct Checkpoint<'a, D> {
     list: &'a Capabilities,
     state: Open<'a, D>,
+    project: Result<Option<swbpipe_project_store::ProjectSnapshot>, String>,
+}
+
+impl<'a, D> Checkpoint<'a, D> {
+    fn initial(list: &'a Capabilities, state: Open<'a, D>) -> Self {
+        Self { list, state, project: Ok(None) }
+    }
 }
 
 impl<D> Clone for Session<'_, D> {
@@ -230,20 +261,27 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     ) -> Result<Self, String> {
         let editor = History::new(Editor::new(&list.operations, model, pack)?.with_sources(inputs));
         let state = Open::new(Held::Records(editor), 1);
-        Self::resume(Checkpoint { list, state }, jobs, bindings)
+        Self::resume(Checkpoint::initial(list, state), jobs, bindings)
     }
 
     pub fn checkpoint(&self) -> Checkpoint<'a, D> {
+        let _writer = self.0.project_writer.lock().unwrap();
         let held = self.state();
+        // Why: The same guard covers publication of the record and its unsaved marker.
+        let guard = held.guard();
+        let project = held.project.as_ref().map(|p| p.checkpoint(&self.0.jobs))
+            .transpose().map_err(|e| e.to_string());
         Checkpoint {
             list: self.0.list,
+            project,
             state: Open {
                 document: held.document.clone(),
                 revision: held.revision,
                 pack_revision: held.pack_revision,
                 active: None,
                 next_request: held.next_request,
-                close: held.close.reopened(),
+                close: Arc::new(Mutex::new(guard.reopened())),
+                project: None,
                 solved: BTreeMap::new(),
                 services: services::State::default(),
             },
@@ -255,7 +293,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         mut jobs: SolveJobRegistry,
         bindings: Bindings,
     ) -> Result<Self, String> {
-        let Checkpoint { list, state: open } = checkpoint;
+        let Checkpoint { list, state: mut open, project } = checkpoint;
+        open.project = project?.map(|copy| copy.resume(&jobs))
+            .transpose().map_err(|e| e.to_string())?;
         for item in list.bindings() {
             if !bindings
                 .get(&item.name)
@@ -298,6 +338,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             jobs,
             bindings,
             picker: Mutex::new(()),
+            project_writer: Arc::default(),
             #[cfg(feature = "native-smoke")]
             client: std::sync::OnceLock::new(),
         })))
@@ -338,32 +379,85 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub fn unsaved(&self) -> BTreeMap<Work, u64> {
-        self.state().close.outstanding()
+        self.state().guard().outstanding()
     }
 
     pub fn acknowledged(&self, work: Work) -> Result<u64, String> {
-        let mut state = self.state();
-        if state.close.closing {
+        let state = self.state();
+        let mut guard = state.guard();
+        if guard.closing {
             return Err("The application is closing".into());
         }
-        Ok(state.close.changed(work))
+        Ok(guard.changed(work))
     }
 
     pub fn saved(&self, work: &Work, stamp: u64) -> bool {
-        self.state().close.saved(work, stamp)
+        self.state().guard().saved(work, stamp)
     }
 
     pub fn request_close(&self, kind: CloseKind) -> CloseDecision {
-        self.state().close.request(kind)
+        self.state().guard().request(kind)
     }
 
     pub fn resolve_close(&self, id: u64, attempt: u64, discard: bool) -> Option<CloseKind> {
-        self.state().close.resolve(id, attempt, discard)
+        self.state().guard().resolve(id, attempt, discard)
+    }
+
+    // Why: A session that cannot say is taken as open, so that the application asks.
+    pub(crate) fn closed(&self) -> bool {
+        let Ok(state) = self.0.open.lock() else {
+            return false;
+        };
+        state.close.lock().is_ok_and(|guard| guard.closing)
+    }
+
+    // Why: A save must not start between checking for a writer and committing to close.
+    pub(crate) fn try_writer(&self) -> std::sync::TryLockResult<MutexGuard<'_, ()>> {
+        self.0.project_writer.try_lock()
+    }
+
+    pub(crate) fn finish_writing(&self) {
+        drop(self.0.project_writer.lock());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn while_writing(&self, act: impl FnOnce()) {
+        let _writer = self.0.project_writer.lock().unwrap();
+        act();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_while_locked(&self) {
+        let _state = self.state();
+        panic!("a command failed while it held the session");
+    }
+
+    pub(crate) fn close_question(&self, kind: CloseKind) -> Option<CloseQuestion> {
+        let state = self.state();
+        let mut guard = state.guard();
+        let loss = Loss::of(&guard.outstanding(), 0);
+        let CloseDecision::Ask { request_id, attempt, kind } = guard.request(kind) else {
+            return None;
+        };
+        let act = match kind {
+            CloseKind::Window => "Closing the window",
+            CloseKind::Quit => "Quitting",
+        };
+        let text = loss.sentence(act).expect("a held close has something to lose");
+        Some(CloseQuestion { attempt: CloseAttempt { request_id, attempt }, kind, text })
+    }
+
+    pub(crate) fn answer_close(&self, shown: CloseAttempt, discard: bool) -> CloseAnswer {
+        match self.resolve_close(shown.request_id, shown.attempt, discard) {
+            Some(kind) => CloseAnswer::Close(kind),
+            None if discard => CloseAnswer::AskAgain,
+            None => CloseAnswer::Keep,
+        }
     }
 
     pub fn begin(&self, session: &str, request: &str) -> Result<Assistant<'a, D>, String> {
         let mut state = self.state();
-        if state.close.closing
+        if state.guard().closing
             || session.trim().is_empty()
             || request.trim().is_empty()
             || state.active.is_some()
@@ -417,6 +511,15 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     pub(crate) fn opens_file_dialog(&self, name: &str) -> bool {
         matches!(self.0.list.resolve(Layer::Window, name),
             Ok(Capability::Service(service)) if service.handler.chooser())
+    }
+
+    pub(crate) fn blocking_command(&self, name: &str) -> bool {
+        self.opens_file_dialog(name) || self.reads_project(name)
+    }
+
+    fn reads_project(&self, name: &str) -> bool {
+        self.0.list.implementations.get(name)
+            .is_some_and(|binding| matches!(binding.implementation, services::Implementation::ReadProject(_)))
     }
 
     pub(crate) fn window_with_chooser(
@@ -495,7 +598,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         let binding = self.0.list.implementations.get(name);
         let call = Request::parse_with_integers(&capability, raw, binding.map_or(&[], |r| r.integers))?;
         let mut open = self.state();
-        if open.close.closing {
+        if open.guard().closing {
             return Err("The application is closing".into());
         }
         if let Some(key) = assistant {
@@ -504,6 +607,11 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }
         }
         if let Some(binding) = binding {
+            if let services::Implementation::ReadProject(read) = binding.implementation {
+                let owner = open.close.clone();
+                drop(open);
+                return self.read_project(owner, assistant, &call, read);
+            }
             let state = &mut *open;
             let context = services::Context {
                 layer,
@@ -522,6 +630,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             };
             return match binding.implementation {
                 services::Implementation::Read(read) => read(context, &call),
+                services::Implementation::ReadProject(_) => unreachable!(),
                 services::Implementation::Document(action) => {
                     let answer = self.document_file(open, action, call.expected.model, choose);
                     Events::deliver(&self.0.events);
@@ -749,21 +858,24 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }
             Handler::Solve => {
                 check_revision("model", call.expected.model, open.revision)?;
+                let mode = text(args, "mode")?;
+                let source = open.document.snapshot();
+                let publishing = open.publishing(jobs, &source, &self.0.list.kinds, writer, mode, self.0.project_writer.clone())?;
                 let (input, state) = open.document.projection()?;
                 let mut events = self.0.events.lock().unwrap();
                 let receipt = solve_command::start_preview_mechanics_job(
-                    jobs,
+                    &publishing,
                     open.revision,
                     state,
                     &input,
-                    text(args, "mode")?,
+                    mode,
                 )?;
                 open.solved.retain(|key, _| jobs.known(key));
                 open.solved.insert(receipt.job_id.clone(), open.revision);
                 if receipt.state != "failed" {
                     events
                         .sources
-                        .insert(receipt.job_id.clone(), open.document.snapshot());
+                        .insert(receipt.job_id.clone(), source);
                 }
                 events.send(value(Event::Progress {
                     revision: open.revision,
@@ -881,11 +993,17 @@ impl<D: Document + Serialize> Assistant<'_, D> {
 
     pub fn tools(&self) -> Result<BTreeMap<String, Value>, String> {
         let state = self.session.state();
-        if state.active_key() != Some(&self.key) || state.close.closing {
+        if state.active_key() != Some(&self.key) || state.guard().closing {
             return Err("The request has ended".into());
         }
         Ok(self.session.0.list.descriptions(Layer::Assistant))
     }
+
+    /// A recorded reply can outlive a preview. The native registration identifies its source.
+    pub fn reads_project(&self, name: &str) -> bool {
+        self.session.0.list.resolve(Layer::Assistant, name).is_ok() && self.session.reads_project(name)
+    }
+
     pub fn call(&self, name: &str, raw: &str) -> Result<Value, String> {
         self.session.invoke(Some(&self.key), name, raw, None)
     }

@@ -250,8 +250,11 @@ struct AdmittedInput {
     max_grant: u64,
 }
 
+type RecordSolve = Arc<dyn Fn(&SolveBytes, &mut dyn FnMut() -> Result<(), String>) -> Result<(), String> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct SolveJobRegistry {
+    record: Option<RecordSolve>,
     jobs: Arc<Mutex<SolveJobTable>>,
     pool: Arc<MemoryPool>,
     launcher: Arc<dyn WorkerLauncher>,
@@ -265,6 +268,8 @@ pub struct SolveJobRegistry {
     pub(crate) reference_output: bool,
     #[cfg(test)]
     pub(crate) after_disposal: Option<Arc<dyn Fn() + Send + Sync>>,
+    #[cfg(test)]
+    pub(crate) before_record_commit: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 fn thread_spawn(job: Box<dyn FnOnce() + Send + 'static>) -> std::io::Result<()> {
@@ -386,6 +391,10 @@ impl SolveJobRegistry {
         self
     }
 
+    pub(crate) fn recording(&self, record: RecordSolve) -> Self {
+        Self { record: Some(record), ..self.clone() }
+    }
+
     pub(crate) fn notify(&mut self,delivered:impl Fn(SolveJobStatusReport)+Send+Sync+'static) {
         self.delivered=Arc::new(delivered);
     }
@@ -411,6 +420,7 @@ impl SolveJobRegistry {
 
     pub(crate) fn with_hooks(pool: Arc<MemoryPool>, launcher: Arc<dyn WorkerLauncher>, spawn: SpawnFn) -> Self {
         Self {
+            record: None,
             jobs: Arc::default(),
             pool,
             launcher,
@@ -424,6 +434,8 @@ impl SolveJobRegistry {
             reference_output: false,
             #[cfg(test)]
             after_disposal: None,
+            #[cfg(test)]
+            before_record_commit: None,
         }
     }
 
@@ -738,39 +750,62 @@ impl SolveJobRegistry {
         lease: Lease,
 
     ) {
-        let mut table = self.table();
-        let retained = table.counts().retained;
+        let solved = {
+            let mut table = self.table();
+            let Some(record) = table.records.get_mut(job_id) else { return };
+            if record.cancellation_requested {
+                drop(table);
+                self.finish_cancelled(job_id, CancelPoint::AtPublication, None);
+                return;
+            }
+            record.queue_reason = None;
+            record.worker = None;
+            record.resource.worker_grant_bytes = None;
+            SolveBytes {
+                revision: record.revision, state: std::mem::take(&mut record.source_state),
+                job: job_id.to_owned(), frame: Arc::new(result), reservation: lease,
+            }
+        };
+        // Why: Leave the job running and cancellable until the last row has been written.
+        let mut admitted = None;
+        let mut full = None;
+        let mut admit = || {
+            let table = self.table();
+            if table.records.get(job_id).is_none_or(|r| r.cancellation_requested) {
+                return Err("The solve was cancelled.".into());
+            }
+            let retained = table.counts().retained;
+            if retained >= MAX_RETAINED_RESULTS {
+                full = Some(ResourceRefusal::RetentionFull { retained, limit: MAX_RETAINED_RESULTS });
+                return Err("The preview limit has been reached.".into());
+            }
+            // Why: Keep the slot from final admission through commit, guard stamp and publication.
+            admitted = Some(table);
+            Ok(())
+        };
+        let outcome = match &self.record {
+            Some(keep) => keep(&solved, &mut admit),
+            None => admit(),
+        };
+        let mut table = admitted.unwrap_or_else(|| self.table());
         let Some(record) = table.records.get_mut(job_id) else { return };
         if record.cancellation_requested {
             drop(table);
-            drop(result);
-            drop(lease);
             self.finish_cancelled(job_id, CancelPoint::AtPublication, None);
             return;
         }
-
-        if retained >= MAX_RETAINED_RESULTS {
-            drop(table);
-            drop(result);
-            drop(lease);
-            let refusal = ResourceRefusal::RetentionFull { retained, limit: MAX_RETAINED_RESULTS };
+        if let Some(refusal) = full {
             self.pool.record_refusal(&refusal);
-            self.finish(job_id, |record| {
-                record.state = JobState::Refused;
-                record.resource_refusal = Some(refusal);
-            });
-            return;
+            record.state = JobState::Refused;
+            record.resource_refusal = Some(refusal);
+        } else if let Err(reason) = outcome {
+            record.state = JobState::Refused;
+            record.error_message = Some(format!("Could not record this solve. {reason}"));
+        } else {
+            record.state = JobState::Completed;
+            record.error_message = None;
+            record.result = Some(Arc::new(solved));
         }
-        record.state = JobState::Completed;
-        record.queue_reason = None;
-        record.error_message = None;
-        record.worker = None;
-        record.resource.worker_grant_bytes = None;
-
-        record.result=Some(Arc::new(SolveBytes{
-            revision:record.revision, state:std::mem::take(&mut record.source_state),
-            job:job_id.to_owned(),frame:Arc::new(result),reservation:lease,
-        }));
         table.prune();
     }
 
@@ -809,6 +844,13 @@ impl SolveJobRegistry {
         if let Some(observe) = &self.after_disposal {
             observe();
         }
+    }
+
+    // Why: A solve the person has stopped is no loss, even while its worker is still ending.
+    pub(crate) fn unfinished(&self) -> std::collections::BTreeSet<String> {
+        self.table().records.iter()
+            .filter(|(_, row)| !row.state.terminal() && !row.cancellation_requested)
+            .map(|(id, _)| id.clone()).collect()
     }
 
     pub(crate) fn known(&self, job_id: &str) -> bool {

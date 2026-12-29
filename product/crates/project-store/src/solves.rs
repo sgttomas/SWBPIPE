@@ -4,6 +4,7 @@ use crate::{
     digests::Stream,
     format::{check_name, nameable, shown},
     memory::{self, Memory},
+    model_document_shape::FileModel,
     results_write::Written,
     states::{self, check_save},
 };
@@ -38,11 +39,14 @@ pub struct CaseOutcome {
     pub result: CaseEnd,
 }
 
-/// A solve to record against a state already in the history.
-pub struct NewSolve<'a> {
+/// A solve and the identity of the state it was given.
+pub type NewSolve<'a> = Input<'a, Model>;
+
+// Why: Only the editable specialization leaves this module through the production API.
+pub struct Input<'a, M> {
     pub state: &'a str,
     /// The model the solve was given.
-    pub model: &'a Model,
+    pub model: &'a M,
     /// The solved rows, with the status and messages the solve gave. All of it is recorded.
     pub table: &'a Held,
     pub mode: &'a str,
@@ -301,18 +305,14 @@ impl Store {
         )?;
         self.keep(lease, before)
     }
-}
 
-impl Project {
-    /// Record a solve once, against the state whose model it solved.
-    pub fn record_solve(
-        &self,
-        solve: NewSolve<'_>,
+    fn record_solve(
+        &mut self,
+        state: Option<i64>,
+        solve: Input<'_, impl FileModel>,
         memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), ProjectError> {
-        let mut store = self.ready()?;
-        check_name(&solve.table.identity().solve)?;
-        let state = store.state_known(solve.state)?;
         let identity = solve.table.identity();
         for solved in [solve.model.state_id(), identity.state.clone()] {
             if solved != solve.state {
@@ -322,7 +322,7 @@ impl Project {
                 });
             }
         }
-        if store.solve_known(&identity.solve)? {
+        if self.solve_known(&identity.solve)? {
             return Err(ProjectError::Fixed(format!("Solve {}", identity.solve)));
         }
         // Why: Taken apart from the rows, the messages could be those of another solve.
@@ -337,7 +337,16 @@ impl Project {
         };
         let text = memory::written(&head)? + context.len() as u64;
         let text = text + identity.solve.len() as u64;
-        let written = || {
+        // Why: A first solve adds the same compressed model that record_state would keep.
+        let text = match state {
+            Some(_) => text,
+            None => text.saturating_add(solve.model.stored().len() as u64),
+        };
+        let written = |store: &Store| {
+            let state = match state {
+                Some(id) => id,
+                None => store.insert_state(solve.model, solve.state, &head.recorded)?,
+            };
             Ok(Written {
                 name: &identity.solve,
                 state,
@@ -346,7 +355,53 @@ impl Project {
                 context: &context,
             })
         };
-        store.write_solve(solve.table, written, text, memory)
+        self.write_solve(solve.table, written, text, memory, admit)
+    }
+}
+
+impl Project {
+    /// Record a solve once against a state already in the history.
+    pub fn record_solve(
+        &self,
+        solve: NewSolve<'_>,
+        memory: &dyn Memory,
+    ) -> Result<(), ProjectError> {
+        let mut store = self.ready()?;
+        check_name(&solve.table.identity().solve)?;
+        let state = store.state_known(solve.state)?;
+        store.record_solve(Some(state), solve, memory, || Ok(()))
+    }
+
+    /// Record a completed solve and, if new, its model state in the same transaction.
+    pub fn record_solved_state(
+        &self,
+        solve: NewSolve<'_>,
+        memory: &dyn Memory,
+    ) -> Result<(), ProjectError> {
+        self.record_solved_state_if(solve, memory, || Ok(()))
+    }
+
+    /// Ask the caller for final admission after inserting all rows, before committing.
+    /// A refusal rolls back the whole transaction. The callback must not reenter this store.
+    pub fn record_solved_state_if(
+        &self,
+        solve: NewSolve<'_>,
+        memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), ProjectError> {
+        self.record_input(solve, memory, admit)
+    }
+
+    pub(crate) fn record_input(
+        &self,
+        solve: Input<'_, impl FileModel>,
+        memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), ProjectError> {
+        let mut store = self.ready()?;
+        check_name(&solve.table.identity().solve)?;
+        let state = store.state_row(solve.state)?;
+        store.record_solve(state, solve, memory, admit)
     }
 
     /// List every state with the solves recorded against it, in the order they were recorded.
@@ -386,7 +441,7 @@ impl Project {
         let store = self.ready()?;
         let (solve, _) = store.solve_row(solve)?;
         store.sound(solve, memory)?;
-        let _held = memory::take(memory, "the solve's messages", store.context_bytes(solve)?)?;
+        let _held = memory::take(memory, "the solve's messages", store.context_bytes(solve, false)?)?;
         store.context(solve)
     }
 }

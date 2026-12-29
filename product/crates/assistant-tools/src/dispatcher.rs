@@ -50,7 +50,12 @@ impl<F: Fn(&str, u64) -> bool> Dispatcher<F> {
         }
         *replies = Replies::default();
         match numeric::invoke(&self.actor, &call.tool, &call.arguments) {
-            Ok(answer) => replies.start(&call.tool, &call.item.0, answer),
+            Ok(answer) => replies.start(
+                &call.tool,
+                &call.item.0,
+                answer,
+                self.actor.reads_project(&call.tool),
+            ),
             Err(error) => ToolOutput::failure(error),
         }
     }
