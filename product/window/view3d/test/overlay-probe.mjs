@@ -80,18 +80,20 @@ async function observeDrawing(report, commands) {
     const support = single(fields("Drawing support"), "support picker").value;
     return {mark:mark(), support, labels, si, body, legend, definitions, sources, peak, scene:canvas().drawingObservation,sequence,image};
   }
-  async function pickPipe(id) {
+  async function pickSymbol(kind, id) {
     await click("Labels");
     await settle();
-    // Why: The projected midpoint tests the canvas hit target independently of label placement.
+    // Why: Labels can be hidden in a crowded view. Pick the pipe midpoint or a point inside the anchor.
     const c = canvas(), scene = c.drawingObservation;
-    const member = single(scene.meshes.filter(m => m.layer === "model" && m.key === JSON.stringify(["pipe", id])), id);
+    const mesh = single(scene.meshes.filter(m => m.layer === "model" && m.key === JSON.stringify([kind, id])), id);
+    const target = mesh.matrix.slice(12);
+    if (kind === "support") target[1] -= .2;
     const transform = (m, v) => [0,1,2,3].map(i => v.reduce((s, k, j) => s + m[i + j*4]*k, 0));
-    const [x,y,,w] = transform(scene.projection, transform(scene.view, member.matrix.slice(12)));
+    const [x,y,,w] = transform(scene.projection, transform(scene.view, target));
     const rect = c.getBoundingClientRect();
     const pointer = {pointerId:1, isPrimary:true, bubbles:true, button:0,
       clientX:rect.left + rect.width*(1+x/w)/2, clientY:rect.top + rect.height*(1-y/w)/2};
-    if (document.elementFromPoint(pointer.clientX, pointer.clientY) !== c) throw Error("Pipe midpoint is covered");
+    if (document.elementFromPoint(pointer.clientX, pointer.clientY) !== c) throw Error("Covered drawing target " + id);
     for (const type of ["pointerdown", "pointerup"]) c.parentElement.dispatchEvent(new PointerEvent(type, pointer));
     await settle();
     await click("Labels");
@@ -154,7 +156,7 @@ async function observeDrawing(report, commands) {
     window.selectionTrial.select({kind, id});
     const given = await highlighted(kind, id);
     const other = kind[0] + (kind === "support" ? "14" : "13");
-    if (kind === "pipe") await pickPipe(other);
+    if (kind === "pipe") await pickSymbol(kind, other);
     else await click("Select " + kind + " " + other + " in drawing");
     await settle();
     report.selections.push({given, returned:await highlighted(kind, other)});
@@ -208,7 +210,7 @@ async function observeDrawing(report, commands) {
     await choose("Drawing support", "s11");
     await highlighted("support", "s11");
     const spring = await inspect();
-    await click("Select support s10 in drawing");
+    await pickSymbol("support", "s10");
     await settle();
     await highlighted("support", "s10");
     const snapshot = await inspect();
