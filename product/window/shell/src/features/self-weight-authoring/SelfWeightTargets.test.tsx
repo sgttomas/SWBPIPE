@@ -156,3 +156,53 @@ test("the evidence planner sends exact pipe references only and discards a propo
   assert.equal(field("Plan pipe 1").value,"a");
   assert.equal(calls.length,0);
 });
+
+test("Refresh keeps exact load IDs including whitespace twins, placeholders, U+FEFF and quoted labels",async()=>{
+  const loads=["w 1","w  1","w\t1","w\n1","w\r1","w\u00a01","w\u20001","w\u20281","w\u00071",
+    "Choose a load…",'"Choose a load…"',"None","w, 1","\ufeff",'"\\ufeff"'];
+  const {calls}=trial(weight,[row("pipe","p"),...loads.map(id=>row("weight_load",id,{elements:entered(["p"])}))],
+    {offered:offers("update_load")});
+  enter(mode,"refresh");
+  const selector="Existing weight load";
+  const labels=Array.from(field(selector).options,o=>o.label);
+  assert.deepEqual(options(selector),["",...loads]);
+  assert.equal(new Set(labels).size,labels.length);
+  assert.equal(read("Weight load count"),String(loads.length));
+  assert.equal(labels[6],'"w\\u00a01"');
+  assert.equal(labels[9],'"w\\u00071"');
+  assert.equal(labels[14],'"\\ufeff"');
+  for (const [i,load] of loads.entries()) {
+    assert.equal(read("Weight load "+(i+1)),labels[i+1]);
+    enter(selector,load);
+    assert.equal(read(labels[i+1]+" · Elements"),"p");
+    enter("Weight parts","lining");
+    await click(update);
+    assert.deepEqual(calls[i].changes[0].arguments,{target:load,record:"weight_load",values:{parts:["lining"]}});
+  }
+});
+
+test("selected U+FEFF pipe stays distinct from empty controls and fallback text",async()=>{
+  const selected=row("pipe","\ufeff");
+  const {calls}=trial(weight,[selected,row("pipe","Not supplied"),row("pipe","Choose…"),
+    row("weight_load","None",{elements:entered(["Not supplied"])})],{offered:offers("update_load"),selected});
+  assert.equal(read("Weight loads"),'"None"');
+  edit("None");
+  assert.equal(read('"None" · Elements'),'"Not\\u0020supplied"');
+  assert.deepEqual(Array.from(field(first).options,o=>o.label),
+    ["Choose…",'"\\ufeff"','"Not\\u0020supplied"','"Choose…"']);
+  await click('Use selected pipe "\\ufeff"');
+  await click(update);
+  assert.deepEqual(calls[0].changes[0].arguments,{target:"None",record:"weight_load",values:{elements:["\ufeff"]}});
+});
+
+test("only Unicode White_Space at the edges makes an otherwise nonempty identity invalid",()=>{
+  const data=new window.FormData();
+  data.set("load","\ufeff");
+  for (const id of [" a","a\u0085","\u00a0","b\n"]) {
+    data.set("elements",id);
+    assert.throws(()=>selfWeightPlanBatch(data,0,false),/Choose each weight member/);
+  }
+  data.set("elements","\ufeffp\ufeff");
+  assert.deepEqual(selfWeightPlanBatch(data,0,false)[0].arguments,
+    {record:"weight_load",target:"\ufeff",values:{elements:["\ufeffp\ufeff"]}});
+});

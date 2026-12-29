@@ -3,7 +3,7 @@ import type {Entry, EntryProps, Change} from "../entry/types.js";
 import {Commit, Current, Input, numeric, quantity, text} from "../entry/controls.js";
 import {orderedElements} from "../model-data/modelDataIntents.js";
 import {EngineFeedback, type OperationOutcomeDiagnostic} from "../condition-sets/engineCheckedQueue.js";
-import {SelfWeightTargets, StoredWeightTargets, targetLabel, weightTargets} from "./SelfWeightTargets.js";
+import {SelfWeightTargets, StoredWeightTargets, targetLabel, weightIdentity, weightTargets} from "./SelfWeightTargets.js";
 
 type Plan = {
   source_model_hash: string;
@@ -31,10 +31,10 @@ function weightInputs(data: FormData, create: boolean) {
 
 // Why: Generated evidence cannot replace weight inputs or an entered action.
 export function selfWeightPlanBatch(data: FormData, position: number, create: boolean): Change[] {
-  const target = text(data, "load");
+  const target = weightIdentity(data.get("load"),"Enter a weight load identity.");
   const values = weightInputs(data, create);
   if (!create) return [{operation:"update_load", arguments:{target, record:"weight_load", values}}];
-  const caseId = text(data, "caseId");
+  const caseId = weightIdentity(data.get("caseId"),"Enter a case identity.");
   if (data.get("empty") !== "Start empty" || data.get("regions") !== "No pressure regions") {
     throw Error("Choose an empty case and no pressure regions explicitly.");
   }
@@ -78,7 +78,7 @@ function WeightEvidence({read, project, revision, pipes}: Pick<EntryProps,"read"
       const value = text(data, "gravity");
       if (!(Number(value) > 0)) throw Error("Enter a positive acceleration opposite project up.");
       const reply = await read("generate_self_weight_operation_plan", {
-        case_id: text(data,"caseId"), label: text(data,"label"), pipe_refs: weightTargets(data,true),
+        case_id: weightIdentity(data.get("caseId"),"Enter a case identity."), label: text(data,"label"), pipe_refs: weightTargets(data,true),
         gravity: {value:numeric(up[0] === "+" ? "-" + value.trim().replace(/^\+/, "") : value),
           unit:text(data,"gravityUnit"), axis:"global_" + up[1].toLowerCase()},
         provenance:text(data,"provenance")
@@ -108,7 +108,8 @@ function WeightEvidence({read, project, revision, pipes}: Pick<EntryProps,"read"
     {error && <p role="alert">{error}</p>}
     {review && <div>
       <p>{review.changes.length} proposed changes for {review.source_evidence.length} generated loads at revision {revision}.</p>
-      <span id={prefix}>Proposed pipe count</span>{" "}<output aria-labelledby={prefix}>{review.source_evidence.length}</output>
+      <span id={prefix}>{review.source_evidence.every(item=>item.pipe_id && item.generated_payload?.target?.pipe)
+        ? "Proposed pipe count" : "Proposed load count"}</span>{" "}<output aria-labelledby={prefix}>{review.source_evidence.length}</output>
       {review.source_evidence.map((item,i)=><div key={i}>
         <span id={prefix+"-source-"+i}>Evidence pipe {i+1}</span>{" "}
         <output aria-labelledby={prefix+"-source-"+i}>{item.pipe_id ? targetLabel(item.pipe_id) : "Not supplied"}</output>{" "}
@@ -135,8 +136,14 @@ export function SelfWeightPlanPanel(props: EntryProps) {
   const target = existing.find(row => row.id === load);
   return <section id="self-weight-plan" tabIndex={-1} aria-label="Self-weight planning">
     <h3>Plan self-weight loads</h3>
-    <div id={summary}>Weight loads</div>
-    <output aria-labelledby={summary}>{existing.map(row => row.id).join(", ") || "None"}</output>
+    <div id={summary}>Weight load count</div>
+    <output aria-labelledby={summary}>{existing.length}</output>
+    {existing.length ? existing.map((row,index) => <div key={row.id}>
+      <span id={summary+index}>{existing.length === 1 ? "Weight loads" : "Weight load " + (index+1)}</span>{" "}
+      <output aria-labelledby={summary+index}>{targetLabel(row.id)}</output>
+    </div>) : <div>
+      <span id={summary+"-empty"}>Weight loads</span>{" "}<output aria-labelledby={summary+"-empty"}>None</output>
+    </div>}
     <Current row={project} fields={["up"]}/>
     <p>Enter positive gravity. It acts opposite project up. Load gravity is separate from the conversion used for a mass per length.</p>
     <label>Self-weight action<select aria-label="Self-weight action" value={mode} onChange={event => {
@@ -150,23 +157,27 @@ export function SelfWeightPlanPanel(props: EntryProps) {
       <label>Existing weight load<select aria-label="Existing weight load" value={load} onChange={event => {
         setLoad(event.target.value);
       }}>
-        <option value="">Choose a load…</option>{existing.map(row => <option key={row.id}>{row.id}</option>)}
+        <option value="">Choose a load…</option>{existing.map(row => <option key={row.id} value={row.id}>{targetLabel(row.id)}</option>)}
       </select></label>
-      <Current row={target} fields={target && Object.keys(target.fields).filter(key=>key!=="elements")}/>
+      {target && <Current row={{...target,id:targetLabel(target.id)}}
+        fields={Object.keys(target.fields).filter(key=>key!=="elements")}/>}
       {target && <StoredWeightTargets row={target}/>}
       <p>Weight loads retain their inputs. Change only the inputs to replace. Other actions in the case are unchanged.</p>
     </>}
     {(create || target) && <Commit key={JSON.stringify([mode,load])} label={create ? "Create self-weight case" : "Update self-weight"}
-      build={data => selfWeightPlanBatch(data, records.length, create)}>
+      build={data => {
+        if (target) data.set("load",target.id);
+        return selfWeightPlanBatch(data, records.length, create);
+      }}>
       <fieldset><legend>Load case and gravity</legend>
-        {create ? <>
+        {create && <>
           <Input name="caseId" label="Self-weight case ID" required/>
           <Input name="label" label="Self-weight case label" required/>
           <Input name="category" label="Case category" required/>
           <Input name="empty" label="Initial loads" options={["Start empty"]} required/>
           <Input name="regions" label="Pressure regions" options={["No pressure regions"]} required/>
           <Input name="load" label="Weight load id" required/>
-        </> : <input type="hidden" name="load" value={load}/>}
+        </>}
         <Input name="gravity" label="Gravity value" units={["m/s^2"]} required={create}/>
         <Input name="parts" label="Weight parts" required={create}/>
         <p>Enter comma-separated parts · {parts.join(", ")}</p>

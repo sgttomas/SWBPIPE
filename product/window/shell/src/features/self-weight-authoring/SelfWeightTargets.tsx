@@ -6,16 +6,27 @@ import type {EntryProps} from "../entry/types.js";
 const kinds=new Set(["pipe","bend","tee","branch","reducer","valve","flange","expansion_joint",
   "rigid","olet","instrument","cap","unclassified"]);
 
-// Why: Native option labels collapse whitespace. Keep potentially identical labels distinguishable.
-export function targetLabel(id:string) {
-  if (id==="Choose…" || /[\\"]|[^\S ]|  /.test(id)) return JSON.stringify(id).replaceAll(" ","\\u0020");
+// Why: Option text collapses whitespace. Escape invisible separators and literal lookalikes only for display.
+export function targetLabel(id: string) {
+  if (!["Choose…","Choose a load…","Not supplied","None","Empty list","Not entered"].includes(id) &&
+      !/["\\]|^ | $|  |[^\S ]|[\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(id)) return id;
+  return JSON.stringify(id).replace(/[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, char =>
+    char.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4,"0")).join(""));
+}
+
+// Why: IF-02 rejects outer Unicode White_Space. JavaScript trim also strips legal U+FEFF identities.
+export function weightIdentity(id: FormDataEntryValue | null, message: string) {
+  if (typeof id !== "string" || !id || /^\p{White_Space}|\p{White_Space}$/u.test(id)) {
+    throw Error(message);
+  }
   return id;
 }
 
 export function weightTargets(data:FormData,create:boolean) {
-  const ids=data.getAll("elements");
-  if (!create && (!ids.length || (ids.length===1 && ids[0]===""))) return undefined;
-  if (!ids.length || ids.some(id=>typeof id!=="string" || !id.trim())) throw Error("Choose each weight member.");
+  const rows=data.getAll("elements");
+  if (!create && (!rows.length || (rows.length===1 && rows[0]===""))) return undefined;
+  if (!rows.length) throw Error("Choose each weight member.");
+  const ids=rows.map(id=>weightIdentity(id,"Choose each weight member."));
   if (new Set(ids).size!==ids.length) throw Error("Choose each weight member only once.");
   return ids;
 }
@@ -72,13 +83,14 @@ export function StoredWeightTargets({row}:{row:TableRow}) {
   const entry=row.fields.elements?.entered;
   if (!entry || !Array.isArray(entry.value)) return null;
   const ids=entry.value;
+  const label=targetLabel(row.id);
   return <dl className="entry-values">
-    <div><dt id={key}>{row.id} · Member count</dt><dd><output aria-labelledby={key}>{ids.length}</output></dd></div>
+    <div><dt id={key}>{label} · Member count</dt><dd><output aria-labelledby={key}>{ids.length}</output></dd></div>
     {ids.map((id,i)=><div key={id}>
-      <dt id={key+i}>{row.id} · {ids.length===1 ? "Elements" : "Member "+(i+1)}</dt>
+      <dt id={key+i}>{label} · {ids.length===1 ? "Elements" : "Member "+(i+1)}</dt>
       <dd><output aria-labelledby={key+i}>{targetLabel(id)}</output></dd>
     </div>)}
-    <div><dt id={key+"-source"}>{row.id} · Elements source</dt>
+    <div><dt id={key+"-source"}>{label} · Elements source</dt>
       <dd><output aria-labelledby={key+"-source"}>{entry.source.pending && <strong>Pending · </strong>}{sourceText(entry.source)}</output></dd></div>
   </dl>;
 }
