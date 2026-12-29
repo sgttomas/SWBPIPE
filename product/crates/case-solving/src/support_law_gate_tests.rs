@@ -1648,3 +1648,123 @@ mod table {
 
 
 use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration;
+
+thread_local! {
+    static RESIDUAL_FAULT: std::cell::Cell<Option<(usize, f64)>> = const { std::cell::Cell::new(None) };
+}
+
+pub(super) fn perturb_residual(dof: usize, read: open_pipe_stress_result_export::support_law::Read)
+    -> open_pipe_stress_result_export::support_law::Read
+{
+    match RESIDUAL_FAULT.with(|fault| fault.get()) {
+        Some((d, value)) if d == dof => open_pipe_stress_result_export::support_law::Read::One(value),
+        _ => read,
+    }
+}
+
+fn refined_open_gap(length: f64, wall: f64) -> Value {
+    let mut doc = document_at(Route::Exact, (10., 0., 0.), vec![gap("support:gap", "UX", "positive", 10.)],
+        &[("x", 1000.), ("y", 100.)]);
+    let model = &mut doc["model"];
+    let norm = 1.04_f64.sqrt();
+    model["nodes"].as_array_mut().unwrap().push(json!({
+        "id":"tip","position":{"x":10.+length/norm,"y":0.2*length/norm,"z":0.},"provenance":PROV
+    }));
+    let mut arm = model["pipe_segments"][0].clone();
+    arm["id"] = json!("arm");
+    arm["from"] = json!("node:1");
+    arm["to"] = json!("tip");
+    arm["section"]["outside_diameter"] = q(0.5, "m");
+    arm["section"]["wall_thickness"] = q(wall, "m");
+    arm["y_reference"] = json!({"x":0.,"y":0.,"z":1.});
+    model["pipe_segments"].as_array_mut().unwrap().push(arm);
+    for load in model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap() {
+        load["target"]["node"] = json!("tip");
+    }
+    doc
+}
+
+#[test]
+fn refined_open_gap_separates_action_total_and_equilibrium_residual() {
+    use crate::corrected_displacement_tests::NONLINEAR_REACTION_PROBE;
+    let doc = refined_open_gap(0.05, 0.05);
+    for mode in MODES {
+        let label = format!("refined free gap {mode:?}");
+        NONLINEAR_REACTION_PROBE.with(|p| *p.borrow_mut() = Some(Vec::new()));
+        let (out, calls) = solve_recorded(&doc, mode, None);
+        let vectors = NONLINEAR_REACTION_PROBE.with(|p| p.borrow_mut().take().unwrap());
+        assert_published(&out, &label);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(vectors.len(), 1);
+        let bound = reported_row_bound(6);
+        assert_eq!(calls[0].bounds[0].1, Some(bound));
+        assert_eq!(calls[0].totals, [("node:1".to_string(), "UX", Some(0.0))]);
+        assert_eq!(vectors[0].published[6], 0.0);
+        let raw = vectors[0].loop_reactions[6];
+        assert_eq!(calls[0].equilibrium_totals, [("node:1".to_string(), "UX", Some(raw))]);
+        assert!(raw != 0.0 && raw.abs() < bound, "{label}: residual {raw} bound {bound}");
+        let force = out["results"].as_array().unwrap().iter().find(|row| row["kind"] == REACTION).unwrap();
+        assert_eq!(force["value"], 0.0);
+
+        HANDED.with(|h| h.set(100. * bound));
+        let (wrong_total, calls) = solve_recorded(&doc, mode, Some(|_, _, _, totals| {
+            totals[6] = HANDED.with(|h| h.get());
+        }));
+        assert!(calls[0].laws.contains(&Law::NodeOutOfBalance));
+        assert_refused(&wrong_total, "support:gap", Law::NodeOutOfBalance.sentence(), &label);
+
+        let (wrong_force, calls) = solve_recorded(&doc, mode, Some(|_, _, rows, _| {
+            set_force(rows, "support:gap", "Fx", HANDED.with(|h| h.get()));
+        }));
+        assert_eq!(calls[0].totals[0].2, Some(0.0));
+        assert!(calls[0].laws.contains(&Law::NodeOutOfBalance));
+        assert_refused(&wrong_force, "support:gap", Law::ReleasedCarriesForce.sentence(), &label);
+
+        RESIDUAL_FAULT.with(|fault| fault.set(Some((6, 100. * bound))));
+        let (wrong_residual, calls) = solve_recorded(&doc, mode, None);
+        RESIDUAL_FAULT.with(|fault| fault.set(None));
+        assert_eq!(calls[0].totals[0].2, Some(0.0));
+        assert!(calls[0].laws.contains(&Law::NodeOutOfBalance));
+        assert_refused(&wrong_residual, "support:gap", Law::NodeOutOfBalance.sentence(), &label);
+    }
+}
+
+#[test]
+fn a_refined_open_gap_keeps_the_actual_free_row_bound() {
+    let doc = refined_open_gap(0.009488369010721408, 0.249);
+    for mode in MODES {
+        let (out, calls) = solve_recorded(&doc, mode, None);
+        assert_published(&out, "unmodified open gap");
+        let bound = reported_row_bound(6);
+        assert_eq!(calls[0].bounds[0].1, Some(bound));
+        assert_eq!(calls[0].totals[0].2, Some(0.0));
+        assert!(bound > 11.0, "{mode:?}: {bound}");
+        for value in [11.0, 0.99 * bound, 1.01 * bound] {
+            HANDED.with(|h| h.set(value));
+            let change_total: Alter = |_, _, _, total| total[6] = HANDED.with(|h| h.get());
+            let change_force: Alter = |_, _, rows, _| set_force(rows, "support:gap", "Fx", HANDED.with(|h| h.get()));
+            let change_both: Alter = |_, _, rows, total| {
+                total[6] = HANDED.with(|h| h.get());
+                set_force(rows, "support:gap", "Fx", total[6]);
+            };
+            for change in [Some(change_total), Some(change_force), Some(change_both), None] {
+                if change.is_none() {
+                    RESIDUAL_FAULT.with(|fault| fault.set(Some((6, value))));
+                }
+                let (out, calls) = solve_recorded(&doc, mode, change);
+                RESIDUAL_FAULT.with(|fault| fault.set(None));
+                assert_eq!(calls[0].bounds[0].1, Some(bound));
+                if change.is_none() {
+                    assert_eq!(calls[0].equilibrium_totals[0].2, Some(value));
+                }
+                if value < bound {
+                    assert_published(&out, "inside the row bound");
+                } else {
+                    assert_eq!(out["status"]["mechanics"], "MODEL_INCOMPLETE");
+                    assert!(out["results"].as_array().unwrap().is_empty());
+                    assert!(!calls[0].laws.is_empty());
+                }
+            }
+        }
+    }
+}
