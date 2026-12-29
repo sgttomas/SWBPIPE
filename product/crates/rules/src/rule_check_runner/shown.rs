@@ -39,7 +39,7 @@ fn joined(parts: impl IntoIterator<Item = String>) -> String {
 }
 
 fn number_and_unit(amount: Option<&Amount>) -> [String; 2] {
-    amount.map_or_else(Default::default, |amount| [rounded(amount.value), text_label(amount.unit.clone())])
+    amount.map_or_else(Default::default, |amount| [rounded(amount.value), amount.unit.clone()])
 }
 
 // Why: Measure::value preserves the exact side of one even at a binary64 tie, including for an inverted ratio.
@@ -85,9 +85,18 @@ impl Evaluation {
 }
 
 impl PackEvaluation {
-    /// The row of the evaluation at this place in the list. A number is shown to six significant
-    /// digits. Each input is given as it is held.
+    /// The table row with text protected against spreadsheet formulas.
     pub fn cells(&self, at: usize) -> [String; COLUMNS.len()] {
+        self.row(at, text_label)
+    }
+
+    /// The same row with original labels for reports. Use [`Self::cells`] for spreadsheets.
+    /// Numbers have six significant digits and inputs are given as held.
+    pub fn original_cells(&self, at: usize) -> [String; COLUMNS.len()] {
+        self.row(at, std::convert::identity)
+    }
+
+    fn row(&self, at: usize, label: fn(String) -> String) -> [String; COLUMNS.len()] {
         let one = &self.evaluations[at];
         let outcome = one.result.as_ref().ok();
         let [value, unit] = number_and_unit(outcome.and_then(|outcome| outcome.value.as_ref()));
@@ -100,18 +109,18 @@ impl PackEvaluation {
         [
             one.kind().words().into(),
             one.ratio_cell(),
-            text_label(one.rule.clone()),
-            text_label(one.case.clone().unwrap_or_default()),
-            text_label(joined(one.places.iter().map(ToString::to_string))),
+            label(one.rule.clone()),
+            label(one.case.clone().unwrap_or_default()),
+            label(joined(one.places.iter().map(ToString::to_string))),
             value,
-            unit,
+            label(unit),
             relation.unwrap_or_default(),
             limit,
-            limit_unit,
+            label(limit_unit),
             one.conversion_cell(),
-            text_label(joined(reasons.map(|reason| format!("{}: {}", reason.subject, reason.message)))),
-            text_label(joined(one.warnings.iter().map(|warning| format!("{}: {}", warning.case, warning.code)))),
-            text_label(one.inputs_cell()),
+            label(joined(reasons.map(|reason| format!("{}: {}", reason.subject, reason.message)))),
+            label(joined(one.warnings.iter().map(|warning| format!("{}: {}", warning.case, warning.code)))),
+            label(one.inputs_cell()),
         ]
     }
 
