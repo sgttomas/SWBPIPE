@@ -895,6 +895,75 @@ fn sif(k: Option<f64>) -> Value {
     m
 }
 
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn m08_chord_stresses_use_the_two_stresses_at_the_same_pipe_end() {
+    // Why: A scalar bend on a chord links the published bending stresses directly.
+    // A nonzero check alone misses the end that carries only torsion.
+    fn end(v: &Value, case: &str, pipe: &str, location: &str) -> f64 {
+        let at = |r: &Value| basis(r) == ("load_case", case) && r["metadata"]["location"] == location;
+        let mut measures = results(v).iter().filter(|r| r["kind"] == "component_equal_factor_intensified_bending_stress_v1"
+            && r["entity_ref"] == "component:bend" && at(r));
+        let row = measures.next().expect("chord stress");
+        assert!(measures.next().is_none());
+        assert_eq!(row["unit"], "Pa");
+        assert_eq!(row["metadata"]["component"], "equal_factor_intensified_bending_stress");
+        assert_eq!(row["metadata"]["coordinate_system"], "pipe_section");
+        assert!(row["metadata"]["basis"].as_str().unwrap().ends_with("; section_basis=nominal_section"));
+        let links = row["source_result_refs"].as_array().unwrap();
+        assert_eq!(links.len(), 2);
+        assert_ne!(links[0], links[1]);
+        let mut bending = [0.0; 2];
+        for (i, axis) in ["y", "z"].iter().enumerate() {
+            let kind = format!("element_local_bending_normal_stress_{axis}");
+            let mut sources = results(v).iter().filter(|s| s["entity_ref"] == pipe && s["kind"] == kind && at(s));
+            let source = sources.next().expect("local bending stress");
+            assert!(sources.next().is_none());
+            assert_eq!(links[i], source["id"]);
+            assert_eq!(source["unit"], "MPa");
+            assert!(source["metadata"]["basis"].as_str().unwrap().ends_with("; section_basis=nominal_section"));
+            bending[i] = num(&source["value"]);
+        }
+        let value = num(&row["value"]);
+        close(value, 1.15 * bending[0].hypot(bending[1]) * 1e6, NO_FROZEN_SCALE, "linked chord stresses");
+        value
+    }
+
+    let reference = r2();
+    let l1 = &reference["REF-I-L"]["L1_load_c_Fz_1000"];
+    let l2 = &reference["REF-I-L"]["L2_load_c_F_1000_0_1000"];
+    let cases = json!([
+        case("case:down", json!([force("down", "node:c", "global_z", -1000.0)])),
+        case("case:up", json!([force("up", "node:c", "global_z", 1000.0)])),
+        case("case:L2", json!([force("l2x", "node:c", "global_x", 1000.0), force("l2z", "node:c", "global_z", 1000.0)])),
+    ]);
+    let combos = json!([mechanics("comb:updown", &[("case:up", 1.0), ("case:down", 1.0)])]);
+    for mode in MODES {
+        let mut previous = None;
+        for k in [Some(1.08), Some(2.16), None] {
+            let v = solved(&l_model(sif(k), cases.clone(), combos.clone()), mode);
+            let pair = |case| [end(&v, case, "pipe:a-b", "end_j"), end(&v, case, "pipe:b-c", "end_i")];
+            let [up, down, both] = [pair("case:up"), pair("case:down"), pair("case:L2")];
+            for [ab, bc] in [up, down] {
+                close(ab, 0.0, num(&l1["pipe_ab_end_j_Pa"]["zero_scale"]), "L1 a-b torsion only");
+                close(bc, num(&l1["pipe_bc_end_i_Pa"]), 0.0, "L1 b-c");
+            }
+            close(both[0], num(&l2["pipe_ab_end_j_Pa"]), 0.0, "L2 a-b");
+            close(both[1], num(&l2["pipe_bc_end_i_Pa"]), 0.0, "L2 b-c");
+            for control in ["negative_control_abs_sum_bc_Pa", "negative_control_with_k_bc_Pa"] {
+                assert!((both[1] - num(&l2[control])).abs() > 1.0, "{control}");
+            }
+            for control in ["negative_control_axial_added_unintensified_ab_Pa", "negative_control_axial_added_intensified_ab_Pa"] {
+                assert!((both[0] - num(&l2[control])).abs() > 1.0, "{control}");
+            }
+            assert!(combination_rows(&v, "comb:updown").iter().all(|r| r["kind"] != "component_equal_factor_intensified_bending_stress_v1"));
+            if let Some(first) = previous.replace([up, down, both]) {
+                assert_eq!(first, [up, down, both], "flexibility must not change the chord stress");
+            }
+        }
+    }
+}
+
 #[cfg(swbpipe_replay)]
 #[test]
 fn m08_marker_intensified_measure_matches_references_and_never_combines() {
