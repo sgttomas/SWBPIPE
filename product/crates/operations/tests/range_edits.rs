@@ -1,6 +1,9 @@
 //! Range selection, numeric comparisons, primitive side effects and recorded history.
 #[path = "support/editor.rs"]
 mod fixture;
+use fixture::document;
+#[path = "support/example_model.rs"]
+mod example_model;
 use open_pipe_stress_canonical_json::model::{Author, Model, Origin};
 use open_pipe_stress_operation_applier::editor::{Catalogue, Editor, History, Travel};
 use serde_json::{json, Value};
@@ -239,23 +242,31 @@ fn kept_selection_uses_raw_text_and_never_becomes_an_edit_or_history_expression(
         for sought in ["07 A", "nowhere"] {
             for key in ["kept", "kept.TAG", "kept[0].bytes"] {
                 let input = find("pipe", range.clone(), key, json!(sought), json!("new"));
-                assert!(refused(&mut h, actor, &input).contains("kept"));
+                assert_eq!(
+                    refused(&mut h, actor, &input),
+                    "Cannot change a kept attribute"
+                );
                 let batch = json!([number(&["end"], "90", "1"), input]);
-                assert!(refused(&mut h, actor, &batch).contains("kept"));
+                assert_eq!(
+                    refused(&mut h, actor, &batch),
+                    "Cannot change a kept attribute"
+                );
             }
         }
-        assert!(refused(
-            &mut h,
-            actor,
-            &find(
-                "pipe",
-                json!({"kept":{"name":"TAG","text":"absent"}}),
-                "kept",
-                json!("no"),
-                json!("yes")
-            )
-        )
-        .contains("kept"));
+        assert_eq!(
+            refused(
+                &mut h,
+                actor,
+                &find(
+                    "pipe",
+                    json!({"kept":{"name":"TAG","text":"absent"}}),
+                    "kept",
+                    json!("no"),
+                    json!("yes")
+                )
+            ),
+            "Cannot change a kept attribute"
+        );
         let edit = run(
             &mut h,
             actor,
@@ -824,9 +835,9 @@ fn an_explicit_weight_edit_can_keep_the_active_conversion_basis() {
 }
 
 #[path = "../../model-records/tests/support/cantilever.rs"]
-mod beam;
+pub mod beam;
 #[path = "support/weights.rs"]
-mod weights;
+pub mod weights;
 
 #[test]
 fn a_coordinate_change_must_not_restate_a_load_outside_the_selection() {
@@ -898,5 +909,236 @@ fn invalid_ranges_and_nonliteral_values_leave_the_previous_redo_intact() {
         }
         let replay = h.travel(actor, "again", Travel::Redo).unwrap();
         assert_eq!(json!(replay.changes[0].expansion.as_ref().unwrap()), edit);
+    }
+}
+
+fn assignments(kind: &str, key: &str, left: Value, right: Value) -> Value {
+    let mut m = json!(example_model::example_document().records());
+    let (owner, id) = match kind {
+        "operating_values" => ("condition", "hot"),
+        "test_values" => ("case", "test-case"),
+        _ => unreachable!(),
+    };
+    for (target, element, value) in [("first", "pipe", left), ("second", "next-row", right)] {
+        let item = json!({"kind":kind,"id":target,"fields":{},"source":m["project"]["source"]});
+        m["records"].as_array_mut().unwrap().push(item);
+        put(&mut m, target, owner, json!(id));
+        put(&mut m, target, "element", json!(element));
+        put(&mut m, target, key, value);
+    }
+    m
+}
+
+#[test]
+fn standardizing_units_keeps_every_match_and_changes_only_different_assignments() {
+    let list = catalogue();
+    for actor in BOTH {
+        for kind in ["operating_values", "test_values"] {
+            for (key, desired, other) in [
+                ("temperature", q(20., "degC"), q(68., "degF")),
+                ("pressure", q(2., "bar"), q(200., "kPa")),
+                (
+                    "contents_density",
+                    q(1000., "kg/m^3"),
+                    q(0.03612729200008368, "lb/in^3"),
+                ),
+            ] {
+                let m = assignments(kind, key, desired.clone(), other.clone());
+                for ids in [["first", "second"], ["second", "first"]] {
+                    let mut h = history(&list, &m);
+                    let unchanged = h.model().get("first").unwrap().clone();
+                    let input = find(ids[0], json!(ids), key, other.clone(), desired.clone());
+                    let edit = run(&mut h, actor, &input);
+                    assert_eq!(edit["values"]["range"], json!(ids));
+                    assert_eq!(edit["selection"].as_array().unwrap().len(), 4);
+                    for (i, id) in ids.iter().enumerate() {
+                        let prior = if *id == "first" { &desired } else { &other };
+                        assert_eq!(
+                            edit["selection"][i + 2],
+                            json!({"kind":"match","record":id,"field":key,"value":prior})
+                        );
+                    }
+                    assert_eq!(edit["operations"].as_array().unwrap().len(), 1);
+                    assert_eq!(edit["operations"][0]["target"], "second");
+                    assert_eq!(h.model().get("first"), Some(&unchanged));
+                    assert_eq!(
+                        json!(h.model().get("second").unwrap().entered(key).unwrap()),
+                        desired
+                    );
+                    assert_eq!(
+                        refused(&mut h, actor, &input),
+                        "All matches already hold the replacement"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_entirely_unchanged_range_refuses_without_losing_sources() {
+    let list = catalogue();
+    for actor in BOTH {
+        let mut h = history(&list, &marked());
+        let input = find(
+            "pipe",
+            json!(["pipe", "line", "support"]),
+            "name",
+            json!("07 A"),
+            json!("07 A"),
+        );
+        assert_eq!(
+            refused(&mut h, actor, &input),
+            "All matches already hold the replacement"
+        );
+    }
+}
+
+#[test]
+fn celsius_aliases_require_exact_values_but_preserve_requested_spelling() {
+    let list = catalogue();
+    for actor in BOTH {
+        for (stored, searched) in [("C", "degC"), ("degC", "C")] {
+            let m = assignments(
+                "operating_values",
+                "temperature",
+                q(-20., stored),
+                q(10., stored),
+            );
+            let mut h = history(&list, &m);
+            let input = |n| {
+                find(
+                    "first",
+                    json!(["first"]),
+                    "temperature",
+                    q(n, searched),
+                    q(-20., searched),
+                )
+            };
+            assert_eq!(
+                refused(&mut h, actor, &input(-20.0000000000002)),
+                "No match for temperature"
+            );
+            run(&mut h, actor, &input(-20.));
+            assert_eq!(
+                h.model()
+                    .get("first")
+                    .unwrap()
+                    .quantity("temperature")
+                    .unwrap()
+                    .unit,
+                searched
+            );
+        }
+    }
+}
+
+#[test]
+fn a_project_moment_reference_can_change_without_reconnecting_a_support() {
+    let list = catalogue();
+    let mut m = doc();
+    m["project"]["fields"]["moment_reference"] =
+        json!({"entered":{"source":m["project"]["source"],"value":"origin"}});
+    for actor in BOTH {
+        let mut h = history(&list, &m);
+        let before = h.model().records().records.clone();
+        let input = find(
+            "project",
+            json!(["project"]),
+            "moment_reference",
+            json!("origin"),
+            json!("end"),
+        );
+        let edit = run(&mut h, actor, &input);
+        assert_eq!(
+            edit["operations"][0]["operation"],
+            list.operation("set_model_setting").unwrap().name
+        );
+        assert_eq!(
+            h.model().records().project.text("moment_reference"),
+            Some("end")
+        );
+        assert_eq!(h.model().records().records, before);
+        let reconnect = find(
+            "support",
+            json!(["support"]),
+            "node",
+            json!("node"),
+            json!("origin"),
+        );
+        assert!(refused(&mut h, actor, &reconnect).contains("connectivity"));
+    }
+}
+
+#[test]
+fn an_explicit_pressure_search_preserves_the_basis_of_each_selected_record() {
+    use open_pipe_stress_canonical_json::model::PressureBasis;
+    let list = catalogue();
+    let mut m = assignments("operating_values", "pressure", q(100., "kPa"), q(2., "bar"));
+    put(&mut m, "spare-region", "pressure_basis", json!("absolute"));
+    for actor in BOTH {
+        let mut h = history(&list, &m);
+        let input = find(
+            "first",
+            json!(["first", "spare-region"]),
+            "pressure",
+            q(1., "bar"),
+            q(125., "kPa"),
+        );
+        let edit = run(&mut h, actor, &input);
+        assert_eq!(edit["operations"].as_array().unwrap().len(), 2);
+        for (id, basis) in [
+            ("first", PressureBasis::Gauge),
+            ("spare-region", PressureBasis::Absolute),
+        ] {
+            let rec = h.model().get(id).unwrap();
+            assert_eq!(rec.pressure_basis("pressure"), Some(basis));
+            assert_eq!(json!(rec.quantity("pressure").unwrap()), q(125., "kPa"));
+        }
+    }
+}
+
+#[test]
+fn one_element_can_standardize_equal_temperatures_across_condition_sets() {
+    let list = catalogue();
+    let mut m = assignments(
+        "operating_values",
+        "temperature",
+        q(20., "degC"),
+        q(68., "degF"),
+    );
+    put(&mut m, "second", "condition", json!("unused-condition"));
+    put(&mut m, "second", "element", json!("pipe"));
+    for actor in BOTH {
+        for ids in [["first", "second"], ["second", "first"]] {
+            let mut h = history(&list, &m);
+            let before = h.model().clone();
+            let input = find(
+                ids[0],
+                json!(ids),
+                "temperature",
+                q(20., "degC"),
+                q(68., "degF"),
+            );
+            let edit = run(&mut h, actor, &input);
+            assert_eq!(edit["operations"].as_array().unwrap().len(), 1);
+            assert_eq!(edit["operations"][0]["target"], "first");
+            assert_eq!(h.model().get("second"), before.get("second"));
+            let changed = h.model().get("first").unwrap();
+            assert_eq!(
+                json!(changed.quantity("temperature").unwrap()),
+                q(68., "degF")
+            );
+            for key in ["element", "condition"] {
+                assert_eq!(
+                    changed.fields[key],
+                    before.get("first").unwrap().fields[key]
+                );
+            }
+            assert_eq!(
+                refused(&mut h, actor, &input),
+                "All matches already hold the replacement"
+            );
+        }
     }
 }

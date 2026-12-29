@@ -24,9 +24,6 @@ fn equivalent(domain: &Domain, value: &Datum, sought: &Datum) -> Result<bool, St
     let (Datum::Quantity(a), Datum::Quantity(b)) = (value, sought) else {
         return Ok(value == sought);
     };
-    if a.unit == b.unit {
-        return Ok(a.value == b.value);
-    }
     for name in &domain.of {
         let dim =
             Dimension::from_schema_value(name).map_err(|_| format!("Unknown dimension {name}"))?;
@@ -34,6 +31,10 @@ fn equivalent(domain: &Domain, value: &Datum, sought: &Datum) -> Result<bool, St
         else {
             continue;
         };
+        // Why: Legacy C and degC denote one unit, so conversion tolerance must not apply.
+        if left == right {
+            return Ok(a.value == b.value);
+        }
         let to = canonical_unit(dim).ok_or("Missing canonical unit")?;
         let convert = |q: &Quantity, from| -> Result<f64, String> {
             let converted = convert_for_dimension(q.value, dim, from, to)
@@ -212,10 +213,14 @@ fn replace_matches(
         if !equivalent(domain, value, &find)? {
             continue;
         }
-        if matches!(
-            domain_name.as_str(),
-            "node_ref" | "element_ref" | "replaced_span" | "ends"
-        ) {
+        // Why: The project reports moments about a node without attaching anything to it.
+        let reporting_reference = row.kind == "project" && field == "moment_reference";
+        if !reporting_reference
+            && matches!(
+                domain_name.as_str(),
+                "node_ref" | "element_ref" | "replaced_span" | "ends"
+            )
+        {
             return Err(format!(
                 "Cannot change connectivity through {}.{field} on {id}. Use a connection edit.",
                 row.kind
@@ -229,16 +234,17 @@ fn replace_matches(
             field: field.clone(),
             value: value.clone(),
         });
-        calls.push(edit(
-            list,
-            row,
-            &field,
-            &replace,
-            format!("{}-{i}", input.id),
-        )?);
+        // Why: Keep every match in the preview, but an unchanged assignment rejects a redundant write.
+        let call = edit(list, row, &field, &replace, format!("{}-{i}", input.id))?;
+        if !super::super::same_stored_value(value, &replace) {
+            calls.push(call);
+        }
+    }
+    if selection.len() == ids.len() {
+        return Err(format!("No match for {field}"));
     }
     if calls.is_empty() {
-        return Err(format!("No match for {field}"));
+        return Err("All matches already hold the replacement".into());
     }
     only_requested_field(list, model, &field, &calls)?;
     Ok(Expansion {

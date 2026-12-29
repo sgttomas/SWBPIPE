@@ -39,12 +39,22 @@ Kept attributes cannot be changed.
 
 An absent field or an offer awaiting entry contributes no match. Text,
 choices and lists must match exactly. In the same unit the numbers must
-be equal. Across units both quantities are converted to the field’s
-canonical unit and compared within four times binary64 epsilon times
-the larger magnitude. The replacement keeps its entered unit.
+be equal, including when one Celsius value uses the legacy symbol
+`C` and the other uses `degC`. Across units both quantities are converted
+to the field’s canonical unit and compared within four times binary64
+epsilon times the larger magnitude. The replacement keeps its entered unit.
+
+A pressure search compares the entered numbers and units. It keeps each
+record’s pressure basis. If you want to change gauge pressures alone,
+include only gauge records in the range.
+
+Every match appears in the preview. A match already stored as requested
+keeps its source and has no write in the step. If every match already holds
+the replacement, the edit is refused and history stays unchanged.
 
 The edit requires at least one match and an installed direct operation
-for each matching field. Use a connection edit to change a joint.
+for each matching field. A project’s moment reference is a reporting
+setting and can be changed here. Use a connection edit to change a joint.
 If the direct operation would change another stored field, including
 a weight on a linked record, the refusal identifies the affected field
 and the direct operation to use.
