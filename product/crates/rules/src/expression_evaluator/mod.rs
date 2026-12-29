@@ -1430,13 +1430,26 @@ fn multiply(
 
 // Why: One list gives each reason with the words every table, file, reply and report shows.
 macro_rules! reasons_for_no_ratio {
-    ($($name:ident = $words:literal),+ $(,)?) => {
+    ($($name:ident($code:literal) = $words:literal),+ $(,)?) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
         #[serde(rename_all = "snake_case")]
         pub enum NoRatio { $($name),+ }
 
         impl NoRatio {
             pub const ALL: &[Self] = &[$(Self::$name),+];
+
+            /// The unquoted code serialized in an outcome's `no_ratio` field.
+            pub const fn code(self) -> &'static str {
+                match self { $(Self::$name => $code),+ }
+            }
+
+            /// Read an exact recorded code. Unknown spellings have no interpretation.
+            pub fn from_code(code: &str) -> Option<Self> {
+                match code {
+                    $($code => Some(Self::$name),)+
+                    _ => None,
+                }
+            }
 
             pub fn words(self) -> &'static str {
                 match self { $(Self::$name => $words),+ }
@@ -1446,14 +1459,14 @@ macro_rules! reasons_for_no_ratio {
 }
 
 reasons_for_no_ratio! {
-    Condition = "the rule is a condition",
-    TemperatureReading = "a temperature on a scale",
-    ZeroLimit = "limit of zero",
-    NegativeLimit = "negative limit",
-    NegativeValueUpperLimit = "negative value, upper limit",
-    NegativeValueLowerLimit = "negative value, lower limit",
-    ZeroValueLowerLimit = "value of zero, lower limit",
-    NoOneNumber = "no one number can be given for it",
+    Condition("condition") = "the rule is a condition",
+    TemperatureReading("temperature_reading") = "a temperature on a scale",
+    ZeroLimit("zero_limit") = "limit of zero",
+    NegativeLimit("negative_limit") = "negative limit",
+    NegativeValueUpperLimit("negative_value_upper_limit") = "negative value, upper limit",
+    NegativeValueLowerLimit("negative_value_lower_limit") = "negative value, lower limit",
+    ZeroValueLowerLimit("zero_value_lower_limit") = "value of zero, lower limit",
+    NoOneNumber("no_one_number") = "no one number can be given for it",
 }
 
 impl fmt::Display for NoRatio {

@@ -63,6 +63,49 @@ fn every_reason_for_no_ratio_is_given_in_its_words_beside_the_outcome() {
 }
 
 #[test]
+fn recorded_ratio_reasons_round_trip_through_the_table_and_csv() {
+    let mut codes = std::collections::BTreeSet::new();
+    let csv = |run: &PackEvaluation| {
+        let mut bytes = Vec::new();
+        run.write_csv(&[], &[0], &mut bytes).unwrap();
+        bytes
+    };
+    for &reason in NoRatio::ALL {
+        let (formula, relation, limit, _) = example(reason);
+        let run = judged(formula, relation, limit);
+        let one = outcome(&run.evaluations[0]);
+        let Ratio::Missing(why) = one.ratio else { panic!("{reason:?}") };
+        let code = why.code();
+        assert!(codes.insert(code), "{code}");
+        let stored = serde_json::to_value(one).unwrap();
+        let raw = stored["no_ratio"].as_str().unwrap();
+        assert_eq!(code.as_bytes(), raw.as_bytes());
+        let decoded = NoRatio::from_code(raw).unwrap();
+        assert_eq!(decoded, reason);
+        let mut replay = run.clone();
+        replay.evaluations[0].result.as_mut().unwrap().ratio = Ratio::Missing(decoded);
+        assert_eq!(replay.cells(0), run.cells(0));
+        assert_eq!(csv(&replay), csv(&run));
+    }
+}
+
+#[test]
+fn only_exact_unquoted_ratio_codes_are_readable() {
+    for bad in ["", "unknown", "no_outcome", "CONDITION", "LIMIT_NOT_POSITIVE", "limit_not_positive"] {
+        assert_eq!(NoRatio::from_code(bad), None, "{bad:?}");
+    }
+    for &reason in NoRatio::ALL {
+        let code = reason.code();
+        for bad in [
+            code.to_uppercase(), format!(" {code}"), format!("{code}\n"), format!("{code}\0"),
+            serde_json::to_string(&reason).unwrap(), reason.words().into(), reason.to_string(),
+        ] {
+            assert_eq!(NoRatio::from_code(&bad), None, "{bad:?}");
+        }
+    }
+}
+
+#[test]
 fn a_value_and_limit_in_two_units_are_both_given_with_the_number_they_were_compared_by() {
     // Why: 1 psi is 4.4482216152605 N on 0.0254 m x 0.0254 m. Worked out apart, to 60 digits.
     let ksi = |value| number(value, "ksi", "stress");
