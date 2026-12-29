@@ -137,7 +137,7 @@ pub(super) fn print(report: &mut Table, head: &RunHead) -> Result<(), ProjectErr
                     .iter()
                     .map(|code| format!("Solve warning without a case {}", quoted(code))),
             ),
-    );
+    )?;
     for (index, input) in run.library.iter().enumerate() {
         required(&input.input_id, "library input identifier")?;
         required(&input.value.unit, "library input unit")?;
@@ -175,7 +175,7 @@ pub(super) fn print(report: &mut Table, head: &RunHead) -> Result<(), ProjectErr
                 "Exact library field unknown (not recorded).".into(),
             ]
         };
-        report.indexed("Source index", index + 1, &title, details.into_iter());
+        report.indexed("Source index", index + 1, &title, details.into_iter())?;
     }
     Ok(())
 }

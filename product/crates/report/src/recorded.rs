@@ -1,5 +1,5 @@
 //! Bind a report to the immutable solve record before asking for rows or messages.
-use crate::{BATCH, Table, Units, add_results, case_label};
+use crate::{BATCH, PreparedPdf, Table, Units, add_results, case_label};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -47,6 +47,8 @@ pub enum RecordedParts<'a> {
 /// report prints impossible readings first and retains zero-based evaluation
 /// and result indices. A rejected selection returns no PDF.
 /// No file is opened or saved by the report writer.
+/// The caller takes ownership of the returned vector without a memory grant.
+/// Use [prepare_recorded_pdf] to keep the output charged while it is held.
 pub fn recorded_pdf(
     project: &Project,
     selected: &Identity,
@@ -54,6 +56,20 @@ pub fn recorded_pdf(
     parts: RecordedParts<'_>,
     memory: &dyn Memory,
 ) -> Result<Vec<u8>, ProjectError> {
+    prepare_recorded_pdf(project, selected, kinds, parts, memory)?.into_vec(Some(memory))
+}
+
+/// Prepare the same report as [recorded_pdf] for a caller retaining the output.
+/// The memory provider admits encoder buffers before allocation and the
+/// returned PDF holds its output grants. Other costs, such as formatting
+/// long model labels and grouping warnings, are outside this encoder budget.
+pub fn prepare_recorded_pdf(
+    project: &Project,
+    selected: &Identity,
+    kinds: Arc<Kinds>,
+    parts: RecordedParts<'_>,
+    memory: &dyn Memory,
+) -> Result<PreparedPdf, ProjectError> {
     let record = project
         .history(memory)?
         .into_iter()
@@ -74,7 +90,7 @@ pub fn recorded_pdf(
             "The original model does not match the solve's recorded state.".into(),
         ));
     }
-    let mut report = Table::new(selected).map_err(ProjectError::Refused)?;
+    let mut report = Table::new(selected, Some(memory))?;
     let (input, cases, results, warnings, run) = match parts {
         RecordedParts::RuleOutcomes {
             run,
@@ -96,10 +112,10 @@ pub fn recorded_pdf(
         RecordedParts::ResultsAndWarnings(units) => (false, false, Some(units), true, None),
     };
     if input {
-        crate::model_input::listing(&mut report, &model);
+        crate::model_input::listing(&mut report, &model)?;
     }
     if cases {
-        crate::model_input::cases_and_combinations(&mut report, &model);
+        crate::model_input::cases_and_combinations(&mut report, &model)?;
     }
     if let Some(units) = results {
         project.table(&record.solve)?.read(
@@ -107,9 +123,17 @@ pub fn recorded_pdf(
             record.revision,
             Need::Rows(2 * BATCH),
             memory,
-            |reader| add_results(&mut report, selected, reader, units, Some(&model)),
-        )?;
-        add_not_solved(&mut report, &record, &model).map_err(ProjectError::Refused)?;
+            |reader| {
+                Ok(add_results(
+                    &mut report,
+                    selected,
+                    reader,
+                    units,
+                    Some(&model),
+                ))
+            },
+        )??;
+        add_not_solved(&mut report, &record, &model)?;
     }
     if warnings {
         let table = project.table(&record.solve)?;
@@ -153,13 +177,13 @@ pub fn recorded_pdf(
             if reader.identity() != selected {
                 return Err("The warning messages do not belong to the selected solve.".into());
             }
-            add_warnings(&mut report, reader, &record, &cases, &model)
-        })?;
+            Ok(add_warnings(&mut report, reader, &record, &cases, &model))
+        })??;
     }
     if let Some(name) = run {
         crate::rule_outcomes::append(&mut report, project, selected, name, memory)?;
     }
-    report.finish().map_err(ProjectError::Refused)
+    report.finish()
 }
 
 fn fact(text: &str) -> String {
@@ -170,7 +194,11 @@ fn fact(text: &str) -> String {
     }
 }
 
-fn add_not_solved(report: &mut Table, record: &SolveHead, model: &Model) -> Result<(), String> {
+fn add_not_solved(
+    report: &mut Table,
+    record: &SolveHead,
+    model: &Model,
+) -> Result<(), ProjectError> {
     // Why: Only keys printed here need checking. Unrelated warning records can be ambiguous.
     let mut seen: BTreeMap<_, _> = record
         .cases
@@ -187,10 +215,10 @@ fn add_not_solved(report: &mut Table, record: &SolveHead, model: &Model) -> Resu
             continue;
         };
         if *found {
-            return Err(format!(
+            return Err(ProjectError::Refused(format!(
                 "The recorded solve has duplicate outcomes for basis {:?}, ID {:?}, including Not solved.",
                 case.basis, case.id
-            ));
+            )));
         }
         *found = true;
         // Why: A case can have readings even when the recorded solve says it did not solve.
@@ -213,7 +241,7 @@ fn add_not_solved(report: &mut Table, record: &SolveHead, model: &Model) -> Resu
             .iter()
             .enumerate()
             .map(|(index, place)| format!("Affected reference {} {}", index + 1, fact(place)));
-        report.result_outcome(row, &title, reason.chain(missing).chain(references));
+        report.result_outcome(row, &title, reason.chain(missing).chain(references))?;
     }
     Ok(())
 }
@@ -224,8 +252,8 @@ fn add_warnings(
     record: &SolveHead,
     cases: &[Basis],
     model: &Model,
-) -> Result<(), String> {
-    let warnings = reader.warnings(cases)?;
+) -> Result<(), ProjectError> {
+    let warnings = reader.warnings(cases).map_err(ProjectError::Refused)?;
     for case in &record.cases {
         let basis = Basis::new(&case.basis, &case.id);
         let given: BTreeSet<_> = warnings.of(&basis).collect();
@@ -237,25 +265,27 @@ fn add_warnings(
             CaseEnd::NotSolved { .. } => true,
         };
         if !consistent {
-            return Err(format!(
+            return Err(ProjectError::Refused(format!(
                 "The warnings of {} disagree with its recorded outcome.",
-                case_label(Some(model), Some(&basis))?
-            ));
+                case_label(Some(model), Some(&basis)).map_err(ProjectError::Refused)?
+            )));
         }
     }
-    report.warnings();
+    report.warnings()?;
     let mut ordinal = 0;
-    let mut print = |case: &str, key: &str, code: &str| -> Result<(), String> {
+    let mut print = |case: &str, key: &str, code: &str| -> Result<(), ProjectError> {
         if code.trim().is_empty() {
-            return Err("The solve contains an unnamed warning.".into());
+            return Err(ProjectError::Refused(
+                "The solve contains an unnamed warning.".into(),
+            ));
         }
         ordinal += 1;
-        report.warning(ordinal, case, key, code);
+        report.warning(ordinal, case, key, code)?;
         Ok(())
     };
     for case in cases {
-        let label = case_label(Some(model), Some(case))?;
-        let key = case_label(None, Some(case))?;
+        let label = case_label(Some(model), Some(case)).map_err(ProjectError::Refused)?;
+        let key = case_label(None, Some(case)).map_err(ProjectError::Refused)?;
         for code in warnings.of(case) {
             print(&label, &key, code)?;
         }
@@ -264,7 +294,7 @@ fn add_warnings(
         print("No case named", "No case named", code)?;
     }
     if ordinal == 0 {
-        report.empty("No warnings recorded.");
+        report.empty("No warnings recorded.")?;
     }
     Ok(())
 }

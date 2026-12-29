@@ -1,5 +1,5 @@
 //! Model inputs and case definitions in their original units, from the recorded state.
-use crate::{Table, table::InputRecord};
+use crate::{Table, buffer::Render, table::InputRecord};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use swbpipe_model_records::model::{
@@ -65,15 +65,15 @@ fn source(entry: &Attribution) -> String {
     line
 }
 
-pub(super) fn listing(report: &mut Table, model: &Model) {
-    report.inputs();
+pub(super) fn listing(report: &mut Table, model: &Model) -> Render {
+    report.inputs()?;
     let data = model.records();
     let mut row = 0;
     for record in std::iter::once(&data.project).chain(&data.records) {
         row += 1;
         let id = quoted(&record.id);
         let group = InputRecord::new(&record.kind, &id, row);
-        report.input_row(&group, row, true, "Record ID", &id, &source(&record.source));
+        report.input_row(&group, row, true, "Record ID", &id, &source(&record.source))?;
         let layout = &MODEL.records[&record.kind];
         for (key, domain) in &layout.fields {
             let Some(field) = record.fields.get(key) else {
@@ -86,7 +86,7 @@ pub(super) fn listing(report: &mut Table, model: &Model) {
                 if record.pressure_basis(key) == Some(PressureBasis::NotApplicable) {
                     value.push_str(" (surface pressure)");
                 }
-                report.input_row(&group, row, false, &name, &value, &source(&entry.source));
+                report.input_row(&group, row, false, &name, &value, &source(&entry.source))?;
             }
             // Why: An unanswered offer can remain beside a different entered value.
             if let Some(offer) = &field.offered {
@@ -98,10 +98,11 @@ pub(super) fn listing(report: &mut Table, model: &Model) {
                     &format!("Offer {name}"),
                     &cell(offer),
                     "Offer only",
-                );
+                )?;
             }
         }
     }
+    Ok(())
 }
 
 fn text(record: &Record, key: &str) -> String {
@@ -336,7 +337,7 @@ fn envelope<'a>(model: &'a Model, record: &'a Record) -> impl Iterator<Item = St
     )
 }
 
-pub(super) fn cases_and_combinations(report: &mut Table, model: &Model) {
+pub(super) fn cases_and_combinations(report: &mut Table, model: &Model) -> Render {
     // Why: Model references resolve by kind. A missing answer must not attach a term to another definition.
     let mut by_parent: BTreeMap<Option<&str>, Vec<&Record>> = BTreeMap::new();
     for term in model.records().records.iter().filter(|r| r.kind == "term") {
@@ -345,7 +346,7 @@ pub(super) fn cases_and_combinations(report: &mut Table, model: &Model) {
             .or_default()
             .push(term);
     }
-    report.definitions();
+    report.definitions()?;
     let mut number = 0;
     for record in &model.records().records {
         if !matches!(record.kind.as_str(), "case" | "combination" | "envelope") {
@@ -360,7 +361,7 @@ pub(super) fn cases_and_combinations(report: &mut Table, model: &Model) {
             text(record, "category")
         );
         match record.kind.as_str() {
-            "case" => report.definition(number, &heading, loads(model, record)),
+            "case" => report.definition(number, &heading, loads(model, record))?,
             "combination" => {
                 let terms = by_parent
                     .remove(&Some(record.id.as_str()))
@@ -369,9 +370,9 @@ pub(super) fn cases_and_combinations(report: &mut Table, model: &Model) {
                     definition: record,
                     terms: &terms,
                 };
-                report.definition(number, &heading, row.lines(model));
+                report.definition(number, &heading, row.lines(model))?;
             }
-            _ => report.definition(number, &heading, envelope(model, record)),
+            _ => report.definition(number, &heading, envelope(model, record))?,
         }
     }
     if let Some(terms) = by_parent.get(&None) {
@@ -380,9 +381,10 @@ pub(super) fn cases_and_combinations(report: &mut Table, model: &Model) {
             number,
             "Terms without a recorded combination",
             terms.iter().map(|term| term_line(model, term)),
-        );
+        )?;
     }
     if number == 0 {
-        report.empty("No cases or combinations recorded.");
+        report.empty("No cases or combinations recorded.")?;
     }
+    Ok(())
 }

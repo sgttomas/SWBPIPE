@@ -537,3 +537,155 @@ fn distinct_solve_and_state_spacing_survives_page_extraction() {
         );
     }
 }
+
+#[test]
+fn prepared_bytes_stay_charged_across_replacement_and_interrupted_writes() {
+    use std::io::{self, Write};
+    use std::sync::Mutex;
+    use swbpipe_report::prepare_recorded_pdf;
+
+    #[derive(Default, Debug)]
+    struct Charges {
+        live: u64,
+        peak: u64,
+        calls: usize,
+        stop: Option<usize>,
+        deny: Option<&'static str>,
+        limit: u64,
+    }
+    #[derive(Default)]
+    struct Budget(Arc<Mutex<Charges>>);
+    #[derive(Debug)]
+    struct Grant(Arc<Mutex<Charges>>, u64);
+    impl Drop for Grant {
+        fn drop(&mut self) {
+            self.0.lock().unwrap().live -= self.1;
+        }
+    }
+    impl Lease for Grant {
+        fn shrink_to(&mut self, n: u64) {
+            self.0.lock().unwrap().live -= self.1 - n;
+            self.1 = n;
+        }
+    }
+    impl Memory for Budget {
+        fn reserve(&self, what: &str, bytes: u64) -> Result<Box<dyn Lease>, String> {
+            // Why: This limit is for the encoder. The independent store readings have their own grants.
+            if !what.starts_with("PDF ") && what != "contiguous PDF" {
+                return Available.reserve(what, bytes);
+            }
+            let mut c = self.0.lock().unwrap();
+            c.calls += 1;
+            if Some(c.calls) == c.stop || c.deny == Some(what) {
+                return Err("Cancelled".into());
+            }
+            if bytes > c.limit - c.live {
+                return Err("Budget exhausted".into());
+            }
+            c.live += bytes;
+            c.peak = c.peak.max(c.live);
+            Ok(Box::new(Grant(self.0.clone(), bytes)))
+        }
+    }
+    let project = Project::new().unwrap();
+    let id = record(
+        &project,
+        &model(5.),
+        "held",
+        1,
+        displacement_rows(384, -1.),
+        r#"{"diagnostics":[]}"#,
+        vec![],
+    );
+    let expected = report(&project, &id, Results(Units::Stored));
+    let budget = Budget::default();
+    let prepare = || prepare_recorded_pdf(&project, &id, kinds(), Results(Units::Stored), &budget);
+    let live = || budget.0.lock().unwrap().live;
+    budget.0.lock().unwrap().limit = u64::MAX;
+    let original = prepare().unwrap();
+    let retained = live();
+    let (peak, calls) = {
+        let c = budget.0.lock().unwrap();
+        (c.peak, c.calls)
+    };
+    assert!(peak > retained && retained >= original.byte_count() as u64);
+    assert!(original.chunks().len() > 8);
+    assert_eq!(original.byte_count(), expected.len());
+    let trial = Trial::new();
+    let path = trial.0.join("held.pdf");
+    let mut file = fs::File::create_new(&path).unwrap();
+    original.write_to(&mut file).unwrap();
+    file.flush().unwrap();
+    drop(file);
+    let actual = fs::read(path).unwrap();
+    assert_eq!(actual, expected);
+    project
+        .table(&id.solve)
+        .unwrap()
+        .read(kinds(), id.revision, Need::Rows(1), &Available, |reader| {
+            assert!(results_match(&actual, reader));
+            Ok(())
+        })
+        .unwrap();
+
+    struct StopsAfter(usize);
+    impl Write for StopsAfter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.0 == 0 {
+                return Err(io::Error::other("cancelled save"));
+            }
+            let n = buf.len().min(self.0).min(113);
+            self.0 -= n;
+            Ok(n)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut dest = StopsAfter(original.byte_count() / 2);
+    assert!(original.write_to(&mut dest).is_err());
+    assert_eq!(dest.0, 0);
+    assert_eq!(live(), retained);
+    budget.0.lock().unwrap().limit = retained + peak - 1;
+    assert!(
+        matches!(prepare(), Err(ProjectError::Memory { reason, .. }) if reason == "Budget exhausted")
+    );
+    assert_eq!(live(), retained);
+    budget.0.lock().unwrap().limit = retained + peak;
+    let next = prepare().unwrap();
+    assert_eq!(live(), 2 * retained);
+    assert!(original.chunks().eq(next.chunks()));
+    drop(original);
+    assert_eq!(live(), retained);
+    drop(next);
+    assert_eq!(live(), 0);
+    for what in [
+        "PDF page",
+        "PDF offsets",
+        "PDF chunk directory",
+        "PDF output",
+        "contiguous PDF",
+    ] {
+        *budget.0.lock().unwrap() = Charges {
+            limit: u64::MAX,
+            deny: Some(what),
+            ..Default::default()
+        };
+        let err =
+            recorded_pdf(&project, &id, kinds(), Results(Units::Stored), &budget).unwrap_err();
+        assert!(matches!(err, ProjectError::Memory { what: name, .. } if name == what));
+        assert_eq!(live(), 0);
+    }
+    for stop in [1, calls / 2, calls] {
+        *budget.0.lock().unwrap() = Charges {
+            limit: peak,
+            stop: Some(stop),
+            ..Default::default()
+        };
+        assert!(
+            matches!(prepare(), Err(ProjectError::Memory { reason, .. }) if reason == "Cancelled")
+        );
+        assert_eq!(budget.0.lock().unwrap().calls, stop);
+        assert_eq!(live(), 0);
+    }
+}

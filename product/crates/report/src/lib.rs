@@ -1,6 +1,7 @@
 //! Native report tables for a recorded solve. The caller retains the file decision.
 #![forbid(unsafe_code)]
 
+mod buffer;
 mod model_input;
 mod pdf;
 mod recorded;
@@ -8,9 +9,11 @@ mod rule_outcomes;
 mod rule_sources;
 mod table;
 
-pub use recorded::{RecordedParts, recorded_pdf};
+pub use buffer::PreparedPdf;
+pub use recorded::{RecordedParts, prepare_recorded_pdf, recorded_pdf};
 
 use swbpipe_model_records::model::Model;
+use swbpipe_project_store::ProjectError;
 use swbpipe_results::reader::{
     Combination, Declaration, Held, Identity, Query, Row, Section, rounded,
 };
@@ -35,9 +38,12 @@ pub enum Units {
 /// For a selection in a project's history use [recorded_pdf], which also
 /// verifies the model and revision against the selected project.
 pub fn results_pdf(selected: &Identity, results: &Held, units: Units) -> Result<Vec<u8>, String> {
-    let mut report = Table::new(selected)?;
-    add_results(&mut report, selected, results, units, None)?;
-    report.finish()
+    let render = || {
+        let mut report = Table::new(selected, None)?;
+        add_results(&mut report, selected, results, units, None)?;
+        report.finish()?.into_vec(None)
+    };
+    render().map_err(|e| e.to_string())
 }
 
 const BATCH: usize = 128;
@@ -48,15 +54,19 @@ fn add_results(
     results: &Held,
     units: Units,
     model: Option<&Model>,
-) -> Result<(), String> {
+) -> Result<(), ProjectError> {
     if results.identity() != selected {
-        return Err("The results do not belong to the selected solve and model revision.".into());
+        return Err(ProjectError::Refused(
+            "The results do not belong to the selected solve and model revision.".into(),
+        ));
     }
     let count = results.len();
     if count == 0 {
-        return Err("The selected solve has no result rows.".into());
+        return Err(ProjectError::Refused(
+            "The selected solve has no result rows.".into(),
+        ));
     }
-    report.results(units);
+    report.results(units)?;
     let mut query = Query {
         offset: 0,
         limit: BATCH,
@@ -65,7 +75,7 @@ fn add_results(
         locate: None,
     };
     while query.offset < count {
-        let page = results.page(&query)?;
+        let page = results.page(&query).map_err(ProjectError::Refused)?;
         for source in &page.rows {
             let row = &source.row;
             if row.value.is_some_and(|v| !v.is_finite())
@@ -74,14 +84,14 @@ fn add_results(
                     .as_ref()
                     .is_some_and(|b| !b.stiffness_scale.is_finite())
             {
-                return Err(format!(
+                return Err(ProjectError::Refused(format!(
                     "Result {} contains a non-finite reading or stiffness scale.",
                     row.id
-                ));
+                )));
             }
         }
         // Why: A changing store can substitute a different operation while every displayed key still matches.
-        let checked = results.page(&query)?;
+        let checked = results.page(&query).map_err(ProjectError::Refused)?;
         let expected = query.limit.min(count - query.offset);
         if page.identity != selected
             || checked.identity != selected
@@ -90,17 +100,19 @@ fn add_results(
             || page.rows.len() != expected
             || checked.rows.len() != expected
         {
-            return Err("The result selection changed while preparing the report.".into());
+            return Err(ProjectError::Refused(
+                "The result selection changed while preparing the report.".into(),
+            ));
         }
         for (i, (source, again)) in page.rows.iter().zip(&checked.rows).enumerate() {
             if source.ordinal != query.offset + i
                 || again.ordinal != source.ordinal
                 || !same_reading(&source.row, &again.row)
             {
-                return Err(format!(
+                return Err(ProjectError::Refused(format!(
                     "Result {} changed while preparing the report.",
                     source.row.id
-                ));
+                )));
             }
         }
 
@@ -111,19 +123,23 @@ fn add_results(
             .rows
             .iter()
             .map(|item| results.reading_sign(&item.row))
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(ProjectError::Refused)?;
         let mut printed = [false; BATCH];
         for (first, source) in page.rows.iter().enumerate() {
             if printed[first] {
                 continue;
             }
             let row = &source.row;
-            let kind = results.kinds().get(&row.kind)?;
+            let kind = results
+                .kinds()
+                .get(&row.kind)
+                .map_err(ProjectError::Refused)?;
             let sign = &signs[first];
-            let group = heading(row, kind, sign, model)?;
+            let group = heading(row, kind, sign, model).map_err(ProjectError::Refused)?;
             for (i, item) in page.rows.iter().enumerate().skip(first) {
                 if !printed[i] && same_group(row, &item.row) && signs[i] == *sign {
-                    let reading = reading(&item.row, kind, units)?;
+                    let reading = reading(&item.row, kind, units).map_err(ProjectError::Refused)?;
                     report.add(
                         item.ordinal,
                         &group,
@@ -131,7 +147,7 @@ fn add_results(
                         &item.row,
                         kind.place,
                         reading,
-                    );
+                    )?;
                     printed[i] = true;
                 }
             }

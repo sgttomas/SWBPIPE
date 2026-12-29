@@ -1,6 +1,8 @@
 use crate::Units;
-use crate::pdf::{Pdf, text};
+use crate::buffer::{Budget, PreparedPdf, Render};
+use crate::pdf::{Page, Pdf, text};
 use std::fmt::Write;
+use swbpipe_project_store::ProjectError;
 use swbpipe_results::reader::{Identity, Place, Row};
 
 const TOP: usize = 510;
@@ -93,11 +95,11 @@ fn cells(columns: &[Vec<String>], x: &[usize]) -> Block {
     lines
 }
 
-pub(super) struct Table {
-    pdf: Pdf,
-    identity: String,
-    header: String,
-    stream: String,
+pub(super) struct Table<'a> {
+    pdf: Pdf<'a>,
+    identity: Page<'a>,
+    header: Page<'a>,
+    stream: Page<'a>,
     page: usize,
     y: usize,
     shade: bool,
@@ -175,56 +177,70 @@ fn wrapped(mut tail: &str, width: usize) -> impl Iterator<Item = String> + '_ {
     })
 }
 
-impl Table {
-    pub fn new(identity: &Identity) -> Result<Self, String> {
-        let mut header = String::from("0.08 0.18 0.25 rg\n");
-        let version = format!(
+impl<'a> Table<'a> {
+    pub fn new(identity: &Identity, memory: Budget<'a>) -> Render<Self> {
+        let state = header_key(&identity.state).map_err(ProjectError::Refused)?;
+        let solve = header_key(&identity.solve).map_err(ProjectError::Refused)?;
+        let mut header = Page::new(memory);
+        header.push_str("0.08 0.18 0.25 rg\n")?;
+        let version = format_args!(
             "Version {}    Revision {}",
             env!("CARGO_PKG_VERSION"),
             identity.revision
         );
-        text(&mut header, 275, 568, BODY, &version);
-        let state = header_key(&identity.state)?;
-        let solve = header_key(&identity.solve)?;
-        text(&mut header, 34, 546, BODY, &format!("Model state  {state}"));
-        text(&mut header, 34, 532, BODY, &format!("Solve        {solve}"));
+        text(&mut header, 275, 568, BODY, version)?;
+        text(
+            &mut header,
+            34,
+            546,
+            BODY,
+            format_args!("Model state  {state}"),
+        )?;
+        text(
+            &mut header,
+            34,
+            532,
+            BODY,
+            format_args!("Solve        {solve}"),
+        )?;
         text(
             &mut header,
             34,
             25,
             BODY,
             "Text key: ~{XXXX} Unicode, ~~ literal tilde, ~+ joins wrapped text.",
-        );
+        )?;
         text(
             &mut header,
             485,
             25,
             "/F3 10",
             "This report is not a statement of code compliance.",
-        );
+        )?;
         Ok(Self {
-            pdf: Pdf::new(),
+            pdf: Pdf::new(memory)?,
             identity: header,
-            header: String::new(),
-            stream: String::new(),
+            header: Page::new(memory),
+            stream: Page::new(memory),
             page: 0,
             y: 0,
             shade: false,
         })
     }
 
-    fn section(&mut self, title: &str, font: &str, columns: &[(usize, &str)]) {
-        self.header.clone_from(&self.identity);
-        text(&mut self.header, 34, 567, font, title);
-        writeln!(self.header, "0.08 0.24 0.32 rg 32 {TOP} 728 18 re f 1 g").unwrap();
+    fn section(&mut self, title: &str, font: &str, columns: &[(usize, &str)]) -> Render {
+        self.header.reset(&self.identity)?;
+        text(&mut self.header, 34, 567, font, title)?;
+        writeln!(self.header, "0.08 0.24 0.32 rg 32 {TOP} 728 18 re f 1 g")?;
         for &(x, name) in columns {
-            text(&mut self.header, x, TOP + 5, "/F3 10", name);
+            text(&mut self.header, x, TOP + 5, "/F3 10", name)?;
         }
         self.y = 0;
         self.shade = false;
+        Ok(())
     }
 
-    pub fn results(&mut self, units: Units) {
+    pub fn results(&mut self, units: Units) -> Render {
         self.section(
             "SWBPIPE   /   Results",
             "/F3 17",
@@ -236,15 +252,15 @@ impl Table {
                 (645, "Value"),
                 (X[4], "Unit"),
             ],
-        );
-        self.header.push_str("0.08 0.18 0.25 rg\n");
+        )?;
+        self.header.push_str("0.08 0.18 0.25 rg\n")?;
         text(
             &mut self.header,
             485,
             39,
             BODY,
             "Ordinal = original row, starting at 0",
-        );
+        )?;
         let system = match units {
             Units::Stored => "Recorded units",
             Units::Si => "SI units",
@@ -255,8 +271,8 @@ impl Table {
             34,
             39,
             BODY,
-            &format!("{system}   |   Values rounded to six significant digits"),
-        );
+            format_args!("{system}   |   Values rounded to six significant digits"),
+        )
     }
 
     pub fn result_outcome(
@@ -264,36 +280,36 @@ impl Table {
         number: usize,
         heading: &str,
         entries: impl Iterator<Item = String>,
-    ) {
+    ) -> Render {
         if number == 1 {
             self.section(
                 "SWBPIPE   /   Results",
                 "/F3 17",
                 &[(38, "Row"), (92, "Recorded case and combination outcomes")],
-            );
+            )?;
         }
         // Why: Keeping a page-long reason together would leave the heading alone on the first sheet.
         let parts = entries.flat_map(|s| detail(&s)).map(|line| vec![line]);
-        self.indexed_blocks("Outcome row", number, heading, parts);
+        self.indexed_blocks("Outcome row", number, heading, parts)
     }
 
-    pub fn rules(&mut self) {
+    pub fn rules(&mut self) -> Render {
         self.section(
             "SWBPIPE  /  Rule outcomes",
             "/F3 15",
             &[(38, "Index"), (92, "Recorded sources and evaluations")],
-        );
-        self.header.push_str("0.08 0.18 0.25 rg\n");
+        )?;
+        self.header.push_str("0.08 0.18 0.25 rg\n")?;
         text(
             &mut self.header,
             34,
             39,
             BODY,
             "Evaluation and result indices start at 0   |   Comparisons use recorded values before display rounding",
-        );
+        )
     }
 
-    pub fn warnings(&mut self) {
+    pub fn warnings(&mut self) -> Render {
         self.section(
             "SWBPIPE   /   Warnings",
             "/F3 17",
@@ -302,10 +318,10 @@ impl Table {
                 (X[0], "Case / combination"),
                 (WARNING_X, "Warning code"),
             ],
-        );
+        )
     }
 
-    pub fn inputs(&mut self) {
+    pub fn inputs(&mut self) -> Render {
         self.section(
             "SWBPIPE   /   Model input",
             "/F3 17",
@@ -315,15 +331,15 @@ impl Table {
                 (282, "Value [stored unit]"),
                 (488, "Origin, author and source note"),
             ],
-        );
-        self.header.push_str("0.08 0.18 0.25 rg\n");
+        )?;
+        self.header.push_str("0.08 0.18 0.25 rg\n")?;
         text(
             &mut self.header,
             34,
             39,
             BODY,
             "Recorded inputs   |   Offers are shown separately   |   Absent fields are omitted",
-        );
+        )
     }
 
     pub fn input_row(
@@ -334,7 +350,7 @@ impl Table {
         field: &str,
         value: &str,
         source: &str,
-    ) {
+    ) -> Render {
         let mut columns = [
             (92, wrapped(field, 30)),
             (282, wrapped(value, 35)),
@@ -349,23 +365,23 @@ impl Table {
             (!line.is_empty()).then(|| vec![line])
         });
         let owner = detail(&format!("Continued | {field}"));
-        self.draw(row, &group.0, first, parts, &owner);
+        self.draw(row, &group.0, first, parts, &owner)
     }
 
-    pub fn definitions(&mut self) {
+    pub fn definitions(&mut self) -> Render {
         self.section(
             "SWBPIPE  /  Cases and combinations",
             "/F3 13",
             &[(38, "Row"), (92, "Recorded definitions and loads")],
-        );
-        self.header.push_str("0.08 0.18 0.25 rg\n");
+        )?;
+        self.header.push_str("0.08 0.18 0.25 rg\n")?;
         text(
             &mut self.header,
             34,
             39,
             BODY,
             "Definitions as recorded   |   Units in brackets   |   Only entered values are shown",
-        );
+        )
     }
 
     pub fn definition(
@@ -373,8 +389,8 @@ impl Table {
         number: usize,
         heading: &str,
         entries: impl Iterator<Item = String>,
-    ) {
-        self.indexed("Definition row", number, heading, entries);
+    ) -> Render {
+        self.indexed("Definition row", number, heading, entries)
     }
 
     pub fn indexed(
@@ -383,8 +399,8 @@ impl Table {
         number: usize,
         heading: &str,
         entries: impl Iterator<Item = String>,
-    ) {
-        self.indexed_blocks(label, number, heading, entries.map(|entry| detail(&entry)));
+    ) -> Render {
+        self.indexed_blocks(label, number, heading, entries.map(|entry| detail(&entry)))
     }
 
     fn indexed_blocks(
@@ -393,7 +409,7 @@ impl Table {
         number: usize,
         heading: &str,
         entries: impl Iterator<Item = Block>,
-    ) {
+    ) -> Render {
         let title: Block = lines(heading, X[0], BOLD, 110).collect();
         let owner = if title.len() <= 8 {
             title.clone()
@@ -401,15 +417,15 @@ impl Table {
             detail(&format!("{label} {number}"))
         };
         let parts = std::iter::once(title).chain(entries);
-        self.draw(number, &[], false, parts, &owner);
+        self.draw(number, &[], false, parts, &owner)
     }
 
-    pub fn empty(&mut self, message: &str) {
-        self.new_page();
-        text(&mut self.stream, 38, TOP - 21, BODY, message);
+    pub fn empty(&mut self, message: &str) -> Render {
+        self.new_page()?;
+        text(&mut self.stream, 38, TOP - 21, BODY, message)
     }
 
-    pub fn warning(&mut self, ordinal: usize, case: &str, key: &str, code: &str) {
+    pub fn warning(&mut self, ordinal: usize, case: &str, key: &str, code: &str) -> Render {
         let data = cells(
             &[wrapped(case, 54).collect(), wrapped(code, 54).collect()],
             &[X[0], WARNING_X],
@@ -418,24 +434,25 @@ impl Table {
         if owner.len() > 8 {
             owner = detail(&format!("Warning row {ordinal}"));
         }
-        self.draw(ordinal, &[], false, std::iter::once(data), &owner);
+        self.draw(ordinal, &[], false, std::iter::once(data), &owner)
     }
 
-    fn new_page(&mut self) {
+    fn new_page(&mut self) -> Render {
         if self.page > 0 {
-            self.pdf.page(&self.stream);
+            self.pdf.page(&self.stream)?;
         }
-        self.stream.clone_from(&self.header);
+        self.stream.reset(&self.header)?;
         self.page += 1;
-        self.stream.push_str("0.08 0.18 0.25 rg\n");
+        self.stream.push_str("0.08 0.18 0.25 rg\n")?;
         text(
             &mut self.stream,
             666,
             567,
             BOLD,
-            &format!("Page {}", self.page),
-        );
+            format_args!("Page {}", self.page),
+        )?;
         self.y = TOP;
+        Ok(())
     }
 
     pub fn add(
@@ -446,7 +463,7 @@ impl Table {
         row: &Row,
         place: Place,
         (number, unit): (String, String),
-    ) {
+    ) -> Render {
         let meta = row.metadata.as_ref();
         let columns = [
             format!("{place:?} {}", row.entity_ref),
@@ -494,7 +511,7 @@ impl Table {
             .chain(group.inline.iter().map(|s| detail(s)))
             .chain(body)
             .chain(sources);
-        self.draw(ordinal, &group.band, first, parts, &owner);
+        self.draw(ordinal, &group.band, first, parts, &owner)
     }
 
     fn draw(
@@ -504,30 +521,39 @@ impl Table {
         first: bool,
         parts: impl Iterator<Item = Block>,
         owner: &[Line],
-    ) {
+    ) -> Render {
         let capacity = capacity(band);
-        let mut chunk = Vec::new();
-        let mut continued = false;
+        // Why: A sheet holds at most this many lines. Move them here and borrow the repeated heading.
+        const LINES: usize = (TOP - BOTTOM - PADDING) / LEADING;
+        let mut chunk: [Line; LINES] = std::array::from_fn(|_| Line::new());
+        let mut used = 0;
+        let mut repeated: &[Line] = &[];
         for block in parts {
             let mut rest = block.into_iter();
             while rest.len() > 0 {
-                let room = capacity - chunk.len();
+                let room = capacity - repeated.len() - used;
                 // Why: Start a source on the next sheet when the entire reference will fit there.
-                if rest.len() > room
-                    && !chunk.is_empty()
-                    && (!continued || chunk.len() > owner.len())
-                {
-                    self.fragment(ordinal, band, first, continued, &chunk);
-                    continued = true;
-                    chunk.clear();
-                    chunk.extend_from_slice(owner);
+                if rest.len() > room && used != 0 {
+                    self.fragment(ordinal, band, first, repeated, &chunk[..used])?;
+                    chunk[..used].fill_with(Line::new);
+                    used = 0;
+                    repeated = owner;
+                    if repeated.len() >= capacity {
+                        return Err(ProjectError::Refused(
+                            "The continuation heading leaves no room for the report row.".into(),
+                        ));
+                    }
                 }
-                chunk.extend(rest.by_ref().take(capacity - chunk.len()));
+                for line in rest.by_ref().take(capacity - repeated.len() - used) {
+                    chunk[used] = line;
+                    used += 1;
+                }
             }
         }
-        if !chunk.is_empty() {
-            self.fragment(ordinal, band, first, continued, &chunk);
+        if used != 0 {
+            self.fragment(ordinal, band, first, repeated, &chunk[..used])?;
         }
+        Ok(())
     }
 
     fn fragment(
@@ -535,14 +561,16 @@ impl Table {
         ordinal: usize,
         band: &[Line],
         first: bool,
-        continued: bool,
+        repeated: &[Line],
         chunk: &[Line],
-    ) {
-        let height = PADDING + LEADING * chunk.len().max(if continued { 2 } else { 1 });
+    ) -> Render {
+        let continued = !repeated.is_empty();
+        let height =
+            PADDING + LEADING * (chunk.len() + repeated.len()).max(if continued { 2 } else { 1 });
         let page =
             continued || self.y < BOTTOM + height + if first { band_height(band) } else { 0 };
         if page {
-            self.new_page();
+            self.new_page()?;
         }
         if !band.is_empty() && (page || first) {
             let size = band_height(band);
@@ -550,9 +578,8 @@ impl Table {
                 self.stream,
                 "0.855 0.916 0.936 rg 32 {} 728 {size} re f 0.05 0.21 0.27 rg",
                 self.y - size
-            )
-            .unwrap();
-            self.paint(band, 13);
+            )?;
+            self.paint(band, 13)?;
             self.y -= size;
             self.shade = false;
         }
@@ -561,37 +588,38 @@ impl Table {
                 self.stream,
                 "0.94 0.96 0.97 rg 32 {} 728 {height} re f",
                 self.y - height
-            )
-            .unwrap();
+            )?;
         }
         self.shade = !self.shade;
-        self.stream.push_str("0.08 0.18 0.25 rg\n");
-        text(
-            &mut self.stream,
-            38,
-            self.y - 12,
-            BODY,
-            &ordinal.to_string(),
-        );
+        self.stream.push_str("0.08 0.18 0.25 rg\n")?;
+        text(&mut self.stream, 38, self.y - 12, BODY, ordinal)?;
         if continued {
-            text(&mut self.stream, 38, self.y - 12 - LEADING, BODY, "(cont.)");
+            text(&mut self.stream, 38, self.y - 12 - LEADING, BODY, "(cont.)")?;
         }
-        self.paint(chunk, 12);
+        self.paint(repeated, 12)?;
+        self.paint(chunk, 12 + repeated.len() * LEADING)?;
         self.y -= height;
+        Ok(())
     }
 
-    fn paint(&mut self, lines: &[Line], inset: usize) {
+    fn paint(&mut self, lines: &[Line], inset: usize) -> Render {
         for (n, line) in lines.iter().enumerate() {
             let baseline = self.y - inset - n * LEADING;
             for (x, font, label) in line {
-                text(&mut self.stream, *x, baseline, font, label);
+                text(&mut self.stream, *x, baseline, font, label)?;
             }
         }
+        Ok(())
     }
 
-    pub fn finish(mut self) -> Result<Vec<u8>, String> {
-        self.pdf.page(&self.stream);
-        self.pdf.finish()
+    fn last_page(mut self) -> Render<Pdf<'a>> {
+        self.pdf.page(&self.stream)?;
+        Ok(self.pdf)
+    }
+
+    pub fn finish(self) -> Render<PreparedPdf> {
+        // Why: Release page buffers before the page tree and cross-reference table grow.
+        self.last_page()?.finish()
     }
 }
 

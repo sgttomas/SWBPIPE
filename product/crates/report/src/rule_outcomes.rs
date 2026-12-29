@@ -29,7 +29,7 @@ pub(super) fn append(
         }
         let run = &head.run;
         let relations = validate(run)?;
-        report.rules();
+        report.rules()?;
         rule_sources::print(report, &head)?;
         let mut view = rules::PackEvaluation {
             rule_pack_id: run.pack_id.clone(),
@@ -70,7 +70,7 @@ pub(super) fn append(
                         relation,
                     });
                     view.evaluations.push(evaluation);
-                    print(report, ordinal, &view);
+                    print(report, ordinal, &view)?;
                     view.evaluations.clear();
                     view.rules.clear();
                 }
@@ -234,7 +234,11 @@ fn project_row(
     })
 }
 
-fn print(report: &mut Table, index: usize, view: &rules::PackEvaluation) {
+fn print(
+    report: &mut Table,
+    index: usize,
+    view: &rules::PackEvaluation,
+) -> Result<(), ProjectError> {
     let e = &view.evaluations[0];
     let [
         outcome,
@@ -311,5 +315,5 @@ fn print(report: &mut Table, index: usize, view: &rules::PackEvaluation) {
         index,
         &title,
         details.into_iter().chain(sources),
-    );
+    )
 }
