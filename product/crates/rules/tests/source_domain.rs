@@ -90,10 +90,10 @@ fn nul_and_literal_escape_text_have_different_identities() {
         &doc,
         &[r#"check_definitions[0].check_id " \0 " (remove NUL)"#],
     );
-    doc["check_definitions"][0]["check_id"] = json!("x\\0\"\n\0");
+    doc["check_definitions"][0]["check_id"] = json!("x\\0\"\n\u{8}\u{c}\0");
     reject(
         &doc,
-        &[r#"check_definitions[0].check_id "x\\0\"\n\0" (remove NUL)"#],
+        &[r#"check_definitions[0].check_id "x\\0\"\n\b\f\0" (remove NUL)"#],
     );
 }
 
@@ -102,6 +102,14 @@ fn a_duplicate_or_bad_case_choice_cannot_hide_the_offending_reference() {
     let mut doc = sample();
     let mut case = doc["required_load_cases"][0].clone();
     case["basis_ref"]["ref_id"] = json!("A\0B");
+    doc["required_load_cases"] = json!([case, doc["required_load_cases"][0]]);
+    reject(
+        &doc,
+        &[
+            r#"required_load_cases[0] "upper-0" (remove NUL from basis_ref.ref_id)"#,
+            "required_load_cases: upper-0",
+        ],
+    );
     let mut first = case.clone();
     first["basis_ref"] = Value::Null;
     doc["required_load_cases"] = json!([first, case]);
