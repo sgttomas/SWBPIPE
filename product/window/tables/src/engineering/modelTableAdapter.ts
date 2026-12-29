@@ -96,7 +96,7 @@ function quantityUnits(kind: string, field: string) {
   return quantities.get(field);
 }
 
-const switches = new Set(["exposed_to_wind","hydrostatic","includes_pressure_dependent_tangent","is_weight",
+const switches = new Set(["exposed_to_wind","friction_active","friction_override","hydrostatic","includes_pressure_dependent_tangent","is_weight",
   "use_added_weight","use_pipe_section","use_wind_exposure","pressure_elongation"]);
 const lists = new Set(["elements","parts","restraints","rods","spans","tags"]);
 

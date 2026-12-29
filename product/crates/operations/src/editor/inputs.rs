@@ -42,8 +42,7 @@ pub(super) fn offers_behaviour(kind: &str, field: &str) -> bool {
 
 // Why: The support may have changed since the offer was stored, even in this batch.
 pub(super) fn behaviour_offer(model: &Model, row: &Record) -> Result<Datum, String> {
-    required(row, "case")?;
-    let support = required(row, "support")?;
+    let support = choice_support(row)?;
     match model.get(support).and_then(|s| s.text("family")) {
         Some(
             "linear_spring"
@@ -57,9 +56,13 @@ pub(super) fn behaviour_offer(model: &Model, row: &Record) -> Result<Datum, Stri
     }
 }
 
-pub(super) fn support_choice(row: &Record) -> Result<(), String> {
+pub(super) fn choice_support(row: &Record) -> Result<&str, String> {
     required(row, "case")?;
-    required(row, "support")?;
+    required(row, "support")
+}
+
+pub(super) fn support_choice(row: &Record) -> Result<(), String> {
+    choice_support(row)?;
     // Why: IF-02 rejects an empty field, so a stored offer can stand alone until someone answers.
     row.fields
         .get("behaviour")
@@ -69,8 +72,7 @@ pub(super) fn support_choice(row: &Record) -> Result<(), String> {
 
 // Why: An override can be the only answer. Clearing it keeps the pair for later edits.
 pub(super) fn friction_override(model: &Model, row: &Record) -> Result<(), String> {
-    required(row, "case")?;
-    let support = required(row, "support")?;
+    let support = choice_support(row)?;
     if model.get(support).and_then(|s| s.text("family")) != Some("friction") {
         return Err(format!(
             "{} needs a friction support, got {support}",

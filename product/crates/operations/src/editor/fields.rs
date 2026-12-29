@@ -50,6 +50,8 @@ pub(super) fn modify(
         _ => &[],
     };
     let affects_weight = weight_inputs.iter().any(|key| edits(key));
+    let leaving_friction =
+        kind == "support" && row.text("family") == Some("friction") && edits("family");
     let changes_entered = row.text("bare_basis") == Some("entered") && edits("entered_weight");
     if ["condition", "operating_values", "test_values"].contains(&kind)
         && !values.keys().chain(remove).any(|key| edits(key))
@@ -88,6 +90,18 @@ pub(super) fn modify(
                     related.push(member.id.clone());
                 }
             }
+        }
+    }
+    if leaving_friction {
+        if let Some(choice) = data.records.iter().find(|item| {
+            item.kind == "support_choice"
+                && item.text("support") == Some(id)
+                && item.entered("friction_override").is_some()
+        }) {
+            return Err(format!(
+                "Clear the friction override on choice {} in case {} before changing support {id} to another family",
+                choice.id, choice.text("case").unwrap_or("(not entered)")
+            ));
         }
     }
     Ok(entries)
@@ -221,17 +235,31 @@ fn check_restraints(model: &Model, row: &Record) -> Result<(), String> {
     Ok(())
 }
 
+pub(super) fn clears_override(values: &Values, remove: &[String]) -> bool {
+    values.is_empty() && remove == ["friction_override"]
+}
+
 pub(super) fn check(
     model: &Model,
     row: &Record,
     values: &Values,
     remove: &[String],
 ) -> Result<(), String> {
+    let labels_only = || {
+        let labels = ["name", "number", "notes", "tags"];
+        values
+            .keys()
+            .chain(remove)
+            .all(|key| labels.contains(&key.as_str()))
+    };
     match row.kind.as_str() {
         "support_choice" if remove.iter().any(|key| key == "behaviour") => {
             return Err(creation::missing(row, "behaviour"));
         }
-        // Why: Stored choices can already carry both answers. Check only the one being edited.
+        // Why: Labels and removing a leftover override require the links even after a family change.
+        "support_choice" if labels_only() || clears_override(values, remove) => {
+            return super::inputs::choice_support(row).map(drop);
+        }
         "support_choice" => {
             if values.contains_key("friction_override")
                 || remove.iter().any(|key| key == "friction_override")
@@ -253,12 +281,7 @@ pub(super) fn check(
         }
         _ => {}
     }
-    let labels = ["name", "number", "notes", "tags"];
-    if values
-        .keys()
-        .chain(remove)
-        .all(|key| labels.contains(&key.as_str()))
-    {
+    if labels_only() {
         return Ok(());
     }
     match row.kind.as_str() {

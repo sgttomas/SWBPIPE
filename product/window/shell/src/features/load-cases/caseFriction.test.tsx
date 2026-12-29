@@ -154,12 +154,14 @@ test("a cleared association is reused and a new override can be explicit even wi
 });
 
 test("new overrides need distinct IDs and review expires on an ID change, a case switch or a new revision",async()=>{
-  const {sent,publish}=trial(mixed.slice(0,-1));
+  const {sent,publish}=trial([...mixed.slice(0,-1),{...row("pipe","line"),kept:[
+    {id:"kept-id",kind:"attribute",key:"tag",bytes:[97],file:"sample.pcf",source_record:"line"}
+  ]}]);
   editTest();
   enter("Friction for west","Acts");
   enter("Friction for east","Does not act");
   enter("Override ID for west","first");
-  for (const id of ["study","on-run","first","   "]) {
+  for (const id of ["study","on-run","first","   "," leading","trailing ","kept-id"]) {
     enter("Override ID for east",id);
     click("Review friction");
     assert.match(screen.getByRole("alert").textContent!,/unique choice ID for east/);
@@ -187,7 +189,7 @@ test("new overrides need distinct IDs and review expires on an ID change, a case
   await submit("Confirm friction");
   assert.deepEqual(sent[0].changes,["west","east"].map((support,i)=>({
     id:"entry-"+i,operation:"create_friction_override",arguments:{target:"slide-"+support,
-      position:mixed.length-1+i,values:{case:"test",support,friction_override:true}}
+      position:mixed.length+i,values:{case:"test",support,friction_override:true}}
   })));
 });
 
@@ -204,4 +206,41 @@ test("friction permissions are independent of support behaviour and creation",()
   enter("Existing case","run");
   assert.ok(!screen.queryByText("Review friction"));
   assert.equal(text("west · Friction in case"),"Individual choice · Acts · Entered · person");
+});
+
+test("a reopened orphan needs explicit review and clears only its override at the current revision",async()=>{
+  const records=[...mixed,
+    row("support_choice","stale",{case:cell("test"),support:cell("guide"),friction_override:cell(false,pending),
+      behaviour:cell("locked"),notes:cell("Keep this")})
+  ];
+  const {sent,publish}=trial(records);
+  editTest();
+  assert.ok(!screen.queryByText("Review orphaned override on-test"));
+  assert.ok(!screen.queryByText("Remove support choice stale"));
+  assert.ok(!screen.queryByText("Clear orphaned override stale"));
+  click("Review orphaned override stale");
+  assert.equal(text("Clear override on stale"),"Case test · Guide · guide · Node a · Remove only friction override · Does not act");
+  click("Cancel repair stale");
+  assert.ok(!screen.queryByText("Clear orphaned override stale"));
+  click("Review orphaned override stale");
+  publish();
+  assert.ok(!screen.queryByText("Clear orphaned override stale"));
+  assert.equal(sent.length,0);
+  editTest();
+  click("Review orphaned override stale");
+  await submit("Clear orphaned override stale");
+  assert.deepEqual(sent[0].expected,{model:5});
+  assert.deepEqual(sent[0].changes,[{id:"entry-0",operation:"set_case_friction",
+    arguments:{record:"support_choice",target:"stale",values:{},remove:["friction_override"]}}]);
+});
+
+test("missing repair capability keeps an orphan visible without offering deletion",()=>{
+  const offered=new Map(catalogue);
+  offered.delete("set_case_friction");
+  trial([slides[0],row("case","test",{}),
+    row("support_choice","lost",{case:cell("test"),support:cell("guide"),friction_override:cell(true)})],{offered});
+  editTest();
+  assert.ok(screen.getByText(/stored override cannot apply/));
+  assert.ok(!screen.queryByText("Review orphaned override lost"));
+  assert.ok(!screen.queryByText("Remove support choice lost"));
 });

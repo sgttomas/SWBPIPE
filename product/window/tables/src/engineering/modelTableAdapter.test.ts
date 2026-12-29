@@ -30,3 +30,19 @@ for (const kind of ["point_load","distributed_load"]) test(`an ordinary ${kind} 
     assert.deepEqual(JSON.parse(fieldEdit(load,"is_weight",route,entry,"")),{target:"pull",record:kind,values:{is_weight:value}});
   }
 });
+
+test("unanswered and cleared friction choices send flags through the declared edit",()=>{
+  const records={case:["friction_active"],support_choice:["friction_override"]};
+  const offered=new Map([["set_case_friction",{operation:{action:"modify",records}}]]);
+  for (const [kind,[field]] of Object.entries(records)) {
+    const choice=row(kind,"waiting");
+    const route=routes(offered,kind).fields.get(field)!;
+    assert.equal(route.command,"set_case_friction");
+    assert.deepEqual(fieldType(choice,field),{type:"switch"});
+    assert.throws(()=>fieldEdit(choice,field,route,"",""),/Choose Yes or No/);
+    for (const value of [true,false]) {
+      assert.deepEqual(JSON.parse(fieldEdit(choice,field,route,String(value),"")),
+        {record:kind,target:"waiting",values:{[field]:value}});
+    }
+  }
+});

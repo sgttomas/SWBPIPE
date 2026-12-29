@@ -14,6 +14,29 @@ pub(super) struct Input {
     imported: Option<Origin>,
     predecessors: Vec<String>,
     placed: Option<Placed>,
+    cleared_override: Option<(String, Option<String>)>,
+}
+
+// Why: A clear belongs to the support and family seen when the override was removed.
+fn cleared_override(model: &Model, call: &Call) -> Option<(String, Option<String>)> {
+    let Arguments::Modify {
+        target,
+        values,
+        remove: Some(remove),
+        ..
+    } = &call.arguments
+    else {
+        return None;
+    };
+    if !crate::editor::fields::clears_override(values, remove) {
+        return None;
+    }
+    let choice = model.get(target)?;
+    if choice.kind != "support_choice" {
+        return None;
+    }
+    let id = choice.text("support")?;
+    Some((id.into(), model.get(id)?.text("family").map(String::from)))
 }
 
 // Why: An entered offset says where it lies on the component only together with the chord at that time.
@@ -116,6 +139,7 @@ impl Input {
         imported: Option<Origin>,
     ) -> Self {
         let placed = Placed::new(after, call);
+        let cleared_override = cleared_override(after, call);
         let mut call = call.clone();
         // Why: An earlier inserted row may be absent when an independent later edit is replayed.
         let predecessors = match insertion(&mut call.arguments) {
@@ -131,6 +155,7 @@ impl Input {
             imported,
             predecessors,
             placed,
+            cleared_override,
         }
     }
 
@@ -140,6 +165,12 @@ impl Input {
         original: &Change,
         only_splits: impl Fn(&str, &str) -> bool,
     ) -> Result<(), Refusal> {
+        if self.cleared_override != cleared_override(editor.model(), &self.call) {
+            return Err(format!(
+                "Clearing the friction override on {} depends on the original support and its family",
+                original.target
+            ).into());
+        }
         let mut call = self.call.clone();
         if let Some(position) = insertion(&mut call.arguments) {
             let rows = &editor.model().records().records;

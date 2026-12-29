@@ -633,3 +633,59 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
         "Additional missing pre-edit solves: {unavailable:?}"
     );
 }
+
+#[test]
+fn clearing_a_reopened_hanger_override_restores_solve_but_not_currency_after_travel() {
+    let list = catalogue();
+    let repaired = with_hanger(&model());
+    let mut data = json!(repaired.records());
+    let choice = data["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == "spare-choice")
+        .unwrap();
+    choice["fields"]["friction_override"] = json!({"entered":{
+        "value":false, "source":{"author":"assistant","origin":{"kind":"entered_by_assistant"},"pending":true}
+    }});
+    let orphan = Model::open(&data.to_string()).unwrap();
+    for assistant in [false, true] {
+        let s = start_case(&list, orphan.clone());
+        let host = s.begin("trial", "R").unwrap();
+        let who = assistant.then_some(&host);
+        let solve = |revision| request(json!({"mode":"sparse_interactive"}), revision);
+        let refusal = "support_choice[spare-choice].friction_override has no static mapping yet";
+        assert_eq!(command(&s, who, "solve", &solve(1)).unwrap_err(), refusal);
+        let args = json!({"record":"support_choice","target":"spare-choice","values":{},"remove":["friction_override"]});
+        let edit = command(&s, who, "set_case_friction", &request(args, 1)).unwrap();
+        assert_eq!(s.current().1.stored(), repaired.stored());
+        let events = s.subscribe();
+        let result = command(&s, who, "solve", &solve(2)).unwrap();
+        let id = result["job_id"].as_str().unwrap();
+        assert_eq!(
+            wait_for_job(&s, id, &events, Duration::from_secs(8))["event"],
+            "progress"
+        );
+        let outcome = wait_for_job(&s, id, &events, Duration::from_secs(20));
+        assert_eq!(outcome["report"]["state"], "completed");
+        assert_eq!(outcome["current"], true);
+        let solved = s.solved(id, 2).unwrap();
+        let value: Value = serde_json::from_str(solved.context()).unwrap();
+        assert_eq!(value["status"]["mechanics"], "MECHANICS_SOLVED");
+        let readings = || currency::readings(&s, &host, id, 2, &repaired, "orphan repair", true);
+        let current = readings();
+        for (action, at, expected) in [("undo", 2, &orphan), ("redo", 3, &repaired)] {
+            let moved = command(&s, who, action, &request(json!({}), at)).unwrap();
+            assert_eq!(moved["movement"]["changes"], edit["changes"]);
+            assert_eq!(s.current().0, at + 1);
+            assert_eq!(s.current().1.stored(), expected.stored());
+            assert_eq!(readings(), current);
+            if action == "undo" {
+                assert_eq!(
+                    command(&s, who, "solve", &solve(at + 1)).unwrap_err(),
+                    refusal
+                );
+            }
+        }
+    }
+}
