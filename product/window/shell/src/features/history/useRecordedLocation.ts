@@ -1,0 +1,103 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { openRecordedDrawing } from "@swbpipe/view3d";
+import type { SelectionKey } from "@swbpipe/app";
+import type { Session } from "../../session.js";
+import type { LocateResult, Location } from "../workspace/modelSelection.js";
+import type { ResultRow } from "../result-export/csvTable.js";
+import { filterKey } from "../result-export/csvValues.js";
+import { locateResult } from "../results/locateResult.js";
+import type { Page } from "./RecordedResults.js";
+import type { Run } from "./useModelStateHistory.js";
+
+function checkPlace(page:Page,location:Location) {
+  const {key,basis,reading,recorded}=location;
+  if (!recorded || !reading?.row) throw Error("The recorded row is missing.");
+  const entity=reading.row.entity_ref;
+  const names=recorded.initial.names as Page["names"];
+  for (const id of basis ? [entity,basis.ref_id] : [entity]) {
+    const label=Object.hasOwn(page.names,id) && page.names[id];
+    const solved=Object.hasOwn(names,id) && names[id];
+    if (!label || !solved || label.kind!==solved.kind || label.member!==solved.member
+        || label.number!==solved.number || label.name!==solved.name) {
+      throw Error("The solved labels and recorded drawing disagree.");
+    }
+  }
+  const {geometry,document}=recorded.view;
+  const record=document.records.find(r=>r.id===key.id && r.kind===key.kind);
+  const part=geometry.connections.find(c=>c.id===key.id && c.kind===key.kind);
+  if (!record || (key.kind!=="node" && (!part || !Object.entries(part.nodes).every(([name,id])=>
+      record.fields[name]?.entered?.value===id)))) throw Error("The recorded drawing connections disagree.");
+  if (key.kind==="node" || key.kind==="support") {
+    const node=key.kind==="node" ? key.id : part?.nodes.node;
+    const point=page.places[entity];
+    const matches=geometry.points.filter(p=>p.id===node);
+    if (!point || point.id!==node || matches.length!==1 || matches[0].metres.length!==3
+        || !point.metres.every((n,i)=>Number.isFinite(n) && n===matches[0].metres[i])) {
+      throw Error("The solved position and recorded drawing disagree.");
+    }
+  }
+}
+
+export async function recordedLocation(session:Session,revision:number,run:Run,page:Page,row:ResultRow,signal:AbortSignal):Promise<Location|undefined> {
+  const table={...page,selection:row.ordinal};
+  const openedAt=session.snapshot().openedAt;
+  const windowKey=session.windowKey;
+  const anchor={windowKey,openedAt,projectRevision:revision,ordinal:row.ordinal,id:filterKey(table,row,"id")};
+  function isOpen() {
+    const current=session.snapshot();
+    return windowKey===session.windowKey && current.openedAt===openedAt && current.view?.revision===revision;
+  }
+  const location=await locateResult(session,table,row,revision,(kind,basis)=>
+    openRecordedDrawing(session,anchor,page.identity,run.rows,kind,basis,isOpen,signal));
+  if (location) checkPlace(page,location);
+  if (isOpen() && !signal.aborted) return location;
+}
+
+export function useRecordedLocation(session:Session,revision:number,run:Run,page:Page|undefined,
+  selected?:SelectionKey,onLocate?:LocateResult) {
+  const [notice,tell]=useState<string>();
+  const [busy,setBusy]=useState(false);
+  const pending=useRef<AbortController>(undefined);
+  // Why: The open view owns the arrays. Returning from it can release them while History stays open.
+  const linked=useRef<WeakRef<Location>>(undefined);
+  const available=!!onLocate && session.offered.has("read_project_drawing");
+  useLayoutEffect(()=>{
+    setBusy(false);
+    return ()=>pending.current?.abort();
+  },[page,selected,onLocate]);
+  useLayoutEffect(()=>{tell(undefined);},[page,selected]);
+  function cancel() {
+    pending.current?.abort();
+    setBusy(false);
+    tell("Cancelled");
+  }
+  function leave() {
+    pending.current?.abort();
+    const prior=linked.current?.deref();
+    if (prior) onLocate?.(undefined,prior,"earlier-only");
+    linked.current=undefined;
+  }
+  async function show(row:ResultRow) {
+    if (!available || !page || !onLocate) return;
+    pending.current?.abort();
+    const controller=new AbortController();
+    pending.current=controller;
+    setBusy(true);
+    tell(undefined);
+    try {
+      const location=await recordedLocation(session,revision,run,page,row,controller.signal);
+      if (controller.signal.aborted) return;
+      linked.current=location && new WeakRef(location);
+      onLocate(location,undefined,"earlier-only");
+      if (!location) tell("No drawing location");
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      linked.current=undefined;
+      onLocate(undefined,undefined,"earlier-only");
+      tell(String(error));
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  return {available,busy,notice,show,cancel,leave};
+}

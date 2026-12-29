@@ -127,9 +127,10 @@ function Workspace({open,host,revision,previews,selected,onSelect,menu,locate,on
     hide(empty); dim(null);
   }
 
-  const [visibilityOwner,resetVisibility]=useState({revision:source.revision,state:source.state});
-  if (!suspended && (source.state!==visibilityOwner.state || source.revision!==visibilityOwner.revision)) {
-    resetVisibility({revision:source.revision,state:source.state});
+  const recorded=request?.recorded;
+  const [visibilityOwner,resetVisibility]=useState({revision:source.revision,state:source.state,recorded});
+  if (!suspended && (source.state!==visibilityOwner.state || source.revision!==visibilityOwner.revision || recorded!==visibilityOwner.recorded)) {
+    resetVisibility({revision:source.revision,state:source.state,recorded});
     inspect(undefined);
     hide(empty);
     dim(null);
@@ -192,7 +193,7 @@ function Workspace({open,host,revision,previews,selected,onSelect,menu,locate,on
         {result.active ? "Return to model" : "Show results on model"}</button>}
       <ViewportOverflowBar label="Drawing controls" groups={groups} menuGroups={additional} watchSize={watch.watch}/>
     </div>
-    {historical && <strong className="earlier-solve">Earlier solve · revision {source.revision} · read only</strong>}
+    {historical && <strong className="earlier-solve">{recorded ? "Recorded solve" : "Earlier solve"} · revision {source.revision} · read only</strong>}
     {tools.draft && result.active && <div className="earlier-solve">Drawing paused · Return to model to resume</div>}
     {missing && <div className="earlier-solve" role="alert">
       {conflict ? "The model selection disagrees with the requested location." :

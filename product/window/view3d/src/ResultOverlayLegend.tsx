@@ -331,23 +331,33 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
   const chosen=view.group?.array ?? quantity;
   const member=chosen && summarisesMembers(chosen,view.group);
   const current=view.view?.current;
+  const recorded=choice.request?.recorded;
   return <div className="view-legend" aria-label="Results on model" aria-busy={view.pending}>
     <Readout label="Drawing results">{view.pending ? "Loading" : view.problem || missing ? "Unavailable"
-      : current ? "Current revision" : "Earlier revision"}</Readout>
+      : recorded ? "Recorded solve · read only" : current ? "Current revision" : "Earlier revision"}</Readout>
     {reading && <div className="linked-reading"
       title={[selected?.id, reading.quantity, reading.component, reading.station, reading.frame].filter(Boolean).join(" · ")}>
       <Readout label="Table reading">{reading.value}</Readout>
       <strong>{selected?.id} · {reading.quantity}{selected?.kind === "support" && " · " + reading.component}
         {reading.station && reading.station!=="node" && reading.station!==selected?.id && " · " + stationName(reading.station)}</strong>
     </div>}
-    <label>Solve
+    {recorded ? <details>
+      <summary>Recorded revision {recorded.view.revision}</summary>
+      <code>{recorded.view.solve}</code>
+      <code>{recorded.view.state}</code>
+      {reading && <>
+        <p>Row {reading.ordinal} · {reading.frame} · {reading.component}</p>
+        <code>{reading.row?.id}</code>
+        <p>{reading.sign}</p>
+      </>}
+    </details> : <label>Solve
       <select aria-label="Drawing solve" value={choice.solve} onChange={e=>view.show(e.target.value)}>
         {!previews.some(p=>p.solve===choice.solve) && <option disabled value={choice.solve}>
           Unavailable · {choice.solve}
         </option>}
         {previews.map(p=><option key={p.solve} value={p.solve}>Revision {p.revision} · {p.name || p.solve}</option>)}
       </select>
-    </label>
+    </label>}
     {view.problem && <p role="alert">{view.problem}</p>}
     {source && <>
       <Places label="Drawing case" ids={view.available.map(caseName)} at={caseName(source.basis)} choose={view.selectCase}/>

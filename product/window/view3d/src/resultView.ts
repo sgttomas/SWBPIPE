@@ -7,16 +7,18 @@ import { buildDeformationOverlay, buildRotationOverlay, deformationAtPhase } fro
 import { buildReactionOverlay } from "./reactionOverlay.js";
 import { buildResultColourOverlay, drawingPlace, quantities, type ColourScale } from "./resultColourOverlay.js";
 import { availableFor, publicationKey, quantityKey, refine, summarisesMembers, type Group, type Origin, type Publication, type Refinement } from "./resultGroups.js";
+import type { RecordedDrawing } from "./recordedDrawing.js";
 import type { Overlays } from "./layers.js";
 
 export type Locate = Readonly<{
   key: SelectionKey;
   source?: SolveIdentity;
+  recorded?: RecordedDrawing;
   // Why: A units change updates only a still-linked label, retiring it if its row is unavailable.
   refresh?: boolean;
   basis?: ResultBasis;
   reading?: Readonly<{ordinal?:number; kind: string; quantity: string; value: string; station: string; component: string; frame: string;
-    row?:ViewReading["row"]}>;
+    sign?:string; row?:ViewReading["row"]}>;
 }>;
 export type LinkedReading = NonNullable<Locate["reading"]>;
 
@@ -49,8 +51,8 @@ function message(error:unknown) {
 }
 
 async function readChoice(host:ViewHost,preview:Preview,revision:number,selected:string|undefined,key:string,
-  state?:string):Promise<Loaded> {
-  const view = await solvedView(host,preview,revision);
+  state:string|undefined,recorded:RecordedDrawing|undefined,signal:AbortSignal):Promise<Loaded> {
+  const view = recorded?.view ?? await solvedView(host,preview,revision);
   if (state!==undefined && view.state!==state) throw Error("The selected result and drawing belong to different model states.");
   const list=view.quantities;
   const available=cases(view).filter(basis=>!list || list.some(q=>q.basis && caseName(q.basis)===caseName(basis)));
@@ -59,14 +61,14 @@ async function readChoice(host:ViewHost,preview:Preview,revision:number,selected
   if (!basis) return {key,host,available,problem:"This solve has no selected case."};
   const stateKinds=availableFor(view,basis)?.filter(item=>item.basis && item.combine==="state" && item.place==="support") ?? [];
   const kinds=[...displacementKinds,reactionKind,...stateKinds.map(publicationKey)];
-  const source = await readArrays(host,view,basis,revision,kinds);
+  const source = await readArrays(host,view,basis,revision,kinds,recorded && {recorded,signal});
   return {key,host,view,available,source};
 }
 
 type Extra = Readonly<{key:string; basis:Sources; source?:Sources; problem?:string}>;
 
 // Why: Replacing the solve when only the quantity changes loses keyboard focus and scroll position.
-function useExtra(host:ViewHost,revision:number,basis?:Sources,quantity?:string,rotations?:boolean) {
+function useExtra(host:ViewHost,revision:number,basis?:Sources,quantity?:string,rotations?:boolean,recorded?:RecordedDrawing) {
   const [last,read] = useState<Extra>();
   const colour=quantity && !basis?.arrays.has(quantity) && !(rotations && rotationKinds.includes(quantity))
     ? quantity : undefined;
@@ -79,19 +81,19 @@ function useExtra(host:ViewHost,revision:number,basis?:Sources,quantity?:string,
   useEffect(()=>{
     if (!basis) {read(undefined);return;}
     if (!kinds.length) {read(undefined);return;}
-    let live=true;
+    const controller=new AbortController();
     async function extend(basis:Sources) {
       try {
-        const more=await readArrays(host,basis.view,basis.basis,revision,kinds);
-        if (!live) return;
+        const more=await readArrays(host,basis.view,basis.basis,revision,kinds,recorded && {recorded,signal:controller.signal});
+        if (controller.signal.aborted) return;
         read({key,basis,source:addQuantities(basis,more)});
       } catch (error) {
-        if (live) read({key,basis,problem:message(error)});
+        if (!controller.signal.aborted) read({key,basis,problem:message(error)});
       }
     }
     void extend(basis);
-    return ()=>{live=false;};
-  },[host,revision,basis,kinds,key]);
+    return ()=>controller.abort();
+  },[host,revision,basis,kinds,key,recorded]);
   const extra = last && last.key===key && last.basis===basis ? last : undefined;
   const source=extra?.source ?? basis;
   return {source,pending:!!basis && !!kinds.length && !extra,problem:extra?.problem};
@@ -143,33 +145,34 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   const request=choice?.request;
   const expected=request?.source;
   const wanted = choice && (expected || choice.openedAt===revision) ? choice.solve : undefined;
-  const preview = previews.find(item=>item.solve===wanted);
+  const recorded=request?.recorded;
+  const preview = recorded?.view ?? previews.find(item=>item.solve===wanted);
   const mismatch=expected && (!preview || preview.revision!==expected.revision)
     ? "The selected solve is unavailable at this revision."
-    : expected && expected.revision===revision && expected.state!==openState
+    : !recorded && expected && expected.revision===revision && expected.state!==openState
       ? "The selected result and open model belong to different states." : undefined;
   const solve = mismatch ? undefined : preview?.solve;
   const from = preview?.revision;
   const selected=choice?.basis;
   const state=expected?.state ?? (from===revision ? openState : undefined);
-  const key = JSON.stringify([revision,from,solve,selected,state,attempt]);
+  const key = JSON.stringify([revision,from,solve,selected,state,attempt,recorded?.ordinal,recorded?.id]);
 
   // Why: A discarded solve or a new model revision invalidates any pending reads.
   useEffect(()=>{
     if (!solve || !preview) { receive(undefined); return; }
-    let live = true;
+    const controller=new AbortController();
     async function load(item:Preview) {
       try {
-        const data=await readChoice(host,item,revision,selected,key,state);
-        if (!live) return;
+        const data=await readChoice(host,item,revision,selected,key,state,recorded,controller.signal);
+        if (controller.signal.aborted) return;
         receive(data);
       } catch (error) {
-        if (live) receive({key,host,problem:message(error)});
+        if (!controller.signal.aborted) receive({key,host,problem:message(error)});
       }
     }
     void load(preview);
-    return ()=>{ live=false; };
-  },[host,solve,from,revision,selected,key]);
+    return ()=>controller.abort();
+  },[host,solve,from,revision,selected,key,recorded]);
 
   const result = solve && loaded?.key===key && loaded.host===host ? loaded : undefined;
   const index = useMemo(()=> result?.view && geometry(result.view), [result?.view]);
@@ -179,7 +182,7 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   const quantity=menu ? item ? publicationKey(item) : "" :
     choice?.reading && !quantities.some(([kind])=>kind===choice.quantity) ? "" : choice?.quantity;
   const rotations=choice?.rotations;
-  const extra = useExtra(host,revision,base,quantity,rotations);
+  const extra = useExtra(host,revision,base,quantity,rotations,recorded);
   const source = extra.source;
   const reading=choice?.reading;
   const refinement=choice?.refinement;
@@ -248,13 +251,16 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
       // Why: A model input belongs to no case, so following it leaves the chosen case alone.
       const basis=locate.basis ? caseName(locate.basis) : choice?.solve===solve ? choice.basis : undefined;
       const colour=locate.reading && quantityKey(locate.reading.kind,!locate.basis);
-      if (choice?.solve===solve && basis===choice.basis) {
+      if (!recorded && !locate.recorded && choice?.solve===solve && basis===choice.basis) {
         if (!result?.view) retry(attempt+1);
         choose({...choice,quantity:colour ?? choice.quantity,refinement:undefined,origin:undefined,
           request:locate,reading:locate.reading});
       }
-      else change({solve,basis,quantity:colour ?? defaultQuantity,openedAt:revision,request:locate,reading:locate.reading});
-    } else if (choice && solve && from===revision && !result?.problem) {
+      else {
+        if (recorded || locate.recorded) retry(attempt+1);
+        change({solve,basis,quantity:colour ?? defaultQuantity,openedAt:revision,request:locate,reading:locate.reading});
+      }
+    } else if (!recorded && choice && solve && from===revision && !result?.problem) {
       // Why: Selecting a record elsewhere in the window keeps the exact quantity being read on the current model.
       choose({...released(choice),request:undefined,openedAt:revision});
     } else if (locate || request) change();

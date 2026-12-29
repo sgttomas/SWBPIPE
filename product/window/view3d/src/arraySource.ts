@@ -1,4 +1,5 @@
 import type { NativeModelView, ResultBasis, SolveIdentity, SolvedView, ViewArray, ViewReading } from "@swbpipe/app";
+import type { RecordedDrawing } from "./recordedDrawing.js";
 import { availableFor, publicationKey, verifyPublication } from "./resultGroups.js";
 import { field, unitless, type Vec3 } from "./geometry.js";
 
@@ -69,7 +70,7 @@ export function verifyArray(array:ViewArray,kind:string,view:SolvedView,basis:Re
 }
 
 export async function readArrays(host:ViewHost,view:SolvedView,basis:ResultBasis,revision:number,
-  kinds:readonly string[]):Promise<Sources> {
+  kinds:readonly string[],project?:{recorded:RecordedDrawing;signal:AbortSignal}):Promise<Sources> {
   const arrays=new Map<string,ViewArray>();
   const list=availableFor(view,basis);
   for(const key of new Set(kinds)) {
@@ -78,7 +79,8 @@ export async function readArrays(host:ViewHost,view:SolvedView,basis:ResultBasis
     const kind=item?.kind ?? key;
     const source=item ? item.basis : basis;
     const request={solve:view.solve,revision:view.revision,basis:source ?? {model:true},kind};
-    const response=await host.send("read_view_array",JSON.stringify(request),{model:revision}) as ViewArray;
+    const response=project ? await project.recorded.group(kind,source,project.signal) :
+      await host.send("read_view_array",JSON.stringify(request),{model:revision}) as ViewArray;
     verifyArray(response,kind,view,source);
     if (item) verifyPublication(response,item);
     arrays.set(key,response);
@@ -97,7 +99,7 @@ export async function readArrays(host:ViewHost,view:SolvedView,basis:ResultBasis
     if (factor===undefined) return {view,basis,arrays};
     if (!id) return {view,basis,arrays};
     if (!records.some(r=>r.kind==="case" && r.id===id)) return {view,basis,arrays};
-    const input=await readArrays(host,view,{ref_type:"load_case",ref_id:id},revision,inputs);
+    const input=await readArrays(host,view,{ref_type:"load_case",ref_id:id},revision,inputs,project);
     const rows=new Map<string,ViewReading>();
     for (const array of input.arrays.values()) {
       for (const row of array.entries) {

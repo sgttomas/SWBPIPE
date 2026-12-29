@@ -103,7 +103,7 @@ function History(props:PanelProps) {
         <RecordedWarnings session={session} revision={revision} run={run}/>
         {!run.rows ? <p>No result rows recorded.</p> : available ?
           <RecordedResults session={session} revision={revision} run={run} view={view} change={change}
-            ordinal={ordinal} mark={mark}/> : <p role="alert">Recorded result pages are unavailable.</p>}
+            ordinal={ordinal} mark={mark} selected={props.selected} onLocate={props.onLocateResult}/> : <p role="alert">Recorded result pages are unavailable.</p>}
       </> : <p role="alert">This solve is no longer in the open project.</p>}
     </> : <>
       <Reading label="Project history" text={states.length + (states.length === 1 ? " model state" : " model states")}/>

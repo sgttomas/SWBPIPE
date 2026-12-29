@@ -49,7 +49,7 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
   const active = live && (item.revision!==view.revision || available(item.locate?.source)) ? item : undefined;
   const liveRequest = active?.revision===view?.revision ? active?.locate : undefined;
   const earlier = past?.document === document && past.revision === view?.revision
-    && available(past.request.source) ? past.request : undefined;
+    && (past.request.recorded || available(past.request.source)) ? past.request : undefined;
   const publish = useCallback((next: EntityRef | null) => {
     const before = orderedSelectionRef.current;
     const after = next ? applySelection(before, next) : emptySelection(before.preparationEpoch + 1);
@@ -76,13 +76,19 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     const view = session.snapshot().view;
     choose(key, view && hasDrawingPlace(view.geometry, key) ? {key} : undefined);
   }, [choose, session]);
-  const request = earlier ?? liveRequest;
+  const request: Location | undefined = earlier ?? liveRequest;
   const locate = useCallback<LocateResult>((location, refreshOf, dismiss) => {
     // Why: Changing units can refresh an open label but must never reopen a dismissed reading.
     if (refreshOf && refreshOf !== request) return;
     const current = session.snapshot();
     if (!current.view || current.openedAt !== snapshot.openedAt) return;
-    if (location?.source && location.source.revision !== current.view.revision) {
+    const recorded = location?.recorded;
+    if (recorded && (recorded.windowKey !== session.windowKey || recorded.openedAt !== current.openedAt
+        || recorded.projectRevision !== current.view.revision || recorded.view.current !== false
+        || recorded.view.solve !== location.source?.solve || recorded.view.revision !== location.source.revision
+        || recorded.view.state !== location.source.state || recorded.ordinal !== location.reading?.ordinal
+        || recorded.id !== location.reading.row?.id)) return;
+    if (location?.source && (recorded || location.source.revision !== current.view.revision)) {
       inspect({document, revision: current.view.revision, request: location});
     } else if (location) choose(location.key, location);
     else {
@@ -92,7 +98,7 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
   }, [choose, document, earlier, publish, request, session, snapshot.openedAt]);
   const returnToModel = useCallback(() => {
     inspect(undefined);
-    if (active?.locate) choose(active.key);
-  }, [active, choose]);
+    if (!earlier?.recorded && active?.locate) choose(active.key);
+  }, [active, choose, earlier]);
   return {document, selected: active?.key, pick, select, locate, returnToModel, request};
 }

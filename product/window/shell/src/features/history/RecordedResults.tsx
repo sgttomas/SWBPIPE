@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useRecordedLocation } from "./useRecordedLocation.js";
+import type { PanelProps } from "../../panels.js";
 import type { Session } from "../../session.js";
 import { sameSource } from "../result-export/csvProvenance.js";
 import type { ResultRow, ResultTable, View } from "../result-export/csvTable.js";
@@ -7,8 +9,8 @@ import { Reading } from "./Reading.js";
 import type { Run } from "./useModelStateHistory.js";
 
 type Point = {id:string; metres:(number|null)[]; shown_metres:(string|null)[]};
-type Name = {kind:string; name:string|null; number?:string};
-type Page = Omit<ResultTable,"selection"|"names"> & {
+type Name = {kind:string; name:string|null; number?:string; member?:string};
+export type Page = Omit<ResultTable,"selection"|"names"> & {
   project_revision:number; names:Record<string,Name>; places:Record<string,Point>;
 };
 
@@ -25,6 +27,7 @@ function dictionary(value: unknown) {
 function validName(name: Name) {
   return dictionary(name) && typeof name.kind === "string" && !!name.kind.trim()
     && (name.name === null || typeof name.name === "string")
+    && (name.member === undefined || typeof name.member === "string")
     && (name.number === undefined || typeof name.number === "string");
 }
 
@@ -119,9 +122,10 @@ function Detail({page, row}: {page:Page; row:ResultRow}) {
 }
 
 type Props = {session:Session; revision:number; run:Run; view:View; change:(next:View)=>void;
+  selected?:PanelProps["selected"]; onLocate?:PanelProps["onLocateResult"];
   ordinal?:number; mark:(ordinal:number)=>void};
 
-export function RecordedResults({session, revision, run, view, change, ordinal, mark}: Props) {
+export function RecordedResults({session, revision, run, view, change, ordinal, mark, selected, onLocate}: Props) {
   const request = useMemo(() => ({session, revision, run, view}), [session, revision, run, view]);
   const [reply, setReply] = useState<{request:typeof request; page?:Page; error?:string}>();
   useEffect(() => {
@@ -134,14 +138,19 @@ export function RecordedResults({session, revision, run, view, change, ordinal, 
   const active = reply?.request === request ? reply : undefined;
   const page = active?.page;
   const row = page?.rows.find(item => item.ordinal === ordinal) ?? page?.rows[0];
-  return <div className="history-results" aria-busy={!active}>
+  const drawing=useRecordedLocation(session, revision, run, page, selected, onLocate);
+  function navigate(next:View) {
+    drawing.leave();
+    change(next);
+  }
+  return <div className="history-results" aria-busy={!active || drawing.busy}>
     <div className="history-controls">
       <label>Find a result
         <input type="search" value={view.filter.text ?? ""} onChange={e =>
-          change({...view,offset:0,filter:{text:e.currentTarget.value}})}/>
+          navigate({...view,offset:0,filter:{text:e.currentTarget.value}})}/>
       </label>
       <label>Recorded units
-        <select value={view.units} onChange={e => change({...view,units:e.currentTarget.value === "si" ? "si" : "stored"})}>
+        <select value={view.units} onChange={e => navigate({...view,units:e.currentTarget.value === "si" ? "si" : "stored"})}>
           <option value="stored">Stored</option><option value="si">SI</option>
         </select>
       </label>
@@ -154,20 +163,27 @@ export function RecordedResults({session, revision, run, view, change, ordinal, 
       <div className="history-controls">
         <Reading label="Recorded rows" text={page.total ? (page.offset+1) + "–" + (page.offset+page.rows.length)
           + " of " + page.total : "No matching rows"}/>
-        <button type="button" disabled={!page.offset} onClick={() => change(turn(view,false))}>Previous</button>
+        <button type="button" disabled={!page.offset} onClick={() => navigate(turn(view,false))}>Previous</button>
         <button type="button" disabled={page.offset+page.rows.length >= page.total}
-          onClick={() => change(turn(view,true))}>Next</button>
+          onClick={() => navigate(turn(view,true))}>Next</button>
       </div>
       {row && <>
         <small>6 significant digits</small>
         <div className="history-rows">
           {page.rows.map(item => <button type="button" key={item.ordinal} aria-pressed={row === item}
-            onClick={() => mark(item.ordinal)}>
+            aria-label={drawing.available ? ["Show recorded row "+item.ordinal,cell(page,item,"quantity"),
+              cell(page,item,"component"),cell(page,item,"entity"),cell(page,item,"case"),value(page,item)].filter(Boolean).join(" · ") : undefined}
+            onClick={() => {mark(item.ordinal); void drawing.show(item);}}>
             <span>{cell(page,item,"quantity")} · {cell(page,item,"component")}</span>
             <span>{cell(page,item,"entity")} · {cell(page,item,"case")}</span>
             <strong>{value(page,item)}</strong>
           </button>)}
         </div>
+        {drawing.available && <div className="history-controls">
+          <button type="button" disabled={drawing.busy} onClick={() => drawing.show(row)}>Show recorded in model</button>
+          {drawing.busy && <button type="button" onClick={drawing.cancel}>Cancel location</button>}
+          {drawing.notice && <span role="status">{drawing.notice}</span>}
+        </div>}
         <Detail page={page} row={row}/>
       </>}
     </>}
