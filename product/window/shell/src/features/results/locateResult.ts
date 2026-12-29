@@ -9,12 +9,15 @@ export function tablePlace(page:ResultTable, item:ResultRow) {
   return resultPlace(page.names,filterKey(page,item,"entity"),filterKey(page,item,"kind"),filterKey(page,item,"station"));
 }
 
-function matchesSources(page: ResultTable, item: ResultRow, entry: ViewReading) {
+function matchesSources(page: ResultTable, item: ResultRow, entry: ViewReading, sign: ViewArray["sign"]) {
   const { row } = entry;
   const sources = item.sources ?? [];
   const refs = row.source_result_refs ?? [];
   if (!sources.length && !refs.length) return true;
   if (refs.length !== sources.length || refs.some((id, i) => id !== sources[i])) return false;
+
+  // Why: Combination rows can have different sign conventions from the group.
+  if ((!row.basis_ref || row.basis_ref.ref_type === "load_case") && sign !== item.sign) return false;
 
   // Why: Equal rounded numbers can come from different operands. The table keeps the stored value even in SI.
   const source = cell(page, item, "source_value");
@@ -23,7 +26,9 @@ function matchesSources(page: ResultTable, item: ResultRow, entry: ViewReading) 
       !Object.is(Number(amount), row.value)) return false;
 
   const si = page.columns.some(([key]) => key === "si_unit");
+  // Why: Positive unit scales preserve sign, but a nonzero value can underflow to zero.
   if (si && (!Number.isFinite(entry.si_value) ||
+      (row.value && entry.si_value && (row.value < 0) !== (entry.si_value < 0)) ||
       ((entry.si_unit === row.unit || row.value === 0) && !Object.is(entry.si_value, row.value)))) return false;
   const axes = row.metadata?.coordinate_system;
   return (si ? entry.si_unit === cell(page, item, "si_unit") : row.unit === cell(page, item, "unit")) &&
@@ -75,17 +80,19 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
         || ((!basis || basis.ref_type === "load_case") && data.sign !== item.sign)) {
       throw Error("The support reading and the solved table disagree. Choose the result again.");
     }
-  } else if (data.place !== "support" && !matchesSources(page, item, found[0])) {
+  } else if (data.place !== "support" && !matchesSources(page, item, found[0], data.sign)) {
     throw Error("The drawing and table disagree about the selected reading or its sources. Choose the result again.");
   }
   const bend = kind === "curved_bend_macro_element_review";
   const id = resultPlace(data.names,row.entity_ref,kind,row.metadata?.location);
   const record = data.names && Object.hasOwn(data.names, row.entity_ref) ? data.names[row.entity_ref].kind : undefined;
+  const tableRecord = page.names && Object.hasOwn(page.names, row.entity_ref) ? page.names[row.entity_ref].kind : undefined;
   const target = data.place === "member" || data.place === "connector" ? record : data.place;
   if (bend && (record !== "bend" || id !== filterKey(page, item, "station"))) {
     throw Error("The bend input and its member disagree in this solve.");
   }
-  if (!target || !id || tablePlace(page,item)!==id || (record && record !== target)) {
+  if (!target || !id || tablePlace(page,item)!==id || (record && record !== target)
+      || (tableRecord && tableRecord !== target)) {
     throw Error("The selected reading has no matching record in this solve.");
   }
   const reading = {ordinal: item.ordinal, kind, quantity: data.quantity, value: displayed(page, item),
