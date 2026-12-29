@@ -386,7 +386,12 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     (
         "FK/structural.rs",
         "finish_checked_factor",
-        "read-only: dimensions and dispatch to the contact residual for refinement and reactions",
+        "read-only: dimensions, contact residual and the work check for choosing a refinement direction",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "gap_drives_trial",
+        "read-only: compare applied work magnitudes with signed work at the prescribed gap using exact products",
     ),
     (
         "FK/structural/contact.rs",
@@ -395,8 +400,48 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     ),
     (
         "FK/structural/contact.rs",
-        "from_terms",
+        "sum_axis",
         "exact resultant over the eligible axial degrees of freedom, using ledger terms when supplied",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "axial_rest",
+        "read-only: transfer the axial loads using station stiffnesses, rounding each force transfer to binary64",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "thrust",
+        "read-only: form the section-weighted free extension from axial loads and terminal forces",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "arm_moment_residual",
+        "read-only: transfer a free branch's tip action and force moment to its joint for refinement",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "interpolate_axial",
+        "read-only: find unloaded axial freedoms from the supplied force and exact ledger before interpolating",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "restore_unloaded_motion",
+        "read-only: mark loaded free directions and the joint forces and moments driven by a terminal arm",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "restore_relative_blocks",
+        "read-only: identify driven relative directions from applied loads and the unrounded ledger",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "restore_stations",
+        "read-only: form each station's residual from the applied force or its original ledger terms",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "passive_ends",
+        "read-only: distinguish driven tip freedoms from passive motion using the force and any ledger terms",
     ),
     (
         "FK/structural.rs",

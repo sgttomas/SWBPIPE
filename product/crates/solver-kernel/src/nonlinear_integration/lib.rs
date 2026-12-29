@@ -844,7 +844,8 @@ enum ContactCorrection {
 fn contact_balances(
     input: &NonlinearFrameSolveInput,
     terms: &[crate::structural::StiffnessContribution],
-) -> Vec<crate::structural::TranslationBalance> {
+    springs: &[(usize, f64)],
+) -> Option<Vec<crate::structural::TranslationBalance>> {
     use crate::structural::TranslationBalance;
     use NonlinearSupportBehavior::{Friction, LiftOff, OneWay};
 
@@ -856,13 +857,13 @@ fn contact_balances(
         || !input.base_prescribed.is_empty()
         || supports.iter().any(|s| matches!(s.behavior, Friction))
     {
-        return Vec::new();
+        return None;
     }
     let mut fixed = vec![false; input.force.len()];
     for &d in &input.base_restrained_dofs {
         fixed[d] = true;
     }
-    (0..3)
+    let balances = (0..3)
         .filter_map(|axis| {
             let on_axis = |d: usize| d % DOF_PER_NODE == axis;
             let mut contacts = supports
@@ -878,7 +879,21 @@ fn contact_balances(
             TranslationBalance::from_terms(axis, &fixed, terms, &input.force, None)
                 .filter(|balance| balance.dof == dof)
         })
-        .collect()
+        .collect();
+    let mut balances = TranslationBalance::for_frame(balances, &input.elements, &fixed)?;
+    // Why: A transverse arm couples the rest to rotation even when no translations couple directly.
+    if let [rest] = supports.as_slice() {
+        // Why: A single stop at zero clearance can have zero force and movement at the same time.
+        if balances.is_empty() && rest.gap == Some(0.) && matches!(rest.behavior, NonlinearSupportBehavior::Gap { .. }) {
+            let d = node_dof_index(rest.node_index, rest.dof);
+            balances.extend(TranslationBalance::stationary_clearance(d, &fixed, terms, &input.force));
+        }
+        if balances.is_empty() && matches!(rest.behavior, OneWay { .. } | LiftOff { .. }) {
+            let d = node_dof_index(rest.node_index, rest.dof);
+            balances.extend(TranslationBalance::axial_rest(d, &fixed, terms, &input.force, springs, &input.elements));
+        }
+    }
+    Some(balances)
 }
 
 fn solve_active_set_loop(
@@ -901,8 +916,8 @@ fn solve_active_set_loop(
     let mut system = LoopSystem::assemble(input, springs, loop_representation(linear_solve_mode))?;
     if matches!(correction, ContactCorrection::Translation) {
         match &mut system {
-            LoopSystem::Dense { assembly, .. } => assembly.balances = contact_balances(input, &assembly.contributions),
-            LoopSystem::Pattern { assembly, .. } => assembly.balances = contact_balances(input, assembly.contributions()),
+            LoopSystem::Dense { assembly, .. } => assembly.balances = contact_balances(input, &assembly.contributions, springs),
+            LoopSystem::Pattern { assembly, .. } => assembly.balances = contact_balances(input, assembly.contributions(), springs),
         }
     }
     let gap_views = system.gap_views(input);
@@ -974,6 +989,17 @@ fn solve_active_set_loop(
             if assembly.refine_on_repeat {
                 correction_available = false;
             }
+        }
+        // Why: A recurring independent boundary can contain roundoff in a physically undriven direction.
+        let repeat = matches!(correction, ContactCorrection::Translation)
+            && loop_state.groups.is_empty()
+            && input.nonlinear_supports.iter().all(|s| matches!(s.behavior,
+                NonlinearSupportBehavior::OneWay { .. } | NonlinearSupportBehavior::LiftOff { .. }))
+            && loop_state.iterations.iter().any(|prior| prior.active_restrained_dofs == boundary.dofs
+                && prior.active_prescribed_displacements == boundary.displacements);
+        match &mut system {
+            LoopSystem::Dense { assembly, .. } => assembly.repeated_contact = repeat,
+            LoopSystem::Pattern { assembly, .. } => assembly.repeated_contact = repeat,
         }
         let attempted_solve = solve_iteration_with_sliding_friction_grouped(
             &system,
@@ -2882,7 +2908,10 @@ fn solve_iteration_with_sliding_friction_grouped(
         LoopSystem::Dense { assembly, .. } => &assembly.balances,
         LoopSystem::Pattern { assembly, .. } => &assembly.balances,
     };
-    for balance in balances {
+    for balance in crate::structural::TranslationBalance::selected(
+        balances.as_deref().unwrap_or_default(),
+        linearized.structural_report.reciprocal_condition_estimate,
+    ) {
         let d = balance.dof;
         reactions[d] = balance.stiffness * linearized.displacements[d] - balance.load;
         validate_finite("contact reaction", reactions[d])?;

@@ -177,23 +177,36 @@ base's reply: the warnings last among the findings, the source recovery
 receipt's hashes taken again, and nothing else changed. Remove the
 module once the base gives the warning.
 
-For the four-part change only, `readiness.py` derives the required
-ordinary replies for five captured inputs. The resolved base must be
-`03be675472fe795ee529f539fb00121e7754cca3` and the candidate must contain
-`3b07af85b89ef7c72a85bc9d427bc48ecbfb31a5` on the new side of the
-comparison. Check both modes even if the replies appear unchanged.
-The malformed tee's solved warning names the factors used in the base's
-case stresses. For the other four inputs form 2, 2, 10 and 1 additional
-inclined reactions from the signed case rows and the declared operands.
-Require their placement, source records and counts as uncovered rows.
-Every other byte stays fixed. These five additional typed comparisons
-leave the original call census and historical replay comparisons intact.
+The bend and combination notices have one introducing comparison.
+The base must be `e2b71a10300bc98c3cf804e8e7e87e8c68c921df`
+and the new side must include `a605adb3e548a00d488f4989822f34b2781f21a8`.
+The product tree must match that commit outside verification,
+including on the push to main.
+Both contact corrections are already present on each side. Neither
+numerical change is permitted here. Compare the full 9,220 value and
+9,220 typed replies, retaining their separate original success sets
+and the added sparse solve. Recheck all 85 and 16 overhangs against
+statics, iteration differences and support states at each entry.
+Require the 102 historical typed replies on undeclared overhangs
+to be identical. Report these checks under `notice_preservation`.
+After this crossing retire the notice derivation and its callers
+together. The D-4 comparison requires exact bytes across deletion.
 
-Once this crossing lands, the new base disables the derivation. Remove
-`readiness.py`, the `Readiness` tests, the crossing argument and calls in
-`numerical.py`, `four_kinds.py` and `four_entries.py`, and these paragraphs
-together. The original restoration and the comparison across D-4
-removal never use this derivation.
+The input digest pins 42 requests and three additional typed solves.
+Both modes must give the additions in both ordinary entries wherever
+they solve. The replay build also takes the exact route on 19 declared
+requests. Check those against their own base replies. Preserve the
+undeclared historical replies, value refusals, nonfinite controls and
+actual typed digests. The original entry census remains separate.
+
+Derive turns from the entered chord, bow, radius and adjoining legs.
+Two consecutive rational bounds on the arctangent must give the same
+rounded angle. Form the combination notices from the input graph and
+base case states, relative slip and quality. Of 125 declarations, 91
+form and 24 are withheld at the ordinary gates. The other ten are
+declared differences withheld by name before combination forming.
+All prior diagnostics keep their order and every other byte stays fixed.
+This comparison changes no recorded value, reference or D-4 requirement.
 
 ### Contact correction after DEL-03-13
 
@@ -241,6 +254,42 @@ tie refusals of DEL-02-03 CLM-005 remain open.
 The introducing comparison never applies to D-4 deletion. Take the
 actual deletion base then, retain every prior request and mode plus the
 identified addition, and compare the complete replies byte for byte.
+
+### Separate correction for a gap on a short arm
+
+The second comparison uses the same command. It applies only to the
+base and descendant product repair named by `gap_arm.INTRODUCTION`.
+With no pair it permits no change. The head must include that repair
+and match its tree outside runner verification. Both builds must give
+the original 7,632 value and 7,684 typed solves plus the one sparse
+addition at each entry. All 85 earlier overhangs retain their complete
+replies and pass the independent calculation again.
+
+The 16 unbound inputs combine two short arms, two thrusts, both forms
+of the pressureless model and two gap distances. Both loads act at the
+tip. The initially open stop at the joint leaves the first span free to
+extend by the axial force times its length divided by axial rigidity.
+The 10 m gap stays open and carries exactly zero force. The zero gap
+closes on the second solve and takes the thrust. Only the axial motion
+and reaction change between those positions. Check all 64 ordinary
+replies, including 14,784 statics readings, 64 states and 128 iteration
+differences. The extra typed replay comparison covers the eight
+undeclared requests in both modes alongside the earlier 86 calls.
+
+Each corrected reply must pass 15 strict contact checks and 15
+supplementary force checks. The latter check the root Y reaction,
+four global Y end forces and ten nonzero local shear forces against
+their own magnitudes. Keep earlier discrepancies in `prior_contact`
+and `prior_shear` separately. The statics comparison still applies
+CON-02 to every reading.
+
+For short equilibrium reports, the largest reported fraction of a
+row allowance bounds each free row. Use the applied loads and measured
+motions to bound the absolute stiffness terms before cancellation.
+Check force and moment against their separate maxima and work against
+the motion and residual bound of its stated governing degree of freedom.
+These bounds can rule out impossible reports. They cannot recover the
+individual residuals omitted from a short report.
 
 ### Restored controls
 

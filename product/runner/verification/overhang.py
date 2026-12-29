@@ -8,6 +8,7 @@ from math import hypot, isfinite, pi
 
 from product.reference.archive import identity
 from product.reference.comparison import compare_expected
+from . import gap_arm
 from .expected.population import require
 from .expected.support.base import FINAL, STATE, SUP, displacement, value
 
@@ -65,6 +66,15 @@ def member(add, pipe, poisson, axial, transverse, fx, fy, start, end):
         abs(normal) + max(abs(start), abs(end)) * outer / inertia)
 
 
+def engagement(model):
+    """The initially free joint either stops at zero or never reaches the distant stop."""
+    gap, thrust = gap_arm.check(model)
+    area = section(model["pipe_segments"][0])[2]
+    free = thrust * model["nodes"][1]["position"]["x"] / (model["materials"][0]["elastic_modulus"]["value"] * area)
+    require(0 < free < 10, "ambiguous gap engagement")
+    return free > gap, free, thrust
+
+
 def statics(request):
     model = request["model"]
     root, *seats = model["supports"]
@@ -97,8 +107,11 @@ def statics(request):
     states, forces = {}, {}
     for seat in seats:
         law = seat["nonlinear"]
-        sense = law.get("active_when", law.get("contact_when"))
-        on = (sense == "positive_reaction" and fx <= 0) or (sense == "negative_reaction" and fx > 0)
+        if len(seats) == 1 and law["behavior"] == "gap":
+            on, _, _ = engagement(model)
+        else:
+            sense = law.get("active_when", law.get("contact_when"))
+            on = (sense == "positive_reaction" and fx <= 0) or (sense == "negative_reaction" and fx > 0)
         states[seat["id"]] = int(on)
         forces[seat["id"]] = -fx if on else 0
     pull = fx + sum(forces.values())
@@ -106,7 +119,10 @@ def statics(request):
     for seat in seats:
         law = seat["nonlinear"]
         if law["behavior"] == "gap":
-            require(bx < law["gap"]["value"], "overhang no longer has an open gap")
+            if len(seats) == 1 and states[seat["id"]]:
+                require(bx == law["gap"]["value"], "closed gap lost contact")
+            else:
+                require(bx < law["gap"]["value"], "overhang no longer has an open gap")
 
     # Why: The tip displacement includes rigid motion of the seat as well as bending and axial stretch.
     by = (fy * length**3 / 3 + moment * length**2 / 2) / (elastic * inertia)
@@ -148,14 +164,20 @@ def deltas(request, envelope):
 
     Switching between opposing stops does not move the pipe. Releasing a
     single axial seat changes translation and axial restraint force alone.
+    Closing a zero gap makes the same change in the opposite direction.
     """
-    targets, states = statics(request)
-    x = abs(targets["node:1", "global_nodal_displacement_x", "nodal_displacement_x", "node", ""][1])
-    force = abs(targets["support:root", SUP, "Fx", "node", ""][1])
-    amounts = {"translation": ("m", x), "rotation": ("rad", 0),
-               "force_reaction": ("N", force), "moment_reaction": ("N*m", 0)}
     iterations, = [r["value"] for r in envelope["results"] if r["kind"] == "nonlinear_support_active_set_iteration_count"]
     require(iterations in (1, 2), "unexpected overhang iteration count")
+    if gap_arm.candidate(request["model"]):
+        closed, x, force = engagement(request["model"])
+        require(iterations == 1 + closed, "wrong gap iteration count")
+        states = {"support:s": int(closed)}
+    else:
+        targets, states = statics(request)
+        x = abs(targets["node:1", "global_nodal_displacement_x", "nodal_displacement_x", "node", ""][1])
+        force = abs(targets["support:root", SUP, "Fx", "node", ""][1])
+    amounts = {"translation": ("m", x), "rotation": ("rad", 0),
+               "force_reaction": ("N", force), "moment_reaction": ("N*m", 0)}
     expected, actual = [], []
     for row in envelope["results"]:
         prefix = "nonlinear_support_observed_max_"
@@ -172,12 +194,14 @@ def deltas(request, envelope):
     return compare_expected(dict(**address, values=expected), dict(**address, values=actual))
 
 
-def compare(request, envelope):
+def compare(request, envelope, *, counts=None):
     """Keep the base's misses visible too. Only a complete head reading can pass."""
     targets, states = statics(request)
     case, = request["model"]["load_cases"]
     address = dict(request=identity(request), case=case["id"], reference="overhang statics")
     expected, observed, found, contact = [], [], {}, []
+    gap = gap_arm.candidate(request["model"])
+    strict = shears = 0
     for row in envelope["results"]:
         name, kind, entity = row["id"], row["kind"], row["entity_ref"]
         require(row["basis_ref"] == dict(ref_type="load_case", ref_id=case["id"]), name + " wrong load case")
@@ -204,8 +228,16 @@ def compare(request, envelope):
         # Why: The general force allowance can hide a spurious reaction on an unloaded seat.
         if (entity in states or (kind == SUP and (target == 0 or meta["component"] == "Fx"))
                 or (entity == "node:1" and kind == "global_nodal_displacement_x")):
+            strict += 1
             if abs(actual - target) > abs(target) * 1e-6:
                 contact.append(dict(result=name, expected=target, observed=actual))
+        elif gap and target != 0 and unit == "N" and meta["component"] in ("Fy", "shear_force_y", "shear_force_z"):
+            # Why: The small tip load puts a known shear on both spans that can disappear inside the absolute floor.
+            shears += 1
+            if abs(actual - target) > abs(target) * 1e-6:
+                contact.append(dict(result=name, expected=target, observed=actual, check="shear"))
+    if gap and counts is not None:
+        counts.update(contact_checks=strict, shear_checks=shears)
     require(not targets, f"missing overhang readings {list(targets)[:3]}")
     report = compare_expected(dict(**address, states=states, values=expected),
                               dict(**address, solved=True, states=found, values=observed))

@@ -183,6 +183,7 @@ mod combination_certificate;
 mod combination_plan;
 #[cfg(any(test, swbpipe_replay))]
 mod difference_basis;
+mod bend_warnings;
 mod bend_pressure;
 mod integrity_message;
 mod u4b_rows;
@@ -191,6 +192,7 @@ use open_pipe_stress_frame_kernel::measurement::{off, Step};
 use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
 mod pressure_runtime;
 mod component_associations;
+mod combination_notices;
 mod combination_messages;
 mod case_role;
 
@@ -2349,6 +2351,7 @@ fn run_linear_static_preview_observed_inner(
         // RT-A3 increment 1: the branch connections' model-level diagnostics.
         let arc_pipes = built.curved_bend_elements.iter().map(|bend| bend.pipe_id.as_str()).collect::<HashSet<_>>();
         u4b_rows::branch_model_diagnostics(&model, &arc_pipes, &mut diagnostics);
+        bend_warnings::append(&model, built, &mut diagnostics);
     }
     if pressure_runtime::is_exact(&model) {
         withhold_certified_summaries(&mut load_case_solves, &mut diagnostics);
@@ -2615,6 +2618,7 @@ fn run_linear_static_preview_observed_inner(
     // W-16 slice b (§5): each operand's standing, from the assessed quality.
     if let Some(records) = envelope.contract_evidence.as_mut().and_then(|e| e.get_mut("exact_combinations")).and_then(serde_json::Value::as_array_mut) {
         exact_combinations::state_operand_standing(records, &envelope.numerical_quality);
+        combination_notices::name_failed_checks(records, &envelope.numerical_quality, &mut envelope.diagnostics);
     }
     u4b_rows::name_factors_in_use(&model.record.components, envelope.contract_evidence.as_ref(), &mut envelope.diagnostics);
     #[cfg(any(test, swbpipe_replay))]
@@ -4607,20 +4611,21 @@ fn solve_prepared_load_case(
     // reason, if not; the state evidence, the held-status source, the bound and
     // the integrity sentence below read `confirmed`.
     let released = confirmed.is_some() && nonlinear_staged.is_some();
+    let published_reactions = selected_nonlinear.as_ref().map(|solve| {
+        nonlinear_staged.as_ref().filter(|_| released)
+            .map_or_else(|| loop_support_totals(solve, &built.nonlinear_supports).into_owned(), |staged| staged.reactions.clone())
+    });
     #[cfg(test)]
     corrected_displacement_tests::NONLINEAR_REACTION_PROBE.with(|probe| {
-        if let (Some(records), Some(solve)) = (probe.borrow_mut().as_mut(), selected_nonlinear.as_ref()) {
+        if let (Some(records), Some(solve), Some(published)) =
+            (probe.borrow_mut().as_mut(), selected_nonlinear.as_ref(), published_reactions.as_ref())
+        {
             records.push(corrected_displacement_tests::NonlinearReactionPublication {
                 case_id: load_case.id.clone(),
                 loop_reactions: solve.reactions.clone(),
-                published: nonlinear_staged.as_ref().filter(|_| released).map_or_else(|| solve.reactions.clone(), |staged| staged.reactions.clone()),
+                published: published.clone(),
             });
         }
-    });
-    // The nonlinear support law gate's node totals: the reaction vector the case's
-    // nonlinear rows are published from (`support_law_gate`).
-    let published_reactions: Option<Vec<f64>> = selected_nonlinear.as_ref().map(|solve| {
-        nonlinear_staged.as_ref().filter(|_| released).map_or_else(|| solve.reactions.clone(), |staged| staged.reactions.clone())
     });
     if let Some(staged) = nonlinear_staged.filter(|_| released) {
         release_confirmed_rows(&mut results, staged);
@@ -4897,11 +4902,12 @@ fn solve_prepared_load_case(
             {
                 let slot = dof_index(nonlinear.dof);
                 if slot < 6 {
-                    // DEL-04-04: at a shared DOF, the support's own force.
                     let own = selected_nonlinear.as_ref().and_then(|solve| {
-                        solve.shared_dof.iter().flat_map(|group| group.shares.iter()).find(|share| share.support_id == support.id).map(|share| share.own_force)
+                        solve.shared_dof.iter().flat_map(|group| &group.shares)
+                            .find(|share| share.support_id == support.id)
                     });
-                    vector[slot] = own.unwrap_or(reactions[index * DOF_PER_NODE + slot]);
+                    let totals = published_reactions.as_deref().filter(|_| !released).unwrap_or(&reactions);
+                    vector[slot] = own.map_or(totals[index * DOF_PER_NODE + slot], |share| share.own_force);
                 }
             }
             } if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) {
@@ -5046,8 +5052,11 @@ fn solve_prepared_load_case(
     let mut unavailable_mill_members = Vec::new();
     let has_mill = built.exact_sections.values().any(|g| g.secondary() == Some(pressure_exact::SectionBasis::Mill));
     let mut pipe_stress_extrema = Vec::new();
-    let relative_motions = selected_nonlinear.as_ref().and_then(|s| s.relative_frame_motions())
-        .or_else(|| linear_solve.as_ref()?.relative_motions.as_deref());
+    // Why: The preliminary solve can have a different set of active supports.
+    let relative_motions = match &selected_nonlinear {
+        Some(state) => state.relative_frame_motions(),
+        None => linear_solve.as_ref().and_then(|s| s.relative_motions.as_deref()),
+    };
     let mut unavailable_stress_maximum_members = Vec::new();
     let mut unavailable_reduced_maximum_members = Vec::new();
     let mut withheld_summaries = Vec::new();
@@ -6218,6 +6227,9 @@ fn solve_prepared_load_case(
             #[cfg(any(test, swbpipe_replay))]
             preview: preview_record.as_ref(),
             reactions,
+            equilibrium_reactions: selected_nonlinear.as_ref()
+                .filter(|solve| !released && solve.relative_frame_motions().is_some())
+                .map(|solve| solve.reactions.as_slice()),
             held,
             held_named: &held_named,
             held_states: &held_states,
@@ -6306,6 +6318,26 @@ struct NonlinearSupportBuild {
     initial_states: Vec<SupportStateRecord>,
     friction_normal_reactions: Vec<FrictionNormalReaction>,
     derived_friction_normal_reactions: Vec<DerivedFrictionNormalReaction>,
+}
+
+// Why: A refined free equation measures imbalance. Its residual is checked separately from actual support loads.
+fn loop_support_totals<'a>(
+    solve: &'a NonlinearFrameSolveResult,
+    supports: &[NonlinearSupport],
+) -> std::borrow::Cow<'a, [f64]> {
+    let mut totals = std::borrow::Cow::Borrowed(solve.reactions.as_slice());
+    if let Some(last) = solve.iterations.last().filter(|_| solve.relative_frame_motions().is_some()) {
+        for support in supports {
+            let d = support.node_index * DOF_PER_NODE + dof_index(support.dof);
+            if !matches!(support.behavior, NonlinearSupportBehavior::Friction)
+                && !solve.shared_dof.iter().any(|group| group.global_dof == d)
+                && last.product_equilibrium.rows.iter().any(|row| row.global_dof == d)
+            {
+                totals.to_mut()[d] = 0.0;
+            }
+        }
+    }
+    totals
 }
 
 fn append_nonlinear_support_loop_results(
@@ -6624,7 +6656,7 @@ fn append_nonlinear_support_loop_results(
                     );
                 }
             };
-            emit_dependent_rows(results, &solve.reactions);
+            emit_dependent_rows(results, &loop_support_totals(&solve, &built.nonlinear_supports));
             let staged = match &confirmation {
                 Some(Confirmation::Established(state)) if !off(Step::CertifiedPublication) => {
                     let mut certified = solve.reactions.clone();
@@ -6854,9 +6886,8 @@ fn solve_preview_reduced_system(
         &springs,
     )?
     .with_frame_members(&frame_member_identities(built));
-    // Why: Only ordinary unscaled frames use the correction. Rigid component scaling and replay have separate paths.
-    let assembly = if !built.exact_sections.is_empty() && built.scaled_members.is_empty()
-        && built.nonlinear_supports.is_empty() {
+    // Why: In a nonlinear case the preliminary solve uses the frame only if its original equations fail.
+    let assembly = if !built.exact_sections.is_empty() && built.scaled_members.is_empty() {
         assembly.with_translation_refinement()
     } else {
         assembly
@@ -6868,10 +6899,7 @@ fn solve_preview_reduced_system(
         PreviewSolverMode::DenseScrutiny => LinearSolveMode::DenseScrutiny,
         PreviewSolverMode::SparseInteractive => LinearSolveMode::SparseInteractive,
     };
-    // K-D5 (T3 D1 §4.3.1): the linear route's typed solve with the D-5
-    // formation check. An invocation with any nonlinear support is never
-    // selected (ROOT): it runs the unchanged `solve_assembled` and keeps its
-    // ordinary result and standing.
+    // Why: K-D5 checks formation only for linear cases. The contact loop selects a nonlinear case's result.
     let curved_sources = built
         .curved_bend_elements
         .iter()
