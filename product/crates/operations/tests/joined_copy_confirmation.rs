@@ -3,7 +3,7 @@
 mod beam;
 #[path = "support/requests.rs"]
 mod requests;
-use open_pipe_stress_canonical_json::model::{Author::*, Model, Origin};
+use open_pipe_stress_canonical_json::model::{Author, Author::*, Model, Origin};
 use open_pipe_stress_operation_applier::editor::{Catalogue, Editor, History, Travel::*};
 use serde_json::{json, Value};
 use std::sync::LazyLock;
@@ -28,7 +28,7 @@ fn pending(h: &Trial, id: &str, field: &str) -> bool {
         .pending
 }
 
-fn joined(target: &str, checked: &str, field: &str) -> Trial {
+fn joined(copier: Author, target: &str, checked: &str, field: &str) -> Trial {
     let mut data = beam::geometry(beam::properties());
     if target == "tip" && field == "y" {
         let root = beam::get(&mut data, "root");
@@ -70,8 +70,8 @@ fn joined(target: &str, checked: &str, field: &str) -> Trial {
         }
     }})
     .to_string();
-    let preview = h.check(Person, "copy", &copy).unwrap();
-    assert_eq!(h.apply(Person, "copy", &copy).unwrap(), preview);
+    let preview = h.check(copier, "copy", &copy).unwrap();
+    assert_eq!(h.apply(copier, "copy", &copy).unwrap(), preview);
     assert_eq!(h.model().get(target), before.get(target));
     let pipe = h.model().get("pipe-copy").unwrap();
     assert_eq!(pipe.text("from_node"), Some(target));
@@ -117,39 +117,45 @@ fn require_original_entry(mut h: Trial, id: &str, field: &str) {
 
 #[test]
 fn a_join_cannot_transfer_confirmation_to_an_equal_pending_entry() {
-    for target in ["tip", "root"] {
-        require_original_entry(joined(target, target, "y"), target, "y");
+    for copier in requests::AUTHORS {
+        for target in ["tip", "root"] {
+            require_original_entry(joined(copier, target, target, "y"), target, "y");
+        }
     }
 }
 
 #[test]
 fn the_copy_and_the_confirmation_of_its_existing_target_are_independent() {
     for target in ["tip", "root"] {
-        let h = joined(target, target, "y");
-        let confirmed = state(&h);
-        let mut resumed = h.clone();
-        resumed.travel(Person, "remove copy", UndoStep(3)).unwrap();
-        assert!(resumed.model().get("pipe-copy").is_none());
-        assert_eq!(resumed.model().get(target), h.model().get(target));
-        assert!(resumed.steps().last().unwrap().applied);
-        resumed.travel(Person, "restore copy", RedoStep(3)).unwrap();
-        assert_eq!(state(&resumed), confirmed);
-        assert_eq!(
-            resumed.travel(Person, "unconfirm", Undo).unwrap().steps,
-            [4]
-        );
-        assert!(pending(&resumed, target, "y"));
-        assert_eq!(
-            resumed.travel(Person, "reconfirm", Redo).unwrap().steps,
-            [4]
-        );
-        assert_eq!(state(&resumed), confirmed);
+        for copier in requests::AUTHORS {
+            let h = joined(copier, target, target, "y");
+            let confirmed = state(&h);
+            let mut resumed = h.clone();
+            resumed.travel(Person, "remove copy", UndoStep(3)).unwrap();
+            assert!(resumed.model().get("pipe-copy").is_none());
+            assert_eq!(resumed.model().get(target), h.model().get(target));
+            assert!(resumed.steps().last().unwrap().applied);
+            resumed.travel(Person, "restore copy", RedoStep(3)).unwrap();
+            assert_eq!(state(&resumed), confirmed);
+            assert_eq!(
+                resumed.travel(Person, "unconfirm", Undo).unwrap().steps,
+                [4]
+            );
+            assert!(pending(&resumed, target, "y"));
+            assert_eq!(
+                resumed.travel(Person, "reconfirm", Redo).unwrap().steps,
+                [4]
+            );
+            assert_eq!(state(&resumed), confirmed);
+        }
     }
 }
 
 #[test]
 fn the_new_node_and_automatically_allocated_support_still_inherit_their_entries() {
     for (id, field) in [("next", "y"), ("pipe-copy:anchor", "name")] {
-        require_original_entry(joined("tip", id, field), id, field);
+        for copier in requests::AUTHORS {
+            require_original_entry(joined(copier, "tip", id, field), id, field);
+        }
     }
 }

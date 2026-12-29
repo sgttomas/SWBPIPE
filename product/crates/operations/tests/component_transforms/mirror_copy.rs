@@ -154,6 +154,90 @@ fn a_converted_mirror_uses_the_position_bound_with_no_pivot_allowance() {
 }
 
 #[test]
+fn a_mirrored_reducer_keeps_its_join_and_fixed_weight_across_independent_edits() {
+    let mut d = branch_run().records().clone();
+    vector(get(&mut d, "G"), "", [2., 9., 3.], "m");
+    let before = Model::from_records(d).unwrap();
+    // Why: Reflection across x = y swaps the first two coordinates and reverses axial parity.
+    let mut motion = mirror([1., -1., 0.]);
+    motion["origin"]["unit"] = json!("mm");
+    let mut step = copy(
+        &["AB", "T", "DE", "R"],
+        &["A", "B", "C", "D", "E", "F"],
+        motion,
+    );
+    let run = &mut step["arguments"]["run"];
+    run["identities"]["F"] = json!("G");
+    run["join"] = json!({"source":"F","target":"G"});
+    let label = |id, name| {
+        json!({"id":"label","operation":"rename_node","arguments":{"target":id,"values":{"name":name}}}).to_string()
+    };
+    for (actor, other) in [
+        (Author::Person, Author::Assistant),
+        (Author::Assistant, Author::Person),
+    ] {
+        let after = exercise(&before, actor, &step);
+        assert!(after.get("F2").is_none());
+        assert_eq!(after.get("G"), before.get("G"));
+        assert_eq!(after.get("FG"), before.get("FG"));
+        let body = after.get("R2").unwrap();
+        assert_eq!(body.text("from_node"), Some("C2"));
+        assert_eq!(body.text("to_node"), Some("G"));
+        assert_eq!(stored(&after, "C2", ""), [2., 5., 3.]);
+        assert_eq!(stored(&after, "A2", ""), [2., 1., 3.]);
+        assert_eq!(stored(&after, "R2", "local_y"), X);
+        assert_eq!(stored(&after, "R2", "eccentric_offset"), [0.125, 0., -0.25]);
+        for id in ["AB2:force", "AB2:weight"] {
+            let load = after.get(id).unwrap();
+            assert_eq!(load.text("element"), Some("R2"));
+            assert_eq!(load.quantity("distance").unwrap().value, 1.5);
+            assert_eq!(stored(&after, id, "eccentricity"), [-0.5, 0.25, 0.75]);
+        }
+        assert_eq!(stored(&after, "AB2:force", "force"), [3., 2., -4.]);
+        assert_eq!(stored(&after, "AB2:force", "moment"), [6., -5., -7.]);
+        assert_eq!(stored(&after, "AB2:weight", "force"), [0., -8., 0.]);
+        // The lever arm from A2 is (-0.5, 5.75, 0.75) m for both actions.
+        assert_eq!(
+            root_moment(&after, "AB2:force", "A2"),
+            [-18.5, -4.75, -25.25]
+        );
+        assert_eq!(root_moment(&after, "AB2:weight", "A2"), [6., 0., 4.]);
+
+        let edit = |model: &Model| Editor::new(&OPERATIONS, model.clone(), ()).unwrap();
+        let mut history = History::new(edit(&before));
+        history.apply(actor, "copy", &step.to_string()).unwrap();
+        let mut alone = edit(&before);
+        let mut together = edit(&after);
+        for (name, travel) in [
+            ("Inlet", Travel::UndoStep(1)),
+            ("Outlet", Travel::RedoStep(1)),
+        ] {
+            let change = label("other", name);
+            alone.apply(other, name, &change).unwrap();
+            together.apply(other, name, &change).unwrap();
+            history.apply(other, name, &change).unwrap();
+            history.travel(other, "copy history", travel).unwrap();
+            let expected = if travel == Travel::UndoStep(1) {
+                &alone
+            } else {
+                &together
+            };
+            assert_eq!(history.model().stored(), expected.model().stored());
+        }
+        history
+            .apply(other, "dependent", &label("C2", "New connection"))
+            .unwrap();
+        let saved = history.model().stored().to_owned();
+        let steps = json!(history.steps().collect::<Vec<_>>());
+        assert!(history
+            .travel(actor, "remove", Travel::UndoStep(1))
+            .is_err());
+        assert_eq!(history.model().stored(), saved);
+        assert_eq!(json!(history.steps().collect::<Vec<_>>()), steps);
+    }
+}
+
+#[test]
 fn a_mirror_cannot_discard_a_normal_component_or_use_a_degenerate_normal() {
     let before = Model::from_records(line([0.; 3], X, [-1., 0., 0.])).unwrap();
     for (normal, why) in [

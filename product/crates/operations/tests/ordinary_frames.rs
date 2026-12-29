@@ -144,6 +144,48 @@ fn a_shift_can_also_reverse_a_load_when_the_stored_rise_disappears() {
 }
 
 #[test]
+fn a_zero_move_still_uses_the_existing_nodes_frame_at_a_converted_join() {
+    let list = catalogue();
+    // Why: This rise fits the position tolerance at 1e7 m, but reverses the transverse axes.
+    let rise = 2_f64.powi(-23);
+    let joined = |load| {
+        let mut d = pipe(
+            [0., 1e7, 0.],
+            [2., 1e7, 0.],
+            Some([1., 0., rise / 4.]),
+            vec![load],
+        );
+        let target = get(&mut d, "C");
+        q(target, "x", 2., "m");
+        q(target, "y", 1e7, "m");
+        q(target, "z", rise * 1000., "mm");
+        Model::from_records(d).unwrap()
+    };
+    let weight = joined(line("W", "AB", [0., -8., 0.]));
+    let load = joined(action(Y, [0.; 3]));
+    for motion in [shift([0.; 3]), rotate([0.; 3], Z, 0.)] {
+        let mut call = step(motion, true);
+        let run = &mut call["arguments"]["run"];
+        run["identities"]["B"] = json!("C");
+        run["join"] = json!({"source":"B","target":"C"});
+        for actor in AUTHORS {
+            let mut editor = Editor::new(&list, weight.clone(), ()).unwrap();
+            apply(&mut editor, actor, &call);
+            let after = editor.model();
+            assert_eq!(after.get("C"), weight.get("C"));
+            assert_eq!(after.get("AB2").unwrap().text("to_node"), Some("C"));
+            let fixed = world(after, "AB2", "AB2:W", "");
+            for (actual, expected) in fixed.into_iter().zip([0., 0., -8.]) {
+                assert!((actual - expected).abs() < 1e-12, "{fixed:?}");
+            }
+            let mut editor = Editor::new(&list, load.clone(), ()).unwrap();
+            let why = reject(&mut editor, actor, &call);
+            assert!(why.contains("P on AB") && why.contains("local y"), "{why}");
+        }
+    }
+}
+
+#[test]
 fn one_millionth_radian_applies_to_the_actual_vector_not_the_frame() {
     let list = catalogue();
     for angle in [0.999e-6_f64, 1.001e-6] {

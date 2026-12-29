@@ -635,13 +635,12 @@ fn carried<'m>(
 }
 
 pub(super) fn attached(motion: &Motion, model: &Model, row: &Record) -> Result<Values, String> {
-    if motion.still() {
-        return Ok(Values::new());
-    }
     let local = row.text("axes") == Some("local");
     let spans = local.then(|| carried(motion, model, row));
-    // Why: A shift needs nothing from a weight whose member keeps its frame or has none.
-    if motion.translated() && !matches!(&spans, Some(Ok((_, old, new))) if old != new) {
+    // Why: Even for zero travel a join uses the target's coordinates, which can change the chord.
+    if (motion.translated() || motion.still())
+        && !matches!(&spans, Some(Ok((_, old, new))) if old != new)
+    {
         return Ok(Values::new());
     }
     let offset = row.kind == "point_load" && acts(row, "eccentricity", Dimension::Length)?;

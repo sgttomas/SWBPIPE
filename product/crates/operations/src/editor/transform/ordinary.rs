@@ -74,7 +74,8 @@ pub(super) fn check(
     copies: &Names,
     motion: &Motion,
 ) -> Result<(), String> {
-    if motion.still() {
+    // Why: Even a zero move can land on a slightly different stored point at a converted join.
+    if motion.still() && motion.join.is_none() {
         return Ok(());
     }
     let rows: BTreeMap<_, _> = data.records.iter().map(|r| (r.id.as_str(), r)).collect();
