@@ -28,6 +28,15 @@ function text(s:unknown) {
   return typeof s === "string" && !s.includes("\0") && /\P{White_Space}/u.test(s);
 }
 
+// Why: An invisible label can identify a source. Escape it only for display.
+export function sourceLabel(value:string) {
+  if (!/[\uFEFF\u0085]/u.test(value) && /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value)) {
+    return value;
+  }
+  return "(escaped) " + JSON.stringify(value).replace(/[\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,
+    c => c.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")).join(""));
+}
+
 function digest(s:unknown) {
   return typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
 }
@@ -37,15 +46,15 @@ function leaf(s:string) {
   return text(s) && !/[\\/]/.test(s) && !/^[\p{White_Space}\ufeff]*(?:\.{1,2}[\p{White_Space}\ufeff]*)?$/u.test(s);
 }
 
-function source(s:Source) {
+export function validSource(s:Source) {
   if (!text(s?.name) || (s.version !== "" && !text(s.version)) || !digest(s.content_sha256)) return false;
   if (s.source === "saved") return leaf(s.file) && !("opened_from" in s);
   return s.source === "draft" && !("file" in s) && (s.opened_from === null ||
     (Array.isArray(s.opened_from) && s.opened_from.length === 2 && leaf(s.opened_from[0]) && digest(s.opened_from[1])));
 }
 
-function sameSource(s:Source, expected:Source) {
-  if (!source(s) || s.name !== expected.name || s.version !== expected.version
+export function sameSource(s:Source, expected:Source) {
+  if (!validSource(s) || s.name !== expected.name || s.version !== expected.version
       || s.content_sha256 !== expected.content_sha256) return false;
   if (s.source === "saved") return expected.source === "saved" && s.file === expected.file;
   return expected.source === "draft" && s.opened_from?.[0] === expected.opened_from?.[0]
@@ -60,7 +69,7 @@ function library(row:LibraryUse) {
 }
 
 function run(row:RuleRun) {
-  return digest(row?.run) && text(row.recorded) && source(row.source)
+  return digest(row?.run) && text(row.recorded) && validSource(row.source)
     && Number.isSafeInteger(row.count) && row.count >= 0;
 }
 
@@ -73,7 +82,7 @@ function evaluation(row:Evaluation, ordinal:number) {
     text(row.case) && (row.basis === "load_case" || row.basis === "combination"))
     && ["within","exceeding","no_outcome"].includes(row.outcome) && quantity(row.value) && quantity(row.limit)
     && (row.outcome !== "no_outcome" || (row.value === null && row.limit === null))
-    && Array.isArray(row.inputs) && row.inputs.every(input => text(input?.input_id) && source(input.source));
+    && Array.isArray(row.inputs) && row.inputs.every(input => text(input?.input_id) && validSource(input.source));
 }
 
 export async function readSources({session, revision, state, solve, selected, offset, limit=pageSize}:Request):Promise<Page> {

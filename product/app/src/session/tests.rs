@@ -1234,7 +1234,7 @@ fn a_window_can_read_while_publishing_and_a_second_writer_cannot_overtake_its_ch
 }
 
 #[test]
-fn only_model_project_and_library_files_and_the_two_result_exports_use_native_dialogs() {
+fn only_model_project_library_and_pack_files_and_the_two_result_exports_use_native_dialogs() {
     let list = Capabilities::installed().unwrap();
     let session = build(&list, SolveJobRegistry::native().unwrap());
     for name in list.descriptions(Layer::Window).keys() {
@@ -1243,13 +1243,13 @@ fn only_model_project_and_library_files_and_the_two_result_exports_use_native_di
             matches!(
                 name.as_str(),
                 "open_model" | "save_model" | "open_project" | "save_project"
-                    | "open_library" | "save_result_table" | "save_rule_outcomes"
+                    | "open_library" | "inspect_rule_source" | "save_result_table" | "save_rule_outcomes"
             ),
             "{name}"
         );
     }
     assert!(!session.opens_file_dialog("unlisted"));
-    for name in ["open_model", "save_model", "open_project", "save_project", "open_library"] {
+    for name in ["open_model", "save_model", "open_project", "save_project", "open_library", "inspect_rule_source"] {
         let refusal = session.window_with_chooser(name, &packet(json!({})), &|| panic!("export choice"));
         assert_eq!(refusal.unwrap_err(), "Expected an export choice");
     }

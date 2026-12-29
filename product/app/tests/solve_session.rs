@@ -286,10 +286,12 @@ fn exercise_service<D: open_pipe_stress_operation_applier::editor::Document + se
             refuses(absent);
         }
     }
-    if name == "open_library" {
+    if matches!(name, "open_library" | "inspect_rule_source") {
         assert!(actor.is_none());
         let refusal = command(session, None, name, &valid).unwrap_err();
-        assert_eq!(refusal, "Use the window to choose a library file");
+        let reason = if name == "open_library" { "Use the window to choose a library file" }
+            else { "Use History in the window to choose a pack" };
+        assert_eq!(refusal, reason);
         assert!(exercised.insert(name.to_owned()));
         return Value::String(refusal);
     }
@@ -602,6 +604,7 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
             "project_revision":8,"current":false,"rows":[],"more":false}));
         if !automated {
             assert_eq!(call("open_library", json!({})), "Use the window to choose a library file");
+            assert_eq!(call("inspect_rule_source", json!({})), "Use History in the window to choose a pack");
             for action in ["open_model", "save_model", "open_project", "save_project"] {
                 let answer = call(action, json!({}));
                 #[cfg(feature = "native-smoke")]

@@ -1,26 +1,26 @@
+import { CheckSource } from "./CheckSource.js";
 import { useEffect, useMemo, useState } from "react";
 import type { Session } from "../../session.js";
 import type { Run } from "./useModelStateHistory.js";
-import { pageSize, readSources, type Page, type Request, type RuleRun, type Source } from "./sourcePage.js";
+import { pageSize, readSources, sourceLabel, type Page, type Request, type RuleRun, type Source } from "./sourcePage.js";
 
 type Props = {session:Session; revision:number; state:string; run?:Run; number?:number};
 
 function Version({version, digest}: {version:string; digest:string}) {
-  const label = version.includes("\ufeff") ? "(escaped) " + JSON.stringify(version).replaceAll("\ufeff","\\uFEFF") : version;
   return <>
-    <span>{version === "" ? "Unlabelled · older records may have omitted or blank versions" : "Version " + label}</span>
+    <span>{version === "" ? "Unlabelled · older records may have omitted or blank versions" : "Version " + sourceLabel(version)}</span>
     <code className="history-id">SHA-256 {digest}</code>
   </>;
 }
 
 function Origin({source}: {source:Source}) {
   return <div className="history-origin">
-    <strong>{source.name}</strong>
-    <span>{source.source === "saved" ? "Saved file · " + source.file :
+    <strong>{sourceLabel(source.name)}</strong>
+    <span>{source.source === "saved" ? "Saved file · " + sourceLabel(source.file) :
       source.opened_from ? "Unsaved draft" : "Never-saved draft"}</span>
     <Version version={source.version} digest={source.content_sha256}/>
     {source.source === "draft" && source.opened_from && <>
-      <span>Opened from {source.opened_from[0]}</span>
+      <span>Opened from {sourceLabel(source.opened_from[0])}</span>
       <code className="history-id">Original file SHA-256 {source.opened_from[1]}</code>
     </>}
   </div>;
@@ -30,20 +30,22 @@ function amount(q:{value:number; unit:string}) {
   return (Object.is(q.value,-0) ? "−0" : String(q.value)) + (q.unit ? " " + q.unit : "");
 }
 
-function Rows({page, offset, select}: {page:Page; offset:number; select:(row:RuleRun) => void}) {
+function Rows({page, offset, select, request}: {request:Request; page:Page; offset:number; select:(row:RuleRun) => void}) {
   if (page.kind === "library") return <ol className="model-history-runs" aria-label="Library sources">
     {page.rows.map(({record, record_kind, field, origin},i) => <li key={i}>
       <strong>{record_kind} · {record} · {field ?? "Whole record"}</strong>
       <div className="history-origin">
-        <span>{origin.file} · Record {origin.record}</span>
+        <span>{sourceLabel(origin.file)} · Record {sourceLabel(origin.record)}</span>
         <Version version={origin.version} digest={origin.content_sha256}/>
       </div>
+      <CheckSource request={request} page={page} index={i}/>
     </li>)}
   </ol>;
   if (page.kind === "runs") return <ol className="model-history-runs" aria-label="Recorded rule runs">
     {page.rows.map((item,i) => <li key={item.run}>
       <small>{item.recorded} · {item.count} {item.count === 1 ? "evaluation" : "evaluations"}</small>
       <Origin source={item.source}/>
+      <CheckSource request={request} page={page} index={i}/>
       <code className="history-id">Run {item.run}</code>
       {item.count > 0 && <button type="button" onClick={() => select(item)}>Inspect run {offset+i+1}</button>}
     </li>)}
@@ -111,7 +113,7 @@ function SourceList({session, revision, state, run}: Props) {
       {back}
       <button type="button" onClick={() => retry(n => n+1)}>Retry sources</button>
     </> : !page.rows.length ? <p>No {noun} recorded.</p> : <>
-      <Rows page={page} offset={offset} select={row => {setEvaluation(start); select(row);}}/>
+      <Rows request={request} page={page} offset={offset} select={row => {setEvaluation(start); select(row);}}/>
       {(offset > 0 || page.more) && <div className="history-source-pages">
         {back}
         <small>{offset+1}–{offset+page.rows.length}{selected && " of " + selected.count}</small>

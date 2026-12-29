@@ -1,10 +1,11 @@
 import { useState } from "react";
-import type { Panel, PanelProps } from "../../panels.js";
+import type { DirectCommand, Panel, PanelProps } from "../../panels.js";
 import { firstView, type Source, type View } from "../result-export/csvTable.js";
 import { sameSource } from "../result-export/csvProvenance.js";
 import { useModelStateHistory, type ModelState, type Run } from "./useModelStateHistory.js";
 import { RecordedWarnings } from "./RecordedWarnings.js";
 import { RecordedResults } from "./RecordedResults.js";
+import { sourceLabel, validSource, type Source as PackSource } from "./sourcePage.js";
 import { RecordedSources } from "./RecordedSources.js";
 import { Reading } from "./Reading.js";
 import registration from "./panel.json" with { type: "json" };
@@ -119,4 +120,28 @@ function History(props:PanelProps) {
   </div>;
 }
 
-export default {...registration, content:HistoryPanel} satisfies Panel;
+// Why: The menu has no selected history row, so it can identify only the personally chosen file.
+const inspect:DirectCommand = read => {
+  const {view,openedAt}=read();
+  return {
+    complete(reply) {
+      if (reply===null) return {message:"Rule pack inspection cancelled."};
+      const source=reply as PackSource;
+      if (!validSource(source) || source.source!=="saved") throw Error("Cannot verify the chosen rule pack.");
+      return {
+        message:"Read rule pack.",
+        update:current=>current.openedAt===openedAt && current.view?.revision===view?.revision
+          ? {note:[sourceLabel(source.file),sourceLabel(source.name),
+            source.version==="" ? "Unlabelled" : "Version "+sourceLabel(source.version),
+            "SHA-256 "+source.content_sha256].join(" · ")} : {},
+      };
+    },
+    fail() {},
+  };
+};
+
+export default {
+  ...registration,
+  content:HistoryPanel,
+  directCommands:new Map([["inspect_rule_source",inspect]]),
+} satisfies Panel;

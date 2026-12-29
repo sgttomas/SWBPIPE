@@ -1,0 +1,7 @@
+{
+  "name": "inspect_rule_source",
+  "description": "Choose a rule pack to compare with a recorded source in History.",
+  "handler": "choose_open",
+  "layers": ["window"],
+  "arguments": {}
+}
