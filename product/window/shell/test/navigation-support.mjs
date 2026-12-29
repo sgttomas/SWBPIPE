@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {basename} from "node:path";
 
 const support={kind:"support",id:"clamp"};
 const selected={kind:"point_load",id:"out-force"};
@@ -79,7 +81,18 @@ function checkDrawing({link,drawing},source,entry) {
     reading:entry.shown,component:entry.shown,value:entry.shown},"displayed support");
 }
 
-function check(rows) {
+// Why: Only the installed-window run has the complete product export, including the operation declarations.
+function operation(path,kind,field) {
+  const {name,effect}=JSON.parse(readFileSync(new URL(path,import.meta.url)));
+  assert.equal(name,basename(path,".json"));
+  if (field) {
+    assert.equal(effect.action,"modify");
+    assert.ok(effect.records[kind].includes(field));
+  } else assert.deepEqual(effect,{action:"delete",record:kind});
+  return name;
+}
+
+function check(rows,edits) {
   const mark=id=>rows[id].navigation;
   const solved=mark("solve-both").native.view;
   const job=rows["solve-both"].solve;
@@ -91,29 +104,31 @@ function check(rows) {
   assert.equal(record(solved,"clamp").fields.node.entered.value,"n0");
 
   const open=structuredClone(solved);
-  function edited(id,revision,operation,author) {
+  function edited(id,revision,operation,target,author) {
     open.revision=open.geometry.revision=revision;
     open.state=state(open.document);
     const {view,history}=mark(id).native;
     assert.deepEqual(view,open,id+" open model");
     const last=history.steps.at(-1);
-    assert.equal(last.author,author);
-    assert.equal(last.changes[0].operation,operation);
+    assert.equal(last.author,author,id+" author");
+    assert.equal(last.changes.length,1,id+" change count");
+    assert.equal(last.changes[0].operation,operation,id+" operation");
+    assert.equal(last.changes[0].target,target,id+" target");
     return history;
   }
   record(open,"out-force").fields.force_y.entered.value.value=-80;
-  edited("enter-node",3,"update_load","person");
+  edited("enter-node",3,edits.load,"out-force","person");
   const attachment=open.geometry.connections.find(c=>c.kind==="support" && c.id==="clamp");
   assert.equal(attachment.nodes.node,"n0");
   record(open,"clamp").fields.node.entered.value="n4";
   attachment.nodes.node="n4";
-  let history=edited("apply",4,"update_support","person");
+  let history=edited("apply",4,edits.move,"clamp","person");
   let original;
   for (const stage of ["moved","removed"]) {
     if (stage==="removed") {
       open.document.records=open.document.records.filter(r=>r.id!=="clamp");
       open.geometry.connections=open.geometry.connections.filter(c=>c!==attachment);
-      history=edited("delete-clamp",5,"delete_support","assistant");
+      history=edited("delete-clamp",5,edits.remove,"clamp","assistant");
     }
     const visits=["sort-","see-","read-signed-","leave-","live-load-"].map(prefix=>prefix+stage);
     if (stage==="moved") visits.push("check-move","load-in-live");
@@ -134,7 +149,18 @@ function check(rows) {
 }
 
 export function checkFollowedSupport(rows) {
-  check(rows);
+  const edits={
+    load:operation("../../../crates/operations/declarations/update_load.json","point_load","force_y"),
+    move:operation("../../../crates/operations/declarations/update_support.json","support","node"),
+    remove:operation("../../../crates/operations/declarations/delete_support.json","support"),
+  };
+  check(rows,edits);
+  for (const [id,wrong] of [["enter-node",edits.move],["apply",edits.remove],["delete-clamp",edits.move]]) {
+    const altered=structuredClone(rows[id]);
+    altered.navigation.native.history.steps.at(-1).changes[0].operation=wrong;
+    assert.throws(()=>check({...rows,[id]:altered},edits),error=>
+      error instanceof assert.AssertionError && error.message.startsWith(id+" operation"));
+  }
   // Why: A different solve, ordinal or unrounded value can leave the same 530.000 N on screen.
   for (const id of ["read-signed-moved","read-signed-removed","restored-reaction"]) {
     function reject(reason,change) {
@@ -142,7 +168,7 @@ export function checkFollowedSupport(rows) {
       const mark=altered.navigation;
       change(mark);
       assert.equal(mark.drawing.reading,"530.000 N");
-      assert.throws(()=>check({...rows,[id]:altered}),error=>
+      assert.throws(()=>check({...rows,[id]:altered},edits),error=>
         error instanceof assert.AssertionError && error.message.startsWith(reason),id+" "+reason);
     }
     reject("table ordinal",m=>m.table.ordinal=String(m.link.reading.ordinal+1));
