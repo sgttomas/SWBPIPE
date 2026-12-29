@@ -231,10 +231,17 @@ pub(super) fn check(
         "support_choice" if remove.iter().any(|key| key == "behaviour") => {
             return Err(creation::missing(row, "behaviour"));
         }
-        "condition" | "material_basis" | "material_point" | "support_choice"
-        | "pressure_region" | "end" | "combination" | "term" | "envelope" => {
-            return creation::check(model, row)
+        // Why: Stored choices can already carry both answers. Check only the one being edited.
+        "support_choice" => {
+            if values.contains_key("friction_override")
+                || remove.iter().any(|key| key == "friction_override")
+            {
+                return super::inputs::friction_override(model, row);
+            }
+            return super::inputs::support_choice(row);
         }
+        "condition" | "material_basis" | "material_point" | "pressure_region" | "end"
+        | "combination" | "term" | "envelope" => return creation::check(model, row),
         "case" => {
             if values.contains_key("modulus_basis_temperature") {
                 super::inputs::basis_temperature(row)?;

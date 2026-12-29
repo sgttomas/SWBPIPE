@@ -2598,6 +2598,114 @@
       "name": "create_envelope"
     },
     {
+      "description": "Override friction for one friction support in one case. Give case, support and friction_override.",
+      "inputSchema": {
+        "$defs": {
+          "case_ref": {
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string",
+            "x-record-kinds": [
+              "case"
+            ]
+          },
+          "support_ref": {
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string",
+            "x-record-kinds": [
+              "support"
+            ]
+          },
+          "switch": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "position": 0,
+                "target": "override",
+                "values": {
+                  "case": "case",
+                  "friction_override": false,
+                  "support": "example-friction"
+                }
+              }
+            ],
+            "properties": {
+              "carried": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "position": {
+                "type": "integer"
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "properties": {
+                  "case": {
+                    "$ref": "#/$defs/case_ref"
+                  },
+                  "friction_override": {
+                    "$ref": "#/$defs/switch"
+                  },
+                  "support": {
+                    "$ref": "#/$defs/support_ref"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "create_friction_override"
+    },
+    {
       "description": "Supply a pair of intensification factors and their location. Only whole_bend covers a bend's full arc and both ends. It takes no distance and cannot overlap another pair on that bend.",
       "inputSchema": {
         "$defs": {
@@ -10150,6 +10258,81 @@
         "type": "object"
       },
       "name": "rename_support"
+    },
+    {
+      "description": "Set friction_active on a case or friction_override on one support_choice. To inherit the case choice, remove friction_override with empty values.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "record": "case",
+                "target": "case",
+                "values": {
+                  "friction_active": true
+                }
+              }
+            ],
+            "properties": {
+              "record": {
+                "type": "string"
+              },
+              "remove": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "set_case_friction"
     },
     {
       "description": "Set or explicitly remove the listed fields on a single record. An edit never changes its identity.",

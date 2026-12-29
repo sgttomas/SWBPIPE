@@ -67,6 +67,19 @@ pub(super) fn support_choice(row: &Record) -> Result<(), String> {
         .map(drop)
 }
 
+// Why: An override can be the only answer. Clearing it keeps the pair for later edits.
+pub(super) fn friction_override(model: &Model, row: &Record) -> Result<(), String> {
+    required(row, "case")?;
+    let support = required(row, "support")?;
+    if model.get(support).and_then(|s| s.text("family")) != Some("friction") {
+        return Err(format!(
+            "{} needs a friction support, got {support}",
+            row.id
+        ));
+    }
+    Ok(())
+}
+
 fn terminal<'a>(row: &'a Record, members: &[String]) -> Result<&'a str, String> {
     let element = required(row, "element")?;
     if !members.iter().any(|id| id == element) {

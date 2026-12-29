@@ -355,6 +355,9 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
     match row.kind.as_str() {
         "condition" | "material_basis" => required(row, "name").map(drop),
         "material_point" => super::inputs::material_point(row),
+        "support_choice" if row.entered("friction_override").is_some() => {
+            super::inputs::friction_override(model, row)
+        }
         "support_choice" => super::inputs::support_choice(row),
         "pressure_region" => super::inputs::region(model, row),
         "end" => super::inputs::end(model, row),
