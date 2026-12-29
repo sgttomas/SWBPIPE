@@ -9,12 +9,10 @@ export function tablePlace(page:ResultTable, item:ResultRow) {
   return resultPlace(page.names,filterKey(page,item,"entity"),filterKey(page,item,"kind"),filterKey(page,item,"station"));
 }
 
-function matchesSources(page: ResultTable, item: ResultRow, entry: ViewReading) {
+function matchesReading(page: ResultTable, item: ResultRow, entry: ViewReading, sign: ViewArray["sign"]) {
   const { row } = entry;
-  const sources = item.sources ?? [];
-  const refs = row.source_result_refs ?? [];
-  if (!sources.length && !refs.length) return true;
-  if (refs.length !== sources.length || refs.some((id, i) => id !== sources[i])) return false;
+  // Why: Combination rows can have different sign conventions from the group.
+  if ((!row.basis_ref || row.basis_ref.ref_type === "load_case") && sign !== item.sign) return false;
 
   // Why: Equal rounded numbers can come from different operands. The table keeps the stored value even in SI.
   const source = cell(page, item, "source_value");
@@ -57,6 +55,14 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
       || row.basis_ref?.ref_id !== basis?.ref_id) {
     throw Error("The selected reading is missing or ambiguous in the solved model.");
   }
+  const sources = item.sources ?? [];
+  const refs = row.source_result_refs ?? [];
+  const supportScalar = kind === "support_reaction_along_direction_v1" ||
+    kind === "support_reaction_force_magnitude_v2" || kind === "support_reaction_moment_magnitude_v2";
+  if ((supportScalar && data.place !== "support") ||
+      refs.length !== sources.length || refs.some((id, i) => id !== sources[i])) {
+    throw Error("The drawing and table disagree about the selected reading or its sources. Choose the result again.");
+  }
   if (kind === "support_reaction_component_v2") {
     const entry = found[0];
     const si = page.columns.some(([key]) => key === "si_unit");
@@ -75,7 +81,8 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
         || ((!basis || basis.ref_type === "load_case") && data.sign !== item.sign)) {
       throw Error("The support reading and the solved table disagree. Choose the result again.");
     }
-  } else if (data.place !== "support" && !matchesSources(page, item, found[0])) {
+  } else if ((supportScalar || (data.place !== "support" && sources.length > 0)) &&
+      !matchesReading(page, item, found[0], data.sign)) {
     throw Error("The drawing and table disagree about the selected reading or its sources. Choose the result again.");
   }
   const bend = kind === "curved_bend_macro_element_review";
