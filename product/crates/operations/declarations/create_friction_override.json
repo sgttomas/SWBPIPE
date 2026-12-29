@@ -1,0 +1,22 @@
+{
+  "name": "create_friction_override",
+  "description": "Override friction for one friction support in one case. Give case, support and friction_override.",
+  "effect": {
+    "action": "create",
+    "record": "support_choice",
+    "fields": [
+      "case",
+      "support",
+      "friction_override"
+    ]
+  },
+  "example": {
+    "target": "override",
+    "position": 0,
+    "values": {
+      "case": "case",
+      "support": "example-friction",
+      "friction_override": false
+    }
+  }
+}
