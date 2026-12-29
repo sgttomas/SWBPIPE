@@ -66,6 +66,7 @@ These fields apply to every model, control and derived record in this tree.
 | [Operating and test conditions](conditions/README.md) | DEL-02-04 (c, h, e) | DEL-03-03, DEL-04-01 |
 | [Wind](wind/README.md) | DEL-02-04 (a, g) | DEL-03-07 |
 | [Weight](weight/README.md) | DEL-02-04 (b, g) | DEL-03-07, DEL-05-05 |
+| [Component weight without a corrosion allowance](component_weight/README.md) | DEL-02-04 (b) | DEL-03-02, DEL-03-07 |
 | [Stresses](stress/README.md) | DEL-02-04 (d, e, f) | DEL-03-08, DEL-04-01, DEL-04-02 |
 | [Vectors and envelopes](combinations/README.md) | DEL-02-04 (e, f) | DEL-04-01, DEL-04-02 |
 | [Omitted supports](omissions/README.md) | DEL-02-04 (e, f) using DEL-02-03 (d, e, f) | DEL-04-01, DEL-04-02, DEL-07-02 |

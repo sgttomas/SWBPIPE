@@ -1,10 +1,15 @@
 """File Activity has to resolve each successful writable open on the named process."""
 import os
 from pathlib import Path
+import signal
+import subprocess
+from threading import Event
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
 from product.checks import native_files as files
+from product.checks import native_recording as recording
 
 
 def events(path, call="open", flags=os.O_WRONLY):
@@ -61,3 +66,136 @@ def test_table_resolves_references_without_rounding_off_the_event_time(tmp_path)
     table.write_text("<table/>")
     with pytest.raises(ValueError, match="Empty"):
         list(files.rows(table, 501))
+
+
+@pytest.mark.parametrize(("stop", "error"), [
+    ("launch", KeyboardInterrupt), ("submitted", KeyboardInterrupt), ("repeat", KeyboardInterrupt),
+    ("finishing", RuntimeError), ("normal exit", KeyboardInterrupt), ("unattributed", ValueError),
+    ("timeout", subprocess.TimeoutExpired),
+])
+def test_recorder_finishes_before_cleanup(tmp_path, monkeypatch, stop, error):
+    raw = tmp_path / "instruments-test.ktrace"
+    observed = Event()
+    process = MagicMock(pid=1234)
+    process.poll.return_value = None
+    process.__enter__.return_value = process
+    imported = False
+
+    def launch(*args, **options):
+        raw.touch()
+        if stop == "launch":
+            signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+        return process
+
+    def holders(path, group=0):
+        assert path == raw
+        if group:
+            observed.set()
+            return [] if stop == "unattributed" else [process.pid]
+        assert imported
+        return []
+
+    class Pool(recording.ThreadPoolExecutor):
+        finished = None
+
+        def submit(self, function, *args):
+            self.finished = args[-1]
+            job = super().submit(function, *args)
+            assert observed.wait(2)
+            if stop == "submitted":
+                signal.getsignal(signal.SIGQUIT)(signal.SIGQUIT, None)
+            return job
+
+        def __exit__(self, *exc):
+            # Why: A stranded observer would hang the test runner on a regression.
+            stranded = self.finished is not None and not self.finished.is_set()
+            if stranded:
+                self.finished.set()
+            super().__exit__(*exc)
+            assert not stranded
+
+    def wait(timeout=None):
+        nonlocal imported
+        if timeout == 30:
+            if stop == "timeout":
+                raise subprocess.TimeoutExpired("recorder", timeout)
+            if stop in ("finishing", "normal exit", "unattributed", "repeat"):
+                signal.raise_signal(signal.SIGINT)
+        else:
+            process.kill.assert_called_once_with()
+        imported = True
+
+    process.wait.side_effect = wait
+    monkeypatch.setattr(recording, "user_temp", lambda: tmp_path)
+    monkeypatch.setattr(recording, "holders", holders)
+    monkeypatch.setattr(recording, "ThreadPoolExecutor", Pool)
+    monkeypatch.setattr(subprocess, "Popen", launch)
+    monkeypatch.setattr(os, "O_EVTONLY", os.O_RDONLY, raising=False)
+    with files.handle_stops():
+        signals = (signal.SIGINT, signal.SIGTERM, signal.SIGQUIT, signal.SIGHUP)
+        original = [signal.getsignal(sig) for sig in signals]
+        with pytest.raises(error) as caught:
+            with recording.record(tmp_path / "test.trace", []):
+                assert stop not in ("launch", "submitted")
+                if stop == "repeat":
+                    signal.raise_signal(signal.SIGINT)
+                if stop != "normal exit":
+                    raise RuntimeError("failed trial")
+        assert [signal.getsignal(sig) for sig in signals] == original
+    process.send_signal.assert_called_once_with(signal.SIGINT)
+    assert imported
+    if stop == "unattributed":
+        assert str(raw) in str(caught.value) and raw.exists()
+    else:
+        assert not raw.exists()
+
+
+@pytest.mark.parametrize("case", ["other", "owner", "lost", "brief", "linked", "replaced", "busy", "ours"])
+def test_recorder_only_removes_its_own_unchanged_closed_file(tmp_path, monkeypatch, case):
+    existing = tmp_path / "instruments-existing.ktrace"
+    existing.touch()
+    before = recording.recordings(tmp_path)
+    assert before == {existing}
+    (tmp_path / "instruments-alias.ktrace").symlink_to(existing)
+    assert recording.recordings(tmp_path) == before
+    raw = tmp_path / "instruments-new.ktrace"
+    raw.touch()
+    alias = tmp_path / "alias"
+    if case == "linked":
+        alias.hardlink_to(raw)
+    if case == "owner":
+        monkeypatch.setattr(os, "geteuid", lambda: raw.stat().st_uid + 1)
+    monkeypatch.setattr(os, "O_EVTONLY", os.O_RDONLY, raising=False)
+    finished = Event()
+    if case == "brief":
+        finished.set()
+    checks = 0
+
+    def holders(path, group=0):
+        nonlocal checks
+        assert path == raw
+        if not group:
+            if case == "busy":
+                monkeypatch.setattr(recording, "time", Mock(monotonic=lambda: float("inf")))
+                return [4321]
+            return []
+        checks += 1
+        finished.set()
+        if checks == 2 and case == "replaced":
+            raw.rename(alias)
+            raw.write_text("replacement")
+        if case == "other" or (case == "lost" and checks == 2):
+            return [4321]
+        return [1234]
+
+    monkeypatch.setattr(recording, "holders", holders)
+    if case == "ours":
+        recording.follow(1234, tmp_path, before, finished)
+        assert not raw.exists()
+    else:
+        with pytest.raises(ValueError) as caught:
+            recording.follow(1234, tmp_path, before, finished)
+        assert str(raw) in str(caught.value) and raw.exists()
+        if case == "replaced":
+            assert raw.read_text() == "replacement"
+    assert existing.exists() and (tmp_path / "instruments-alias.ktrace").is_symlink()

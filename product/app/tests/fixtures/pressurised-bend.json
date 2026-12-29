@@ -1,0 +1,200 @@
+{
+  "schema_version": "1.0.0",
+  "project": {
+    "id": "O1", "kind": "project",
+    "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false, "note": "Invented pressure and lift-off trial from SWBPIPE RT-A3 O-1."},
+    "fields": {
+      "up": {"entered": {"value": "+Z", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+      "pressure_treatment": {"entered": {"value": "exact_pressure_v3", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+      "shear_model": {"entered": {"value": "euler_bernoulli", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+    }
+  },
+  "records": [
+    {
+      "id": "material", "kind": "material",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "constitutive_basis": {"entered": {"value": "homogeneous_isotropic_E_nu_v1", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "elastic_modulus": {"entered": {"value": {"value": 200, "unit": "GPa"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "poisson_ratio": {"entered": {"value": {"value": 0.3, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "section", "kind": "section",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "outside_diameter": {"entered": {"value": {"value": 200, "unit": "mm"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "wall_thickness": {"entered": {"value": {"value": 10, "unit": "mm"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "corrosion_allowance": {"entered": {"value": {"value": 0, "unit": "mm"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "mill_tolerance": {"entered": {"value": {"value": 0, "unit": "mm"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "node:A", "kind": "node",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "x": {"entered": {"value": {"value": 0.0, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "y": {"entered": {"value": {"value": 0.0, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "z": {"entered": {"value": {"value": 0.0, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "node:B1", "kind": "node",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "x": {"entered": {"value": {"value": 0.0, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "y": {"entered": {"value": {"value": 0.0, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "z": {"entered": {"value": {"value": 1.0, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "node:B2", "kind": "node",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "x": {"entered": {"value": {"value": 0.3, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "y": {"entered": {"value": {"value": 0.0, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "z": {"entered": {"value": {"value": 1.3, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "node:C", "kind": "node",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "x": {"entered": {"value": {"value": 1.8, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "y": {"entered": {"value": {"value": 0.0, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "z": {"entered": {"value": {"value": 1.3, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "node:S", "kind": "node",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "x": {"entered": {"value": {"value": 1.3, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "y": {"entered": {"value": {"value": 0.0, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "z": {"entered": {"value": {"value": 1.3, "unit": "m"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "pipe:riser", "kind": "pipe",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "from_node": {"entered": {"value": "node:A", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "to_node": {"entered": {"value": "node:B1", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "material": {"entered": {"value": "material", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "section": {"entered": {"value": "section", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_x": {"entered": {"value": {"value": 0.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_y": {"entered": {"value": {"value": 1.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_z": {"entered": {"value": {"value": 0.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "bend:B", "kind": "bend",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "from_node": {"entered": {"value": "node:B1", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "to_node": {"entered": {"value": "node:B2", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "material": {"entered": {"value": "material", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "section": {"entered": {"value": "section", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_x": {"entered": {"value": {"value": -0.15, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_y": {"entered": {"value": {"value": 0.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_z": {"entered": {"value": {"value": 0.1499999999999999, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "radius": {"entered": {"value": {"unit": "m", "value": 0.3}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "angle": {"entered": {"value": {"unit": "rad", "value": 1.5707963267948966}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "geometry_source": {"entered": {"value": "RT-A3 O-1", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "modifier_source": {"entered": {"value": "RT-A3 O-1", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "flexibility_in_plane": {"entered": {"value": {"value": 2.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "flexibility_out_of_plane": {"entered": {"value": {"value": 2.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "pipe:run1", "kind": "pipe",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "from_node": {"entered": {"value": "node:B2", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "to_node": {"entered": {"value": "node:S", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "material": {"entered": {"value": "material", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "section": {"entered": {"value": "section", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_x": {"entered": {"value": {"value": 0.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_y": {"entered": {"value": {"value": 1.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_z": {"entered": {"value": {"value": 0.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "pipe:run2", "kind": "pipe",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "from_node": {"entered": {"value": "node:S", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "to_node": {"entered": {"value": "node:C", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "material": {"entered": {"value": "material", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "section": {"entered": {"value": "section", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_x": {"entered": {"value": {"value": 0.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_y": {"entered": {"value": {"value": 1.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "local_y_z": {"entered": {"value": {"value": 0.0, "unit": "1"}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "support:ANCHOR", "kind": "support",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "node": {"entered": {"value": "node:A", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "family": {"entered": {"value": "anchor", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "restraints": {"entered": {"value": ["UX", "UY", "UZ", "RX", "RY", "RZ"], "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "support:REST", "kind": "support",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "node": {"entered": {"value": "node:S", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "family": {"entered": {"value": "rest", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "sense": {"entered": {"value": "positive", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "restraints": {"entered": {"value": ["UZ"], "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "inlet", "kind": "end",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "node": {"entered": {"value": "node:A", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "kind": {"entered": {"value": "closed", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "outlet", "kind": "end",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "node": {"entered": {"value": "node:C", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "kind": {"entered": {"value": "closed", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "region:all", "kind": "pressure_region",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "members": {"entered": {"value": ["pipe:riser", "bend:B", "pipe:run1", "pipe:run2"], "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "terminals": {"entered": {"value": ["inlet", "outlet"], "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "pressure_basis": {"entered": {"value": "gauge", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "pressure": {"entered": {"value": {"unit": "Pa", "value": 10000000.0}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "load:S:FZ", "kind": "point_load",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "node": {"entered": {"value": "node:S", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "axes": {"entered": {"value": "model", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "force_z": {"entered": {"value": {"unit": "N", "value": -100.0}, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    },
+    {
+      "id": "case:main", "kind": "case",
+      "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false},
+      "fields": {
+        "loads": {"entered": {"value": ["load:S:FZ"], "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "pressure_regions": {"entered": {"value": ["region:all"], "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "pressure_elongation": {"entered": {"value": true, "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}},
+        "category": {"entered": {"value": "Pressure and downward load", "source": {"origin": {"kind": "entered"}, "author": "person", "pending": false}}}
+      }
+    }
+  ]
+}

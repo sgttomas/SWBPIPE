@@ -4,6 +4,7 @@ mod frame;
 mod kinds;
 mod member;
 mod query;
+mod sign;
 mod stored;
 mod table;
 mod warnings;
@@ -78,7 +79,7 @@ pub struct ViewQuantity<'a> {
     pub place: Place,
     pub axes: &'a str,
     pub section: Section,
-    pub sign: &'a str,
+    pub sign: Cow<'a, str>,
     pub combine: Combination,
     pub count: usize,
 }
@@ -234,7 +235,7 @@ impl Held {
             place: declaration.place,
             axes: &declaration.axes,
             section: declaration.section,
-            sign: &declaration.sign,
+            sign: sign::group(basis.map(|(ty, _)| ty), declaration),
             combine: declaration.combine,
             count,
         })

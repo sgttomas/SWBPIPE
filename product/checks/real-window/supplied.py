@@ -99,7 +99,7 @@ def columns(mode):
     return [["quantity", "Quantity"], ["entity", "Entity"], ["case", "Case"], ["station", "Location"],
             ["frame", "Frame"], ["component", "Component"], ["value", "Value"],
             ["si_unit" if mode == "si" else "unit", "Unit"], ["source_value", "Entered source"],
-            ["kind", "Kind"], ["id", "ID"]]
+            ["kind", "Kind"], ["id", "ID"], ["sign_convention", "Sign convention"]]
 
 
 def reference(product):
@@ -146,7 +146,7 @@ def reference(product):
         for mode, choice in (("stored", "Stored"), ("si", "SI")):
             number, symbol = (value / 1000, "m") if unit == "mm" and mode == "si" else (value, unit)
             cells = [definition["label"], entity, "load_case:tip-load", "node", "global", component,
-                     display(number), symbol, source, kind, row["id"]]
+                     display(number), symbol, source, kind, row["id"], definition["sign"]]
             tables[mode].append(dict(ordinal=i, value=actual, sign=definition["sign"], sources=[], cells=cells))
             name = f"{component}-{mode}"
             observe(name, f"{component} in {choice} units", "Shown value", f"{cells[6]} {symbol}", reading=True,

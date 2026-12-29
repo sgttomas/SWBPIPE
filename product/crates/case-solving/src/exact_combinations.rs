@@ -953,7 +953,8 @@ pub(crate) fn append(model: &PreviewModel, facts: Facts<'_>, results: &mut Vec<R
     let has_maximum = results.iter().any(|r| r.basis_ref.as_ref().is_some_and(|b| b.ref_type == "load_case")
         && matches!(r.kind.as_str(), "pipe_elastic_normal_stress_maximum_v2" | u4b_rows::EXTREME_KIND | u4b_rows::SHEAR_MAX_KIND));
     let has_intensified = results.iter().any(|r| r.basis_ref.as_ref().is_some_and(|b| b.ref_type == "load_case")
-        && matches!(r.kind.as_str(), u4b_rows::DIRECTIONAL_KIND | u4b_rows::DIRECTIONAL_MAX_KIND | u4b_rows::BRANCH_KIND));
+        && matches!(r.kind.as_str(), u4b_rows::DIRECTIONAL_KIND | u4b_rows::DIRECTIONAL_MAX_KIND | u4b_rows::BRANCH_KIND | "component_equal_factor_intensified_bending_stress_v1"));
+    let states = combination_notices::SupportStates::of(model, results);
     let mut records = Vec::new();
     // Every combination in evaluation order (absolute-sum-srss §2): an operand
     // combination's rows are appended before its dependants read them.
@@ -1035,6 +1036,7 @@ pub(crate) fn append(model: &PreviewModel, facts: Facts<'_>, results: &mut Vec<R
             format!("combination {} publishes rows derived from case results: they never count towards numerical eligibility, and only the derived row groups that contract_evidence.combination_certificate establishes carry a stated bound; each operand's standing and numerical findings are stated in contract_evidence.exact_combinations, and the headlines and stress maxima cover the load cases only", combination.id),
             vec![combination.id.clone()],
         ));
+        states.name_differences(&combination.id, &plan.reached[index], diagnostics);
         if has_maximum {
             diagnostics.push(diag(
                 &format!("diagnostic:exact-combination:maximum:{}", identity(&[&combination.id])),

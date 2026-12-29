@@ -27,3 +27,6 @@ fn a_declared_line_with_no_pressure_solves_as_the_undeclared_one() {
     }
     assert_eq!(cases, 94);
 }
+
+#[path = "common/first_contact.rs"]
+mod first_contact;
