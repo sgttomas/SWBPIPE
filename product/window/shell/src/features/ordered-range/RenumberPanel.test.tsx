@@ -10,7 +10,7 @@ import {Renumber} from "./RenumberPanel.js";
 import {keptRanges,nodeRanges} from "./orderedRange.js";
 
 afterEach(cleanup);
-const offered=Object.fromEntries(["check_changes","apply_changes","renumber_nodes"].map(name=>[name,catalogue.get(name)!]));
+const offered=Object.fromEntries(catalogue);
 const records=[
   row("node","C",{number:"40"}),row("node","A",{number:"20"}),
   row("node","D",{number:"30"}),row("node","B",{number:"10"}),
@@ -21,8 +21,11 @@ const pick=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(na
 const click=async(name:string)=>act(async()=>{fireEvent.click(screen.getByRole("button",{name}));});
 const order=()=>screen.getByLabelText("Numbering order").textContent;
 const edit={id:"entry-0",operation:"renumber_nodes",arguments:{target:"A",run:{range:["A","B","C"],first:"10",step:"10"}}};
-const answer={model:1,changes:[{id:"entry-0",operation:"renumber_nodes",target:"A",records:[{after:{record:records[1]}}],
-  expansion:{operations:["A","B","C"].map(id=>({id,operation:"rename_node",target:id})),
+function renamed(target:string,index:number) {
+  return {id:"entry-0-"+index,operation:"rename_node",arguments:{target,values:{number:String(10+10*index)}}};
+}
+const answer={model:1,changes:[{id:edit.id,operation:edit.operation,target:"A",records:[{after:{record:records[1]}}],
+  expansion:{operations:["A","B","C"].map((target,i)=>({...renamed(target,i),target})),
     selection:[{kind:"shared_number",number:"30",nodes:["C","D"]}]}}]};
 
 async function start(perform:()=>unknown=()=>answer) {
@@ -66,7 +69,7 @@ test("line order, explicit moves and selection changes invalidate preview withou
   const {session,calls,select}=await start(()=>({model:1,changes:[{
     ...answer.changes[0],target:range[0],
     expansion:{selection:range.map(record=>({kind:"record",record})),
-      operations:range.map(id=>({id,operation:"rename_node",target:id}))},
+      operations:range.map((target,i)=>({...renamed(target,i),target}))},
   }]}));
   pick("Add line","supply");
   assert.equal(order(),"A → B → C");

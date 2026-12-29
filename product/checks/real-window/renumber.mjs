@@ -4,6 +4,10 @@ const file = "steps/DEL-05-04/renumber.json";
 const range = ["a", "b", "c"];
 const run = {range, first:"10", step:"10"};
 const numbers = ["10", "20", "30"];
+const request = {id:"tool-apply",operation:"renumber_nodes",arguments:{target:"a",run}};
+const calls = range.map((target,i)=>({
+  id:request.id+"-"+i,operation:"rename_node",arguments:{target,values:{number:numbers[i]}},
+}));
 const record = (document,id) => document.records.find(row=>row.id===id);
 
 function numbered(opening, author) {
@@ -71,7 +75,7 @@ function compare(launches, steps) {
       assert.equal(step.step,index+1,id);
       assert.equal(step.applied,suffix!=="-undo",id);
       assert.deepEqual(step.changes.map(({operation,target,values})=>({operation,target,values})),
-        [{operation:"renumber_nodes",target:"a",values:run}],id);
+        [{operation:request.operation,target:request.arguments.target,values:run}],id);
     }
     for (const [i,node] of [...range,"spare"].entries()) {
       shown((index===1 ? "" : "tool-")+"updated-"+node,"Node "+node,numbers[i] ?? "30");
@@ -89,8 +93,11 @@ function compare(launches, steps) {
       ...range.map(record=>({kind:"record",record})),
       {kind:"shared_number",number:"30",nodes:["c","spare"]},
     ],id);
-    assert.deepEqual(expansion.operations.map(op=>[op.operation,op.target,op.arguments.values.number]),
-      range.map((node,i)=>["rename_node",node,numbers[i]]),id);
+    assert.equal(changes[0].operation,request.operation,id);
+    assert.equal(changes[0].id,request.id,id);
+    assert.equal(changes[0].target,request.arguments.target,id);
+    assert.deepEqual(expansion.operations.map(op=>op.target),range,id);
+    assert.deepEqual(expansion.operations.map(op=>({id:op.id,operation:op.operation,arguments:op.arguments})),calls,id);
   }
   const preview=structuredClone(reply("tool-preview").changes[0]);
   const applied=reply("tool-apply").changes[0];

@@ -2,7 +2,7 @@ import {useId, useMemo, useState} from "react";
 import {sameRecord, sourceText, type TableRow} from "@swbpipe/tables";
 import type {Panel, PanelProps} from "../../panels.js";
 import {EntryHost} from "../entry/EntryHost.js";
-import {Commit, Input, text} from "../entry/controls.js";
+import {Commit} from "../entry/controls.js";
 import type {EntryProps} from "../entry/types.js";
 import {TextField, field} from "../geometry-tools/batchFormSupport.js";
 import {appendRange, keptRanges, moveInRange, nodeRanges} from "./orderedRange.js";
@@ -25,12 +25,19 @@ function Numbers({nodes}:{nodes:readonly TableRow[]}) {
   </table>;
 }
 
+function renumber(range:string[],first:string,step:string) {
+  return {operation:"renumber_nodes",arguments:{target:range[0],run:{range,first,step}}};
+}
+
 export function Renumber({records,selected,offered}:EntryProps) {
   const {nodes,lines,members,attached}=useMemo(()=>nodeRanges(records),[records]);
   const attributes=useMemo(()=>keptRanges(records),[records]);
   const [range,setRange]=useState<string[]>([]);
   const order=useId();
-  const operation=offered.get("renumber_nodes")?.operation;
+  const [first,setFirst]=useState("");
+  const [step,setStep]=useState("");
+  const edit=renumber(range,first,step);
+  const operation=offered.get(edit.operation)?.operation;
   if (!operation || !("action" in operation) || operation.action!=="expand" ||
       !offered.has("check_changes") || !offered.has("apply_changes")) {
     return <p>Node renumbering is unavailable in this session.</p>;
@@ -52,11 +59,10 @@ export function Renumber({records,selected,offered}:EntryProps) {
   const chosen=selected && records.some(r=>sameRecord(r,selected)) ? attached(selected.id) : [];
   const add=(ids:string[])=>setRange(previous=>appendRange(previous,ids));
   return <>
-    <Commit label="Renumber nodes" build={data=>{
+    <Commit label="Renumber nodes" build={()=>{
       if (!range.length) throw Error("Choose at least one node.");
-      return {operation:"renumber_nodes",arguments:{target:range[0],run:{
-        range,first:text(data,"first"),step:text(data,"step"),
-      }}};
+      if (!first || !step) throw Error("Enter the first number and the step.");
+      return edit;
     }}>
       <fieldset>
         <legend>Node range</legend>
@@ -91,8 +97,10 @@ export function Renumber({records,selected,offered}:EntryProps) {
         {range.length>1 && <button type="button" onClick={()=>setRange([...range].reverse())}>Reverse order</button>}
         {!!range.length && <button type="button" onClick={()=>setRange([])}>Clear range</button>}
       </fieldset>
-      <div className="entry-field"><Input name="first" label="First number" required/>
-        <Input name="step" label="Number step" required/></div>
+      <div className="entry-field">
+        <TextField label="First number" value={first} onChange={setFirst}/>
+        <TextField label="Number step" value={step} onChange={setStep}/>
+      </div>
       <p>Use whole numbers. A negative step counts down. Zero gives every node the same number.
         Review shared numbers before committing. Use Model entry to undo or redo the whole range.</p>
     </Commit>
