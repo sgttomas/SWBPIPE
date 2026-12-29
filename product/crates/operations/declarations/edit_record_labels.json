@@ -1,0 +1,26 @@
+{
+  "name": "edit_record_labels",
+  "description": "Edit a cap, instrument, olet or unclassified component's name, number, tags or notes, a primitive load's name, tags or notes, a case, combination or envelope number, or the project name.",
+  "effect": {
+    "action": "modify",
+    "records": {
+      "cap": ["name", "number", "tags", "notes"],
+      "instrument": ["name", "number", "tags", "notes"],
+      "olet": ["name", "number", "tags", "notes"],
+      "unclassified": ["name", "number", "tags", "notes"],
+      "point_load": ["name", "tags", "notes"],
+      "occasional_load": ["name", "tags", "notes"],
+      "distributed_load": ["name", "tags", "notes"],
+      "imposed_motion": ["name", "tags", "notes"],
+      "temperature_load": ["name", "tags", "notes"],
+      "weight_load": ["name", "tags", "notes"],
+      "wind_load": ["name", "tags", "notes"],
+      "seismic_load": ["name", "tags", "notes"],
+      "case": ["number"],
+      "combination": ["number"],
+      "envelope": ["number"],
+      "project": ["name"]
+    }
+  },
+  "example": {"target": "load", "record": "point_load", "values": {"name": "Outlet thrust"}}
+}

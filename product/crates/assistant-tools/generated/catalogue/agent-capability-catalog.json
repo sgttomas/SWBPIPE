@@ -7564,6 +7564,81 @@
       "name": "display_numbers"
     },
     {
+      "description": "Edit a cap, instrument, olet or unclassified component's name, number, tags or notes, a primitive load's name, tags or notes, a case, combination or envelope number, or the project name.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "record": "point_load",
+                "target": "load",
+                "values": {
+                  "name": "Outlet thrust"
+                }
+              }
+            ],
+            "properties": {
+              "record": {
+                "type": "string"
+              },
+              "remove": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "edit_record_labels"
+    },
+    {
       "description": "Evaluate the working rule pack on a solve. Each outcome reads within or exceeding the person's own limit, or says why there is none. It never states compliance with a code. Rows come worst first. Set query.offset and query.limit, and query.show to any of looks_wrong, exceeding, within and no_outcome.",
       "inputSchema": {
         "additionalProperties": false,
