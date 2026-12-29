@@ -86,3 +86,5 @@
 .results-kept output { display: block; margin-block: var(--space-2) var(--space-4); }
 .support-load-stepper select { max-width: 100%; min-width: 0; }
 .support-load-stepper output { color: var(--text-secondary); font-size: var(--type-size-chip); }
+/* Leave room for the chosen support, active filters and signed reading below the column headers. */
+.result-detail:has(.support-load-stepper) .results-grid { max-height: 25vh; }

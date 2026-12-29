@@ -139,6 +139,26 @@ example("a late page cannot replace the chosen support or supply the CSV token",
   assert.equal(screen.queryByLabelText("CSV save"), null);
 });
 
+example("a solve without supports has no picker, reading or drawing target", async () => {
+  await mount({ read: () => ({ ...solved, document: { records: [] },
+    geometry: { revision: 2, points: [], connections: [] } }), prepare: () => page({ rows: [], total: 0 }) });
+  await ready();
+  assert.ok(screen.getByText("The solved model has no supports."));
+  assert.equal(screen.queryByLabelText("Support"), null);
+  assert.equal(screen.queryByLabelText("Entity"), null);
+  assert.equal(screen.queryByLabelText("Shown value"), null);
+});
+
+example("the support filter refuses a row from another member of the same solve", async () => {
+  await mount({ prepare: () => table(names[0]) });
+  await ready();
+  change(names[1]);
+  assert.match((await screen.findByRole("alert")).textContent!, /selected support components/);
+  assert.equal(screen.queryByRole("button", { name: "Save CSV" }), null);
+  change("");
+  await value("0.00000 N");
+});
+
 example("a pending support lookup cannot mask a reset", async () => {
   let finish!: (reply: unknown) => void;
   const pending = new Promise(resolve => { finish = resolve; });
