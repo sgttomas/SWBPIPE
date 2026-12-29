@@ -3,7 +3,7 @@
 
 use crate::expression_evaluator::DEEPEST_PART;
 use crate::rule_check_runner::{
-    LibraryValue, PackEvaluation, RunInput, entries, evaluate_rule_pack,
+    LibraryValue, PackEvaluation, RunInput, entries, evaluate_rule_pack, result_groups,
 };
 use crate::rule_pack_lifecycle::sha256_hex;
 use open_pipe_stress_canonical_json::{
@@ -12,7 +12,7 @@ use open_pipe_stress_canonical_json::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cell::Cell;
-use swbpipe_results::reader::Held;
+use swbpipe_results::reader::{Basis, Held, Kinds};
 
 mod cost;
 pub use cost::{DecodeCost, buffer_bytes, decode_cost};
@@ -211,6 +211,13 @@ impl Pack {
 
     pub fn source(&self) -> &Source {
         &self.source
+    }
+
+    /// The distinct row groups evaluation asks IF-04 for, including groups with no rows.
+    /// Use the solved model and the same kind catalogue for both calls. Evaluation
+    /// also reads the solve's warnings, even when this list is empty.
+    pub fn result_groups(&self, model: &Model, kinds: &Kinds) -> Result<Vec<(Basis, String)>, String> {
+        result_groups(&self.document, model, kinds)
     }
 
     pub fn evaluate(

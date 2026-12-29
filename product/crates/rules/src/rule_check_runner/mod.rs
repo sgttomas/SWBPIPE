@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use open_pipe_stress_canonical_json::model::definition::{Domain, Form, MODEL};
 use open_pipe_stress_canonical_json::model::{Datum, Model, PressureBasis, Record};
-use swbpipe_results::reader::{Basis, Combination, Held, Negative, Row, Warnings};
+use swbpipe_results::reader::{Basis, Combination, Held, Kinds, Negative, Row, Warnings};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
@@ -400,6 +400,57 @@ fn told_apart<'a>(named: impl Iterator<Item = (&'a str, &'a str)>) -> BTreeMap<S
     named.into_iter().map(told).collect()
 }
 
+fn checks_of(pack: &Value) -> Result<(&str, &[Value]), String> {
+    let rule_pack = text(pack, "/metadata/name").ok_or("The rule pack has no name")?;
+    let checks = items(pack, "check_definitions");
+    if checks.is_empty() {
+        return Err(format!("The rule pack '{rule_pack}' has no list of rules"));
+    }
+    Ok((rule_pack, checks))
+}
+
+// Why: A second case choice can name the same case directly or through its category.
+// Keep the first occurrence, including a named case missing from this model.
+fn bases_by_rule<'a>(pack: &Value, model: &'a Model) -> impl Iterator<Item = Result<Vec<BasisRef>, String>> + 'a {
+    plan_check_bases(pack).into_iter().map(move |plan| {
+        let mut bases = Vec::new();
+        for choice in plan.bases?.into_iter().flat_map(|planned| cases_of(model, &planned.chooses)) {
+            if !bases.contains(&choice) {
+                bases.push(choice);
+            }
+        }
+        Ok(bases)
+    })
+}
+
+fn result_inputs(inputs: &[Input]) -> impl Iterator<Item = (usize, &Input, &SolverResultSelector)> {
+    inputs.iter().enumerate().filter_map(|(index, input)| {
+        let Source::Result(selector) = &input.source else { return None };
+        Some((index, input, selector))
+    })
+}
+
+pub(crate) fn result_groups(pack: &Value, model: &Model, kinds: &Kinds) -> Result<Vec<(Basis, String)>, String> {
+    let (_, checks) = checks_of(pack)?;
+    let declared = by_id(pack, "required_inputs", "/input_id");
+    let mut groups = BTreeSet::new();
+    for (check, bases) in checks.iter().zip(bases_by_rule(pack, model)) {
+        let Ok(bases) = bases else { continue };
+        let Ok(inputs) = Rule::inputs(check, &declared) else { continue };
+        // Why: IF-04 rejects undeclared kinds before asking for rows. A declared group can be empty.
+        let selected: BTreeSet<_> = result_inputs(&inputs)
+            .filter_map(|(_, _, selector)| kinds.get(&selector.result_kind).ok())
+            .map(|kind| kind.kind.as_str())
+            .collect();
+        for basis in bases {
+            if case_record(model, &basis).is_some() {
+                groups.extend(selected.iter().map(|&kind| (basis.clone(), kind)));
+            }
+        }
+    }
+    Ok(groups.into_iter().map(|(basis, kind)| (Basis::new(basis.ref_type, basis.ref_id), kind.to_owned())).collect())
+}
+
 /// Evaluates every rule of the pack on each case or combination it applies to, at each
 /// place it names. `Err` when the results are not those of this state of the model, or
 /// do not say how the solve went, or when the pack has no name or no list of rules.
@@ -409,11 +460,7 @@ pub fn evaluate_rule_pack(input: RunInput) -> Result<PackEvaluation, String> {
     if identity.state != state {
         return Err("These results come from another state of the model".to_string());
     }
-    let rule_pack = text(input.pack, "/metadata/name").ok_or("The rule pack has no name")?.to_string();
-    let checks = items(input.pack, "check_definitions");
-    if checks.is_empty() {
-        return Err(format!("The rule pack '{rule_pack}' has no list of rules"));
-    }
+    let (rule_pack, checks) = checks_of(input.pack)?;
     let records = &input.model.records().records;
     let cases = records.iter().filter(|record| RECORDS.iter().any(|(kind, _)| *kind == record.kind));
     let mut reader = Reader {
@@ -450,20 +497,14 @@ pub fn evaluate_rule_pack(input: RunInput) -> Result<PackEvaluation, String> {
     }
     let mut evaluations = Vec::new();
     let mut rules_without_a_case = Vec::new();
-    for (rule, plan) in rules.iter().zip(plan_check_bases(input.pack)) {
-        let chosen = match plan.bases {
+    for (rule, plan) in rules.iter().zip(bases_by_rule(input.pack, input.model)) {
+        let bases = match plan {
             Ok(bases) => bases,
             Err(message) => {
                 evaluations.push(rule.without(None, Vec::new(), vec![Reason::new("RULE_CASES_MISSING", &rule.id, message)]));
                 continue;
             }
         };
-        let mut bases: Vec<BasisRef> = Vec::new();
-        for choice in chosen.into_iter().flat_map(|planned| cases_of(input.model, &planned.chooses)) {
-            if !bases.contains(&choice) {
-                bases.push(choice);
-            }
-        }
         if bases.is_empty() {
             rules_without_a_case.push(rule.name().to_string());
         }
@@ -484,7 +525,7 @@ pub fn evaluate_rule_pack(input: RunInput) -> Result<PackEvaluation, String> {
     Ok(PackEvaluation {
         rules: rules.iter().map(read).collect(),
         rule_pack_id: text(input.pack, "/metadata/rule_pack_id").unwrap_or_default().to_string(),
-        rule_pack,
+        rule_pack: rule_pack.to_string(),
         solve: identity.solve.clone(),
         model_state: state,
         warnings_of_no_case: reader.warnings.of_no_case,
@@ -611,19 +652,26 @@ impl Source {
 }
 
 impl Rule {
+    fn inputs(check: &Value, declared: &Declared) -> Result<Vec<Input>, Reason> {
+        let named = references(check, "required_input_refs", "required_input")?;
+        Ok(named.iter().map(|id| Input::read(id, the_declared(declared, id))).collect())
+    }
+
     fn read(
         check: &Value,
         declared: &Declared,
         formulas: &Declared,
         slots: &Declared,
     ) -> Self {
-        let named = references(check, "required_input_refs", "required_input");
-        let inputs = named.iter().flatten().map(|id| Input::read(id, the_declared(declared, id))).collect();
+        let (inputs, formula) = match Self::inputs(check, declared) {
+            Ok(inputs) => (inputs, Self::formula(check, formulas)),
+            Err(reason) => (Vec::new(), Err(reason)),
+        };
         Self {
             id: text(check, "/check_id").unwrap_or_default().to_string(),
             name: text(check, "/name").map(str::to_string),
             inputs,
-            formula: named.and_then(|_| Self::formula(check, formulas)),
+            formula,
             relation: relation(check),
             limit: limit(check, slots),
         }
@@ -857,8 +905,7 @@ impl Reader<'_> {
         let mut every = Vec::new();
         let mut places: Vec<Place> = Vec::new();
         let mut known = HashSet::new();
-        for (index, input) in rule.inputs.iter().enumerate() {
-            let Source::Result(selector) = &input.source else { continue };
+        for (index, input, selector) in result_inputs(&rule.inputs) {
             let found = self.rows(basis, &selector.result_kind);
             let (record_kind, locations) = match &selector.place {
                 SelectorPlace::One { entity_ref, location } => {
