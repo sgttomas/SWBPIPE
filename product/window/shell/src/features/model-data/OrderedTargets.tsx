@@ -10,7 +10,7 @@ export function elementIds(records: readonly TableRow[]) {
 
 // Why: Option text collapses whitespace. Escape invisible separators and literal lookalikes only for display.
 export function identityLabel(id: string) {
-  if (!["Choose…","None","Empty list","Not entered"].includes(id) &&
+  if (!["Choose…","Choose a wind load…","None","Empty list","Not entered"].includes(id) &&
       !/["\\]|^ | $|  |[^\S ]|[\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(id)) return id;
   return JSON.stringify(id).replace(/[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, char =>
     char.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4,"0")).join(""));
@@ -26,24 +26,30 @@ export function orderedTargets(data: FormData, field: string) {
   return ids;
 }
 
-export function OrderedTargets({field, label, noun, options, selected}: {
-  field: string; label: string; noun: string; options: string[]; selected?: string;
+export function OrderedTargets({field, label, noun, options, selected, optional, allowTyping}: {
+  field: string; label: string; noun: string; options: string[]; selected?: string; optional?: boolean; allowTyping?: boolean;
 }) {
   const [ids,setIds] = useState([""]);
+  const [typing,setTyping] = useState(false);
   const count = useId();
   const chosen = ids.filter(Boolean);
   return <div>
     <span id={count}>Selected {noun}s</span>{" "}<output aria-labelledby={count}>{chosen.length}</output>
     {ids.map((id,index) => {
       const title = index ? label + " " + (index+1) : label;
+      const control = {
+        name:field, "aria-label":title, value:id, required:!optional || ids.length > 1,
+        onChange:(event: React.ChangeEvent<HTMLSelectElement | HTMLTextAreaElement>) =>
+          setIds(ids.map((value,i) => i === index ? event.currentTarget.value : value))
+      };
       return <div key={index} className="entry-field">
         <label>{title}
-          <select name={field} aria-label={title} value={id} required
-            onChange={event => setIds(ids.map((value,i) => i === index ? event.currentTarget.value : value))}>
+          {typing ? <textarea rows={1} {...control}/> : <select {...control}>
             <option value="">Choose…</option>
             {options.filter(item => item === id || !chosen.includes(item)).map(item =>
               <option key={item} value={item}>{identityLabel(item)}</option>)}
-          </select>
+          </select>}
+          {typing && id && <small>Member ID · {identityLabel(id)}</small>}
         </label>
         {(id || ids.length > 1) && <button type="button"
           onClick={() => setIds(ids.length === 1 ? [""] : ids.filter((_,i) => i !== index))}>
@@ -51,7 +57,9 @@ export function OrderedTargets({field, label, noun, options, selected}: {
         </button>}
       </div>;
     })}
-    {chosen.length === ids.length && chosen.length < options.length &&
+    {allowTyping && ids.length === 1 && !ids[0] &&
+      <button type="button" onClick={() => setTyping(!typing)}>{typing ? "Choose from members" : "Enter member ID"}</button>}
+    {chosen.length === ids.length && (typing || chosen.length < options.length) &&
       <button type="button" onClick={() => setIds([...ids,""])}>Add {noun}</button>}
     {selected && ids.slice(0,-1).every(Boolean) && options.includes(selected) && !chosen.includes(selected) &&
       <button type="button" onClick={() => setIds([...chosen,selected])}>Add selected pipe {identityLabel(selected)}</button>}

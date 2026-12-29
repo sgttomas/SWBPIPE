@@ -1,8 +1,8 @@
-import {useMemo, useState} from "react";
+import {useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
 import {Commit, Current, Input, numeric, text} from "../entry/controls.js";
-import {orderedElements} from "../model-data/modelDataIntents.js";
+import {elementIds, identityLabel, OrderedTargets, orderedTargets, StoredTargets} from "../model-data/OrderedTargets.js";
 
 export function WindExposureForm(props: EntryProps) {
   const [loadId, setLoadId] = useState("");
@@ -13,28 +13,38 @@ export function WindExposureForm(props: EntryProps) {
     <label>Wind load
       <select aria-label="Wind load" value={loadId} onChange={event => setLoadId(event.target.value)}>
         <option value="">Choose a wind load…</option>
-        {loads.map(row => <option key={row.id}>{row.id}</option>)}
+        {loads.map(row => <option key={row.id} value={row.id}>{identityLabel(row.id)}</option>)}
       </select>
     </label>
     {load ? <ExposureEditor key={load.id} {...props} wind={load}/> : <p>Select a wind load to change its exposure.</p>}
     {props.records.filter(row => row.kind === "wind_span").map(row =>
       <article key={row.id}>
-        <strong>{row.id}</strong>
-        <Current row={row}/>
-        <Commit label={"Remove unused span " + row.id}
+        <strong>{identityLabel(row.id)}</strong>
+        <Current row={spanDisplay(row)}/>
+        <Commit label={"Remove unused span " + identityLabel(row.id)}
           build={() => ({operation:"delete_wind_span", arguments:{target:row.id}})}/>
       </article>)}
   </section>;
+}
+
+function spanDisplay(row: TableRow) {
+  const cell = row.fields.element;
+  const entry = cell?.entered;
+  const element = entry && typeof entry.value === "string"
+    ? {...cell,entered:{...entry,value:identityLabel(entry.value)}} : cell;
+  return {...row,id:identityLabel(row.id),fields:{...row.fields,element}};
 }
 
 export function exposureChanges(wind: TableRow, records: readonly TableRow[], data: FormData, keys: readonly number[]): Change[] {
   const changes: Change[] = [];
   const values: Record<string, string[]> = {};
   for (const field of ["elements","spans"]) {
+    const rows = data.getAll(field);
+    const replace = rows.length > 1 || Boolean(rows[0]);
     if (data.has("clear-" + field)) {
-      if (data.get(field)) throw Error("Enter a replacement or clear the list, not both.");
+      if (replace) throw Error("Enter a replacement or clear the list, not both.");
       values[field] = [];
-    } else if (data.get(field)) values[field] = orderedElements(text(data, field));
+    } else if (replace) values[field] = orderedTargets(data,field);
   }
   function existing(field: string) {
     const list = wind.fields[field]?.entered?.value;
@@ -79,23 +89,32 @@ export function exposureChanges(wind: TableRow, records: readonly TableRow[], da
 function ExposureEditor({wind, records}: EntryProps & {wind:TableRow}) {
   const [keys, setKeys] = useState<number[]>([]);
   const [nextKey, setNextKey] = useState(0);
-  const pipeIds = useMemo(() => records.filter(row => row.kind === "pipe").map(row => row.id), [records]);
+  const members = elementIds(records);
+  const spans = records.filter(row => row.kind === "wind_span").map(row => row.id);
+  const pipes = records.filter(row => row.kind === "pipe");
   return <>
-    <Current row={wind}/>
-    <p>Mark whole pipes or enter partial spans measured from each pipe’s start node. Leave a list blank to keep its members.</p>
+    <Current row={{...wind,id:identityLabel(wind.id)}}
+      fields={Object.keys(wind.fields).filter(field => field !== "elements" && field !== "spans")}/>
+    <StoredTargets row={wind} field="elements"/>
+    <StoredTargets row={wind} field="spans"/>
+    <p>Choose one member or span per row. Leave a list blank to keep it. A selection replaces that list.</p>
+    <p>Measure partial spans from the pipe’s start node.</p>
     <Commit label="Apply wind exposure" build={data => exposureChanges(wind, records, data, keys)}>
       <fieldset>
         <legend>Exposed pipes and spans</legend>
-        <small>Pipe identities · {pipeIds.join(", ")}</small>
-        <Input name="elements" label="Whole exposed pipes"/>
+        <OrderedTargets field="elements" label="Whole exposed pipes" noun="whole member" options={members} optional allowTyping/>
         <label><input type="checkbox" name="clear-elements"/>Clear whole pipes</label>
-        <Input name="spans" label="Existing span identities"/>
+        <OrderedTargets field="spans" label="Existing span identities" noun="existing span" options={spans} optional/>
         <label><input type="checkbox" name="clear-spans"/>Remove existing spans from this load</label>
-        <small>Enter comma-separated identities in each list.</small>
         {keys.map((key, index) => <fieldset key={key}>
           <legend>Span {index + 1}</legend>
           <Input name={"id"+key} label={`Span ${index+1} id`} required/>
-          <Input name={"pipe"+key} label={`Span ${index+1} pipe`} options={pipeIds} required/>
+          <label>Span {index+1} pipe
+            <select name={"pipe"+key} aria-label={"Span "+(index+1)+" pipe"} defaultValue="" required>
+              <option value="">Choose…</option>
+              {pipes.map(pipe => <option key={pipe.id} value={pipe.id}>{identityLabel(pipe.id)}</option>)}
+            </select>
+          </label>
           <Input name={"start"+key} label={`Span ${index+1} start fraction (1)`} required/>
           <Input name={"end"+key} label={`Span ${index+1} end fraction (1)`} required/>
           <button type="button" onClick={() => setKeys(keys.filter((_, i) => i !== index))}>
