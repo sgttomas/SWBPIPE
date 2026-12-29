@@ -2084,13 +2084,19 @@ fn opening_checks_only_the_latest_save_inside_its_grant() {
         ("state", "hash", None),
         ("save", "state", Some(Type::Text)),
         ("save", "state", Some(Type::Blob)),
+        ("state", "bytes", Some(Type::Text)),
+        ("state", "bytes", Some(Type::Blob)),
+        ("state", "bytes", Some(Type::Real)),
+        ("state", "weight", Some(Type::Text)),
+        ("state", "weight", Some(Type::Blob)),
+        ("state", "weight", Some(Type::Real)),
     ] {
         println!("Damaged {table}.{column} {wrong_type:?}");
         std::fs::copy(&path, &broken).unwrap();
-        let value = if wrong_type == Some(Type::Blob) {
-            "zeroblob(10000000)"
-        } else {
-            "CAST(zeroblob(10000000) AS TEXT)"
+        let value = match wrong_type {
+            Some(Type::Blob) => "zeroblob(10000000)",
+            Some(Type::Real) => "1.5",
+            _ => "CAST(zeroblob(10000000) AS TEXT)",
         };
         damage(
             &broken,
@@ -2103,7 +2109,7 @@ fn opening_checks_only_the_latest_save_inside_its_grant() {
                 assert!(matches!(
                     refusal,
                     ProjectError::Database(rusqlite::Error::InvalidColumnType(_, name, kind))
-                        if name == "state" && kind == expected
+                        if name == column && kind == expected
                 ));
             } else {
                 assert!(matches!(refusal, ProjectError::Damaged(_)));

@@ -169,9 +169,13 @@ impl Store {
 
     fn model_sizes(&self, id: i64) -> Result<(String, u64, u64, u64), ProjectError> {
         let database = self.holder("state", id);
+        // Why: The sizes set the model grant. Preserve numeric values and reject other types without copying them.
         self.link
             .prepare_cached(&format!(
-                "SELECT hash, bytes, weight, octet_length(model) FROM {database}.state WHERE id = ?1"
+                "SELECT hash,
+                        CASE typeof(bytes) WHEN 'text' THEN '' WHEN 'blob' THEN x'' ELSE bytes END AS bytes,
+                        CASE typeof(weight) WHEN 'text' THEN '' WHEN 'blob' THEN x'' ELSE weight END AS weight,
+                        octet_length(model) FROM {database}.state WHERE id = ?1"
             ))?
             .query_row([id], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
