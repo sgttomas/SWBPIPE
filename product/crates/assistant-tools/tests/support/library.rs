@@ -134,10 +134,18 @@ async fn the_tool_has_no_file_authority_and_no_cached_tail_after_release_or_stop
             &packet("stop", 1, json!(old.key())).to_string(),
         )
         .unwrap();
-    assert_listener_closed(&old, &mut client).await;
     client.refused(
         READ,
         read(json!({"instance":reopened["instance"],"offset":page["next"]})),
     );
+    // Why: After a successful discovery the endpoint still reports it until asynchronous closure.
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while old.endpoint().wait_for_discovery().await.is_ok() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("Stop must close the discovered listener");
+    assert_listener_closed(&old, &mut client).await;
     assert!(old.close("after stop").await.is_err());
 }

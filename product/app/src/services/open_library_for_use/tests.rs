@@ -27,15 +27,21 @@ fn exercise() {
         .replace("Invented gauge E", &r#"\\\"\u0000"#.repeat(65536));
     for input in [file, &many, &long] {
         fs::write(&path, input).unwrap();
-        let max = Rc::new(Cell::new(0));
+        // Why: A command enters the chooser with its request already admitted.
+        let ingress = pool.acquire_interactive_capped(16384).unwrap();
+        let max = Rc::new(Cell::new(ingress.bytes()));
         let observed = max.clone();
         ledger_probe::set_pool(move |delta| {
-            assert!(live_priced() <= observed.get() as i64);
+            assert!(
+                live_priced() <= observed.get() as i64,
+                "live {} before growth from {} by {delta}",
+                live_priced(),
+                observed.get()
+            );
             observed.set(observed.get() + delta);
         });
         let mut state = State::default();
         let ((), cost) = measure(|| {
-            let ingress = pool.acquire_interactive_capped(16384).unwrap();
             let staged = prepare(&path, ingress).unwrap();
             let result = (staged.publish)(&mut state).unwrap();
             let wire = serde_json::to_string(&result).unwrap();
