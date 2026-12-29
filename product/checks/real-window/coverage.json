@@ -534,6 +534,18 @@
         "support": ["Tags"]
       }
     },
+    "SOW-028": {
+      "parts": {
+        "missing leg material": ["Change refused"],
+        "preview generate by panel": ["Resolved operations"],
+        "generate by panel": ["Window layout rows", "Revision"],
+        "generate by tool": ["Window layout rows", "Revision"],
+        "repeat joined by panel": ["Window layout rows", "Revision"],
+        "repeat joined by tool": ["Window layout rows", "Revision"],
+        "repeat apart by panel": ["Window layout rows", "Revision"],
+        "repeat apart by tool": ["Window layout rows", "Revision"]
+      }
+    },
     "SOW-029": {
       "parts": {
         "copy by panel": ["Window layout rows", "Revision"],

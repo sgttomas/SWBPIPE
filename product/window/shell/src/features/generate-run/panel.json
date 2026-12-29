@@ -1,0 +1,6 @@
+{
+  "id": "generate-run",
+  "title": "Generate run",
+  "example": "Start at an existing node and divide each leg by naming its new nodes and pipes.",
+  "entry": "GenerateRunPanel.tsx"
+}
