@@ -38,8 +38,6 @@ fn written<S: serde::Serializer>(content: &Option<Arc<Value>>, to: S) -> Result<
     content.as_deref().serialize(to)
 }
 
-/// The command carries the draft as a string. Check its decoded keys and bound
-/// every path, including empty containers, before constructing a recursive value.
 fn draft(text: &str) -> Result<Value, String> {
     // Why: Four steps to the expression, two per aggregate and four to a table cell exceed the JSON default.
     const MAX_PATH: usize = 4 + 2 * DEEPEST_PART + 4;
@@ -57,6 +55,7 @@ fn draft(text: &str) -> Result<Value, String> {
     if let Some(reason) = refusal.get() {
         return Err(reason.into());
     }
+    // Why: The iterative check bounds every path, including empty containers, before this recursive read.
     let mut reader = serde_json::Deserializer::from_str(checked.text());
     reader.disable_recursion_limit();
     Value::deserialize(&mut reader).map_err(|error| error.to_string())
