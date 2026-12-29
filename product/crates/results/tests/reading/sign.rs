@@ -27,6 +27,51 @@ fn unsigned(text: &str, method: &str) {
 }
 
 #[test]
+fn reading_sign_uses_the_supplied_row_and_the_readers_declaration() {
+    let data = table(skew().to_vec(), ("beam", "original", 1));
+    let page_rows = data.page(&page()).unwrap().rows;
+    assert_eq!(page_rows.len(), skew().len());
+    for units in [DisplayUnits::Stored, DisplayUnits::Si] {
+        let shown = data.table(&page(), units).unwrap();
+        assert_eq!(page_rows.len(), shown.rows.len());
+        for (source, display) in page_rows.iter().zip(shown.rows) {
+            assert_eq!(source.ordinal, display.ordinal);
+            assert_eq!(data.reading_sign(&source.row).unwrap(), display.sign);
+        }
+    }
+
+    // Why: Same ID, value, case and sources, but the supplied operation changes the sign.
+    let mut row = page_rows[456].row.clone();
+    unsigned(&data.reading_sign(&row).unwrap(), "Absolute sum");
+    let difference = page_rows[786].row.metadata.as_ref().unwrap();
+    row.metadata
+        .as_mut()
+        .unwrap()
+        .basis
+        .clone_from(&difference.basis);
+    assert!(data.reading_sign(&row).unwrap().contains("unclear"));
+    row.metadata
+        .as_mut()
+        .unwrap()
+        .sign_convention
+        .clone_from(&difference.sign_convention);
+    assert!(data
+        .reading_sign(&row)
+        .unwrap()
+        .contains("minuend minus subtrahend"));
+    row.unit = "unpublished".into();
+    assert!(data
+        .reading_sign(&row)
+        .unwrap_err()
+        .contains("Undeclared unit"));
+    row.kind = "unpublished".into();
+    assert!(data
+        .reading_sign(&row)
+        .unwrap_err()
+        .contains("Undeclared result kind"));
+}
+
+#[test]
 fn the_table_does_not_give_an_unsigned_reaction_a_direction() {
     let rows = skew();
     let data = table(rows.to_vec(), ("beam", "original", 1));

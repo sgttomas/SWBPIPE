@@ -164,6 +164,14 @@ pub(super) fn si_unit<'a>(kinds: &'a Kinds, row: impl Cells<'a>) -> Result<&'a s
 }
 
 impl Held {
+    /// The table's sign statement for an already published row, without
+    /// asking the store for it again. The caller retains its page identity.
+    pub fn reading_sign(&self, row: &Row) -> Result<String, String> {
+        let definition = self.kinds.get(&row.kind)?;
+        definition.unit(&row.unit)?;
+        Ok(sign::reading(definition, row)?.text())
+    }
+
     fn amount_in<'a>(
         row: &'a Row,
         unit: &Unit,
