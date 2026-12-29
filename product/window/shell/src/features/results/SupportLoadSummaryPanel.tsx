@@ -79,7 +79,9 @@ export function SupportLoadSummaryPanel({ nodes, chosenId, focusedId, choose }: 
     }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (!event.altKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing || !event.altKey ||
+        event.ctrlKey || event.metaKey || event.shiftKey ||
+        (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
     event.preventDefault();
     step(event.key === "ArrowRight" ? 1 : -1);
   };

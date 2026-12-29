@@ -75,7 +75,7 @@
 }
 .result-summary { justify-content: space-between; font-size: var(--type-size-heading); }
 .result-summary > span:last-child output { color: var(--accent-text); font-family: var(--font-mono); }
-.result-place, .result-filters, .support-load-stepper { flex-wrap: wrap; }
+.result-place, .result-filters { flex-wrap: wrap; }
 .result-selection p { color: var(--text-secondary); }
 .result-selection details summary { color: var(--text-link); cursor: pointer; }
 .result-selection .readings { margin-top: var(--space-4); overflow-wrap: anywhere; }
@@ -84,6 +84,13 @@
 .csv-action { justify-content: end; overflow-wrap: anywhere; }
 .csv-action .primary { flex-shrink: 0; }
 .results-kept output { display: block; margin-block: var(--space-2) var(--space-4); }
+.support-load-stepper {
+  flex-flow: row wrap;
+  border: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.support-load-stepper button { white-space: normal; max-width: 100%; }
 .support-load-stepper select { max-width: 100%; min-width: 0; }
 .support-load-stepper output { color: var(--text-secondary); font-size: var(--type-size-chip); }
 /* Leave room for the chosen support, active filters and signed reading below the column headers. */

@@ -91,6 +91,29 @@ example("steps through solved supports by button and Alt+Arrow, including zero a
   assert.equal(calls.at(-1)?.args.query.filter.entities, undefined);
 });
 
+example("the support picker leaves modified, composing and handled Alt+Arrow events alone", async () => {
+  await mount();
+  await ready();
+  change(names[1]);
+  await ready();
+  const field = picker();
+  field.focus();
+  for (const key of ["ArrowLeft", "ArrowRight"]) {
+    for (const extra of [{ shiftKey: true }, { metaKey: true }, { ctrlKey: true }, { isComposing: true }]) {
+      assert.equal(fireEvent.keyDown(field, { key, altKey: true, ...extra }), true);
+      assert.equal(position(), "Support 2 of 3");
+    }
+    const handled = new KeyboardEvent("keydown", { key, altKey: true, bubbles: true, cancelable: true });
+    handled.preventDefault();
+    fireEvent(field, handled);
+    assert.equal(position(), "Support 2 of 3");
+  }
+  assert.equal(fireEvent.keyDown(field, { key: "ArrowRight", altKey: true }), false);
+  assert.equal(position(), "Support 3 of 3");
+  assert.ok(document.activeElement === field);
+  await ready();
+});
+
 example("focus follows a selected support only at the matching revision and retains the native filters", async () => {
   const calls = await mount();
   await ready();
