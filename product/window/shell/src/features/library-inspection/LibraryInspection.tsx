@@ -1,4 +1,5 @@
 import { useId, useState, useSyncExternalStore } from "react";
+import { escapedText } from "../../escapedText.js";
 import type { DirectCommand, Panel, PanelProps } from "../../panels.js";
 import type { Session } from "../../session.js";
 import registration from "./panel.json" with { type: "json" };
@@ -29,8 +30,7 @@ function fileName(value: unknown) {
 function display(value: string) {
   // Quote a literal marker too, so it cannot impersonate an escaped label.
   if (!value.startsWith('(escaped) "') && !/[\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value)) return value;
-  return "(escaped) " + JSON.stringify(value).replace(/[\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,
-    c => c.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")).join(""));
+  return escapedText(value);
 }
 
 const familyLabel = (row: Row) => row.family?.replaceAll("_"," ");

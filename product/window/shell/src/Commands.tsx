@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { escapedText } from "./escapedText.js";
 import type { CommandNotice, DirectCommand } from "./panels.js";
 import { revisions, type Revisions, type Session } from "./session.js";
 
@@ -150,6 +151,9 @@ export function Commands({ session, directCommands }: {
         {!choices.length && <p>No matching commands.</p>}
       </>}
     </div>}
-    {failure && <div className="command-error" role="alert">{failure}<button type="button" onClick={() => setFailure("")}>Dismiss</button></div>}
+    {failure && <div className="command-error" role="alert">
+      {failure.includes("\0") ? escapedText(failure) : failure}
+      <button type="button" onClick={() => setFailure("")}>Dismiss</button>
+    </div>}
   </div>;
 }

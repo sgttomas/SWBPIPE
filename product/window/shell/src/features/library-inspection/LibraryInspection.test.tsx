@@ -270,3 +270,17 @@ test("literal escape markers and mixed invisible characters retain distinguishab
   assert.equal(screen.getAllByRole("heading")[0].textContent,"(escaped) "+JSON.stringify(file.records[0].name));
   assert.equal(screen.getByRole("listitem").textContent,'(escaped) "Fi\\u0000nch" — (escaped) "Bad\\u200Bfield\\u007F"');
 });
+
+test("Commands and the panel show the same decoded NUL error and preserve ordinary failures",async()=>{
+  const errors = [diagnostics.error,diagnostics.literal,"Cannot read Plain.json"];
+  const {session} = await trial(capabilities,()=>{ throw errors.shift(); });
+  const {directCommands} = registerPanels([panel]);
+  const commands = render(<Commands session={session} directCommands={directCommands}/>);
+  const library = render(<LibraryInspection session={session} snapshot={session.snapshot()} close={()=>{}}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Commands"}));
+  for (const expected of ["(escaped) "+JSON.stringify(diagnostics.error),diagnostics.literal,"Cannot read Plain.json"]) {
+    await act(async()=>fireEvent.click(screen.getByRole("menuitem",{name:"Open library"})));
+    assert.equal(commands.container.querySelector('[role="alert"]')?.firstChild?.textContent,expected);
+    assert.equal(library.container.querySelector('[role="alert"]')?.textContent,expected);
+  }
+});
