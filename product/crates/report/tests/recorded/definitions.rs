@@ -99,9 +99,16 @@ fn definitions(category: &str, scale: f64) -> Model {
 // Why: A reference to another record is no substitute for that record's own definition.
 fn differences(text: &str, category: &str, scale: f64) -> Vec<String> {
     let expected = [
-        format!(r#"Case "HOT" | Name "Run ""A""" | Category "{category}""#),
-        r#"Case "COLD" | Name "Weight" | Category " ~{0020}Seismic OBE ~{0020}""#.into(),
-        r#"Case "IDLE" | Name Not entered | Category Not entered"#.into(),
+        format!(
+            r#"Case "HOT" | Name "Run ""A""" | Category "{category}"
+           Primitive loads Not entered Pressure regions Not entered"#
+        ),
+        r#"Case "COLD" | Name "Weight" | Category " ~{0020}Seismic OBE ~{0020}"
+           Primitive loads Not entered Pressure regions Not entered"#
+            .into(),
+        r#"Case "IDLE" | Name Not entered | Category Not entered
+           Primitive loads Not entered Pressure regions Not entered"#
+            .into(),
         r#"Combination "D" | Name Not entered | Category Not entered
            Method Algebraic sum | Difference "HOT" minus "COLD"
            Term "t1" | Case "HOT" | Factor 1 [1]
@@ -139,7 +146,17 @@ fn differences(text: &str, category: &str, scale: f64) -> Vec<String> {
         }
     }
     let all = expected.join(" ");
-    for label in [" | Name ", "Method ", "Term \"", "Factor ", "Operand "] {
+    for label in [
+        " | Name ",
+        "Primitive loads ",
+        "Pressure regions ",
+        "Pressure region \"",
+        "Load \"",
+        "Method ",
+        "Term \"",
+        "Factor ",
+        "Operand ",
+    ] {
         if text.matches(label).count() != all.matches(label).count() {
             errors.push(format!("count of {label}"));
         }
@@ -344,8 +361,9 @@ fn every_selection_keeps_only_the_requested_sections_and_original_loads() {
                 r#"Case "HOT" | Name Not entered | Category "operating-upset"
                Load "F-001" | point load | axes "model" | force y -7.25 [N] | is weight No | moment x 0.0125 [N*m] | node "N1"
                Load "F-000" | point load | axes "model" | force y -6.25 [N] | is weight No | moment x 0.0125 [N*m] | node "N1"
-               2 Case "COLD" | Name Not entered | Category Not entered Loads None
-               3 Case "IDLE" | Name Not entered | Category Not entered Loads Not entered"#,
+               Pressure regions Not entered
+               2 Case "COLD" | Name Not entered | Category Not entered Primitive loads None Pressure regions Not entered
+               3 Case "IDLE" | Name Not entered | Category Not entered Primitive loads Not entered Pressure regions Not entered"#,
             );
             assert!(text.contains(&loads), "{text}");
             assert_eq!(text.matches("point load").count(), 2);
@@ -478,4 +496,185 @@ fn an_empty_section_and_an_entered_pressure_are_explicit() {
         text.contains(r#"Load "F-000" | pressure load | pressure 0.625 [MPa] gauge"#),
         "{text}"
     );
+}
+
+fn item(draft: &Draft, kind: &str, id: &str) -> Record {
+    Record {
+        kind: kind.into(),
+        id: id.into(),
+        fields: Default::default(),
+        source: draft.project.source.clone(),
+        kept: vec![],
+    }
+}
+
+fn list(ids: &[&str]) -> Datum {
+    Datum::List(ids.iter().map(|s| s.to_string()).collect())
+}
+
+fn pressure_region(data: &Draft, id: &str, amount: Option<f64>, basis: Option<&str>) -> Record {
+    let mut region = item(data, "pressure_region", id);
+    if let Some(value) = amount {
+        put(
+            &mut region,
+            "pressure",
+            Datum::Quantity(Quantity {
+                value,
+                unit: "MPa".into(),
+            }),
+        );
+    }
+    if let Some(basis) = basis {
+        put(&mut region, "pressure_basis", Datum::Text(basis.into()));
+    }
+    region
+}
+
+fn pressurized(amount: f64) -> Draft {
+    let mut data = loaded(0, 0.).records().clone();
+    data.records.retain(|r| r.kind != "case" || r.id == "HOT");
+    for (kind, id) in [("pipe", "pipe"), ("end", "inlet"), ("end", "outlet")] {
+        data.records.push(item(&data, kind, id));
+    }
+    let mut region = pressure_region(&data, "PR-1", Some(amount), Some("gauge"));
+    put(&mut region, "name", Datum::Text("Inside".into()));
+    put(&mut region, "members", list(&["pipe"]));
+    put(&mut region, "terminals", list(&["inlet", "outlet"]));
+    data.records.push(region);
+    let case = data.records.iter_mut().find(|r| r.id == "HOT").unwrap();
+    put(case, "pressure_regions", list(&["PR-1"]));
+    data
+}
+
+#[test]
+fn pressure_only_cases_reopen_their_own_region_pressure_with_identical_record_ids() {
+    let trial = Trial::new();
+    let project = Project::new().unwrap();
+    let save = |amount, revision, name| {
+        let model = Model::from_records(pressurized(amount)).unwrap();
+        let id = record(
+            &project,
+            &model,
+            name,
+            revision,
+            vec![],
+            r#"{"diagnostics":[]}"#,
+            vec![],
+        );
+        project.save(&trial.file(), &model, &Available).unwrap();
+        id
+    };
+    let first = save(1.5, 1, "press-1");
+    let second = save(3.25, 2, "press-2");
+    drop(project);
+    let moved = trial.0.join("moved.swbpipe");
+    fs::rename(trial.file(), &moved).unwrap();
+    let opened = Project::open(&moved, &Available).unwrap();
+    assert_ne!(first.state, second.state);
+    assert_eq!(opened.model.state_id(), second.state);
+    for (id, pressure, wrong) in [(&first, "1.5", "1.6"), (&second, "3.25", "2.25")] {
+        let pdf = report(&opened.project, id, ONLY);
+        let expected = format!(
+            r#"Case "HOT" | Name Not entered | Category "operating-upset" Primitive loads None Pressure region "PR-1" | Name "Inside" | Pressure {pressure} [MPa] gauge | Members "pipe" | Terminals "inlet", "outlet""#
+        );
+        let matches = |bytes: &[u8]| {
+            let text = identified(bytes, id).join(" ");
+            text.contains(&expected)
+                && text.matches("Pressure region ").count() == 1
+                && !text.contains("Loads None")
+        };
+        assert!(matches(&pdf), "{}", identified(&pdf, id).join(" "));
+        for (from, to) in [
+            (pressure, wrong),
+            ("MPa", "kPa"),
+            ("gauge", "other"),
+            ("PR-1", "PR-2"),
+            ("inlet", "other"),
+            ("pipe", "line"),
+        ] {
+            assert!(!matches(&changed(&pdf, from, to)), "{from}");
+        }
+    }
+}
+
+#[test]
+fn mixed_case_regions_and_pressure_load_references_keep_order_and_unanswered_fields() {
+    let mut data = pressurized(1.5);
+    let mut other = pressure_region(&data, "ABS", Some(0.77), Some("absolute"));
+    put(&mut other, "terminals", list(&[]));
+    let mut missing = pressure_region(&data, "OPEN", None, Some("absolute"));
+    put(&mut missing, "members", list(&[]));
+    let unknown = pressure_region(&data, "RAW", Some(2.), None);
+    let blank = pressure_region(&data, "EMPTY", None, None);
+    let mut load = item(&data, "pressure_load", "P-L");
+    put(&mut load, "regions", list(&["OPEN", "RAW"]));
+    let mut point = item(&data, "point_load", "F");
+    put(
+        &mut point,
+        "force_z",
+        Datum::Quantity(Quantity {
+            value: -99.,
+            unit: "N".into(),
+        }),
+    );
+    data.records
+        .extend([other, unknown, missing, load, point, blank]);
+    let case = data.records.iter_mut().find(|r| r.id == "HOT").unwrap();
+    put(case, "loads", list(&["F", "P-L"]));
+    put(case, "pressure_regions", list(&["ABS", "PR-1", "EMPTY"]));
+    let model = Model::from_records(data).unwrap();
+    assert!(model.straight_static_input().is_err());
+    let printed = definition_text(&model);
+    let expected = words(
+        r#"Load "F" | point load | force z -99 [N]
+    Load "P-L" | pressure load
+    Load "P-L" | Pressure region "OPEN" | Name Not entered | Pressure Not entered | Basis absolute | Members None | Terminals Not entered
+    Load "P-L" | Pressure region "RAW" | Name Not entered | Pressure 2 [MPa] (basis not entered) | Members Not entered | Terminals Not entered
+    Pressure region "ABS" | Name Not entered | Pressure 0.77 [MPa] absolute | Members Not entered | Terminals None
+    Pressure region "PR-1" | Name "Inside" | Pressure 1.5 [MPa] gauge | Members "pipe" | Terminals "inlet", "outlet"
+    Pressure region "EMPTY" | Name Not entered | Pressure Not entered | Basis Not entered | Members Not entered | Terminals Not entered"#,
+    );
+    assert!(printed.contains(&expected), "{printed}");
+    assert_eq!(printed.matches("Pressure region ").count(), 5);
+}
+
+#[test]
+fn case_region_order_survives_page_breaks_and_an_explicit_empty_selection() {
+    let mut data = pressurized(1.5);
+    let mut ids = Vec::new();
+    for i in 0..49 {
+        let id = format!("zone-{i:02}");
+        let mut region = pressure_region(&data, &id, Some(i as f64 + 0.5), Some("gauge"));
+        put(&mut region, "members", list(&["pipe"]));
+        put(&mut region, "terminals", list(&["outlet", "inlet"]));
+        data.records.push(region);
+        ids.push(id);
+    }
+    ids.reverse();
+    let hot = data.records.iter_mut().find(|r| r.id == "HOT").unwrap();
+    put(hot, "pressure_regions", Datum::List(ids));
+    let mut cold = item(&data, "case", "COLD");
+    put(&mut cold, "pressure_regions", list(&[]));
+    data.records.push(cold);
+    let model = Model::from_records(data).unwrap();
+    let project = Project::new().unwrap();
+    let id = record(&project, &model, "regions", 1, vec![], "{}", vec![]);
+    let pages = identified(&report(&project, &id, ONLY), &id);
+    assert!(pages.len() > 1);
+    let mut seen = 0;
+    for page in &pages {
+        for line in page.split("Pressure region \"").skip(1) {
+            assert!(page.contains(r#"Case "HOT""#));
+            let n = 48 - seen;
+            let expected = format!(
+                r#"zone-{n:02}" | Name Not entered | Pressure {n}.5 [MPa] gauge | Members "pipe" | Terminals "outlet", "inlet""#
+            );
+            assert!(line.starts_with(&expected), "{line}");
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 49);
+    let text = pages.join(" ");
+    assert!(!text.contains("PR-1"));
+    assert!(text.contains(r#"Case "COLD" | Name Not entered | Category Not entered Primitive loads Not entered Pressure regions None"#),"{text}");
 }

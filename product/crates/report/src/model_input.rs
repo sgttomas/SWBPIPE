@@ -28,6 +28,54 @@ fn cell(value: &Datum) -> String {
     }
 }
 
+fn entered(record: &Record, key: &str) -> String {
+    let value = record.entered(key);
+    let amount = value.map_or_else(|| UNANSWERED.into(), cell);
+    let basis = match record.pressure_basis(key) {
+        Some(PressureBasis::Gauge) => "gauge",
+        Some(PressureBasis::Absolute) => "absolute",
+        Some(PressureBasis::NotStated) if value.is_none() => UNANSWERED,
+        Some(PressureBasis::NotStated) => "(basis not entered)",
+        Some(PressureBasis::NotApplicable) | None => return amount,
+    };
+    if value.is_none() {
+        return format!("{amount} | Basis {basis}");
+    }
+    format!("{amount} {basis}")
+}
+
+// Why: Region IDs can persist across states even when the applied pressure changes.
+fn regions<'a>(model: &'a Model, owner: &'a Record) -> impl Iterator<Item = String> + 'a {
+    let (ids, prefix) = if owner.kind == "pressure_load" {
+        (
+            owner.list("regions"),
+            format!("Load {} | ", quoted(&owner.id)),
+        )
+    } else {
+        (owner.list("pressure_regions"), String::new())
+    };
+    let empty = match ids {
+        None => Some(format!("{prefix}Pressure regions {UNANSWERED}")),
+        Some([]) => Some(format!("{prefix}Pressure regions None")),
+        _ => None,
+    };
+    empty
+        .into_iter()
+        .chain(ids.unwrap_or_default().iter().map(move |id| {
+            let title = format!("{prefix}Pressure region {}", quoted(id));
+            let Some(region) = model.get(id) else {
+                return format!("{title} | Missing reference");
+            };
+            format!(
+                "{title} | Name {} | Pressure {} | Members {} | Terminals {}",
+                text(region, "name"),
+                entered(region, "pressure"),
+                entered(region, "members"),
+                entered(region, "terminals")
+            )
+        }))
+}
+
 fn label(kind: &str) -> &str {
     match kind {
         "case" => "Case",
@@ -58,21 +106,15 @@ impl LoadRow<'_> {
         };
         let mut line = format!("Load {id} | {}", load.kind.replace('_', " "));
         for (key, field) in &load.fields {
-            if matches!(key.as_str(), "notes" | "tags") {
+            if matches!(key.as_str(), "notes" | "tags" | "regions") {
                 continue;
             }
-            if let Some(entry) = &field.entered {
+            if field.entered.is_some() {
                 line.push_str(&format!(
                     " | {} {}",
                     key.replace('_', " "),
-                    cell(&entry.value)
+                    entered(load, key)
                 ));
-                match load.pressure_basis(key) {
-                    Some(PressureBasis::Gauge) => line.push_str(" gauge"),
-                    Some(PressureBasis::Absolute) => line.push_str(" absolute"),
-                    Some(PressureBasis::NotStated) => line.push_str(" (basis not entered)"),
-                    Some(PressureBasis::NotApplicable) | None => {}
-                }
             }
         }
         line
@@ -82,21 +124,23 @@ impl LoadRow<'_> {
 fn loads<'a>(model: &'a Model, case: &'a Record) -> impl Iterator<Item = String> + 'a {
     let ids = case.list("loads");
     let empty = match ids {
-        None => Some("Loads Not entered".into()),
-        Some([]) => Some("Loads None".into()),
+        None => Some("Primitive loads Not entered".into()),
+        Some([]) => Some("Primitive loads None".into()),
         _ => None,
     };
-    let loads = ids.unwrap_or_default().iter().map(|load_id| {
-        LoadRow {
-            load_id,
-            load: model.get(load_id),
-        }
-        .line()
+    let loads = ids.unwrap_or_default().iter().flat_map(|load_id| {
+        let load = model.get(load_id);
+        let row = LoadRow { load_id, load };
+        let children = load
+            .filter(|r| r.kind == "pressure_load")
+            .into_iter()
+            .flat_map(|r| regions(model, r));
+        std::iter::once(row.line()).chain(children)
     });
     let settings = case.fields.iter().filter_map(|(key, field)| {
         if matches!(
             key.as_str(),
-            "name" | "category" | "loads" | "tags" | "notes" | "number"
+            "name" | "category" | "loads" | "pressure_regions" | "tags" | "notes" | "number"
         ) {
             return None;
         }
@@ -106,7 +150,11 @@ fn loads<'a>(model: &'a Model, case: &'a Record) -> impl Iterator<Item = String>
             cell(&field.entered.as_ref()?.value)
         ))
     });
-    empty.into_iter().chain(loads).chain(settings)
+    empty
+        .into_iter()
+        .chain(loads)
+        .chain(regions(model, case))
+        .chain(settings)
 }
 
 // Why: Factors and references belong to individual term records, even for repeated operands.
