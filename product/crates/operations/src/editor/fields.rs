@@ -228,6 +228,9 @@ pub(super) fn check(
     remove: &[String],
 ) -> Result<(), String> {
     match row.kind.as_str() {
+        "support_choice" if remove.iter().any(|key| key == "behaviour") => {
+            return Err(creation::missing(row, "behaviour"));
+        }
         "condition" | "material_basis" | "material_point" | "support_choice"
         | "pressure_region" | "end" | "combination" | "term" | "envelope" => {
             return creation::check(model, row)

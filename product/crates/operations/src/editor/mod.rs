@@ -213,7 +213,7 @@ impl<'a, D: Document> Editor<'a, D> {
         author: Author,
         request: &str,
         text: &str,
-        mut observe: impl FnMut(&Model, &Call, Option<sources::Selected>),
+        mut observe: impl FnMut(&Model, &Call, history::Capture),
     ) -> Result<(Self, Vec<Change>), String> {
         let batch: Batch = parse(text)?;
         let calls = match &batch {
@@ -233,11 +233,11 @@ impl<'a, D: Document> Editor<'a, D> {
         let next = crate::atomic_batch::staged(self, calls, |editor, _, call| {
             let effect = &editor.operations.operation(&call.operation)?.effect;
             let before = matches!(effect, Action::Other { .. }).then(|| editor.other.clone());
-            let (change, selected) = editor.step(author, request, call, None, None)?;
+            let (change, captured) = editor.step(author, request, call, None, None)?;
             if let Some(before) = before {
                 editor.other.validate_change(&before, &change)?;
             }
-            observe(&editor.model, call, selected);
+            observe(&editor.model, call, captured);
             changes.push(change);
             Ok::<_, String>(())
         })?;
@@ -253,7 +253,7 @@ impl<'a, D: Document> Editor<'a, D> {
         call: &Call,
         imported: Option<Origin>,
         previous: Option<&sources::Selected>,
-    ) -> Result<(Change, Option<sources::Selected>), String> {
+    ) -> Result<(Change, history::Capture), String> {
         let definition = self.operations.operation(&call.operation)?;
         let target = call.arguments.target();
         let mut change = Change {
@@ -269,7 +269,7 @@ impl<'a, D: Document> Editor<'a, D> {
             turned: BTreeSet::new(),
             relied: Vec::new(),
         };
-        let mut captured = None;
+        let mut captured = history::Capture::default();
         match (definition.resolve(&call.arguments)?, imported) {
             (Edit::Other(values), None) => {
                 change.entries = entered(values, author);
@@ -294,12 +294,15 @@ impl<'a, D: Document> Editor<'a, D> {
                     self.sources.select(&self.model, target, selection)?
                 };
                 let edit = ModelEdit::Modify(&selected.kind, &selected.values, &[]);
-                self.model_change(&mut change, edit, Some(selected.origin.clone()))?;
-                captured = Some(selected);
+                captured.entries =
+                    self.model_change(&mut change, edit, Some(selected.origin.clone()))?;
+                captured.selected = Some(selected);
             }
-            (Edit::Model(edit), None) => self.model_change(&mut change, edit, None)?,
-            (Edit::Model(edit @ ModelEdit::Create(.., None)), origin) => {
-                self.model_change(&mut change, edit, origin)?
+            (Edit::Model(edit), None) => {
+                captured.entries = self.model_change(&mut change, edit, None)?;
+            }
+            (Edit::Model(edit @ ModelEdit::Create(.., None, None)), origin) => {
+                captured.entries = self.model_change(&mut change, edit, origin)?;
             }
             _ => return Err("An import must supply a declared record creation".into()),
         }
@@ -311,7 +314,7 @@ impl<'a, D: Document> Editor<'a, D> {
         change: &mut Change,
         edit: ModelEdit<'_>,
         origin: Option<Origin>,
-    ) -> Result<(), String> {
+    ) -> Result<history::Entries, String> {
         let target = change.target.as_str();
         let mut candidate = self.model.records().clone();
         let mut changes = authoring::edit(
@@ -328,7 +331,7 @@ impl<'a, D: Document> Editor<'a, D> {
             false
         };
         if let Some(origin) = origin {
-            if let ModelEdit::Create(_, _, _, Some(case), _) = edit {
+            if let ModelEdit::Create(_, _, _, Some(case), ..) = edit {
                 // Why: Adding an imported action writes the case list as well as the action.
                 let case = record(&mut candidate, case).unwrap();
                 case.fields
@@ -412,9 +415,10 @@ impl<'a, D: Document> Editor<'a, D> {
             let swung = transform::swung(&self.model, &next);
             change.affected_loads.extend(swung);
         }
+        let entries = history::Entries::new(&self.model, &next, changes.transfers);
         self.model = next;
         change.entries = changes.entries;
-        Ok(())
+        Ok(entries)
     }
 }
 
