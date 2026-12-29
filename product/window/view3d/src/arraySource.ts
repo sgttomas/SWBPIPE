@@ -1,5 +1,5 @@
-import type { NativeModelView, ResultBasis, SolveIdentity, SolvedView, ViewArray, ViewReading } from "@swbpipe/app";
-import { availableFor, publicationKey, verifyPublication } from "./resultGroups.js";
+import type { NativeModelView, NativeRecord, ResultBasis, SolveIdentity, SolvedView, ViewArray, ViewQuantity, ViewReading } from "@swbpipe/app";
+import { publicationKey, verifyPublication } from "./resultGroups.js";
 import { field, unitless, type Vec3 } from "./geometry.js";
 
 export type Readings = ReadonlyMap<string,ViewArray>;
@@ -8,14 +8,17 @@ export type ViewHost = Readonly<{
   send:(name:string,source:string,expected:{model:number})=>Promise<unknown>;
 }>;
 export type Preview = Readonly<{solve:string;revision:number;name?:string}>;
-type Operand = Readonly<{id:string;factor:number;rows:ReadonlyMap<string,ViewReading>}>;
-export type Sources = Readonly<{view:SolvedView;basis:ResultBasis;arrays:Readings;operands?:readonly Operand[]}>;
+type Term = Readonly<{id:string;factor:number}>;
+type Operand = Term & Readonly<{rows:ReadonlyMap<string,ViewReading>}>;
+export type Sources = Readonly<{view:SolvedView;basis:ResultBasis;arrays:Readings;
+  operands?:readonly Operand[]; sums?:ReadonlyMap<string,readonly Operand[]>}>;
 
 export const displacementKinds = [
   "global_nodal_displacement_x", "global_nodal_displacement_y", "global_nodal_displacement_z",
 ] as const;
 export const reactionKind = "support_reaction_component_v2";
 export const rotationKinds = ["global_nodal_rotation_x","global_nodal_rotation_y","global_nodal_rotation_z"];
+const vectorKinds=new Set([...displacementKinds,...rotationKinds,reactionKind]);
 export type Axis = keyof Vec3;
 export const directions:readonly [Axis,Axis,Axis] = ["x","y","z"];
 
@@ -68,46 +71,116 @@ export function verifyArray(array:ViewArray,kind:string,view:SolvedView,basis:Re
   }
 }
 
+// Why: A shared sum can occur along many paths. Visit each definition once, without recursing or expanding paths.
+function signedPlan(records:readonly NativeRecord[],root:string) {
+  const definitions=new Map<string,NativeRecord>();
+  const terms=new Map<string,NativeRecord[]>();
+  for (const record of records) {
+    if (record.kind==="term") {
+      const owner=field(record,"combination");
+      if (!owner) continue;
+      if (!terms.has(owner)) terms.set(owner,[]);
+      terms.get(owner)!.push(record);
+    } else if (["case","combination","envelope"].includes(record.kind)) {
+      if (definitions.has(record.id)) return;
+      definitions.set(record.id,record);
+    }
+  }
+  const plan=new Map<string,Term[]|null>();
+  const termIds=new Set<string>();
+  const active=new Set<string>();
+  const stack:(string|{id:string;inputs:Term[]})[]=[root];
+  while (stack.length) {
+    const next=stack.pop()!;
+    if (typeof next!=="string") {
+      active.delete(next.id);
+      plan.set(next.id,next.inputs);
+      continue;
+    }
+    if (plan.has(next)) continue;
+    const record=definitions.get(next);
+    if (record?.kind==="case" && next!==root) {
+      plan.set(next,null);
+      continue;
+    }
+    if (active.has(next) || record?.kind!=="combination" || field(record,"method")!=="algebraic") return;
+    active.add(next);
+    const inputs:Term[]=[];
+    const seen=new Set<string>();
+    stack.push({id:next,inputs});
+    for (const term of terms.get(next) ?? []) {
+      const id=field(term,"operand");
+      const factor=unitless(term,"factor");
+      if (!id || seen.has(id) || termIds.has(term.id) || factor===undefined) return;
+      termIds.add(term.id);
+      seen.add(id);
+      inputs.push({id,factor});
+      stack.push(id);
+    }
+    if (!inputs.length && next!==root) return;
+  }
+  return plan;
+}
+
 export async function readArrays(host:ViewHost,view:SolvedView,basis:ResultBasis,revision:number,
   kinds:readonly string[]):Promise<Sources> {
-  const arrays=new Map<string,ViewArray>();
-  const list=availableFor(view,basis);
-  for(const key of new Set(kinds)) {
-    const item=list?.find(entry=>publicationKey(entry)===key);
-    if (list && !item) continue;
-    const kind=item?.kind ?? key;
-    const source=item ? item.basis : basis;
-    const request={solve:view.solve,revision:view.revision,basis:source ?? {model:true},kind};
-    const response=await host.send("read_view_array",JSON.stringify(request),{model:revision}) as ViewArray;
-    verifyArray(response,kind,view,source);
-    if (item) verifyPublication(response,item);
-    arrays.set(key,response);
+  // Why: Scanning every publication for every operand makes a long chain quadratic.
+  const catalogue=new Map<string,Map<string,ViewQuantity>>();
+  for (const item of view.quantities ?? []) {
+    const name=item.basis ? caseName(item.basis) : "";
+    if (!catalogue.has(name)) catalogue.set(name,new Map());
+    const group=catalogue.get(name)!;
+    const key=publicationKey(item);
+    if (group.has(key)) throw Error("Ambiguous published quantity "+key);
+    group.set(key,item);
   }
+  async function read(target:ResultBasis,keys:readonly string[]) {
+    const arrays=new Map<string,ViewArray>();
+    const list=catalogue.get(caseName(target));
+    for (const key of new Set(keys)) {
+      const item=list?.get(key) ?? catalogue.get("")?.get(key);
+      if (view.quantities && !item) continue;
+      const kind=item?.kind ?? key;
+      const source=item ? item.basis : target;
+      const request={solve:view.solve,revision:view.revision,basis:source ?? {model:true},kind};
+      const response=await host.send("read_view_array",JSON.stringify(request),{model:revision}) as ViewArray;
+      verifyArray(response,kind,view,source);
+      if (item) verifyPublication(response,item);
+      arrays.set(key,response);
+    }
+    return arrays;
+  }
+  const arrays=await read(basis,kinds);
   if (basis.ref_type!=="combination") return {view,basis,arrays};
-  const records=view.document.records;
-  const combo=records.find(row=>row.id===basis.ref_id && row.kind==="combination");
-  if (field(combo,"method")!=="algebraic") return {view,basis,arrays};
-  const terms=records.filter(row=>row.kind==="term" && field(row,"combination")===basis.ref_id);
-  const inputs=view.quantities ? kinds.filter(kind=>displacementKinds.some(k=>k===kind) ||
-    rotationKinds.includes(kind) || kind===reactionKind) : kinds;
-  const operands:Operand[]=[];
-  for (const term of terms) {
-    const id=field(term,"operand");
-    const factor=unitless(term,"factor");
-    if (factor===undefined) return {view,basis,arrays};
-    if (!id) return {view,basis,arrays};
-    if (!records.some(r=>r.kind==="case" && r.id===id)) return {view,basis,arrays};
-    const input=await readArrays(host,view,{ref_type:"load_case",ref_id:id},revision,inputs);
+  const plan=signedPlan(view.document.records,basis.ref_id);
+  if (!plan) return {view,basis,arrays};
+  const inputs=view.quantities ? kinds.filter(kind=>vectorKinds.has(kind)) : kinds;
+  const sums=new Map<string,Operand[]>();
+  const sources=new Map<string,Map<string,ViewReading>>();
+  for (const [id,terms] of plan) {
+    if (terms) sums.set(id,terms.map(term=>({...term,rows:sources.get(term.id)!})));
+    if (id===basis.ref_id) continue;
+    const input=await read({ref_type:terms ? "combination" : "load_case",ref_id:id},inputs);
     const rows=new Map<string,ViewReading>();
-    for (const array of input.arrays.values()) {
-      for (const row of array.entries) {
-        if (rows.has(row.row.id)) throw Error("Ambiguous operand source "+row.row.id);
-        rows.set(row.row.id,row);
+    for (const [kind,array] of input) {
+      const places=new Set<string>();
+      for (const entry of array.entries) {
+        const row=entry.row;
+        if (rows.has(row.id)) throw Error("Ambiguous operand source "+row.id);
+        if (vectorKinds.has(kind)) {
+          if (array.combine!=="signed_component" || array.place!==(kind===reactionKind ? "support" : "node")) continue;
+          const place=JSON.stringify([row.entity_ref,row.metadata?.component]);
+          if (places.has(place)) throw Error("Ambiguous operand component at "+row.entity_ref);
+          places.add(place);
+        }
+        rows.set(row.id,entry);
       }
     }
-    operands.push({id,factor,rows});
+    sources.set(id,rows);
   }
-  return {view,basis,arrays,operands};
+  const operands=sums.get(basis.ref_id);
+  sums.delete(basis.ref_id);
+  return {view,basis,arrays,operands,sums};
 }
 
 /** Attach new quantities only to the exact view and ordered terms used for the original request. */
@@ -121,17 +194,29 @@ export function addQuantities(current:Sources,more:Sources): Sources {
     if (arrays.has(kind)) throw Error("Duplicate quantity "+kind);
     arrays.set(kind,array);
   }
-  const operands=current.operands?.map((term,i)=>{
-    const next=more.operands![i];
-    if (next.id!==term.id || next.factor!==term.factor) throw Error("The combination terms changed.");
-    const rows=new Map(term.rows);
-    for (const [id,row] of next.rows) {
-      if (rows.has(id)) throw Error("Ambiguous operand source "+id);
-      rows.set(id,row);
-    }
-    return {...term,rows};
-  });
-  return {...current,arrays,operands};
+  const merged=new Map<string,Map<string,ViewReading>>();
+  function merge(terms:readonly Operand[],extra?:readonly Operand[]) {
+    if (!extra || terms.length!==extra.length) throw Error("The combination terms changed.");
+    return terms.map((term,i)=>{
+      const next=extra[i];
+      if (next.id!==term.id || next.factor!==term.factor) throw Error("The combination terms changed.");
+      let rows=merged.get(term.id);
+      if (!rows) {
+        rows=new Map(term.rows);
+        for (const [id,row] of next.rows) {
+          if (rows.has(id)) throw Error("Ambiguous operand source "+id);
+          rows.set(id,row);
+        }
+        merged.set(term.id,rows);
+      }
+      return {...term,rows};
+    });
+  }
+  if (current.sums?.size!==more.sums?.size) throw Error("The combination terms changed.");
+  const sums=new Map<string,readonly Operand[]>();
+  for (const [id,terms] of current.sums ?? []) sums.set(id,merge(terms,more.sums?.get(id)));
+  const operands=current.operands && merge(current.operands,more.operands);
+  return {...current,arrays,operands,sums:current.sums && sums};
 }
 
 export type VectorComponent = Readonly<{
@@ -153,22 +238,34 @@ export function signedComponent(source:Sources,array:ViewArray,entry:ViewReading
     case "combination": break;
     default: return false;
   }
-  if (meta.basis!=="explicit_user_linear_combination" || meta.sign_convention!==linearSign) return false;
-  const terms=source.operands;
-  if (!terms) return false;
-  const refs=entry.row.source_result_refs;
-  if (!refs) return false;
-  if (!terms.length || refs.length!==terms.length) return false;
-  return terms.every((operand,i)=>{
-    const value=operand.rows.get(refs[i]);
-    if (!value) return false;
-    const parent=value.row.metadata;
-    if (!parent) return false;
-    return value.si_value!==null && value.si_unit===entry.si_unit && value.row.kind===entry.row.kind &&
-      value.row.entity_ref===entry.row.entity_ref && parent.component===meta.component &&
-      parent.basis===basis && parent.location==="node" && parent.coordinate_system==="global" &&
-      sign(parent.sign_convention);
-  });
+  // Why: Each published row names its immediate inputs in term order. Only the leaves establish the body and sign.
+  const pending=new Map([[source.basis.ref_id,entry]]);
+  const owners=new Map([[entry.row.id,source.basis.ref_id]]);
+  for (const [id,value] of pending) {
+    const terms=id===source.basis.ref_id ? source.operands : source.sums?.get(id);
+    const row=value.row;
+    const refs=row.source_result_refs;
+    if (row.basis_ref?.ref_type!=="combination" || row.basis_ref.ref_id!==id ||
+        row.metadata?.basis!=="explicit_user_linear_combination" || row.metadata.sign_convention!==linearSign ||
+        !terms?.length || refs?.length!==terms.length || new Set(refs).size!==terms.length) return false;
+    for (const [i,term] of terms.entries()) {
+      const input=term.rows.get(refs[i]);
+      const m=input?.row.metadata;
+      const nested=source.sums?.has(term.id);
+      if (!input || !m || input.row.id!==refs[i] || input.si_value===null || input.si_unit!==entry.si_unit ||
+          input.row.kind!==entry.row.kind || input.row.unit!==entry.row.unit ||
+          input.row.entity_ref!==entry.row.entity_ref || input.row.basis_ref?.ref_id!==term.id ||
+          input.row.basis_ref.ref_type!==(nested ? "combination" : "load_case") ||
+          m.component!==meta.component || m.location!=="node" || m.coordinate_system!=="global") return false;
+      if (owners.has(input.row.id) && owners.get(input.row.id)!==term.id) return false;
+      owners.set(input.row.id,term.id);
+      if (nested) {
+        if (pending.has(term.id) && pending.get(term.id)!==input) return false;
+        pending.set(term.id,input);
+      } else if (m.basis!==basis || !sign(m.sign_convention)) return false;
+    }
+  }
+  return true;
 }
 
 export function triple(axes: readonly VectorComponent[]) {
