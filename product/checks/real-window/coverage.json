@@ -570,8 +570,8 @@
     "SOW-031": {
       "parts": {
         "preview kept matches": ["Records in range", "Matching values", "Resolved operations"],
-        "change selected by kept attribute by panel": ["Current field values", "Revision"],
-        "change selected by kept attribute by tool": ["Current field values", "Revision"],
+        "select by kept attribute in panel": ["Current field values", "Revision"],
+        "select by kept attribute through tool": ["Current field values", "Revision"],
         "preview quantity matches": ["Records in range", "Matching values", "Resolved operations"],
         "change quantity by panel": ["Current field values", "Revision"],
         "change quantity by tool": ["Current field values", "Revision"],
@@ -752,8 +752,8 @@
     "SOW-234": {
       "parts": {
         "preview kept matches": ["Records in range", "Matching values", "Resolved operations"],
-        "change selected by kept attribute by panel": ["Current field values", "Revision"],
-        "change selected by kept attribute by tool": ["Current field values", "Revision"],
+        "select by kept attribute in panel": ["Current field values", "Revision"],
+        "select by kept attribute through tool": ["Current field values", "Revision"],
         "refuse matching kept field by panel": ["Change refused"],
         "refuse absent kept field by panel": ["Change refused"]
       }

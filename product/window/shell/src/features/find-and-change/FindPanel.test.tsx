@@ -28,9 +28,13 @@ const choose=()=>pick("Choose by kept attribute",JSON.stringify(kept));
 const request={id:"entry-0",operation:"find_and_change",arguments:{target:"supply",run:{
   range:{kept},field:"name",find:"Old",replace:"New",
 }}};
+const changes=[
+  {id:"entry-0-0",operation:"rename_line",arguments:{target:"supply",values:{name:"New"}}},
+  {id:"entry-0-2",operation:"rename_support",arguments:{target:"stop",values:{name:"New"}}},
+];
 const answer={model:1,changes:[{id:request.id,operation:request.operation,target:"supply",
   records:[{after:{record:records[3]}}],expansion:{
-    operations:[{id:"part",operation:request.operation,target:"supply"}],
+    operations:changes.map(change=>({...change,target:change.arguments.target})),
     selection:["supply","stop"].map(record=>({kind:"match",record,field:"name",value:"Old"})),
   }}]};
 async function start(perform:()=>unknown=()=>answer) {
@@ -73,7 +77,11 @@ test("keep the exact selector until editing its list and show every native match
 });
 
 test("line, selected member and run choices use unique identities and keep quantity digits",async()=>{
-  const {session,calls}=await start();
+  const load={id:"entry-0-0",operation:"update_load",arguments:{target:"load",values:{force_y:{value:1500,unit:"N"}}}};
+  const {session,calls}=await start(()=>({model:1,changes:[{id:request.id,operation:request.operation,
+    target:"load",records:[{before:{record:records.at(-1)}}],expansion:{
+      operations:[{...load,target:"load"}],selection:[{kind:"match",record:"load",field:"force_y",value:{value:1000,unit:"N"}}],
+    }}]}));
   await click("Add selected record");
   pick("Continue from ab","bc");
   pick("Add line and members","supply");
@@ -89,6 +97,10 @@ test("line, selected member and run choices use unique identities and keep quant
   assert.equal(calls.at(-1)!.name,"check_changes");
   assert.ok(calls.at(-1)!.source.includes('"find":{"value":1.00000000000000000001,"unit":"kN"}'));
   assert.deepEqual(JSON.parse(calls.at(-1)!.source).arguments.changes[0].arguments.run.replace,{value:1500,unit:"N"});
+  assert.equal(screen.getByLabelText("Matching values").textContent,"Match · load · Force Y · 1000 N");
+  await click("Commit Find and change");
+  assert.equal(calls.at(-1)!.name,"apply_changes");
+  assert.ok(calls.at(-1)!.source.includes("1.00000000000000000001"));
   session.close();
 });
 
