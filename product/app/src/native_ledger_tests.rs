@@ -55,7 +55,7 @@ fn overflowing_decoding_and_frame_costs_are_refused_before_reserving_bytes() {
         bound(32, u64::MAX / 3),
         bound(32, (u64::MAX - 128) / 3),
     ] {
-        let reason = reserve(&registry, invalid).unwrap_err().message();
+        let reason = reserve(&registry, invalid, Some(0)).unwrap_err().message();
         assert!(
             reason.contains("Request size overflows the memory estimate"),
             "{reason}"
@@ -79,7 +79,11 @@ fn overflowing_decoding_and_frame_costs_are_refused_before_reserving_bytes() {
         lease_bytes(bound(256, 50), Rebuilt { vec_expansion: 2 }),
         Some(256 + 200 + 4096)
     );
-    let space = reserve(&registry, bound(33, 41)).unwrap();
+    for peak in [None, Some(u64::MAX)] {
+        assert!(reserve(&registry, bound(33, 41), peak).is_err());
+        assert_eq!(pool.reserved_total(), 0);
+    }
+    let space = reserve(&registry, bound(33, 41), Some(0)).unwrap();
     assert_eq!(space.bytes(), 64 + 123 + 4096);
     drop(space);
     assert_eq!(pool.reserved_total(), 0);
@@ -253,5 +257,161 @@ fn the_worker_can_only_report_growth_that_the_pool_has_admitted() {
     assert_eq!(Grant::bytes(&lease), after);
     assert_eq!(pool.reserved_total(), 4096);
     drop(lease);
+    assert_eq!(pool.reserved_total(), 0);
+}
+
+#[test]
+fn initial_command_lease_covers_canonicalization_and_decoding() {
+    crate::allocation_trial::run(
+        "native_ledger_tests::initial_command_lease_covers_canonicalization_and_decoding",
+        measure_commands,
+    );
+}
+
+fn measure_commands() {
+    use crate::{Capabilities, Layer, command_ingress::Request, ingress::counting::measure};
+    use serde_json::json;
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let registry = SolveJobRegistry::new(pool.clone()).unwrap();
+    // Why: Initialize the test pool's thread-local probe before counting the prescan.
+    drop(command_ingress::admit_raw(&registry, b"{}").unwrap());
+    let check = |name: &str, raw: &str, valid: bool| {
+        let capability = list.resolve(Layer::Window, name).unwrap();
+        let (lease, admission) =
+            measure(|| command_ingress::admit_raw(&registry, raw.as_bytes()).unwrap());
+        assert_eq!(admission.allocations, 0);
+        let (parsed, usage) = measure(|| Request::parse(&capability, raw));
+        assert_eq!(parsed.is_ok(), valid);
+        let buffered = ingress::allocation_envelope(raw.len() as u64).unwrap();
+        assert!(
+            buffered + usage.peak_priced <= lease.bytes(),
+            "{name} body {} buffered {buffered} parsing {usage:?} lease {}",
+            raw.len(),
+            lease.bytes()
+        );
+        assert_eq!(pool.reserved_total(), lease.bytes());
+        drop(parsed);
+        drop(lease);
+        assert_eq!(pool.reserved_total(), 0);
+    };
+    for bytes in [
+        16_383, 16_384, 16_385, 32_767, 32_768, 32_769, 65_535, 65_536, 65_537, 131_071, 131_072,
+        131_073, 262_142, 262_143, 262_144, 262_145,
+    ] {
+        for text in ["x", "É", "😃", "\"", "\\", "\n"] {
+            let count = if text == "\n" { bytes - 1 } else { bytes };
+            let mut request = text.repeat(count / text.len());
+            request.push_str(&"x".repeat(bytes - request.len()));
+            assert_eq!(request.len(), bytes);
+            let raw = json!({"id":"move","request":request, "expected":{"model":2,"pack":2},"arguments":{}});
+            check("undo", &raw.to_string(), true);
+        }
+    }
+    for item in [
+        "0",
+        "[]",
+        "[0]",
+        r#""""#,
+        r#"{"a":0}"#,
+        "1.1e80",
+        "null",
+        "true",
+        r#"["x",0,[],null,4.5,true]"#,
+    ] {
+        let data = format!("[{}0]", format!("{item},").repeat(4096));
+        check(
+            "create_node",
+            &format!(r#"{{"id":"x","request":"R","arguments":{{"data":{data}}}}}"#),
+            true,
+        );
+    }
+    let key = "k".repeat(65_536);
+    let nested = format!("{}0{}", "[".repeat(125), "]".repeat(125));
+    check(
+        "create_node",
+        &format!(r#"{{"id":"x","request":"R","arguments":{{"{key}":{nested}}}}}"#),
+        true,
+    );
+    let escaped = "\\u0001".repeat(16_384);
+    let mixed = format!(
+        r#"{{"id":"x","request":"R","expected":{{"model":18446744073709551615}},"arguments":{{"position":1e2,"{key}":["{escaped}",1e80,-0,{{}}]}}}}"#
+    );
+    check("create_node", &mixed, true);
+    check(
+        "create_node",
+        &mixed.replace("1e2", "1.00000000000000001"),
+        false,
+    );
+    check("create_node", &mixed.replace("1e80", "1e999"), false);
+    check("undo", &format!(r#"{{"{key}":0}}"#), false);
+    check("undo", &format!(r#"{{"{key}":0,"{key}":1}}"#), false);
+    check(
+        "undo",
+        &format!(r#"{{"expected":{{"model":{}}}}}"#, "9".repeat(65_536)),
+        false,
+    );
+}
+
+#[test]
+fn one_byte_short_refuses_before_parsing_and_preserves_the_undo_step() {
+    crate::allocation_trial::run(
+        "native_ledger_tests::one_byte_short_refuses_before_parsing_and_preserves_the_undo_step",
+        exercise_undo,
+    );
+}
+
+fn exercise_undo() {
+    use crate::{Bindings, Capabilities, Session, blank, ingress::counting::measure};
+    use serde_json::json;
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let registry = SolveJobRegistry::new(pool.clone()).unwrap();
+    let session = Session::open(
+        &list,
+        blank(),
+        (),
+        Default::default(),
+        registry.clone(),
+        Bindings::new(),
+    )
+    .unwrap();
+    let original = session.current().1.state_id().to_owned();
+    let edit = json!({"id":"add","request":"edit","expected":{"model":1},
+        "arguments":{"target":"tip","position":0,"values":{"x":{"value":1,"unit":"m"},
+        "y":{"value":2,"unit":"m"},"z":{"value":3,"unit":"m"}}}});
+    session.window("create_node", &edit.to_string()).unwrap();
+    let before = session.current();
+    let unsaved = session.unsaved();
+    let events = session.subscribe();
+    let raw =
+        json!({"id":"move","request":"x".repeat(65_536),"expected":{"model":2},"arguments":{}})
+            .to_string();
+    let need = command_ingress::admit_raw(&registry, raw.as_bytes())
+        .unwrap()
+        .bytes();
+    let capability = list.resolve(crate::Layer::Window, "undo").unwrap();
+    let (_, parsing) = measure(|| command_ingress::Request::parse(&capability, &raw).unwrap());
+    assert!(need >= ingress::allocation_envelope(raw.len() as u64).unwrap() + parsing.peak_priced);
+    let physical = pool.settings().0;
+    let malformed = format!("{}!", raw);
+    let (result, invalid) = measure(|| session.window("undo", &malformed));
+    assert!(result.unwrap_err().contains("IngressInvalid"));
+    assert!(invalid.peak_priced < command_ingress::ARGS_ERROR_ALLOWANCE_BYTES);
+    registry.configure_pool(physical, need - 1, false).unwrap();
+    let (result, usage) = measure(|| session.window("undo", &raw));
+    let refusal = result.unwrap_err();
+    assert!(refusal.contains("IngressExceedsBudget"), "{refusal}");
+    assert!(usage.peak_priced < command_ingress::ARGS_ERROR_ALLOWANCE_BYTES, "{usage:?}");
+    assert_eq!(pool.reserved_total(), 0);
+    assert_eq!(session.current().0, before.0);
+    assert_eq!(session.current().1.state_id(), before.1.state_id());
+    assert_eq!(session.unsaved(), unsaved);
+    assert!(events.try_recv().is_err());
+    registry.configure_pool(physical, need, false).unwrap();
+    session.window("undo", &raw).unwrap();
+    assert_eq!(session.current().0, 3);
+    assert_eq!(session.current().1.state_id(), original);
+    assert!(events.try_recv().is_ok());
     assert_eq!(pool.reserved_total(), 0);
 }
