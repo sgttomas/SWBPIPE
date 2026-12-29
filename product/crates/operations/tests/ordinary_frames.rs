@@ -55,7 +55,8 @@ fn metres(n: &Record) -> Point {
 }
 
 fn axes(m: &Model, id: &str) -> [Point; 3] {
-    let pipe = m.get(id).unwrap();
+    let member = m.get(id).unwrap();
+    let pipe = m.get(member.text("replaces_span").unwrap_or(id)).unwrap();
     let node = |index, key| FrameNode {
         index,
         coordinates: metres(m.get(pipe.text(key).unwrap()).unwrap()),
@@ -64,7 +65,7 @@ fn axes(m: &Model, id: &str) -> [Point; 3] {
         node_i: node(0, "from_node"),
         node_j: node(1, "to_node"),
         section: FrameSection::new(1., 1., 1., 1., 1., 1.).unwrap(),
-        y_reference: read(pipe, "local_y_"),
+        y_reference: read(member, "local_y_"),
     }
     .orientation()
     .unwrap()
@@ -182,6 +183,152 @@ fn a_zero_move_still_uses_the_existing_nodes_frame_at_a_converted_join() {
             let why = reject(&mut editor, actor, &call);
             assert!(why.contains("P on AB") && why.contains("local y"), "{why}");
         }
+    }
+}
+
+fn joint(a: Point, b: Point, y: Point) -> Draft {
+    let mut d = pipe(a, b, Some(Y), vec![line("W", "joint", [0., -8., 0.])]);
+    let mut joint = beam::row("expansion_joint", "joint");
+    text(&mut joint, "replaces_span", "AB");
+    for (axis, value) in KEYS.into_iter().zip(y) {
+        q(&mut joint, &format!("local_y_{axis}"), value, "1");
+    }
+    d.records.push(joint);
+    d
+}
+
+fn fixed(found: Point, expected: Point) {
+    // Why: The kernel accepts up to 1e-12 overlap between axes.
+    let tolerance = 1e-12 * expected.into_iter().fold(0_f64, f64::hypot);
+    for (a, b) in found.into_iter().zip(expected) {
+        assert!((a - b).abs() <= tolerance, "{found:?} versus {expected:?}");
+    }
+}
+
+#[test]
+fn a_joint_weight_uses_the_replaced_spans_joined_end_even_for_zero_travel() {
+    let list = catalogue();
+    let rise = 2_f64.powi(-23);
+    let mut d = joint([0., 1e7, 0.], [2., 1e7, 0.], [1., 0., rise / 4.]);
+    let target = get(&mut d, "C");
+    q(target, "x", 2., "m");
+    q(target, "y", 1e7, "m");
+    q(target, "z", rise * 1000., "mm");
+    let before = Model::from_records(d).unwrap();
+    fixed(world(&before, "joint", "W", ""), [0., 0., -8.]);
+    for motion in [shift([0.; 3]), rotate([0.; 3], Z, 0.)] {
+        for (selected, copy) in [("AB", "copy:joint"), ("joint", "copy")] {
+            let mut call = step(motion.clone(), true);
+            call["arguments"]["target"] = json!(selected);
+            let run = &mut call["arguments"]["run"];
+            run["pipes"] = json!([selected]);
+            run["identities"] = json!({(selected):"copy","A":"A2","B":"C"});
+            run["join"] = json!({"source":"B","target":"C"});
+            for actor in AUTHORS {
+                let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+                apply(&mut editor, actor, &call);
+                let after = editor.model();
+                let span = after.get(copy).unwrap().text("replaces_span").unwrap();
+                assert_eq!(after.get(span).unwrap().text("to_node"), Some("C"));
+                assert_eq!(after.get("copy:W").unwrap().text("element"), Some(copy));
+                assert_eq!(after.get("W"), before.get("W"));
+                fixed(world(after, copy, "copy:W", ""), [0., 0., -8.]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_joint_weight_stays_fixed_when_the_replaced_spans_rise_rounds_away() {
+    let list = catalogue();
+    let d = joint(
+        [0.; 3],
+        [2., 2_f64.powi(-41), 0.],
+        [4096., 2_f64.powi(-31), 0.],
+    );
+    let before = Model::from_records(d).unwrap();
+    fixed(world(&before, "joint", "W", ""), [0., 8., 0.]);
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        apply(&mut editor, actor, &step(shift([0., 1e7, 0.]), false));
+        assert_eq!(metres(editor.model().get("B").unwrap()), [2., 1e7, 0.]);
+        fixed(world(editor.model(), "joint", "W", ""), [0., 8., 0.]);
+    }
+}
+
+#[test]
+fn a_joint_weight_turn_uses_the_joints_own_reference_and_its_pipes_chord() {
+    let list = catalogue();
+    let mut d = joint([0.; 3], [2., 0., 0.], Z);
+    d.records.retain(|r| r.id != "W");
+    beam::list(get(&mut d, "case"), "loads", &[]);
+    let before = Model::from_records(d).unwrap();
+    let mut load = create(
+        "create_primitive_load",
+        "W",
+        0,
+        json!({"element":"joint","is_weight":true,"axes":"local","y":{"value":-8,"unit":"N/m"}}),
+    );
+    load["arguments"]["case"] = json!("case");
+    load["arguments"]["record"] = json!("distributed_load");
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, Model::open(before.stored()).unwrap(), ()).unwrap();
+        apply(&mut editor, actor, &load);
+        fixed(world(editor.model(), "joint", "W", ""), [0., 0., -8.]);
+        apply(&mut editor, actor, &step(rotate([0.; 3], X, 90.), false));
+        fixed(
+            read(editor.model().get("joint").unwrap(), "local_y_"),
+            [0., -1., 0.],
+        );
+        fixed(world(editor.model(), "joint", "W", ""), [0., 0., -8.]);
+    }
+}
+
+#[test]
+fn a_shift_leaves_a_local_weight_without_a_second_end_as_entered() {
+    let list = catalogue();
+    let mut d = joint([0.; 3], [2., 0., 0.], Z);
+    let part = get(&mut d, "joint");
+    part.fields.remove("replaces_span");
+    text(part, "from_node", "A");
+    let before = Model::from_records(d).unwrap();
+    let mut call = step(shift(Z), false);
+    call["arguments"]["target"] = json!("joint");
+    call["arguments"]["run"]["pipes"] = json!(["joint"]);
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        apply(&mut editor, actor, &call);
+        assert_eq!(metres(editor.model().get("A").unwrap()), Z);
+        assert_eq!(editor.model().get("W"), before.get("W"));
+    }
+}
+
+#[test]
+fn a_joint_weight_supplies_the_gravity_axis_for_a_sibling_couple() {
+    let list = catalogue();
+    let mut d = joint([0.; 3], [2., 0., 0.], Z);
+    d.records.extend(apart([2., 0., 0.], Some(Y)));
+    let mut couple = station("MC", "DE", [0.; 3], [12., 0., 0.]);
+    text(&mut couple, "axes", "model");
+    d.records.push(couple);
+    beam::list(get(&mut d, "case"), "loads", &["W", "MC"]);
+    let before = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        let mut call = step(rotate([0.; 3], Z, 90.), true);
+        call["arguments"]["target"] = json!("DE");
+        let run = &mut call["arguments"]["run"];
+        run["pipes"] = json!(["DE"]);
+        run["identities"] = json!({"DE":"DE2","D":"D2","E":"E2"});
+        apply(&mut editor, actor, &call);
+        let after = editor.model();
+        assert_eq!(after.get("W"), before.get("W"));
+        assert_eq!(after.get("MC"), before.get("MC"));
+        fixed(read(after.get("DE2:MC").unwrap(), "moment_"), [0., 12., 0.]);
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        call["arguments"]["run"]["transform"] = rotate([0.; 3], X, 90.);
+        let why = reject(&mut editor, actor, &call);
+        assert!(why.contains("MC") && why.contains("tilts"), "{why}");
     }
 }
 

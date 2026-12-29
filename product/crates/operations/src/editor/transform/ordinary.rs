@@ -124,6 +124,13 @@ pub(super) fn check(
         let Some(member) = row.text("element").and_then(|id| before.get(id)) else {
             continue;
         };
+        // Why: A single-ended part has no chord to compare. A joint may use its replaced pipe's chord.
+        let span = located(|id| before.get(id), member);
+        if !matches!(span.kind.as_str(), "pipe" | "bend")
+            && (span.text("from_node").is_none() || span.text("to_node").is_none())
+        {
+            continue;
+        }
         for &(name, dim) in groups {
             let Some(v) = measured(row, name, dim)? else {
                 continue;

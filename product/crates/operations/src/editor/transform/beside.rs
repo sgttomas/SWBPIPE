@@ -18,7 +18,7 @@ pub(super) fn check(
     let rows = &model.records().records;
     let pipes = run.members(model);
     let mut turned = reached(model, &pipes);
-    // Why: A whole region can supply a connection on the turn axis even when its terminal has no coordinates.
+    // Why: A terminal can connect the region by position alone, even on the fixed axis or plane.
     let selected = run.selection(model)?;
     for region in rows.iter().filter(|row| row.kind == "pressure_region") {
         let members = region.list("members").unwrap_or_default();
@@ -29,7 +29,7 @@ pub(super) fn check(
         {
             for id in region.list("terminals").unwrap_or_default() {
                 let end = model.get(id).unwrap();
-                if end.text("node").is_some_and(|node| selected.contains(node))
+                if end.text("node").is_none_or(|node| selected.contains(node))
                     || !motion.values(model, end)?.is_empty()
                 {
                     turned.ends.insert(id);

@@ -437,6 +437,32 @@ fn only_the_named_endpoint_joins_and_its_existing_attachments_stay() {
 }
 
 #[test]
+fn an_unrepresentable_added_weight_axis_names_its_pipe() {
+    let mut d = loaded("B");
+    let mut span = pipe("feed", "A", "B");
+    text(&mut span, "added_weight_axis", "-X");
+    q(&mut span, "added_weight", 10., "N/m");
+    d.records.extend([node("A", [0.; 3]), node("B", X), span]);
+    let before = Model::from_records(d).unwrap();
+    for motion in [rotate([0.; 3], Z, 35.), mirror([1., 2., 0.])] {
+        for step in [
+            turn(&["feed"], motion.clone()),
+            copy(&["feed"], &["A", "B"], motion),
+        ] {
+            let reason = refused(&before, &step).unwrap();
+            assert!(reason.contains("feed") && reason.contains("-X"), "{reason}");
+        }
+    }
+    for actor in AUTHORS {
+        let after = exercise(&before, actor, &turn(&["feed"], mirror(X)));
+        assert_eq!(
+            after.get("feed").unwrap().text("added_weight_axis"),
+            Some("+X")
+        );
+    }
+}
+
+#[test]
 fn an_unrepresentable_guide_refuses_the_whole_turn_by_name() {
     let mut d = inline("tee");
     let mut guide = row("support", "skew-guide");
@@ -694,6 +720,82 @@ fn a_connected_tee_and_reducer_keep_both_moment_arms_about_the_moved_root() {
             assert!(refused(&before, &turn(&chosen, motion))
                 .unwrap()
                 .contains(left));
+        }
+    }
+}
+
+#[test]
+fn a_cap_without_a_chord_keeps_its_local_action_on_a_shift_a_copy_and_a_self_join() {
+    let mut d = inline("cap");
+    let cap = get(&mut d, "part");
+    for key in [
+        "from_node",
+        "to_node",
+        "local_y_x",
+        "local_y_y",
+        "local_y_z",
+    ] {
+        cap.fields.remove(key);
+    }
+    text(cap, "closed_end", "port");
+    let mut port = row("end", "port");
+    text(&mut port, "node", "G");
+    d.records.push(port);
+    let model = Model::from_records(d).unwrap();
+    let mut load = create(
+        "create_primitive_load",
+        "P",
+        0,
+        json!({
+            "element":"part","axes":"local","distance":{"value":0,"unit":"m"},
+            "force_y":{"value":100,"unit":"N"}
+        }),
+    );
+    load["arguments"]["case"] = json!("case");
+    load["arguments"]["record"] = json!("point_load");
+    let move_by = shift([2., 0., 0.]);
+    let mut joined = copy(&["part"], &["G"], shift([0.; 3]));
+    joined["arguments"]["run"]["join"] = json!({"source":"G","target":"G"});
+    joined["arguments"]["run"]["identities"]["G"] = json!("G");
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&OPERATIONS, model.clone(), ()).unwrap();
+        apply(&mut editor, actor, &load);
+        let before = Model::open(editor.model().stored()).unwrap();
+        for (step, member, end, node, action, x) in [
+            (
+                turn(&["part"], move_by.clone()),
+                "part",
+                "port",
+                "G",
+                "P",
+                4.6,
+            ),
+            (
+                copy(&["part"], &["G"], move_by.clone()),
+                "part2",
+                "part2:port",
+                "G2",
+                "part2:P",
+                4.6,
+            ),
+            (joined.clone(), "part2", "part2:port", "G", "part2:P", 2.6),
+        ] {
+            let after = exercise(&before, actor, &step);
+            assert_eq!(after.get(member).unwrap().text("closed_end"), Some(end));
+            assert_eq!(after.get(end).unwrap().text("node"), Some(node));
+            assert_eq!(stored(&after, node, ""), [x, 0., 0.]);
+            let p = after.get(action).unwrap();
+            assert_eq!(p.text("element"), Some(member));
+            assert_eq!(p.text("axes"), Some("local"));
+            assert_eq!(p.quantity("distance").unwrap().value, 0.);
+            assert_eq!(p.quantity("force_y").unwrap().value, 100.);
+            let loads = after.get("case").unwrap().list("loads").unwrap();
+            assert_eq!(loads.iter().filter(|name| *name == action).count(), 1);
+            if member == "part2" {
+                for id in ["G", "part", "port", "P"] {
+                    assert_eq!(after.get(id), before.get(id));
+                }
+            }
         }
     }
 }
@@ -1101,6 +1203,44 @@ fn copy_join_never_hides_contact_on_a_fixed_axis_or_plane_through_a_region() {
         let reason = refused(&before, &turn(&["part"], motion.clone())).unwrap();
         assert!(reason.contains("valve next"), "{reason}");
         assert_eq!(refused(&before, &turn(&["part", "next"], motion)), None);
+    }
+}
+
+#[test]
+fn a_region_terminal_on_the_axis_or_plane_meets_a_valve_by_position_alone() {
+    let mut d = inline("unclassified");
+    let part = get(&mut d, "part");
+    part.fields.remove("from_node");
+    part.fields.remove("to_node");
+    vector(part, "local_y", [0., 1., 1.], "1");
+    get(&mut d, "next").kind = "valve".into();
+    let mut end = row("end", "port");
+    vector(&mut end, "", [2600., 0., 0.], "mm");
+    let mut zone = row("pressure_region", "zone");
+    list(&mut zone, "members", &["part"]);
+    list(&mut zone, "terminals", &["port"]);
+    d.records.extend([end, zone]);
+    let before = Model::from_records(d.clone()).unwrap();
+    q(get(&mut d, "port"), "x", 2601., "mm");
+    let apart = Model::from_records(d).unwrap();
+    for (motion, expected) in [
+        (rotate([0.; 3], X, 90.), [0., -1., 1.]),
+        (mirror(Z), [0., 1., -1.]),
+    ] {
+        for (chosen, left) in [("part", "valve next"), ("next", "unclassified part")] {
+            let reason = refused(&before, &turn(&[chosen], motion.clone())).unwrap();
+            assert!(reason.contains(left), "{reason}");
+        }
+        for actor in AUTHORS {
+            for (model, step) in [
+                (&before, turn(&["part", "next"], motion.clone())),
+                (&apart, turn(&["part"], motion.clone())),
+            ] {
+                let after = exercise(model, actor, &step);
+                near(stored(&after, "part", "local_y"), expected);
+                assert_eq!(after.get("port"), model.get("port"));
+            }
+        }
     }
 }
 

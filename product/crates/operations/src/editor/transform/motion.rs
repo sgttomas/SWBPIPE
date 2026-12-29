@@ -554,7 +554,9 @@ impl<'a> Motion<'a> {
                     }
                 }
                 if let Some(axis) = row.text("added_weight_axis") {
-                    let (rotated, _) = self.named_axis(axis)?;
+                    let (rotated, _) = self
+                        .named_axis(axis)
+                        .map_err(|reason| format!("Added weight on {}: {reason}", row.id))?;
                     if rotated != axis {
                         changes.insert("added_weight_axis".into(), Datum::Text(rotated));
                     }

@@ -542,7 +542,8 @@ fn model_axis(model: &Model, row: &Record, force: Point) -> Result<Point, String
         _ => None,
     }
     .ok_or_else(|| format!("weight {} needs model or local axes", row.id))?;
-    let chord = ends(|id| model.get(id), member)
+    let find = |id: &str| model.get(id);
+    let chord = ends(find, located(find, member))
         .and_then(|e| span(&e))
         .map_err(|reason| format!("weight {} has no usable frame: {reason}", row.id))?;
     let axes = match (reference(member), unit(chord)) {
@@ -620,12 +621,15 @@ fn carried<'m>(
         .text("element")
         .and_then(|id| model.get(id))
         .ok_or_else(|| format!("Local weight {} needs a member", row.id))?;
-    let before = ends(|id| model.get(id), member)
-        .map_err(|reason| format!("Weight {} on {reason}", row.id))?;
+    // Why: A joint can take its ends from the pipe it replaces while keeping its own local y.
+    let find = |id: &str| model.get(id);
+    let placement = located(find, member);
+    let before =
+        ends(find, placement).map_err(|reason| format!("Weight {} on {reason}", row.id))?;
     let mut after = [motion.landed(&before[0])?, motion.landed(&before[1])?];
     if let Some(join) = motion.join {
         for (key, point) in ["from_node", "to_node"].into_iter().zip(&mut after) {
-            if member.text(key) == Some(&join.source) {
+            if placement.text(key) == Some(&join.source) {
                 let node = model.get(&join.target).unwrap();
                 *point = ["x", "y", "z"].map(|axis| node.quantity(axis).unwrap().clone());
             }
@@ -636,11 +640,13 @@ fn carried<'m>(
 
 pub(super) fn attached(motion: &Motion, model: &Model, row: &Record) -> Result<Values, String> {
     let local = row.text("axes") == Some("local");
+    let shift = motion.translated() || motion.still();
+    if shift && (!local || !attached_to_nodes(model, row)) {
+        return Ok(Values::new());
+    }
     let spans = local.then(|| carried(motion, model, row));
     // Why: Even for zero travel a join uses the target's coordinates, which can change the chord.
-    if (motion.translated() || motion.still())
-        && !matches!(&spans, Some(Ok((_, old, new))) if old != new)
-    {
+    if shift && matches!(&spans, Some(Ok((_, old, new))) if old == new) {
         return Ok(Values::new());
     }
     let offset = row.kind == "point_load" && acts(row, "eccentricity", Dimension::Length)?;
