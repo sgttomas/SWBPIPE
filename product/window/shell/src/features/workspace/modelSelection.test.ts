@@ -52,3 +52,30 @@ test("inspecting an earlier solve never replaces the current model selection", a
   ui.unmount();
   session.close();
 });
+
+test("earlier-only dismissal preserves the live request and ordinary clearing still clears it", async () => {
+  const { session, emit } = await trial();
+  const key = { kind: "node", id: "N" };
+  const live = { key, source: { solve: "B", revision: 2, state: "model-2" } };
+  const earlier = { key, source: { solve: "A", revision: 1, state: "model-1" } };
+  emit({ event: "outcome", revision: 1, current: true, report: outcome("A", 1) });
+  emit({ event: "view", view: view(2) });
+  emit({ event: "outcome", revision: 2, current: true, report: outcome("B", 2) });
+  const ui = renderHook(() => useModelSelection(session, useSyncExternalStore(session.subscribe, session.snapshot)));
+  const state = () => ui.result.current;
+  act(() => state().locate(live));
+  act(() => state().locate(earlier));
+  assert.equal(state().request, earlier);
+  for (let i = 0; i < 2; i++) {
+    act(() => state().locate(undefined, undefined, "earlier-only"));
+    assert.equal(state().request, live);
+    assert.deepEqual(state().selected, key);
+  }
+  act(() => state().locate(undefined, earlier));
+  assert.equal(state().request, live);
+  act(() => state().locate(undefined));
+  assert.equal(state().selected, undefined);
+  assert.equal(state().request, undefined);
+  ui.unmount();
+  session.close();
+});

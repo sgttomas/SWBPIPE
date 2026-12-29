@@ -3,7 +3,7 @@ import type { Session } from "../../session.js";
 import type { Location } from "../workspace/modelSelection.js";
 import type { ResultRow, ResultTable } from "../result-export/csvTable.js";
 import { sameSource } from "../result-export/csvProvenance.js";
-import { displayed, filterKey } from "../result-export/csvValues.js";
+import { cell, displayed, filterKey } from "../result-export/csvValues.js";
 
 export function tablePlace(page:ResultTable, item:ResultRow) {
   return resultPlace(page.names,filterKey(page,item,"entity"),filterKey(page,item,"kind"),filterKey(page,item,"station"));
@@ -34,13 +34,21 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
     throw Error("The selected reading is missing or ambiguous in the solved model.");
   }
   if (kind === "support_reaction_component_v2") {
-    const shown = page.columns.some(([key]) => key === "si_unit") ? found[0].si_shown : found[0].shown;
+    const entry = found[0];
+    const si = page.columns.some(([key]) => key === "si_unit");
+    const axes = row.metadata?.coordinate_system;
+    const frame = axes?.trim() ? axes : "unstated";
+    const unitsMatch = si
+      ? entry.si_unit === cell(page, item, "si_unit") && cell(page, item, "source_value").endsWith(" " + row.unit)
+        && (entry.si_unit !== row.unit || Object.is(entry.si_value, row.value))
+      : row.unit === cell(page, item, "unit");
     // Why: A combination's array describes the group, while its table can give each row a distinct sign convention.
-    if (data.place !== "support" || row.value !== item.value || shown !== displayed(page, item)
-        || row.metadata?.component !== filterKey(page, item, "component")
-        || row.metadata?.coordinate_system !== filterKey(page, item, "frame")
-        || row.metadata?.location !== filterKey(page, item, "station")
-        || (basis?.ref_type === "load_case" && data.sign !== item.sign)) {
+    if (data.place !== "support" || !Object.is(row.value, item.value) || !unitsMatch
+        || (si ? entry.si_shown : entry.shown) !== displayed(page, item)
+        || (row.metadata?.component ?? "") !== filterKey(page, item, "component")
+        || frame !== filterKey(page, item, "frame")
+        || (row.metadata?.location ?? "") !== filterKey(page, item, "station")
+        || ((!basis || basis.ref_type === "load_case") && data.sign !== item.sign)) {
       throw Error("The support reading and the solved table disagree. Choose the result again.");
     }
   }

@@ -23,6 +23,7 @@
     {"id": "check", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "read": "Quantity", "expect": "Nonlinear support active set iteration count"},
     {"id": "before", "requirements": [], "items": [], "read": "Selected", "expect": "node · node:S"},
     {"id": "locate", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "click": "Show in model", "read": "Revision", "expect": "3"},
+    {"id": "no-location", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "scroll": "Result location", "read": "Result location", "expect": "This reading has no location on the drawing."},
     {"id": "after", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "read": "Selected", "expect": "node · node:S"}
   ]
 }
