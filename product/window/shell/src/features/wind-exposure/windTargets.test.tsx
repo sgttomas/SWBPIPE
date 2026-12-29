@@ -1,4 +1,5 @@
 import {test, assert, click, enter, row, entered, screen, offers, tick, trial} from "../condition-sets/trial.js";
+import {fireEvent} from "@testing-library/react";
 import wind, {exposureChanges} from "./WindExposureForm.js";
 
 const span = (id:string, element:string, start:number, end:number) => row("wind_span",id,{
@@ -100,4 +101,61 @@ test("load and span placeholders, U+FEFF and quoted twins have distinct labels a
   enter(partial,"\ufeff");
   await click(apply);
   assert.deepEqual(calls[0].changes[0].arguments,{target:loads[0],record:"wind_load",values:{spans:["\ufeff"]}});
+});
+
+const breaks = ["p\r1","p\n1","p\r\n1"];
+const twins = [...breaks,"p 1","p  1","p\t1","p\u00a01","\ufeff","Choose…",'"p\\r1"','"\\ufeff"'];
+const labels = ['"p\\r1"','"p\\n1"','"p\\r\\n1"',"p 1",'"p\\u0020\\u00201"','"p\\t1"','"p\\u00a01"',
+  '"\\ufeff"','"Choose…"','"\\"p\\\\r1\\""','"\\"\\\\ufeff\\""'];
+
+function choose(label:string, visible:string) {
+  const control = screen.getByLabelText<HTMLSelectElement>(label);
+  const matches = [...control.options].filter(option => option.label === visible);
+  assert.equal(matches.length,1,visible);
+  control.selectedIndex = matches[0].index;
+  fireEvent.change(control);
+}
+
+function openWind() {
+  const result = trial(wind,[...twins.map(id => row("pipe",id)),row("wind_load","wind")],{offered:offers("update_load")});
+  choose("Wind load","wind");
+  return result;
+}
+
+for (const raw of breaks) test("manual wind exposure refuses a line break in any row "+JSON.stringify(raw),async()=>{
+  const {calls} = openWind();
+  await click("Enter member ID");
+  const field = screen.getByLabelText<HTMLTextAreaElement>(whole);
+  fireEvent.input(field,{target:{value:raw}});
+  assert.equal(field.value,"p\n1");
+  await click(apply);
+  assert.equal(calls.length,0);
+  assert.match(screen.getByRole("alert").textContent!,/line breaks.*Choose from members/);
+  enter(whole,"p 1");
+  await click("Add whole member");
+  fireEvent.input(screen.getByLabelText(whole+" 2"),{target:{value:raw}});
+  await click(apply);
+  assert.equal(calls.length,0);
+  assert.match(screen.getByRole("alert").textContent!,/line breaks.*Choose from members/);
+  enter(whole+" 2","p  1");
+  await click(apply);
+  assert.deepEqual(calls[0].changes[0].arguments.values,{elements:["p 1","p  1"]});
+});
+
+test("choosing a member never transfers its line breaks into the manual editor",async()=>{
+  const {calls} = openWind();
+  for (const visible of [labels[0],labels[2]]) {
+    choose(whole,visible);
+    assert.equal(screen.queryByRole("button",{name:"Enter member ID"}),null);
+    await click("Remove whole member 1");
+    await click("Enter member ID");
+    assert.equal(screen.getByLabelText<HTMLTextAreaElement>(whole).value,"");
+    await click("Choose from members");
+  }
+  for (const [index,visible] of labels.entries()) {
+    if (index) await click("Add whole member");
+    choose(index ? whole+" "+(index+1) : whole,visible);
+  }
+  await click(apply);
+  assert.deepEqual(calls[0].changes[0].arguments.values,{elements:twins});
 });
