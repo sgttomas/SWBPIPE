@@ -2,7 +2,10 @@ import {useState} from "react";
 import {routes, type TableRow} from "@swbpipe/tables";
 import type {EntryProps} from "../entry/types.js";
 import {Commit, Current, Input, text} from "../entry/controls.js";
+import {RecordOptions, recordLabel} from "../entry/recordOptions.js";
 import {annotationIntent, parseTags} from "./modelDataIntents.js";
+
+const prompt = "Choose a record…";
 
 export function ModelDataAnnotations(props: EntryProps) {
   const {records, project, selected} = props;
@@ -13,8 +16,7 @@ export function ModelDataAnnotations(props: EntryProps) {
       <h3>Tags, notes and origin</h3>
       <label>Annotation target
         <select aria-label="Annotation target" value={id} onChange={event => setId(event.target.value)}>
-          <option value="">Choose a record…</option>
-          {[project,...records].map(row => <option key={row.id} value={row.id}>{row.id}</option>)}
+          <RecordOptions ids={[project.id,...records.map(row => row.id)]} prompt={prompt}/>
         </select>
       </label>
       {target && <AnnotationEditor key={target.id} {...props} target={target}/>}
@@ -27,8 +29,8 @@ function AnnotationEditor({target, offered}: EntryProps & {target: TableRow}) {
   const testId = `annotations-${target.kind}`;
   return (
     <fieldset className="model-data-fieldset" data-testid={testId}>
-      <legend>{target.id}</legend>
-      <Current row={target}/>
+      <legend>{recordLabel(target.id,prompt)}</legend>
+      <Current row={target} recordPrompt={prompt}/>
       {fields.has("tags") && <Commit label="Apply tags"
         build={data => annotationIntent(offered, target, "tags", parseTags(text(data, "tags")))}>
         <label>Tags
