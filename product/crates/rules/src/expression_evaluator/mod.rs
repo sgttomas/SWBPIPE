@@ -1438,12 +1438,10 @@ macro_rules! reasons_for_no_ratio {
         impl NoRatio {
             pub const ALL: &[Self] = &[$(Self::$name),+];
 
-            /// The unquoted code serialized in an outcome's `no_ratio` field.
             pub const fn code(self) -> &'static str {
                 match self { $(Self::$name => $code),+ }
             }
 
-            /// Read an exact recorded code. Unknown spellings have no interpretation.
             pub fn from_code(code: &str) -> Option<Self> {
                 match code {
                     $($code => Some(Self::$name),)+

@@ -149,6 +149,9 @@ A ratio shows how near a value is to its limit, above 1 past it. It is formed
 only for a limit above zero, and a value that is not negative, or above zero
 under a lower limit. It never decides the outcome. Where none is formed the
 outcome gives a `NoRatio`, whose words are the ones to show.
+`NoRatio::code` gives the unquoted text of the outcome's `no_ratio` field.
+`NoRatio::from_code` accepts only that exact spelling. An evaluation with
+no outcome carries its own reasons and has no ratio code.
 
 An outcome gives its value and limit in their own units and, where those
 differ, the value in the unit of the limit. `readings` and `entered` give each
