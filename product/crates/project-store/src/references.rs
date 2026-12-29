@@ -15,7 +15,7 @@ pub enum Choice<T> {
     Selected(T),
 }
 
-/// What to ask the person for. An absent version label stays absent.
+/// What to ask the person for. None means no recorded version label is available.
 /// The draft's label need not be the original file's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Request<'a> {
@@ -110,8 +110,9 @@ pub enum SourceCheck<'a> {
     Draft { opened_from: Option<Status<'a>> },
 }
 
-/// Map a saved or working pack's optional version into the existing source
-/// record. Only absence may use the empty string. Keep explicit labels verbatim.
+/// Map the optional version of a checked IF-13 saved pack or draft into a
+/// source record. A raw IF-12 evaluation cannot establish this label.
+/// Only absence may use the empty string. Keep explicit labels verbatim.
 pub fn stored_pack_version(label: Option<&str>) -> Result<&str, ProjectError> {
     match label {
         None => Ok(""),
@@ -123,7 +124,9 @@ pub fn stored_pack_version(label: Option<&str>) -> Result<&str, ProjectError> {
 }
 
 impl Source {
-    /// The label of the saved or working content, independent of its name.
+    /// The recorded label, independent of the name. None means unlabelled.
+    /// Older records cannot distinguish an omitted label from an explicit
+    /// empty one. This says nothing about which the original document used.
     pub fn version_label(&self) -> Option<&str> {
         let (Self::Saved { version, .. } | Self::Draft { version, .. }) = self;
         (!version.is_empty()).then_some(version.as_str())
