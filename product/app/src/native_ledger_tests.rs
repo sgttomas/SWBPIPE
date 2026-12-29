@@ -268,6 +268,20 @@ fn initial_command_lease_covers_canonicalization_and_decoding() {
     );
 }
 
+fn node_creation(list: &crate::Capabilities) -> &str {
+    use open_pipe_stress_operation_applier::editor::{Action, RecordKinds};
+    list.operations
+        .operations()
+        .find_map(|op| match &op.effect {
+            Action::Create {
+                record: RecordKinds::Fixed(kind),
+                ..
+            } if kind == "node" => Some(op.name.as_str()),
+            _ => None,
+        })
+        .expect("The installed catalogue must offer node creation")
+}
+
 fn measure_commands() {
     use crate::{Capabilities, Layer, command_ingress::Request, ingress::counting::measure};
     use serde_json::json;
@@ -308,6 +322,7 @@ fn measure_commands() {
             check("undo", &raw.to_string(), true);
         }
     }
+    let create = node_creation(&list);
     for item in [
         "0",
         "[]",
@@ -321,7 +336,7 @@ fn measure_commands() {
     ] {
         let data = format!("[{}0]", format!("{item},").repeat(4096));
         check(
-            "create_node",
+            create,
             &format!(r#"{{"id":"x","request":"R","arguments":{{"data":{data}}}}}"#),
             true,
         );
@@ -329,7 +344,7 @@ fn measure_commands() {
     let key = "k".repeat(65_536);
     let nested = format!("{}0{}", "[".repeat(125), "]".repeat(125));
     check(
-        "create_node",
+        create,
         &format!(r#"{{"id":"x","request":"R","arguments":{{"{key}":{nested}}}}}"#),
         true,
     );
@@ -337,13 +352,9 @@ fn measure_commands() {
     let mixed = format!(
         r#"{{"id":"x","request":"R","expected":{{"model":18446744073709551615}},"arguments":{{"position":1e2,"{key}":["{escaped}",1e80,-0,{{}}]}}}}"#
     );
-    check("create_node", &mixed, true);
-    check(
-        "create_node",
-        &mixed.replace("1e2", "1.00000000000000001"),
-        false,
-    );
-    check("create_node", &mixed.replace("1e80", "1e999"), false);
+    check(create, &mixed, true);
+    check(create, &mixed.replace("1e2", "1.00000000000000001"), false);
+    check(create, &mixed.replace("1e80", "1e999"), false);
     check("undo", &format!(r#"{{"{key}":0}}"#), false);
     check("undo", &format!(r#"{{"{key}":0,"{key}":1}}"#), false);
     check(
@@ -380,7 +391,8 @@ fn exercise_undo() {
     let edit = json!({"id":"add","request":"edit","expected":{"model":1},
         "arguments":{"target":"tip","position":0,"values":{"x":{"value":1,"unit":"m"},
         "y":{"value":2,"unit":"m"},"z":{"value":3,"unit":"m"}}}});
-    session.window("create_node", &edit.to_string()).unwrap();
+    let create = node_creation(&list);
+    session.window(create, &edit.to_string()).unwrap();
     let before = session.current();
     let unsaved = session.unsaved();
     let events = session.subscribe();
