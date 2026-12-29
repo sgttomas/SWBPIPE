@@ -573,18 +573,14 @@ impl Store {
         let (state, solve) = self.run_of(id)?;
         let state = self.state_hash(state)?;
         let solve = self.solve_name(solve)?;
-        // Why: A list exposes the selected fields even before the first evaluation is read.
-        if body.run.library.iter().any(|input| input.origin.is_some()) {
-            body.run
-                .library_bindings()
-                .map_err(|why| self.of_run(id, ProjectError::Damaged(why)))?;
-            if given(&body.run, &state, &solve) != body.given {
-                return Err(self.of_run(
-                    id,
-                    ProjectError::Damaged("Its library inputs or other sources changed.".into()),
-                ));
-            }
+        if given(&body.run, &state, &solve) != body.given {
+            return Err(ProjectError::Damaged(format!(
+                "Run {name}: Its inputs are not the ones recorded."
+            )));
         }
+        body.run
+            .library_bindings()
+            .map_err(|why| self.of_run(id, ProjectError::Damaged(why)))?;
         Ok(Some(RunHead {
             name,
             state,
