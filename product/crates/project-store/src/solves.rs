@@ -204,9 +204,7 @@ impl Store {
         let mut bytes = memory::FIXED;
         let mut scratch = 0;
         for database in self.databases() {
-            // Why: SQLite can hold a long text even in an integer column. Check the storage
-            // class before fetching a count or reference, and the widths of generated fields
-            // before relying on the per-row allowance. Each solve keeps its own state hash.
+            // Why: SQLite can hold a long text even in an integer column.
             let bad_count: bool = self.link.query_row(
                 &format!(
                     "SELECT EXISTS(SELECT 1 FROM {database}.layout WHERE typeof(rows) != 'integer')"
@@ -219,9 +217,9 @@ impl Store {
                     "A layout has an invalid row count.".into(),
                 ));
             }
-            // Why: A SHA-256 in hex takes 64 bytes. Even with an extended year the UTC time is shorter.
-            // SQLite may copy a whole annotation key during lookup, including the six-byte prefix.
+            // Why: SQLite may copy the whole annotation key during lookup, including the six-byte prefix.
             let target = "solve:".len() + crate::NAME_BYTES;
+            // Why: Each solve keeps its own 64-byte state hash. Even an extended UTC timestamp is shorter.
             for (table, text, lists, invalid) in [
                 (
                     "state",
