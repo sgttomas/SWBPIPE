@@ -6,6 +6,7 @@ import { useSelectionSessionState } from "./selectionSessionState.js";
 import { applySelection, emptySelection } from "./selectionState.js";
 
 export type Location = NonNullable<ViewProps["locate"]>;
+export type LocateResult = (location: Location | undefined, refreshOf?: Location, dismiss?: "earlier-only") => void;
 
 export type EntityRef = Readonly<{
   type: "project" | "material" | "section" | "node" | "pipe" | "support" | "component" | "load" | "combination" | "diagnostic";
@@ -76,7 +77,7 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     choose(key, view && hasDrawingPlace(view.geometry, key) ? {key} : undefined);
   }, [choose, session]);
   const request = earlier ?? liveRequest;
-  const locate = useCallback((location: Location | undefined, refreshOf?: Location) => {
+  const locate = useCallback<LocateResult>((location, refreshOf, dismiss) => {
     // Why: Changing units can refresh an open label but must never reopen a dismissed reading.
     if (refreshOf && refreshOf !== request) return;
     const current = session.snapshot();
@@ -86,7 +87,7 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     } else if (location) choose(location.key, location);
     else {
       inspect(undefined);
-      if (!earlier) publish(null);
+      if (!earlier && dismiss !== "earlier-only") publish(null);
     }
   }, [choose, document, earlier, publish, request, session, snapshot.openedAt]);
   const returnToModel = useCallback(() => {
