@@ -567,12 +567,32 @@
         "renumber by tool": ["Node a", "Node b", "Node c", "Node spare", "Revision"]
       }
     },
+    "SOW-031": {
+      "parts": {
+        "preview kept matches": ["Records in range", "Matching values", "Resolved operations"],
+        "change selected by kept attribute by panel": ["Current field values", "Revision"],
+        "change selected by kept attribute by tool": ["Current field values", "Revision"],
+        "preview quantity matches": ["Records in range", "Matching values", "Resolved operations"],
+        "change quantity by panel": ["Current field values", "Revision"],
+        "change quantity by tool": ["Current field values", "Revision"],
+        "refuse matching kept field by panel": ["Change refused"],
+        "refuse absent kept field by panel": ["Change refused"]
+      }
+    },
     "SOW-032": {
       "parts": {
         "undo renumber by panel": ["Revision"],
         "redo renumber by panel": ["Revision"],
         "undo renumber by tool": ["Revision"],
-        "redo renumber by tool": ["Revision"]
+        "redo renumber by tool": ["Revision"],
+        "undo attribute-selected change by panel": ["Revision"],
+        "redo attribute-selected change by panel": ["Revision"],
+        "undo attribute-selected change by tool": ["Revision"],
+        "redo attribute-selected change by tool": ["Revision"],
+        "undo quantity change by panel": ["Revision"],
+        "redo quantity change by panel": ["Revision"],
+        "undo quantity change by tool": ["Revision"],
+        "redo quantity change by tool": ["Revision"]
       }
     },
     "SOW-044": {
@@ -728,6 +748,15 @@
         "Model records",
         "Revision"
       ]
+    },
+    "SOW-234": {
+      "parts": {
+        "preview kept matches": ["Records in range", "Matching values", "Resolved operations"],
+        "change selected by kept attribute by panel": ["Current field values", "Revision"],
+        "change selected by kept attribute by tool": ["Current field values", "Revision"],
+        "refuse matching kept field by panel": ["Change refused"],
+        "refuse absent kept field by panel": ["Change refused"]
+      }
     }
   }
 }
