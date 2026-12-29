@@ -145,7 +145,7 @@ test("size refusals terminate at one row and a failed aggregate leaves the next 
   assert.deepEqual(single.requests.map(([,limit])=>limit),[1000,500,250,125,62,31,15,7,3,1]);
 
   const big=sample(6);
-  // Five pages of 6.8 MB each cross 32 MiB. The character count alone would fit.
+  // Why: Five 6.8 MB pages exceed 32 MiB in UTF-8 while their character count would fit.
   const ref="ø".repeat(3400000);
   await assert.rejects(big.read(reply=>{
     if (reply.page.limit>1) return refusal();
