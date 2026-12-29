@@ -572,3 +572,29 @@ test("history needs both unfiltered pages, solved names and positions, and the u
   assert.ok(population["Assistant’s solve"].has("Solved state name"));
   assert.ok(population["Open model after inspection"].has("Window drawing symbols"));
 });
+
+test("each recorded drawing observation is required even when the live table passes", () => {
+  const { evidence, gap, coverage } = projectCoverage("SOW-110", "REQ-041");
+  const live = evidence("DEL-10-04/follow-a-reading.json");
+  const recorded = evidence("DEL-10-04/recorded-drawing.json");
+  const all = [...live, ...recorded];
+  const population = requireProjectObservations(all, coverage["SOW-110"].parts, gap);
+  const parts = new Set(recorded.map(row => row.items[0].part));
+  assert.deepEqual(new Set(gap(live).missingParts), parts);
+  for (const part of ["Recorded support", "Recorded deleted support"]) {
+    for (const label of ["Window model selection", "Window drawing reactions", "Reaction node", "3D Mz"]) {
+      assert.ok(population[part].has(label), part + " / " + label);
+    }
+  }
+  for (const part of ["Return from support", "Return from node", "Return from member", "Return from tip", "Return after deletion"]) {
+    assert.ok(population[part].has("Window model selection") && population[part].has("Drawing revision"), part);
+  }
+  for (const row of recorded) {
+    const rest = all.filter(other => other !== row);
+    const part = row.items[0].part;
+    assert.deepEqual(gap(rest)?.missingParts, [part], row.id);
+    for (const change of [{status:"failed"}, {falsified:"passed"}, {observed:[{...row.observed[0],value:"wrong"}]}]) {
+      assert.deepEqual(gap([...rest, {...row, ...change}])?.missingParts, [part], row.id);
+    }
+  }
+});

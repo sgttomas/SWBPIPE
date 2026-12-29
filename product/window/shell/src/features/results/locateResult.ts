@@ -11,7 +11,7 @@ export function tablePlace(page:ResultTable, item:ResultRow) {
 
 /** Resolve the published ordinal in the same solve, using the kind's declared place. */
 export async function locateResult(session: Session, page: ResultTable, item: ResultRow,
-  revision: number, open?:(kind:string,basis:ResultBasis|null)=>Promise<NonNullable<Location["recorded"]>>): Promise<Location | undefined> {
+  revision: number, open?:(kind:string,basis:ResultBasis|null)=>Promise<Location["recorded"]>): Promise<Location | undefined> {
   if (item.value === null) return;
   const source = page.identity;
   const group = filterKey(page, item, "case");
@@ -22,6 +22,7 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
   const kind = filterKey(page, item, "kind");
   const args = {solve: source.solve, revision: source.revision, kind, basis: basis ?? {model:true}};
   const recorded = open && await open(kind, basis ?? null);
+  if (open && !recorded) return;
   const data = recorded ? recorded.initial :
     await session.send("read_view_array", JSON.stringify(args), {model: revision}) as ViewArray;
   if (!sameSource(data.identity, source) || data.current !== (!recorded && revision === source.revision)) {

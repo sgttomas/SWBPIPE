@@ -168,7 +168,7 @@ export function RecordedResults({session, revision, run, view, change, ordinal, 
           onClick={() => navigate(turn(view,true))}>Next</button>
       </div>
       {row && <>
-        <small>6 significant digits</small>
+        <Reading label="Recorded precision" text="6 significant digits"/>
         <div className="history-rows">
           {page.rows.map(item => <button type="button" key={item.ordinal} aria-pressed={row === item}
             aria-label={drawing.available ? ["Show recorded row "+item.ordinal,cell(page,item,"quantity"),

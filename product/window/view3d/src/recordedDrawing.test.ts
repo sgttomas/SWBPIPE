@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ViewHost } from "./arraySource.js";
-import { basis, cantilever, identity, reading } from "./fixture.test.js";
+import { basis, cantilever, identity, reading, record } from "./fixture.test.js";
 import { openRecordedDrawing } from "./recordedDrawing.js";
 
-function sample(count=1001) {
+function sample(count=1001,model=cantilever()) {
   const anchor={windowKey:8,openedAt:2,projectRevision:4,ordinal:count-1,id:"x"+(count-1)};
   const kind="global_nodal_displacement_x";
   const selected={identity,project_revision:4,ordinal:anchor.ordinal,id:anchor.id,current:false};
   const quantity={kind,basis,quantity:"Movement",sign:"Positive along X",place:"node",combine:"signed_component",count};
-  const geometry={...cantilever(),...selected,quantities:[quantity]};
+  const geometry={...model,...selected,quantities:[quantity]};
   const requests:number[][]=[];
   const controller=new AbortController();
   let open=true;
@@ -39,13 +39,14 @@ function sample(count=1001) {
     }};
     return openRecordedDrawing(host,anchor,identity,count,kind,basis,()=>open,controller.signal);
   };
-  return {read,requests,controller,kind,close:()=>{open=false;}};
+  return {read,requests,controller,kind,geometry,close:()=>{open=false;}};
 }
 
 test("a recorded group ends exactly at or beyond a page boundary and never repeats the chosen page",async()=>{
   for (const count of [999,1000,1001,2000]) {
     const {read,requests,controller,kind}=sample(count);
     const recorded=await read();
+    assert.ok(recorded);
     const array=await recorded.group(kind,basis,controller.signal);
     assert.deepEqual(requests,count<=1000 ? [[0,1000]] : [[0,1000],[1000,1000]]);
     assert.equal(array.entries.length,count);
@@ -109,4 +110,50 @@ test("reopening or cancelling during a read stops before the next page",async()=
     }),/no longer open/);
     assert.deepEqual(requests,[[0,1000]]);
   }
+});
+
+test("a bad continuation or fabricated component does not name a solved node",async()=>{
+  for (const bad of [{page:undefined},{page:{basis:null}}]) {
+    await assert.rejects(sample(1).read(reply=>Object.assign(reply,bad)),/does not continue the selected group/);
+  }
+  for (const id of ["spoofed-id","component:1:a"]) {
+    await assert.rejects(sample(1).read(reply=>{
+      Object.assign(reply.page.names,{[id]:{kind:"node",member:"a",name:null}});
+      return reply;
+    }),/label disagrees/);
+  }
+  const bend=sample(1,cantilever([record("bend","ø")]));
+  const withAlias=(id:string)=>bend.read(reply=>{
+    Object.assign(reply.page.names,{[id]:{kind:"bend",member:"ø",name:null}});
+    return reply;
+  });
+  await assert.rejects(withAlias("component:1:ø"),/label disagrees/);
+  assert.equal((await withAlias("component:2:ø"))?.initial.names?.["component:2:ø"].member,"ø");
+  const invalid=sample(1);
+  invalid.geometry.state="other";
+  await assert.rejects(invalid.read(),/drawing and recorded solve disagree/);
+  await assert.rejects(sample(1).read(reply=>{
+    reply.page.array.entries[0].row={...reply.page.array.entries[0].row,id:"another-row"};
+    return reply;
+  }),/selected row is absent/);
+});
+
+test("size refusals terminate at one row and a failed aggregate leaves the next read usable",async()=>{
+  const refusal=()=>{throw Error("The recorded drawing exceeds the reply size limit.");};
+  const single=sample(1);
+  await assert.rejects(single.read(refusal),/exceeds the reply size limit/);
+  assert.deepEqual(single.requests.map(([,limit])=>limit),[1000,500,250,125,62,31,15,7,3,1]);
+
+  const big=sample(6);
+  // Five pages of 6.8 MB each cross 32 MiB. The character count alone would fit.
+  const ref="ø".repeat(3400000);
+  await assert.rejects(big.read(reply=>{
+    if (reply.page.limit>1) return refusal();
+    const first=reply.page.array.entries[0];
+    first.row={...first.row,source_result_refs:[ref]};
+    return reply;
+  }),/32 MiB drawing limit.*table remains available/);
+  assert.deepEqual(big.requests.at(-1),[4,1]);
+  assert.equal((await big.read())?.initial.entries.length,6);
+  assert.deepEqual(big.requests.at(-1),[0,1000]);
 });

@@ -669,7 +669,21 @@
         "support removed": ["Drawing results", "Reaction node", "Table reading", "Selected", "Drawing revision", "Window model selection"],
         "earlier node": ["Drawing results", "Table reading", "Colour by", "Drawing node", "Drawing revision", "Window model selection"],
         "shared node": ["Window model selection", "Table reading"],
-        "shared pipe": ["Window model selection", "Table reading"]
+        "shared pipe": ["Window model selection", "Table reading"],
+        "Recorded reading": ["Recorded result", "Model comparison", "Solved position", "Result ID", "Result case", "Result axes", "Result component", "Recorded sign", "Recorded precision"],
+        "Recorded support": ["Drawing results", "Window model selection", "Table reading", "Selected", "Reaction node", "3D Fy", "3D Mz", "Window drawing symbols", "Window drawing reactions", "Window drawing shape", "Window drawing peak"],
+        "Recorded other case": ["Drawing case", "3D Mz"],
+        "Recorded node": ["Drawing results", "Window model selection", "Table reading", "Selected", "Solved position", "Window drawing shape"],
+        "Recorded member": ["Drawing results", "Window model selection", "Table reading", "Selected", "Result location", "Window drawing peak"],
+        "Recorded tip": ["Drawing results", "Window model selection", "Table reading", "Selected", "Solved position", "Recorded units", "Recorded value", "Window drawing peak"],
+        "Recorded stored tip": ["Recorded value"],
+        "Return from support": ["Selected", "Window model selection", "Drawing revision", "Window drawing symbols", "Window drawing reactions", "Window drawing shape", "Window drawing peak"],
+        "Return from node": ["Selected", "Window model selection", "Drawing revision"],
+        "Return from member": ["Selected", "Window model selection", "Drawing revision"],
+        "Return from tip": ["Selected", "Window model selection", "Drawing revision", "Window model records", "Node"],
+        "Delete live support": ["Revision", "Window model records", "Window drawing symbols"],
+        "Recorded deleted support": ["Recorded result", "Model comparison", "Solved position", "Result ID", "Result case", "Result axes", "Result component", "Recorded sign", "Recorded precision", "Drawing results", "Window model selection", "Table reading", "Selected", "Reaction node", "3D Fy", "3D Mz", "Window drawing symbols", "Window drawing reactions", "Window drawing shape", "Window drawing peak"],
+        "Return after deletion": ["Selected", "Window model selection", "Drawing revision", "Window model records", "Window drawing symbols", "Window drawing reactions", "Window drawing shape", "Window drawing peak"]
       }
     },
     "SOW-112": {

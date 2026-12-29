@@ -48,21 +48,26 @@ async function collect(read:Read,view:SolvedView,item:ViewQuantity,rows:number,s
       limit=Math.floor(limit/2);
       continue;
     }
-    budget-=encoder.encode(JSON.stringify(page)).length;
-    if (budget<0) throw Error("This quantity exceeds the 32 MiB drawing limit. Its recorded table remains available.");
     const end=Math.min(count,offset+limit);
-    const array=page.array;
-    if (page.offset!==offset || page.limit!==limit || page.total!==count || page.next!==(end<count ? end : null)
+    const array=page?.array;
+    if (!array?.identity || !page.basis || typeof page.basis!=="object"
+        || page.offset!==offset || page.limit!==limit || page.total!==count || page.next!==(end<count ? end : null)
         || page.kind!==kind || !("model" in page.basis ? !basis && page.basis.model===true : matches(page.basis,basis))
         || !sameSolve(array.identity,view) || !Array.isArray(array.entries) || array.entries.length!==end-offset
         || array.entries.some(entry=>entry.ordinal>=rows)
         || !page.names || typeof page.names!=="object" || Array.isArray(page.names)) {
       throw Error("The recorded drawing page does not continue the selected group.");
     }
+    budget-=encoder.encode(JSON.stringify(page)).length;
+    if (budget<0) throw Error("This quantity exceeds the 32 MiB drawing limit. Its recorded table remains available.");
     verifyPublication({...array,current:false},{...item,count:end-offset});
     for (const [id,label] of Object.entries(page.names)) {
-      const record=records.get(label.member ?? id);
-      if (!record || record.kind!==label.kind || (field(record,"name") ?? null)!==label.name
+      // Why: Native solved_record prefers a real ID, and only these fittings have component aliases.
+      const member=label?.member;
+      const record=records.get(member ?? id);
+      const invalidAlias=member!==undefined && (records.has(id) || !["bend","valve","flange"].includes(label.kind)
+        || id!=="component:"+encoder.encode(member).length+":"+member);
+      if (!record || !label || invalidAlias || record.kind!==label.kind || (field(record,"name") ?? null)!==label.name
           || field(record,"number")!==label.number || (names[id] && names[id].member!==label.member)) {
         throw Error("A drawing label disagrees with the recorded model.");
       }
@@ -80,7 +85,7 @@ async function collect(read:Read,view:SolvedView,item:ViewQuantity,rows:number,s
 
 /** One recorded row anchors geometry, its whole quantity and every additional overlay. */
 export async function openRecordedDrawing(host:ViewHost,anchor:Anchor,source:SolveIdentity,rows:number,
-  kind:string,basis:ResultBasis|null,isOpen:()=>boolean,signal:AbortSignal):Promise<RecordedDrawing> {
+  kind:string,basis:ResultBasis|null,isOpen:()=>boolean,signal:AbortSignal):Promise<RecordedDrawing|undefined> {
   const {ordinal,id,projectRevision}=anchor;
   const {solve,state,revision}=source;
   if (!Number.isSafeInteger(ordinal) || ordinal<0 || ordinal>=rows || !id) throw Error("Invalid recorded row.");
@@ -92,12 +97,12 @@ export async function openRecordedDrawing(host:ViewHost,anchor:Anchor,source:Sol
     const reply=await host.send("read_project_drawing",JSON.stringify({solve,state,revision,ordinal,id,query}),
       {model:projectRevision}) as Reply;
     check(active);
-    if (reply.current!==false || reply.project_revision!==projectRevision || !sameSolve(reply.identity,source)
+    if (!reply?.identity || reply.current!==false || reply.project_revision!==projectRevision || !sameSolve(reply.identity,source)
         || reply.ordinal!==ordinal || reply.id!==id) throw Error("The drawing belongs to another recorded row.");
     return reply;
   };
   const view=await read({view:"geometry"},signal) as Reply & SolvedView;
-  if (!sameSolve(view,source) || view.geometry.revision!==revision || !Array.isArray(view.document.records)
+  if (!sameSolve(view,source) || view.geometry?.revision!==revision || !Array.isArray(view.document?.records)
       || !Array.isArray(view.quantities) || view.quantities.some(q=>!Number.isSafeInteger(q.count) || q.count<=0)
       || view.quantities.reduce((total,q)=>total+q.count,0)!==rows) {
     throw Error("The drawing and recorded solve disagree.");
@@ -109,6 +114,7 @@ export async function openRecordedDrawing(host:ViewHost,anchor:Anchor,source:Sol
     return list[0];
   }
   const selected=publication(kind,basis);
+  if (selected.place==="case" || selected.place==="schedule") return;
   const initial=await collect(read,view,selected,rows,signal);
   if (!initial.entries.some(entry=>entry.ordinal===ordinal && entry.row.id===id)) {
     throw Error("The selected row is absent from the recorded quantity.");

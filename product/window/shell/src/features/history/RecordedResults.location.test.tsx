@@ -1,15 +1,17 @@
 import { act, assert, example, press, read, render, screen, waitFor } from "../model-file/test/window.js";
-import { fireEvent, renderHook } from "@testing-library/react";
+import { fireEvent, renderHook, within } from "@testing-library/react";
 import { outcome, service, trial } from "../../test/session.js";
-import { columns } from "../results/test/page.js";
+import { ResultsPanel } from "../results/ResultsPanel.js";
+import { columns, page as currentPage, row } from "../results/test/page.js";
 import { firstView } from "../result-export/csvTable.js";
-import { useModelSelection, type Location } from "../workspace/modelSelection.js";
+import { useModelSelection, type LocateResult, type Location } from "../workspace/modelSelection.js";
 import { original, pendingReply, result } from "./fixture.js";
 import { RecordedResults, type Page } from "./RecordedResults.js";
 import { recordedLocation } from "./useRecordedLocation.js";
 
 async function setup() {
-  const {session,emit}=await trial({read_project_drawing:service("Drawing")});
+  const {session,emit}=await trial({read_project_drawing:service("Drawing"),
+    read_view_array:service("Preview"),prepare_result_table:service("Results")});
   const view=firstView();
   const base=result({...original,query:view});
   const page:Page={...base,columns,located:null,
@@ -42,7 +44,7 @@ async function setup() {
     return {...common,page:{...query.page,kind:"movement",basis,total:10,next:null,names,array:{...group,identity,entries}}};
   };
   const locate=()=>recordedLocation(session,1,original,page,page.rows[1],new AbortController().signal);
-  return {session,emit,view,page,model,names,entries,locate};
+  return {session,emit,view,page,model,names,entries,locate,group};
 }
 
 example("a recorded row at the live revision keeps the live selection and its own result request",async()=>{
@@ -65,16 +67,23 @@ example("a recorded row at the live revision keeps the live selection and its ow
   act(()=>state().locate(location));
   assert.equal(state().request,location);
   assert.equal(state().selected,live.key);
+  act(()=>state().locate(undefined,live));
+  assert.equal(state().request,location);
+  act(()=>state().locate(undefined,undefined,"earlier-only"));
+  assert.equal(state().request,live);
+  act(()=>state().locate(location));
   act(()=>state().returnToModel());
   assert.equal(state().request,live);
   act(()=>state().locate(undefined,undefined,"earlier-only"));
+  assert.equal(state().request,live);
+  act(()=>state().locate(undefined,location));
   assert.equal(state().request,live);
   assert.equal(session.snapshot(),before);
   session.close();
 });
 
 example("a different value, sign, unit, frame, label, source or solved position cannot select a record",async()=>{
-  for (const change of ["value","sign","unit","frame","label","sources","coordinate","node","row","missing"]) {
+  for (const change of ["value","sign","unit","frame","label","sources","coordinate","node","row","missing","inherited"]) {
     const {page,model,entries,locate,session}=await setup();
     const item=entries[1];
     switch (change) {
@@ -88,6 +97,7 @@ example("a different value, sign, unit, frame, label, source or solved position 
       case "node": model.geometry.connections[0].nodes.node="b"; break;
       case "row": item.row.id="different"; break;
       case "missing": model.geometry.points=[]; break;
+      case "inherited": page.places=Object.create(page.places); break;
     }
     await assert.rejects(locate(),Error,change);
     session.close();
@@ -122,6 +132,95 @@ example("one click follows its exact row. Cancel, a newer row and leaving the pa
     await act(async()=>held.resolve(null));
     if (action==="cancel") assert.equal(screen.getByRole("status",{name:""}).textContent,"Cancelled");
     assert.equal(locations.length,action==="cancel" ? 0 : 1);
+  }
+  session.close();
+});
+
+example("the first current case click closes a recorded drawing, clears B and keeps the chosen row and notice",async()=>{
+  const {session,emit,locate}=await setup();
+  emit({event:"outcome",revision:1,current:true,report:outcome("live",1)});
+  const recorded=await locate();
+  assert.ok(recorded?.recorded);
+  const identity={solve:"live",revision:1,state:"model-1"};
+  const total={...row(8),cells:[...row(8).cells]};
+  total.cells[0]="Case total";
+  total.cells[9]="total";
+  session.send=async name=>{
+    if (name==="prepare_result_table") return currentPage({identity,rows:[row(7),total],total:2});
+    assert.equal(name,"read_view_array");
+    return {identity,current:true,place:"case",entries:[]};
+  };
+  const snapshot=session.snapshot();
+  function Window() {
+    const nav=useModelSelection(session,snapshot);
+    return <>
+      <button onClick={()=>nav.pick({kind:"node",id:"N-7"})}>Pick B</button>
+      <button onClick={()=>nav.locate(recorded)}>Inspect A</button>
+      <output aria-label="Live selection">{nav.selected?.id}</output>
+      <output aria-label="Inspected solve">{nav.request?.source?.solve}</output>
+      <ResultsPanel session={session} snapshot={snapshot} close={()=>assert.fail()}
+        selected={nav.selected} onLocateResult={nav.locate}/>
+    </>;
+  }
+  render(<Window/>);
+  const table=await screen.findByRole("table",{name:"Solved results"});
+  const [,first,second]=within(table).getAllByRole("row");
+  press("Pick B");
+  press("Inspect A");
+  assert.equal(await read("Inspected solve"),original.solve);
+  assert.equal(await read("Live selection"),"N-7");
+  assert.equal(first.getAttribute("aria-selected"),"true");
+  fireEvent.click(second);
+  assert.equal(await read("Result location"),"This reading has no location on the drawing.");
+  assert.equal(await read("Inspected solve"),"");
+  assert.equal(await read("Live selection"),"");
+  assert.equal(await read("Quantity"),"Case total");
+  assert.equal(within(table).getByRole("row",{selected:true}),second);
+  assert.equal(snapshot,session.snapshot());
+  session.close();
+});
+
+for (const absent of [true,false]) {
+  example("a recorded "+(absent?"case total":"bad connection")+" dismisses only the earlier drawing",async()=>{
+    const {session,view,model,group}=await setup();
+    if (absent) group.place="case";
+    else Object.assign(model.geometry.connections[0],{nodes:{}});
+    const send=session.send;
+    const calls:string[]=[];
+    session.send=async(name,text,expected)=>{
+      if (name==="read_project_drawing") calls.push(JSON.parse(text).query.view);
+      return send(name,text,expected);
+    };
+    const dismissals:unknown[]=[];
+    render(<RecordedResults session={session} run={original} revision={1} view={view}
+      onLocate={(...args)=>dismissals.push(args)} change={()=>assert.fail()} mark={()=>{}}/>);
+    await read("Recorded rows");
+    press("Show recorded in model");
+    await screen.findByText(absent ? "No drawing location" : /recorded drawing connections disagree/);
+    assert.deepEqual(dismissals,[[undefined,undefined,"earlier-only"]]);
+    assert.deepEqual(calls,absent ? ["geometry"] : ["geometry","group"]);
+    assert.equal(await read("Recorded value"),"-0.493647 mm");
+    session.close();
+  });
+}
+
+example("filter, units and page changes dismiss only the History request they replace",async()=>{
+  const {session,view}=await setup();
+  const calls:Parameters<LocateResult>[]=[];
+  render(<RecordedResults session={session} run={original} revision={1} view={view}
+    onLocate={(...args)=>calls.push(args)} change={()=>{}} mark={()=>{}}/>);
+  await read("Recorded rows");
+  for (const change of [
+    ()=>fireEvent.change(screen.getByLabelText("Find a result"),{target:{value:"support"}}),
+    ()=>fireEvent.change(screen.getByLabelText("Recorded units"),{target:{value:"si"}}),
+    ()=>press("Next"),
+  ]) {
+    press("Show recorded in model");
+    await waitFor(()=>assert.equal(calls.length,1));
+    const prior=calls.shift()![0];
+    assert.ok(prior?.recorded);
+    change();
+    assert.deepEqual(calls.shift(),[undefined,prior,"earlier-only"]);
   }
   session.close();
 });

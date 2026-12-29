@@ -25,11 +25,12 @@ function checkPlace(page:Page,location:Location) {
   const {geometry,document}=recorded.view;
   const record=document.records.find(r=>r.id===key.id && r.kind===key.kind);
   const part=geometry.connections.find(c=>c.id===key.id && c.kind===key.kind);
-  if (!record || (key.kind!=="node" && (!part || !Object.entries(part.nodes).every(([name,id])=>
+  if (!record || (key.kind!=="node" && (!part?.nodes || !Object.keys(part.nodes).length
+      || !Object.entries(part.nodes).every(([name,id])=>
       record.fields[name]?.entered?.value===id)))) throw Error("The recorded drawing connections disagree.");
   if (key.kind==="node" || key.kind==="support") {
     const node=key.kind==="node" ? key.id : part?.nodes.node;
-    const point=page.places[entity];
+    const point=Object.hasOwn(page.places,entity) && page.places[entity];
     const matches=geometry.points.filter(p=>p.id===node);
     if (!point || point.id!==node || matches.length!==1 || matches[0].metres.length!==3
         || !point.metres.every((n,i)=>Number.isFinite(n) && n===matches[0].metres[i])) {
