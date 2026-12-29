@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 from product.checks import assurance_run, verdict, window_assets
-from . import engine_action, scene, supplied
+from . import engine_action, pack_free, scene, supplied
 
 
 def executable(output: str, target: Path, *, engine=False) -> Path:
@@ -306,6 +306,8 @@ def verify(result, built, steps: Path) -> int:
             raise ValueError("This trial requires a session without supplied results")
         check_actions(launch, expected, file in setups and not observed_files[file],
                       steps.resolve().parents[2] / "app/tests/fixtures", choices[file])
+        if file == "steps/DEL-08-01/mechanics-without-pack.json":
+            pack_free.verify(launch, result["steps"])
         action_ids = [row["id"] for row in launch["actions"]]
         observed_files[file].append((action_ids, launch["ending"]))
         for row in launch["actions"]:
