@@ -635,3 +635,127 @@ fn undoing_a_turn_requires_releasing_the_confirmation_before_the_weight() {
     redo(&mut h, &[1, 2, 3]);
     assert_eq!(state(&h), held);
 }
+
+fn rounded_split_weight(station: Option<f64>, companion: bool, replace: bool) {
+    let list = requests::catalogue();
+    let mut data = beam::geometry(beam::properties());
+    for (id, coordinates) in [
+        ("root", [1e6, 1e6, 0.]),
+        ("tip", [1e6 + 0.03, 1e6 + 0.01, 0.01]),
+    ] {
+        for (key, value) in ["x", "y", "z"].into_iter().zip(coordinates) {
+            beam::q(beam::get(&mut data, id), key, value, "m");
+        }
+    }
+    let mut case = beam::row("case", "case");
+    beam::list(&mut case, "loads", &[]);
+    data.records.push(case);
+    let mut h = History::new(Editor::new(&list, Model::from_records(data).unwrap(), ()).unwrap());
+    let (kind, field, unit, prefix) = if station.is_some() {
+        ("point_load", "force_z", "N", "force_")
+    } else {
+        ("distributed_load", "z", "N/m", "")
+    };
+    let mut values = json!({"element":"pipe","is_weight":true,"axes":"local"});
+    for (key, value) in [("x", 1.), ("y", 2.), ("z", -5.)] {
+        values[format!("{prefix}{key}")] = json!({"value":value,"unit":unit});
+    }
+    if let Some(distance) = station {
+        values["distance"] = json!({"value":distance,"unit":"m"});
+    }
+    let create = json!({"id":"create","operation":"create_primitive_load","arguments":{
+        "record":kind,"target":"W","position":0,"case":"case","values":values}})
+    .to_string();
+    h.apply(Assistant, "first", &create).unwrap();
+    if replace {
+        let set = |id, value| {
+            json!({"id":id,"operation":"update_load","arguments":{
+            "record":kind,"target":"W","values":{(field):{"value":value,"unit":unit}}}})
+        };
+        h.apply(
+            Assistant,
+            "second",
+            &json!([set("change", -6.), set("restore", -5.)]).to_string(),
+        )
+        .unwrap();
+    } else {
+        undo(&mut h, 1);
+        h.apply(Assistant, "second", &create).unwrap();
+    }
+    let mut copy: Value = serde_json::from_str(&copy_pipe()).unwrap();
+    copy["arguments"]["run"]["transform"]["translation"] = json!({"x":0,"y":0,"z":16,"unit":"m"});
+    h.apply(Person, "copy", &copy.to_string()).unwrap();
+    let original = "pipe-copy:W";
+    assert_eq!(
+        h.model()
+            .get(original)
+            .unwrap()
+            .quantity(field)
+            .unwrap()
+            .value,
+        -5.
+    );
+    h.apply(Person, "cut", &cut("pipe-copy", "x", 0.3)).unwrap();
+    let id = if companion {
+        "x-tail:pipe-copy:W"
+    } else {
+        original
+    };
+    let weight = h.model().get(id).unwrap();
+    let on_tail = companion || station.is_some_and(|d| d > 0.01);
+    assert_eq!(
+        weight.text("element"),
+        Some(if on_tail { "x-tail" } else { "pipe-copy" })
+    );
+    assert_ne!(weight.quantity(field).unwrap().value, -5.);
+    assert_eq!(source(&h, id, field), source(&h, "W", field));
+    assert!(source(&h, id, field).pending);
+    h.apply(Person, "inspect", &confirm(id, field)).unwrap();
+    assert!(source(&h, id, field).confirmation.is_some());
+    let confirmed = state(&h);
+    let path = format!("{id}.{field}");
+    if replace {
+        refused(&mut h, UndoRequest(2), 5, &path);
+        undo(&mut h, 1);
+        h.travel(Person, "withdraw", UndoRequest(2)).unwrap();
+        assert!(source(&h, id, field).pending);
+        redo(&mut h, &[2, 5]);
+    } else {
+        undo(&mut h, 4);
+        redo(&mut h, &[1, 3, 4]);
+        refused(&mut h, RedoStep(5), 5, &path);
+        undo(&mut h, 3);
+        redo(&mut h, &[2, 3, 4, 5]);
+    }
+    assert_eq!(state(&h), confirmed);
+}
+
+#[test]
+fn rounded_split_original_rejects_an_alternate_entry() {
+    rounded_split_weight(None, false, false);
+}
+
+#[test]
+fn rounded_split_companion_rejects_an_alternate_entry() {
+    rounded_split_weight(None, true, false);
+}
+
+#[test]
+fn rounded_split_original_requires_the_confirmed_request() {
+    rounded_split_weight(None, false, true);
+}
+
+#[test]
+fn rounded_split_companion_requires_the_confirmed_request() {
+    rounded_split_weight(None, true, true);
+}
+
+#[test]
+fn rounded_split_point_on_the_first_piece_requires_the_confirmed_request() {
+    rounded_split_weight(Some(0.005), false, true);
+}
+
+#[test]
+fn rounded_split_point_on_the_second_piece_requires_the_confirmed_request() {
+    rounded_split_weight(Some(0.02), false, true);
+}
