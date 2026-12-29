@@ -1,4 +1,6 @@
 //! Bind a report to the immutable solve record before asking for rows or messages.
+use crate::table::Span;
+use crate::table::Span::Text;
 use crate::{BATCH, PreparedPdf, Table, Units, add_results, case_label};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -196,14 +198,6 @@ fn solve_sections<'m, 'r>(
     Ok((report, run))
 }
 
-fn fact(text: &str) -> String {
-    if text.trim().is_empty() {
-        "Missing".into()
-    } else {
-        crate::model_input::quoted(text)
-    }
-}
-
 fn add_not_solved(
     report: &mut Table,
     record: &SolveHead,
@@ -237,21 +231,15 @@ fn add_not_solved(
         };
         row += 1;
         let name = crate::case_name(model, &case.basis, &case.id);
-        let title = format!(
-            "Not solved | Basis {} | ID {} | Name {}",
-            fact(&case.basis),
-            fact(&case.id),
-            fact(name.unwrap_or_default()),
-        );
-        let reason = std::iter::once(format!("Reason {}", fact(reason)));
-        let missing = places
-            .is_empty()
-            .then(|| "Affected references Missing".to_string());
-        let references = places
-            .iter()
-            .enumerate()
-            .map(|(index, place)| format!("Affected reference {} {}", index + 1, fact(place)));
-        report.result_outcome(row, &title, reason.chain(missing).chain(references))?;
+        let title = [
+            Text("Not solved | Basis "),
+            Span::fact(&case.basis),
+            Text(" | ID "),
+            Span::fact(&case.id),
+            Text(" | Name "),
+            Span::fact(name.unwrap_or_default()),
+        ];
+        report.result_outcome(row, &title, reason, places)?;
     }
     Ok(())
 }

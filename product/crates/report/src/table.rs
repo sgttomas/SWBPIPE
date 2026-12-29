@@ -1,6 +1,10 @@
+mod indexed;
+
 use crate::Units;
 use crate::buffer::{Budget, PreparedPdf, Render};
 use crate::pdf::{Page, Pdf, text};
+use indexed::Indexed;
+pub(super) use indexed::{Scalar, Span};
 use std::fmt::Write;
 use swbpipe_project_store::{Lease, ProjectError};
 use swbpipe_results::reader::{Identity, Place, Row};
@@ -193,19 +197,28 @@ impl<'a> Detail<'a> {
 enum Heading<'a> {
     Lines(&'a [Line]),
     Result(Detail<'a>, usize),
+    Indexed(Indexed<'a>, usize),
 }
 
 impl Heading<'_> {
     fn len(self) -> usize {
         match self {
             Self::Lines(lines) => lines.len(),
-            Self::Result(_, count) => count,
+            Self::Result(_, count) | Self::Indexed(_, count) => count,
         }
     }
 
     fn paint(self, table: &mut Table, mut inset: usize) -> Render {
         match self {
             Self::Lines(lines) => table.paint(lines, inset),
+            Self::Indexed(label, _) => {
+                let mut next = Some(label);
+                while let Some(line) = next {
+                    next = line.paint(table, inset)?;
+                    inset += LEADING;
+                }
+                Ok(())
+            }
             Self::Result(label, _) => {
                 let mut next = Some(label);
                 while let Some(line) = next {
@@ -221,11 +234,13 @@ impl Heading<'_> {
 enum Part<'a> {
     Block(std::vec::IntoIter<Line>),
     Detail(Option<Detail<'a>>),
+    Indexed(Option<Indexed<'a>>),
 }
 
 enum PageLine<'a> {
     Cells(Line),
     Detail(Detail<'a>),
+    Indexed(Indexed<'a>),
 }
 
 impl<'a> Part<'a> {
@@ -240,6 +255,7 @@ impl<'a> Part<'a> {
     fn height_up_to(&self, table: &mut Table, limit: usize) -> usize {
         match self {
             Self::Block(lines) => lines.len().min(limit),
+            Self::Indexed(cursor) => cursor.map_or(0, |line| line.height_up_to(limit)),
             Self::Detail(cursor) => cursor.map_or(0, |d| d.measure(table, limit)),
         }
     }
@@ -247,6 +263,11 @@ impl<'a> Part<'a> {
     fn next(&mut self, table: &mut Table) -> Option<PageLine<'a>> {
         match self {
             Self::Block(lines) => lines.next().map(PageLine::Cells),
+            Self::Indexed(next) => {
+                let line = (*next)?;
+                *next = line.advance();
+                Some(PageLine::Indexed(line))
+            }
             Self::Detail(next) => {
                 let line = (*next)?;
                 *next = line.read(table);
@@ -330,14 +351,14 @@ pub(super) struct Table<'a> {
 }
 
 // Why: Keep keys reversible when a standard PDF font lacks a glyph. Never substitute a question mark.
-fn append_glyph(line: &mut String, c: char) -> usize {
+fn append_glyph(line: &mut impl LineText, c: char) -> usize {
     match c {
         '~' => {
-            line.push_str("~~");
+            line.write_str("~~").unwrap();
             2
         }
         ' '..='}' | '¡'..='¬' | '®'..='ÿ' => {
-            line.push(c);
+            line.write_char(c).unwrap();
             1
         }
         _ => {
@@ -384,53 +405,73 @@ impl<'a> Wrapped<'a> {
         Some(c)
     }
 
-    // Why: A soft break stands for a space. Mark hard breaks and keep each encoded glyph on one line.
     fn next_line(&mut self, width: usize, line: &mut String) -> bool {
-        assert!(
-            width >= 11,
-            "Allow one six-digit Unicode escape and a join marker"
-        );
         if self.done {
             return false;
         }
-        line.clear();
-        let mut used = 0;
-        let mut space = None;
-        let mut hard = (0, *self);
-        let mut previous_space = false;
-        while let Some(c) = self.next_char() {
-            // Why: PDF readers can collapse repeated spaces and discard whitespace at a line boundary.
-            if c == ' '
-                && (line.is_empty()
-                    || (self.prefix.is_empty() && self.tail.is_empty())
-                    || previous_space)
-            {
-                line.push_str("~{0020}");
-                used += 7;
-            } else {
-                if c == ' ' {
-                    space = Some((line.len(), *self));
-                }
-                used += append_glyph(line, c);
-            }
-            if used > width {
-                let join = space.is_none();
-                let (end, resume) = space.unwrap_or(hard);
-                line.truncate(end);
-                if join {
-                    line.push_str("~+");
-                }
-                *self = resume;
-                return true;
-            }
-            previous_space = c == ' ';
-            if used <= width - 2 {
-                hard = (line.len(), *self);
-            }
-        }
-        self.done = true;
+        self.done = !wrap(self, Self::next_char, width, line);
         true
     }
+}
+
+trait LineText: Write {
+    fn len(&self) -> usize;
+    fn truncate(&mut self, len: usize);
+}
+
+impl LineText for String {
+    fn len(&self) -> usize {
+        String::len(self)
+    }
+    fn truncate(&mut self, len: usize) {
+        String::truncate(self, len)
+    }
+}
+
+// Why: A soft break stands for a space. Mark hard breaks and keep each encoded glyph on one line.
+fn wrap<C: Copy>(
+    cursor: &mut C,
+    next: impl Fn(&mut C) -> Option<char>,
+    width: usize,
+    line: &mut impl LineText,
+) -> bool {
+    assert!(
+        width >= 11,
+        "Allow one six-digit Unicode escape and a join marker"
+    );
+    line.truncate(0);
+    let mut used = 0;
+    let mut space = None;
+    let mut hard = (0, *cursor);
+    let mut previous_space = false;
+    while let Some(c) = next(cursor) {
+        // Why: PDF readers can collapse repeated spaces and discard whitespace at a line boundary.
+        let mut peek = *cursor;
+        if c == ' ' && (line.len() == 0 || previous_space || next(&mut peek).is_none()) {
+            line.write_str("~{0020}").unwrap();
+            used += 7;
+        } else {
+            if c == ' ' {
+                space = Some((line.len(), *cursor));
+            }
+            used += append_glyph(line, c);
+        }
+        if used > width {
+            let join = space.is_none();
+            let (end, resume) = space.unwrap_or(hard);
+            line.truncate(end);
+            if join {
+                line.write_str("~+").unwrap();
+            }
+            *cursor = resume;
+            return true;
+        }
+        previous_space = c == ' ';
+        if used <= width - 2 {
+            hard = (line.len(), *cursor);
+        }
+    }
+    false
 }
 
 fn wrapped(text: &str, width: usize) -> impl Iterator<Item = String> + '_ {
@@ -547,8 +588,9 @@ impl<'a> Table<'a> {
     pub fn result_outcome(
         &mut self,
         number: usize,
-        heading: &str,
-        entries: impl Iterator<Item = String>,
+        heading: &[Span],
+        reason: &str,
+        places: &[String],
     ) -> Render {
         if number == 1 {
             self.section(
@@ -557,8 +599,16 @@ impl<'a> Table<'a> {
                 &[(38, "Row"), (92, "Recorded case and combination outcomes")],
             )?;
         }
-        // Why: Keeping a page-long reason together would leave the heading alone on the first sheet.
-        let parts = entries.flat_map(|s| detail(&s)).map(|line| vec![line]);
+        let reason = std::iter::once(Indexed::reason(reason));
+        let missing = places.is_empty().then(Indexed::missing_places);
+        let references = places
+            .iter()
+            .enumerate()
+            .map(|(i, s)| Indexed::reference(i + 1, s));
+        let parts = reason
+            .chain(missing)
+            .chain(references)
+            .map(|line| Part::Indexed(Some(line)));
         self.indexed_blocks("Outcome row", number, heading, parts)
     }
 
@@ -663,7 +713,7 @@ impl<'a> Table<'a> {
     pub fn definition(
         &mut self,
         number: usize,
-        heading: &str,
+        heading: &[Span],
         entries: impl Iterator<Item = String>,
     ) -> Render {
         self.indexed("Definition row", number, heading, entries)
@@ -673,34 +723,33 @@ impl<'a> Table<'a> {
         &mut self,
         label: &str,
         number: usize,
-        heading: &str,
+        heading: &[Span],
         entries: impl Iterator<Item = String>,
     ) -> Render {
-        self.indexed_blocks(label, number, heading, entries.map(|entry| detail(&entry)))
+        self.indexed_blocks(
+            label,
+            number,
+            heading,
+            entries.map(|entry| Part::block(detail(&entry))),
+        )
     }
 
-    fn indexed_blocks(
+    fn indexed_blocks<'r>(
         &mut self,
         label: &str,
         number: usize,
-        heading: &str,
-        entries: impl Iterator<Item = Block>,
+        heading: &'r [Span<'r>],
+        entries: impl Iterator<Item = Part<'r>>,
     ) -> Render {
-        let title: Block = lines(heading, X[0], BOLD, 110).collect();
-        let owner = if title.len() <= 8 {
-            title.clone()
+        let title = Indexed::title(heading);
+        let height = title.height_up_to(MAX_ID_LINES + 1);
+        let owner = if height <= MAX_ID_LINES {
+            Heading::Indexed(title, height)
         } else {
-            detail(&format!("{label} {number}"))
+            Heading::Indexed(Indexed::continuation(label, number), 1)
         };
-        let parts = std::iter::once(title).chain(entries);
-        self.draw(
-            number,
-            &[],
-            false,
-            parts.map(Part::block),
-            Heading::Lines(&owner),
-            None,
-        )
+        let parts = std::iter::once(Part::Indexed(Some(title))).chain(entries);
+        self.draw(number, &[], false, parts, owner, None)
     }
 
     pub fn empty(&mut self, message: &str) -> Render {
@@ -948,6 +997,9 @@ impl<'a> Table<'a> {
             let inset = 12 + (leading + repeated.len() + index) * LEADING;
             match part {
                 PageLine::Cells(line) => self.paint(std::slice::from_ref(line), inset)?,
+                PageLine::Indexed(line) => {
+                    line.paint(self, inset)?;
+                }
                 PageLine::Detail(line) => {
                     line.paint(self, inset)?;
                 }

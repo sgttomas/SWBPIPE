@@ -1,5 +1,6 @@
 //! Project a recorded IF-15 evaluation into IF-12's display cells without running a pack.
 use crate::rule_sources::required;
+use crate::table::Span::{Index, Quoted, Text};
 use crate::{BATCH, Table, model_input::quoted, rule_sources};
 use std::collections::{BTreeMap, BTreeSet};
 use swbpipe_project_store::{self as store, Memory, Project, ProjectError, Run};
@@ -259,12 +260,16 @@ fn print(
         warnings,
         inputs,
     ] = view.original_cells(0);
-    let title = format!(
-        "Evaluation {index} | Pack {} | Rule {} | ID {}",
-        quoted(&view.rule_pack),
-        quoted(&rule),
-        quoted(&e.rule_id)
-    );
+    let title = [
+        Text("Evaluation "),
+        Index(index),
+        Text(" | Pack "),
+        Quoted(&view.rule_pack),
+        Text(" | Rule "),
+        Quoted(&rule),
+        Text(" | ID "),
+        Quoted(&e.rule_id),
+    ];
     let mut details = vec![format!("Outcome {outcome} | Ratio {ratio}")];
     if let Some(basis) = &e.basis {
         details.push(format!(

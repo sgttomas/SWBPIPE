@@ -1,5 +1,9 @@
 //! The rule pack reference and the library inputs belong to the selected run.
 //! A draft's checksum identifies its working contents, independently of the file it came from.
+use crate::table::{
+    Scalar,
+    Span::{Quoted, Text},
+};
 use crate::{Table, model_input::quoted};
 use swbpipe_model_records::document_validator::is_file_name;
 use swbpipe_project_store::{ProjectError, RunHead, Source, references::stored_pack_version};
@@ -124,7 +128,7 @@ pub(super) fn print(report: &mut Table, head: &RunHead) -> Result<(), ProjectErr
     report.indexed(
         "Source index",
         0,
-        &format!("Run {}", head.name),
+        &[Text("Run "), Text(&head.name)],
         details
             .into_iter()
             .chain(
@@ -142,12 +146,15 @@ pub(super) fn print(report: &mut Table, head: &RunHead) -> Result<(), ProjectErr
         required(&input.input_id, "library input identifier")?;
         required(&input.value.unit, "library input unit")?;
         let (name, digest) = identity(&input.source)?;
-        let title = format!(
-            "Library input {} | {} {}",
-            quoted(&input.input_id),
-            input.value.value,
-            input.value.unit
-        );
+        let value = Scalar::number(input.value.value);
+        let title = [
+            Text("Library input "),
+            Quoted(&input.input_id),
+            Text(" | "),
+            Text(value.as_str()),
+            Text(" "),
+            Text(&input.value.unit),
+        ];
         let label = version(input.source.version_label());
         let file = origin(&input.source);
         let checksum = format!("Library SHA-256 {digest}");

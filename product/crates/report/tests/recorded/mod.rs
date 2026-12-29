@@ -761,7 +761,7 @@ mod cell_memory {
         }
     }
 
-    struct Limit(&'static str, u64);
+    struct Limit(Option<(&'static str, u64)>);
     #[derive(Debug)]
     struct Credit;
     impl Lease for Credit {
@@ -779,8 +779,10 @@ mod cell_memory {
     }
     impl Memory for Limit {
         fn reserve(&self, what: &str, bytes: u64) -> Result<Box<dyn Lease>, String> {
-            if what == self.0 {
-                if bytes > self.1 {
+            if let Some((label, limit)) = self.0
+                && what == label
+            {
+                if bytes > limit {
                     return Err("Cell budget exhausted".into());
                 }
                 observe(|s| {
@@ -860,6 +862,79 @@ mod cell_memory {
         check(&p, &id, Results(Units::Stored), "PDF detail", 253);
     }
 
+    #[test]
+    fn long_definition_title_stays_bounded() {
+        check_text("title");
+    }
+
+    #[test]
+    fn long_reason_stays_bounded() {
+        check_text("reason");
+    }
+
+    #[test]
+    fn long_affected_reference_stays_bounded() {
+        check_text("reference");
+    }
+
+    fn check_text(field: &str) {
+        use swbpipe_report::RecordedParts::CasesAndCombinations;
+        let long = format!("A{}", " ".repeat(65535));
+        let p = Project::new().unwrap();
+        let name = if field == "title" { &long } else { "Cold" };
+        let m = names::model_with_bases(&[("case", "COLD", Some(name))]);
+        let answer = CaseOutcome {
+            basis: "load_case".into(),
+            id: "COLD".into(),
+            result: CaseEnd::NotSolved {
+                reason: if field == "reason" {
+                    long.clone()
+                } else {
+                    "Blocked".into()
+                },
+                places: vec![if field == "reference" {
+                    long.clone()
+                } else {
+                    "N1".into()
+                }],
+            },
+        };
+        let id = record(
+            &p,
+            &m,
+            field,
+            3,
+            displacement_rows(1, -1.),
+            "{}",
+            vec![answer],
+        );
+        let parts = if field == "title" {
+            CasesAndCombinations {
+                results: None,
+                warnings: false,
+            }
+        } else {
+            Results(Units::Stored)
+        };
+        let prepare = || prepare_recorded_pdf(&p, &id, kinds(), parts, &Limit(None));
+        let warm = prepare().unwrap();
+        SAMPLE.set(Some(Sample::default()));
+        let pdf = prepare().unwrap();
+        let measured = SAMPLE.take().unwrap();
+        assert!(pdf.chunks().eq(warm.chunks()));
+        assert!(pdf.byte_count() > 128 * 1024);
+        assert!(measured.above_output <= 512 * 1024, "{field} {measured:?}");
+        SAMPLE.set(Some(Sample {
+            cancel: true,
+            ..Default::default()
+        }));
+        let stopped = prepare();
+        let cancelled = SAMPLE.take().unwrap();
+        assert!(matches!(stopped,Err(ProjectError::Memory{reason,..}) if reason=="Interrupted"));
+        assert!(cancelled.output > 128 * 1024);
+        assert!(warm.chunks().eq(pdf.chunks()));
+    }
+
     fn check(
         p: &Project,
         id: &Identity,
@@ -870,7 +945,7 @@ mod cell_memory {
         let prepare = |pool: &dyn Memory| prepare_recorded_pdf(p, id, kinds(), parts, pool);
         let first = prepare(&Available).unwrap();
         SAMPLE.set(Some(Sample::default()));
-        let pdf = prepare(&Limit(label, bytes)).unwrap();
+        let pdf = prepare(&Limit(Some((label, bytes)))).unwrap();
         let measured = SAMPLE.take().unwrap();
         assert!(first.chunks().eq(pdf.chunks()));
         // Why: Keeping every wrapped cell used several megabytes beside the PDF. Allow room for the original reader batches.
@@ -895,13 +970,13 @@ mod cell_memory {
             cancel: true,
             ..Default::default()
         }));
-        let stopped = prepare(&Limit(label, bytes));
+        let stopped = prepare(&Limit(Some((label, bytes))));
         let cancelled = SAMPLE.take().unwrap();
         assert!(
             matches!(stopped, Err(ProjectError::Memory { reason, .. }) if reason == "Interrupted")
         );
         assert_eq!(cancelled.releases, 1);
-        let short = prepare(&Limit(label, bytes - 1));
+        let short = prepare(&Limit(Some((label, bytes - 1))));
         assert!(matches!(
             short, Err(ProjectError::Memory { what, bytes: n, reason })
                 if what == label && n == bytes && reason == "Cell budget exhausted"

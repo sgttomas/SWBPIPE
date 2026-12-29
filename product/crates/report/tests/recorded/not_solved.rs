@@ -396,3 +396,67 @@ fn continuation_pages_retain_the_outcome_identity_and_every_reference_in_order()
     }
     assert_eq!(content.join(" ").replace("~+ ", ""), expected);
 }
+
+#[test]
+fn quoted_outcomes_keep_the_eight_line_title_and_flow_into_the_remaining_space() {
+    // Why: The name starts on line two. Six joined 108-character lines and 110 more fit including both quotes.
+    for length in [756, 757] {
+        let p = Project::new().unwrap();
+        let name = "Q".repeat(length);
+        let m = names::model_with_bases(&[("case", "COLD", Some(&name))]);
+        let reason = format!("{}\"{}{}", "A".repeat(118), "B".repeat(6800), char::MAX);
+        let mut references: Vec<String> = (1..=103).map(|i| format!("r{i:03}")).collect();
+        references[19] = "P".repeat(3100);
+        references[20] = "   ".into();
+        let places: Vec<_> = references.iter().map(String::as_str).collect();
+        let id = record(
+            &p,
+            &m,
+            "interrupted",
+            3,
+            displacement_rows(1, -1.),
+            "{}",
+            vec![unsolved("load_case", "COLD", &reason, &places)],
+        );
+        let pdf = report(&p, &id, Results(Units::Stored));
+        let pages = identified(&pdf, &id);
+        assert!(pages.len() >= 4);
+        let title = format!(r#"Not solved | Basis "load_case" | ID "COLD" | Name "{name}""#);
+        let mut all = Vec::new();
+        for (i, page) in pages[1..].iter().enumerate() {
+            let body = outcomes(page);
+            assert_eq!(body.matches("(cont.)").count(), usize::from(i > 0));
+            let text = words(&body.replace("(cont.)", "")).replace("~+ ", "");
+            let header = if i == 0 || length == 756 {
+                &title
+            } else {
+                "Outcome row 1"
+            };
+            let detail = text
+                .strip_prefix("1 ")
+                .unwrap()
+                .strip_prefix(header)
+                .unwrap()
+                .trim();
+            assert!(!detail.is_empty());
+            if i == 0 {
+                assert!(detail.starts_with("Reason "));
+            }
+            all.push(detail.to_owned());
+        }
+        let mut expected = format!(
+            "Reason \"{}\"\"{}~{{10FFFF}}\"",
+            "A".repeat(118),
+            "B".repeat(6800)
+        );
+        for (i, s) in references.iter().enumerate() {
+            let value = if i == 20 {
+                "Missing".into()
+            } else {
+                format!("\"{s}\"")
+            };
+            expected.push_str(&format!(" Affected reference {} {value}", i + 1));
+        }
+        assert_eq!(all.join(" ").replace("~+ ", ""), expected);
+    }
+}

@@ -1,4 +1,5 @@
 //! Model inputs and case definitions in their original units, from the recorded state.
+use crate::table::Span::{Quoted, Text};
 use crate::{Table, buffer::Render, table::InputRecord};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -353,13 +354,15 @@ pub(super) fn cases_and_combinations(report: &mut Table, model: &Model) -> Rende
             continue;
         }
         number += 1;
-        let heading = format!(
-            "{} {} | Name {} | Category {}",
-            label(&record.kind),
-            quoted(&record.id),
-            text(record, "name"),
-            text(record, "category")
-        );
+        let heading = [
+            Text(label(&record.kind)),
+            Text(" "),
+            Quoted(&record.id),
+            Text(" | Name "),
+            record.text("name").map_or(Text(UNANSWERED), Quoted),
+            Text(" | Category "),
+            record.text("category").map_or(Text(UNANSWERED), Quoted),
+        ];
         match record.kind.as_str() {
             "case" => report.definition(number, &heading, loads(model, record))?,
             "combination" => {
@@ -379,7 +382,7 @@ pub(super) fn cases_and_combinations(report: &mut Table, model: &Model) -> Rende
         number += 1;
         report.definition(
             number,
-            "Terms without a recorded combination",
+            &[Text("Terms without a recorded combination")],
             terms.iter().map(|term| term_line(model, term)),
         )?;
     }
