@@ -4,7 +4,7 @@ from hashlib import sha256
 import json
 
 from .view_readings import binary, displayed, require
-from .view_sample import AXES, MODES, NODES, REACTION, SUPPORTS, TIP, model, readings
+from .view_sample import AXES, NODES, REACTION, SUPPORTS, model, readings
 from .view_supports import (
     PROFILES, SAMPLE_PIPES, directions, position, profile_context, selected, selection, support_states, visibility,
 )
@@ -50,8 +50,24 @@ def native(report, events):
             else:
                 seen[row["id"]] = entry
     require(set(seen) == {r["id"] for r in rows}, "incomplete native arrays")
-    require(previous == {r["id"] for r in rows if r["basis_ref"]["ref_id"] == "east"}, "earlier arrays")
+    require(previous == {r["id"] for r in rows if r["basis_ref"]["ref_id"] in ("east", "nested")}, "earlier arrays")
     return seen, identity
+
+
+def definitions(case):
+    signed = "Factors multiply signed components before addition."
+    unsigned = "Unsigned components have no direction."
+    roots = "Square root of the sum of squares (SRSS)"
+    terms = ["2 × east", "-1 × west"]
+    groups = {
+        "sum": ["sum", "Linear combination", signed, *terms],
+        "abs": ["abs", "Absolute sum", unsigned, *terms],
+        "rss": ["rss", roots, unsigned, *terms],
+        "peak": ["peak", "Envelope", "Different cases can govern each component.", "east", "west"],
+    }
+    if case == "nested":
+        return [["nested", roots, unsigned, "-0.5 × sum", "1.25 × abs"], groups["sum"], groups["abs"]]
+    return [groups[case]] if case in groups else []
 
 
 def visible(sample, basis, support, entries, identity, *, earlier=False, focus=None):
@@ -76,14 +92,11 @@ def visible(sample, basis, support, entries, identity, *, earlier=False, focus=N
         expected.append([key, *row.get("source_result_refs", [])])
     require(sample["sources"] == expected, "source rows exchanged")
     require(labels["Colour peak at"] == "n15" and sample["peak"] == expected[1], "peak source")
-    if case in MODES:
-        method = {"sum":"Linear combination", "abs":"Absolute sum", "rss":"Square root of the sum of squares (SRSS)"}
-        require(method[case] in legend.splitlines(), "missing combination method")
-        require([s for s in legend.splitlines() if " × " in s and s.endswith(("east", "west"))] ==
-                ["2 × east", "-1 × west"], "wrong combination terms")
+    require(sample["definitions"] == definitions(case), "wrong definition for " + case)
     if case == "peak":
-        require("Different cases can govern each component." in legend and " × east" not in legend, "envelope terms")
-    if case in {"abs", "rss", "peak"}:
+        require(legend.count("Reported envelope source") == len(ids) + 1, "unidentified envelope source")
+    require(sample["scene"]["revision"] == identity["revision"] and sample["scene"]["calls"] > 0, "wrong solved geometry")
+    if case in {"abs", "rss", "nested", "peak"}:
         require(" · signed component · " not in legend and "No simultaneous signed displacement" in legend,
                 "invented simultaneous result")
         require(not any(m["layer"] == "result" for m in sample["scene"]["meshes"]), "invented arrows or shape")
@@ -118,6 +131,9 @@ def earlier_solves(report, entries, identity):
         require(sample["labels"]["Reaction node"] == "n10", "moved the earlier support")
         selected(sample["mark"], "support", "s10", open_key={"kind":"node","id":"n12"})
         visible(sample, "load_case:east", "s10", entries, identity, earlier=True)
+        nested = trial["nested"]
+        require(nested["labels"]["Reaction node"] == "n10", "moved the earlier combination support")
+        visible(nested, "combination:nested", "s10", entries, identity, earlier=True)
         selected(trial["back"], "node", "n12", revision=number)
     require(len(report["changes"]) == 2, "both the move and deletion are required")
 
@@ -136,7 +152,7 @@ def verify(report, events):
     for support, sample in report["supports"].items():
         visible(sample, "load_case:east", support, entries, identity, focus=support if support in PROFILES else None)
     require(set(report["groups"]) == {"load_case:east", "load_case:west", "combination:sum", "combination:abs",
-                                      "combination:rss", "envelope:peak"}, "missing case or combination")
+                                      "combination:rss", "combination:nested", "envelope:peak"}, "missing case or combination")
     for basis, sample in report["groups"].items():
         visible(sample, basis, "s10", entries, identity)
     earlier_solves(report, entries, identity)
@@ -180,11 +196,22 @@ def check_overlays(work):
     reject("unknown component", lambda t, _: t["supports"]["s14"]["labels"].update({"3D Fy":"0.00000 N"}))
     reject("omitted support", lambda t, _: t["supports"]["s13"]["labels"].update({"3D Fx":"0.00000 N"}))
     reject("binding", lambda _, d: d[0]["array"]["identity"].update(solve="other"))
-    reject("governing source", lambda t, _: t["groups"]["envelope:peak"]["sources"][1].reverse())
+    def swap_sources(trial, _):
+        row = trial["groups"]["combination:nested"]["sources"][1]
+        row[1], row[2] = row[2], row[1]
+    reject("nested sources with equal magnitudes", swap_sources)
+    def change_factor(trial, _):
+        trial["groups"]["combination:nested"]["definitions"][1][-1] = "1 × west"
+    reject("inner factor", change_factor)
+    def change_winner(trial, _):
+        trial["groups"]["envelope:peak"]["sources"][1][1] = "west/n15/y"
+    reject("governing source", change_winner)
+    reject("peak source", lambda t, _: t["groups"]["envelope:peak"].update(peak=["peak/n15/y", "west/n15/y"]))
+    reject("new geometry on earlier combination", lambda t, _: t["changes"][0]["nested"]["scene"].update(revision=2))
     reject("unsigned shape", lambda t, _: t["groups"]["combination:abs"].update(scene=t["supports"]["s10"]["scene"]))
     reject("support pixels", lambda t, _: t["images"]["columns"].clear())
     reject("selected spring pixels", lambda t, _: t["images"]["selected"]["pixels"].clear())
     reject("open selection", lambda t, _: t["changes"][1]["back"]["selected"].update(id="s10"))
     reject("earlier support", lambda t, _: t["changes"][0]["snapshot"]["labels"].update({"Reaction node":"n15"}))
-    print("Checked drawing selections, Show all, two earlier model views, six support states, six bases and eighteen false outcomes")
+    print("Checked drawing selections, Show all, two earlier model views, six support states, seven bases and 22 false outcomes")
     return 1

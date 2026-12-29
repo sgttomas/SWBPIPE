@@ -57,6 +57,8 @@ async function observeDrawing(report, commands) {
     for (const part of details) part.open = true;
     await settle();
     const legend = text(single(elements(".view-legend"), "result sources"));
+    const definitions = elements(".view-legend details fieldset").map(part =>
+      [...part.children].filter(drawn).map(text));
     const sources = elements(".view-components details li").map(row =>
       [...row.querySelectorAll("code")].filter(drawn).map(text));
     const peak = elements(".drawing-key details code").map(text);
@@ -74,7 +76,7 @@ async function observeDrawing(report, commands) {
     for (const part of details) part.open = false;
     await settle();
     const {sequence,image}=canvas().revisionFrame;
-    return {mark:mark(), labels, si, body, legend, sources, peak, scene:canvas().drawingObservation,sequence,image};
+    return {mark:mark(), labels, si, body, legend, definitions, sources, peak, scene:canvas().drawingObservation,sequence,image};
   }
   async function pickPipe(id) {
     await click("Labels");
@@ -180,7 +182,8 @@ async function observeDrawing(report, commands) {
   await settle();
   report.images = await compareImages();
   report.groups = {};
-  for (const id of ["load_case:west","combination:sum","combination:abs","combination:rss","envelope:peak","load_case:east"]) {
+  for (const id of ["load_case:west","combination:sum","combination:abs","combination:rss","combination:nested",
+    "envelope:peak","load_case:east"]) {
     await choose("Drawing case", id);
     await choose("Drawing support", "s10");
     await choose("Drawing node", "n15");
@@ -202,10 +205,12 @@ async function observeDrawing(report, commands) {
     await choose("Drawing support", "s10");
     await highlighted("support", "s10");
     const snapshot = await inspect();
+    await choose("Drawing case", "combination:nested");
+    const nested = await inspect();
     const after = await request("read_model");
     await click("Return to model");
     await settle();
     const back = await highlighted("node", "n12");
-    report.changes.push({current, after, snapshot, back});
+    report.changes.push({current, after, snapshot, nested, back});
   }
 }
