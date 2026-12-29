@@ -42,7 +42,7 @@ fn comparison(dimension: &str, unit: &str, double: bool) -> Pack {
     Pack::draft(&doc).unwrap()
 }
 
-// The rule reads only the selected field. Its load case needs no solver rows.
+// Why: The rule reads only the selected field, so its load case needs no solver rows.
 fn evaluate(pack: &Pack, selected: Selected<'_>) -> Result<Outcome, Vec<Reason>> {
     let model = crate::Model::open(include_str!(
         "../../../../../tests/fixtures/supplied-model.json"
@@ -89,7 +89,7 @@ fn equal_readings_compare_affinely_without_a_ratio_or_scaling() {
         let outcome = evaluate(&absolute, selected).unwrap();
         assert_eq!(outcome.standing, Standing::Within);
         assert_eq!(outcome.ratio, Ratio::Missing(NoRatio::TemperatureReading));
-        // (68 - 32) * 5 / 9 = 293.15 - 273.15 = 20 degrees Celsius.
+        // Why: The readings agree because (68 - 32) * 5 / 9 = 293.15 - 273.15 = 20 degrees Celsius.
         assert_eq!(
             outcome
                 .value_in_limit_unit

@@ -190,8 +190,7 @@ pub(in crate::services) fn resolve<'a>(
         .as_str()
         .and_then(decode_dimension)
         .ok_or(Refusal::Input)?;
-    // Why: IF-12 reads the supplied symbol under the rule's dimension. The same symbol
-    // can describe a scale reading, an interval or an unrelated custom unit.
+    // Why: IF-12 can read the same symbol as a temperature, an interval or a custom unit depending on the rule.
     let field = Unit::entered(&quantity.unit, field_dimension).map_err(|_| Refusal::Unit)?;
     let supplied = Unit::entered(&quantity.unit, dimension).map_err(|_| Refusal::Unit)?;
     if !field.converts_to(&supplied) {
