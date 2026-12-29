@@ -1,0 +1,28 @@
+{
+  "window": "product",
+  "steps": [
+    {"id": "start", "requirements": [], "items": [], "read": "Revision", "expect": "1", "click": "Panels"},
+    {"id": "file", "requirements": [], "items": [], "read": "Model records", "expect": "0", "click": "Model file"},
+    {"id": "open", "requirements": [], "items": [], "read": "File name", "expect": "pressurised-bend.json", "click": "Open model", "choose": {"fixture": "pressurised-bend.json"}},
+    {"id": "opened-panels", "requirements": [], "items": [], "read": "Revision", "expect": "2", "click": "Panels"},
+    {"id": "opened-model", "requirements": [], "items": [], "read": "Revision", "expect": "2", "click": "Model entry"},
+    {"id": "initial", "requirements": [], "items": [], "read": "case:main · Pressure elongation", "expect": "Yes", "scroll": "case:main · Pressure elongation"},
+    {"id": "lift-built-solve", "requirements": [], "items": [], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+    {"id": "exclude-panels", "requirements": [], "items": [], "read": "Revision", "expect": "2", "click": "Panels"},
+    {"id": "exclude-model", "requirements": [], "items": [], "read": "Revision", "expect": "2", "click": "Model entry"},
+    {"id": "case", "requirements": [], "items": [], "read": "Revision", "expect": "2", "click": "case:main"},
+    {"id": "mode", "requirements": [], "items": [], "read": "Pressure elongation", "expect": "Exclude", "select": {"label": "Pressure elongation", "text": "Exclude"}},
+    {"id": "apply", "requirements": [], "items": [], "read": "Revision", "expect": "3", "click": "Apply pressure elongation"},
+    {"id": "excluded", "requirements": [], "items": [], "read": "case:main · Pressure elongation", "expect": "No", "scroll": "case:main · Pressure elongation"},
+    {"id": "open-browser-menu", "requirements": [], "items": [], "click": "Panels", "read": "Revision", "expect": "3"},
+    {"id": "browser", "requirements": [], "items": [], "click": "Model browser", "read": "Revision", "expect": "3"},
+    {"id": "live", "requirements": [], "items": [], "click": "Select node node:S", "read": "Selected", "expect": "node · node:S"},
+    {"id": "panels", "requirements": [], "items": [], "click": "Panels", "read": "Revision", "expect": "3"},
+    {"id": "results", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "click": "Results", "read": "Table status", "expect": "Earlier revision"},
+    {"id": "find", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "enter": {"label": "Search results", "text": "nonlinear_support_active_set_iteration_count"}, "read": "Result rows", "expect": "1–1 of 1"},
+    {"id": "check", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "read": "Quantity", "expect": "Nonlinear support active set iteration count"},
+    {"id": "before", "requirements": [], "items": [], "read": "Selected", "expect": "node · node:S"},
+    {"id": "locate", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "click": "Show in model", "read": "Revision", "expect": "3"},
+    {"id": "after", "requirements": ["REQ-042"], "items": [{"item": "SOW-111", "part": "Earlier case without a drawing location"}], "read": "Selected", "expect": "node · node:S"}
+  ]
+}
