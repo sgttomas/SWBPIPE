@@ -206,3 +206,36 @@ test("only Unicode White_Space at the edges makes an otherwise nonempty identity
   assert.deepEqual(selfWeightPlanBatch(data,0,false)[0].arguments,
     {record:"weight_load",target:"\ufeff",values:{elements:["\ufeffp\ufeff"]}});
 });
+
+test("format controls distinguish the weight load, stored member and selected pipe action",async()=>{
+  const pipe = "a\u{13430}b", pipeLabel = '"a\\ud80d\\udc30b"';
+  const load = "x\ufff9y", loadLabel = '"x\\ufff9y"';
+  const {calls} = trial(weight,[
+    ...["ab",pipe,pipeLabel,"a\\ud80d\\udc30b","Choose a wind load…","Not supplied"].map(id=>row("pipe",id)),
+    ...["xy",load,loadLabel,"x\\ufff9y","Choose a load…"].map(id=>row("weight_load",id,{elements:entered([pipe],true)}))
+  ],{offered:offers("update_load"),selected:{kind:"pipe",id:pipe}});
+  function choose(name:string,label:string) {
+    const control=field(name);
+    const matches=[...control.options].filter(option=>option.label===label);
+    assert.equal(matches.length,1,label);
+    control.selectedIndex=matches[0].index;
+    fireEvent.change(control);
+  }
+  choose(mode,"Refresh an existing case");
+  const selector="Existing weight load";
+  choose(selector,'"Choose\\u0020a\\u0020load…"');
+  choose(selector,JSON.stringify(loadLabel));
+  choose(selector,'"x\\\\ufff9y"');
+  choose(selector,loadLabel);
+  assert.equal(read(loadLabel+" · Elements"),pipeLabel);
+  assert.match(read(loadLabel+" · Elements source")!,/Pending.*assistant/);
+  choose(first,"Choose a wind load…");
+  choose(first,'"Not\\u0020supplied"');
+  choose(first,JSON.stringify(pipeLabel));
+  choose(first,'"a\\\\ud80d\\\\udc30b"');
+  choose(first,"ab");
+  await click("Use selected pipe "+pipeLabel);
+  await click(update);
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].changes[0].arguments,{target:load,record:"weight_load",values:{elements:["ab",pipe]}});
+});

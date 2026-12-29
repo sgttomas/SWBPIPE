@@ -12,6 +12,7 @@ import boundaries from "../boundary-authoring/BoundaryAuthoringPanel.js";
 import {DOFS} from "../boundary-authoring/boundaryDraft.js";
 import {identityValue} from "../model-data/OrderedTargets.js";
 import {text} from "./controls.js";
+import {listIdentityLabel} from "./recordOptions.js";
 
 const escaped = '"n\\u0020\\u00201"';
 const invisible = '"\\ufeff"';
@@ -277,4 +278,37 @@ test("basis headings, details and delete buttons identify the same exact record"
     assert.ok(screen.getByRole("heading",{name:label}));
     assert.equal(screen.getByLabelText(label+" · Name").textContent,"Basis "+basisIds.indexOf(id));
   }
+});
+
+test("format controls and literal escapes select distinct records without changing their IDs", () => {
+  const bmp = '"a\\ufff9b"';
+  const supplementary = '"a\\ud80d\\udc30b"';
+  const pairs = [
+    ["ab","ab"],["a\ufff9b",bmp],["a\u{13430}b",supplementary],
+    [bmp,JSON.stringify(bmp)],[supplementary,JSON.stringify(supplementary)],
+    ["a\\ufff9b",'"a\\\\ufff9b"'],["a\\ud80d\\udc30b",'"a\\\\ud80d\\\\udc30b"'],
+    ["Choose a load…","Choose a load…"],["Not supplied","Not supplied"],
+    ["Choose a wind load…",'"Choose\\u0020a\\u0020wind\\u0020load…"'],["Café 2","Café 2"]
+  ];
+  const {calls} = trial(display,pairs.map(([id],i) => row("node",id,{x:entered({value:i+1,unit:"m"})})));
+  for (const [i,[id,label]] of pairs.entries()) {
+    choose("Display record",label);
+    assert.equal(select("Display record").value,id);
+    assert.equal(screen.getByLabelText(label+" · X").textContent,(i+1)+" m");
+  }
+  assert.equal(calls.length,0);
+});
+
+test("a list distinguishes a comma-bearing identity, separate entries and a literal sentinel", () => {
+  const list = (values:string[]) => values.map(id => listIdentityLabel(id,"none")).join(", ") || "none";
+  assert.equal(list(["a, b"]),'"a, b"');
+  assert.equal(list(["a","b"]),"a, b");
+  assert.equal(list(['"a, b"']), '"\\"a,\\u0020b\\""');
+  assert.equal(list([]),"none");
+  assert.equal(list(["none"]),'"none"');
+  assert.equal(list(['"none"']), '"\\"none\\""');
+  assert.equal(listIdentityLabel("none"),"none");
+  assert.equal(listIdentityLabel("a,  b"),'"a,\\u0020\\u0020b"');
+  assert.equal(listIdentityLabel("a\ufff9b"),'"a\\ufff9b"');
+  assert.equal(listIdentityLabel("a\\ufff9b"),'"a\\\\ufff9b"');
 });

@@ -1,9 +1,18 @@
 // Why: Option text collapses whitespace. Escape invisible separators and literal lookalikes only for display.
-export function identityLabel(id: string) {
-  if (!["Choose…","Choose a wind load…","None","Empty list","Not entered"].includes(id) &&
-      !/["\\]|^ | $|  |[^\S ]|[\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(id)) return id;
-  return JSON.stringify(id).replace(/[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, char =>
+export function formatIdentity(id: string, reserved: readonly string[]) {
+  if (!reserved.includes(id) &&
+      !/["\\]|^ | $|  |[^\S ]|[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(id)) return id;
+  return JSON.stringify(id).replace(/[\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, char =>
     char.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4,"0")).join(""));
+}
+
+export function identityLabel(id: string) {
+  return formatIdentity(id, ["Choose…","Choose a wind load…","None","Empty list","Not entered"]);
+}
+
+export function listIdentityLabel(id: string, sentinel?: string) {
+  const label = identityLabel(id);
+  return label === id && (id.includes(", ") || id === sentinel) ? JSON.stringify(id) : label;
 }
 
 // Why: IF-02 rejects outer Unicode White_Space. JavaScript trim also strips legal U+FEFF identities.
