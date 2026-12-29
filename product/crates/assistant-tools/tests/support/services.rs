@@ -187,6 +187,18 @@ pub fn discard(client: &mut Client, session: &Desktop, job: &str) {
     assert_eq!(shown["si_unit"], "m");
     assert_eq!(shown["si_shown"], "0.000493647 m");
 
+    for offset in 0..2 {
+        args["query"]["page"] = json!({"offset":offset,"limit":1});
+        let part = compare(client, session, "read_project_drawing", args.clone());
+        assert!(part.get("entries").is_none());
+        assert_eq!(part["identity"], page["identity"]);
+        assert_eq!(part["page"]["total"], 2);
+        assert_eq!(
+            part["page"]["array"]["entries"],
+            json!([group["entries"][offset]])
+        );
+        assert_eq!(part["page"]["next"], json!((offset == 0).then_some(1)));
+    }
     args["query"] = json!({"view":"geometry"});
     let view = compare(client, session, "read_project_drawing", args);
     assert_eq!(view["identity"], page["identity"]);

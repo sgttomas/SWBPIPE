@@ -133,6 +133,22 @@ fn both_callers_draw_the_recorded_support_after_it_is_deleted_and_the_project_re
                 )
             };
             assert_eq!(draw(args.clone()).unwrap(), expected);
+            if args["query"]["view"] == "group" {
+                let mut part = args.clone();
+                part["query"]["page"] = json!({"offset":1,"limit":2});
+                let reply = draw(part.clone()).unwrap();
+                assert_eq!(
+                    reply["page"]["array"]["entries"],
+                    json!(&expected["entries"].as_array().unwrap()[1..3])
+                );
+                assert_eq!(
+                    reply["page"]["total"],
+                    expected["entries"].as_array().unwrap().len()
+                );
+                assert_eq!(reply["page"]["next"], 3);
+                part["ordinal"] = other_ordinal.clone();
+                assert!(draw(part).is_err());
+            }
             for (key, wrong) in [
                 ("state", json!(edited.state_id())),
                 ("revision", json!(revision + 1)),
@@ -168,6 +184,10 @@ fn both_callers_draw_the_recorded_support_after_it_is_deleted_and_the_project_re
     assert!(reopened.unsaved().is_empty());
     assert!(reopened.solved(solve, revision).is_err());
     args["query"] = json!({"view":"geometry"});
+    let mut paged = args.clone();
+    paged["query"] =
+        json!({"view":"group","kind":kind,"basis":basis,"page":{"offset":1,"limit":2}});
+    let previous = request(paged.clone(), revision).to_string();
     let stale = request(args.clone(), revision).to_string();
     folder.choose(
         &reopened,
@@ -177,7 +197,14 @@ fn both_callers_draw_the_recorded_support_after_it_is_deleted_and_the_project_re
     assert!(reopened.window("read_project_drawing", &stale).is_err());
     let again = request(args, revision + 1).to_string();
     assert!(actor.call("read_project_drawing", &again).is_err());
+    assert!(reopened.window("read_project_drawing", &previous).is_err());
+    let next = request(paged, revision + 1).to_string();
+    assert!(actor.call("read_project_drawing", &next).is_err());
     let fresh = reopened.begin("drawing", "R").unwrap();
+    let slice = fresh.call("read_project_drawing", &next).unwrap();
+    assert_eq!(slice["project_revision"], revision + 1);
+    assert_eq!(slice["identity"], source);
+    assert_eq!(slice["current"], false);
     let view = fresh.call("read_project_drawing", &again).unwrap();
     assert_eq!(view["project_revision"], revision + 1);
     assert_eq!(view["identity"], source);

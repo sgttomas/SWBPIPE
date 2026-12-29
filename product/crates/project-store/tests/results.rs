@@ -236,3 +236,130 @@ fn warnings_check_only_the_selected_solve_then_read_no_values_even_for_shared_re
     let page = read_page(&table, 0, 1);
     same_values(&page, &cells());
 }
+
+#[test]
+fn drawing_pages_cross_saved_and_new_blocks_without_reading_an_anchor_value() {
+    use support::history::Pool;
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("drawing.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let kind = "element_local_normal_stress_extreme";
+    let basis = Basis::new("load_case", "same");
+    let mut sample = kinds().get(kind).unwrap().example.clone();
+    sample.basis_ref = Some(basis.clone());
+    sample.entity_ref = "pipe".into();
+    let mut data: Vec<_> = (0..4112)
+        .map(|i| {
+            let mut row = sample.clone();
+            row.id = format!("stress:pipe:{i}:hour");
+            row.value = Some(i as f64 + 0.25);
+            if i % 3 == 2 {
+                row.kind = "element_local_bending_normal_stress_z".into();
+            }
+            row
+        })
+        .collect();
+    data[4108].basis_ref = Some(Basis::new("combination", "same"));
+    data[4107].basis_ref = None;
+    record(&project, &model, "saved", &data);
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+    cells();
+    let project = Project::open(&path, &free()).unwrap().project;
+    let saved = project.table("saved").unwrap();
+    assert!(cells().is_empty());
+    saved.check_row_id(2, &data[2].id, &free()).unwrap();
+    let check = cells();
+    assert_eq!(check.len(), data.len() + 1);
+    same_values(&data, &check[..data.len()]);
+    // Why: Keep the first block, then mix newly recorded shapes with the old ones.
+    for i in [4096, 4105] {
+        data[i].metadata = Some(swbpipe_results::reader::Metadata {
+            component: "normal".into(),
+            coordinate_system: "member".into(),
+            location: format!("station-{i}"),
+            basis: "published".into(),
+            sign_convention: "positive tension".into(),
+        });
+    }
+    record(&project, &model, "later", &data);
+    let table = project.table("later").unwrap();
+    table.check_row_id(2, &data[2].id, &free()).unwrap();
+    cells();
+    for t in [&saved, &table] {
+        t.check_row_id(2, &data[2].id, &free()).unwrap();
+        assert!(t.check_row_id(2, &data[1].id, &free()).is_err());
+        assert!(t.check_row_id(usize::MAX, "unknown", &free()).is_err());
+        assert!(cells().is_empty());
+        for set in [
+            Some(basis.clone()),
+            None,
+            Some(Basis::new("combination", "same")),
+        ] {
+            let expected: Vec<_> = data
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.basis_ref == set && r.kind == kind)
+                .map(|(i, _)| i)
+                .collect();
+            assert!(!expected.is_empty());
+            for offset in (0..expected.len()).step_by(997) {
+                let wanted = &expected[offset..(offset + 997).min(expected.len())];
+                let pool = free();
+                let page = t
+                    .read_group_page(
+                        kinds(),
+                        3,
+                        set.as_ref(),
+                        kind,
+                        (offset, 997),
+                        &pool,
+                        |total, array| {
+                            assert_eq!(total, expected.len());
+                            assert_eq!(array.entries.len(), wanted.len());
+                            Ok(array
+                                .entries
+                                .into_iter()
+                                .map(|entry| entry.source)
+                                .collect::<Vec<_>>())
+                        },
+                    )
+                    .unwrap();
+                assert_eq!(pool.now(), 0);
+                for (item, &at) in page.iter().zip(wanted) {
+                    assert_eq!(item.ordinal, at);
+                    assert_eq!(item.row.id, data[at].id);
+                }
+                same_values(
+                    &wanted.iter().map(|&i| data[i].clone()).collect::<Vec<_>>(),
+                    &cells(),
+                );
+            }
+            for range in [(0, 0), (0, 1001), (expected.len(), 1), (usize::MAX, 1)] {
+                assert!(
+                    t.read_group_page(
+                        kinds(),
+                        3,
+                        set.as_ref(),
+                        kind,
+                        range,
+                        &free(),
+                        |_, _| Ok(())
+                    )
+                    .is_err()
+                );
+                assert!(cells().is_empty());
+            }
+        }
+    }
+    let pool = Pool::of(table.price(&Need::Rows(1)).unwrap());
+    assert!(
+        table
+            .read_group_page(kinds(), 3, Some(&basis), kind, (0, 1), &pool, |_, _| Ok(()))
+            .is_err()
+    );
+    assert_eq!(pool.now(), 0);
+    assert!(cells().is_empty());
+}

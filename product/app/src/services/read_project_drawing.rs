@@ -5,13 +5,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{Memory, Need};
-use swbpipe_results::reader::{Basis, Held, Identity, Query, ViewArray, ViewQuantity};
+use swbpipe_results::reader::{Basis, Held, Identity, ViewArray, ViewQuantity};
 
 inventory::submit! {
     Registration {
         module: module_path!(),
         implementation: Implementation::ReadProject(read),
-        integers: &[],
+        integers: &[&["query", "page", "offset"], &["query", "page", "limit"]],
     }
 }
 
@@ -19,13 +19,24 @@ inventory::submit! {
 #[serde(tag = "view", rename_all = "snake_case", deny_unknown_fields)]
 enum Drawing {
     Geometry {},
-    Group { kind: String, basis: Value },
+    Group {
+        kind: String,
+        basis: Value,
+        page: Option<Range>,
+    },
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Range {
+    offset: usize,
+    limit: usize,
 }
 
 impl Drawing {
-    fn need(self) -> Result<Need, String> {
-        let Self::Group { kind, basis } = self else {
-            return Ok(Need::Quantities);
+    fn need(self) -> Result<(Need, Option<Range>), String> {
+        let Self::Group { kind, basis, page } = self else {
+            return Ok((Need::Quantities, None));
         };
         let basis = if basis == serde_json::json!({"model":true}) {
             None
@@ -39,7 +50,7 @@ impl Drawing {
             }
             Some(reference)
         };
-        Ok(Need::Group { kind, basis })
+        Ok((Need::Group { kind, basis }, page))
     }
 }
 
@@ -72,6 +83,27 @@ struct Group<'a> {
     array: ViewArray<'a>,
 }
 
+// Why: A partial group must never look like a complete IF-04 array to an older client.
+#[derive(Serialize)]
+struct Part<'a> {
+    #[serde(flatten)]
+    selection: Selection<'a>,
+    identity: &'a Identity,
+    page: GroupPage<'a>,
+}
+
+#[derive(Serialize)]
+struct GroupPage<'a> {
+    kind: &'a str,
+    basis: &'a Value,
+    offset: usize,
+    limit: usize,
+    total: usize,
+    next: Option<usize>,
+    names: Names<'a>,
+    array: ViewArray<'a>,
+}
+
 // Why: Leave room for discovery and selection in a turn of 1,024 calls with 8 KiB fragments.
 const MAX_BYTES: usize = 8_000_000;
 
@@ -98,7 +130,13 @@ fn bounded(memory: &dyn Memory, reply: impl Serialize) -> Answer {
 fn read(context: ProjectRead<'_>, request: &Request) -> Answer {
     let args = &request.arguments;
     let drawing: Drawing = Drawing::deserialize(&args["query"]).map_err(|e| e.to_string())?;
-    let need = drawing.need()?;
+    if args["query"]
+        .get("page")
+        .is_some_and(|page| !page.is_object())
+    {
+        return Err("Supply a group page with offset and limit.".into());
+    }
+    let (need, page) = drawing.need()?;
     let ordinal = args["ordinal"]
         .as_u64()
         .and_then(|n| usize::try_from(n).ok())
@@ -107,23 +145,35 @@ fn read(context: ProjectRead<'_>, request: &Request) -> Answer {
     let (project, table, identity) = context.recorded(args)?;
     let memory = context.memory;
     let kinds = &context.catalogue.kinds;
-    // Why: Deformation and reaction overlays can require other groups from this same solve.
-    table.read(kinds.clone(), identity.revision, Need::Rows(1), memory, |held| {
-        let row = held.page(&Query {
-            offset: ordinal, limit: 1, filter: Default::default(), sort: None, locate: None,
-        })?;
-        if !matches!(row.rows.as_slice(), [item] if item.ordinal == ordinal && item.row.id == id) {
-            return Err("The result ID and ordinal do not match the recorded solve.".into());
-        }
-        Ok(())
-    }).map_err(|e| e.to_string())?;
-
+    table
+        .check_row_id(ordinal, id, memory)
+        .map_err(|e| e.to_string())?;
     let selection = Selection {
         project_revision: context.revision,
         current: false,
         ordinal,
         id,
     };
+    if let (Need::Group { kind, basis }, Some(range)) = (&need, page) {
+        let draw = |total: usize, array: ViewArray<'_>| {
+            project
+                .with_model(&identity.state, memory, |model| {
+                    selection.group(memory, model, array, Some((range, total, &args["query"])))
+                })
+                .map_err(|e| e.to_string())?
+        };
+        return table
+            .read_group_page(
+                kinds.clone(),
+                identity.revision,
+                basis.as_ref(),
+                kind,
+                (range.offset, range.limit),
+                memory,
+                draw,
+            )
+            .map_err(|e| e.to_string());
+    }
     let draw = |held: &mut Held| {
         project
             .with_model(&identity.state, memory, |model| {
@@ -137,30 +187,51 @@ fn read(context: ProjectRead<'_>, request: &Request) -> Answer {
 }
 
 impl Selection<'_> {
-    fn project(self, memory: &dyn Memory, model: &Model, held: &Held, need: &Need) -> Answer {
-        if let Need::Group { kind, basis } = need {
-            let array = match basis {
-                Some(reference) => held.view_array(reference, kind)?,
-                None => held.model_view_array(kind)?,
-            };
-            if array.entries.is_empty() {
-                return Err("The recorded solve has no such result group.".into());
-            }
-            // Why: Each row can insert three labels. A component alias can own its key.
-            let bytes = array.entries.iter().fold(4096u64, |total, item| {
-                let row = &item.source.row;
-                let ids = row.entity_ref.len()
-                    + row.basis_ref.as_ref().map_or(0, |b| b.ref_id.len())
-                    + row
-                        .component_body
-                        .as_ref()
-                        .map_or(0, |b| b.component_ref.len());
-                total
-                    .saturating_add(4096)
-                    .saturating_add((ids as u64).saturating_mul(2))
-            });
-            let _labels = memory.reserve("drawing labels", bytes)?;
-            let names = Names::rows(model, array.entries.iter().map(|e| &e.source.row));
+    fn group(
+        self,
+        memory: &dyn Memory,
+        model: &Model,
+        array: ViewArray<'_>,
+        part: Option<(Range, usize, &Value)>,
+    ) -> Answer {
+        if array.entries.is_empty() {
+            return Err("The recorded solve has no such result group.".into());
+        }
+        // Why: Each row can insert three labels. A component alias can own its key.
+        let bytes = array.entries.iter().fold(4096u64, |total, item| {
+            let row = &item.source.row;
+            let ids = row.entity_ref.len()
+                + row.basis_ref.as_ref().map_or(0, |b| b.ref_id.len())
+                + row
+                    .component_body
+                    .as_ref()
+                    .map_or(0, |b| b.component_ref.len());
+            total
+                .saturating_add(4096)
+                .saturating_add((ids as u64).saturating_mul(2))
+        });
+        let _labels = memory.reserve("drawing labels", bytes)?;
+        let names = Names::rows(model, array.entries.iter().map(|e| &e.source.row));
+        if let Some((Range { offset, limit }, total, query)) = part {
+            let end = offset + array.entries.len();
+            bounded(
+                memory,
+                Part {
+                    identity: array.identity,
+                    selection: self,
+                    page: GroupPage {
+                        kind: query["kind"].as_str().unwrap(),
+                        basis: &query["basis"],
+                        offset,
+                        limit,
+                        total,
+                        next: (end < total).then_some(end),
+                        names,
+                        array,
+                    },
+                },
+            )
+        } else {
             bounded(
                 memory,
                 Group {
@@ -169,6 +240,16 @@ impl Selection<'_> {
                     array,
                 },
             )
+        }
+    }
+
+    fn project(self, memory: &dyn Memory, model: &Model, held: &Held, need: &Need) -> Answer {
+        if let Need::Group { kind, basis } = need {
+            let array = match basis {
+                Some(reference) => held.view_array(reference, kind)?,
+                None => held.model_view_array(kind)?,
+            };
+            self.group(memory, model, array, None)
         } else {
             // Why: Each borrowed record can grow the point and connection vectors and add a node map.
             let records = model.records().records.len() as u64;

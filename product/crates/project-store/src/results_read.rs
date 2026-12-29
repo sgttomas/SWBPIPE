@@ -413,6 +413,62 @@ fn shaped(row: &mut Row, shape: &Shape, basis: Option<&str>) -> Result<(), Proje
     Ok(())
 }
 
+struct DrawingGroup<'a> {
+    kind: &'a str,
+    basis: Option<&'a Basis>,
+    hash: Option<i64>,
+}
+
+impl DrawingGroup<'_> {
+    // Why: A new block can reuse a shape or case name from the saved database.
+    fn visit(
+        &self,
+        store: &Store,
+        piece: Piece,
+        field: &str,
+        mut see: impl FnMut(usize) -> Result<(), ProjectError>,
+    ) -> Result<(), ProjectError> {
+        let blocks = store.holder("block", piece.block);
+        for shapes in store.databases() {
+            for labels in store.databases() {
+                let (from, label, filter) = if self.basis.is_some() {
+                    (
+                        format!("{labels}.label l CROSS JOIN "),
+                        "l.id",
+                        "AND l.hash=?4 AND l.text=?5",
+                    )
+                } else {
+                    (String::new(), "NULL", "")
+                };
+                let mut statement = store.link.prepare_cached(&format!(
+                    "SELECT {field} FROM {from}{blocks}.slot s CROSS JOIN {shapes}.shape k
+                     WHERE s.block=?1 AND s.basis IS {label} AND k.id=s.shape
+                     AND k.kind=?2 AND k.basis IS ?3 {filter}"
+                ))?;
+                let mut rows = match self.basis {
+                    Some(b) => statement.query(params![
+                        piece.block,
+                        self.kind,
+                        b.ref_type,
+                        self.hash,
+                        b.ref_id
+                    ])?,
+                    None => {
+                        statement.query(params![piece.block, self.kind, rusqlite::types::Null])?
+                    }
+                };
+                while let Some(entry) = rows.next()? {
+                    see(entry.get(0)?)?;
+                }
+                if self.basis.is_none() {
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 impl SolveTable {
     fn with<T>(
         &self,
@@ -566,7 +622,32 @@ impl SolveTable {
         self.with(|store| self.row_in(store, ordinal))
     }
 
-    fn row_in(&self, store: &Store, ordinal: usize) -> Result<Row, ProjectError> {
+    /// Check the chosen row against the verified layout, without fetching its result value.
+    pub fn check_row_id(
+        &self,
+        ordinal: usize,
+        id: &str,
+        memory: &dyn Memory,
+    ) -> Result<(), ProjectError> {
+        self.with(|store| {
+            store.sound(self.solve, memory)?;
+            let _lease = memory::take(
+                memory,
+                "the selected result ID",
+                self.price(&Need::Rows(1))?,
+            )?;
+            let (_, slot) = self.slot_in(store, ordinal)?;
+            let head = store.label(slot.head)?;
+            if id.strip_prefix(&head) != Some(store.label(slot.tail)?.as_str()) {
+                return Err(ProjectError::Refused(
+                    "The result ID and ordinal do not match the recorded solve.".into(),
+                ));
+            }
+            Ok(())
+        })
+    }
+
+    fn slot_in(&self, store: &Store, ordinal: usize) -> Result<(i64, Slot), ProjectError> {
         if ordinal >= self.len() {
             let unknown = format!("Unknown result ordinal {ordinal}");
             return Err(ProjectError::Refused(unknown));
@@ -583,6 +664,12 @@ impl SolveTable {
             .query_row(params![block, ordinal - first], Slot::of)
             .optional()?
             .ok_or_else(|| broken(block))?;
+        Ok((block, slot))
+    }
+
+    fn row_in(&self, store: &Store, ordinal: usize) -> Result<Row, ProjectError> {
+        let (block, slot) = self.slot_in(store, ordinal)?;
+        let ordinal = ordinal as i64;
         let mut row = blank();
         row.id = store.label(slot.head)? + &store.label(slot.tail)?;
         row.entity_ref = store.label(slot.entity)?;
@@ -601,6 +688,76 @@ impl SolveTable {
             .optional()?
             .ok_or_else(|| ProjectError::Damaged("A result has no value.".into()))?;
         Ok(row)
+    }
+
+    /// Read only one interval of the group, counting the rest from the verified layout.
+    pub fn read_group_page<T>(
+        &self,
+        kinds: Arc<Kinds>,
+        revision: u64,
+        basis: Option<&Basis>,
+        kind: &str,
+        (offset, limit): (usize, usize),
+        memory: &dyn Memory,
+        read: impl FnOnce(usize, swbpipe_results::reader::ViewArray<'_>) -> Result<T, String>,
+    ) -> Result<T, ProjectError> {
+        if !(1..=MAX_PAGE_ROWS).contains(&limit)
+            || offset >= self.len()
+            || searched(basis, kind) > self.size.longest
+        {
+            return Err(ProjectError::Refused(
+                "Invalid drawing group or page range.".into(),
+            ));
+        }
+        self.read(kinds, revision, Need::Rows(limit), memory, |held| {
+            let bytes = memory::text(searched(basis, kind) as u64)
+                .saturating_add(64 * 1024 + (limit as u64) * 16);
+            let _lease = memory.reserve("the drawing group index", bytes)?;
+            let group = DrawingGroup {
+                kind,
+                basis,
+                hash: basis.map(|b| number_of(&mark(&b.ref_id))),
+            };
+            let mut ordinals = Vec::with_capacity(limit);
+            let mut total = 0;
+            self.with(|store| {
+                store.pieces(self.layout, self.count as i64, |piece| {
+                    let start = total;
+                    group.visit(store, piece, "count(*)", |count| {
+                        total += count;
+                        Ok(())
+                    })?;
+                    if total > offset && start < offset + limit && total > start {
+                        // Why: A block can refer to equal names in different databases, in any order.
+                        let mut places = [false; ROWS_IN_A_BLOCK as usize];
+                        group.visit(store, piece, "s.place", |at| {
+                            if at >= piece.rows as usize || places[at] {
+                                return Err(broken(piece.block));
+                            }
+                            places[at] = true;
+                            Ok(())
+                        })?;
+                        let mut pos = start;
+                        for (at, _) in places.iter().enumerate().filter(|(_, present)| **present) {
+                            if (offset..offset + limit).contains(&pos) {
+                                ordinals.push(piece.first as usize + at);
+                            }
+                            pos += 1;
+                        }
+                        if pos != total {
+                            return Err(broken(piece.block));
+                        }
+                    }
+                    Ok(())
+                })
+            })
+            .map_err(|e| e.to_string())?;
+            if offset >= total || ordinals.len() != limit.min(total - offset) {
+                return Err("The drawing group page is missing or incomplete.".into());
+            }
+            let array = held.view_slice(basis, kind, &ordinals)?;
+            read(total, array)
+        })
     }
 
     fn group_size(&self, basis: Option<&Basis>, kind: &str) -> Result<u64, ProjectError> {

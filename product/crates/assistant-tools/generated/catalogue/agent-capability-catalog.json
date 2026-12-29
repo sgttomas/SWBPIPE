@@ -9105,7 +9105,7 @@
       "name": "read_pack"
     },
     {
-      "description": "Draw a recorded result. Copy solve, state, revision, ordinal and row.id as id from read_project_page. Supply expected.model for the open model. Query with {view:'geometry'} or {view:'group',kind,basis} for one quantity of this solve. Use row.basis_ref or {model:true} for basis.",
+      "description": "Draw a recorded result. Copy solve, state, revision, ordinal and row.id as id from read_project_page. Supply expected.model for the open model. Query with {view:'geometry'} or {view:'group',kind,basis} for one quantity of this solve. Use row.basis_ref or {model:true} for basis. For large groups include page:{offset,limit} in query (zero-based, 1 to 1000 rows). Read page.array in publication order. Repeat with page.next as offset until null, checking identity and total.",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [

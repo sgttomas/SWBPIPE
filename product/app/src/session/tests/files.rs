@@ -711,3 +711,125 @@ fn a_running_solve_is_named_before_it_is_lost_and_keeping_the_work_lets_it_finis
         assert!(events.try_iter().all(|event| event["event"] != "preview_discarded"));
     }
 }
+
+#[test]
+fn recorded_drawing_pages_cover_a_group_larger_than_one_reply_for_both_callers() {
+    use swbpipe_project_store::{NewSolve, Solver};
+    use swbpipe_results::reader::{Basis, Builder, Frame, Held as Results, Identity, Metadata};
+
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
+    let session = build(&list, jobs.clone());
+    let (revision, model) = session.current();
+    let state = model.state_id();
+    let kind = "element_local_normal_stress_extreme";
+    let basis = Basis::new("load_case", "case");
+    let mut row = list.kinds.get(kind).unwrap().example.clone();
+    row.entity_ref = "pipe".into();
+    row.basis_ref = Some(basis.clone());
+    // Why: The frame interns shared text, but each projected entry carries its own basis.
+    row.metadata = Some(Metadata {
+        component: "normal".into(),
+        coordinate_system: "member".into(),
+        location: "end_i".into(),
+        basis: "section ".repeat(1024),
+        sign_convention: "positive tension".into(),
+    });
+    let count = 1003;
+    let mut frame = Builder::with_context(count, usize::MAX, "{}".into()).unwrap();
+    for i in 0..count {
+        row.id = format!("stress:{i}");
+        row.value = Some(i as f64 + 0.25);
+        frame.push(row.clone()).unwrap();
+    }
+    let source = Identity {
+        solve: "stress".into(),
+        state: state.clone(),
+        revision,
+    };
+    let table = Results::new(
+        source.clone(),
+        Frame::open(frame.finish().unwrap()).unwrap(),
+        list.kinds.clone(),
+    )
+    .unwrap();
+    session
+        .state()
+        .project()
+        .unwrap()
+        .record_solved_state(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &table,
+                mode: MODE,
+                solver: Solver::Person,
+                build: env!("CARGO_PKG_VERSION"),
+                cases: vec![],
+            },
+            &jobs,
+        )
+        .unwrap();
+    let actor = session.begin("drawing", "R").unwrap();
+    let before = pool.reserved_total();
+    let mut args = json!({"solve":"stress","revision":revision,"state":state,"ordinal":1002,"id":"stress:1002",
+        "query":{"view":"group","kind":kind,"basis":basis}});
+    let read = |args: &Value, automated: bool| {
+        let raw = packet(args.clone());
+        let command = "read_project_drawing";
+        let result = if automated {
+            actor.call(command, &raw)
+        } else {
+            session.window(command, &raw)
+        };
+        assert_eq!(pool.reserved_total(), before);
+        result
+    };
+    assert!(read(&args, false).unwrap_err().contains("size limit"));
+    for automated in [false, true] {
+        let mut offset = 0;
+        loop {
+            args["query"]["page"] = json!({"offset":offset,"limit":500});
+            let reply = read(&args, automated).unwrap();
+            assert!(reply.get("entries").is_none());
+            assert_eq!(reply["identity"], json!(source));
+            assert_eq!(reply["current"], false);
+            assert_eq!(reply["project_revision"], revision);
+            assert_eq!(reply["ordinal"], 1002);
+            assert_eq!(reply["id"], "stress:1002");
+            let page = &reply["page"];
+            assert_eq!(page["kind"], kind);
+            assert_eq!(page["basis"], json!(basis));
+            assert_eq!(page["total"], count);
+            assert_eq!(page["offset"], offset);
+            assert_eq!(page["limit"], 500);
+            assert_eq!(page["names"]["pipe"]["kind"], "pipe");
+            assert_eq!(page["array"]["identity"], json!(source));
+            let entries = page["array"]["entries"].as_array().unwrap();
+            assert_eq!(entries.len(), 500.min(count - offset));
+            for entry in entries {
+                assert_eq!(entry["ordinal"], offset);
+                assert_eq!(entry["row"]["id"], format!("stress:{offset}"));
+                assert_eq!(entry["si_value"], (offset as f64 + 0.25) * 1e6);
+                offset += 1;
+            }
+            if offset == count {
+                assert!(page["next"].is_null());
+                break;
+            }
+            assert_eq!(page["next"], offset);
+        }
+        for invalid in [
+            Value::Null,
+            json!([]),
+            json!({"offset":0,"limit":0}),
+            json!({"offset":0,"limit":1001}),
+            json!({"offset":1003,"limit":1}),
+            json!({"offset":0,"limit":1,"path":"unopened"}),
+        ] {
+            args["query"]["page"] = invalid;
+            assert!(read(&args, automated).is_err());
+        }
+    }
+}

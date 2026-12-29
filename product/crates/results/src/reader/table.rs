@@ -184,27 +184,62 @@ impl Held {
     }
 
     fn drawing(&self, basis: Option<&Basis>, kind: &str) -> Result<ViewArray<'_>, String> {
-        let (definition, entries) = self.project_array(basis, kind, |source, unit| {
-            let row = &source.row;
-            let (si_value, si_unit) = Self::amount_in(row, unit, DisplayUnits::Si)?;
-            let shown = row.value.map(|v| format!("{} {}", rounded(v), row.unit));
-            let si_shown = si_value.map(|v| format!("{} {si_unit}", rounded(v)));
-            Ok(ViewEntry {
-                shown,
-                si_value,
-                si_unit: si_unit.to_owned(),
-                si_shown,
-                source,
-            })
-        })?;
-        Ok(ViewArray {
+        let (definition, entries) = self.project_array(basis, kind, Self::view_entry)?;
+        Ok(self.projected_view(basis, definition, entries))
+    }
+
+    /// Project a bounded slice of a stored group's publication ordinals, keeping their original keys.
+    pub fn view_slice(
+        &self,
+        basis: Option<&Basis>,
+        kind: &str,
+        ordinals: &[usize],
+    ) -> Result<ViewArray<'_>, String> {
+        if !(1..=super::MAX_PAGE_ROWS).contains(&ordinals.len())
+            || ordinals.windows(2).any(|pair| pair[0] >= pair[1])
+        {
+            return Err("Request a nonempty page in publication order.".into());
+        }
+        let definition = self.kinds.get(kind)?;
+        let mut entries = Vec::with_capacity(ordinals.len());
+        for &ordinal in ordinals {
+            let (row, _, unit) = self.checked_row(ordinal)?;
+            if row.kind != kind || row.basis_ref.as_ref() != basis {
+                return Err("A row belongs to another drawing group.".into());
+            }
+            entries.push(Self::view_entry(Published { ordinal, row }, unit)?);
+        }
+        Ok(self.projected_view(basis, definition, entries))
+    }
+
+    fn view_entry(source: Published, unit: &Unit) -> Result<ViewEntry, String> {
+        let row = &source.row;
+        let (si_value, si_unit) = Self::amount_in(row, unit, DisplayUnits::Si)?;
+        let shown = row.value.map(|v| format!("{} {}", rounded(v), row.unit));
+        let si_shown = si_value.map(|v| format!("{} {si_unit}", rounded(v)));
+        Ok(ViewEntry {
+            shown,
+            si_value,
+            si_unit: si_unit.to_owned(),
+            si_shown,
+            source,
+        })
+    }
+
+    fn projected_view<'a>(
+        &'a self,
+        basis: Option<&Basis>,
+        definition: &'a super::Declaration,
+        entries: Vec<ViewEntry>,
+    ) -> ViewArray<'a> {
+        ViewArray {
             identity: &self.identity,
             quantity: &definition.label,
             sign: sign::group(basis.map(|b| b.ref_type.as_str()), definition),
             place: definition.place,
             combine: definition.combine,
             entries,
-        })
+        }
     }
 
     fn display_row(&self, ordinal: usize, units: DisplayUnits) -> Result<TableRow, String> {
