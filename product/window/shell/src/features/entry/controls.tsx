@@ -77,7 +77,7 @@ function previewValue(key: string, value: Parameters<typeof shown>[0] | undefine
     return recordLabel(value,"—");
   }
   if (key === "elements" && Array.isArray(value)) {
-    // A line member can itself contain the separator that shown uses between members.
+    // Why: A comma inside a line member can look like a boundary between two members.
     return shown(value.map(id => {
       const label = identityLabel(id);
       return label === id && id.includes(", ") ? JSON.stringify(id) : label;
