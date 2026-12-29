@@ -94,7 +94,7 @@ pub(crate) fn unreadable(document: &Value) -> Vec<String> {
         for (key, value) in fields {
             if key != "name"
                 && (!matches!(key.as_str(), "rule_pack_id" | "rule_pack_version")
-                    || !value.is_string())
+                    || !value.as_str().is_some_and(|label| !label.trim().is_empty()))
             {
                 bad.push(format!("metadata.{key}"));
             }

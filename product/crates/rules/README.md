@@ -187,8 +187,8 @@ it was solved or entered. The place of a ratio is never blank.
 `pack_file::encode` takes the working document and returns UTF-8 JSON with
 one member, `swbpipe_rule_pack_v1`. Its value is the document, including
 the grammar version, pack metadata, inputs, named limits, expressions,
-case choices, mappings and checks. The person's version label, when given,
-is `metadata.rule_pack_version`. Numbers round-trip as binary64, with their
+case choices, mappings and checks. The optional `metadata.rule_pack_version`
+is the person's nonblank version label. Numbers round-trip as binary64, with their
 units unchanged. The application owns all file access.
 
 `pack_file::decode` takes a leaf file name and the bytes read. It lists

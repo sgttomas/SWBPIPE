@@ -114,3 +114,22 @@ fn a_file_that_cannot_be_read_is_named_and_no_folder_can_be_recorded() {
         assert!(decode(path, good.as_bytes()).is_err());
     }
 }
+
+#[test]
+fn an_absent_label_is_distinct_from_an_invalid_one_and_the_earlier_format_is_refused() {
+    let mut document = invented();
+    let read = |value: &Value| decode("labels.json", &bytes(value));
+    assert_eq!(read(&document).unwrap().source().version, None);
+    for label in [json!(""), json!("  "), json!(7), Value::Null] {
+        document["metadata"]["rule_pack_version"] = label;
+        assert_eq!(
+            read(&document).unwrap_err().entries,
+            ["metadata.rule_pack_version"]
+        );
+    }
+    let old = include_bytes!("../../../../examples/rule_packs/invented_demo.yaml");
+    assert!(decode("invented_demo.yaml", old).is_err());
+    let document: Value = serde_json::from_slice(old).unwrap();
+    assert!(read(&document).is_err());
+    assert!(encode(&document).is_err());
+}
