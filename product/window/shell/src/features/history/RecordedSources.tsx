@@ -6,8 +6,9 @@ import { pageSize, readSources, type Page, type Request, type RuleRun, type Sour
 type Props = {session:Session; revision:number; state:string; run?:Run; number?:number};
 
 function Version({version, digest}: {version:string; digest:string}) {
+  const label = version.includes("\ufeff") ? "(escaped) " + JSON.stringify(version).replaceAll("\ufeff","\\uFEFF") : version;
   return <>
-    <span>{version.trim() ? "Version " + version : "Unlabelled · older records may have omitted or blank versions"}</span>
+    <span>{version === "" ? "Unlabelled · older records may have omitted or blank versions" : "Version " + label}</span>
     <code className="history-id">SHA-256 {digest}</code>
   </>;
 }
@@ -61,25 +62,41 @@ function Rows({page, offset, select}: {page:Page; offset:number; select:(row:Rul
   </ol>;
 }
 
+const tooLarge = "The recorded sources exceed the page size. Request fewer rows.";
+type Position = {offset:number; limit:number; larger?:Position};
+const start:Position = {offset:0,limit:pageSize};
+
+// Why: Previous needs the former page size at each point where the limit halved.
+function previous(position:Position):Position {
+  while (position.larger && position.larger.offset === position.offset) position = position.larger;
+  return {...position,offset:position.offset-position.limit};
+}
+
 function SourceList({session, revision, state, run}: Props) {
-  const [first, setFirst] = useState(0);
+  const [first, setFirst] = useState(start);
   const [selected, select] = useState<RuleRun>();
-  const [evaluation, setEvaluation] = useState(0);
+  const [evaluation, setEvaluation] = useState(start);
   const [attempt, retry] = useState(0);
-  const offset = selected ? evaluation : first;
+  const position = selected ? evaluation : first;
+  const {offset,limit} = position;
   const change = selected ? setEvaluation : setFirst;
-  const request = useMemo(() => ({session,revision,state,solve:run,selected,offset,attempt}),
-    [session,revision,state,run,selected,offset,attempt]);
-  const [reply, setReply] = useState<{request:Request; page?:Page}>();
+  const request = useMemo(() => ({session,revision,state,solve:run,selected,offset,limit,attempt}),
+    [session,revision,state,run,selected,offset,limit,attempt]);
+  const [reply, setReply] = useState<{request:Request; page?:Page; oversized?:boolean}>();
   useEffect(() => {
     let obsolete = false;
-    readSources(request).then(page => { if (!obsolete) setReply({request,page}); },
-      () => { if (!obsolete) setReply({request}); });
+    readSources(request).then(page => { if (!obsolete) setReply({request,page}); }, error => {
+      if (obsolete) return;
+      const oversized = (error instanceof Error ? error.message : error) === tooLarge;
+      if (oversized && limit > 1) change({offset,limit:limit/2,larger:position});
+      else setReply({request,oversized});
+    });
     return () => { obsolete = true; };
-  }, [request]);
+  }, [request,position,change,offset,limit]);
   const active = reply?.request === request ? reply : undefined;
   const page = active?.page;
   const noun = selected ? "evaluations" : run ? "runs" : "library sources";
+  const back = offset > 0 && <button type="button" onClick={() => change(previous(position))}>Previous {noun}</button>;
   return <section className="history-sources">
     <small>Recorded in this project. External file availability is unknown.</small>
     {selected && <>
@@ -88,14 +105,17 @@ function SourceList({session, revision, state, run}: Props) {
       <code className="history-id">Run {selected.run}</code>
     </>}
     {!active ? <p aria-busy="true">Reading {noun}…</p> : !page ? <>
-      <p role="alert" className="issue">Cannot verify the recorded {noun} for this selection.</p>
+      <p role="alert" className="issue">{active.oversized
+        ? "Recorded row " + (offset+1) + " is too large to display on its own."
+        : "Cannot verify the recorded " + noun + " for this selection."}</p>
+      {back}
       <button type="button" onClick={() => retry(n => n+1)}>Retry sources</button>
     </> : !page.rows.length ? <p>No {noun} recorded.</p> : <>
-      <Rows page={page} offset={offset} select={row => {setEvaluation(0); select(row);}}/>
+      <Rows page={page} offset={offset} select={row => {setEvaluation(start); select(row);}}/>
       {(offset > 0 || page.more) && <div className="history-source-pages">
-        {offset > 0 && <button type="button" onClick={() => change(offset-pageSize)}>Previous {noun}</button>}
+        {back}
         <small>{offset+1}–{offset+page.rows.length}{selected && " of " + selected.count}</small>
-        {page.more && <button type="button" onClick={() => change(offset+pageSize)}>Next {noun}</button>}
+        {page.more && <button type="button" onClick={() => change({...position,offset:offset+limit})}>Next {noun}</button>}
       </div>}
     </>}
   </section>;

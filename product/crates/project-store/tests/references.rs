@@ -160,9 +160,10 @@ fn draft(file: Option<&str>) -> Source {
 
 #[test]
 fn only_absence_can_produce_an_unlabelled_saved_or_working_pack() {
-    for blank in ["", " ", "\t\n"] {
+    for blank in ["", " ", "\t\n", "\u{85}", "3\0x"] {
         assert!(stored_pack_version(Some(blank)).is_err());
     }
+    assert_eq!(stored_pack_version(Some("\u{feff}")).unwrap(), "\u{feff}");
     assert_eq!(stored_pack_version(Some(" 3 ")).unwrap(), " 3 ");
 
     let folder = Folder::new();
@@ -208,6 +209,17 @@ fn only_absence_can_produce_an_unlabelled_saved_or_working_pack() {
     assert_eq!(draft, sources[1]);
     assert_eq!(saved.version_label(), None);
     assert_eq!(draft.version_label(), None);
+    // Why: Older files can contain malformed labels that must stay distinct from an absent label.
+    let mut malformed = saved.clone();
+    if let Source::Saved { version, .. } = &mut malformed {
+        *version = "\u{85}".into();
+    }
+    assert_eq!(malformed.version_label(), Some("\u{85}"));
+    assert!(stored_pack_version(malformed.version_label()).is_err());
+    assert_eq!(
+        malformed.check_file(Selected(&saved)),
+        SourceCheck::Saved(Different)
+    );
     let wanted = Request {
         file: "plant.rules",
         version: None,

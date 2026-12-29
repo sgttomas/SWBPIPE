@@ -16,7 +16,7 @@ const library = {record:"section-2", record_kind:"section", field:"wall_thicknes
   origin:{kind:"library", file:"stock.json", version:"7", content_sha256:sha("c"), record:"Finch"}};
 const amount = (value:number) => ({value,unit:"MPa"});
 const evaluation = {ordinal:0, rule:"upper", case:"A", basis:"load_case", outcome:"within", value:amount(90), limit:amount(100), inputs:[]};
-type Args = {state:string; query:{kind:string; offset:number; run?:string}};
+type Args = {state:string; query:{kind:string; offset:number; limit:number; run?:string}};
 const answer = (args:Args, rows:unknown[]) => ({...args,project_revision:1, current:false, more:false, rows});
 
 async function open(source:(args:Args) => unknown) {
@@ -146,11 +146,107 @@ example("a stale or substituted answer cannot supply an evaluation, even with th
     {state:"other"}, {current:true}, {project_revision:1}, {more:true}, {source:edited}, {source:sources[2]},
     ...[{solve:"wrong"},{revision:2},{run:runs[2].run},{offset:1},{limit:2}].map(change=>({query:{...query,...change}})),
     {rows:[]}, {rows:[{...evaluation,ordinal:1}]}, {rows:[{...evaluation,outcome:"unknown"}]},
+    {rows:[{...evaluation,outcome:"no_outcome",value:null}]},
+    {rows:[{...evaluation,outcome:"no_outcome",limit:null}]},
+    {rows:[{...evaluation,rule:"\u0085"}]}, {rows:[{...evaluation,case:"A\0B"}]},
+    {rows:[{...evaluation,inputs:[{input_id:"\u0085",source:old}]}]},
     {rows:[{...evaluation,inputs:[{input_id:"stock",source:{...old,file:"folder/stock.json"}}]}]},
   ]){
     session.send=async()=>({...correct,...wrong});
     await assert.rejects(readSources(request));
   }
+});
+
+example("source identities use the native blank and file-name rules and reserve empty for unlabelled packs",async()=>{
+  const {session}=await trial({read_project_sources:service("Sources")});
+  const request={session,revision:1,state:original.state,offset:0};
+  for (const change of [
+    {version:" "},{version:"\t\u0085"},{version:"v\0x"},{name:"\u0085"},{name:"a\0b"},
+    {file:"\ufeff"},{file:"\u0085..\ufeff"},{file:"limits\0.json"},
+  ]) {
+    session.send=async(_,args)=>answer(JSON.parse(args),[{...runs[0],source:{...old,...change}}]);
+    await assert.rejects(readSources({...request,solve:original}));
+  }
+  for (const change of [{file:"\u0085.\ufeff"},{file:"stock\0.json"},{version:"\u0085"},{record:"A\0B"}]) {
+    session.send=async(_,args)=>answer(JSON.parse(args),[{...library,origin:{...library.origin,...change}}]);
+    await assert.rejects(readSources(request));
+  }
+  await open(args=>answer(args,[{...runs[0],source:{...old,version:"\ufeff"}},runs[3]]));
+  press("Inspect solve 1.1");
+  await read("Recorded rows");
+  press("Show rule runs");
+  await screen.findByText("Never-saved draft");
+  assert.equal(screen.getAllByText(/Unlabelled/).length,1);
+  screen.getByText('Version (escaped) "\\uFEFF"');
+});
+
+const tooLarge="The recorded sources exceed the page size. Request fewer rows.";
+
+example("a size refusal narrows only the selected page and navigation preserves every ordinal",async()=>{
+  const {sent}=await open(args=>{
+    const {kind,offset,limit}=args.query;
+    if (kind==="runs") return answer(args,runs);
+    if (limit>2) throw tooLarge;
+    if (offset===2 && limit>1) throw Error(tooLarge);
+    const rows=Array.from({length:Math.min(limit,5-offset)},(_,i)=>({...evaluation,ordinal:offset+i}));
+    return {...answer(args,rows),source:edited,more:offset+rows.length<5};
+  });
+  press("Inspect solve 1.1");
+  await read("Recorded rows");
+  press("Show rule runs");
+  await screen.findByText("Inspect run 2");
+  press("Inspect run 2");
+  await screen.findByText("1–2 of 5");
+  press("Next evaluations");
+  await screen.findByText("3–3 of 5");
+  assert.deepEqual(sent.slice(1).map(({query})=>[query.run,query.offset,query.limit]),
+    [[runs[1].run,0,4],[runs[1].run,0,2],[runs[1].run,2,2],[runs[1].run,2,1]]);
+  press("Next evaluations");
+  await screen.findByText("4–4 of 5");
+  press("Previous evaluations");
+  await screen.findByText("3–3 of 5");
+  press("Previous evaluations");
+  await screen.findByText("1–2 of 5");
+  screen.getByText("Evaluation 1 · Rule upper");
+  screen.getByText("Evaluation 2 · Rule upper");
+  press("Back to rule runs");
+  await screen.findByText("Inspect run 4");
+  assert.equal(sent.at(-1)?.query.limit,4);
+});
+
+example("an oversized single row stays distinct from unverifiable history and allows going back",async()=>{
+  const {sent}=await open(args=>{
+    if (args.query.offset) throw tooLarge;
+    return {...answer(args,runs),more:true};
+  });
+  press("Inspect solve 1.1");
+  await read("Recorded rows");
+  press("Show rule runs");
+  await screen.findByText("Next runs");
+  press("Next runs");
+  assert.match((await screen.findByRole("alert")).textContent!,/too large/i);
+  assert.deepEqual(sent.map(({query})=>[query.offset,query.limit]),[[0,4],[4,4],[4,2],[4,1]]);
+  press("Previous runs");
+  await screen.findByText("Inspect run 4");
+});
+
+example("only a current, exact size refusal can trigger another read",async()=>{
+  const wait=pendingReply();
+  let first=true;
+  const {sent}=await open(()=>{
+    if (!first) return wait.promise;
+    first=false;
+    throw tooLarge+" private text";
+  });
+  press("Show library sources for state 1");
+  assert.match((await screen.findByRole("alert")).textContent!,/Cannot verify/);
+  assert.equal(sent.length,1);
+  press("Retry sources");
+  await screen.findByText("Reading library sources…");
+  press("Hide library sources for state 1");
+  await act(async()=>wait.reject(tooLarge));
+  assert.equal(sent.length,2);
+  assert.equal(screen.queryByRole("alert"),null);
 });
 
 example("a late source read is retired on solve change or project replacement",async()=>{
