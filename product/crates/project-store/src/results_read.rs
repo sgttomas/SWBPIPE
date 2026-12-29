@@ -32,6 +32,8 @@ pub enum Need {
     Quantities,
     /// The solve's messages, with a search for the rows they name.
     Messages,
+    /// Classify warning codes by result ID and basis without reading the results.
+    Warnings,
     /// The messages, and every row of each of these groups, all at once. A group can be empty.
     Evaluation(Vec<(Option<Basis>, String)>),
 }
@@ -57,7 +59,7 @@ impl Need {
     }
 
     fn messages(&self) -> bool {
-        matches!(self, Self::Messages | Self::Evaluation(_))
+        matches!(self, Self::Messages | Self::Warnings | Self::Evaluation(_))
     }
 
     fn names(&self, wanted: Option<&Basis>, of: &str) -> bool {
@@ -71,10 +73,14 @@ impl Need {
     }
 }
 
+fn scan_labels(size: TextSize, count: u64) -> u64 {
+    count.saturating_mul(2).min(RECENT as u64)
+        .saturating_mul((size.longest as u64).saturating_add(96))
+}
+
 fn price(size: TextSize, rows: u64, compared: u64) -> u64 {
     let longest = size.longest as u64;
     let row = memory::text(longest).saturating_add(1024);
-    let labels = compared.saturating_mul(2).min(RECENT as u64);
     // Why: An order keeps one text and one place for each row it compares.
     let keys = if compared == 0 {
         0
@@ -85,7 +91,7 @@ fn price(size: TextSize, rows: u64, compared: u64) -> u64 {
         .saturating_mul(row)
         .saturating_add(keys)
         .saturating_add(compared.saturating_mul(96))
-        .saturating_add(labels.saturating_mul(longest.saturating_add(96)))
+        .saturating_add(scan_labels(size, compared))
         .saturating_add(memory::FIXED)
 }
 
@@ -467,6 +473,13 @@ impl SolveTable {
             Need::Search(rows) => (*rows as u64, self.count),
             Need::Group { basis, kind } => (self.group_size(basis.as_ref(), kind)?, 0),
             Need::Quantities => (0, 0),
+            // Why: The warning scan holds one slot and recent names, without sorting or keeping an array.
+            Need::Warnings => {
+                let messages = self.with(|store| store.context_bytes(self.solve, true))?;
+                return Ok(price(self.size, 0, 0)
+                    .saturating_add(scan_labels(self.size, self.count))
+                    .saturating_add(messages));
+            }
             Need::Messages => (MAX_PAGE_ROWS as u64, self.count),
             Need::Evaluation(groups) => {
                 // Why: The search for the rows the messages name holds a page beside the groups.
@@ -478,7 +491,7 @@ impl SolveTable {
             }
         };
         let messages = match need.messages() {
-            true => self.with(|store| store.context_bytes(self.solve))?,
+            true => self.with(|store| store.context_bytes(self.solve, false))?,
             false => 0,
         };
         Ok(price(self.size, rows.min(self.count), compared)
@@ -1199,14 +1212,17 @@ impl Store {
         Ok(())
     }
 
-    pub(crate) fn context_bytes(&self, solve: i64) -> Result<u64, ProjectError> {
+    pub(crate) fn context_bytes(&self, solve: i64, warnings: bool) -> Result<u64, ProjectError> {
         let database = self.holder("solve", solve);
         let (bytes, packed): (u64, u64) = self.link.query_row(
             &format!("SELECT bytes, octet_length(context) FROM {database}.solve WHERE id = ?1"),
             [solve],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
+        // Why: Even a short reference needs a string slot, a tree entry and case indices beside the reply.
+        let classification = if warnings { bytes.saturating_mul(64) } else { 0 };
         Ok(memory::text(bytes)
+            .saturating_add(classification)
             .saturating_add(memory::text(packed))
             .saturating_add(memory::FIXED))
     }

@@ -502,3 +502,73 @@ test("the recorded number and offsets, the traced field and the stored carries n
   }
   assert.ok(traces["Material across the expansion joint"] && carried["Across the expansion joint"]);
 });
+
+function projectCoverage(item, req) {
+  const coverage = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url))).items;
+  const evidence = file => {
+    const {steps} = JSON.parse(readFileSync(new URL("./steps/" + file, import.meta.url)));
+    return steps.filter(s => s.requirements?.includes(req)).flatMap(s =>
+      s.items.filter(clause => clause.item === item).map(clause => {
+        const label = typeof s.read === "string" ? s.read : "Window " + s.read.list;
+        const value = typeof s.expect === "string" ? s.expect : JSON.stringify(s.expect);
+        return {...step(req, clause, file.split("/")[0], observation(label, value)), id:s.id, file};
+      }));
+  };
+  const gap = rows => report({...real, coverage, results:{...results(rows), window:"product"}})
+    .unproved.find(r => r.id === req)?.missing.find(g => g.item === item);
+  return { evidence, gap, coverage };
+}
+
+function requireProjectObservations(all, declaredParts, gap) {
+  assert.equal(gap(all), undefined);
+  const population = {};
+  for (const s of all) {
+    const part = s.items[0].part;
+    const label = s.observed[0].label;
+    (population[part] ??= new Set()).add(label);
+  }
+  const declared = Object.fromEntries(Object.entries(declaredParts).map(([k,v]) => [k,new Set(v)]));
+  assert.deepEqual(declared, population);
+  for (const [part, labels] of Object.entries(population)) {
+    for (const label of labels) {
+      const failed = all.map(s => s.items[0].part === part && s.observed[0].label === label
+        ? {...s, observed:[{...s.observed[0], falsified:"passed"}]} : s);
+      assert.deepEqual(gap(failed)?.missingParts, [part], part + " / " + label);
+    }
+  }
+  return population;
+}
+
+test("the chosen file needs every model-file and project clause, including reopened contents", () => {
+  const { evidence, gap, coverage } = projectCoverage("SOW-163", "REQ-080");
+  const model = evidence("DEL-06-04/properties.json");
+  const project = evidence("DEL-06-01/project-history.json");
+  const all = [...model, ...project];
+  const parts = rows => new Set(rows.map(s => s.items[0].part));
+  assert.equal(parts(model).size, 27);
+  assert.equal(parts(project).size, 3);
+  assert.equal(parts(all).size, 30);
+  assert.equal(gap(all), undefined);
+  assert.deepEqual(new Set(gap(project).missingParts), parts(model));
+  assert.deepEqual(new Set(gap(model).missingParts), parts(project));
+  assert.deepEqual(new Set(gap([...project, ...model.map(s => ({...s,status:"failed"}))]).missingParts), parts(model));
+  const population = requireProjectObservations(all, coverage["SOW-163"].parts, gap);
+  assert.ok(population["Reopen the chosen file"].has("Window layout rows"));
+  assert.ok(population["Open after restart"].has("Window drawing symbols"));
+});
+
+test("history needs both unfiltered pages, solved names and positions, and the unchanged drawing", () => {
+  const { evidence, gap, coverage } = projectCoverage("SOW-103", "REQ-035");
+  const rows = evidence("DEL-06-01/project-history.json");
+  const population = requireProjectObservations(rows, coverage["SOW-103"].parts, gap);
+  for (const side of ["first","second"]) {
+    assert.ok(population["Unfiltered " + side + " solve"].has("Recorded rows"));
+    const start = rows.findIndex(s => s.id === side + "-unfiltered");
+    const search = rows.findIndex(s => s.id === (side === "first" ? "reaction" : "tip"));
+    assert.ok(start >= 0 && start < search);
+  }
+  assert.ok(population["Person’s solve"].has("Solved position"));
+  assert.ok(population["Person’s solve"].has("Solved state name"));
+  assert.ok(population["Assistant’s solve"].has("Solved state name"));
+  assert.ok(population["Open model after inspection"].has("Window drawing symbols"));
+});

@@ -1,5 +1,6 @@
 import { example, assert, render, screen, waitFor, outcome } from "./test/window.js";
 import { ResultsPanel } from "./ResultsPanel.js";
+import { cleanup } from "@testing-library/react";
 import { service, trial } from "../../test/session.js";
 
 const offered = {prepare_result_table:service("Table"), read_project_history:service("History")};
@@ -16,17 +17,30 @@ async function results(reply: () => unknown) {
 }
 
 example("an opened project says its recorded solves are kept", async () => {
-  const {asked} = await results(() => ({states:[{solves:[{}]},{solves:[{}]}]}));
+  const {asked} = await results(() => ({revision:1, states:[{solves:[{saved:true}]},{solves:[{saved:true}]}]}));
   assert.equal(screen.getByLabelText("Recorded solves").textContent,
-    "2 recorded solves are kept in this project. This version cannot show them yet.");
+    "2 recorded solves are kept in this project. Open History to inspect the results.");
   assert.ok(screen.getByText(PROMPT));
   assert.deepEqual(asked().map(call => JSON.parse(call.source).expected), [{model:1}]);
 });
 
 example("a project with no recorded solve keeps the ordinary invitation", async () => {
-  await results(() => ({states:[{solves:[]}]}));
+  await results(() => ({revision:1, states:[{solves:[]}]}));
   assert.equal(screen.queryByLabelText("Recorded solves"), null);
   assert.ok(screen.getByText(PROMPT));
+});
+
+example("a solve that is only in the open session is never called kept", async () => {
+  for (const [saved, text] of [
+    [[false], "1 recorded solve is not saved yet. Open History to inspect the results."],
+    [[false, false], "2 recorded solves are not saved yet. Open History to inspect the results."],
+    [[true, false], "2 recorded solves are kept in this project, but 1 is not saved yet. Open History to inspect the results."],
+    [[true, false, false], "3 recorded solves are kept in this project, but 2 are not saved yet. Open History to inspect the results."],
+  ] as const) {
+    await results(() => ({revision:1, states:[{solves:saved.map(value => ({saved:value}))}]}));
+    assert.equal(screen.getByLabelText("Recorded solves").textContent, text);
+    cleanup();
+  }
 });
 
 example("an unreadable history is reported and never taken for an empty one", async () => {
@@ -35,8 +49,17 @@ example("an unreadable history is reported and never taken for an empty one", as
   assert.equal(screen.queryByLabelText("Recorded solves"), null);
 });
 
+example("an absent or stale revision cannot supply the count for the open model", async () => {
+  for (const revision of [undefined, 2, "1"]) {
+    await results(() => ({revision,states:[{solves:[{saved:true}]}]}));
+    assert.equal(screen.queryByLabelText("Recorded solves")?.textContent, undefined);
+    assert.match(screen.getByRole("alert").textContent!, /recorded solves could not be read.*revision/);
+    cleanup();
+  }
+});
+
 example("a live result takes the place of the notice", async () => {
-  const {emit, asked, again} = await results(() => ({states:[{solves:[{}]}]}));
+  const {emit, asked, again} = await results(() => ({revision:1, states:[{solves:[{saved:true}]}]}));
   assert.ok(screen.getByLabelText("Recorded solves"));
   emit({event:"outcome", revision:1, current:true, report:outcome("solve-1", 1)});
   again();

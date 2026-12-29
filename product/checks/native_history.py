@@ -364,6 +364,68 @@ class NativeHistory(unittest.TestCase):
         for source, (target, _) in moves.items():
             self.assertEqual(at_move[target], self.prior[source], source)
 
+    def test_project_panels_move_whole_before_adaptation(self):
+        earlier = "apps/desktop/src/features/"
+        rebuilt = "product/window/shell/src/features/"
+        locations = structure.earlier_locations(self.root, self.head)
+        self.assertEqual(locations["P-29a"], earlier + "history/")
+        self.assertTrue(locations["P-55"].startswith(earlier))
+        self.assertIn("project-storage/", locations["P-55"].split(";")[0].split(", "))
+        # Why: The file replaces the local project index, its web prompts and the old comparisons.
+        retired = {
+            "history/compareRuns.test.tsx",
+            "history/compareStates.test.tsx",
+            "history/historyLongProjectId.test.tsx",
+            "project-storage/ReplaceProjectPrompt.tsx",
+            "project-storage/UnsavedChangesPrompt.cannotSave.test.tsx",
+            "project-storage/UnsavedChangesPrompt.tsx",
+            "project-storage/guardC1Sinks.test.tsx",
+            "project-storage/guardC2Ownership.test.tsx",
+            "project-storage/guardC3WriteThenAdopt.test.tsx",
+            "project-storage/guardC4Identity.test.tsx",
+            "project-storage/guardC5Continuation.test.tsx",
+            "project-storage/guardDirectApply.test.tsx",
+            "project-storage/guardMove.test.tsx",
+            "project-storage/guardNativeReply.test.tsx",
+            "project-storage/guardRefusalOutcome.test.ts",
+            "project-storage/guardRules.test.tsx",
+            "project-storage/guardRulesAB.test.tsx",
+            "project-storage/guardStoredBase.test.tsx",
+            "project-storage/guardWords.test.tsx",
+            "project-storage/guardWorkInHand.test.tsx",
+            "project-storage/guardWriteEndings.test.tsx",
+            "project-storage/modalHolds.test.ts",
+            "project-storage/modalHolds.ts",
+            "project-storage/modalLayers.ts",
+            "project-storage/replaceProjectPrompt.test.tsx",
+            "project-storage/storedProjectConflict.ts",
+            "project-storage/unsavedChangesGuard.cannotSave.test.ts",
+            "project-storage/unsavedChangesGuard.ts",
+            "project-storage/unsavedChangesPrompt.test.tsx",
+            "project-storage/unsavedChangesPromptWording.test.tsx",
+            "project-storage/workEnteredClasses.test.tsx",
+            "project-storage/workEnteredGuard.test.tsx",
+            "project-storage/workLossGuards.test.tsx",
+        }
+        sources = {name.removeprefix(earlier) for name in self.prior
+                   if name.startswith((earlier + "history/", earlier + "project-storage/"))}
+        self.assertEqual(len(sources), 43)
+        self.assertFalse(retired - sources)
+        transfers = set()
+        for name in sorted(sources):
+            source, target = earlier + name, rebuilt + name
+            with self.subTest(source=source):
+                self.assertNotIn(source, self.present)
+                transfers.add(moved(self.root, BASELINE, self.head, source, target, self.prior[source][2]))
+                if name in retired:
+                    self.assertNotIn(target, self.present)
+                else:
+                    self.assertIn(source, changeset.earlier_names(self.root, BASELINE, self.head, target))
+        transfer, = transfers
+        snapshot = tree(self.root, transfer)
+        for name in sources:
+            self.assertEqual(snapshot[rebuilt + name], self.prior[earlier + name], name)
+
     def test_no_worker_release_protocol_or_inherited_source(self):
         self.check_release_files(self.root, BASELINE, self.head, self.present)
         for token in (b'ATST', b'attestation', b'd_M', b'd_S', b'openpipestress.user_release.solved_model.v1',

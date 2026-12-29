@@ -1,16 +1,22 @@
-/** Say that recorded solves are safe but not yet on show. The history panel replaces this text. */
-export function recordedText(count: number) {
-  return count === 1
-    ? "1 recorded solve is kept in this project. This version cannot show it yet."
-    : count + " recorded solves are kept in this project. This version cannot show them yet.";
+/** Both the open receipt and the Results panel point to the saved readings. */
+export function recordedText(count: number, unsaved = 0) {
+  const one = count === 1;
+  const subject = count + (one ? " recorded solve is " : " recorded solves are ");
+  const place = unsaved === count ? "not saved yet"
+    : "kept in this project" + (unsaved ? ", but " + unsaved + (unsaved === 1 ? " is" : " are") + " not saved yet" : "");
+  return subject + place + ". Open History to inspect the results.";
 }
 
-type History = Readonly<{states: readonly {solves: readonly unknown[]}[]}>;
+type History = Readonly<{revision:number; states: readonly {solves: readonly {saved: boolean}[]}[]}>;
 
-export function recordedCount(reply: unknown) {
-  const states = (reply as History | null)?.states;
-  if (!Array.isArray(states) || !states.every(state => Array.isArray(state?.solves))) {
+export function recordedCount(reply: unknown, revision:number) {
+  const history = reply as History | null;
+  const states = history?.states;
+  if (!Array.isArray(states) || !states.every(state => Array.isArray(state?.solves)
+      && state.solves.every((solve: {saved?: unknown} | null) => typeof solve?.saved === "boolean"))) {
     throw Error("Incomplete project history");
   }
-  return states.reduce((sum, state) => sum + state.solves.length, 0);
+  if (history?.revision !== revision) throw Error("The history does not match the open model revision.");
+  const solves = (states as History["states"]).flatMap(state => state.solves);
+  return {solves:solves.length, unsaved:solves.filter(solve => !solve.saved).length};
 }

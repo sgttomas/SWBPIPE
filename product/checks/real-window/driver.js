@@ -281,6 +281,10 @@
       }
       return {label:"Window model selection", value:JSON.stringify(entries)};
     }
+    if (list === "results messages") {
+      const body = single(elements('aside[aria-label="Results"] .panel-body'), "Results panel");
+      return { label: "Window results messages", value: JSON.stringify(text(body).split(/\n+/)) };
+    }
     if (list === "layout rows") return { label: "Window layout rows", value: JSON.stringify(layoutRows()) };
     if (list.startsWith("drawing ")) return { label: "Window " + list, value: JSON.stringify(drawingInventory(list)) };
     const entries = list === "controls" ? controls()

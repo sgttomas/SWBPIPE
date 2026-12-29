@@ -98,8 +98,12 @@ check has read values and the page has read none.
 An act whose size grows with the project asks for memory through `Memory`
 before it loads anything, and gives it back when it ends. A refusal loads
 nothing. A reading that wants the solve's messages asks with
-`Need::Messages`, because they can be larger than its rows. One that evaluates a
-rule pack names every group of rows it will read with `Need::Evaluation`, and
+`Need::Messages`, because they can be larger than its rows. `Need::Warnings`
+reserves space for the context, warning classification and codes for a
+single solve. After the initial integrity check, the lookup visits row IDs
+and case or combination references without fetching numerical values.
+The caller reserves the solved model and its case names separately.
+A rule pack evaluation names every group of rows it will read with `Need::Evaluation`, and
 gets the messages as well. A reading refuses a group it did not name. One that lists the
 quantities asks with `Need::Quantities`, which takes more memory as it finds them. Unsaved work
 keeps the memory it added until it is saved. SQLite's page cache has a fixed

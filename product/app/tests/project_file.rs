@@ -121,6 +121,13 @@ fn a_solve_before_the_first_save_keeps_its_actor_rows_and_labels_after_an_edit_a
     )
     .unwrap();
     assert!(!live["rows"].as_array().unwrap().is_empty());
+    // Why: The worker names the displacement result but gives no references for missing rule inputs.
+    let context: Value = serde_json::from_str(s.solved(&id,rev).unwrap().context()).unwrap();
+    let unassigned: Vec<_> = context["diagnostics"].as_array().unwrap().iter()
+        .filter(|d| d["severity"] == "warning" && d.get("affected_refs").is_none())
+        .map(|d| d["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(unassigned, ["RULE_CHECK_INPUTS_MISSING"]);
     let recorded = &history(&s)[0]["solves"][0];
     assert_eq!(recorded["state"], original.state_id());
     assert_eq!(recorded["solver"], "assistant");
@@ -171,6 +178,9 @@ fn a_solve_before_the_first_save_keeps_its_actor_rows_and_labels_after_an_edit_a
     args["query"] = query;
     let page = request(args.clone(), 2);
     for who in [None, Some(&actor)] {
+        let warnings = command(&s, who, "read_project_warnings", &request(live["identity"].clone(), 2)).unwrap();
+        assert_eq!(warnings, json!({"current":false,"project_revision":2,
+            "identity":live["identity"],"warnings_of_no_case":unassigned}));
         let read = command(&s, who, PAGE, &page).unwrap();
         assert_eq!(read["current"], false);
         assert_eq!(read["identity"], live["identity"]);
@@ -610,4 +620,272 @@ fn a_folder_that_cannot_be_synced_gives_a_saved_project_marked_uncertain() {
     assert_eq!(saved.unwrap()["durability"], "uncertain");
     assert_eq!(file(&s, OPEN, &path).unwrap()["file"]["state"], s.current().1.state_id());
     assert_eq!(file(&s, SAVE, &path).unwrap()["durability"], "synced");
+}
+
+#[test]
+fn saved_pages_keep_the_solved_support_after_it_moves_and_is_deleted() {
+    use swbpipe_project_store::{Annotation, Project};
+    let list = catalogue();
+    let folder = Folder::new();
+    let path = folder.0.join("Before.swbpipe");
+    let s = start(&list, swbpipe_app::blank());
+    let source = root().join("../checks/real-window/steps/DEL-06-01/project-history.json");
+    let trial: Value = serde_json::from_slice(&fs::read(source).unwrap()).unwrap();
+    let setup = json!({"id":"runner","request":"fixture","expected":{"model":1},
+        "arguments":{"changes": trial["setup"]}});
+    command(&s, None, "apply_changes", &setup).unwrap();
+    let original = s.current().1.state_id();
+    let (first, events) = submit(&s, None);
+    completed(&s, &first, &events);
+    file(&s, SAVE, &path).unwrap();
+    let actor = s.begin("study", "R").unwrap();
+    let (second, events) = submit(&s, Some(&actor));
+    completed(&s, &second, &events);
+    drop(actor);
+    assert_ne!(first, second);
+    let recorded = history(&s);
+    assert_eq!(recorded[0]["solves"][0]["saved"], true);
+    assert_eq!(recorded[0]["solves"][1]["saved"], false);
+    file(&s, SAVE, &path).unwrap();
+    let support = json!({"entities":["fixed"],"kinds":["support_reaction_component_v2"],"case":"load_case:tip-load"});
+    let tip = json!({"entities":["b"],"kinds":["global_nodal_displacement_y"]});
+    let live = |filter: &Value, units| {
+        command(&s,None,"prepare_result_table",&request(json!({
+            "solve":first,"revision":2,"units":units,"query":{"limit":6,"offset":0,"filter":filter}
+        }),2)).unwrap()
+    };
+    let reactions = live(&support, "stored");
+    let stored = live(&tip, "stored");
+    let si = live(&tip, "si");
+    assert_eq!(reactions["names"]["fixed"], json!({"kind":"support","number":"A2","name":"Rack A"}));
+    let force = &reactions["rows"][1]["cells"];
+    assert_eq!(force[3], "node");
+    assert_eq!(force[4], "global");
+    assert_eq!(force[5], "Fy");
+    assert_eq!(force[6], "1000.00");
+    assert_eq!(force[10], "result:support-action:8:tip-load:5:fixed:Fy");
+    assert_eq!(stored["rows"][0]["cells"][6], "-0.493647");
+    assert_eq!(si["rows"][0]["cells"][6], "-0.000493647");
+    command(
+        &s,
+        None,
+        &operations().operation("update_support").unwrap().name,
+        &request(
+            json!({"record":"support","target":"fixed","values":{"node":"b"}}),
+            2,
+        ),
+    )
+    .unwrap();
+    command(
+        &s,
+        None,
+        &operations().operation("rename_support").unwrap().name,
+        &request(
+            json!({"target":"fixed","values":{"name":"Rack B","number":"B3"}}),
+            3,
+        ),
+    )
+    .unwrap();
+    let moved = s.current().1.state_id();
+    file(&s, SAVE, &path).unwrap();
+    command(
+        &s,
+        None,
+        &operations().operation("delete_support").unwrap().name,
+        &request(json!({"target":"fixed"}), 4),
+    )
+    .unwrap();
+    let deleted = s.current().1.state_id();
+    file(&s, SAVE, &path).unwrap();
+    drop(s);
+
+    // Why: There is no label editor in the window. Use the store's own label operation.
+    let memory = jobs();
+    let opened = Project::open(&path, &memory).unwrap();
+    let labelled = folder.0.join("Labelled.swbpipe");
+    let labels = |tag: &str| Annotation {
+        name: "Rack".into(),
+        tags: vec![tag.into()],
+        notes: format!("Notes for {tag}"),
+    };
+    opened
+        .project
+        .label_state(&original, &labels("A"), &memory)
+        .unwrap();
+    opened
+        .project
+        .label_state(&moved, &labels("B"), &memory)
+        .unwrap();
+    opened
+        .project
+        .label_solve(&first, &labels("one"), &memory)
+        .unwrap();
+    opened
+        .project
+        .label_solve(&second, &labels("two"), &memory)
+        .unwrap();
+    opened
+        .project
+        .save(&labelled, &opened.model, &memory)
+        .unwrap();
+    drop(opened);
+    let session = start(&list, swbpipe_app::blank());
+    file(&session, OPEN, &labelled).unwrap();
+    let actor = session.begin("after", "R").unwrap();
+    let before = || {
+        (
+            session.current().0,
+            session.current().1.stored().to_owned(),
+            session.unsaved(),
+            history(&session),
+        )
+    };
+    let baseline = before();
+    assert_eq!(baseline.0, 2);
+    assert_eq!(session.current().1.state_id(), deleted);
+    assert!(session.current().1.get("fixed").is_none());
+    for who in [None, Some(&actor)] {
+        let read = |name, args| command(&session, who, name, &request(args, 2)).unwrap();
+        let reply = read(HISTORY, json!({}));
+        let states = reply["states"].as_array().unwrap();
+        assert_eq!(states.len(), 3);
+        for (index, (id, saves)) in [(&original, 2), (&moved, 1), (&deleted, 2)]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(states[index]["state"], **id);
+            assert_eq!(states[index]["saves"].as_array().unwrap().len(), *saves);
+            assert_eq!(
+                states[index]["solves"].as_array().unwrap().len(),
+                if index == 0 { 2 } else { 0 }
+            );
+        }
+        assert_eq!(states[0]["label"], json!(labels("A")));
+        assert_eq!(states[1]["label"], json!(labels("B")));
+        for (index, (id, tag)) in [(&first, "one"), (&second, "two")].iter().enumerate() {
+            let solve = &states[0]["solves"][index];
+            assert_eq!(solve["solve"], **id);
+            assert_eq!(solve["state"], original);
+            assert_eq!(solve["label"], json!(labels(tag)));
+            assert_eq!(solve["solver"], ["person", "assistant"][index]);
+            assert_eq!(solve["cases"][0]["result"]["end"], "solved_with_warning");
+            assert_eq!(solve["cases"][0]["id"], "tip-load");
+            let args = json!({"solve":id,"state":original,"revision":2});
+            for (filter, units, expected) in [
+                (&support, "stored", &reactions),
+                (&tip, "stored", &stored),
+                (&tip, "si", &si),
+            ] {
+                let mut input = args.clone();
+                input["query"] = json!({"filter":filter,"offset":0,"limit":6,"units":units});
+                let page = read(PAGE, input);
+                assert_eq!(page["identity"], args);
+                assert_eq!(page["current"], false);
+                assert_eq!(page["project_revision"], 2);
+                assert!(page.get("selection").is_none());
+                for field in ["rows", "columns", "names", "total"] {
+                    assert_eq!(page[field], expected[field], "{field}");
+                }
+                let place = if filter == &support {
+                    json!({"fixed":{"id":"a","metres":[3.,-1.25,0.75],
+                        "shown_metres":["3.00000","-1.25000","0.750000"]}})
+                } else {
+                    json!({"b":{"id":"b","metres":[5.,-1.25,0.75],
+                        "shown_metres":["5.00000","-1.25000","0.750000"]}})
+                };
+                assert_eq!(page["places"], place);
+            }
+        }
+        let mut args = json!({"solve":first,"state":original,"revision":2,
+            "query":{"units":"stored","limit":2,"offset":2,"filter":support,"sort":{"column":"value","direction":"descending"}}});
+        let page = read(PAGE, args.clone());
+        assert_eq!(page["total"], 6);
+        assert_eq!(page["rows"][0]["cells"][5], "Fx");
+        assert_eq!(page["rows"][1]["cells"][5], "Mz");
+        for query in [
+            json!({"units":null}),
+            json!({"units":"us"}),
+            json!({"units":"stored","extra":true}),
+            json!({"limit":0}),
+            json!({"limit":1001}),
+            json!({"limit":1.25}),
+            json!({"filter":{"entities":vec!["fixed";1001]}}),
+        ] {
+            let mut wrong = args.clone();
+            wrong["query"]
+                .as_object_mut()
+                .unwrap()
+                .extend(query.as_object().unwrap().clone());
+            assert!(
+                command(&session, who, PAGE, &request(wrong, 2)).is_err(),
+                "{query}"
+            );
+        }
+        for (key, other) in [("revision",json!(4)),("state",json!(moved)),("solve",json!("unknown"))] {
+            let mut wrong = args.clone();
+            wrong[key] = other;
+            assert!(command(&session, who, PAGE, &request(wrong, 2)).is_err());
+        }
+        let mut stale = request(args.clone(), 1);
+        assert!(command(&session, who, PAGE, &stale).is_err());
+        stale.as_object_mut().unwrap().remove("expected");
+        assert!(command(&session, who, PAGE, &stale).is_err());
+        args["units"] = json!("si");
+        assert!(command(&session, who, PAGE, &request(args, 2)).is_err());
+    }
+    assert_eq!(before(), baseline);
+}
+
+#[test]
+fn mixed_unit_positions_keep_the_raw_coordinates_and_the_native_reading() {
+    let list = catalogue();
+    let folder = Folder::new();
+    let path = folder.0.join("Mixed.swbpipe");
+    let s = start(&list, swbpipe_app::blank());
+    let source = root().join("../checks/real-window/steps/DEL-06-01/project-history.json");
+    let mut trial: Value = serde_json::from_slice(&fs::read(source).unwrap()).unwrap();
+    for row in trial["setup"].as_array_mut().unwrap() {
+        if row["operation"] == operations().operation("create_node").unwrap().name {
+            let x = if row["id"] == "a" { q(3., "ft") } else { q(2.9144, "m") };
+            row["arguments"]["values"] = json!({"x":x,"y":q(7.,"ft"),"z":q(11.,"in")});
+        }
+    }
+    command(&s, None, "apply_changes", &request(json!({"changes":trial["setup"]}), 1)).unwrap();
+    let state = s.current().1.state_id();
+    let (job, events) = submit(&s, None);
+    completed(&s, &job, &events);
+    let inspect = |session: &Session<'_, ()>| {
+        let (revision, current) = session.current();
+        let actor = session.begin("position", "R").unwrap();
+        for caller in [None, Some(&actor)] {
+            for units in ["stored", "si"] {
+                let page = command(session, caller, PAGE, &request(json!({
+                    "solve":job, "state":state, "revision":2,
+                    "query":{"units":units, "offset":0, "limit":1,
+                             "filter":{"entities":["fixed"], "kinds":["support_reaction_component_v2"]}}
+                }), revision)).unwrap();
+                assert_eq!(page["identity"], json!({"solve":job,"state":state,"revision":2}));
+                assert_eq!(page["current"], false);
+                assert_eq!(page["project_revision"], revision);
+                assert_eq!(page["places"], json!({"fixed":{"id":"a",
+                    "metres":[0.9144000000000001,2.1336,0.2794],
+                    "shown_metres":["0.914400","2.13360","0.279400"]}}));
+            }
+        }
+        assert_eq!(session.current().1.stored(), current.stored());
+    };
+    inspect(&s);
+    command(
+        &s,
+        None,
+        &operations().operation("delete_support").unwrap().name,
+        &request(json!({"target":"fixed"}), 2),
+    )
+    .unwrap();
+    file(&s, SAVE, &path).unwrap();
+    drop(s);
+    let reopened = start(&list, swbpipe_app::blank());
+    file(&reopened, OPEN, &path).unwrap();
+    assert!(reopened.current().1.get("fixed").is_none());
+    inspect(&reopened);
 }

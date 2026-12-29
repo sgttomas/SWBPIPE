@@ -124,7 +124,10 @@ fn opening_cannot_partly_reset_the_session_on_revision_exhaustion_or_pack_refusa
         (u64::MAX, "No further revision number is available"),
     ] {
         s.state().revision = revision;
-        assert_eq!(replace(&s, revision, false).unwrap_err(), reason);
+        assert_eq!(
+            replace(&s, revision, false).unwrap_err(),
+            format!("{reason}\nThe open work is unchanged.")
+        );
         assert_eq!(s.current().0, revision);
         assert_eq!(s.current().1.state_id(), prior);
         assert!(receiver.try_recv().is_err());
@@ -500,7 +503,8 @@ fn selection_and_stop_keep_working_during_recording_and_final_admission_is_atomi
                     resume.send(()).unwrap();
                     assert_eq!(
                         saving.join().unwrap().unwrap_err(),
-                        "A solve finished while you were choosing a file. Choose it again."
+                        "A solve finished while you were choosing a file. Choose it again.\n\
+                         Nothing was saved. Any earlier file is as it was."
                     );
                 });
                 assert!(!path.exists());

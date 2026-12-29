@@ -8,7 +8,7 @@ import { Window } from "../../Window.js";
 const study = {...file, name:"Study.swbpipe", sha256:"c".repeat(64)};
 const kept = {revision:1, file:study, replaced:true, durability:"synced"};
 const reopened = {revision:2, file:{...study, sha256:null}, missing:[], solves:2};
-const CANNOT_SHOW = "2 recorded solves are kept in this project. This version cannot show them yet.";
+const HISTORY = "2 recorded solves are kept in this project. Open History to inspect the results.";
 
 async function command(name:string) {
   press("Commands");
@@ -59,15 +59,15 @@ example("an uncertain folder sync is a warning beside a successful save",async()
   assert.equal(toolbar.getByRole("alert").textContent,"Saved. The folder sync is unconfirmed.");
 });
 
-example("opening a project says how many solves it holds and that they cannot be shown",async()=>{
+example("opening a project says how many solves it holds and where to read them",async()=>{
   const {status,send}=await open([null,reopened]);
   await command("Open project");
   assert.equal(status.textContent,"Open cancelled");
   await command("Open project");
-  assert.equal(status.textContent,"Opened project, revision 2 · Study.swbpipe"+CANNOT_SHOW);
+  assert.equal(status.textContent,"Opened project, revision 2 · Study.swbpipe"+HISTORY);
   press("Panels");
   press("Model file");
-  assert.equal(await read("Recorded solves"),CANNOT_SHOW);
+  assert.equal(await read("Recorded solves"),HISTORY);
   // Why: Only a save reads every byte, so an opened project has no file hash to show.
   assert.equal(screen.queryByLabelText("File SHA-256"),null);
   assert.equal(await read("Model state"),hash);
@@ -87,7 +87,7 @@ example("one recorded solve reads as one, and lost records are a warning",async(
   const lost="The last solve records of this project are missing.";
   const {status,toolbar}=await open([{...reopened,solves:1,missing:[lost]}]);
   await command("Open project");
-  assert.ok(status.textContent?.includes("1 recorded solve is kept in this project. This version cannot show it yet."));
+  assert.ok(status.textContent?.includes("1 recorded solve is kept in this project. Open History to inspect the results."));
   assert.equal(toolbar.getByRole("alert").textContent,lost);
 });
 
@@ -118,8 +118,23 @@ example("an incomplete project receipt is never reported as a success",async()=>
 });
 
 example("a history without its solves is refused rather than counted as none",async()=>{
-  assert.equal(recordedCount({states:[{solves:[{},{}]},{solves:[]},{solves:[{}]}]}),3);
-  for(const reply of [null,{},{states:null},{states:[{}]},{states:[null]}]){
-    assert.throws(()=>recordedCount(reply),/Incomplete project history/);
+  const states=[{solves:[{saved:true},{saved:false}]},{solves:[]},{solves:[{saved:true}]}];
+  assert.deepEqual(recordedCount({revision:2,states},2),{solves:3,unsaved:1});
+  for(const reply of [null,{},{states:null},{states:[{}]},{states:[null]},{states:[{solves:[{}]}]},{states:[{solves:[null]}]}]){
+    assert.throws(()=>recordedCount(reply,2),/Incomplete project history/);
   }
+});
+
+example("a refusal in the panel is still there when the person opens the panel again",async()=>{
+  const reason="A solve started while you were choosing a file. Choose it again.\nThe open work is unchanged.";
+  await open([Error(reason)]);
+  press("Panels");
+  press("Model file");
+  await read("Up axis");
+  await act(async()=>{press("Open model");});
+  press("Close panel");
+  assert.equal(screen.queryByRole("alert"),null);
+  press("Panels");
+  press("Model file");
+  assert.deepEqual([...screen.getByRole("alert").children].map(item=>item.textContent),reason.split("\n"));
 });

@@ -60,7 +60,7 @@ impl fmt::Display for ProjectError {
         match self {
             Self::Read(reason) if reason.kind() == io::ErrorKind::StorageFull => write!(
                 out,
-                "The disk is full. Nothing was saved, and any earlier file is as it was."
+                "The disk is full. Free some space or choose another disk."
             ),
             Self::Read(reason) => write!(out, "Could not use the project file. {reason}"),
             Self::File(reason) => reason.fmt(out),
@@ -130,7 +130,9 @@ impl ProjectError {
 
 impl From<rusqlite::Error> for ProjectError {
     fn from(error: rusqlite::Error) -> Self {
-        use rusqlite::ErrorCode::{DatabaseCorrupt, DiskFull, NotADatabase};
+        use rusqlite::ErrorCode::{
+            DatabaseBusy, DatabaseCorrupt, DatabaseLocked, DiskFull, NotADatabase,
+        };
         match &error {
             rusqlite::Error::SqliteFailure(failure, _) if failure.code == DatabaseCorrupt => {
                 // Why: The library's own words can carry the internal address of the file.
@@ -139,6 +141,14 @@ impl From<rusqlite::Error> for ProjectError {
             // Why: Only a file that starts as a database gets this far.
             rusqlite::Error::SqliteFailure(failure, _) if failure.code == NotADatabase => {
                 Self::Damaged("Its description of itself cannot be read.".into())
+            }
+            rusqlite::Error::SqliteFailure(failure, _)
+                if [DatabaseBusy, DatabaseLocked].contains(&failure.code) =>
+            {
+                Self::Refused(
+                    "Another program is using this project file. Close the file there, then try again."
+                        .into(),
+                )
             }
             rusqlite::Error::SqliteFailure(failure, _) if failure.code == DiskFull => {
                 Self::Read(io::ErrorKind::StorageFull.into())
@@ -557,22 +567,25 @@ fn weigh(path: &Path) -> Result<Option<Weight>, ProjectError> {
     let mut file = fs::File::open(path).map_err(ProjectError::Read)?;
     let mut buffer = vec![0; 64 * 1024];
     let mut weight = Weight::default();
-    let mut start = true;
+    let (mut start, mut blank) = (true, true);
     loop {
         let count = file.read(&mut buffer).map_err(ProjectError::Read)?;
         if count == 0 {
-            return if start {
-                Err(ProjectError::Empty)
-            } else {
-                Ok(Some(weight))
+            return match (start, blank) {
+                (true, _) => Err(ProjectError::Empty),
+                (false, true) => Err(ProjectError::Unknown),
+                (false, false) => Ok(Some(weight)),
             };
         }
         if start && buffer[..count].starts_with(DATABASE) {
             return Ok(None);
         }
-        // Why: Every model is one JSON object, however it is spaced.
-        if start && buffer[..count].trim_ascii_start().first() != Some(&b'{') {
-            return Err(ProjectError::Unknown);
+        // Why: Every model is one JSON object. The model reader allows any blank space before it.
+        if blank && let Some(first) = buffer[..count].trim_ascii_start().first() {
+            if *first != b'{' {
+                return Err(ProjectError::Unknown);
+            }
+            blank = false;
         }
         start = false;
         weight.add(&buffer[..count]);

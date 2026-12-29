@@ -348,9 +348,11 @@ mod choices {
             });
             let mut reason =
                 "The model was edited while you were choosing a file. Choose it again.".to_owned();
-            if name == OPEN {
-                reason.push_str("\nThe open work is unchanged.");
-            }
+            reason.push_str(if name == OPEN {
+                "\nThe open work is unchanged."
+            } else {
+                "\nNothing was saved. Any earlier file is as it was."
+            });
             assert_eq!(result.unwrap_err(), reason);
             assert!(s.unsaved().contains_key(&Work::Model));
             assert_eq!(s.current().1.stored(), before);

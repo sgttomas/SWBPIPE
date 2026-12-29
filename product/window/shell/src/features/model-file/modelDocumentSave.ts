@@ -72,7 +72,7 @@ export function fileUpdate(last: Confirmation, {view}: Snapshot) {
   return {note, warning:warnings.join(" ") || undefined};
 }
 
-type Action = {pending?: string; last?: Confirmation; cancelled?: string; problem?: string[]};
+type Action = {pending?: string; last?: Confirmation; lastProject?: Confirmation; cancelled?: string; problem?: string[]};
 
 function actions() {
   const listeners = new Set<() => void>();
@@ -90,18 +90,20 @@ function actions() {
     },
     begin(view: View, opening: boolean, kind = "model") {
       if (current.pending) return "A file choice is already in progress.";
-      const {last} = current;
+      const {last, lastProject} = current;
       if (last && view.revision < last.revision) return waitingForModel;
       notice?.abort();
       notice = new AbortController();
-      publish({pending:opening ? "Opening " + kind + "…" : "Saving revision " + view.revision + "…"});
+      publish({lastProject, pending:opening ? "Opening " + kind + "…" : "Saving revision " + view.revision + "…"});
       return {
         until: notice.signal,
         finish(note: FileNote) {
-          publish(note.file ? {last:note} : {last, cancelled:note.summary});
+          // Why: A standalone model save leaves the open project and its last receipt intact.
+          if (!note.file) publish({last, lastProject, cancelled:note.summary});
+          else publish({last:note, lastProject:note.project ? note : opening ? undefined : lastProject});
         },
         fail(reason: unknown) {
-          publish({last, problem:diagnosticList(reason)});
+          publish({last, lastProject, problem:diagnosticList(reason)});
         },
       };
     },

@@ -578,6 +578,11 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert!(s.solved(id, 2).is_err());
         let history = call("read_project_history", json!({}));
         assert_eq!(history["states"][0]["solves"][0]["solve"], id);
+        let warnings = call("read_project_warnings", page["identity"].clone());
+        assert_eq!(warnings["identity"], page["identity"]);
+        assert_eq!(warnings["current"], false);
+        assert_eq!(warnings["project_revision"], 8);
+        assert!(warnings["warnings_of_no_case"].is_array());
         let kept = call("read_project_page", json!({"solve":id,"revision":2,
             "state":snapshot.state_id(),
             "query":{"offset":0,"limit":1,"filter":{"kinds":[kind],"entities":["tip"]}}}));

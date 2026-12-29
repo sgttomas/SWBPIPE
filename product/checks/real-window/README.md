@@ -169,7 +169,7 @@ that saved file later in the same scenario, including after restart.
 For a `Save CSV` click use `{"csv": "Tip SI.csv"}` and read `CSV save`.
 Only that click may choose a CSV file. A CSV cannot be opened as a model.
 Use `{"cancel": true}` to close the file panel without choosing. Use
-`{"keep": true}` to answer the question about lost work with Keep editing.
+`{"keep": true}` to answer the question about lost work with Keep working.
 Each name starts with a letter or digit and ends in `.json`, `.csv` or
 `.swbpipe`.
 Use ASCII letters, digits, spaces, hyphens and underscores in the stem.
@@ -294,6 +294,9 @@ holds a `steps` list:
   editor's inputs followed by its buttons, each by element and label.
   An input must have focus. The driver checks each control at nine points
   before any action can scroll it into view.
+- In a product step, `{"list": "results messages"}` reads all displayed
+  lines in the body of the Results panel, skipping blank lines. This
+  catches a stale notice or an error after opening a project without solves.
 - In a product step, `{"list": "layout rows"}` reads the first eight
   cells of every displayed layout row in order, from the element ID to
   the signed offsets in metres. `{"list": "drawing nodes"}` reads the

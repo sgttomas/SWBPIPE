@@ -442,7 +442,11 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub(crate) fn blocking_command(&self, name: &str) -> bool {
-        self.opens_file_dialog(name) || self.0.list.implementations.get(name)
+        self.opens_file_dialog(name) || self.reads_project(name)
+    }
+
+    fn reads_project(&self, name: &str) -> bool {
+        self.0.list.implementations.get(name)
             .is_some_and(|binding| matches!(binding.implementation, services::Implementation::ReadProject(_)))
     }
 
@@ -922,6 +926,12 @@ impl<D: Document + Serialize> Assistant<'_, D> {
         }
         Ok(self.session.0.list.descriptions(Layer::Assistant))
     }
+
+    /// A recorded reply can outlive a preview. The native registration identifies its source.
+    pub fn reads_project(&self, name: &str) -> bool {
+        self.session.0.list.resolve(Layer::Assistant, name).is_ok() && self.session.reads_project(name)
+    }
+
     pub fn call(&self, name: &str, raw: &str) -> Result<Value, String> {
         self.session.invoke(Some(&self.key), name, raw, None)
     }

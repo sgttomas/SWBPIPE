@@ -156,7 +156,7 @@ test("each planned click must consume its own answer and no other action gets on
   assert.match(productFailures(plan,report,7)[0],/PRODUCT-CHOICE/);
 });
 
-test("declining a choice names no file, and Keep editing must state the question it answers", t => {
+test("declining a choice names no file, and Keep working must state the question it answers", t => {
   const {home, samples} = scenario(t);
   const lost = "Opening another project will discard unsaved model changes.";
   const cancel = {id:"cancel", click:"Save project", choose:{cancel:true}};

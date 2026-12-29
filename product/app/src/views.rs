@@ -53,6 +53,22 @@ fn point(row: &Record) -> Point<'_> {
     }
 }
 
+pub(crate) fn solved_point(model: &Model, id: &str) -> Option<Value> {
+    let record = model.solved_record(id)?;
+    let node = match record.kind.as_str() {
+        "node" => record,
+        "support" => model.get(record.text("node")?)?,
+        _ => return None,
+    };
+    (node.kind == "node").then(|| {
+        let position = point(node);
+        let shown = position.metres.map(|n| n.map(swbpipe_results::reader::rounded));
+        let mut reply = value(position);
+        reply["shown_metres"] = value(shown);
+        reply
+    })
+}
+
 pub(crate) fn model_view(model: &Model, revision: u64) -> Value {
     let mut points = Vec::new();
     let mut ends = Vec::new();

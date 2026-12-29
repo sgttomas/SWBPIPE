@@ -438,8 +438,23 @@ fn a_file_is_called_damaged_only_when_it_is_recognised_as_a_project() {
         assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
         assert!(!refusal.to_string().contains("file:"), "{refusal}");
     }
-    fs::write(&path, format!("\n  {}", model.stored())).unwrap();
+    // Why: The model reader allows any blank space before the model but no byte-order mark, so opening does too.
+    let spaced = format!("{}{}", " \n".repeat(80_000), model.stored());
+    fs::write(&path, &spaced).unwrap();
     assert_eq!(Project::open(&path, &free()).unwrap().solves, 0);
+    let marked = format!("\u{feff}{}", model.stored());
+    assert!(Model::open(&spaced).is_ok() && Model::open(&marked).is_err());
+    assert!(matches!(refusal(marked.as_bytes()), ProjectError::Unknown));
+
+    let path = folder.file("used.swbpipe");
+    fs::write(&path, &bytes).unwrap();
+    let other = Connection::open(&path).unwrap();
+    other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let locked = Project::open(&path, &free()).map(drop).unwrap_err();
+    assert_eq!(
+        locked.to_string(),
+        "Another program is using this project file. Close the file there, then try again."
+    );
 }
 
 const WATCHED: &str = "SWBPIPE_TRIAL_WATCHED";

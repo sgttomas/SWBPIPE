@@ -17,7 +17,7 @@ export function validateChoice(step, saved) {
   if (kind === "cancel" || kind === "keep") {
     if (typeof step.click !== "string" || !step.click.trim() || keys.length !== 1 || name !== true || mixed(step) ||
         (kind === "keep" && typeof asked !== "string")) {
-      throw Error("A declined file choice needs a click, and Keep editing needs its question");
+      throw Error("A declined file choice needs a click, and Keep working needs its question");
     }
     return;
   }

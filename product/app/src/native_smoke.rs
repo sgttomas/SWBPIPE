@@ -16,7 +16,7 @@ pub enum Answer {
     File(PathBuf),
     /// Close the file panel without choosing.
     Cancel,
-    /// Answer the question about lost work with Keep editing.
+    /// Answer the question about lost work with Keep working.
     Keep,
 }
 

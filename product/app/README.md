@@ -119,8 +119,8 @@ says which. Every refused open leaves the open work unchanged.
 
 The window shows the file name, a cancelled choice and an unconfirmed
 folder sync for all four file commands. After opening a project it says
-how many recorded solves the file holds. It cannot show them until the
-history panel arrives. The app keeps no backup of a file it replaces
+how many recorded solves the file holds. Open **Project** for the save record or
+**History** to inspect a solve in its original model state. The app keeps no backup of a file it replaces
 until DEL-06-02 adds one. An open rule pack is not part of a project.
 
 Each completed solve enters the project with its original model before
@@ -134,8 +134,24 @@ states, saves and solves. For `read_project_page`, take `solve`, `state` and
 `read_result_page`. Use the current model revision in `expected.model`
 for both calls. The historical page carries the recorded identity,
 the names from the solved model, `current: false` and the open session's
-model revision in `project_revision`. Opening a file advances that
+model revision in `project_revision`. Omit `query.units` for the raw page.
+Set it to `stored` or `si` for IF-04 table rows with native rounding, sign
+and sources. This form also gives `places` by entity ID for the page’s
+nodes and supports. Each place gives the solved node ID, raw coordinates
+in `metres` and IF-04’s six-significant-digit strings in `shown_metres`.
+Both arrays give X, Y and Z in order, with null for an absent coordinate.
+It creates no export selection. Opening a file advances that
 revision even when the model is unchanged.
+
+History calls `read_project_warnings` when a person inspects one solve,
+including a solve with no result rows. Both callers supply `solve`, `state`
+and the solved `revision` from history, with the open model revision in
+`expected.model`. The reply gives `identity`, `current: false`,
+`project_revision` and `warnings_of_no_case`. These are distinct recorded
+warning codes that name no case, combination or result of either
+in the solved model. An empty list says only that no such warnings
+were recorded. Case outcomes stay in `read_project_history`. A failed
+warning read can be retried independently of result pages.
 
 ## Follow a change or solve
 

@@ -36,7 +36,7 @@ struct Answer {
 pub struct Replies(Option<Answer>);
 
 impl Replies {
-    pub fn start(&mut self, name: &str, item: &str, value: Value) -> ToolOutput {
+    pub fn start(&mut self, name: &str, item: &str, value: Value, project: bool) -> ToolOutput {
         self.0 = None;
         let text = value.to_string();
         // Why: The encoded MCP result quotes this text again and includes the caller's request ID.
@@ -45,8 +45,8 @@ impl Replies {
         }
         // Why: IF-04 pages and arrays nest the identity. Solved views and records carry it directly.
         let source = value.get("identity").unwrap_or(&value);
-        // Why: A recorded page belongs to the open project, independent of any live preview.
-        let recorded = name == "read_project_page"
+        // Why: A recorded reading belongs to the open project, independent of any live preview.
+        let recorded = project
             && value["project_revision"].is_u64()
             && value["current"] == false
             && value["identity"]["state"].is_string()
@@ -132,10 +132,10 @@ mod tests {
         let mut pending = Replies::default();
         let content = |size| Value::String("x".repeat(size - 2));
         let edge = MAX_TEXT_BYTES / 3;
-        let ordinary = pending.start("read", "one", content(edge - 1));
+        let ordinary = pending.start("read", "one", content(edge - 1), false);
         assert!(ordinary.success);
         assert_eq!(text(&ordinary), content(edge - 1).to_string());
-        let mut output = pending.start("read", "two", content(edge));
+        let mut output = pending.start("read", "two", content(edge), false);
         let mut parts = Vec::new();
         loop {
             assert!(output.success);
@@ -165,23 +165,52 @@ mod tests {
         for mut answer in [identity.clone(), serde_json::json!({"identity":identity})] {
             answer["current"] = Value::Bool(false);
             answer["data"] = Value::String("x".repeat(MAX_TEXT_BYTES));
-            pending.start("read", "one", answer);
+            pending.start("read", "one", answer, false);
             assert_eq!(pending.pending_solve(), Some(("job", 3)));
         }
         let input =
             serde_json::json!({"solve":"job","revision":3,"note":"x".repeat(MAX_TEXT_BYTES)});
-        pending.start("echo", "two", input);
+        pending.start("echo", "two", input, false);
         assert!(pending.pending_solve().is_none());
+    }
+
+    #[test]
+    fn long_recorded_warning_lists_continue_without_a_live_preview() {
+        let mut replies = Replies::default();
+        let body = serde_json::json!({
+            "identity":{"solve":"earlier","revision":1,"state":"saved"},
+            "project_revision":3,"current":false,
+            "warnings_of_no_case":["W".repeat(MAX_TEXT_BYTES)]
+        });
+        let name = "read_project_warnings";
+        let mut part = replies.start(name, "one", body.clone(), true);
+        let mut answer = String::new();
+        loop {
+            assert!(replies.pending_solve().is_none());
+            let packet: Value = serde_json::from_str(text(&part)).unwrap();
+            answer.push_str(packet["swbpipe_page"]["text"].as_str().unwrap());
+            let Some(next) = packet["swbpipe_page"]["next"].as_str() else {
+                break;
+            };
+            assert!(!replies.continuation("read_project_page", next).success);
+            part = replies.continuation(name, next);
+        }
+        assert_eq!(answer, body.to_string());
     }
 
     #[test]
     fn a_short_reply_replaces_a_partly_read_long_one() {
         let mut pending = Replies::default();
-        let first = pending.start("report", "one", Value::String("x".repeat(MAX_TEXT_BYTES)));
+        let first = pending.start(
+            "report",
+            "one",
+            Value::String("x".repeat(MAX_TEXT_BYTES)),
+            false,
+        );
         let body: Value = serde_json::from_str(text(&first)).unwrap();
         let cursor = body["swbpipe_page"]["next"].as_str().unwrap();
         assert_eq!(
-            text(&pending.start("report", "two", Value::Bool(true))),
+            text(&pending.start("report", "two", Value::Bool(true), false)),
             "true"
         );
         assert!(pending.0.is_none());

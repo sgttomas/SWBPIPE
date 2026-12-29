@@ -643,6 +643,12 @@ Supplemental calls keep their own entries and counts. This project
 comparison does not establish VER-016 coverage for the independent
 expected values, including quantities and locations outside the stored rows.
 
+The independent S6 check takes its values from a project file too. In the
+changed version, the application solves each of its 64 requests, records it,
+saves the project, reopens it and reads the values back. The comparison
+requires one matching receipt for each request. The other independent
+checks still read the open session's results.
+
 Some supplemental trials deliberately omit required fields. When the
 public input check returns an error, send the original bytes through
 the worker and require that exact error from both workers. That route

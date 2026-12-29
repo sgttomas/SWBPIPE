@@ -164,6 +164,19 @@ test("selection reads each drawn surface independently and rejects a covered tar
   assert.equal((await get()).completed,false);
 });
 
+test("Results messages include any unexpected notice after opening an empty project", async () => {
+  const panel = element({ text: "Run Solve" });
+  const trial = page();
+  trial.document.querySelectorAll = selector => selector === 'aside[aria-label="Results"] .panel-body' ? [panel] : [];
+  const script = plan([{ id: "empty", read: { list: "results messages" } }]);
+  const observed = async () => (await drive(script, trial)).report.steps[0].observed;
+  assert.deepEqual(await observed(), [{ label: "Window results messages", value: '["Run Solve"]' }]);
+  panel.textContent = "Recorded solves\n\nRun Solve";
+  assert.deepEqual(await observed(), [{ label: "Window results messages", value: '["Recorded solves","Run Solve"]' }]);
+  panel.hidden = true;
+  assert.equal((await drive(script, trial)).report.completed, false);
+});
+
 test("the layout inventory reads the displayed endpoints and signed offsets in row order", async () => {
   const table = element({ tag: "table" });
   const rows = [

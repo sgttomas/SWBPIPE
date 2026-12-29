@@ -441,7 +441,7 @@ impl Project {
         let store = self.ready()?;
         let (solve, _) = store.solve_row(solve)?;
         store.sound(solve, memory)?;
-        let _held = memory::take(memory, "the solve's messages", store.context_bytes(solve)?)?;
+        let _held = memory::take(memory, "the solve's messages", store.context_bytes(solve, false)?)?;
         store.context(solve)
     }
 }

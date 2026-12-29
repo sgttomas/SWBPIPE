@@ -99,6 +99,9 @@ class WindowTrial(unittest.TestCase):
             scenario = self.original / "DEL-10-06/solve.json"
             shutil.copyfile(scenario, solve_file)
             requested.extend(json.loads(scenario.read_bytes())["steps"])
+        return self.drive_steps(target, requested)
+
+    def drive_steps(self, target, requested):
         length = sum("restart" not in step for step in requested)
         invocation = secrets.token_hex(16)
         program = RUNNER.build(self.product, target, engine=RUNNER.needs_engine(requested))
@@ -392,7 +395,7 @@ class RunningSolve(WindowTrial):
                     read(name, "Commands", expect, click=label, **choice)]
 
         running = "a solve that is still running"
-        kept = "1 recorded solve is kept in this project. This version cannot show it yet."
+        kept = "1 recorded solve is kept in this project. Open History to inspect the results."
         actions = [
             *command("save", "Save project", "Saved project, revision 2 ·\nBefore.swbpipe", choose={"save": "Before.swbpipe"}),
             read("first", "Revision", "2", click="Solve", starts=True),
@@ -496,3 +499,129 @@ class RealSurfaces(WindowTrial):
                                              chosen=dict(kind="node", id=first), afterView=selection(last, previous),
                                              table=command("pipe", current), afterTable=selection(last, current),
                                              picked=dict(kind="node", id=last), selected=dict(kind="pipe", id=current)))
+
+
+def labelled_history(product, document):
+    # Why: The store accepts labels but the window does not edit them. Label both earlier states in this disposable build.
+    insert(product / "app/src/services/save_project.rs", "    let saved = project", """
+    if path.file_name().and_then(|name| name.to_str()) == Some("History.swbpipe") {
+        let states = project.history(memory).unwrap();
+        assert_eq!(states.len(), 2);
+        let label = |name: &str| swbpipe_project_store::Annotation {
+            name: name.into(), tags: vec![format!("Tag {name}")], notes: format!("Note {name}"),
+        };
+        project.label_state(&states[0].state, &label("Original"), memory).unwrap();
+        project.label_state(&states[1].state, &label("Moved"), memory).unwrap();
+        for (run, name) in states[0].solves.iter().zip(["First", "Second"]) {
+            project.label_solve(&run.solve, &label(name), memory).unwrap();
+        }
+    }
+    let saved = project""")
+    # Why: Compare the displayed identities with the actual job IDs and model hashes, which vary between runs.
+    insert(product / "checks/real-window/driver.js", "report.steps.push(outcome);", """
+        report.steps.push(outcome);
+        if (["compare-history","first-basis","second-basis"].includes(step.id)) {
+          report.identity[step.id] = elements(".model-history-panel .history-id").map(text);
+        }
+        if (step.id === "compare-history") {
+          report.identity.labels = elements(".history-tags li, .history-notes").map(text);
+        }
+    """)
+    # Why: Three feet converts to 0.9144000000000001 m. Preserve that position but display the native rounded text.
+    nodes = [row for row in document["setup"] if row["id"] in ("a", "b")]
+    if sorted(row["id"] for row in nodes) != ["a", "b"]:
+        raise ValueError("Expected both ends of the history example")
+    for row in nodes:
+        if row["arguments"]["target"] != row["id"] or set(row["arguments"]["values"]) != {"x", "y", "z"}:
+            raise ValueError("Expected the original coordinates of " + row["id"])
+        x = {"value": 3, "unit": "ft"} if row["id"] == "a" else {"value": 2.9144, "unit": "m"}
+        row["arguments"]["values"] = {"x": x, "y": {"value": 7, "unit": "ft"}, "z": {"value": 11, "unit": "in"}}
+    for step in document["steps"]:
+        name = step.get("id")
+        if name in ("fresh-nodes", "live-model"):
+            step["expect"] = [["revision", "2"], ["a", "0.9144000000000001", "2.1336", "0.2794"],
+                              ["b", "2.9144", "2.1336", "0.2794"]]
+        if name == "position":
+            step["expect"] = "Node a · (0.914400, 2.13360, 0.279400) m"
+        if name in ("compare-history", "unchanged"):
+            step["toolCheck"]["fields"].update({
+                "states.0.label.name": "Original", "states.1.label.name": "Moved",
+                "states.0.solves.0.label.name": "First", "states.0.solves.1.label.name": "Second",
+            })
+        if name in ("first-name", "second-name"):
+            step["expect"] = "Original"
+        if name in ("label-1", "label-2"):
+            step["expect"] = "Original" if name == "label-1" else "Moved"
+
+
+class ProjectWindow(WindowTrial):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Why: Both project scenarios read the submitted node positions just as the full product runner does.
+        RUNNER.scene.capture(cls.product, pictures=False)
+
+
+class ProjectHistory(ProjectWindow):
+    def test_recorded_identities_and_labels_after_reopen(self):
+        document = json.loads((self.original / "DEL-06-01/project-history.json").read_bytes())
+        labelled_history(self.product, document)
+        data = self.drive(self.target, document["steps"], setup=document["setup"])
+        created, reopened = data["launches"]
+        actions = {step["id"]: step for launch in data["launches"] for step in launch["actions"]}
+        first, second = (actions[name]["solve"] for name in ("first", "second"))
+        original = first["native"]["modelState"]
+        self.assertEqual(second["native"]["modelState"], original)
+        moved = actions["rename"]["tool"]["after"]["state"]
+        deleted = actions["remove"]["tool"]["after"]["state"]
+        self.assertEqual(len({original, moved, deleted}), 3)
+        jobs = [first["job"], second["job"]]
+        self.assertNotEqual(*jobs)
+        self.assertEqual(created["identity"]["capabilities"].count("read_project_history"), 1)
+        self.assertEqual(reopened["identity"]["capabilities"].count("read_project_history"), 1)
+        observed = reopened["identity"]
+        self.assertEqual(observed["compare-history"], [original, *jobs, moved, deleted])
+        self.assertEqual(observed["first-basis"], [original, jobs[0]])
+        self.assertEqual(observed["second-basis"], [original, jobs[1]])
+        self.assertEqual(observed["labels"], [word + name for name in ("Original", "First", "Second", "Moved")
+                                             for word in ("Tag ", "Note ")])
+        before, after = (actions[name]["tool"] for name in ("compare-history", "unchanged"))
+        self.assertEqual(before["before"], {"state": deleted, "revision": 2})
+        self.assertEqual(before["before"], after["after"])
+        self.assertEqual(before["result"], after["result"])
+        states = before["result"]["states"]
+        self.assertEqual([item["state"] for item in states], [original, moved, deleted])
+        self.assertEqual([[run["solve"], run["state"]] for run in states[0]["solves"]],
+                         [[job, original] for job in jobs])
+
+
+class ProjectFiles(ProjectWindow):
+    # Why: The full runner already exercises these files. This focused entry uses them unchanged during development.
+    def exercise_project_steps(self):
+        requested = []
+        for name in ("DEL-10-06/opening.json", "DEL-06-04/properties.json",
+                     "DEL-06-01/project-file.json", "DEL-06-01/project-history.json"):
+            target = self.steps / name
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(self.original / name, target)
+            requested.extend(json.loads(target.read_bytes())["steps"])
+        data = self.drive_steps(self.target, requested)
+        history = [row for row in data["launches"] if row["file"] == "steps/DEL-06-01/project-history.json"]
+        created, restarted = history
+        actions = {row["id"]: row for launch in history for row in launch["actions"]}
+        saved = actions["save-history"]["choice"]
+        self.assertEqual(saved["name"], "History.swbpipe")
+        for step in ("same-window", "fresh"):
+            self.assertEqual(actions[step]["choice"]["sha256"], saved["sha256"])
+        self.assertNotEqual(created["pid"], restarted["pid"])
+        self.assertEqual(actions["remove"]["tool"]["after"]["state"],
+                         actions["compare-history"]["tool"]["before"]["state"])
+        reader = ROOT / "product/checks/real-window/report.mjs"
+        report = subprocess.run(["node", str(reader), "--results", "-"], cwd=ROOT, text=True,
+                                input=json.dumps(data), capture_output=True)
+        self.assertIn(report.returncode, (0, 1), report.stderr)
+        coverage = json.loads(report.stdout)
+        self.assertEqual(coverage["coverageProblems"], [])
+        missing = [gap for row in coverage["unproved"] for gap in row["missing"]
+                   if gap["item"] in {"SOW-103", "SOW-163"}]
+        self.assertEqual(missing, [])

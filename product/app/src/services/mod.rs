@@ -45,6 +45,29 @@ pub(crate) struct ProjectRead<'a> {
     pub revision: u64,
 }
 
+impl<'a> ProjectRead<'a> {
+    pub(crate) fn recorded(
+        &self,
+        args: &Value,
+    ) -> Result<
+        (&'a swbpipe_project_store::Project, swbpipe_project_store::SolveTable, swbpipe_results::reader::Identity),
+        String,
+    > {
+        let project = self
+            .project
+            .ok_or("No solve is recorded in this project.")?;
+        let solve = args["solve"].as_str().ok_or("Name a solve.")?;
+        let table = project.table(solve).map_err(|e| e.to_string())?;
+        let identity = table
+            .recorded_identity(self.memory)
+            .map_err(|e| e.to_string())?;
+        if args["revision"] != identity.revision || args["state"] != identity.state {
+            return Err("The solve does not belong to this state and revision.".into());
+        }
+        Ok((project, table, identity))
+    }
+}
+
 pub(crate) type Answer = Result<Value, String>;
 pub(crate) type Choice = Result<Option<PathBuf>, String>;
 pub(crate) type Save = Box<dyn FnOnce(&dyn Fn() -> Choice) -> Answer + Send>;

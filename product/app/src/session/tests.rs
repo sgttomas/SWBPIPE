@@ -17,6 +17,7 @@ use solve_wait::wait_for_job;
 mod example;
 mod combinations;
 mod files;
+mod recorded_warnings;
 use example::{construction, properties, request};
 
 const MODE: &str = "sparse_interactive";
@@ -1352,7 +1353,7 @@ fn opening_cannot_partly_reset_the_session_on_revision_exhaustion_or_pack_refusa
                 Ok(Some(file.clone()))
             })
             .unwrap_err(),
-            reason
+            format!("{reason}\nThe open work is unchanged.")
         );
         assert_eq!(s.current().0, revision);
         assert_eq!(s.current().1.state_id(), prior);

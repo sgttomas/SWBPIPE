@@ -115,17 +115,20 @@ impl<D> Open<'_, D> {
     }
 }
 
-fn summary_bytes(model: &Model, table: &swbpipe_results::reader::Held, context: &str) -> u64 {
+fn case_bytes(model: &Model) -> u64 {
     let cases = model
         .records()
         .records
         .iter()
         .filter(|row| matches!(row.kind.as_str(), "case" | "combination"));
-    let names = cases.fold(0u64, |bytes, row| {
+    cases.fold(0u64, |bytes, row| {
         bytes.saturating_add(1024 + 8 * row.id.len() as u64)
-    });
-    // Why: A warning can require a page of matching rows beside the quantity groups.
-    names
+    })
+}
+
+fn summary_bytes(model: &Model, table: &swbpipe_results::reader::Held, context: &str) -> u64 {
+    // Why: Account for the warning lookup beside the quantity groups.
+    case_bytes(model)
         .saturating_add(512 * 1024)
         .saturating_add((context.len() as u64).saturating_mul(32))
         .saturating_add((table.len() as u64).saturating_mul(512))
@@ -243,7 +246,11 @@ fn outcomes(
     table: &swbpipe_results::reader::Held,
     context: &Messages,
 ) -> Result<Vec<CaseOutcome>, String> {
-    let cases: Vec<_> = model
+    case_outcomes(&case_bases(model), table, context)
+}
+
+fn case_bases(model: &Model) -> Vec<Basis> {
+    model
         .records()
         .records
         .iter()
@@ -255,8 +262,20 @@ fn outcomes(
             };
             Some(Basis::new(basis, &row.id))
         })
-        .collect();
-    case_outcomes(&cases, table, context)
+        .collect()
+}
+
+impl services::ProjectRead<'_> {
+    pub(crate) fn unassigned_warnings(
+        &self,
+        model: &Model,
+        table: &swbpipe_results::reader::Held,
+    ) -> Result<BTreeSet<String>, String> {
+        let _cases = self.memory
+            .reserve("the recorded case names", case_bytes(model))
+            .map_err(|reason| format!("Not enough memory for the recorded case names. {reason}"))?;
+        table.warnings_of_no_case(&case_bases(model))
+    }
 }
 
 #[cfg(test)]

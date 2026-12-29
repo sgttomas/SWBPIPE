@@ -50,6 +50,24 @@ fn pending(guard: &CloseGuard, action: DocumentFile) -> BTreeMap<Work, u64> {
 }
 
 const KEPT: &str = "The open work is unchanged.";
+const UNSAVED: &str = "Nothing was saved. Any earlier file is as it was.";
+
+// Why: A solve is recorded just before its job ends. Name it once.
+pub(super) fn running(guard: &CloseGuard, jobs: &SolveJobRegistry) -> BTreeSet<String> {
+    let unsaved = guard.outstanding();
+    jobs.unfinished()
+        .into_iter()
+        .filter(|id| !unsaved.contains_key(&Work::Solve(id.clone())))
+        .collect()
+}
+
+fn ending(action: DocumentFile) -> impl Fn(String) -> String + Copy {
+    let end = match action {
+        DocumentFile::Replace(..) => KEPT,
+        _ => UNSAVED,
+    };
+    move |reason| format!("{}\n{end}", reason.trim_end())
+}
 
 impl<D> Open<'_, D> {
     fn file_stamp(
@@ -64,18 +82,13 @@ impl<D> Open<'_, D> {
         self.document.records()?;
         // Why: Only a replacement ends a running solve. A save leaves it to finish.
         let running = match action {
-            DocumentFile::Replace(..) => jobs.unfinished(),
+            DocumentFile::Replace(..) => running(&guard, jobs),
             _ => BTreeSet::new(),
         };
-        let unsaved = pending(&guard, action);
         Ok(Stamp {
             revision: self.revision,
-            // Why: A solve is recorded just before its job ends. Name it once.
-            running: running
-                .into_iter()
-                .filter(|id| !unsaved.contains_key(&Work::Solve(id.clone())))
-                .collect(),
-            unsaved,
+            unsaved: pending(&guard, action),
+            running,
         })
     }
 }
@@ -124,28 +137,30 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 None => Ok(state),
             }
         };
+        let ending = ending(action);
         let (revision, mut receipt) = match action {
             DocumentFile::Persist(_, save) => {
-                let mut state = checked()?;
+                let mut state = checked().map_err(ending)?;
                 let project = state.project()?;
                 let snapshot = Snapshot {
                     model: state.document.records()?.model().clone(),
                 };
                 let revision = state.revision;
                 drop(state);
-                let receipt = save(&path, &project, &snapshot)?;
+                let receipt = save(&path, &project, &snapshot).map_err(ending)?;
                 if let Some(&version) = stamp.unsaved.get(&Work::Model) {
                     self.saved(&Work::Model, version);
                 }
                 (revision, receipt)
             }
             DocumentFile::SaveProject(_, save) => {
-                let mut state = checked()?;
+                let mut state = checked().map_err(ending)?;
                 let project = state.project()?;
                 let model = state.document.records()?.model().clone();
                 let revision = state.revision;
                 drop(state);
-                let receipt = save(&path, &project, &model, &self.0.jobs)?;
+                let receipt =
+                    save(&path, &project, &model, &self.0.jobs).map_err(ending)?;
                 let state = self.state();
                 let mut guard = state.guard();
                 for (work, version) in stamp.unsaved {
@@ -154,20 +169,20 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 (revision, receipt)
             }
             DocumentFile::Replace(_, load) => {
-                let kept = |reason: String| format!("{}\n{KEPT}", reason.trim_end());
-                drop(checked().map_err(kept)?);
-                let loaded = load(&path, &self.0.jobs).map_err(kept)?;
-                let mut state = checked().map_err(kept)?;
-                let revision = next(state.revision)?;
+                drop(checked().map_err(ending)?);
+                let loaded = load(&path, &self.0.jobs).map_err(ending)?;
+                let mut state = checked().map_err(ending)?;
+                let revision = next(state.revision).map_err(ending)?;
                 let pack = state.document.records()?.other().clone();
-                let editor = Editor::new(&self.0.list.operations, loaded.snapshot.model, pack)?;
+                let editor = Editor::new(&self.0.list.operations, loaded.snapshot.model, pack)
+                    .map_err(ending)?;
                 let mut events = self.0.events.lock().unwrap();
                 let mut replacement = {
                     let mut previous = state.guard();
                     let mut now = stamp.clone();
                     now.unsaved = pending(&previous, action);
                     if let Some(reason) = stamp.changed(&now) {
-                        return Err(kept(reason));
+                        return Err(ending(reason));
                     }
                     previous.closing = true;
                     previous.reopened()

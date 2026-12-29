@@ -91,6 +91,12 @@ pub fn solved(client: &mut Client, session: &Desktop, job: &str) {
     assert_eq!(recorded["solve"], job);
     assert_eq!(recorded["state"], result["state"]);
     assert_eq!(recorded["solver"], "assistant");
+    let source = json!({"solve":job,"state":recorded["state"],"revision":revision});
+    let warnings = read("read_project_warnings", source.clone());
+    assert_eq!(warnings["identity"], source);
+    assert_eq!(warnings["current"], false);
+    assert_eq!(warnings["project_revision"], revision);
+    assert!(warnings["warnings_of_no_case"].is_array());
     assert_eq!(result["current"], true);
     assert_eq!(result["revision"], revision);
     assert_eq!(result["state"], session.current().1.state_id());

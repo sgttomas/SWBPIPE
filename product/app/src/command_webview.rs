@@ -263,8 +263,8 @@ fn pick_source<R: Runtime>(
                 .title(dialog.warning)
                 .kind(MessageDialogKind::Warning)
                 .buttons(MessageDialogButtons::OkCancelCustom(
-                    "Discard changes".into(),
-                    "Keep editing".into(),
+                    "Discard and open".into(),
+                    "Keep working".into(),
                 )),
         )
     {

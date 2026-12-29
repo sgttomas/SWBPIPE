@@ -29,8 +29,9 @@ catalogue limit. A large answer starts with `swbpipe_page`. Collect its
 call discards an unfinished answer. Continuing a reply never repeats
 the underlying action. A live preview reply checks that the session still
 holds that solve and revision on every continuation. Discarding the preview
-invalidates its cursor. A recorded page from `read_project_page` remains
-readable after preview disposal. Ending the request or opening another
+invalidates its cursor. Recorded readings from `read_project_page` and
+`read_project_warnings` remain readable after preview disposal.
+Ending the request or opening another
 project revokes both kinds of cursor.
 Record reads, result pages, arrays and prepared tables include
 `names` keyed by the original record IDs. Each entry gives the kind,
