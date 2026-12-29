@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Entry, EntryProps } from "../entry/types.js";
 import { Commit, Current } from "../entry/controls.js";
+import { identityLabel } from "../entry/recordOptions.js";
 import { TextField, field, issue } from "./batchFormSupport.js";
 import { DirectionEntry } from "./DirectionEntry.js";
 import { SplitIntoPartsPanel } from "./SplitIntoPartsPanel.js";
@@ -92,22 +93,23 @@ export function GeometryToolsPanel(props: EntryProps) {
       <fieldset>
         <legend>Source pipe runs</legend>
         {draft.action === "split" || draft.action === "reconnect"
-          ? <TextField label="Source pipe run" choices={pipes.map(row => row.id)} value={draft.pipeRefs[0] ?? ""}
+          ? <TextField label="Source pipe run" recordIds choices={pipes.map(row => row.id)} value={draft.pipeRefs[0] ?? ""}
               onChange={id => selectPipes(id ? [id] : [])}/>
           : <>
             <TextField label={offered.length > 1 ? "Add source pipe or bend" : "Add source pipe"} value=""
               choices={sources.filter(row => offered.includes(row.kind)).map(row => row.id).filter(id => !draft.pipeRefs.includes(id))}
-              onChange={id => id && selectPipes([...draft.pipeRefs,id])}/>
+              recordIds onChange={id => id && selectPipes([...draft.pipeRefs,id])}/>
             {draft.pipeRefs.map(id => <button key={id} type="button"
-              onClick={() => selectPipes(draft.pipeRefs.filter(other => other !== id))}>Remove {id} from run</button>)}
+              onClick={() => selectPipes(draft.pipeRefs.filter(other => other !== id))}>Remove {identityLabel(id)} from run</button>)}
           </>}
         <button disabled={!selected || !offered.includes(selected.kind)} type="button"
           onClick={() => selected && selectPipes([selected.id])}>{offered.length > 1 ? "Use selected pipe or bend" : "Use selected pipe"}</button>
-        {draft.pipeRefs.map(id => <Current key={id} row={sources.find(row => row.id === id)}/>)}
+        {draft.pipeRefs.map(id => <Current key={id} row={sources.find(row => row.id === id)}
+          recordPrompt="Choose…" referenceFields={["from_node","to_node","material","section","line"]}/>)}
       </fieldset>
       {draft.action === "reconnect" ? <>
         <p data-testid="reconnect-current-ends">{reconnectSource
-          ? `Current ends of ${reconnectSource.id}: from ${field(reconnectSource,"from_node")}, to ${field(reconnectSource,"to_node")}.`
+          ? `Current ends of ${identityLabel(reconnectSource.id)}: from ${identityLabel(field(reconnectSource,"from_node"))}, to ${identityLabel(field(reconnectSource,"to_node"))}.`
           : "Select exactly one source pipe."}</p>
         <p>The pipe keeps its ID. Preview the checked change before reconnecting.</p>
         <button type="button" onClick={() => void reconnectOperationExample(props).then(setExample)}>Find a reconnect example</button>
@@ -133,8 +135,8 @@ export function GeometryToolsPanel(props: EntryProps) {
           />
         </> : <fieldset>
           <legend>Target node</legend>
-          <TextField label="Target node" choices={nodes.map(node => node.id)} value={draft.targetNode} onChange={value => set("targetNode", value)}/>
-          <Current row={nodes.find(node => node.id === draft.targetNode)}/>
+          <TextField label="Target node" recordIds choices={nodes.map(node => node.id)} value={draft.targetNode} onChange={value => set("targetNode", value)}/>
+          <Current recordPrompt="Choose…" row={nodes.find(node => node.id === draft.targetNode)}/>
           <button
             type="button"
             disabled={!selectedNode}
@@ -148,8 +150,8 @@ export function GeometryToolsPanel(props: EntryProps) {
             value={draft.yReference[key]} onChange={value => set("yReference", { ...draft.yReference, [key]: value })} />)}
         </fieldset>
         {orphan ? <button type="button" aria-pressed={draft.deleteOrphan}
-          onClick={() => set("deleteOrphan",!draft.deleteOrphan)}>Also delete node {orphan}</button> : null}
-        {orphan && draft.deleteOrphan && <p>Node {orphan} will be removed in this change.</p>}
+          onClick={() => set("deleteOrphan",!draft.deleteOrphan)}>Also delete node {identityLabel(orphan)}</button> : null}
+        {orphan && draft.deleteOrphan && <p>Node {identityLabel(orphan)} will be removed in this change.</p>}
       </> : draft.action === "split" ? <>
         <TextField label="Split fraction" value={draft.fraction} onChange={value => set("fraction", value)} />
         <p>Fraction measured from the source start node; original pipe ID remains on the first half. The new node uses the start node’s units.</p>
@@ -175,7 +177,7 @@ export function GeometryToolsPanel(props: EntryProps) {
         </>}
         {draft.mode === "copy" && !bent && copyRows.length > 0 ? <section aria-label="Copied entity identities">
           {copyRows.map(row => <IdentityFields key={row.value.source_ref}
-            label={`${row.kind === "copyNodes" ? "Copied node" : "Copied pipe"} ${row.value.source_ref}`}
+            label={`${row.kind === "copyNodes" ? "Copied node" : "Copied pipe"} ${identityLabel(row.value.source_ref)}`}
             value={row.value}
             onChange={value => set(row.kind, draft[row.kind].map(old =>
               old.source_ref === row.value.source_ref ? { ...value, source_ref:old.source_ref } : old))}
