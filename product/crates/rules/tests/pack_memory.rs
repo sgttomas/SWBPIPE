@@ -103,7 +103,11 @@ fn raw(document: &Value) -> Vec<u8> {
 #[test]
 fn nul_diagnostics_fit_the_read_budget_and_keep_the_complete_entry_name() {
     for (ch, count) in [('\u{7f}', 175_000), ('\u{80}', 11_000), ('\u{80}', 175_000)] {
-        for list in ["check_definitions", "required_inputs", "required_load_cases"] {
+        for list in [
+            "check_definitions",
+            "required_inputs",
+            "required_load_cases",
+        ] {
             let mut doc = document(literal(1., "MPa", "stress"));
             let mut id = ch.to_string().repeat(count);
             if list != "required_load_cases" {
@@ -129,7 +133,7 @@ fn nul_diagnostics_fit_the_read_budget_and_keep_the_complete_entry_name() {
             let error = read_file("long.json", &raw(&doc)).0.unwrap_err();
             assert_eq!(error.file.as_deref(), Some("long.json"));
             assert_eq!(error.entries.len(), 1);
-            let name = serde_json::to_string(&id).unwrap();
+            let name = format!("\"{}\"", id.replace('\0', r"\0"));
             let entry = &error.entries[0];
             assert!(entry.contains(&name));
             assert!(entry.contains(&format!("{list}[0]")));
