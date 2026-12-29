@@ -502,3 +502,33 @@ test("the recorded number and offsets, the traced field and the stored carries n
   }
   assert.ok(traces["Material across the expansion joint"] && carried["Across the expansion joint"]);
 });
+
+test("renumbering cannot prove another block edit or borrow a neighbouring outcome", () => {
+  const { items: coverage } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url)));
+  const { steps } = JSON.parse(readFileSync(new URL("./steps/DEL-05-04/renumber.json", import.meta.url)));
+  const samples = steps.flatMap(({items, read, expect}) => items.map(item =>
+    step("REQ-092", item, "DEL-05-04", typeof read === "string"
+      ? observation(read, expect) : observation("Window " + read.list, JSON.stringify(expect)))));
+  function missing(rows, item) {
+    const result = check(rows, { ...real, coverage });
+    const gap = result.unproved.find(row => row.id === "REQ-092")?.missing.find(row => row.item === item);
+    return gap?.missingParts ?? (gap ? [gap.reason] : []);
+  }
+  assert.deepEqual(missing(samples, "SOW-030"), []);
+  const outstanding = missing(samples, "SOW-032");
+  for (const edit of ["generate", "repeat", "copy", "mirror", "rotate", "split", "find and change"]) {
+    for (const actor of ["panel", "tool"]) {
+      for (const move of ["undo", "redo"]) assert.ok(outstanding.includes(move+" "+edit+" by "+actor), edit);
+      assert.ok(outstanding.includes("connections after "+edit+" by "+actor), edit);
+    }
+  }
+  for (const sample of samples) {
+    const [{ item, part }] = sample.items;
+    assert.ok(!missing(samples, item).includes(part), part);
+    const others = samples.filter(row => row !== sample);
+    assert.ok(missing(others, item).includes(part), part);
+    const altered = structuredClone(sample);
+    altered.observed[0].value = "wrong";
+    assert.ok(missing([...others, altered], item).includes(part), part);
+  }
+});
