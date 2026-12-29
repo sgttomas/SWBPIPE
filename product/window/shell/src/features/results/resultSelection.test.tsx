@@ -1,7 +1,7 @@
 import { act, assert, client, example, fireEvent, identity, page, ready, render, row, screen, waitFor, within } from "./test/window.js";
 import { ResultsPanel } from "./ResultsPanel.js";
 import { locateResult } from "./locateResult.js";
-import { service } from "../../test/session.js";
+import { outcome, run, service } from "../../test/session.js";
 import { useModelSelection, type Location } from "../workspace/modelSelection.js";
 
 async function linkedTable(current=true) {
@@ -340,3 +340,56 @@ for (const current of [true, false]) {
     });
   }
 }
+
+example("a current case total releases both the earlier drawing and live pick on the first click", async () => {
+  const old = { solve: "earlier", revision: 1, state: "state-1" };
+  const detail = row(7);
+  const sign = "A count of completed iterations or remaining state changes, as labelled.";
+  const total = { ordinal: 8, value: 3, sign, sources: [], cells: [
+    "Nonlinear support active set iteration count", "nonlinear_supports", "load_case:A", "load_case",
+    "solver_iteration", "active_set_iteration_count", "3.00000", "count", "3 count",
+    "nonlinear_support_active_set_iteration_count", "case-total", sign,
+  ] };
+  const { props } = await client((_, args) => args.solve === old.solve
+    ? page({ identity: old, current: false, rows: [detail] }) : page({ rows: [total] }));
+  const snapshot = { ...props.snapshot, runs: [...props.snapshot.runs, run(outcome(old.solve, old.revision), false)] };
+  const session = { ...props.session, snapshot: () => snapshot,
+    offered: new Map([...props.session.offered, ["read_view_array", service("Read")]]),
+    send: async (name: string, text: string) => {
+      if (name !== "read_view_array") return props.session.send(name, text);
+      const { solve, kind } = JSON.parse(text);
+      if (solve === identity.solve) return { identity, current: true, place: "case", entries: [] };
+      return { identity: old, current: false, place: "node", quantity: detail.cells[0],
+        entries: [{ ordinal: 7, row: { kind, id: "row-7", entity_ref: "N-7",
+          basis_ref: { ref_type: "load_case", ref_id: "A" } } }] };
+    },
+  };
+  function Window() {
+    const nav = useModelSelection(session, snapshot);
+    return <>
+      <button onClick={() => nav.pick({ kind: "node", id: "N" })}>Pick N</button>
+      <output aria-label="Live selection">{nav.selected?.id}</output>
+      <output aria-label="Linked reading">{nav.request?.reading?.ordinal}</output>
+      <ResultsPanel {...props} session={session} snapshot={snapshot} selected={nav.selected} onLocateResult={nav.locate}/>
+    </>;
+  }
+  render(<Window/>);
+  const value = (name: string) => screen.getByLabelText(name).textContent;
+  const switchTo = (solve: string) => fireEvent.change(screen.getByLabelText("Result solve"), { target: { value: solve } });
+  await ready();
+  fireEvent.click(screen.getByText("Pick N"));
+  switchTo(old.solve);
+  fireEvent.click(within(await ready()).getAllByRole("row")[1]);
+  await waitFor(() => assert.equal(value("Linked reading"), "7"));
+  assert.equal(value("Live selection"), "N");
+  switchTo(identity.solve);
+  const target = within(await ready()).getAllByRole("row")[1];
+  assert.equal(value("Linked reading"), "7");
+  assert.equal(value("Live selection"), "N");
+  fireEvent.click(target);
+  assert.equal((await screen.findByLabelText("Result location")).textContent, "This reading has no location on the drawing.");
+  assert.equal(value("Linked reading"), "");
+  assert.equal(value("Component"), "active_set_iteration_count");
+  assert.equal(value("Shown value"), "3.00000 count");
+  assert.deepEqual([value("Live selection"), target.getAttribute("aria-selected")], ["", "true"]);
+});

@@ -87,9 +87,9 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     } else if (location) choose(location.key, location);
     else {
       inspect(undefined);
-      if (!earlier && dismiss !== "earlier-only") publish(null);
+      if (dismiss !== "earlier-only") publish(null);
     }
-  }, [choose, document, earlier, publish, request, session, snapshot.openedAt]);
+  }, [choose, document, publish, request, session, snapshot.openedAt]);
   const returnToModel = useCallback(() => {
     inspect(undefined);
     if (active?.locate) choose(active.key);
