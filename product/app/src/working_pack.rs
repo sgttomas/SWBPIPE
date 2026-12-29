@@ -31,7 +31,12 @@ pub struct WorkingPack {
     #[serde(serialize_with = "written")]
     content: Option<Arc<Value>>,
     text: Option<Attribution>,
-    limits: BTreeMap<String, Attribution>,
+    #[serde(serialize_with = "marks")]
+    limits: Arc<BTreeMap<String, Attribution>>,
+}
+
+fn marks<S: serde::Serializer>(limits: &BTreeMap<String, Attribution>, to: S) -> Result<S::Ok, S::Error> {
+    limits.serialize(to)
 }
 
 fn written<S: serde::Serializer>(content: &Option<Arc<Value>>, to: S) -> Result<S::Ok, S::Error> {
@@ -75,7 +80,7 @@ impl WorkingPack {
         }
         self.content = Some(Arc::new(content));
         self.text = Some(entry.source.clone());
-        self.limits.clear();
+        self.limits = Arc::default();
         Ok(())
     }
 
@@ -95,7 +100,7 @@ impl WorkingPack {
             return Err(format!("The limit {slot} is unchanged"));
         }
         held["supplied_value"] = value;
-        self.limits.insert(slot.into(), entry.source.clone());
+        Arc::make_mut(&mut self.limits).insert(slot.into(), entry.source.clone());
         Ok(())
     }
 }
@@ -136,7 +141,7 @@ impl Document for WorkingPack {
             }
             let source = match operation {
                 name if Some(name) == EDITS.text.as_deref() && target == "rule_pack" => self.text.as_mut(),
-                name if Some(name) == EDITS.limit.as_deref() => self.limits.get_mut(target),
+                name if Some(name) == EDITS.limit.as_deref() => Arc::make_mut(&mut self.limits).get_mut(target),
                 _ => None,
             }.filter(|entry| entry.pending).ok_or("No pending rule pack change here")?;
             source.pending = false;
@@ -155,4 +160,51 @@ impl Document for WorkingPack {
     fn validate(&self) -> Result<(), String> {
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn limit_marks_share_until_written_and_keep_their_wire_shape() {
+    use swbpipe_model_records::model::{Origin, Quantity};
+    let mut pack = WorkingPack::default();
+    let pending = |value| Entry {
+        value,
+        source: Attribution {
+            origin: Origin::EnteredByAssistant {},
+            author: Author::Assistant,
+            pending: true,
+            confirmation: None,
+            note: None,
+        },
+    };
+    let text = pending(Datum::Text(r#"{"value_slots":[{"slot_id":"a"}]}"#.into()));
+    let limit = |value| {
+        pending(Datum::Quantity(Quantity {
+            value,
+            unit: "mm".into(),
+        }))
+    };
+    pack.replace("rule_pack", &text).unwrap();
+    pack.set_limit("a", &limit(90.)).unwrap();
+    let old = pack.clone();
+    assert!(Arc::ptr_eq(&old.limits, &pack.limits));
+    let wire = serde_json::to_value(&old).unwrap();
+    assert_eq!(wire["limits"], json!({"a":limit(90.).source}));
+    pack.set_limit("a", &limit(70.)).unwrap();
+    assert!(!Arc::ptr_eq(&old.limits, &pack.limits));
+    let mut confirm = pending(Datum::Flag(true));
+    confirm.source.author = Author::Person;
+    let mut copy = old.clone();
+    copy.write("set_rule_limit", "a", &BTreeMap::from([("confirm".into(), confirm)]))
+        .unwrap();
+    assert!(Arc::ptr_eq(
+        copy.content.as_ref().unwrap(),
+        old.content.as_ref().unwrap()
+    ));
+    assert!(!Arc::ptr_eq(&copy.limits, &old.limits));
+    assert!(!copy.limits["a"].pending);
+    let mut replaced = old.clone();
+    replaced.replace("rule_pack", &text).unwrap();
+    assert_eq!(serde_json::to_value(&replaced).unwrap()["limits"], json!({}));
+    assert_eq!(serde_json::to_value(&old).unwrap(), wire);
 }

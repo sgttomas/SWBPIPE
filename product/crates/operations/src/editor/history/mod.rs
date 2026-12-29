@@ -145,6 +145,72 @@ pub struct History<'a, D> {
     states: States<D>,
 }
 
+/// Borrow the predecessor and transactions without restoring a model or cloning any changes.
+pub struct TravelInputs<'h, 'a, D> {
+    history: &'h History<'a, D>,
+    selected: Vec<usize>,
+    start: usize,
+    pub seed: &'h D,
+}
+
+impl<D> TravelInputs<'_, '_, D> {
+    /// Changes copied into the movement, including those being removed.
+    pub fn selected(&self) -> impl Iterator<Item = &[Change]> {
+        self.selected
+            .iter()
+            .map(|&i| self.history.steps[i].transaction.changes.as_slice())
+    }
+
+    /// Transactions that would run after the predecessor, in order, including any replayed prefix.
+    pub fn replayed(&self) -> impl Iterator<Item = &[Change]> {
+        self.history
+            .steps
+            .iter()
+            .enumerate()
+            .skip(self.start)
+            .filter(|(i, step)| step.applied != self.selected.binary_search(i).is_ok())
+            .map(|(_, step)| step.transaction.changes.as_slice())
+    }
+
+    /// A turn, weight or offset conflict can try other orders without filling the cache.
+    /// These trials can start earlier and restore steps outside the original selection.
+    pub fn alternatives(&self) -> Option<(&D, impl Iterator<Item = &[Change]>)>
+    where
+        D: Document,
+    {
+        let first = self.selected[0];
+        let undo = self.history.steps[first].applied;
+        let later = || {
+            self.history
+                .steps
+                .iter()
+                .enumerate()
+                .skip(first + 1)
+                .any(|(i, step)| step.applied && self.selected.binary_search(&i).is_err())
+        };
+        if undo && !later() {
+            return None;
+        }
+        let tied = self
+            .selected()
+            .flatten()
+            .any(|c| !c.turned.is_empty() || !c.relied.is_empty());
+        let offset = self
+            .replayed()
+            .flatten()
+            .any(|c| c.entries.keys().any(|key| key.starts_with(replay::OFFSET)));
+        if !tied && !offset {
+            return None;
+        }
+        let steps = self
+            .history
+            .steps
+            .iter()
+            .map(|s| s.transaction.changes.as_slice());
+        Some((self.history.opening.other(), steps))
+    }
+}
+
 impl<'a, D: Document> History<'a, D> {
     /// Maximum cached copies of the other document beyond the opening state.
     /// A new insertion can coexist with them before eviction. The live editor

@@ -130,6 +130,10 @@ impl<D: Document> States<D> {
 }
 
 impl<D: Document> State<D> {
+    pub(super) fn other(&self) -> &D {
+        &self.other
+    }
+
     fn next(&self, model: &Model, other: &D, copied: bool) -> Self {
         let data = model.records();
         let share = |old: Option<&Arc<Row>>, row: &Record| match old {

@@ -446,3 +446,32 @@ fn a_replay_that_starts_late_still_knows_what_the_earlier_steps_wrote() {
     let refused = rerun(&history, Travel::UndoStep(1)).unwrap_err();
     assert_eq!(refused, "Step 3 depends on a.limit");
 }
+
+#[test]
+fn borrowed_inputs_follow_the_actual_predecessor_and_live_transactions() {
+    let list = catalogue();
+    let mut history = begin(&list);
+    act(&mut history, &limit("a", 1));
+    let seed = history.other().clone();
+    act(&mut history, &limit("b", 2));
+    act(&mut history, &place("y", 2.));
+    act(&mut history, &limit("c", 3));
+    go(&mut history, Travel::UndoStep(3));
+    let action = Travel::UndoStep(2);
+    let inputs = history.travel_inputs(action).unwrap();
+    assert_eq!(inputs.seed, &seed);
+    assert_eq!(inputs.selected().next().unwrap()[0].target, "b");
+    assert_eq!(inputs.replayed().next().unwrap()[0].target, "c");
+    assert_eq!(inputs.replayed().count(), rerun(&history, action).unwrap());
+    assert!(inputs.alternatives().is_none());
+    history.states.after.clear();
+    let inputs = history.travel_inputs(action).unwrap();
+    assert!(inputs.seed.0.is_empty());
+    assert_eq!(inputs.replayed().count(), 2);
+    assert_eq!(inputs.replayed().count(), rerun(&history, action).unwrap());
+    go(&mut history, Travel::Undo);
+    let inputs = history.travel_inputs(Travel::Redo).unwrap();
+    assert!(std::ptr::eq(inputs.seed, history.other()));
+    assert_eq!(inputs.replayed().count(), 1);
+    assert_eq!(inputs.replayed().count(), rerun(&history, Travel::Redo).unwrap());
+}

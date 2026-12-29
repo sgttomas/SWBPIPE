@@ -51,7 +51,6 @@ struct Open<'a, D> {
     close: CloseGuard,
     solved: BTreeMap<String, u64>,
     services: services::State,
-    pack_memory: pack_memory::Replay,
 }
 
 impl<'a, D> Open<'a, D> {
@@ -65,7 +64,6 @@ impl<'a, D> Open<'a, D> {
             close: CloseGuard::default(),
             solved: BTreeMap::new(),
             services: services::State::default(),
-            pack_memory: Default::default(),
         }
     }
 
@@ -250,7 +248,6 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 close: held.close.reopened(),
                 solved: BTreeMap::new(),
                 services: services::State::default(),
-                pack_memory: held.pack_memory,
             },
         }
     }
@@ -568,8 +565,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         let documents = state.document.records()?.affected(action)?;
         state.expect(call, documents)?;
         let versions = state.next_versions(documents)?;
-        state.pack_memory.reserve::<D>(lease, &self.0.jobs)?;
-        let mut events = self.0.events.lock().unwrap();
+        let cost = pack_memory::travel(state.document.records()?, action, documents.pack, &call.request)?;
+        let mut events = cost.reserve(lease, &self.0.jobs, &self.0.events)?;
         // Why: The affected documents came from this editor under the same lock.
         let editor = state.document.records_mut().unwrap();
         let movement = editor.travel(writer, &call.request, action)?;
@@ -609,13 +606,14 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         }
         let documents = Documents { model, pack };
         state.expect(call, documents)?;
-        let memory = if pack {
-            state.pack_memory.edit(state.document.records()?.other(), steps, lease, &self.0.jobs)?
+        let cost = if pack {
+            pack_memory::edit(state.document.records()?.other(), steps, &call.request, preview)?
         } else {
-            state.pack_memory
+            Default::default()
         };
-        let raw = serde_json::to_string(steps).unwrap();
         if preview {
+            cost.preview(lease, &self.0.jobs)?;
+            let raw = serde_json::to_string(steps).unwrap();
             let effects = state
                 .document
                 .records()?
@@ -628,7 +626,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }));
         }
         let versions = state.next_versions(documents)?;
-        let mut events = self.0.events.lock().unwrap();
+        let mut events = cost.reserve(lease, &self.0.jobs, &self.0.events)?;
+        let raw = serde_json::to_string(steps).unwrap();
         let editor = state.document.records_mut()?;
         let changes = match writer {
             Author::Person => editor.apply(writer, &call.request, &raw)?,
@@ -642,7 +641,6 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }
         };
         let step = editor.steps().next_back().unwrap().step;
-        state.pack_memory = memory;
         state.advance(&mut events, documents, versions);
         self.publish(&mut events, state, &changes, documents);
         Ok(value(Changes {
