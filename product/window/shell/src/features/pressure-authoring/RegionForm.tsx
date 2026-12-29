@@ -25,7 +25,9 @@ export function regionChanges({records,region,attach}:RegionProps, data:FormData
       if (!data.has(key+"New")) return identityValue(data.get(key));
       const id = text(data,key+"Id");
       const fields:Record<string,string> = {
-        node:text(data,key+"Node"),element:text(data,key+"Element"),kind:text(data,key+"Kind"),
+        node:identityValue(data.get(key+"Node")),
+        element:identityValue(data.get(key+"Element")),
+        kind:text(data,key+"Kind"),
       };
       if (data.get(key+"Notes")) fields.notes = text(data,key+"Notes");
       changes.push({operation:"create_end",arguments:{target:id,position:records.length+changes.length,values:fields}});
@@ -55,8 +57,8 @@ function Terminal({name,index,records,elements}:{
     {create && <input type="hidden" name={name+"New"} value="yes"/>}
     {create ? <>
       <Input name={name+"Id"} label={label+" ID"} required/>
-      <Input name={name+"Node"} label={label+" node"} options={records.filter(row => row.kind === "node").map(row => row.id)} required/>
-      <Input name={name+"Element"} label={label+" element"} options={elements} required/>
+      <Input name={name+"Node"} label={label+" node"} options={records.filter(row => row.kind === "node").map(row => row.id)} recordIds required/>
+      <Input name={name+"Element"} label={label+" element"} options={elements} recordIds required/>
       <Input name={name+"Kind"} label={label+" kind"} options={["open","closed","equipment","nozzle","branch_open","connected"]} required/>
       <Input name={name+"Notes"} label={label+" provenance"}/>
     </> : <>
