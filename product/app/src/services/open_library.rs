@@ -18,7 +18,7 @@ inventory::submit! {
             filter: "Library",
             extension: "json",
             warning: "",
-            message: "",
+            act: "Opening a library",
             unavailable: "Use the window to choose a library file",
         }, inspect),
         integers: &[],
