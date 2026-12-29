@@ -217,7 +217,10 @@ fn a_changed_iterator_or_damaged_duplicate_never_reaches_run_admission() {
     keep(&project, &run(), &evaluations(), &state);
     project.save(&path, &model, &free()).unwrap();
     drop(project);
-    damage(&path, "UPDATE evaluation SET value = 91.0 WHERE ordinal = 0");
+    damage(
+        &path,
+        "UPDATE evaluation SET value = 91.0 WHERE ordinal = 0",
+    );
     let opened = Project::open(&path, &free()).unwrap().project;
     let refusal = opened.record_run_if(
         &run(),
