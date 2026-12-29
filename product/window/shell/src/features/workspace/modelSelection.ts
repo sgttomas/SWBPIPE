@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type { SelectionKey } from "@swbpipe/app";
 import type { ViewProps } from "@swbpipe/view3d";
 import type { Geometry, Session, Snapshot } from "../../session.js";
@@ -15,6 +15,7 @@ export type EntityRef = Readonly<{
     document: string;
     revision: number;
     locate?: Location;
+    link?: Location;
   }>;
 }>;
 
@@ -34,11 +35,18 @@ export function hasDrawingPlace(geometry: Geometry, key: SelectionKey): boolean 
   return !!(part.nodes.from_node || part.nodes.to_node);
 }
 
+function updatesReading(next: Location, prior?: Location) {
+  return prior?.source && next.source && prior.reading && prior.reading.ordinal !== undefined &&
+    next.source.solve === prior.source.solve && next.source.revision === prior.source.revision &&
+    next.source.state === prior.source.state && next.key.kind === prior.key.kind && next.key.id === prior.key.id &&
+    (!next.reading || (next.reading.ordinal === prior.reading.ordinal && next.reading.kind === prior.reading.kind));
+}
+
 /** Each native session has its own selection. A successful open starts a new document even at the same state. */
 export function useModelSelection(session: Session, snapshot: Snapshot) {
   const {selection, setPrimarySelection, orderedSelectionRef, setOrderedSelection} = useSelectionSessionState();
   // Why: A read-only solve can refer to a record the open model has moved or deleted.
-  const [past, inspect] = useState<{document: string; revision: number; request: Location}>();
+  const [past, inspect] = useState<{document: string; revision: number; request: Location; link?: Location}>();
   const document = session.windowKey + "/" + (snapshot.openedAt ?? 0);
   const view = snapshot.view;
   const item = selection?.item;
@@ -62,11 +70,11 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     if (past && !earlier) inspect(undefined);
   }, [active, item, publish, past, earlier]);
 
-  const choose = useCallback((key: SelectionKey, locate?: Location) => {
+  const choose = useCallback((key: SelectionKey, locate?: Location, link?: Location) => {
     const current = session.snapshot();
     if (!current.view || current.openedAt !== snapshot.openedAt) return;
     inspect(undefined);
-    const target = {key, document, revision: current.view.revision, locate};
+    const target = {key, document, revision: current.view.revision, locate, link};
     publish({type: category(key.kind), id: key.id, item: target});
   }, [document, publish, session, snapshot.openedAt]);
 
@@ -76,22 +84,27 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     choose(key, view && hasDrawingPlace(view.geometry, key) ? {key} : undefined);
   }, [choose, session]);
   const request = earlier ?? liveRequest;
+  const link = earlier ? past?.link : active?.link;
+  // Why: The table needs the exact reply token. A newly mounted or restored drawing needs the whole selection.
+  const drawing = useMemo(() => request && link ? {...request, refresh: false, link} : request, [request, link]);
   const locate = useCallback((location: Location | undefined, refreshOf?: Location) => {
     // Why: Changing units can refresh an open label but must never reopen a dismissed reading.
     if (refreshOf && refreshOf !== request) return;
+    if (location?.refresh && !updatesReading(location, refreshOf)) return;
+    const origin = location?.refresh ? link ?? refreshOf : undefined;
     const current = session.snapshot();
     if (!current.view || current.openedAt !== snapshot.openedAt) return;
     if (location?.source && location.source.revision !== current.view.revision) {
-      inspect({document, revision: current.view.revision, request: location});
-    } else if (location) choose(location.key, location);
+      inspect({document, revision: current.view.revision, request: location, link: origin});
+    } else if (location) choose(location.key, location, origin);
     else {
       inspect(undefined);
       if (!earlier) publish(null);
     }
-  }, [choose, document, earlier, publish, request, session, snapshot.openedAt]);
+  }, [choose, document, earlier, link, publish, request, session, snapshot.openedAt]);
   const returnToModel = useCallback(() => {
     inspect(undefined);
     if (active?.locate) choose(active.key);
   }, [active, choose]);
-  return {document, selected: active?.key, pick, select, locate, returnToModel, request};
+  return {document, selected: active?.key, pick, select, locate, returnToModel, request: drawing};
 }
