@@ -550,7 +550,7 @@ class Product(unittest.TestCase):
         scenarios = ("keep-unanswered", "spring-choices", "imposed-motion", "hydrostatic-inputs",
                      "case-categories", "combination-categories",
                      "hydrostatic-reuse", "case-friction", "seismic-entry", "wind-entry", "wind-profile-reference",
-                     "wind-members", "thermal-interval", "spring-offers", "operating-conditions")
+                     "wind-members", "thermal-interval", "spring-offers", "operating-conditions", "weight-existing-case")
         sources = {shell + "test/verified-window.mjs", runner + "product_window.py",
                    runner + "report.test.mjs", runner + "coverage.json", runner + "test_product.py",
                    runner + "category-history.mjs", runner + "category-history.test.mjs",
@@ -558,6 +558,7 @@ class Product(unittest.TestCase):
                    runner + "seismic-entry.mjs", runner + "wind-entry.mjs", runner + "wind-entry.test.mjs",
                    runner + "thermal-interval.mjs", runner + "spring-offers.mjs",
                    runner + "operating-conditions.mjs", runner + "operating-conditions.test.mjs",
+                   runner + "weight-existing-case.mjs", runner + "weight-existing-case.test.mjs",
                    "product/app/tests/fixtures/entry-choices.json",
                    "product/crates/model-records/schemas/records.json",
                    "product/crates/operations/declarations/confirm_value.json"}
@@ -603,6 +604,10 @@ class Product(unittest.TestCase):
              "person", [("update_load", "flat")]),
             ("wind-profile-reference", ("replace-history", "replace-undo-history", "replace-redo-history"),
              "person", [("update_load", "flat")]),
+            ("weight-existing-case", ("person-commit-history", "person-undo-history", "person-redo-history"),
+             "person", [("create_primitive_load", "layers")]),
+            ("weight-existing-case", ("assistant-commit-history", "assistant-undo-history", "assistant-redo-history"),
+             "assistant", [("create_primitive_load", "layers")]),
             ("hydrostatic-inputs", ("pressure-commit-history", "pressure-undo-history", "pressure-redo-history"),
              "person", [("assign_test_values", "proof")]),
             ("hydrostatic-reuse", ("reuse-contents-commit-history", "reuse-contents-undo-history", "reuse-contents-redo-history"),

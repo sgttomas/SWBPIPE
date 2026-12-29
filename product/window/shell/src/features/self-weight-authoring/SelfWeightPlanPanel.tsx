@@ -1,7 +1,9 @@
 import {useId, useRef, useState} from "react";
+import type {TableRow} from "@swbpipe/tables";
 import type {Entry, EntryProps, Change} from "../entry/types.js";
 import {Commit, Current, Input, numeric, quantity, text} from "../entry/controls.js";
 import {orderedElements} from "../model-data/modelDataIntents.js";
+import {weightSources} from "../model-settings/modelSettingsIntents.js";
 import {EngineFeedback, type OperationOutcomeDiagnostic} from "../condition-sets/engineCheckedQueue.js";
 
 type Plan = {
@@ -13,6 +15,91 @@ type Plan = {
 type Outcome = {status: string; plan?: Plan; diagnostics: OperationOutcomeDiagnostic[]};
 
 const parts = ["pipe","contents","insulation","lining","coating","components"];
+
+// Why: Weight targets include fittings as well as straight pipes in the IF-02 element list.
+const memberKinds = new Set(["pipe","bend","tee","branch","reducer","valve","flange",
+  "expansion_joint","rigid","olet","instrument","cap","unclassified"]);
+
+function canAttachWeight(offered:EntryProps["offered"]) {
+  const op = offered.get("create_primitive_load")?.operation as
+    {action?:string;record?:{default?:string;alternatives?:string[]}}|undefined;
+  return op?.action==="create" && (op.record?.default==="weight_load" || op.record?.alternatives?.includes("weight_load"));
+}
+
+function WeightChoices({name,label,options,selected,set}:{
+  name:string; label:string; options:string[]; selected:string[]; set:(ids:string[])=>void;
+}) {
+  return <fieldset>
+    <legend>{label}s</legend>
+    {selected.map((id,index)=><Input key={index} name={name} label={label+" "+(index+1)} required
+      options={options.filter(item=>item===id || !selected.includes(item))}
+      onChoice={(_,next)=>set(selected.map((item,i)=>i===index ? next : item))}/>)}
+    {selected.length<options.length && <button type="button" onClick={()=>set([...selected,""])}>Add {label.toLowerCase()}</button>}
+    {selected.length>1 && <button type="button" onClick={()=>set(selected.slice(0,-1))}>Remove last {label.toLowerCase()}</button>}
+  </fieldset>;
+}
+
+function MemberWeight({row,selected}:{row:TableRow;selected:string[]}) {
+  const basis=row.fields.bare_basis?.entered?.value;
+  const conversion=row.fields.conversion_basis?.entered?.value;
+  const sources=weightSources.filter(([field,id])=>basis===id || row.fields[field]?.entered);
+  const layers=["lining","coating","insulation"].filter(part=>selected.includes(part));
+  return <fieldset>
+    <legend>Stored weight inputs · {row.id}</legend>
+    <Current row={row} fields={["bare_basis",...sources.map(([field])=>field),"conversion_basis","conversion_gravity",
+      ...layers.flatMap(part=>[part+"_thickness",part+"_density"]),
+      ...(selected.includes("components") && row.fields.component_weight ? ["component_weight"] : [])]}/>
+    {conversion==="mass_per_length" && <small>Mass per length requires a separate conversion gravity.</small>}
+    {conversion==="force_per_length" && <small>Force per length needs no gravity conversion.</small>}
+  </fieldset>;
+}
+
+function AttachWeight({records,project}:Pick<EntryProps,"records"|"project">) {
+  const [caseId,setCaseId]=useState("");
+  const [draft,setDraft]=useState(0);
+  const [targets,setTargets]=useState([""]);
+  const [included,setIncluded]=useState([""]);
+  const cases=records.filter(row=>row.kind==="case");
+  const loadCase=cases.find(row=>row.id===caseId);
+  const members=records.filter(row=>memberKinds.has(row.kind));
+  const ids=members.map(row=>row.id);
+  const up=project.fields.up?.entered?.value;
+  const direction=useId();
+  return <Commit label="Add self-weight" build={data=>{
+    if (!loadCase || text(data,"case")!==loadCase.id) throw Error("Choose an existing load case.");
+    function choices(name:string,options:string[]) {
+      const values=data.getAll(name);
+      if (!values.length || values.some(id=>typeof id!=="string" || !options.includes(id)) ||
+        new Set(values).size!==values.length) throw Error("Choose each member and weight part once.");
+      return values;
+    }
+    return {operation:"create_primitive_load",arguments:{case:loadCase.id,target:text(data,"load"),
+      position:records.length,record:"weight_load",values:{elements:choices("elements",ids),
+        parts:choices("parts",parts),gravity:quantity(data,"gravity")}}};
+  }}>
+    <Input name="case" label="Existing load case" options={cases.map(row=>row.id)} required
+      onChoice={(_,id)=>{
+        if (caseId && caseId!==id) {
+          setDraft(draft+1);
+          setTargets([""]);
+          setIncluded([""]);
+        }
+        setCaseId(id);
+      }}/>
+    <Current row={loadCase} fields={["name","loads"]}/>
+    <div key={draft}>
+      <Input name="load" label="Weight load ID" required/>
+      <span id={direction}>Load gravity direction</span>{" "}
+      <output aria-labelledby={direction}>{typeof up==="string" && /^[+-][XYZ]$/.test(up)
+        ? (up[0]==="+" ? "-" : "+")+up[1] : "Set the signed up direction in Model settings"}</output>
+      <Input name="gravity" label="Load gravity" units={["m/s^2"]} required/>
+      <WeightChoices name="elements" label="Weight member" options={ids} selected={targets} set={setTargets}/>
+      <WeightChoices name="parts" label="Weight part" options={parts} selected={included} set={setIncluded}/>
+      {members.filter(row=>targets.includes(row.id)).map(row=>
+        <MemberWeight key={row.id} row={row} selected={included}/>)}
+    </div>
+  </Commit>;
+}
 
 function weightInputs(data: FormData, create: boolean) {
   const values: Record<string, unknown> = {};
@@ -119,6 +206,7 @@ export function SelfWeightPlanPanel(props: EntryProps) {
   const [load,setLoad] = useState("");
   const [pipes,setPipes] = useState("");
   const create = mode === "create";
+  const attach = canAttachWeight(props.offered);
   const pipeOptions = records.filter(row => row.kind === "pipe");
   const summary = useId();
   const existing = records.filter(row => row.kind === "weight_load");
@@ -135,8 +223,10 @@ export function SelfWeightPlanPanel(props: EntryProps) {
       setPipes("");
     }}>
       <option value="">Choose an action…</option>
+      {attach && <option value="attach">Add self-weight to an existing case</option>}
       <option value="create">Create a self-weight case</option><option value="refresh">Refresh an existing case</option>
     </select></label>
+    {attach && mode==="attach" && <AttachWeight key={"attach-"+props.revision} records={records} project={project}/>}
     {mode === "refresh" && <>
       <label>Existing weight load<select aria-label="Existing weight load" value={load} onChange={event => {
         setLoad(event.target.value);

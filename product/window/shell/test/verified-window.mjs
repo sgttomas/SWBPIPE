@@ -40,6 +40,8 @@ if (process.argv[2] === "--verified") {
   comparisons.push([verifySpringOffers, 45]);
   const { verifyOperatingConditions } = await import("../../../checks/real-window/operating-conditions.mjs");
   comparisons.push([verifyOperatingConditions, 41]);
+  const { verifyExistingCaseWeight } = await import("../../../checks/real-window/weight-existing-case.mjs");
+  comparisons.push([verifyExistingCaseWeight, 16]);
   process.stdout.write(compare(readFileSync(0)));
 } else {
   for (const [read] of comparisons) {
