@@ -113,6 +113,7 @@ export function Commit({label,build,children}: {
   label: string; build: (data: FormData) => Changes | Promise<Changes>; children?: ReactNode;
 }) {
   const context = useContext(CommitContext);
+  const refusal = useId();
   const [failure,setFailure] = useState("");
   const [preview,setPreview] = useState<Preview>();
   const [busy,setBusy] = useState(false);
@@ -169,7 +170,9 @@ export function Commit({label,build,children}: {
     <fieldset disabled={busy}>
       {children}
       {preview && <PreviewDetails preview={preview}/>}
-      {failure && <p role="alert">{failure}</p>}
+      {failure && <div><span id={refusal}>Change refused</span>
+        <p role="alert" aria-labelledby={refusal}>{failure}</p>
+      </div>}
       <button type="submit" className="primary" disabled={!context}>
         {preview ? "Commit " + label : label}
       </button>

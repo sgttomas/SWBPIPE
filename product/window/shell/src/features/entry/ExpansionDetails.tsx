@@ -10,12 +10,20 @@ function Fields({values}: {values: Record<string,Parameters<typeof shown>[0]>}) 
 
 export function ExpansionDetails({edit}: {edit: Expansion}) {
   const operations=useId(), shared=useId();
+  const matching=useId();
+  const matches=edit.selection.filter(item=>item.kind==="match");
   const numbers=edit.selection.filter(item=>item.kind==="shared_number");
   return <div>
     <span id={operations}>Resolved operations</span>
     <ol aria-labelledby={operations}>
       {edit.operations.map(item=><li key={item.id}>{label(item.operation)} · {item.target}</li>)}
     </ol>
+    {matches.length>0 && <>
+      <span id={matching}>Matching values</span>
+      <div aria-labelledby={matching}>
+        {matches.map(item=><div key={item.record}>Match · {item.record} · {label(item.field)} · {shown(item.value)}</div>)}
+      </div>
+    </>}
     {numbers.length>0 && <>
       <span id={shared}>Shared node numbers</span>
       <div aria-labelledby={shared}>
@@ -25,7 +33,7 @@ export function ExpansionDetails({edit}: {edit: Expansion}) {
     {edit.selection.map((item,index)=>{
       switch(item.kind) {
         case "record": return <div key={index}>Selected · {item.record}</div>;
-        case "match": return <div key={index}>Match · {item.record} · {label(item.field)} · {shown(item.value)}</div>;
+        case "match":
         case "shared_number": return null;
         case "omitted": return <table key={index}>
           <caption>At the join</caption>

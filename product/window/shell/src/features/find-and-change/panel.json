@@ -1,0 +1,6 @@
+{
+  "id": "find-and-change",
+  "title": "Find and change",
+  "example": "Choose records or a kept attribute, pick a field and preview all matching values before replacing them.",
+  "entry": "FindPanel.tsx"
+}

@@ -1,0 +1,8 @@
+.find-record {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-block: var(--space-2);
+}
+.find-record > span { flex: 1 1 9em; min-width: 0; }
