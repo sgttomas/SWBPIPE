@@ -1,6 +1,7 @@
 import type {TableRow} from "@swbpipe/tables";
 import {field} from "../geometry-tools/batchFormSupport.js";
 import {sourceKinds} from "../geometry-tools/geometryDraft.js";
+import {keptLabel} from "./keptLabel.js";
 
 export function appendRange(ids: readonly string[], added: readonly string[]) {
   return [...new Set([...ids,...added])];
@@ -23,7 +24,7 @@ export function keptRanges(records: readonly TableRow[]) {
       let text: string;
       try { text = decoder.decode(Uint8Array.from(attribute.bytes)); }
       catch { continue; }
-      const key = JSON.stringify(attribute.key)+" = "+JSON.stringify(text);
+      const key = keptLabel(attribute.key,text,true);
       if (!groups.has(key)) groups.set(key,new Set());
       groups.get(key)!.add(row.id);
     }
