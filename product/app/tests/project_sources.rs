@@ -5,8 +5,8 @@ use std::fs;
 use support::*;
 use swbpipe_model_records::model::Quantity;
 use swbpipe_project_store::{
-    CaseEnd, CaseOutcome, Entered, Evaluation, LibraryInput, NewSolve, Outcome, Project, Reason,
-    RowRead, Run, RunCase, RunRule, Solver, Source,
+    CaseEnd, CaseOutcome, Entered, Evaluation, LibraryInput, LibraryOrigin, NewSolve, Outcome,
+    Project, Reason, RowRead, Run, RunCase, RunRule, Solver, Source,
 };
 use swbpipe_results::reader::{Basis, Builder, Frame, Held, Identity, Kinds};
 
@@ -300,7 +300,7 @@ fn reopened_sources_are_bound_to_the_requested_state_solve_run_and_page() {
             assert_eq!(
                 row["inputs"],
                 if offset == 0 {
-                    json!([{"input_id":"used","source":saved("c")}])
+                    json!([{"input_id":"used","source":saved("c"),"value":q(90.,"MPa")}])
                 } else {
                     json!([])
                 }
@@ -396,6 +396,122 @@ fn reopen(project: Project, model: &Model, check: impl FnOnce(&ReadPage<'_>)) {
     project.save(&file, model, &jobs()).unwrap();
     drop(project);
     verify(&file, model, check);
+}
+
+fn selected(input: &str, field: &str, value: f64, unit: &str) -> LibraryInput {
+    let record = "Finch\u{200b}🪶";
+    LibraryInput {
+        input_id: input.into(),
+        source: Source::Saved {
+            name: record.into(),
+            file: "birds.lib".into(),
+            version: " v3\t".into(),
+            content_sha256: "ab".repeat(32),
+        },
+        value: Quantity {
+            value,
+            unit: unit.into(),
+        },
+        origin: Some(LibraryOrigin {
+            record: record.into(),
+            field: field.into(),
+            note: "  Δ\0note\n\\u0000🪶  ".into(),
+            dof: (field == "spring_stiffness").then(|| "UY".into()),
+        }),
+    }
+}
+
+fn recorded_inputs(field: &str) -> (Run, Vec<Evaluation>) {
+    let (mut run, mut rows) = example_run(saved("a"), 100.);
+    run.library = vec![
+        selected("unused", "cold_load", 875., "N"),
+        selected("load", field, 875., "N"),
+        selected("rate", "spring_stiffness", 7100.000000000001, "N/m"),
+        selected("variation", "variation_limit", -0., "1"),
+    ];
+    let reading = |input: &LibraryInput| Entered {
+        input_id: input.input_id.clone(),
+        read: input.value.clone(),
+    };
+    rows[0].entered = vec![
+        reading(&run.library[2]),
+        reading(&run.library[1]),
+        reading(&run.library[2]),
+    ];
+    rows[4].entered = vec![reading(&run.library[3])];
+    (run, rows)
+}
+
+#[test]
+fn each_evaluation_keeps_only_its_selected_fields_after_reopening_without_the_library() {
+    let model = model("1");
+    let project = Project::new().unwrap();
+    let names = ["cold_load", "hot_load"].map(|field| {
+        let (run, rows) = recorded_inputs(field);
+        store(&project, &model, "one", &run, &rows)
+    });
+    assert_ne!(names[0], names[1]);
+    reopen(project, &model, |read| {
+        for (name, field) in names.iter().zip(["cold_load", "hot_load"]) {
+            let mut query = evaluations("one", name, 4);
+            let page = read(query.clone()).unwrap();
+            let inputs = &page["rows"][0]["inputs"];
+            assert_eq!(inputs[1]["origin"]["field"], field);
+            assert_eq!(
+                inputs,
+                &json!([
+                    selected("rate", "spring_stiffness", 7100.000000000001, "N/m"),
+                    selected("load", field, 875., "N")
+                ])
+            );
+            assert_eq!(page["rows"][1]["inputs"], json!([]));
+            assert_eq!(page["more"], true);
+            query["offset"] = json!(4);
+            let last = read(query.clone()).unwrap();
+            let zero = &last["rows"][0]["inputs"][0];
+            assert_eq!(
+                zero["value"]["value"].as_f64().unwrap().to_bits(),
+                (-0_f64).to_bits()
+            );
+            assert_eq!(
+                zero,
+                &json!(selected("variation", "variation_limit", -0., "1"))
+            );
+            assert_eq!(last["more"], false);
+            query["origin"] = json!({"field":"hot_load"});
+            assert!(read(query).is_err());
+        }
+    });
+}
+
+#[test]
+fn the_page_bound_includes_escaped_source_notes() {
+    let model = model("1");
+    let project = Project::new().unwrap();
+    let (mut run, mut rows) = recorded_inputs("cold_load");
+    rows[1].entered = rows[0].entered.clone();
+    let names = [5000, 9000].map(|len| {
+        run.library[1].origin.as_mut().unwrap().note = "\0".repeat(len);
+        store(&project, &model, "one", &run, &rows)
+    });
+    reopen(project, &model, |read| {
+        assert_eq!(
+            read(evaluations("one", &names[0], 2)).unwrap_err(),
+            TOO_LARGE
+        );
+        let page = read(evaluations("one", &names[0], 1)).unwrap();
+        assert_eq!(
+            page["rows"][0]["inputs"][1]["origin"]["note"]
+                .as_str()
+                .unwrap()
+                .len(),
+            5000
+        );
+        assert_eq!(
+            read(evaluations("one", &names[1], 1)).unwrap_err(),
+            TOO_LARGE
+        );
+    });
 }
 
 #[test]
@@ -642,7 +758,7 @@ fn a_no_case_evaluation_and_non_library_readings_do_not_invent_sources_or_amount
         assert_eq!(page["source"]["version"], "\u{feff}");
         assert_eq!(
             page["rows"][0]["inputs"],
-            json!([{"input_id":"used","source":saved("c")}])
+            json!([{"input_id":"used","source":saved("c"),"value":q(90.,"MPa")}])
         );
         assert_eq!(
             page["rows"][1],

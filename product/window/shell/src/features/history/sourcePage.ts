@@ -11,9 +11,13 @@ type LibraryUse = {
 };
 export type RuleRun = {run:string; recorded:string; source:Source; count:number};
 type Quantity = {value:number; unit:string};
+type LibraryInput = {
+  input_id:string; value:Quantity; source:Source;
+  origin?:{record:string; field:string; note:string; dof?:"UX"|"UY"|"UZ"};
+};
 type Evaluation = {
   ordinal:number; rule:string; case:string|null; basis:"load_case"|"combination"|null; outcome:"within"|"exceeding"|"no_outcome";
-  value:Quantity|null; limit:Quantity|null; inputs:{input_id:string; source:Source}[];
+  value:Quantity|null; limit:Quantity|null; inputs:LibraryInput[];
 };
 type Rows = {kind:"library"; rows:LibraryUse[]} | {kind:"runs"; rows:RuleRun[]} | {kind:"evaluations"; rows:Evaluation[]};
 export type Page = Rows & {more:boolean};
@@ -23,18 +27,23 @@ export type Request = {
 
 export const pageSize = 4;
 
-function text(s:unknown) {
-  // Why: JavaScript trim differs from the native Unicode whitespace rule on U+0085 and U+FEFF.
-  return typeof s === "string" && !s.includes("\0") && /\P{White_Space}/u.test(s);
+// Why: Native whitespace differs from JavaScript trim on U+0085 and U+FEFF.
+// Why: A note, unlike an identifier, can include NUL.
+function supplied(s:unknown):s is string {
+  return typeof s === "string" && !/\p{Cs}/u.test(s) && /\P{White_Space}/u.test(s);
 }
 
-// Why: An invisible label can identify a source. Escape it only for display.
+function text(s:unknown) {
+  return supplied(s) && !s.includes("\0");
+}
+
+// Why: Invisible characters and literal copies of the escape notation can identify different sources.
 export function sourceLabel(value:string) {
-  if (!/[\uFEFF\u0085]/u.test(value) && /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value)) {
-    return value;
-  }
-  return "(escaped) " + JSON.stringify(value).replace(/[\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,
-    c => c.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")).join(""));
+  const invisible = /(?! )[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{White_Space}]/gu;
+  if (!value.startsWith("(escaped) ") && !/^ | $|  /.test(value)
+      && !invisible.test(value)) return value;
+  return "(escaped) " + JSON.stringify(value).replace(invisible, c =>
+    c.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")).join(""));
 }
 
 function digest(s:unknown) {
@@ -77,12 +86,46 @@ function quantity(q:Quantity|null) {
   return q === null || (Number.isFinite(q?.value) && typeof q.unit === "string");
 }
 
+function validInput(input:LibraryInput) {
+  if (!text(input?.input_id) || !validSource(input.source) || Object.keys(input.source).length !== 5
+      || !Number.isFinite(input.value?.value) || !text(input.value.unit) || Object.keys(input.value).length !== 2) return false;
+  if (!("origin" in input)) return Object.keys(input).length === 3;
+  const {origin, source, input_id} = input;
+  const padded = /^\p{White_Space}|\p{White_Space}$/u;
+  return Object.keys(input).length === 4 && source.source === "saved" && source.version !== ""
+    && origin?.record === source.name && !padded.test(origin.record) && !padded.test(input_id)
+    && typeof origin.field === "string" && /^[a-z][a-z0-9_]*$/.test(origin.field) && supplied(origin.note)
+    && (origin.field === "spring_stiffness"
+      ? Object.keys(origin).length === 4 && (origin.dof === "UX" || origin.dof === "UY" || origin.dof === "UZ")
+      : Object.keys(origin).length === 3 && !("dof" in origin));
+}
+
+// Why: All readings of an input on this page belong to the same checked run.
+function consistentInputs(rows:Evaluation[]) {
+  const seen = new Map<string,LibraryInput>();
+  let known:boolean|undefined;
+  for (const {inputs} of rows) {
+    if (inputs.length > 128 || !inputs.every(validInput) ||
+        new Set(inputs.map(input=>input.input_id)).size !== inputs.length) return false;
+    for (const input of inputs) {
+      known ??= !!input.origin;
+      if (known !== !!input.origin) return false;
+      const prior = seen.get(input.input_id);
+      if (prior && (!sameSource(input.source,prior.source) || !Object.is(input.value.value,prior.value.value)
+          || input.value.unit !== prior.value.unit || input.origin?.field !== prior.origin?.field
+          || input.origin?.dof !== prior.origin?.dof || input.origin?.note !== prior.origin?.note)) return false;
+      seen.set(input.input_id,input);
+    }
+  }
+  return true;
+}
+
 function evaluation(row:Evaluation, ordinal:number) {
   return row?.ordinal === ordinal && text(row.rule) && (row.case === null ? row.basis === null :
     text(row.case) && (row.basis === "load_case" || row.basis === "combination"))
     && ["within","exceeding","no_outcome"].includes(row.outcome) && quantity(row.value) && quantity(row.limit)
     && (row.outcome !== "no_outcome" || (row.value === null && row.limit === null))
-    && Array.isArray(row.inputs) && row.inputs.every(input => text(input?.input_id) && validSource(input.source));
+    && Array.isArray(row.inputs);
 }
 
 export async function readSources({session, revision, state, solve, selected, offset, limit=pageSize}:Request):Promise<Page> {
@@ -105,7 +148,8 @@ export async function readSources({session, revision, state, solve, selected, of
   }
   if (selected) {
     if (sameSource(data.source, selected.source) && rows.length === Math.min(limit, selected.count - offset)
-        && more === (offset + rows.length < selected.count) && rows.every((row,i) => evaluation(row, offset+i))) {
+        && more === (offset + rows.length < selected.count) && rows.every((row,i) => evaluation(row, offset+i))
+        && consistentInputs(rows)) {
       return {kind:"evaluations", rows, more};
     }
   } else if (solve) {

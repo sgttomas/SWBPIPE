@@ -3,7 +3,7 @@ import { cleanup } from "@testing-library/react";
 import { service, trial, view } from "../../test/session.js";
 import { offered, original, pendingReply, result, states, warnings } from "./fixture.js";
 import { HistoryPanel } from "./HistoryPanel.js";
-import { readSources, type RuleRun, type Source } from "./sourcePage.js";
+import { readSources, sourceLabel, type RuleRun, type Source } from "./sourcePage.js";
 
 const sha = (digit:string) => digit.repeat(64);
 const old:Source = {source:"saved", name:"Trial", file:"same.rules", version:"3", content_sha256:sha("a")};
@@ -50,7 +50,7 @@ example("each unsolved state can show its own library sources without opening a 
   assert.equal(sent.length,0);
   press("Show library sources for state 2");
   await screen.findByRole("alert");
-  assert.equal(screen.queryByText("No library sources recorded."),null);
+  assert.ok(screen.queryByText("No library sources recorded.")===null);
   fail=false;
   press("Retry sources");
   await screen.findByText("section · section-2 · wall_thickness");
@@ -61,7 +61,7 @@ example("each unsolved state can show its own library sources without opening a 
   assert.deepEqual(sent[0],{state:states[1].state,query:{kind:"library",offset:0,limit:4}});
   assert.deepEqual(sent[1],sent[0]);
   press("Hide library sources for state 2");
-  assert.equal(screen.queryByText(/stock.json/),null);
+  assert.ok(screen.queryByText(/stock.json/)===null);
 });
 
 example("same-labelled runs retain their original file or draft on every page",async()=>{
@@ -72,7 +72,7 @@ example("same-labelled runs retain their original file or draft on every page",a
     const rows=Array.from({length:Math.min(4,item.count-offset)},(_,i)=>({
       ...evaluation, ordinal:offset+i, rule:"upper-"+(offset+i),
       ...(item.source===edited && {outcome:"exceeding",limit:amount(80)}),
-      inputs:i===0?[{input_id:"stock",source:{...old,file:"stock.json",name:"Finch"}}]:[],
+      inputs:i===0?[{input_id:"stock",value:amount(90),source:{...old,file:"stock.json",name:"Finch"}}]:[],
     }));
     return {...answer(args,rows),source:item.source,more:offset+rows.length<item.count};
   });
@@ -89,6 +89,8 @@ example("same-labelled runs retain their original file or draft on every page",a
   press("Inspect run 1");
   await screen.findByText("Within · Value 90 MPa · Limit 100 MPa");
   screen.getByText("Library input · stock");
+  screen.getByText("Recorded value · 90 MPa");
+  screen.getByText(/Exact field unknown/);
   screen.getByText("Saved file · stock.json");
   press("Back to rule runs");
   await screen.findByText("Never-saved draft");
@@ -124,7 +126,7 @@ example("an unavailable source page does not hide earlier runs or fabricate an o
   await screen.findByText("Inspect run 5");
   press("Inspect run 5");
   await screen.findByRole("alert");
-  assert.equal(screen.queryByText(/Within · Value/),null);
+  assert.ok(screen.queryByText(/Within · Value/)===null);
   failed=false;
   press("Retry sources");
   await screen.findByText("No outcome");
@@ -149,8 +151,8 @@ example("a stale or substituted answer cannot supply an evaluation, even with th
     {rows:[{...evaluation,outcome:"no_outcome",value:null}]},
     {rows:[{...evaluation,outcome:"no_outcome",limit:null}]},
     {rows:[{...evaluation,rule:"\u0085"}]}, {rows:[{...evaluation,case:"A\0B"}]},
-    {rows:[{...evaluation,inputs:[{input_id:"\u0085",source:old}]}]},
-    {rows:[{...evaluation,inputs:[{input_id:"stock",source:{...old,file:"folder/stock.json"}}]}]},
+    {rows:[{...evaluation,inputs:[{input_id:"\u0085",value:amount(1),source:old}]}]},
+    {rows:[{...evaluation,inputs:[{input_id:"stock",value:amount(1),source:{...old,file:"folder/stock.json"}}]}]},
   ]){
     session.send=async()=>({...correct,...wrong});
     await assert.rejects(readSources(request));
@@ -246,7 +248,7 @@ example("only a current, exact size refusal can trigger another read",async()=>{
   press("Hide library sources for state 1");
   await act(async()=>wait.reject(tooLarge));
   assert.equal(sent.length,2);
-  assert.equal(screen.queryByRole("alert"),null);
+  assert.ok(screen.queryByRole("alert")===null);
 });
 
 example("a late source read is retired on solve change or project replacement",async()=>{
@@ -267,8 +269,111 @@ example("a late source read is retired on solve change or project replacement",a
       await read("Recorded rows");
     }
     await act(async()=>wait.resolve(answer(sent[0],runs)));
-    assert.equal(screen.queryByText(/same.rules/),null);
-    assert.equal(screen.queryByRole("alert"),null);
+    assert.ok(screen.queryByText(/same.rules/)===null);
+    assert.ok(screen.queryByRole("alert")===null);
     cleanup();
   }
+});
+
+const inputSource = {...old,name:"Finch\u200b🪶",file:"birds.lib",version:" v3\t",content_sha256:sha("c")};
+const load = {input_id:"load",source:inputSource,value:{value:875,unit:"N"},
+  origin:{record:inputSource.name,field:"cold_load",note:"  Δ\0note\n\\u0000🪶  "}};
+const spring = {...load,input_id:"rate",value:{value:7100.000000000001,unit:"N/m"},
+  origin:{...load.origin,field:"spring_stiffness",dof:"UY",note:"Catalogue"}};
+
+example("equal library quantities identify their exact fields under the selected evaluation",async()=>{
+  const pair=[runs[0],{...runs[2],source:old}];
+  await open(args=>{
+    if (args.query.kind==="runs") return answer(args,pair);
+    const field=args.query.run===pair[0].run ? "cold_load" : "hot_load";
+    return {...answer(args,[{...evaluation,inputs:[{...load,origin:{...load.origin,field}},spring]}]),source:old};
+  });
+  press("Inspect solve 1.1");
+  await read("Recorded rows");
+  press("Show rule runs");
+  for (const [i,field] of ["cold_load","hot_load"].entries()) {
+    await screen.findByText("Inspect run "+(i+1));
+    press("Inspect run "+(i+1));
+    await screen.findByText("Evaluation 1 · Rule upper");
+    const input=screen.getByText("Library input · load").parentElement!;
+    const rate=screen.getByText("Library input · rate").parentElement!;
+    assert.ok(input.textContent!.includes("Field · "+field));
+    assert.ok(!input.textContent!.includes("axis"));
+    for (const text of [
+      "Recorded value · 875 N",'Record · (escaped) "Finch\\u200B🪶"',"Saved file · birds.lib",
+      'Version (escaped) " v3\\t"',"SHA-256 "+sha("c"),'Source note · (escaped) "  Δ\\u0000note\\n\\\\u0000🪶  "',
+    ]) assert.ok(input.textContent!.includes(text),text);
+    assert.ok(rate.textContent!.includes("Recorded value · 7100.000000000001 N/m"));
+    assert.ok(rate.textContent!.includes("Field · spring_stiffness"));
+    assert.ok(rate.textContent!.includes("Supplied spring axis · UY"));
+    assert.ok(rate.textContent!.includes("Source note · Catalogue"));
+    press("Back to rule runs");
+  }
+});
+
+example("an older draft retains its signed zero and source without suggesting a selection",async()=>{
+  const legacy={input_id:"cold_load",source:edited,value:{value:-0,unit:"N"}};
+  await open(args=>args.query.kind==="runs" ? answer(args,[runs[0]]) :
+    {...answer(args,[{...evaluation,inputs:[legacy]}]),source:old});
+  press("Inspect solve 1.1");
+  await read("Recorded rows");
+  press("Show rule runs");
+  await screen.findByText("Inspect run 1");
+  press("Inspect run 1");
+  await screen.findByText("Library input · cold_load");
+  screen.getByText("Recorded value · −0 N");
+  screen.getByText("Unsaved draft");
+  screen.getByText(/Exact field unknown/);
+  assert.ok(!screen.queryByText(/Record ·|Field ·|Source note ·|Supplied spring axis/));
+});
+
+example("a literal escape, a control and an invisible character remain distinguishable",async()=>{
+  const labels=["A","A\u200B","A\\u200B",'(escaped) "A\\u200B"',"A\0","A\\u0000","A\n","A\\n",
+    "A\u202E","A\u{E0100}","A\u00A0","A "];
+  assert.equal(new Set(labels.map(sourceLabel)).size,labels.length);
+  assert.equal(sourceLabel("A\u{E0100}"),'(escaped) "A\\uDB40\\uDD00"');
+  assert.equal(sourceLabel("A\u200B"),'(escaped) "A\\u200B"');
+  assert.equal(sourceLabel("A\u202E"),'(escaped) "A\\u202E"');
+});
+
+example("incomplete or contradictory recorded inputs invalidate the entire evaluation page",async()=>{
+  const {session}=await trial({read_project_sources:service("Sources")});
+  const request={session,revision:1,state:original.state,solve:original,selected:runs[0],offset:0};
+  const page=(inputs:unknown[])=>{
+    session.send=async(_,args)=>({...answer(JSON.parse(args),[{...evaluation,inputs}]),source:old});
+    return readSources(request);
+  };
+  await page([load,spring]);
+  await page([{...load,origin:{...load.origin,note:"\0"}}]);
+  const {origin,...legacy}=load;
+  const wrong=[
+    null, {...load,input_id:" padded"}, {...load,origin:null}, {...load,field:"hot_load"},
+    {...load,source:edited}, {...load,source:{...inputSource,version:""}},
+    {...load,source:{...inputSource,file:"../birds.lib"}}, {...load,source:{...inputSource,content_sha256:"a"}},
+    ...[null,{},amount(NaN),amount(Infinity),{value:1,unit:" "},{value:1,unit:"a\0b"}].map(value=>({...load,value})),
+    ...[{record:"Finch🪶"},{field:""},{field:"Cold_load"},{field:"cold\nload"},{note:"\u0085"},{note:"\uD800"},
+      {note:null},{dof:"UX"},{dof:null},{field:"spring_stiffness"},{field:"spring_stiffness",dof:"RX"}]
+      .map(change=>({...load,origin:{...origin,...change}})),
+  ];
+  for (const input of wrong) await assert.rejects(page([input]));
+  await assert.rejects(page([load,load]));
+  await assert.rejects(page([spring,legacy]));
+  await assert.rejects(page(Array.from({length:129},(_,i)=>({...load,input_id:String(i)}))));
+});
+
+example("a repeated input cannot change identity, note or sign between rows of one page",async()=>{
+  const {session}=await trial({read_project_sources:service("Sources")});
+  const request={session,revision:1,state:original.state,solve:original,selected:{...runs[0],count:2},offset:0};
+  const first={...load,value:{value:-0,unit:"N"}};
+  const page=(second:unknown)=>{
+    const rows=[first,second].map((input,ordinal)=>({...evaluation,ordinal,inputs:[input]}));
+    session.send=async(_,args)=>({...answer(JSON.parse(args),rows),source:old});
+    return readSources(request);
+  };
+  await page(structuredClone(first));
+  await page({...first,input_id:"another",origin:{...first.origin,field:"hot_load"}});
+  for (const change of [
+    {value:{value:0,unit:"N"}}, {source:{...first.source,content_sha256:sha("f")}},
+    {origin:{...first.origin,field:"hot_load"}}, {origin:{...first.origin,note:"other"}},
+  ]) await assert.rejects(page({...first,...change}));
 });

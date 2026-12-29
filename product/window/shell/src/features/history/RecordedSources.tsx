@@ -13,9 +13,9 @@ function Version({version, digest}: {version:string; digest:string}) {
   </>;
 }
 
-function Origin({source}: {source:Source}) {
+function Origin({source,record}: {source:Source; record?:string}) {
   return <div className="history-origin">
-    <strong>{sourceLabel(source.name)}</strong>
+    <strong>{record ? "Record · " + sourceLabel(record) : sourceLabel(source.name)}</strong>
     <span>{source.source === "saved" ? "Saved file · " + sourceLabel(source.file) :
       source.opened_from ? "Unsaved draft" : "Never-saved draft"}</span>
     <Version version={source.version} digest={source.content_sha256}/>
@@ -27,7 +27,7 @@ function Origin({source}: {source:Source}) {
 }
 
 function amount(q:{value:number; unit:string}) {
-  return (Object.is(q.value,-0) ? "−0" : String(q.value)) + (q.unit ? " " + q.unit : "");
+  return (Object.is(q.value,-0) ? "−0" : String(q.value)) + (q.unit ? " " + sourceLabel(q.unit) : "");
 }
 
 function Rows({page, offset, select, request}: {request:Request; page:Page; offset:number; select:(row:RuleRun) => void}) {
@@ -52,13 +52,19 @@ function Rows({page, offset, select, request}: {request:Request; page:Page; offs
   </ol>;
   return <ol className="model-history-runs" aria-label="Recorded evaluations">
     {page.rows.map(row => <li key={row.ordinal}>
-      <strong>Evaluation {row.ordinal+1} · Rule {row.rule}</strong>
-      <span>{row.case === null ? "No case recorded" : (row.basis === "load_case" ? "Case · " : "Combination · ") + row.case}</span>
+      <strong>Evaluation {row.ordinal+1} · Rule {sourceLabel(row.rule)}</strong>
+      <span>{row.case === null ? "No case recorded" : (row.basis === "load_case" ? "Case · " : "Combination · ") + sourceLabel(row.case)}</span>
       <span>{row.outcome === "no_outcome" ? "No outcome" : row.outcome === "within" ? "Within" : "Exceeding"}
         {row.value && " · Value " + amount(row.value)}{row.limit && " · Limit " + amount(row.limit)}</span>
-      {row.inputs.map((input,i) => <div key={i}>
-        <small>Library input · {input.input_id}</small>
-        <Origin source={input.source}/>
+      {row.inputs.map(({input_id,value,source,origin}) => <div key={input_id} className="history-origin">
+        <strong>Library input · {sourceLabel(input_id)}</strong>
+        <span>Recorded value · {amount(value)}</span>
+        <Origin source={source} record={origin?.record}/>
+        {origin ? <>
+          <span>Field · {origin.field}</span>
+          <span>Source note · {sourceLabel(origin.note)}</span>
+          {origin.dof && <span>Supplied spring axis · {origin.dof}</span>}
+        </> : <span>Exact field unknown. This run did not record it.</span>}
       </div>)}
     </li>)}
   </ol>;

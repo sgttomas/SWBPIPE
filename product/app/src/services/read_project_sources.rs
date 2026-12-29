@@ -7,7 +7,7 @@ use swbpipe_model_records::{
     model::{Origin, Quantity},
 };
 use swbpipe_project_store::{
-    Evaluation, Memory, Need, Project, RunHead, Source,
+    Evaluation, LibraryInput, Memory, Need, Project, RunHead, Source,
     references::{library_uses, stored_pack_version},
 };
 
@@ -130,12 +130,6 @@ struct RunRow<'a> {
 }
 
 #[derive(Serialize)]
-struct Input<'a> {
-    input_id: &'a str,
-    source: &'a Source,
-}
-
-#[derive(Serialize)]
 struct Row<'a> {
     ordinal: usize,
     rule: &'a str,
@@ -144,7 +138,7 @@ struct Row<'a> {
     outcome: &'static str,
     value: Option<&'a Quantity>,
     limit: Option<&'a Quantity>,
-    inputs: Vec<Input<'a>>,
+    inputs: Vec<&'a LibraryInput>,
 }
 
 fn row<'a>(
@@ -152,7 +146,7 @@ fn row<'a>(
     evaluation: &'a Evaluation,
     ordinal: usize,
 ) -> Result<Row<'a>, String> {
-    let mut inputs = Vec::new();
+    let mut inputs: Vec<&LibraryInput> = Vec::new();
     for read in &evaluation.entered {
         let mut found = head
             .run
@@ -161,18 +155,20 @@ fn row<'a>(
             .filter(|i| i.input_id == read.input_id);
         if let Some(input) = found.next() {
             if found.next().is_some()
+                || !text(&input.value.unit)
                 || read.read.unit != input.value.unit
                 || read.read.value.to_bits() != input.value.value.to_bits()
             {
                 return Err(UNAVAILABLE.into());
             }
+            // Why: A rule may read one input repeatedly. Check each reading, show the binding once.
+            if inputs.iter().any(|i| i.input_id == input.input_id) {
+                continue;
+            }
             if inputs.len() >= 128 {
                 return Err(TOO_LARGE.into());
             }
-            inputs.push(Input {
-                input_id: &input.input_id,
-                source: &input.source,
-            });
+            inputs.push(input);
         }
     }
     let (outcome, value, limit) = match &evaluation.result {
