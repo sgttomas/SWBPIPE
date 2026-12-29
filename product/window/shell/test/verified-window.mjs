@@ -12,6 +12,7 @@ if (process.argv[2] === "--verified") {
   const { verifyRepeatWindow } = await import("../../../checks/real-window/repeat.mjs");
   const { verifyJoinedMirrorWindow } = await import("../../../checks/real-window/joined-mirror.mjs");
   const { verifyRotateSplitWindow } = await import("../../../checks/real-window/rotate-split.mjs");
+  const { verifyTranslatedCopyWindow } = await import("../../../checks/real-window/translated-copy.mjs");
   const bytes = readFileSync(0);
   const results = JSON.parse(bytes);
   assert.equal(verifyUnansweredWindow(results), 16);
@@ -24,6 +25,7 @@ if (process.argv[2] === "--verified") {
   assert.equal(verifyRepeatWindow(results), 22);
   assert.equal(verifyJoinedMirrorWindow(results), 8);
   assert.equal(verifyRotateSplitWindow(results), 17);
+  assert.equal(verifyTranslatedCopyWindow(results), 8);
   process.stdout.write(createHash("sha256").update(bytes).digest("hex"));
 } else {
   test("a run without the required product launch earns no comparison", () => {
