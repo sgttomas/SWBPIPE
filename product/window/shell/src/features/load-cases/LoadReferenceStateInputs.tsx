@@ -1,5 +1,5 @@
 import {useId, useState} from "react";
-import {rowName, type TableRow} from "@swbpipe/tables";
+import {label, routes, rowName, type TableRow} from "@swbpipe/tables";
 import type {Change, EntryProps} from "../entry/types.js";
 import {Commit, Current, Input, quantity, text} from "../entry/controls.js";
 import {CopyFromCase, TemplateFill} from "./BulkFillControls.js";
@@ -127,38 +127,238 @@ export function LoadReferenceStateInputs({records,loadCase}:Props) {
 }
 
 const behaviour = ["as_designed","locked","left_out"];
-function participation(data:FormData) {
-  return {behaviour:text(data,"behaviour")};
+const keepUnanswered = "Keep unanswered";
+const springFamilies = new Map([
+  ["linear_spring","Linear spring"],
+  ["spring_hanger","Spring hanger"],
+  ["variable_spring_hanger","Variable spring hanger"],
+  ["constant_effort_support","Constant-effort hanger"]
+]);
+
+function identity(row:TableRow) {
+  const name=rowName(row);
+  return name===row.id ? row.id : name+" ("+row.id+")";
 }
 
-function ParticipationFields({suffix}: {suffix:string}) {
+function spring(row:TableRow) {
+  const family=row.fields.family?.entered?.value;
+  return typeof family==="string" && springFamilies.has(family);
+}
+
+function supportName(row:TableRow) {
+  const family=row.fields.family?.entered?.value;
+  const node=row.fields.node?.entered?.value;
+  const kind=typeof family==="string" ? springFamilies.get(family) ?? label(family) : "Family not entered";
+  return [kind,identity(row),node && "Node "+node].filter(Boolean).join(" · ");
+}
+
+type Pair = {support:TableRow; choice?:TableRow};
+type Answer = Pair & {id:string; value:string};
+type Plan = {answer:Answer; change:Change};
+
+function heldOffer(choice?:TableRow) {
+  return choice?.fields.behaviour?.offered==="as_designed";
+}
+
+function choiceCommands(offered:Props["offered"]) {
+  const {fields,offer}=routes(offered,"support_choice");
+  const edit=fields.get("behaviour");
+  const modify=edit?.action==="modify" ? edit.command : undefined;
+  let create:{command:string;unanswered:boolean}|undefined, remove:string|undefined;
+  for (const [command,description] of offered) {
+    const operation=description.operation as {action:string;record?:string;fields?:string[];unanswered?:string}|undefined;
+    if (operation?.record!=="support_choice") continue;
+    if (operation.action==="delete") remove=command;
+    if (operation.action==="create" && ["case","support","behaviour"].every(field=>operation.fields?.includes(field))) {
+      create={command,unanswered:operation.unanswered==="behaviour"};
+    }
+  }
+  function options(choice?:TableRow) {
+    if (!choice) return create ? behaviour : [];
+    if (!modify && choice.fields.behaviour?.entered?.value==="as_designed") return [];
+    return behaviour.filter(value=>heldOffer(choice) && value==="as_designed" ? offer : modify);
+  }
+  return {create,remove,modify,offer,options};
+}
+
+function CaseBehaviour({support,choice}:Pair) {
+  const id=useId();
+  const entered=choice?.fields.behaviour?.entered;
+  const value=entered?.value;
+  const offer=heldOffer(choice) ? "Stored default" : "Default offer";
+  return <li>
+    <span id={id}>{support.id} · Case behaviour</span>
+    <small>{supportName(support)}</small>
+    <output aria-labelledby={id}>{entered?.source.pending && <strong>Pending · </strong>}{typeof value==="string" ? "Entered · "+label(value) :
+      offer+" · As designed (not entered)"}</output>
+  </li>;
+}
+
+function planChoices({offered,records,project,loadCase}:Props, answers:Answer[]):Plan[] {
+  const ids=new Set([project.id,...records.map(row=>row.id)]);
+  const commands=choiceCommands(offered);
+  let position=records.length;
+  return answers.map(answer=>{
+    const {support,choice,id,value}=answer;
+    const keep=value===keepUnanswered && !choice && answers.length===1 && commands.create?.unanswered && spring(support);
+    if (!keep && !behaviour.includes(value)) throw Error("Choose behaviour for "+support.id+".");
+    if (!choice) {
+      if (!commands.create) throw Error("Cannot add a support choice.");
+      if (!id.trim() || ids.has(id)) throw Error("Enter a unique ID for the support choice on "+support.id+".");
+      ids.add(id);
+      const values={case:loadCase.id,support:support.id};
+      const input=keep ? {values,unanswered:"behaviour"} : {values:{...values,behaviour:value}};
+      return {answer,change:{operation:commands.create.command,arguments:{target:id,position:position++,...input}}};
+    }
+    if (choice.fields.behaviour?.entered?.value===value) throw Error("Already entered for "+support.id+".");
+    if (heldOffer(choice) && value==="as_designed") {
+      if (!commands.offer) throw Error("Cannot accept the stored offer for "+support.id+".");
+      return {answer,change:{operation:commands.offer,arguments:{target:id,field:"behaviour"}}};
+    }
+    if (!commands.modify) throw Error("Cannot change behaviour for "+support.id+".");
+    return {answer,change:{operation:commands.modify,arguments:{record:"support_choice",target:id,values:{behaviour:value}}}};
+  });
+}
+
+function ReviewLine({title,loadCase,support,choice,value}:Pair & {title:string;loadCase:TableRow;value:string}) {
+  const id=useId();
+  const description=value===keepUnanswered ? "Keep unanswered · As designed remains the default offer (not entered)" :
+    value ? label(value) : "Choose behaviour";
+  return <div>
+    <span id={id}>{title}</span>
+    <output aria-labelledby={id}>Case {identity(loadCase)} · {supportName(support)} · {description}
+      {choice?.fields.behaviour?.entered?.value===value ? " (already entered)" :
+        heldOffer(choice) && value==="as_designed" && " (accept stored offer)"}</output>
+  </div>;
+}
+
+function ParticipationFields({loadCase,support,choice,options}: Pair & {loadCase:TableRow;options:string[]}) {
+  const [value,setValue]=useState("");
   return <>
-    <Input name="behaviour" label={"Behaviour"+suffix} options={behaviour} required/>
-    <small>Offered · as designed. Select it to enter this choice.</small>
+    <Input name="behaviour" label={choice ? "Behaviour for "+choice.id : "Behaviour"} options={options}
+      onChoice={(_,next)=>setValue(next)} required/>
+    {spring(support) && options.includes("as_designed") &&
+      <small>As designed is the default offer. Select it explicitly to enter it.</small>}
+    <ReviewLine title={choice ? "Change to "+choice.id : "Choice to add"}
+      loadCase={loadCase} support={support} choice={choice} value={value}/>
   </>;
 }
 
-export function CaseSupportChoices({records,loadCase,offered}: Props) {
-  const choices=records.filter(row=>row.kind==="support_choice" && row.fields.case?.entered?.value===loadCase.id);
-  const supports=records.filter(row=>row.kind==="support" && !choices.some(c=>c.fields.support?.entered?.value===row.id));
-  return <section aria-label="Case support choices">
-    {choices.map(row=><article key={row.id}>
-      <h4>Support choice {row.id}</h4>
-      <Current row={row}/>
-      <Commit label={"Change support choice "+row.id} build={data=>({
-        operation:"set_field",arguments:{record:"support_choice",target:row.id,values:participation(data)}
-      })}>
-        <ParticipationFields suffix={" for "+row.id}/>
-      </Commit>
-      <Commit label={"Remove support choice "+row.id} build={()=>({operation:"delete_support_choice",arguments:{target:row.id}})}/>
-    </article>)}
-    {offered.has("create_support_choice") && <Commit label="Add support choice" build={data=>({
-      operation:"create_support_choice",arguments:{target:text(data,"choiceId"),position:records.length,
-        values:{case:loadCase.id,support:text(data,"support"),...participation(data)}}
-    })}>
-      <Input name="choiceId" label="Support choice ID" required/>
-      <Input name="support" label="Case support" options={supports.map(row=>row.id)} required/>
-      <ParticipationFields suffix=""/>
+const groupChoice="Use group choice";
+
+type Member = Pair & {options:string[]};
+
+function GroupMember({support,choice,index,options,group}:Member & {index:number;group:string}) {
+  const [included,setIncluded]=useState(false);
+  const canUseGroup=options.length===behaviour.length || options.includes(group);
+  return <fieldset>
+    <legend>{supportName(support)}</legend>
+    <Input name={"pick"+index} label={"Apply to "+support.id} options={canUseGroup ? [groupChoice,...options] : options}
+      onChoice={(_,value)=>setIncluded(!!value)}/>
+    {included && !choice && <Input name={"id"+index} label={"Choice ID for "+support.id} required/>}
+  </fieldset>;
+}
+
+function GroupChoices({pairs,...props}:Props & {pairs:Member[]}) {
+  const summary=useId();
+  const [review,setReview]=useState<Plan[]>();
+  const [failure,setFailure]=useState("");
+  const [common,setCommon]=useState("");
+  const options=behaviour.filter(value=>pairs.some(pair=>pair.options.includes(value)));
+  function prepare(data:FormData) {
+    const group=String(data.get("group") ?? "");
+    const answers=pairs.flatMap(({support,choice},i)=>{
+      const pick=data.get("pick"+i);
+      if (!pick) return [];
+      if (pick===groupChoice && !group) throw Error("Choose the group behaviour for "+support.id+".");
+      const id=choice?.id ?? String(data.get("id"+i) ?? "");
+      return [{support,choice,id,value:pick===groupChoice ? group : String(pick)}];
+    });
+    if (answers.length<2) throw Error("Choose at least two supports for the group.");
+    return planChoices(props,answers);
+  }
+  return <>
+    <form className="entry-edit" onChange={()=>{setReview(undefined);setFailure("");}} onSubmit={event=>{
+      event.preventDefault();
+      try {setReview(prepare(new window.FormData(event.currentTarget)));}
+      catch (error) {setReview(undefined);setFailure(String(error));}
+    }}>
+      <p>Choose a behaviour for each selected support or use the group choice. Leave a support blank to keep it unchanged.</p>
+      <Input name="group" label="Group behaviour" options={options} onChoice={(_,value)=>setCommon(value)}/>
+      {options.includes("as_designed") &&
+        <small>As designed is the default offer. Confirming it accepts the stored offer where one exists.</small>}
+      {pairs.map((pair,i)=><GroupMember key={pair.support.id} {...pair} index={i} group={common}/>)}
+      {failure && <p role="alert">{failure}</p>}
+      <button type="submit">Review support choices</button>
+    </form>
+    <span id={summary}>Group review</span>
+    <output aria-labelledby={summary}>{review ? review.length+" changes" : "Review required"}</output>
+    {review && <Commit label="Confirm support choices" build={()=>review.map(item=>item.change)}>
+      {review.map(({answer})=><ReviewLine key={answer.support.id} loadCase={props.loadCase} {...answer}
+        title={(answer.choice ? "Change choice " : "Add choice ")+answer.id}/>)}
     </Commit>}
+  </>;
+}
+
+function AddChoice({available,unanswered,...props}:Props & {available:TableRow[];unanswered:boolean}) {
+  const [target,setTarget]=useState("");
+  const selected=available.find(row=>row.id===target);
+  return <Commit label="Add support choice" build={data=>{
+    if (!selected || text(data,"support")!==selected.id) throw Error("Choose a support for this case.");
+    return planChoices(props,[{support:selected,id:text(data,"choiceId"),value:text(data,"behaviour")}])[0].change;
+  }}>
+    <Input name="choiceId" label="Support choice ID" required/>
+    <Input name="support" label="Case support" options={available.map(row=>row.id)}
+      onChoice={(_,next)=>setTarget(next)} required/>
+    {selected && <ParticipationFields key={selected.id} loadCase={props.loadCase} support={selected}
+      options={unanswered && spring(selected) ? [...behaviour,keepUnanswered] : behaviour}/>}
+  </Commit>;
+}
+
+export function CaseSupportChoices(props:Props) {
+  const {records,loadCase,offered}=props;
+  const [group,setGroup]=useState(false);
+  const choices=records.filter(row=>row.kind==="support_choice" && row.fields.case?.entered?.value===loadCase.id);
+  const assigned=new Map(choices.map(row=>[row.fields.support?.entered?.value,row]));
+  const supports=records.filter(row=>row.kind==="support");
+  const byId=new Map(supports.map(row=>[row.id,row]));
+  const springs=supports.filter(spring).map(support=>({support,choice:assigned.get(support.id)}));
+  // Why: Keep draft records with no family editable without calling them springs or offering a default.
+  const eligible=(row:TableRow)=>!row.fields.family?.entered || spring(row);
+  const available=supports.filter(row=>!assigned.has(row.id) && eligible(row));
+  const commands=choiceCommands(offered);
+  const {remove}=commands;
+  const pairs=springs.map(pair=>({...pair,options:commands.options(pair.choice)})).filter(pair=>pair.options.length);
+  return <section aria-label="Case support choices">
+    {springs.length>0 ? <>
+      <h4>Springs and hangers in case {identity(loadCase)}</h4>
+      <ul>{springs.map(pair=><CaseBehaviour key={pair.support.id} {...pair}/>)}</ul>
+    </> : <p>No supports are identified as springs or hangers.</p>}
+    {pairs.length>1 && <button type="button" aria-expanded={group} onClick={()=>setGroup(!group)}>
+      {group ? "Cancel group choices" : "Choose for several supports"}
+    </button>}
+    {group && <GroupChoices {...props} pairs={pairs}/>}
+    {choices.map(row=>{
+      const ref=row.fields.support?.entered?.value;
+      const support=typeof ref==="string" ? byId.get(ref) : undefined;
+      const options=commands.options(row);
+      return <article key={row.id}>
+        <h4>Support choice {row.id}</h4>
+        <Current row={row}/>
+        {!group && support && eligible(support) && options.length>0 &&
+          <Commit label={"Change support choice "+row.id} build={data=>planChoices(props,[
+            {support,choice:row,id:row.id,value:text(data,"behaviour")}
+          ])[0].change}>
+            <ParticipationFields loadCase={loadCase} support={support} choice={row} options={options}/>
+          </Commit>}
+        {row.fields.friction_override ? <small>Removing this record would also remove its friction override.</small> :
+          !group && remove && <Commit label={"Remove support choice "+row.id}
+            build={()=>({operation:remove,arguments:{target:row.id}})}>
+            <small>Remove the whole choice for case {identity(loadCase)} · {support ? supportName(support) : "Support not entered"}.</small>
+          </Commit>}
+      </article>;
+    })}
+    {!group && available.length>0 && commands.create &&
+      <AddChoice {...props} available={available} unanswered={commands.create.unanswered}/>}
   </section>;
 }

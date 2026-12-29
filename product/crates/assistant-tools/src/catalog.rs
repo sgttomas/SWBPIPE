@@ -273,6 +273,29 @@ fn operation(item: &Value, model: &Value, defs: &mut Map<String, Value>) -> Resu
             ]),
         );
     }
+    if let Some(marker) = effect.get("unanswered") {
+        let field = marker
+            .as_str()
+            .ok_or("Expected a field name for unanswered")?;
+        if action != "create"
+            || field.trim().is_empty()
+            || !effect
+                .get("fields")
+                .and_then(Value::as_array)
+                .is_some_and(|keys| keys.contains(marker))
+            || !props
+                .get("values")
+                .is_some_and(|values| values["properties"].get(field).is_some())
+        {
+            return Err("Only a declared creation field can be left unanswered".into());
+        }
+        props.insert(
+            "unanswered".into(),
+            object([("type", "string".into()), ("const", marker.clone())]),
+        );
+    } else if props.contains_key("unanswered") {
+        return Err("Undeclared unanswered field in example".into());
+    }
     Ok(object([
         ("type", "object".into()),
         ("properties", Value::Object(props)),
@@ -331,6 +354,41 @@ mod tests {
         assert_eq!(parameters["required"], json!(declared));
         assert_eq!(parameters["properties"]["valve"]["type"], "boolean");
         assert_eq!(parameters["properties"]["count"]["type"], "integer");
+    }
+
+    #[test]
+    fn unanswered_requires_a_declared_creation_field() {
+        let model: Value = serde_json::from_str(MODEL).unwrap();
+        let item = json!({
+            "operation":{"action":"create","record":"support_choice",
+                "fields":["behaviour"],"unanswered":"behaviour"},
+            "example":{"values":{}}
+        });
+        let project = |item: &Value| input(item, &model["$defs"]);
+        let schema = project(&item).unwrap();
+        assert_eq!(
+            schema["properties"]["arguments"]["properties"]["unanswered"],
+            json!({"type":"string","const":"behaviour"})
+        );
+        for (key, value) in [
+            ("action", json!("assign")),
+            ("fields", json!(["case"])),
+            ("fields", Value::Null),
+            ("record", json!("node")),
+            ("unanswered", json!("")),
+            ("unanswered", json!(true)),
+        ] {
+            let mut bad = item.clone();
+            bad["operation"][key] = value;
+            assert!(project(&bad).is_err(), "{bad}");
+        }
+        let mut undeclared = item;
+        undeclared["operation"]
+            .as_object_mut()
+            .unwrap()
+            .remove("unanswered");
+        undeclared["example"]["unanswered"] = json!("behaviour");
+        assert!(project(&undeclared).is_err());
     }
 
     #[test]
