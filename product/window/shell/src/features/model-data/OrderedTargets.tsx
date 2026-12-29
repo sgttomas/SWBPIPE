@@ -10,8 +10,16 @@ export function elementIds(records: readonly TableRow[]) {
   return records.filter(row => elements.has(row.kind)).map(row => row.id);
 }
 
+// Why: A textarea normalizes CR and CRLF to LF, which may identify an entirely different record.
+const lineBreak = /[\r\n]/;
+const chooseFromList = "For IDs with line breaks, remove the typed rows and use Choose from members.";
+
 export function orderedTargets(data: FormData, field: string) {
-  const ids = data.getAll(field).map(identityValue);
+  const rows = data.getAll(field);
+  if (data.has("typed-"+field) && rows.some(id => typeof id === "string" && lineBreak.test(id))) {
+    throw Error(chooseFromList);
+  }
+  const ids = rows.map(identityValue);
   if (!ids.length) throw Error("Choose at least one identity.");
   if (new Set(ids).size !== ids.length) throw Error("Choose each identity only once.");
   return ids;
@@ -26,6 +34,7 @@ export function OrderedTargets({field, label, noun, options, selected, optional,
   const chosen = ids.filter(Boolean);
   return <div>
     <span id={count}>Selected {noun}s</span>{" "}<output aria-labelledby={count}>{chosen.length}</output>
+    {typing && <input type="hidden" name={"typed-"+field} value="1"/>}
     {ids.map((id,index) => {
       const title = index ? label + " " + (index+1) : label;
       const control = {
@@ -40,7 +49,7 @@ export function OrderedTargets({field, label, noun, options, selected, optional,
             {options.filter(item => item === id || !chosen.includes(item)).map(item =>
               <option key={item} value={item}>{identityLabel(item)}</option>)}
           </select>}
-          {typing && id && <small>Member ID · {identityLabel(id)}</small>}
+          {typing && id && <small>{lineBreak.test(id) ? chooseFromList : "Member ID · " + identityLabel(id)}</small>}
         </label>
         {(id || ids.length > 1) && <button type="button"
           onClick={() => setIds(ids.length === 1 ? [""] : ids.filter((_,i) => i !== index))}>
