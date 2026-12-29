@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-// Why: Only the parent knows the expected identities. The WebView receives coordinates for pixel sampling.
+// Why: Only the parent knows the expected identities. The WebView receives sample points and any unselected control node.
 export async function observeNavigation(step, outcome, target, {call, until, pause, drawn, readingTarget}) {
   const list = selector => [...document.querySelectorAll(selector)];
   const request = name => call(name,new TextEncoder().encode(JSON.stringify({id:"inspect",request:"window",arguments:{}})));
@@ -111,12 +111,26 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
     return next.pixels;
   }
   const blank=await present([]);
+  if (target.clear) o.near=target.clear.map(p=>{
+    const at=first.project(p);
+    if (!inside(at,8)) throw Error("Missing adjacent control at "+step.id);
+    return changed(at,blank,6);
+  });
+  // Why: A highlighted pipe can cover part of its end node. Adding that node must light up new pixels.
+  if (target.ends) o.added=[];
+  for (const [p,id] of target.ends??[]) {
+    const at=first.project(p);
+    if (!inside(at,8)) throw Error("Missing end node at "+step.id);
+    const both=await present([...first.keys,JSON.stringify(["node",id])]);
+    o.added.push(changed(at,both,6,true));
+  }
   const restored=await present(first.keys);
-  function changed([x,y],pixels,radius) {
+  function changed([x,y],pixels,radius,onlyClear=false) {
     let count=0;
     for(let i=Math.max(0,Math.floor(x)-radius);i<Math.min(canvas.width,x+radius);i++) {
       for(let j=Math.max(0,Math.floor(y)-radius);j<Math.min(canvas.height,y+radius);j++) {
         const k=(j*canvas.width+i)*4;
+        if (onlyClear && [0,1,2,3].some(c=>blank[k+c]!==first.pixels[k+c])) continue;
         if ([0,1,2,3].some(c=>pixels[k+c]!==first.pixels[k+c])) count++;
       }
     }

@@ -131,13 +131,15 @@ export function places() {
 
 export function results() {
   const controls=[[0,0,0],[.36,.48,.8],[1.16,1.08,.8],[1.16,1.88,1.4],[1.76,1.88,2.2],[2.56,1.28,2.2]];
-  const support={kind:"support",id:"clamp",line:"p1",point:[0,0,-.26],controls};
+  const node=controls[0], member=[.18,.24,.4], clamp=[0,0,-.26];
+  const next=[controls[1],[.76,.78,.8]];
+  const support={kind:"support",id:"clamp",line:"p1",point:clamp,controls,clear:[node,member,...next]};
   const earlier={...support,line:"p5"};
   const load={kind:"point_load",id:"out-force",line:"p5",point:[2.56,1.28,2.2],controls};
   return {
-    "read-n0":{kind:"node",id:"n0",line:"p1",point:[0,0,0],controls},
-    "read-p1":{kind:"pipe",id:"p1",line:"p1",point:[.18,.24,.4],controls},
-    "force-at-end":{kind:"pipe",id:"p5",line:"p5",point:[2.16,1.58,2.2],controls},
+    "read-n0":{kind:"node",id:"n0",line:"p1",point:node,controls,clear:[member,clamp,...next]},
+    "read-p1":{kind:"pipe",id:"p1",line:"p1",point:member,controls,clear:[clamp,next[1]],ends:[[node,"n0"],[controls[1],"n1"]]},
+    "force-at-end":{kind:"pipe",id:"p5",line:"p5",point:[2.16,1.58,2.2],controls,ends:[[controls[5],"n5"],[controls[4],"n4"]]},
     "signed-reaction":support,
     "earlier-place":{kind:"node",id:"n2",line:"p5",point:[1.16,1.08,.8],controls},
     "read-signed-moved":earlier,"read-signed-removed":earlier,
