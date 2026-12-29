@@ -92,22 +92,80 @@ impl Store {
         Ok(())
     }
 
+    // Why: The sealed destination checks each new record with a trigger. SQLite stages
+    // an INSERT ... SELECT in memory for those checks. Feed it one row at a time.
+    fn append(&self, table: &str, insert: &str) -> Result<(), ProjectError> {
+        let mut read = self.link.prepare(&format!("SELECT * FROM main.{table}"))?;
+        let columns = read.column_count();
+        let marks = vec!["?"; columns].join(",");
+        let mut write = self
+            .link
+            .prepare(&format!("{insert} INTO {TARGET}.{table} VALUES ({marks})"))?;
+        let mut rows = read.query([])?;
+        while let Some(row) = rows.next()? {
+            for i in 0..columns {
+                write.raw_bind_parameter(i + 1, row.get_ref(i)?)?;
+            }
+            write.raw_execute()?;
+            write.clear_bindings();
+        }
+        Ok(())
+    }
+
+    // Why: octet_length reads the sizes from the record header. Other fields are
+    // numbers, fixed digests, timestamps or names limited by the format.
+    fn copy_bytes(&self) -> Result<u64, ProjectError> {
+        let mut widest = 0u64;
+        for (table, fields) in [
+            ("state", "model"),
+            ("label", "text"),
+            (
+                "shape",
+                "kind unit basis component axes station method sign",
+            ),
+            ("solve", "head context"),
+            ("entry", "body"),
+            (
+                "imported",
+                "unit quantity component axes load_case item place",
+            ),
+            ("reason", "code subject message"),
+            ("entered", "input unit"),
+            ("annotation", "name tags notes"),
+        ] {
+            let width = fields
+                .split_whitespace()
+                .map(|name| format!("ifnull(octet_length({name}),0)"))
+                .collect::<Vec<_>>()
+                .join("+");
+            let sql = format!("SELECT ifnull(max({width}),0) FROM main.{table}");
+            widest = widest.max(self.link.query_row(&sql, [], |row| row.get(0))?);
+        }
+        // Source columns, bound values, the trigger and the encoded row.
+        Ok(widest.saturating_mul(4))
+    }
+
     fn add_new(&self, state: i64) -> Result<(), ProjectError> {
         let fresh = self.base.is_none();
         let act = self.link.unchecked_transaction()?;
         if fresh {
             format::create(&self.link, TARGET)?;
         }
-        for table in format::TABLES {
-            self.link.execute(
-                &format!("INSERT INTO {TARGET}.{table} SELECT * FROM main.{table}"),
-                [],
-            )?;
+        for table in format::TABLES.into_iter().chain(["annotation"]) {
+            let insert = if table == "annotation" {
+                "INSERT OR REPLACE"
+            } else {
+                "INSERT"
+            };
+            if fresh {
+                self.link.execute(
+                    &format!("{insert} INTO {TARGET}.{table} SELECT * FROM main.{table}"),
+                    [],
+                )?;
+            } else {
+                self.append(table, insert)?;
+            }
         }
-        self.link.execute(
-            &format!("INSERT OR REPLACE INTO {TARGET}.annotation SELECT * FROM main.annotation"),
-            [],
-        )?;
         let id = self.link.query_row(
             &format!("SELECT ifnull(max(id), 0) + 1 FROM {TARGET}.save"),
             [],
@@ -217,8 +275,19 @@ impl Store {
             ref found,
             memory,
         } = *request;
-        let fill =
-            |_: &mut _, _: &mut File, temporary: &Path| self.fill(temporary, state).map_err(failed);
+        let copy = if self.base.is_some() {
+            Some(memory::take(
+                memory,
+                "copying the new project records",
+                self.copy_bytes()?,
+            )?)
+        } else {
+            None
+        };
+        let fill = |_: &mut _, _: &mut File, temporary: &Path| {
+            let _copy = copy;
+            self.fill(temporary, state).map_err(failed)
+        };
         let reopen = |temporary: &Path| {
             let (reopened, held, _) = Store::attached::<M>(temporary, memory).map_err(failed)?;
             if held.stored() != model.stored() {
