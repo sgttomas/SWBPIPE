@@ -1,6 +1,7 @@
 import { useEffect, useId, useReducer, useRef, useState } from "react";
 import type { Panel, PanelProps } from "../../panels.js";
-import { apply, components, inventory, units, type Inventory, type Reading, type View } from "./entry.js";
+import { identityLabel, RecordOptions } from "../entry/recordOptions.js";
+import { apply, components, inventory, loadLabel, units, type Inventory, type Reading, type View } from "./entry.js";
 import registration from "./panel.json" with { type: "json" };
 
 function field(label: string) {
@@ -33,8 +34,12 @@ function LoadFields({model}: {model: Inventory}) {
   const changeAction = (action: string) => setOptions(units.get(action) || allUnits);
   return <>
     {field("Load ID")}
-    {select("Load case", model.cases.map(row => row.id))}
-    {select("Target node", model.nodes)}
+    <label>Load case<select name="Load case" defaultValue="">
+      <RecordOptions ids={model.cases.map(row => row.id)}/>
+    </select></label>
+    <label>Target node<select name="Target node" defaultValue="">
+      <RecordOptions ids={model.nodes}/>
+    </select></label>
     <div className="action-frame">
       {select("Action", [...units.keys()], changeAction)}
       {select("Axes", ["Model"])}
@@ -52,25 +57,34 @@ function LoadFields({model}: {model: Inventory}) {
 
 type Case = Inventory["cases"][number];
 
+function caseList(ids: string[]) {
+  return ids.map(id => {
+    const label = identityLabel(id);
+    return label === id && id.includes(", ") ? JSON.stringify(id) : label;
+  }).join(", ");
+}
+
 function CaseRow({id, loads, points, loadKinds, inspect, busy, selected, onSelect}: Case & Pick<PanelProps,"selected"|"onSelect">
   & Pick<Inventory,"loadKinds">
   & {inspect: (id: string) => void; busy: boolean}) {
   const label = useId();
+  const name = identityLabel(id);
   function link(load: string) {
     const kind=loadKinds.get(load);
-    if (!onSelect || !kind) return load;
-    return <button type="button" className="case-link" disabled={busy} aria-label={"Select "+load+" in "+id}
+    const title = loadLabel(load);
+    if (!onSelect || !kind) return title;
+    return <button type="button" className="case-link" disabled={busy} aria-label={"Select "+title+" in "+name}
       aria-pressed={selected?.kind===kind && selected.id===load}
-      onClick={()=>onSelect({kind,id:load})}>{load}</button>;
+      onClick={()=>onSelect({kind,id:load})}>{title}</button>;
   }
-  const caption = <span id={label}>Case {id}</span>;
+  const caption = <span id={label}>Case {name}</span>;
   return <li>
     {onSelect ? <button type="button" className="case-link" disabled={busy}
-      aria-label={"Select load case "+id} aria-pressed={selected?.kind==="case" && selected.id===id}
+      aria-label={"Select load case "+name} aria-pressed={selected?.kind==="case" && selected.id===id}
       onClick={()=>onSelect({kind:"case", id})}>{caption}</button> : caption}
     <output aria-labelledby={label}>{!loads ? "Loads not entered" : !loads.length ? "No loads" :
       loads.map((load,i)=><span key={load}>{i!==0 && ", "}{link(load)}</span>)}</output>
-    {points.length > 0 && <button type="button" disabled={busy} aria-label={"Inspect loads in " + id}
+    {points.length > 0 && <button type="button" disabled={busy} aria-label={"Inspect loads in " + name}
       onClick={() => inspect(id)}>Inspect</button>}
   </li>;
 }
@@ -146,18 +160,19 @@ function RevisionEntry({session, view, load, setLoad, opened, inspect, selected,
     return <div className="case-entry" aria-busy={busy}>
       <fieldset disabled={busy}>
         <button type="button" onClick={() => { choose(); inspect(); }}>Back to cases</button>
-        <strong>Point loads in {active.id}</strong>
+        <strong>Point loads in {identityLabel(active.id)}</strong>
         {active.points.map(point => {
           const cases = others(point.id);
+          const name = loadLabel(point.id);
           const chosen = selected?.kind === "point_load" && selected.id === point.id;
           return <div key={point.id} className="load-details" data-selected={chosen}>
             <div className="load-heading">
-              <strong>{point.id}</strong>
-              {onSelect && <button type="button" aria-pressed={chosen} aria-label={"Show " + point.id + " in model"}
+              <strong>{name}</strong>
+              {onSelect && <button type="button" aria-pressed={chosen} aria-label={"Show " + name + " in model"}
                 onClick={() => onSelect({kind:"point_load",id:point.id})}>Show in model</button>}
             </div>
             <small>{point.place}</small>
-            {cases.length > 0 && <p>Also used in {cases.join(", ")}</p>}
+            {cases.length > 0 && <p>Also used in {caseList(cases)}</p>}
             {point.readings.map(item => <Component key={item.key} item={item} choose={choose}/>)}
           </div>;
         })}
@@ -166,7 +181,7 @@ function RevisionEntry({session, view, load, setLoad, opened, inspect, selected,
         onSubmit={event => { event.preventDefault(); void submit(event.currentTarget).catch(setProblem); }}>
         <fieldset disabled={busy}>
           <legend>Change {editing.label}</legend>
-          {shared.length > 0 && <p>This change updates {editing.load} in {[active.id, ...shared].join(", ")}.</p>}
+          {shared.length > 0 && <p>This change updates {loadLabel(editing.load)} in {caseList([active.id, ...shared])}.</p>}
           <div className="action-frame">
             <label>New value<input name="New value" type="text" autoFocus /></label>
             {select("New unit", editing.choices)}
