@@ -25,8 +25,7 @@ function SourceLinks({row}: Pick<ViewReading,"row">) {
     if (envelope) return <p>Governing source unavailable</p>;
     return row.basis_ref?.ref_type==="combination" ? <p>Source rows unavailable</p> : null;
   }
-  // Why: IF-04 can link every envelope candidate, or the combined components of a norm.
-  // Neither the order of the links nor the spelling of an ID identifies a winner.
+  // Why: IF-04 can link every envelope candidate without identifying the winner.
   return <>
     {envelope ? (refs.length>1 ? "Candidate rows · Governing source unavailable" : "Reported envelope source") :
       refs.length===1 ? "Reported source row" : "Reported source rows"}
@@ -228,8 +227,7 @@ function formation(records:readonly NativeRecord[], root:string) {
     if (!terms.has(owner)) terms.set(owner,[]);
     terms.get(owner)!.push(row);
   }
-  // Why: A shared operand can occur under many factors. Keep every use, but show
-  // each definition once, even for deeply nested or circular supplied records.
+  // Why: Shared operands can have different factors at each use but need only one definition.
   const pending=new Set([root]);
   const groups=[];
   for (const id of pending) {
