@@ -46,18 +46,24 @@ test("both placements require their own panel, Engine and join readings beside G
   assert.throws(()=>verifyRepeatWindow({window:"product",launches:[],steps:all}),/joined.json launch/);
 });
 
-test("undo, redo and connections are separate observations for each actor",()=>{
-  const outstanding=gaps(all,"SOW-032");
-  assert.ok(outstanding.includes("undo copy by panel"));
-  for(const actor of ["panel","tool"])for(const phase of ["undo","redo","connections after"]){
-    const part=phase+" repeat by "+actor;
-    assert.ok(!outstanding.includes(part));
-    for(const rows of [joined,apart]){
-      const steps=[...generate,...rows];
-      const claims=rows.filter(s=>s.items.some(e=>e.part===part));
-      assert.equal(claims.length,phase==="connections after"?1:2);
-      assert.ok(!gaps(steps,"SOW-032").includes(part));
-      for(const sample of claims)assert.ok(gaps(steps.filter(s=>s!==sample),"SOW-032").includes(part));
+test("each placement needs its own undo, redo and connections for both actors",()=>{
+  const missing=steps=>gaps(steps,"SOW-032").filter(part=>part.includes("repeat"));
+  assert.ok(gaps(all,"SOW-032").includes("undo copy by panel"));
+  assert.deepEqual(missing(all),[]);
+  for(const [mode,rows] of [["joined",joined],["apart",apart]]){
+    const parts=["panel","tool"].flatMap(actor=>["undo","redo","connections after"].map(
+      phase=>phase+" repeat "+mode+" by "+actor));
+    assert.deepEqual(missing(all.filter(s=>!rows.includes(s))),parts);
+    for(const part of parts){
+      const claims=rows.filter(s=>s.items.some(e=>e.item==="SOW-032" && e.part===part));
+      assert.equal(claims.length,part.startsWith("connections after")?1:2);
+      for(const sample of claims){
+        const rest=all.filter(s=>s!==sample);
+        assert.deepEqual(missing(rest),[part]);
+        const bad=structuredClone(sample);
+        bad.observed[0].value="wrong";
+        assert.deepEqual(missing([...rest,bad]),[part]);
+      }
     }
   }
 });

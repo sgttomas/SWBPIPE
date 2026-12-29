@@ -4,6 +4,7 @@ import {afterEach,test} from "node:test";
 import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {catalogue} from "../entry/catalogue.js";
 import {CommitContext} from "../entry/controls.js";
+import {ExpansionDetails} from "../entry/ExpansionDetails.js";
 import {encode} from "../entry/encoding.js";
 import {pipe,props,row} from "../geometry-tools/trial.js";
 import {trial,view} from "../../test/session.js";
@@ -84,6 +85,28 @@ test("no submission when the operation or preview is unavailable",()=>{
     assert.ok(screen.getByText(/unavailable/));
     assert.equal(screen.queryByRole("button",{name:"Repeat pattern"}),null);
     cleanup();
+  }
+});
+
+test("only repeated omission pairs need the load case in their accessible names",()=>{
+  const omitted=(retained:string,loadCase:string)=>({
+    kind:"omitted" as const,record:"pull-a",retained,
+    omitted_values:{case:loadCase,force_y:{value:-150,unit:"N"}},
+    retained_values:{case:loadCase,force_y:{value:-300,unit:"N"}},
+  });
+  render(<ExpansionDetails edit={{operations:[],selection:[
+    omitted("pull-b","Cold"),omitted("bc:pull-b","Cold"),omitted("pull-b","Hot"),
+  ]}}/>);
+  const captions=["At the join · pull-a → pull-b · Case Cold","At the join · pull-a → bc:pull-b",
+    "At the join · pull-a → pull-b · Case Hot"];
+  assert.deepEqual(screen.getAllByRole("table").map(t=>t.querySelector("caption")?.textContent),captions);
+  for(const [i,name] of captions.entries()){
+    const table=screen.getByRole("table",{name});
+    const body=screen.getByLabelText(name);
+    assert.equal(body,table.querySelector("tbody"));
+    const loadCase=i===2?"Hot":"Cold";
+    assert.deepEqual([...body.querySelectorAll("td")].map(td=>td.textContent),
+      ["Case"+loadCase+"Force Y-150 N","Case"+loadCase+"Force Y-300 N"]);
   }
 });
 

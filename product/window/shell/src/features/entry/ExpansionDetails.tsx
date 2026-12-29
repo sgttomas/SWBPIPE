@@ -8,11 +8,27 @@ function Fields({values}: {values: Record<string,Parameters<typeof shown>[0]>}) 
     <div key={key}><dt>{label(key)}</dt><dd>{shown(value)}</dd></div>)}</dl>;
 }
 
+type Omission=Extract<Expansion["selection"][number],{kind:"omitted"}>;
+const pair=({record,retained}:Omission)=>JSON.stringify([record,retained]);
+
 export function ExpansionDetails({edit}: {edit: Expansion}) {
   const operations=useId(), shared=useId();
   const matching=useId(), join=useId();
   const matches=edit.selection.filter(item=>item.kind==="match");
   const numbers=edit.selection.filter(item=>item.kind==="shared_number");
+  // Why: The same incoming and retained loads can be compared in several cases at one join.
+  const counts=new Map<string,number>();
+  for (const item of edit.selection) {
+    if (item.kind!=="omitted") continue;
+    const key=pair(item);
+    counts.set(key,(counts.get(key)??0)+1);
+  }
+  function caption(item:Omission) {
+    const title="At the join · "+item.record+" → "+item.retained;
+    const loadCase=item.omitted_values.case;
+    const repeated=(counts.get(pair(item))??0)>1;
+    return repeated && typeof loadCase==="string" ? title+" · Case "+loadCase : title;
+  }
   return <div>
     <span id={operations}>Resolved operations</span>
     <ol aria-labelledby={operations}>
@@ -36,7 +52,7 @@ export function ExpansionDetails({edit}: {edit: Expansion}) {
         case "match":
         case "shared_number": return null;
         case "omitted": return <table key={index}>
-          <caption id={join+index}>At the join · {item.record} → {item.retained}</caption>
+          <caption id={join+index}>{caption(item)}</caption>
           <thead><tr><th>Omitted · {item.record}</th><th>Retained · {item.retained}</th></tr></thead>
           <tbody aria-labelledby={join+index}><tr><td><Fields values={item.omitted_values}/></td><td><Fields values={item.retained_values}/></td></tr></tbody>
         </table>;

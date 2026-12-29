@@ -58,7 +58,7 @@ test("generation supplies only its own observations and leaves repeat open",()=>
     const part=phase+" generate by "+actor;
     assert.ok(samples.some(s=>s.items.some(i=>i.item==="SOW-032"&&i.part===part)));
     assert.ok(!outstanding.includes(part));
-    assert.ok(outstanding.includes(phase+" repeat by "+actor));
+    for(const mode of ["joined","apart"])assert.ok(outstanding.includes(phase+" repeat "+mode+" by "+actor));
   }
   for(const sample of samples){
     const rest=samples.filter(row=>row!==sample);
