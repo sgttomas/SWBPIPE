@@ -8,8 +8,9 @@ example("changing columns on the last page keeps complete groups and original si
   const cases = ["RunB", "RunA", "RunC"];
   const rows = frameRows.map(row => {
     const cells = [...row.cells];
+    cells[1] = ["NodeB", "NodeA", "NodeC"][Math.floor(row.ordinal / 2) % 3];
     cells[2] = "load_case:" + cases[row.ordinal % cases.length];
-    return { ...row, cells };
+    return { ...row, cells, unit: cells[7] };
   });
   // Why: The reader can put unstated first because the specification leaves frame collation open.
   const frames = [frameOrder.unstated.publication, frameOrder.model.publication, frameOrder.member.publication];
@@ -18,7 +19,7 @@ example("changing columns on the last page keeps complete groups and original si
     const i = columns.findIndex(([key]) => key === column);
     assert.ok(i >= 0, column);
     const labels = [...new Set(rows.map(row => row.cells[i]))];
-    if (column === "case") labels.sort();
+    if (column === "case" || column === "entity") labels.sort();
     return labels.map(label => rows.filter(row => row.cells[i] === label).map(row => row.ordinal));
   }
   const { props } = await client((_, {query: {sort, offset, limit}}) => {
