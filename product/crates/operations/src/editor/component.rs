@@ -50,7 +50,7 @@ pub(super) fn vector(row: &Record, name: &str, needed: bool) -> Result<(), Strin
     Ok(())
 }
 
-fn weight(row: &Record) -> Result<(), String> {
+pub(super) fn weight(row: &Record) -> Result<(), String> {
     let Some(weight) = row.quantity("component_weight") else {
         return vector(row, "centre_of_gravity", false);
     };

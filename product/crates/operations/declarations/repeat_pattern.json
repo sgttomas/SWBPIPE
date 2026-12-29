@@ -1,0 +1,41 @@
+{
+  "name": "repeat_pattern",
+  "description": "Repeat joined or apart.",
+  "effect": {
+    "action": "expand",
+    "fields": [
+      "range",
+      "placement",
+      "copies"
+    ]
+  },
+  "example": {
+    "target": "leg-in",
+    "run": {
+      "range": [
+        "leg-in"
+      ],
+      "placement": {
+        "mode": "apart"
+      },
+      "copies": [
+        {
+          "identities": {
+            "leg-in": "run",
+            "origin": "a",
+            "turn": "b"
+          },
+          "transform": {
+            "kind": "translate",
+            "translation": {
+              "x": 0,
+              "y": 2,
+              "z": 0,
+              "unit": "m"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

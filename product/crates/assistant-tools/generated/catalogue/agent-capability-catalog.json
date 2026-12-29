@@ -7706,6 +7706,95 @@
       "name": "find_and_change"
     },
     {
+      "description": "Build divided pipe legs.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "run": {
+                  "legs": [
+                    {
+                      "geometry": {
+                        "to": {
+                          "unit": "m",
+                          "x": 3,
+                          "y": 0,
+                          "z": 0
+                        }
+                      },
+                      "local_y": {
+                        "x": 0,
+                        "y": 1,
+                        "z": 0
+                      },
+                      "material": "material",
+                      "parts": [
+                        {
+                          "node": "east",
+                          "pipe": "span"
+                        }
+                      ],
+                      "section": "section"
+                    }
+                  ]
+                },
+                "target": "origin"
+              }
+            ],
+            "properties": {
+              "run": {
+                "type": "object"
+              },
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "generate_run"
+    },
+    {
       "description": "Prepare a weight plan for the selected pipes.",
       "inputSchema": {
         "additionalProperties": false,
@@ -10296,6 +10385,94 @@
         "type": "object"
       },
       "name": "renumber_nodes"
+    },
+    {
+      "description": "Repeat joined or apart.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "run": {
+                  "copies": [
+                    {
+                      "identities": {
+                        "leg-in": "run",
+                        "origin": "a",
+                        "turn": "b"
+                      },
+                      "transform": {
+                        "kind": "translate",
+                        "translation": {
+                          "unit": "m",
+                          "x": 0,
+                          "y": 2,
+                          "z": 0
+                        }
+                      }
+                    }
+                  ],
+                  "placement": {
+                    "mode": "apart"
+                  },
+                  "range": [
+                    "leg-in"
+                  ]
+                },
+                "target": "leg-in"
+              }
+            ],
+            "properties": {
+              "run": {
+                "type": "object"
+              },
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "repeat_pattern"
     },
     {
       "description": "Set or explicitly remove the listed fields on a single record. An edit never changes its identity.",

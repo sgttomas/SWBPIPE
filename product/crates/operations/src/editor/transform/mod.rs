@@ -1,14 +1,17 @@
 //! Transform a selected run once per shared node. Derive attachment
 //! membership from the original document before changing any references.
 mod beside;
+mod expanded;
 mod joined;
 mod motion;
 mod ordinary;
+mod pattern;
 mod selection;
 pub(super) mod terminals;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
 use crate::load_state_authoring::explicit_weight;
+pub(super) use expanded::{lumped, pipe_properties};
 pub(super) use motion::Motion;
 use open_pipe_stress_canonical_json::model::{
     definition::{Form, MODEL},
@@ -18,7 +21,9 @@ use open_pipe_stress_units::Dimension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-pub(super) use weight::{divide, relied, same_centre, settle, swung, turned, ArmFrame, Reliance};
+pub(super) use weight::{
+    divide, relied, same_centre, settle, swung, turned, unit, ArmFrame, Reliance,
+};
 
 type Names = BTreeMap<String, String>;
 type Ids = BTreeSet<String>;
@@ -40,6 +45,10 @@ pub struct Run {
     pub identities: Option<Names>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub join: Option<selection::Join>,
+    #[serde(skip)]
+    request: Option<expanded::Request>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    resolved: Option<expanded::Resolved>,
 }
 
 impl Run {
@@ -79,6 +88,12 @@ impl Run {
         movement: Motion<'_>,
         transfers: &mut super::authoring::Transfers,
     ) -> Result<(BTreeMap<String, Entry>, Vec<String>), String> {
+        if let Some(expanded::Resolved::Leg(values)) = &self.resolved {
+            let id = &self.identities.as_ref().unwrap()[target];
+            expanded::project(model, data, target, id, author, values, transfers)?;
+            related.push(id.clone());
+            return Ok((BTreeMap::new(), Vec::new()));
+        }
         let mut selected = self.selection(model)?;
         movement.check_join(model)?;
         let mut copies = self.identities.clone().unwrap_or_default();
@@ -103,6 +118,10 @@ impl Run {
         };
         let shared = attachments(model, &mut selected);
         let mut positions = terminals::select(model, &mut selected, copying, &movement, author)?;
+        let pattern = self.pattern();
+        if let Some(plan) = pattern {
+            plan.select(model, &movement, &mut selected)?;
+        }
         let mut edits = BTreeMap::new();
         let mut retained = BTreeMap::new();
         let mut refusal = None;
@@ -142,6 +161,9 @@ impl Run {
             {
                 continue;
             }
+            if pattern.is_some_and(|plan| !plan.includes(&row.id)) {
+                continue;
+            }
             let (chosen, other) = targets(row, &selected);
             if chosen.is_empty() {
                 continue;
@@ -162,6 +184,9 @@ impl Run {
         for row in &mut data.records {
             if let Some(mut changes) = edits.remove(&row.id) {
                 remap(row, &mut changes, &copies);
+                if let Some(plan) = pattern {
+                    plan.redirect(row, &mut changes);
+                }
                 if let Some(id) = copies.get(&row.id) {
                     let mut next = if copying {
                         duplicate(row, id, author)
@@ -181,13 +206,19 @@ impl Run {
                 }
             }
             if ["case", "line"].contains(&row.kind.as_str()) {
+                let withheld = pattern.and_then(|plan| plan.withheld(&row.id));
                 super::authoring::extend_lists(
                     row,
                     &["elements", "loads", "resisted_loads", "pressure_regions"],
                     author,
                     |items| {
                         let mut list = items.to_vec();
-                        list.extend(items.iter().filter_map(|id| copies.get(id).cloned()));
+                        list.extend(
+                            items
+                                .iter()
+                                .filter(|id| !withheld.is_some_and(|held| held.contains(*id)))
+                                .filter_map(|id| copies.get(id).cloned()),
+                        );
                         list
                     },
                 );
@@ -381,6 +412,9 @@ impl Run {
         for id in &self.pipes {
             let name = self.identities.as_ref().map_or(id, |map| &map[id]);
             let span = model.get(name).unwrap();
+            if matches!(self.resolved, Some(expanded::Resolved::Leg(_))) {
+                creation::check(model, span)?;
+            }
             selection::span(model, span)?;
             if let Some(id) = span.text("replaces_span") {
                 selection::span(model, model.get(id).unwrap())?;

@@ -198,11 +198,25 @@ impl<D: Document> Editor<'_, D> {
             return Err(format!("{} resolved to no operations", call.operation));
         }
         let values = plan.history_values(run, &self.model)?;
+        let mut selection = plan.selection;
         let mut operations = Vec::with_capacity(plan.calls.len());
         let next = crate::atomic_batch::staged(self, &plan.calls, |editor, _, part| {
             // Why: A generated call must pass the same shape and number checks as a supplied one.
             let wire = serde_json::to_string(part).map_err(|e| e.to_string())?;
-            let part: Call = parse(&wire)?;
+            let mut checked: Call = parse(&wire)?;
+            // Why: Each join sees the actual preceding copy, but may copy only the original attachments.
+            if let (Arguments::Transform { run: generated, .. }, Arguments::Transform { run, .. }) =
+                (&part.arguments, &mut checked.arguments)
+            {
+                run.resolve_copy(
+                    generated,
+                    &self.model,
+                    &editor.model,
+                    author,
+                    &mut selection,
+                )?;
+            }
+            let part = checked;
             let definition = editor.operations.operation(&part.operation)?;
             // Why: The caller checked a model revision, not a pack revision. Resolve only one level.
             if matches!(
@@ -247,7 +261,7 @@ impl<D: Document> Editor<'_, D> {
         }
         change.expansion = Some(Box::new(Expanded {
             values,
-            selection: plan.selection,
+            selection,
             operations,
         }));
         *self = next;
