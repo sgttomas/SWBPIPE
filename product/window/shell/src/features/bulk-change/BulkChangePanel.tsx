@@ -1,3 +1,4 @@
+import {RecordOptions, recordLabel} from "../entry/recordOptions.js";
 import { useId, useMemo, useState } from "react";
 import { Commit, Current, Input } from "../entry/controls.js";
 import type { Entry, EntryProps } from "../entry/types.js";
@@ -64,16 +65,15 @@ export function BulkChangePanel(props: EntryProps) {
     }}>
       <label>Add target
         <select aria-label="Add target" value="" onChange={event => add(event.target.value)}>
-          <option value="">Choose a record</option>
-          {records.filter(row => !ids.includes(row.id)).map(row => <option key={row.id}>{row.id}</option>)}
+          <RecordOptions ids={records.filter(row => !ids.includes(row.id)).map(row => row.id)} prompt="Choose a record"/>
         </select>
       </label>
       <button type="button" disabled={!selected || !records.some(row => row.id === selected.id)}
         onClick={() => selected && add(selected.id)}>Add selected record</button>
       {scope.map(row => <details key={row.id} open>
-        <summary>{row.kind} · {row.id}</summary>
-        <button type="button" onClick={() => setIds(ids.filter(id => id !== row.id))}>Remove {row.id} from selection</button>
-        <Current row={row} fields={row.kind === "bend" && !row.fields.radius
+        <summary>{row.kind} · {recordLabel(row.id,"Choose a record")}</summary>
+        <button type="button" onClick={() => setIds(ids.filter(id => id !== row.id))}>Remove {recordLabel(row.id,"Choose a record")} from selection</button>
+        <Current recordPrompt="Choose a record" row={row} fields={row.kind === "bend" && !row.fields.radius
           ? [...Object.keys(row.fields), "radius"] : undefined}/>
       </details>)}
       <p data-testid="bulk-change-scope">{scope.length} selected {scope.length === 1 ? "entity" : "entities"}.</p>
@@ -157,7 +157,7 @@ export function BulkChangePanel(props: EntryProps) {
         </label>
         <label><input type="checkbox" checked={clear} onChange={event => setClear(event.target.checked)}/> Remove matching assignments</label>
         {!clear && <>
-          {plan.affected.map(({ref},index) => <Input key={ref.id} name={"assignment-"+index} label={"Assignment ID for "+ref.id} required/>)}
+          {plan.affected.map(({ref},index) => <Input key={ref.id} name={"assignment-"+index} label={"Assignment ID for "+recordLabel(ref.id,"Choose a record")} required/>)}
           <Input name="temperature" units={TEMPERATURE}/>
           <Input name="pressure" label="Gauge pressure" units={PRESSURE}/>
           <Input name="contents_name"/>
@@ -175,7 +175,7 @@ export function BulkChangePanel(props: EntryProps) {
         <table data-testid="bulk-change-affected">
           <caption>Affected entities</caption>
           <thead><tr><th scope="col">Entity</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
-          <tbody>{plan.affected.map((entry) => <tr key={`${entry.ref.kind}:${entry.ref.id}`}><td>{entry.ref.id}</td><td>{entry.before}</td><td>{entry.after}</td></tr>)}</tbody>
+          <tbody>{plan.affected.map((entry) => <tr key={`${entry.ref.kind}:${entry.ref.id}`}><td>{recordLabel(entry.ref.id,"Choose a record")}</td><td>{entry.before}</td><td>{entry.after}</td></tr>)}</tbody>
         </table>
       ) : null}
       <ReasonList title="Refused" testId="bulk-change-refused" entries={plan.refused} />
@@ -194,7 +194,7 @@ function ReasonList({ title, testId, entries }: { title: string; testId: string;
     <details data-testid={testId} open={title === "Refused"}>
       <summary>{title}: {entries.length}</summary>
       <ul>{entries.map((entry,index) => <li key={`${entry.ref.kind}:${entry.ref.id}`}>
-        <code id={id+index}>{title} · {entry.ref.id}</code>
+        <code id={id+index}>{title} · {recordLabel(entry.ref.id,"Choose a record")}</code>
         <output aria-labelledby={id+index}>{entry.reason}</output>
       </li>)}</ul>
     </details>

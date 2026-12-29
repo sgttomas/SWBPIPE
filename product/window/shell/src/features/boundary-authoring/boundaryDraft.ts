@@ -1,3 +1,4 @@
+import {identityValue} from "../entry/recordOptions.js";
 import { decimal, type TableRow } from "@swbpipe/tables";
 import type { Change } from "../entry/types.js";
 import { numeric } from "../entry/controls.js";
@@ -38,7 +39,7 @@ export function boundaryMembers(records: readonly TableRow[], draft: BoundaryDra
   const association: BoundaryAssociation = { boundary_id: boundaryId, kind: draft.kind,
     equipment_reference: text(draft.equipmentReference, "Equipment reference"), coordinate_system: "global" };
   if (draft.kind === "equipment_nozzle") association.nozzle_reference = text(draft.nozzleReference, "Nozzle reference");
-  const node = text(draft.node, "Boundary node");
+  const node = identityValue(draft.node);
   if (records.filter(n => n.kind === "node" && n.id === node).length !== 1) throw new Error("Choose an existing unique boundary node.");
   const provenance = text(draft.provenance, "Boundary provenance");
   const supports = records.filter(row => row.kind === "support");

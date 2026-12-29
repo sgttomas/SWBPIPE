@@ -1,27 +1,13 @@
 import {useId, useState} from "react";
 import {sourceText, type TableRow} from "@swbpipe/tables";
+import {identityLabel, identityValue} from "../entry/recordOptions.js";
+export {identityLabel, identityValue} from "../entry/recordOptions.js";
 
 const elements = new Set(["pipe","bend","tee","branch","reducer","valve","flange","expansion_joint",
   "rigid","olet","instrument","cap","unclassified"]);
 
 export function elementIds(records: readonly TableRow[]) {
   return records.filter(row => elements.has(row.kind)).map(row => row.id);
-}
-
-// Why: Option text collapses whitespace. Escape invisible separators and literal lookalikes only for display.
-export function identityLabel(id: string) {
-  if (!["Choose…","Choose a wind load…","None","Empty list","Not entered"].includes(id) &&
-      !/["\\]|^ | $|  |[^\S ]|[\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(id)) return id;
-  return JSON.stringify(id).replace(/[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, char =>
-    char.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4,"0")).join(""));
-}
-
-// Why: IF-02 rejects outer Unicode White_Space. JavaScript trim also strips legal U+FEFF identities.
-export function identityValue(id: FormDataEntryValue | null) {
-  if (typeof id !== "string" || !id || /^\p{White_Space}|\p{White_Space}$/u.test(id)) {
-    throw Error("Choose an identity in every row without leading or trailing whitespace.");
-  }
-  return id;
 }
 
 export function orderedTargets(data: FormData, field: string) {

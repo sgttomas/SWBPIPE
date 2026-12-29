@@ -1,3 +1,4 @@
+import {RecordOptions, identityLabel, identityValue} from "../entry/recordOptions.js";
 import {useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import type {Change} from "../entry/types.js";
@@ -21,7 +22,7 @@ export function regionChanges({records,region,attach}:RegionProps, data:FormData
   if (data.get("notes")) values.notes = text(data,"notes");
   if (!region || data.has("replace_terminals")) {
     values.terminals = ["first","last"].map(key => {
-      if (!data.has(key+"New")) return text(data,key);
+      if (!data.has(key+"New")) return identityValue(data.get(key));
       const id = text(data,key+"Id");
       const fields:Record<string,string> = {
         node:text(data,key+"Node"),element:text(data,key+"Element"),kind:text(data,key+"Kind"),
@@ -61,11 +62,10 @@ function Terminal({name,index,records,elements}:{
     </> : <>
       <label>{label}
         <select aria-label={label} name={name} required value={id} onChange={event => setId(event.target.value)}>
-          <option value="">Choose…</option>
-          {ends.map(row => <option key={row.id}>{row.id}</option>)}
+          <RecordOptions ids={ends.map(row => row.id)}/>
         </select>
       </label>
-      <Current row={ends.find(row => row.id === id)}/>
+      <Current recordPrompt="Choose…" row={ends.find(row => row.id === id)}/>
     </>}
   </fieldset>;
 }
@@ -81,9 +81,9 @@ export function RegionForm(props:RegionProps) {
   const terminals = region?.fields.terminals?.entered?.value;
   return <>
     {region && <>
-      <p>Changes affect all cases using this region · {uses.map(row => row.id).join(", ") || "none"}</p>
-      <Current row={region}/>
-      {Array.isArray(terminals) && terminals.map(id => <Current key={id} row={records.find(row => row.id === id)}/>)}
+      <p>Changes affect all cases using this region · {uses.map(row => identityLabel(row.id)).join(", ") || "none"}</p>
+      <Current row={region} recordPrompt="Add a pressure region to this case"/>
+      {Array.isArray(terminals) && terminals.map(id => <Current key={id} recordPrompt="Choose…" row={records.find(row => row.id === id)}/>)}
     </>}
     <Commit label={region ? "Apply pressure region" : "Add pressure region"} build={data => regionChanges(props,data)}>
       {!region && <Input name="id" label="Region ID" required/>}
