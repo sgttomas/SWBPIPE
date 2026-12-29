@@ -418,7 +418,13 @@ fn a_damaged_association_cannot_silently_shorten_the_list() {
         );
     });
     let pristine = fs::read(&file).unwrap();
-    for change in ["solve = 2", "state = 2", "solve = NULL", "state = NULL"] {
+    for change in [
+        "solve = 2",
+        "state = 2",
+        "solve = NULL",
+        "state = NULL",
+        r#"kind = 'import', body = '{"format":"x"}'"#,
+    ] {
         fs::write(&file, &pristine).unwrap();
         // Why: A separate SQLite client can damage the closed fixture without changing the application writer.
         let status = std::process::Command::new("python3")

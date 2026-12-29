@@ -182,6 +182,16 @@ fn association(
     let kind = row.get::<_, Option<String>>(1)?.ok_or_else(damaged)?;
     let body = store.link.blob_open(database, "entry", "body", id, true)?;
     if kind != KIND {
+        // Why: Replacing both kind and body can hide a run, but only a run can own an evaluation.
+        if store
+            .link
+            .prepare_cached(&format!(
+                "SELECT 1 FROM {database}.evaluation WHERE entry = ?1 LIMIT 1"
+            ))?
+            .exists([id])?
+        {
+            return Err(damaged());
+        }
         // Why: Even a run with no evaluations retains its body prefix if the entry kind changes.
         let mut prefix = [0; 7];
         if body.read_at(&mut prefix, 0)? == prefix.len() && &prefix == br#"{"run":"# {

@@ -202,10 +202,15 @@ fn an_unrelated_large_run_and_exchange_records_do_not_require_a_larger_page_gran
     let mut large = run();
     large.pack = "x".repeat(2 * 1024 * 1024);
     keep(&large, "two");
+    let mut large_import = import("results.txt");
+    let swbpipe_project_store::Entry::Import(entry) = &mut large_import else {
+        unreachable!()
+    };
+    entry.unread.push("y".repeat(1024 * 1024));
     project
         .record_entry(
             &"f".repeat(64),
-            &import("results.txt"),
+            &large_import,
             None,
             None,
             &[value(7., "A", None)],
@@ -234,11 +239,84 @@ fn an_unrelated_large_run_and_exchange_records_do_not_require_a_larger_page_gran
         (vec![name], false)
     );
     eprintln!(
-        "lookup small {small:?}, with unrelated 2 MiB head {:?}, peak grant {} bytes",
+        "lookup small {small:?}, with unrelated 2 MiB head and 1 MiB import {:?}, peak grant {} bytes",
         start.elapsed(),
         bounded.most()
     );
     assert_eq!(bounded.now(), 0);
     assert_eq!(std::fs::read(&path).unwrap(), before);
     assert_eq!(folder.names(), ["large.swbpipe", "small.swbpipe"]);
+}
+
+#[test]
+fn an_exchange_record_cannot_own_an_evaluation() {
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &rows(1.0));
+    let state = model.state_id();
+    let name = project
+        .record_run(&run(), || evaluations().into_iter(), &state, "one", &free())
+        .unwrap()
+        .name;
+    let import = support::exchange::import("trial.txt");
+    let add_import = |p: &Project, key: &str| {
+        p.record_entry(key, &import, Some(&state), Some("one"), &[], &free())
+    };
+    assert!(matches!(
+        add_import(&project, &name),
+        Err(ProjectError::Fixed(_))
+    ));
+    add_import(&project, "saved").unwrap();
+    let empty = project
+        .record_run(&run(), std::iter::empty, &state, "one", &free())
+        .unwrap()
+        .name;
+    let path = folder.file("original.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+
+    let original = Project::open(&path, &free()).unwrap().project;
+    add_import(&original, "overlay").unwrap();
+    assert_eq!(
+        original.run_names("one", 0, 2, &free()).unwrap(),
+        (vec![name.clone(), empty], false)
+    );
+    for key in ["saved", "overlay"] {
+        assert_eq!(original.entry(key, &free()).unwrap().0, import);
+    }
+    drop(original);
+
+    let copy = folder.file("altered.swbpipe");
+    for body in [
+        r#"{"format":"x"}"#.to_owned(),
+        serde_json::to_string(&import).unwrap(),
+    ] {
+        std::fs::copy(&path, &copy).unwrap();
+        damage(
+            &copy,
+            &format!("UPDATE entry SET kind='import', body='{body}' WHERE id=1"),
+        );
+        let before = std::fs::read(&copy).unwrap();
+        let opened = Project::open(&copy, &free()).unwrap().project;
+        assert!(matches!(
+            opened.entry(&name, &free()),
+            Err(ProjectError::Damaged(_))
+        ));
+        assert_eq!(opened.entry("saved", &free()).unwrap().0, import);
+        let result = opened.run_names("one", 0, 1, &free());
+        assert!(
+            matches!(result, Err(ProjectError::Damaged(_))),
+            "{result:?}"
+        );
+        assert_eq!(std::fs::read(&copy).unwrap(), before);
+    }
+
+    std::fs::copy(&path, &copy).unwrap();
+    damage(&copy, "UPDATE entry SET kind='import' WHERE id=3");
+    let opened = Project::open(&copy, &free()).unwrap().project;
+    assert!(matches!(
+        opened.run_names("one", 0, 1, &free()),
+        Err(ProjectError::Damaged(_))
+    ));
 }
