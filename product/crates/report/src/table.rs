@@ -315,8 +315,7 @@ impl Table {
         let id = detail(&format!("ID {}", row.id));
         let mut long_id = None;
         let owner = if id.len() <= 8 {
-            // Why: If the columns span sheets, put the complete ID above them on
-            // every sheet. A trailing ID could split and repeat over its own tail.
+            // Why: A trailing ID on a tall row could split and repeat over its own tail.
             if main.len() + id.len() > capacity(&group.band) {
                 main.splice(..0, id.iter().cloned());
             } else {

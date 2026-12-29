@@ -277,7 +277,7 @@ fn heading(
 ) -> Result<Group, String> {
     let case = case_label(model, row.basis_ref.as_ref())?;
     let meta = row.metadata.as_ref();
-    // Match the IF-04 frame label before spreadsheet quoting.
+    // Why: IF-04 treats a BOM as whitespace and a next-line character as a stated frame.
     let frame = meta.map_or("-", |m| {
         if m.coordinate_system
             .chars()
