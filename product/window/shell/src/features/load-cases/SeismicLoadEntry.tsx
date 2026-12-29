@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useId, useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import {Commit, Input, quantity, text} from "../entry/controls.js";
 import type {EntryProps} from "../entry/types.js";
@@ -25,9 +25,11 @@ export function seismicFields(row:TableRow) {
 }
 
 export function SeismicSolveStatus({records,adding}:Pick<EntryProps,"records"> & {adding:boolean}) {
+  const id = useId();
   const present = records.some(row=>row.kind==="seismic_load");
   if (!present && !adding) return null;
-  return <p><output aria-label="Seismic solve availability">{present
+  return <p><strong id={id}>Seismic solve availability</strong>{" "}
+    <output aria-labelledby={id}>{present
     ? "This model contains a seismic load. Solve is unavailable. Earlier results do not include this load."
     : "You can save a seismic load. Adding it prevents solving the model."}</output></p>;
 }

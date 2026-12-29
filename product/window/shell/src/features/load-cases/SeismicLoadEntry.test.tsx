@@ -34,6 +34,7 @@ test("the element list includes components, excludes nonmembers and selects noth
   assert.deepEqual(options("Member 1"),["",...kinds.map(kind=>"item-"+kind)]);
   for (const key of ["Load ID","Load case","Member 1","Axes","Seismic input"]) assert.equal(field(key).value,"");
   assert.deepEqual(options("Axes"),["","model"]);
+  assert.equal(field(status).getAttribute("aria-labelledby"),screen.getByText(status).id);
   assert.match(field(status).textContent!,/prevents solving/);
 });
 
