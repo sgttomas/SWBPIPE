@@ -39,8 +39,7 @@ pub(super) fn append(
             for first in (0..head.count()).step_by(BATCH) {
                 let count = (head.count() - first).min(BATCH as u64);
                 project.with_run_page(name, first, count, memory, |page| {
-                    // Why: A failed print can leave fields moved from this page in the view.
-                    // Drop both inside the callback, before the page grant ends.
+                    // Why: Even on a print error the view must drop moved fields before the page grant ends.
                     let mut view = rules::PackEvaluation {
                         rule_pack_id: run.pack_id.clone(),
                         rule_pack: run.pack.clone(),
