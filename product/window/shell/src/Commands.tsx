@@ -6,12 +6,12 @@ import {checkPreview, commit, needsPreview} from "./features/geometry-tools/prev
 import type {Preview} from "./features/geometry-tools/previewPredicate.js";
 import {PreviewDetails} from "./features/entry/controls.js";
 
-function guardedBatch(name: string, args: string) {
+function guardedBatch(session: Session, name: string, args: string) {
   const input = JSON.parse(args);
   if (name === "apply_changes") {
-    return Array.isArray(input?.changes) && needsPreview(input.changes) ? args : undefined;
+    return Array.isArray(input?.changes) && needsPreview(session,input.changes) ? args : undefined;
   }
-  if (!input?.target || !needsPreview([{operation:name,arguments:input}])) return;
+  if (!input?.target || !needsPreview(session,[{operation:name,arguments:input}])) return;
   // Why: Preserve every argument digit when enclosing a single command for the native check.
   return '{"changes":[{"id":"command","operation":' + JSON.stringify(name) + ',"arguments":' + args + '}]}';
 }
@@ -66,7 +66,7 @@ export function Commands({ session, directCommands }: {
         }
         action = handler;
       }
-      const batch = guardedBatch(name,args);
+      const batch = guardedBatch(session,name,args);
       let reply: unknown;
       if (batch !== undefined) {
         if (!expected.model || session.snapshot().view?.revision !== expected.model) {

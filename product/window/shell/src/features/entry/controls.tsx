@@ -1,13 +1,14 @@
-import {createContext, useContext, useId, useRef, useState, type ReactNode} from "react";
+import {createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode} from "react";
 import {fieldLabel, label as describe, shown, sourceText, type TableRow} from "@swbpipe/tables";
 import type {Session} from "../../session.js";
 import {checkPreview, commit, needsPreview} from "../geometry-tools/previewGuard.js";
 import type {Preview} from "../geometry-tools/previewPredicate.js";
-import type {Change} from "./types.js";
+import type {Change, EntryProps} from "./types.js";
+import {ExpansionDetails} from "./ExpansionDetails.js";
 import {encode, numeric} from "./encoding.js";
 
 export {numeric};
-export const CommitContext = createContext<{session:Session; revision:number; refused?: (reason:string) => void} | null>(null);
+export const CommitContext = createContext<{session:Session; revision:number; selected?:EntryProps["selected"]; refused?: (reason:string) => void} | null>(null);
 
 export function text(data: FormData, name: string) {
   const raw = data.get(name);
@@ -80,6 +81,7 @@ export function PreviewDetails({preview}: {preview: Preview}) {
       <output aria-labelledby={id}>{preview.basisRevision}</output></h3>
     {preview.changes.map((change,index) => <div key={index}>
       <strong>{describe(change.operation)} · {change.target}</strong>
+      {change.expansion && <ExpansionDetails edit={change.expansion}/>}
       {change.records.map(({before,after},position) => {
         const old = before?.record, next = after?.record;
         const kind = (next ?? old)?.kind ?? "";
@@ -121,6 +123,7 @@ export function Commit({label,build,children}: {
     setPreview(undefined);
     setFailure("");
   }
+  useLayoutEffect(invalidate,[context?.session,context?.revision,context?.selected?.kind,context?.selected?.id]);
   async function submit(form: HTMLFormElement) {
     if (!context || pending.current) return;
     const {session,revision} = context;
@@ -140,7 +143,7 @@ export function Commit({label,build,children}: {
       }
       const args = encode({changes:changes.map(({operation,arguments:values},index) =>
         ({id:"entry-"+index,operation,arguments:values}))});
-      if (needsPreview(changes) && !preview) {
+      if (needsPreview(session,changes) && !preview) {
         const result = await checkPreview(session,revision,args);
         if (valid()) setPreview(result);
         return;

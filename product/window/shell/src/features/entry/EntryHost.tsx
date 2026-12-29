@@ -52,7 +52,7 @@ function Editor({session,value,entry,selected,draft}: Omit<Host,"snapshot"> & {v
     {refusal && <div role="alert"><span id="entry-status">Entry status</span>{" "}
       <output aria-labelledby="entry-status">Refused</output> · {refusal}
     </div>}
-    <CommitContext.Provider value={{session,revision,refused: reason => {
+    <CommitContext.Provider value={{session,revision,selected,refused: reason => {
       draft.clear();
       setRefusal(reason);
       setAttempt(previous => previous+1);
