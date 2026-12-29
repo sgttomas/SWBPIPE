@@ -898,8 +898,7 @@ fn sif(k: Option<f64>) -> Value {
 #[cfg(not(swbpipe_replay))]
 #[test]
 fn m08_chord_stresses_use_the_two_stresses_at_the_same_pipe_end() {
-    // Why: A scalar bend on a chord links the published bending stresses directly.
-    // A nonzero check alone misses the end that carries only torsion.
+    // Why: Checking only nonzero stresses would miss the chord end that carries torsion alone.
     fn end(v: &Value, case: &str, pipe: &str, location: &str) -> f64 {
         let at = |r: &Value| basis(r) == ("load_case", case) && r["metadata"]["location"] == location;
         let mut measures = results(v).iter().filter(|r| r["kind"] == "component_equal_factor_intensified_bending_stress_v1"
