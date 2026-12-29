@@ -228,7 +228,7 @@ impl Store {
         (table, number, texts): (&str, &str, &[&str]),
         entry: i64,
         (count, longest): (u64, u64),
-        mark: impl Fn(&rusqlite::Row<'_>) -> rusqlite::Result<Mark>,
+        mark: impl Fn(&rusqlite::Row<'_>) -> Result<Mark, ProjectError>,
     ) -> Result<Vec<Mark>, ProjectError> {
         let database = self.holder("entry", entry);
         let sizes: Vec<_> = texts
@@ -272,6 +272,7 @@ impl Store {
                 "This version of SWBPIPE cannot read the run. It stays in the project.".into(),
             )
         })?;
+        let bindings = body.run.library_bindings().map_err(ProjectError::Damaged)?;
         let known = body.reasons.saturating_add(body.entered);
         let most = memory::text(known.saturating_mul(size_of::<Mark>() as u64))
             .saturating_add(memory::text(body.longest))
@@ -306,7 +307,11 @@ impl Store {
                 (body.entered, body.longest),
                 |row| {
                     let text = |at| Ok::<_, rusqlite::Error>(row.get_ref(at)?.as_str()?);
-                    Ok(entered_mark(text(3)?, row.get(2)?, text(4)?))
+                    let (input, value, unit) = (text(3)?, row.get(2)?, text(4)?);
+                    if !bindings.agrees(input, value, unit) {
+                        return Err(altered());
+                    }
+                    Ok(entered_mark(input, value, unit))
                 },
             )?,
         };
@@ -566,10 +571,24 @@ impl Store {
             ))?
             .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))?;
         let (state, solve) = self.run_of(id)?;
+        let state = self.state_hash(state)?;
+        let solve = self.solve_name(solve)?;
+        // Why: A list exposes the selected fields even before the first evaluation is read.
+        if body.run.library.iter().any(|input| input.origin.is_some()) {
+            body.run
+                .library_bindings()
+                .map_err(|why| self.of_run(id, ProjectError::Damaged(why)))?;
+            if given(&body.run, &state, &solve) != body.given {
+                return Err(self.of_run(
+                    id,
+                    ProjectError::Damaged("Its library inputs or other sources changed.".into()),
+                ));
+            }
+        }
         Ok(Some(RunHead {
             name,
-            state: self.state_hash(state)?,
-            solve: self.solve_name(solve)?,
+            state,
+            solve,
             recorded,
             saved: database != "main",
             given: body.given,

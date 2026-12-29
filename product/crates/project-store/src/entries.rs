@@ -535,7 +535,8 @@ impl Project {
                 heads.push(EntryHead {
                     name: row.get(0)?,
                     readable: Entry::read(&kind, body).is_some()
-                        || read_body(&kind, body).is_some(),
+                        || read_body(&kind, body)
+                            .is_some_and(|body| body.run.library_bindings().is_ok()),
                     kind,
                     state: row
                         .get::<_, Option<i64>>(2)?

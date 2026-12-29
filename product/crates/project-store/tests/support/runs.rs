@@ -2,14 +2,35 @@
 use super::exchange::{draft, saved};
 use swbpipe_model_records::model::Quantity;
 use swbpipe_project_store::{
-    Entered, Evaluation, LibraryInput, Outcome, Place, Reason, RowRead, Run, RunCase, RunRule,
-    RunWarning,
+    Entered, Evaluation, LibraryInput, LibraryOrigin, Outcome, Place, Reason, RowRead, Run,
+    RunCase, RunRule, RunWarning, Source,
 };
 
 pub fn amount(value: f64, unit: &str) -> Quantity {
     Quantity {
         value,
         unit: unit.into(),
+    }
+}
+
+/// Deliberately equal hanger loads with identical notes in the same file.
+pub fn selected(field: &str) -> LibraryInput {
+    let record = "Plover / Δ\nB";
+    LibraryInput {
+        input_id: "my Δ:load\\u0000".into(),
+        value: amount(875., "N"),
+        source: Source::Saved {
+            name: record.into(),
+            file: " birds\t.lib ".into(),
+            version: " v1\n ".into(),
+            content_sha256: "ab".repeat(32),
+        },
+        origin: Some(LibraryOrigin {
+            record: record.into(),
+            field: field.into(),
+            note: "  chosen Δ\0note\n\\u0000  ".into(),
+            dof: None,
+        }),
     }
 }
 
@@ -38,6 +59,7 @@ pub fn run() -> Run {
         language_version: "2".into(),
         swbpipe_version: "0.0.0".into(),
         library: vec![LibraryInput {
+            origin: None,
             input_id: "allowable".into(),
             value: amount(-0.0, "MPa"),
             source: draft("2", Some("plant.materials")),
