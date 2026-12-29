@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {copyFileSync,readFileSync} from "node:fs";
+import {copyFileSync,readdirSync,readFileSync} from "node:fs";
 import {join} from "node:path";
 import {distant,inventory,junction,pairs,places,results} from "./navigation-cases.mjs";
 
@@ -46,20 +46,24 @@ function checkPlace(mark,target) {
     `${kind} ${id} changed pixels at selection ${highlight}, after restore ${restored}, at unselected item ${other}`);
 }
 
-function checkRetained(rows,model) {
+function checkRetained(rows,model,editable) {
   for (const {tool,navigation:mark,id} of Object.values(rows)) {
     if (!mark?.attribute) continue;
     const record=tool.result.record;
     const original=model.records.find(item=>item.id===record.id);
+    assert.deepEqual(mark.selected,[[record.kind,record.id]],id+" selected record");
+    assert.deepEqual(mark.nativeRecord,record,id+" window and tool record");
     assert.deepEqual(record.kept,original.kept);
     assert.deepEqual(record.source,original.source);
     const [attr]=original.kept;
     const [which,value,readOnly]=mark.attribute;
     assert.equal(which,attr.id);
+    assert.equal(mark.fileSource,attr.file+" · "+attr.source_record,id+" displayed origin");
     assert.deepEqual([...Buffer.from(value)],attr.bytes);
     assert.equal(readOnly,true);
     if (id.startsWith("read-")) {
       assert.deepEqual(record,original);
+      assert.deepEqual(mark.attempts,[[false,value],[false,value]],id+" protected input");
       const refusal="Unknown or repeated edit to "+record.kind+".kept";
       const mismatch="Arguments do not match update_"+record.kind;
       if (record.kind==="line") assert.equal(mark.refusal,mismatch);
@@ -67,7 +71,10 @@ function checkRetained(rows,model) {
       else assert.equal(mark.refusal,refusal);
     }
     const shown=new Map(mark.fields);
-    for (const field of Object.keys(original.fields)) assert.ok(shown.has(field),field);
+    assert.equal(mark.fields.length,shown.size,id+" repeated field");
+    for (const field of [...Object.keys(original.fields),...editable(record.kind)]) {
+      assert.ok(shown.has(field),id+" missing field "+field);
+    }
     for (const [field,text] of shown) {
       const value=record.fields[field]?.entered?.value;
       const expected=value===undefined?"Not entered":Array.isArray(value)?value.join(", "):String(value);
@@ -79,10 +86,13 @@ function checkRetained(rows,model) {
       if(source.origin.kind==="proposed") assert.match(mark.credit,/Proposed · assistant · Review tag/);
     }
   }
-  for(const id of ["read-gate","read-leg","read-stop","read-l5","confirmed","pending","renamed","restored","by-tool","after-tool-undo"]) {
+  for (const id of ["read-gate","read-leg","read-stop","read-l5","unchanged-gate","unchanged-leg",
+    "unchanged-stop","unchanged-l5","confirmed","pending","renamed","restored","by-tool","after-tool-undo"]) {
     assert.ok(rows[id].navigation.attribute,id);
   }
+  assert.deepEqual(rows.edit.navigation.editable,[[true,"Typed"],[true,"Pasted"]]);
   const end=rows["cancel-note"].navigation;
+  assert.deepEqual(end.deletion,["assistant","assistant",false,true]);
   assert.deepEqual(end.stale,["stale",true]);
   const [revision,view,marks]=end.confirm;
   assert.equal(revision,view.revision);
@@ -152,11 +162,30 @@ export async function checkNavigation(work, run, runner, schema) {
 
   const file="retained-fields.json";
   copyFileSync(join(work,"product/app/tests/fixtures",file),join(work,file));
-  const retained=await observe(scenario("retained-fields"));
+  const plan=scenario("retained-fields");
+  const retained=await observe(plan);
+  const line=plan.steps.find(step=>step.id==="read-l5");
+  assert.equal(runner.judgeRead({...line,expect:line.expect.slice(1)},retained[line.id],null,[]).passed,false);
   const original=JSON.parse(readFileSync(join(work,file)));
-  checkRetained(retained,original);
+  // Why: Reading only fields the inspector rendered would miss an omitted, unentered property.
+  const declarations=join(work,"product/crates/operations/declarations");
+  const effects=readdirSync(declarations).filter(path=>path.endsWith(".json"))
+    .map(path=>JSON.parse(readFileSync(join(declarations,path))).effect);
+  const editable=kind=>effects.flatMap(edit=>{
+    if (edit.action==="modify") return edit.records[kind] ?? [];
+    if (edit.action==="enter" && edit.record===kind) return edit.fields;
+    return edit.action==="assign_section" && kind==="pipe" ? ["section"] : [];
+  });
+  checkRetained(retained,original,editable);
+  const missing=structuredClone(retained);
+  const leg=missing["read-leg"].navigation;
+  leg.fields=leg.fields.filter(([field])=>field!=="material");
+  assert.throws(()=>checkRetained(missing,original,editable),/missing field material/);
+  const swapped=structuredClone(retained);
+  swapped["read-leg"].navigation.fileSource=swapped["read-gate"].navigation.fileSource;
+  assert.throws(()=>checkRetained(swapped,original,editable),/read-leg displayed origin/);
   original.records.find(row=>row.id==="leg").kept[0].bytes[0]^=1;
-  assert.throws(()=>checkRetained(retained,original),assert.AssertionError);
+  assert.throws(()=>checkRetained(retained,original,editable),assert.AssertionError);
 
   const linked=await observe(scenario("follow-a-reading"),results());
   assert.match(linked["force-at-end"].navigation.labels[0][1],/End j958\.000 N$/);

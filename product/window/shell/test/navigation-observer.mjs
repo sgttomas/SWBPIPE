@@ -34,25 +34,54 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
     const deleted=await send({id:"remove",operation:"delete_support",arguments:{target:"stop"}},unchanged.view.revision);
     o.prior=start.view.document;
     o.removed=(await state()).view.document;
-    await send({id:"restore",operation:"undo",arguments:{}},deleted.result.model);
-    o.restored=(await state()).view.document;
+    const restored=await send({id:"restore",operation:"undo",arguments:{}},deleted.result.model);
+    const final=await state();
+    o.restored=final.view.document;
+    o.deletion=[deleted.result.changes[0].author,restored.result.movement.author,
+      restored.result.movement.redo,final.view.state===start.view.state];
+  }
+  // Why: A synthetic paste event alone does not insert text in WebKit. Exercise insertion on the editable name too.
+  function insert(input,paste) {
+    input.focus();
+    input.select();
+    if (document.activeElement!==input) throw Error("Text control did not take focus");
+    const value=paste ? "Pasted" : "Typed";
+    if (paste) {
+      const data=new DataTransfer();
+      data.setData("text/plain",value);
+      input.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+    }
+    return [document.execCommand("insertText",false,value),input.value];
+  }
+  if (step.id==="edit" && step.click==="Edit Name") {
+    const control=readingTarget(step.read);
+    o.editable=[insert(control,false),insert(control,true)];
   }
   if (outcome.tool?.name==="read_record" && outcome.tool.result.record.kept?.length) {
     const input=readingTarget(step.read);
     const record=outcome.tool.result.record;
     const before=await state();
-    o.fields=list(".record-field").map(item=>[item.dataset.field,item.querySelector(".record-value")?.textContent]);
+    o.selected=list('.record-list [data-record-id][aria-pressed="true"]').filter(drawn)
+      .map(item=>[item.dataset.recordKind,item.dataset.recordId]);
+    o.fields=list(".record-field").filter(drawn).map(item=>{
+      const value=item.querySelector(".record-value");
+      return [item.dataset.field,value && drawn(value) ? value.textContent : null];
+    });
     o.credit=document.querySelector('[data-field="name"] small')?.textContent;
     o.pending=list('.record-list [aria-pressed=true] .record-pending, [data-field="name"] .record-pending')
       .filter(drawn).map(item=>item.textContent);
     o.attribute=[input.dataset.attributeId,input.value,input.readOnly];
+    o.fileSource=input.parentElement.querySelector("small")?.textContent;
+    o.nativeRecord=before.view.document.records.find(row=>row.id===record.id);
     if (["read-l5","read-leg","read-gate","read-stop"].includes(step.id)) {
-      input.focus();
-      input.select();
-      if (document.execCommand("insertText",false,"altered")) throw Error("Typed into a file attribute");
-      const paste=new DataTransfer();
-      paste.setData("text/plain","altered");
-      input.dispatchEvent(new ClipboardEvent("paste",{clipboardData:paste,bubbles:true,cancelable:true}));
+      o.attempts=[];
+      for (const paste of [false,true]) {
+        o.attempts.push(insert(input,paste));
+        await pause();
+        if (JSON.stringify(await state())!==JSON.stringify(before) || readingTarget(step.read).value!==o.attribute[1]) {
+          throw Error("File attribute or native history changed on "+(paste ? "paste" : "typing"));
+        }
+      }
       const fields={target:record.id,values:{kept:"altered"}};
       const edit=record.kind==="line"
         ? {id:"kept",operation:"update_line",arguments:fields}
