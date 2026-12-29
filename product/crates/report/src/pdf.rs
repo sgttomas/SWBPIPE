@@ -77,6 +77,10 @@ impl Pdf {
 pub(super) fn text(stream: &mut String, x: usize, y: usize, font: &str, label: &str) {
     write!(stream, "BT {font} Tf {x} {y} Td (").unwrap();
     for c in label.chars() {
+        assert!(
+            u8::try_from(c).is_ok(),
+            "PDF text must be encoded for the selected font"
+        );
         match c {
             '(' | ')' | '\\' => {
                 stream.push('\\');

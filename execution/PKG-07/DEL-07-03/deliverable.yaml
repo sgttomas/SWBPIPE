@@ -8,6 +8,8 @@ code_paths:
 checks:
   - product/crates/report/tests/results.rs
   - product/crates/report/tests/support/mod.rs
+  - product/crates/report/tests/adverse/mod.rs
+  - product/crates/report/tests/adverse/converted.rs
 needs:
   - from: DEL-03-01
     condition: >-

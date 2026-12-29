@@ -5,7 +5,8 @@ mod pdf;
 mod table;
 
 use swbpipe_results::reader::{
-    Declaration, DisplayUnits, Held, Identity, Query, Row, Section, rounded,
+    Combination, Declaration, DisplayUnits, Held, Identity, Query, Row, Section, TableRow, rounded,
+    text_label,
 };
 use swbpipe_units::{Dimension, UnitId, convert_for_dimension, unit_by_symbol};
 use table::{Entry, Table};
@@ -40,6 +41,20 @@ pub fn results_pdf(selected: &Identity, results: &Held, units: Units) -> Result<
     while query.offset < count {
         // Why: The table supplies row-specific signs. Original keys and section metadata precede spreadsheet quoting.
         let page = results.page(&query)?;
+        for source in &page.rows {
+            let row = &source.row;
+            if row.value.is_some_and(|v| !v.is_finite())
+                || row
+                    .component_body
+                    .as_ref()
+                    .is_some_and(|b| !b.stiffness_scale.is_finite())
+            {
+                return Err(format!(
+                    "Result {} contains a non-finite reading or stiffness scale.",
+                    row.id
+                ));
+            }
+        }
         let display = results.table(&query, DisplayUnits::Stored)?;
         let expected = query.limit.min(count - query.offset);
         if page.identity != selected
@@ -55,8 +70,7 @@ pub fn results_pdf(selected: &Identity, results: &Held, units: Units) -> Result<
             let row = source.row;
             if source.ordinal != query.offset
                 || shown.ordinal != source.ordinal
-                || shown.value.map(f64::to_bits) != row.value.map(f64::to_bits)
-                || shown.sources != row.source_result_refs
+                || !same_reading(&row, &shown)
             {
                 return Err(format!(
                     "Result {} changed while preparing the report.",
@@ -70,6 +84,51 @@ pub fn results_pdf(selected: &Identity, results: &Held, units: Units) -> Result<
         }
     }
     report.finish()
+}
+
+// Why: Equal numbers and source links can denote distinct operations with opposite sign meanings.
+fn same_reading(row: &Row, shown: &TableRow) -> bool {
+    let meta = row.metadata.as_ref();
+    let component = meta.map_or("", |m| &m.component);
+    let location = meta.map_or("", |m| &m.location);
+    let frame = meta.map_or("", |m| &m.coordinate_system);
+    let frame = if frame
+        .chars()
+        .all(|c| c == '\u{feff}' || (c != '\u{0085}' && c.is_whitespace()))
+    {
+        "unstated"
+    } else {
+        frame
+    };
+    let case = row.basis_ref.as_ref().map_or_else(
+        || "unstated".into(),
+        |b| format!("{}:{}", b.ref_type, b.ref_id),
+    );
+    let [
+        _,
+        entity,
+        basis,
+        station,
+        axes,
+        part,
+        _,
+        unit,
+        _,
+        kind,
+        id,
+        _,
+    ] = &shown.cells;
+    let same = |cell: &String, raw: &str| *cell == text_label(raw.into());
+    shown.value.map(f64::to_bits) == row.value.map(f64::to_bits)
+        && shown.sources == row.source_result_refs
+        && same(id, &row.id)
+        && same(kind, &row.kind)
+        && same(unit, &row.unit)
+        && same(entity, &row.entity_ref)
+        && same(basis, &case)
+        && same(station, location)
+        && same(axes, frame)
+        && same(part, component)
 }
 
 fn reading(row: &Row, kind: &Declaration, units: Units) -> Result<(String, String), String> {
@@ -107,44 +166,71 @@ fn reading(row: &Row, kind: &Declaration, units: Units) -> Result<(String, Strin
     Ok((number, symbol.into()))
 }
 
+fn stated(text: &str) -> &str {
+    if text.trim().is_empty() {
+        "unstated"
+    } else {
+        text
+    }
+}
+
+fn published_section(basis: &str) -> Option<&str> {
+    let token = basis.rsplit(';').next()?.trim();
+    let section = token.strip_prefix("section_basis=").unwrap_or(token);
+    matches!(
+        section,
+        "nominal_section" | "reduced_section" | "mill_section"
+    )
+    .then_some(section)
+}
+
 fn entry(row: &Row, kind: &Declaration, sign: &str, units: Units) -> Result<Entry, String> {
     let (number, unit) = reading(row, kind, units)?;
-    let case = row.basis_ref.as_ref().map_or_else(
-        || "Model".into(),
-        |b| format!("{} {}", b.ref_type, b.ref_id),
-    );
+    let case = match &row.basis_ref {
+        None => "Model".into(),
+        Some(b)
+            if b.ref_type.is_empty()
+                || b.ref_type.contains(':')
+                || b.ref_type.contains(char::is_whitespace)
+                || b.ref_id.trim().is_empty() =>
+        {
+            return Err(format!(
+                "Result {} has an incomplete or ambiguous case reference.",
+                row.id
+            ));
+        }
+        Some(b) => format!("{} {}", b.ref_type, b.ref_id),
+    };
     let mut details = vec![format!(
-        "ID {}   |   Kind {}   |   Axes {}",
+        "ID {} | Kind {} | Axes {}",
         row.id, row.kind, kind.axes
     )];
-    if let Some(meta) = &row.metadata {
+    let meta = row.metadata.as_ref();
+    if let Some(m) = meta {
         details.push(format!(
-            "Component {}   |   Frame {}   |   Location {}",
-            meta.component, meta.coordinate_system, meta.location
+            "Component {} | Frame {} | Location {}",
+            stated(&m.component),
+            stated(&m.coordinate_system),
+            stated(&m.location)
         ));
-        if !meta.basis.is_empty() {
-            let label = if kind.section == Section::PublishedBasis {
-                "Section basis"
-            } else {
-                "Basis"
-            };
-            details.push(format!("{label} {}", meta.basis));
-        }
-        if !meta.sign_convention.is_empty() && meta.sign_convention != sign {
-            details.push(format!("Recorded convention {}", meta.sign_convention));
+        if !m.basis.trim().is_empty() {
+            details.push(format!("Basis {}", m.basis));
         }
     }
     match kind.section {
         Section::Nominal => details.push("Section nominal".into()),
         Section::Reduced => details.push("Section reduced".into()),
-        Section::PublishedBasis if row.metadata.as_ref().is_none_or(|m| m.basis.is_empty()) => {
-            details.push("Section basis unstated".into())
+        Section::PublishedBasis => {
+            let section = meta
+                .and_then(|m| published_section(&m.basis))
+                .unwrap_or("unstated");
+            details.push(format!("Section basis {section}"));
         }
-        _ => {}
+        Section::NotApplicable => {}
     }
     if let Some(body) = &row.component_body {
         details.push(format!(
-            "Body {}   |   Section {}   |   Stiffness scale {}",
+            "Body {} | Section {} | Stiffness scale {}",
             body.component_ref, body.section_role, body.stiffness_scale
         ));
     }
@@ -155,7 +241,12 @@ fn entry(row: &Row, kind: &Declaration, sign: &str, units: Units) -> Result<Entr
                 "Governing source unavailable. References do not identify the selected operand."
                     .into(),
             );
-        } else if basis.ref_type == "combination" {
+        } else if basis.ref_type == "combination"
+            && !matches!(kind.combine, Combination::Separate | Combination::State)
+            && (sign.starts_with("Linear combination")
+                || sign.starts_with("Absolute sum.")
+                || sign.starts_with("Square root of the sum of squares"))
+        {
             details.push("Operand factors unavailable in the supplied rows.".into());
         }
     }

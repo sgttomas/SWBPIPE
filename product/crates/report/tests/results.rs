@@ -1,3 +1,4 @@
+mod adverse;
 mod support;
 
 use std::sync::Arc;
@@ -14,6 +15,11 @@ fn kinds() -> Arc<Kinds> {
         include_str!("../../results/kinds/element_local_axial_normal_stress.json"),
         include_str!("../../results/kinds/nonlinear_support_active_set_state_code.json"),
         include_str!("../../results/kinds/element_local_axial_force.json"),
+        include_str!("../../results/kinds/support_reaction_force_magnitude_v2.json"),
+        include_str!("../../results/kinds/support_reaction_component_v2.json"),
+        include_str!("../../results/kinds/spring_hanger_user_input_review.json"),
+        include_str!("../../results/kinds/nonlinear_support_free_dof_work_residual.json"),
+        include_str!("../../results/kinds/global_nodal_rotation_x.json"),
     ];
     Arc::new(Kinds::from_resources(files.map(str::to_owned)).unwrap())
 }
@@ -61,6 +67,44 @@ fn words(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn printed_key(key: &str) -> String {
+    key.chars()
+        .map(|c| match c {
+            '~' => "~~".into(),
+            ' '..='}' | '¡'..='¬' | '®'..='ÿ' => c.to_string(),
+            _ => format!("~{{{:04X}}}", c as u32),
+        })
+        .collect()
+}
+
+fn disallowed(text: &str) -> bool {
+    text.split(|c: char| !c.is_alphabetic()).any(|token| {
+        matches!(
+            token.to_ascii_lowercase().as_str(),
+            "certify"
+                | "certified"
+                | "certification"
+                | "approval"
+                | "approved"
+                | "compliance"
+                | "compliant"
+                | "pass"
+                | "passed"
+                | "fail"
+                | "failed"
+                | "standing"
+                | "release"
+        )
+    })
+}
+
+#[test]
+fn catches_punctuated_or_inflected_claims() {
+    for text in ["Compliance.", "failed!", "PASSED", "Certified,"] {
+        assert!(disallowed(text));
+    }
+}
+
 fn extracted(bytes: &[u8], selected: &Identity) -> Vec<String> {
     let pages = pages(bytes);
     assert!(!pages.is_empty());
@@ -73,8 +117,8 @@ fn extracted(bytes: &[u8], selected: &Identity) -> Vec<String> {
                 format!("Page {}", i + 1),
                 format!("Version {}", env!("CARGO_PKG_VERSION")),
                 format!("Revision {}", selected.revision),
-                format!("Model state {}", selected.state),
-                format!("Solve {}", selected.solve),
+                format!("Model state {}", printed_key(&selected.state)),
+                format!("Solve {}", printed_key(&selected.solve)),
                 "Row Case / combination Quantity Place / item Value Unit".into(),
                 "Values rounded to six significant digits".into(),
                 "This report is not a statement of code compliance.".into(),
@@ -86,18 +130,7 @@ fn extracted(bytes: &[u8], selected: &Identity) -> Vec<String> {
                 );
             }
             let rest = text.replace("This report is not a statement of code compliance.", "");
-            for token in rest.to_lowercase().split_whitespace() {
-                assert!(!matches!(
-                    token,
-                    "certified"
-                        | "approved"
-                        | "compliance"
-                        | "pass"
-                        | "fail"
-                        | "standing"
-                        | "release"
-                ));
-            }
+            assert!(!disallowed(&rest), "{rest}");
             text
         })
         .collect()

@@ -25,29 +25,66 @@ pub(super) struct Table {
 }
 
 // Why: Keep keys reversible when a standard PDF font lacks a glyph. Never substitute a question mark.
+fn append_glyph(line: &mut String, c: char) -> usize {
+    match c {
+        '~' => {
+            line.push_str("~~");
+            2
+        }
+        ' '..='}' | '¡'..='¬' | '®'..='ÿ' => {
+            line.push(c);
+            1
+        }
+        _ => {
+            let start = line.len();
+            write!(line, "~{{{:04X}}}", c as u32).unwrap();
+            line.len() - start
+        }
+    }
+}
+
 fn printable(label: &str) -> String {
     let mut result = String::new();
     for c in label.chars() {
-        match c {
-            '~' => result.push_str("~~"),
-            ' '..='}' | '¡'..='¬' | '®'..='ÿ' => result.push(c),
-            _ => write!(result, "~{{{:04X}}}", c as u32).unwrap(),
-        }
+        append_glyph(&mut result, c);
     }
     result
 }
 
-fn wrap(label: &str, width: usize) -> Vec<String> {
-    let printable = printable(label);
-    let mut tail = printable.as_str();
+// Why: A soft break stands for a space. Mark hard breaks and keep each encoded glyph on one line.
+fn wrap(mut tail: &str, width: usize) -> Vec<String> {
+    assert!(
+        width >= 11,
+        "Allow one six-digit Unicode escape and a join marker"
+    );
     let mut lines = Vec::new();
-    while let Some((end, _)) = tail.char_indices().nth(width) {
-        let cut = tail[..end].rfind(' ').filter(|i| *i > 0).unwrap_or(end);
-        lines.push(tail[..cut].into());
-        tail = tail[cut..].strip_prefix(' ').unwrap_or(&tail[cut..]);
+    'line: loop {
+        let mut line = String::new();
+        let mut used = 0;
+        let mut space = None;
+        let mut hard = (0, 0);
+        for (i, c) in tail.char_indices() {
+            if c == ' ' && i > 0 {
+                space = Some((line.len(), i + 1));
+            }
+            used += append_glyph(&mut line, c);
+            if used > width {
+                let (end, resume) = space.unwrap_or(hard);
+                line.truncate(end);
+                if space.is_none() {
+                    line.push_str("~+");
+                }
+                lines.push(line);
+                tail = &tail[resume..];
+                continue 'line;
+            }
+            if used <= width - 2 {
+                hard = (line.len(), i + c.len_utf8());
+            }
+        }
+        lines.push(line);
+        return lines;
     }
-    lines.push(tail.into());
-    lines
 }
 
 impl Table {
@@ -84,7 +121,7 @@ impl Table {
             34,
             25,
             BODY,
-            "Text key: ~{XXXX} denotes a Unicode code point, ~~ a literal tilde.",
+            "Text key: ~{XXXX} Unicode, ~~ literal tilde, ~+ joins wrapped text.",
         );
         text(
             &mut header,
@@ -146,7 +183,8 @@ impl Table {
                 self.new_page();
             }
             let take = (total - line).min((self.y - BOTTOM - 10) / LEADING);
-            let block = take * LEADING + 10;
+            let lines = if line == 0 { take } else { take.max(2) };
+            let block = lines * LEADING + 10;
             let bottom = self.y - block;
             if ordinal.is_multiple_of(2) {
                 writeln!(
