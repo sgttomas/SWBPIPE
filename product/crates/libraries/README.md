@@ -37,6 +37,12 @@ quantities. Each needs its own finite number, compatible unit and nonblank
 source note. The reader preserves the entered units and notes. It neither
 converts quantities nor supplies missing fields.
 
+The file name and decoded version must be free of NUL characters so
+that the project can identify the source. A NUL in a record name
+excludes only that record. The diagnostic keeps the original name.
+Source notes may contain NUL. In JSON, `"\u0000"` decodes to one NUL
+and `"\\u0000"` decodes to six literal characters.
+
 - For `material` and `section`, use quantity fields of the corresponding
   [model record](../model-records/schemas/records.json).
 - For `component`, give the model record type in `family` and use its

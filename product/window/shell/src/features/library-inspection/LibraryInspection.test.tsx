@@ -193,3 +193,25 @@ test("native labels with U+0085 retain their content and a late reply cannot rep
   assert.equal(screen.getByLabelText("wall thickness").textContent,"7.25 mm");
   assert.equal(screen.getByLabelText("Library SHA-256").textContent,current.content_sha256);
 });
+
+test("an embedded NUL in a diagnostic name or source note is visible without altering the snapshot",async()=>{
+  const file=sample();
+  file.unreadable=[{name:"Fi\0nch",reason:"Invalid record name"}];
+  file.records[0].values[0].source="Gauge\0E";
+  const literal=sample(8);
+  literal.records[0].name="Fi\\u0000nch";
+  literal.records[0].values[0].source="Gauge\\u0000E";
+  await inspect(file,null,literal);
+  screen.getByRole("heading",{name:"Finch"});
+  await act(async()=>choose());
+  screen.getByText(/Open cancelled/);
+  screen.getByText(String.raw`(escaped) "Fi\u0000nch"`);
+  screen.getByText(String.raw`(escaped) "Gauge\u0000E"`);
+  assert.equal(file.unreadable[0].name,"Fi\0nch");
+  assert.equal(file.records[0].values[0].source,"Gauge\0E");
+  assert.equal(screen.getByLabelText("Library SHA-256").textContent,file.content_sha256);
+  await act(async()=>choose());
+  screen.getByRole("heading",{name:"Fi\\u0000nch"});
+  screen.getByText("Gauge\\u0000E");
+  assert.equal(screen.getByLabelText("Library SHA-256").textContent,literal.content_sha256);
+});
