@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Panel, PanelProps } from "../../panels.js";
 import type { Location } from "../workspace/modelSelection.js";
 import { firstView, type Source, type View } from "../result-export/csvTable.js";
@@ -72,14 +72,20 @@ function History(props:PanelProps) {
   const [view, setView] = useState(firstView);
   const [ordinal, mark] = useState<number>();
   // Why: A preview arriving or leaving temporarily unmounts the results for the same recorded solve.
-  const drawingLink = useRef<WeakRef<Location>>(undefined);
+  const linked = useRef<WeakRef<Location>>(undefined);
+  const [pendingRow, setPendingRow] = useState<number>();
+  useLayoutEffect(() => {
+    setPendingRow(undefined);
+  }, [snapshot.view?.revision, props.selected, props.onLocateResult]);
   function choose(run?: Run) {
-    drawingLink.current = undefined;
+    linked.current = undefined;
+    setPendingRow(undefined);
     select(run && {solve:run.solve, state:run.state, revision:run.revision});
     setView(firstView());
     mark(undefined);
   }
   function change(next:View) {
+    setPendingRow(undefined);
     if (view.offset !== next.offset || view.filter !== next.filter) mark(undefined);
     setView(next);
   }
@@ -106,7 +112,8 @@ function History(props:PanelProps) {
         <Cases run={run}/>
         <RecordedWarnings session={session} revision={revision} run={run}/>
         {!run.rows ? <p>No result rows recorded.</p> : available ?
-          <RecordedResults session={session} revision={revision} run={run} view={view} change={change} drawingLink={drawingLink}
+          <RecordedResults session={session} revision={revision} run={run} view={view} change={change}
+            drawingLink={{linked,pendingRow,setPendingRow}}
             ordinal={ordinal} mark={mark} selected={props.selected} onLocate={props.onLocateResult}/> : <p role="alert">Recorded result pages are unavailable.</p>}
       </> : <p role="alert">This solve is no longer in the open project.</p>}
     </> : <>

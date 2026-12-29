@@ -54,7 +54,11 @@ export async function recordedLocation(session:Session,revision:number,run:Run,p
   if (isOpen() && !signal.aborted) return location;
 }
 
-export type DrawingLink = RefObject<WeakRef<Location>|undefined>;
+export type DrawingLink = {
+  linked:RefObject<WeakRef<Location>|undefined>;
+  pendingRow?:number;
+  setPendingRow:(ordinal:number|undefined)=>void;
+};
 
 export function useRecordedLocation(session:Session,revision:number,run:Run,page:Page|undefined,
   selected?:SelectionKey,onLocate?:LocateResult,drawingLink?:DrawingLink) {
@@ -63,7 +67,7 @@ export function useRecordedLocation(session:Session,revision:number,run:Run,page
   const pending=useRef<AbortController>(undefined);
   // Why: The open view owns the arrays. Returning from it can release them while History stays open.
   const local=useRef<WeakRef<Location>>(undefined);
-  const linked=drawingLink ?? local;
+  const linked=drawingLink?.linked ?? local;
   const available=!!onLocate && session.offered.has("read_project_drawing");
   useLayoutEffect(()=>{
     setBusy(false);
@@ -72,6 +76,7 @@ export function useRecordedLocation(session:Session,revision:number,run:Run,page
   useLayoutEffect(()=>{tell(undefined);},[page,selected]);
   function cancel() {
     pending.current?.abort();
+    drawingLink?.setPendingRow(undefined);
     setBusy(false);
     tell("Cancelled");
   }
@@ -86,6 +91,7 @@ export function useRecordedLocation(session:Session,revision:number,run:Run,page
     pending.current?.abort();
     const controller=new AbortController();
     pending.current=controller;
+    drawingLink?.setPendingRow(row.ordinal);
     setBusy(true);
     tell(undefined);
     try {
@@ -100,7 +106,11 @@ export function useRecordedLocation(session:Session,revision:number,run:Run,page
       onLocate(undefined,undefined,"earlier-only");
       tell(String(error));
     } finally {
-      if (!controller.signal.aborted) setBusy(false);
+      // Why: An interrupted read must not clear a newer request or its retry notice after a reload.
+      if (!controller.signal.aborted) {
+        drawingLink?.setPendingRow(undefined);
+        setBusy(false);
+      }
     }
   }
   return {available,busy,notice,show,cancel,leave};

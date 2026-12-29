@@ -1,6 +1,6 @@
 import { act, assert, example, press, read, render, screen, waitFor } from "../model-file/test/window.js";
 import { fireEvent, renderHook, within } from "@testing-library/react";
-import { outcome, service, trial } from "../../test/session.js";
+import { outcome, service, trial, view as modelView } from "../../test/session.js";
 import { ResultsPanel } from "../results/ResultsPanel.js";
 import { columns, page as currentPage, row } from "../results/test/page.js";
 import { firstView } from "../result-export/csvTable.js";
@@ -83,53 +83,136 @@ example("a recorded row at the live revision keeps the live selection and its ow
   session.close();
 });
 
+async function historyTrial() {
+  const {session,emit,page,locate}=await setup();
+  const replacement=await locate();
+  assert.ok(replacement?.recorded);
+  const send=session.send;
+  session.send=async(name,text,expected)=>{
+    const revision=expected?.model ?? 1;
+    if (name==="read_project_history") return {revision,states};
+    if (name==="read_project_warnings") return warnings(JSON.parse(text),[],revision);
+    if (name==="read_project_page") return {...result(JSON.parse(text),revision),names:page.names};
+    return send(name,text,expected);
+  };
+  emit({event:"outcome",revision:1,current:true,report:outcome("unrelated",1)});
+  emit({event:"outcome",revision:1,current:true,report:outcome("live",1)});
+  const live:Location={key:{kind:"node",id:"b"},source:{solve:"live",revision:1,state:"model-1"},
+    reading:{ordinal:5,kind:"movement",quantity:"Movement",station:"node",component:"Y",frame:"global",value:"2 mm"}};
+  function Trial() {
+    const snapshot=session.snapshot();
+    const nav=useModelSelection(session,snapshot);
+    return <>
+      <button onClick={()=>nav.locate(live)}>Follow live</button>
+      <button onClick={()=>nav.locate(replacement)}>Follow same row again</button>
+      <button onClick={nav.returnToModel}>Dismiss drawing</button>
+      <button onClick={()=>nav.locate(undefined)}>Clear selection</button>
+      <output aria-label="Live selection">{nav.selected?.id}</output>
+      <output aria-label="Linked reading">{nav.request?.source?.solve} {nav.request?.reading?.ordinal} {nav.request?.reading?.value}</output>
+      <HistoryPanel session={session} snapshot={snapshot} selected={nav.selected} onLocateResult={nav.locate}
+        close={()=>assert.fail()}/>
+    </>;
+  }
+  const ui=render(<Trial/>);
+  const linked=()=>screen.getByLabelText("Linked reading").textContent?.trim();
+  const choose=(ordinal:number)=>fireEvent.click(screen.getByRole("button",{name:new RegExp("^Show recorded row "+ordinal+" ")}));
+  async function reload(completed=false) {
+    if (completed) emit({event:"outcome",revision:1,current:true,report:outcome("new",1)});
+    else emit({event:"preview_discarded",solve:"unrelated"});
+    ui.rerender(<Trial/>);
+    assert.equal(await read("Recorded rows"),"1–8 of 10");
+  }
+  await read("Project history");
+  press("Follow live");
+  press("Inspect solve 1.1");
+  await read("Recorded rows");
+  assert.equal(linked(),"live 5 2 mm");
+  return {session,emit,ui,Trial,linked,choose,reload};
+}
+
 for (const action of ["filter","units","page","another solve","new request","dismissed"]) {
   example("History navigation after a preview change respects the linked drawing on "+action,async()=>{
-    const {session,emit,page,locate}=await setup();
-    const replacement=await locate();
-    assert.ok(replacement?.recorded);
-    const send=session.send;
-    session.send=async(name,text,expected)=>{
-      if (name==="read_project_history") return {revision:1,states};
-      if (name==="read_project_warnings") return warnings(JSON.parse(text));
-      if (name==="read_project_page") return {...result(JSON.parse(text)),names:page.names};
-      return send(name,text,expected);
-    };
-    emit({event:"outcome",revision:1,current:true,report:outcome("unrelated",1)});
-    function Trial() {
-      const snapshot=session.snapshot();
-      const nav=useModelSelection(session,snapshot);
-      return <>
-        <button onClick={()=>nav.locate(replacement)}>Follow same row again</button>
-        <button onClick={nav.returnToModel}>Dismiss drawing</button>
-        <output aria-label="Linked solve">{nav.request?.source?.solve}</output>
-        <HistoryPanel session={session} snapshot={snapshot} selected={nav.selected} onLocateResult={nav.locate}
-          close={()=>assert.fail()}/>
-      </>;
-    }
-    const ui=render(<Trial/>);
-    await read("Project history");
-    press("Inspect solve 1.1");
-    await read("Recorded rows");
-    fireEvent.click(screen.getByRole("button",{name:/^Show recorded row 1 /}));
-    const linked=()=>screen.getByLabelText("Linked solve").textContent;
-    await waitFor(()=>assert.equal(linked(),original.solve));
+    const {session,linked,choose,reload}=await historyTrial();
+    choose(1);
+    await waitFor(()=>assert.equal(linked(),"job-1 1 -0.493647 mm"));
     if (action==="new request") press("Follow same row again");
-    if (action==="dismissed") press("Dismiss drawing");
     if (action==="another solve") {
       press("Back to history");
       press("Inspect solve 1.2");
       await read("Recorded rows");
     }
-    if (action==="units") emit({event:"outcome",revision:1,current:true,report:outcome("new",1)});
-    else emit({event:"preview_discarded",solve:"unrelated"});
-    ui.rerender(<Trial/>);
-    assert.equal(await read("Recorded rows"),"1–8 of 10");
+    await reload(action==="units");
+    if (action==="dismissed") press("Dismiss drawing");
     if (action==="units") fireEvent.change(screen.getByLabelText("Recorded units"),{target:{value:"si"}});
     else if (action==="page") press("Next");
     else fireEvent.change(screen.getByLabelText("Find a result"),{target:{value:"fixed"}});
     assert.equal(await read("Recorded rows"),action==="units" ? "1–8 of 10" : action==="page" ? "9–10 of 10" : "1–1 of 1");
-    assert.equal(linked(),action==="another solve" || action==="new request" ? original.solve : "");
+    assert.equal(linked(),action==="another solve" || action==="new request" ? "job-1 1 -0.493647 mm" : "live 5 2 mm");
+    assert.equal(await read("Live selection"),"b");
+    session.close();
+  });
+}
+
+for (const action of ["retry","first row","dismiss","clear","page","switch solve","open project"]) {
+  example("a History reload interrupts a pending drawing without replacing the previous reading on "+action,async()=>{
+    const {session,linked,choose,reload,emit,ui,Trial}=await historyTrial();
+    if (action!=="first row") {
+      choose(1);
+      await waitFor(()=>assert.equal(linked(),"job-1 1 -0.493647 mm"));
+    }
+    const before=linked();
+    const held=pendingReply(),send=session.send;
+    session.send=async(name,text,expected)=>{
+      const reply=await send(name,text,expected);
+      if (name==="read_project_drawing" && JSON.parse(text).query.view==="group") {
+        session.send=send;
+        await held.promise;
+      }
+      return reply;
+    };
+    choose(2);
+    await waitFor(()=>assert.ok(session.send===send));
+    assert.ok(screen.getByRole("button",{name:"Cancel location"}));
+    await reload(action==="first row");
+    const notice=()=>screen.queryByText(/Drawing update interrupted/);
+    assert.ok(notice());
+    assert.equal(await read("Result ID"),"reading-2");
+    assert.equal(linked(),before);
+    assert.equal(await read("Live selection"),"b");
+    if (action==="retry") {
+      await act(async()=>held.resolve(null));
+      assert.ok(notice());
+      assert.equal(linked(),before);
+    }
+    if (action==="retry" || action==="first row") {
+      press("Retry drawing");
+      await waitFor(()=>assert.equal(linked(),"job-1 2 -0.493647 mm"));
+    } else if (action==="dismiss") {
+      press("Dismiss drawing");
+      assert.equal(linked(),"live 5 2 mm");
+    } else if (action==="clear") {
+      press("Clear selection");
+      assert.equal(linked(),"");
+    } else if (action==="page") {
+      press("Next");
+      assert.equal(await read("Recorded rows"),"9–10 of 10");
+      assert.equal(linked(),"live 5 2 mm");
+    } else if (action==="switch solve") {
+      press("Back to history");
+      press("Inspect solve 1.2");
+      await read("Recorded rows");
+    } else {
+      emit({event:"view",view:modelView(2),opened_at:2});
+      ui.rerender(<Trial/>);
+      await read("Project history");
+      press("Inspect solve 1.1");
+      await read("Recorded rows");
+    }
+    assert.ok(!notice());
+    const after=linked();
+    if (action!=="retry") await act(async()=>held.resolve(null));
+    assert.equal(linked(),after);
+    assert.ok(!notice());
     session.close();
   });
 }

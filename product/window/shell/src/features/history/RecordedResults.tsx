@@ -139,6 +139,7 @@ export function RecordedResults({session, revision, run, view, change, ordinal, 
   const page = active?.page;
   const row = page?.rows.find(item => item.ordinal === ordinal) ?? page?.rows[0];
   const drawing=useRecordedLocation(session, revision, run, page, selected, onLocate, drawingLink);
+  const interrupted=drawing.available && !drawing.busy && row && drawingLink?.pendingRow===row.ordinal;
   function navigate(next:View) {
     drawing.leave();
     change(next);
@@ -169,6 +170,10 @@ export function RecordedResults({session, revision, run, view, change, ordinal, 
       </div>
       {row && <>
         <Reading label="Recorded precision" text="6 significant digits"/>
+        {interrupted && <div className="history-controls">
+          <span role="status">Drawing update interrupted. The drawing may show a different result.</span>
+          <button type="button" onClick={() => drawing.show(row)}>Retry drawing</button>
+        </div>}
         <div className="history-rows">
           {page.rows.map(item => <button type="button" key={item.ordinal} aria-pressed={row === item}
             aria-label={drawing.available ? ["Show recorded row "+item.ordinal,cell(page,item,"quantity"),
@@ -179,7 +184,7 @@ export function RecordedResults({session, revision, run, view, change, ordinal, 
             <strong>{value(page,item)}</strong>
           </button>)}
         </div>
-        {drawing.available && <div className="history-controls">
+        {drawing.available && !interrupted && <div className="history-controls">
           <button type="button" disabled={drawing.busy} onClick={() => drawing.show(row)}>Show recorded in model</button>
           {drawing.busy && <button type="button" onClick={drawing.cancel}>Cancel location</button>}
           {drawing.notice && <span role="status">{drawing.notice}</span>}
