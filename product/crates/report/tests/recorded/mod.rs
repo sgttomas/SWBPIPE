@@ -1,6 +1,7 @@
 mod definitions;
 mod input;
 mod names;
+mod not_solved;
 mod rules;
 use super::*;
 use std::{
