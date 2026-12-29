@@ -1,8 +1,9 @@
 import {useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import {Commit, Current, Input, numeric, quantity, text} from "../entry/controls.js";
+import {RecordOptions, identityLabel, identityValue} from "../entry/recordOptions.js";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
-import {field, TextField, type Records} from "../geometry-tools/batchFormSupport.js";
+import {field, type Records} from "../geometry-tools/batchFormSupport.js";
 
 /** A bend at a corner is inserted with exact tangent points. A bend with
  * an arc span is realized in place. No modifier is suggested or defaulted. */
@@ -77,8 +78,8 @@ export function BendRealizationForm({component,records}: {component:TableRow; re
   }
   return <section aria-label="Bend realization" data-testid="bend-realization-form">
     <h3>Bend realization</h3>
-    <Current row={component}/>
-    {intensifications.map(row => <Current key={row.id} row={row}/>)}
+    <Current row={component} recordPrompt="Choose…" referenceFields={["from_node","to_node"]}/>
+    {intensifications.map(row => <Current key={row.id} row={row} recordPrompt="Choose…" referenceFields={["element"]}/>)}
     <Commit label={realized(component) ? "Update bend realization" : "Realize bend"} build={realize}>
       <FlexibilityFields prefix="Bend"/>
       <fieldset>
@@ -109,11 +110,11 @@ export function InsertBendAtCornerForm({records,node}: {records:Records;node:str
   const [convert,setConvert] = useState(false);
   function submit(data: FormData): Change {
     if (context.pipes.length !== 2) throw new Error("A corner joins exactly two pipes.");
-    const incoming = text(data,"incoming"), outgoing = text(data,"outgoing");
+    const incoming = identityValue(data.get("incoming")), outgoing = identityValue(data.get("outgoing"));
     if (incoming === outgoing) throw Error("Choose two different straight legs.");
     const radius = quantity(data,"radius");
     if (!(Number(data.get("radius")) > 0)) throw Error("Enter the bend radius R (finite and positive).");
-    const target = text(data,"component");
+    const target = convert ? identityValue(data.get("component")) : text(data,"component");
     const corner = {
       node,incoming,outgoing,mode:convert ? "convert" : "new",
       tangent_in:text(data,"start"),tangent_out:text(data,"end"),
@@ -122,22 +123,22 @@ export function InsertBendAtCornerForm({records,node}: {records:Records;node:str
     return {operation:"insert_bend_at_corner",arguments:{target,corner}};
   }
   return <section aria-label="Insert bend at corner" data-testid="insert-bend-at-corner-form">
-    <Current row={context.node}/>
+    <Current row={context.node} recordPrompt="Choose…"/>
     {context.pipes.map(pipe => <details key={pipe.id}>
-      <summary>{pipe.id} · {field(pipe,"from_node")} → {field(pipe,"to_node")}</summary>
-      <Current row={pipe}/>
+      <summary>{identityLabel(pipe.id)} · {identityLabel(field(pipe,"from_node"))} → {identityLabel(field(pipe,"to_node"))}</summary>
+      <Current row={pipe} recordPrompt="Choose…" referenceFields={["from_node","to_node"]}/>
     </details>)}
     {context.pipes.length === 2 ?
       <Commit label="Insert bend at corner" build={submit}>
-        <Input name="incoming" label="Incoming pipe" options={pipes} required/>
-        <Input name="outgoing" label="Outgoing pipe" options={pipes} required/>
+        <Input name="incoming" label="Incoming pipe" options={pipes} recordIds required/>
+        <Input name="outgoing" label="Outgoing pipe" options={pipes} recordIds required/>
         <Input name="radius" label="Bend radius R" units={["mm","m","in","ft"]} required/>
         <FlexibilityFields prefix="Corner bend"/>
         <Input name="start" label="Bend start node ID" required/>
         <Input name="end" label="Bend end node ID" required/>
         {markers.length > 0 && <label><input type="checkbox" checked={convert}
           onChange={event => setConvert(event.target.checked)}/> Convert an existing bend marker in place</label>}
-        <Input key={String(convert)} name="component" label="Bend component ID" options={convert ? markers : undefined} required/>
+        <Input key={String(convert)} name="component" label="Bend component ID" options={convert ? markers : undefined} recordIds={convert} required/>
         <Input label="Geometry source reference" name="geometry_source" required/>
         <p>Both pipes shorten to the tangent points. The arc joins them. Preview the change before inserting the bend.</p>
       </Commit> : <p>A corner joins exactly two pipes.</p>}
@@ -149,10 +150,16 @@ export function BendAuthoringForms({records,selected}: EntryProps) {
   const [id,setId] = useState("");
   const component = records.find(item => item.id === id && isBend(item));
   return <>
-    <TextField label="Corner node" choices={records.filter(row => row.kind === "node").map(row => row.id)}
-      value={node} onChange={value => {setNode(value);setId("");}}/>
-    <TextField label="Existing bend" choices={records.filter(isBend).map(row => row.id)}
-      value={id} onChange={value => {setId(value);setNode("");}}/>
+    <label>Corner node
+      <select aria-label="Corner node" value={node} onChange={event => {setNode(event.target.value);setId("");}}>
+        <RecordOptions ids={records.filter(row => row.kind === "node").map(row => row.id)}/>
+      </select>
+    </label>
+    <label>Existing bend
+      <select aria-label="Existing bend" value={id} onChange={event => {setId(event.target.value);setNode("");}}>
+        <RecordOptions ids={records.filter(isBend).map(row => row.id)}/>
+      </select>
+    </label>
     {selected && (selected.kind === "node" || selected.kind === "bend") &&
       <button type="button" onClick={() => {
         setNode(selected.kind === "node" ? selected.id : "");
