@@ -4,6 +4,7 @@ use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use support::{
+    below::{cells, watch},
     exchange::{draft, import, saved},
     history::{Folder, changed, damage, every_row, free, record, rows},
     runs::{amount, evaluations, reason, run, selected},
@@ -411,6 +412,77 @@ fn a_run_reads_its_results_from_a_solve_that_is_still_the_one_recorded() {
     assert_eq!(page.evaluations, evaluations()[1..2]);
 }
 
+fn write_run_digest(path: &std::path::Path) {
+    let digest = {
+        let file = Connection::open(path).unwrap();
+        let sql = "SELECT e.kind, e.name, s.hash, r.name, e.recorded, e.body
+                   FROM entry e JOIN state s ON s.id = e.state JOIN solve r ON r.id = e.solve";
+        file.query_row(sql, [], |row| {
+            let mut digest = Sha256::new();
+            for column in 0..6 {
+                let text: String = row.get(column)?;
+                digest.update([1]);
+                digest.update((text.len() as u64).to_le_bytes());
+                digest.update(text);
+            }
+            Ok(format!("{:x}", digest.finalize()))
+        })
+        .unwrap()
+    };
+    damage(path, &format!("UPDATE entry SET digest = '{digest}'"));
+}
+
+fn check_listed_inputs(original: Run, change: impl FnOnce(&mut Run)) {
+    let folder = Folder::new();
+    let (project, model, state) = solved();
+    let name = keep(&project, &original, &evaluations(), &state).name;
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+    watch();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    drop(cells());
+    let listed = opened.runs(&free()).unwrap();
+    assert!(cells().is_empty());
+    let head = opened.run(&name, &free()).unwrap();
+    assert!(!cells().is_empty());
+    assert_eq!(head.run, original);
+    assert_eq!(listed, [head]);
+    drop(opened);
+
+    // Why: The entry digest can agree with the body even when its inputs disagree with given.
+    let before = serde_json::to_string(&original).unwrap();
+    let mut changed = original;
+    change(&mut changed);
+    let after = serde_json::to_string(&changed).unwrap();
+    let act = format!("UPDATE entry SET body = replace(body, '{before}', '{after}')");
+    damage(&path, &act);
+    write_run_digest(&path);
+    let opened = Project::open(&path, &free()).unwrap().project;
+    assert!(opened.entries(&free()).unwrap()[0].readable);
+    let damaged = |error: ProjectError| {
+        assert!(matches!(error, ProjectError::Damaged(_)), "{error}");
+        assert!(
+            error.to_string().contains(&format!("Run {name}")),
+            "{error}"
+        );
+    };
+    damaged(opened.run(&name, &free()).unwrap_err());
+    damaged(opened.runs(&free()).unwrap_err());
+}
+
+#[test]
+fn listed_inputs_must_match_the_library_value_given() {
+    check_listed_inputs(run(), |run| run.library[0].value.value = 42.0);
+}
+
+#[test]
+fn listed_inputs_must_match_the_pack_given_even_without_a_library() {
+    let mut original = run();
+    original.library.clear();
+    check_listed_inputs(original, |run| run.pack_id = "other".into());
+}
+
 #[test]
 fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
     let folder = Folder::new();
@@ -423,7 +495,7 @@ fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
     // Why: With the digest of the earlier text it would be damage, and not another version's work.
     let refusal = Project::open(&path, &free()).unwrap().project.runs(&free());
     assert!(matches!(refusal, Err(ProjectError::Damaged(_))));
-    reseal(&path);
+    write_run_digest(&path);
     let opened = Project::open(&path, &free()).unwrap().project;
     let heads = opened.entries(&free()).unwrap();
     assert_eq!((heads[0].name.as_str(), heads[0].readable), (&*name, false));
@@ -503,27 +575,6 @@ fn the_list_of_runs_shows_no_altered_head_and_hides_no_lost_one() {
         assert!(refusal.contains(said), "{act}: {refusal}");
         assert_eq!(opened.run(&names[2], &free()).unwrap().count(), 5, "{act}");
     }
-}
-
-// The file has just one run on solve "one".
-fn reseal(path: &std::path::Path) {
-    let digest = {
-        let file = Connection::open(path).unwrap();
-        let sql = "SELECT e.kind, e.name, s.hash, 'one', e.recorded, e.body
-                   FROM entry e JOIN state s ON s.id = e.state";
-        file.query_row(sql, [], |row| {
-            let mut digest = Sha256::new();
-            for column in 0..6 {
-                let text: String = row.get(column)?;
-                digest.update([1]);
-                digest.update((text.len() as u64).to_le_bytes());
-                digest.update(text);
-            }
-            Ok(format!("{:x}", digest.finalize()))
-        })
-        .unwrap()
-    };
-    damage(path, &format!("UPDATE entry SET digest = '{digest}'"));
 }
 
 #[test]
@@ -613,6 +664,9 @@ fn a_named_input_needs_one_consistent_source_and_matching_readings() {
         ("/input_id", "a\0b"),
         ("/origin/field", ""),
         ("/origin/field", "x.y"),
+        ("/origin/field", "0load"),
+        ("/origin/field", "Cold_load"),
+        ("/origin/field", "_load"),
         ("/origin/field", "a\0b"),
         ("/origin/note", "  "),
         ("/origin/record", "Other"),
@@ -624,6 +678,7 @@ fn a_named_input_needs_one_consistent_source_and_matching_readings() {
         ("/source/content_sha256", "abcd"),
         ("/source/content_sha256", &"G".repeat(64)),
         ("/value/unit", ""),
+        ("/value/unit", "N\0"),
     ] {
         let mut bad = serde_json::to_value(&r).unwrap();
         *bad["library"][0].pointer_mut(path).unwrap() = value.into();
@@ -646,6 +701,8 @@ fn a_named_input_needs_one_consistent_source_and_matching_readings() {
     refuse(&bad, &[]);
     bad.library[1].input_id = "another".into();
     bad.library[1].origin = None;
+    refuse(&bad, &[]);
+    bad.library.reverse();
     refuse(&bad, &[]);
     for (field, axis) in [
         ("cold_load", Some("UY")),
@@ -684,6 +741,15 @@ fn a_named_input_needs_one_consistent_source_and_matching_readings() {
 }
 
 #[test]
+fn listed_inputs_cannot_lose_the_selected_library_field() {
+    let original = Run {
+        library: vec![selected("cold_load")],
+        ..run()
+    };
+    check_listed_inputs(original, |run| run.library[0].origin = None);
+}
+
+#[test]
 fn changing_a_library_field_cannot_pass_as_the_run_that_was_recorded() {
     let (p, model, state) = solved();
     let folder = Folder::new();
@@ -694,31 +760,105 @@ fn changing_a_library_field_cannot_pass_as_the_run_that_was_recorded() {
     let name = keep(&p, &input, &evaluations(), &state).name;
     let path = folder.file("original");
     p.save(&path, &model, &free()).unwrap();
-    for (from, to, consistent) in [
-        ("cold_load", "hot_load", true),
-        ("\"record\":\"Plover", "\"record\":\"Other", false),
+    for (act, consistent) in [
+        (
+            "UPDATE entry SET body=replace(body,'cold_load','hot_load')",
+            true,
+        ),
+        (
+            r#"UPDATE entry SET body=replace(body,'"record":"Plover','"record":"Other')"#,
+            false,
+        ),
+        (
+            "UPDATE entry SET body=json_set(body,'$.run.library[0].source.file','a/b')",
+            false,
+        ),
     ] {
         let copy = folder.file("altered");
         std::fs::copy(&path, &copy).unwrap();
-        damage(
-            &copy,
-            &format!("UPDATE entry SET body=replace(body,'{from}','{to}')"),
-        );
-        reseal(&copy);
+        damage(&copy, act);
+        write_run_digest(&copy);
         let opened = Project::open(&copy, &free()).unwrap().project;
         assert_eq!(opened.entries(&free()).unwrap()[0].readable, consistent);
-        assert!(matches!(
-            opened.runs(&free()),
-            Err(ProjectError::Damaged(_))
-        ));
-        assert!(matches!(
-            opened.run(&name, &free()),
-            Err(ProjectError::Damaged(_))
-        ));
-        assert!(opened.run_page(&name, 0, 1, &free()).is_err());
+        for read in [
+            opened.run(&name, &free()).map(drop),
+            opened.run_page(&name, 0, 1, &free()).map(drop),
+            opened.run_at(&name, &[0], &free()).map(drop),
+            opened.standings(&name, "", &free()).map(drop),
+        ] {
+            assert!(
+                matches!(read, Err(ProjectError::Damaged(_))),
+                "{act}: {read:?}"
+            );
+        }
         assert!(matches!(
             opened.record_run(&input, || evaluations().into_iter(), &state, "one", &free()),
             Err(ProjectError::Damaged(_))
         ));
+        let listed = opened.runs(&free());
+        assert!(
+            matches!(listed, Err(ProjectError::Damaged(_))),
+            "{act}: {listed:?}"
+        );
+    }
+}
+
+#[test]
+fn a_changed_library_reading_is_refused_before_reading_the_outcomes() {
+    use support::below::{Cell, REAL};
+    watch();
+    for (field, value, act, stored) in [
+        (
+            "cold_load",
+            amount(875., "N"),
+            "UPDATE entered SET value=876.0",
+            876.0_f64,
+        ),
+        (
+            "cold_load",
+            amount(875., "kN"),
+            "UPDATE entered SET unit='N'",
+            875.0,
+        ),
+        (
+            "variation_limit",
+            amount(0., "1"),
+            "UPDATE entered SET value=-0.0",
+            -0.0,
+        ),
+    ] {
+        let (p, model, state) = solved();
+        let mut input = selected(field);
+        input.value = value.clone();
+        let mut one = evaluations().remove(0);
+        one.entered = vec![Entered {
+            input_id: input.input_id.clone(),
+            read: value,
+        }];
+        let run = Run {
+            library: vec![input],
+            ..run()
+        };
+        let name = keep(&p, &run, &[one], &state).name;
+        let folder = Folder::new();
+        let path = folder.file("reading");
+        p.save(&path, &model, &free()).unwrap();
+        drop(p);
+        damage(&path, act);
+        let opened = Project::open(&path, &free()).unwrap().project;
+        drop(cells());
+        assert!(
+            matches!(opened.run(&name, &free()), Err(ProjectError::Damaged(_))),
+            "{act}"
+        );
+        // Why: The final digest would also reject the edit, after reading every outcome.
+        assert_eq!(
+            cells(),
+            [Cell {
+                class: REAL,
+                bits: stored.to_bits()
+            }],
+            "{act}"
+        );
     }
 }

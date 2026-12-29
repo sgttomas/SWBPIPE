@@ -45,7 +45,6 @@ fn identifier(text: &str) -> bool {
 }
 
 impl LibraryOrigin {
-    // The caller checks the selection against the opened snapshot. Check what the file alone can tell.
     fn matches(&self, source: &Source) -> bool {
         let Source::Saved {
             name,
