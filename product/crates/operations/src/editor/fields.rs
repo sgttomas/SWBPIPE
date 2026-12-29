@@ -229,9 +229,7 @@ pub(super) fn check(
 ) -> Result<(), String> {
     match row.kind.as_str() {
         "condition" | "material_basis" | "material_point" | "support_choice"
-        | "pressure_region" | "end" | "combination" | "term" | "envelope" => {
-            return creation::check(model, row)
-        }
+        | "pressure_region" | "end" | "term" => return creation::check(model, row),
         "case" => {
             if values.contains_key("modulus_basis_temperature") {
                 super::inputs::basis_temperature(row)?;
@@ -252,6 +250,7 @@ pub(super) fn check(
         return Ok(());
     }
     match row.kind.as_str() {
+        "combination" | "envelope" => creation::check(model, row),
         "operating_values" | "test_values" => creation::assignment(row),
         "section" => creation::section(row),
         "material" => creation::material(row),
