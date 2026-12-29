@@ -11,13 +11,23 @@
         "input_id": "dx",
         "source_kind": "solver_result",
         "quantity_intent": { "dimension": "length", "unit_ref": "mm" },
-        "solver_result_ref": { "result_kind": "global_nodal_displacement_x", "record_kind": "node" }
+        "solver_result_ref": {
+          "result_kind": "global_nodal_displacement_x",
+          "record_kind": "node",
+          "locations": ["node"],
+          "component": "nodal_displacement_x"
+        }
       },
       {
         "input_id": "dy",
         "source_kind": "solver_result",
         "quantity_intent": { "dimension": "length", "unit_ref": "mm" },
-        "solver_result_ref": { "result_kind": "global_nodal_displacement_y", "record_kind": "node" }
+        "solver_result_ref": {
+          "result_kind": "global_nodal_displacement_y",
+          "record_kind": "node",
+          "locations": ["node"],
+          "component": "nodal_displacement_y"
+        }
       }
     ],
     "required_load_cases": [
