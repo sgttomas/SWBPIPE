@@ -3,12 +3,12 @@ import {fieldLabel, label as describe, shown, sourceText, type TableRow} from "@
 import type {Session} from "../../session.js";
 import {checkPreview, commit, needsPreview} from "../geometry-tools/previewGuard.js";
 import type {Preview} from "../geometry-tools/previewPredicate.js";
-import type {Change} from "./types.js";
+import type {Change, EntryProps} from "./types.js";
 import {ExpansionDetails} from "./ExpansionDetails.js";
 import {encode, numeric} from "./encoding.js";
 
 export {numeric};
-export const CommitContext = createContext<{session:Session; revision:number; selected?:import("./types.js").EntryProps["selected"]; refused?: (reason:string) => void} | null>(null);
+export const CommitContext = createContext<{session:Session; revision:number; selected?:EntryProps["selected"]; refused?: (reason:string) => void} | null>(null);
 
 export function text(data: FormData, name: string) {
   const raw = data.get(name);
