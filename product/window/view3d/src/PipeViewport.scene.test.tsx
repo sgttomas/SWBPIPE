@@ -1008,7 +1008,11 @@ test("a units refresh updates only the linked row and cannot restore a cleared r
   }
   ui.rerender(display({...si,reading:{...si.reading,ordinal:0}}));
   assert.equal(screen.getByLabelText("Table reading").textContent,"0.4 mm");
+  click("Fit load arrows");
+  const active=WebGLRenderer.last.camera!.position.clone();
   ui.rerender(display(si));
+  assert.ok(WebGLRenderer.last.camera!.position.equals(active));
+  assert.ok(WebGLRenderer.last.scene!.getObjectByName("support-attachment"));
   assert.equal(labels("node b").textContent,"bUY 0.0004 m");
   ui.rerender(display({refresh:true}));
   assert.equal(labels("node b").textContent,"bUY 0.4 mm");
@@ -1031,6 +1035,60 @@ test("a units refresh updates only the linked row and cannot restore a cleared r
   ui.rerender(display(si));
   assert.ok(!screen.queryByLabelText("Table reading"));
 });
+
+for (const discard of [false,true]) for (const si of [false,true]) {
+  test(`return to the ${si ? "SI" : "stored"} reading after ${discard ? "discarding" : "leaving"} an earlier solve`,async()=>{
+    document.documentElement.dataset.theme="light";
+    const key={kind:"support",id:"fixed"};
+    function sample(solve:string,revision:number,node:string,moment:number) {
+      const model=fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:2,y:0,z:0}]]),[
+        {kind:"pipe",id:"span",nodes:{from_node:"a",to_node:"b"}},{...key,nodes:{node}},
+      ],[record("support","fixed",{family:"anchor",node})],revision);
+      const view={...model,solve,state:"state-"+solve,current:revision===2};
+      return readings(view,{a:[0,0,0],b:[0,0,0]},components(key.id,[0,-150,0,0,0,moment]));
+    }
+    const earlier=sample("A",1,"a",-240), current=sample("B",2,"b",60);
+    const host:ViewHost={offered:testHost().host.offered,async send(name,raw){
+      if (name==="read_model") return current.view;
+      const {solve,kind}=JSON.parse(raw);
+      const data=solve==="A" ? earlier : current;
+      if (name==="read_solved_view") return data.view;
+      assert.equal(name,"read_view_array");
+      return {...data.arrays.get(kind),identity:data.view,current:data.view.current};
+    }};
+    const reading={ordinal:5,kind:reactionKind,quantity:"Support reaction component",component:"Mz",
+      station:"node",frame:"global",value:"60 N*m"};
+    const live={source:current.view,key,basis,reading};
+    const display=(locate:Locate,removed=false)=><Viewport host={host} revision={2} selected={key} locate={locate}
+      previews={removed ? [current.view] : [current.view,earlier.view]} onSelect={()=>assert.fail("selection changed")}/>;
+    async function check(current:boolean) {
+      const node=current ? "b" : "a", value=current ? "60 N*m" : "-240 N*m";
+      await waitFor(()=>assert.equal(screen.getByLabelText("Drawing results").textContent,
+        current ? "Current revision" : "Earlier revision"));
+      await waitFor(()=>assert.equal(revision(),current ? "2" : "1"));
+      assert.equal((screen.getByLabelText("Drawing solve") as HTMLSelectElement).value,current ? "B" : "A");
+      assert.ok(screen.getByText(current ? "state-B" : "state-A"));
+      assert.ok(!screen.queryByText(current ? "state-A" : "state-B"));
+      assert.equal(screen.getByLabelText("Table reading").textContent,value);
+      assert.equal(screen.getByLabelText("3D Mz").textContent,value);
+      assert.equal(screen.getByLabelText("Reaction node").textContent,node);
+      assert.equal(labels("support fixed").textContent,"support fixed · node "+node+"Mz "+value);
+      assert.ok(selectedMarker().position.distanceTo(new Vector3(current ? 1 : -1,-.26,0))<1e-6);
+    }
+    const ui=render(display(live));
+    await check(true);
+    const retained=si ? {...live,refresh:true} : live;
+    if (si) {
+      ui.rerender(display(retained));
+      await check(true);
+    }
+    ui.rerender(display({source:earlier.view,key,basis,reading:{...reading,value:"-240 N*m"}}));
+    await check(false);
+    // Why: A non-drawable earlier row and a discarded preview both expose the retained live request.
+    ui.rerender(display(retained,discard));
+    await check(true);
+  });
+}
 
 test("a new result at a node without displacement rows never borrows another node's readings",async()=>{
   document.documentElement.dataset.theme="light";
@@ -1319,3 +1377,64 @@ for (const exit of ["Return to model","History filter or units"]) {
     assert.equal(screen.queryByText("recorded-state"),null);
   });
 }
+
+
+test("leaving a recorded support restores the live marker and only its still-linked reading",async()=>{
+  document.documentElement.dataset.theme="light";
+  const key={kind:"support",id:"fixed"};
+  function solve(node:string,moment:number) {
+    const model=fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:2,y:0,z:0}]]),[
+      {kind:"pipe",id:"span",nodes:{from_node:"a",to_node:"b"}},{...key,nodes:{node}},
+    ],[record("support","fixed",{family:"anchor",node})]);
+    const view={...model,document:{...model.document,project:record("project","project",{up:"+Z"})}};
+    const data=readings(view,{a:[0,0,0],b:[0,0,0]},components("fixed",[0,-150,0,0,0,moment]));
+    const quantities=[...data.arrays].map(([kind,{quantity,place,combine,sign,entries}])=>({
+      kind,quantity,place,combine,sign,count:entries.length,basis,axes:"global",section:"published_basis",
+      units:{N:{dimension:"force"},"N*m":{dimension:"moment"},mm:{dimension:"length"}},
+    }));
+    return {...data,view:{...view,quantities}};
+  }
+  const {host}=testHost(solve("b",60));
+  const saved=solve("a",-240);
+  const source={...identity,solve:"saved",state:"before-move"};
+  const group=async(kind:string)=>({...saved.arrays.get(kind)!,identity:source,current:false});
+  const initial=await group(reactionKind);
+  const {ordinal,row}=initial.entries[5];
+  const reading={ordinal,kind:reactionKind,quantity:initial.quantity,station:"node",component:"Mz",frame:"global"};
+  const live={key,basis,source:identity,reading:{...reading,value:"60 N*m"}};
+  const history={key,basis,source,reading:{...reading,row,value:"-240 N*m",sign:initial.sign},
+    recorded:{windowKey:1,openedAt:2,projectRevision:4,ordinal,id:row.id,initial,group,
+      view:{...saved.view,...source,current:false}}};
+  const display=(locate:Locate)=><Viewport host={host} revision={4} previews={[identity]} selected={key}
+    locate={locate} onSelect={()=>assert.fail("Inspecting a solve changed the live selection")}/>;
+  async function check(current:boolean,linked=true) {
+    const status=current ? "Current revision" : "Recorded solve · read only";
+    await waitFor(()=>assert.equal(screen.getByLabelText("Drawing results").textContent,status));
+    await waitFor(()=>assert.equal(labels("support fixed").getAttribute("aria-pressed"),"true"));
+    const value=current ? "60 N*m" : "-240 N*m";
+    assert.equal(screen.getByLabelText("Reaction node").textContent,current ? "b" : "a");
+    assert.equal(screen.getByLabelText("3D Mz").textContent,value);
+    assert.equal(screen.queryByLabelText("Table reading")?.textContent,linked ? value : undefined);
+    assert.ok(selectedMarker().position.distanceTo(new Vector3(current ? 1 : -1,0,-.26))<1e-6);
+  }
+  const ui=render(display(live));
+  await check(true);
+  for (const linked of [true,false]) {
+    click("Front");
+    const camera=WebGLRenderer.last.camera!;
+    camera.updateMatrixWorld();
+    const pose=camera.matrixWorld.clone();
+    const projection=camera.projectionMatrix.clone();
+    const active={...live,refresh:true,reading:linked ? live.reading : undefined};
+    ui.rerender(display(active));
+    await check(true,linked);
+    camera.updateMatrixWorld();
+    // Why: Repeated camera updates can round a coordinate by a few ulps without moving the view.
+    assert.ok(camera.matrixWorld.elements.every((value,i)=>Math.abs(value-pose.elements[i])<1e-12));
+    assert.ok(camera.projectionMatrix.equals(projection));
+    ui.rerender(display(history));
+    await check(false);
+    ui.rerender(display(active));
+    await check(true,linked);
+  }
+});

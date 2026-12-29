@@ -238,8 +238,9 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   // Why: Apply the instruction before a frame can combine the new selection with the previous solve.
   if (previous!==locate) {
     remember(locate);
-    // Why: Leaving History restores the live request, even if its last update changed units.
-    const returning=previous?.recorded && !locate?.recorded && locate?.source?.revision===revision;
+    // Why: A rejected refresh can change previous, while Return from History can clear the active choice.
+    const inspecting=previous?.recorded || (expected && expected.revision!==revision);
+    const returning=inspecting && !locate?.recorded && locate?.source?.revision===revision;
     if (locate?.refresh && !returning) {
       // Why: The original request owns the camera and any later selection within an earlier solve.
       if (choice && expected && locate.source && sameSolve(locate.source,expected) && reading) {
