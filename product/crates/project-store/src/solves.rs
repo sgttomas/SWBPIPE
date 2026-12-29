@@ -204,24 +204,60 @@ impl Store {
         let mut bytes = memory::FIXED;
         let mut scratch = 0;
         for database in self.databases() {
-            for (table, text, lists) in [
-                ("state", "0", "0"),
-                ("save", "octet_length(recorded)", "0"),
-                ("solve", "octet_length(name)", "octet_length(head)"),
+            // Why: SQLite can hold a long text even in an integer column.
+            let bad_count: bool = self.link.query_row(
+                &format!(
+                    "SELECT EXISTS(SELECT 1 FROM {database}.layout WHERE typeof(rows) != 'integer')"
+                ),
+                [],
+                |row| row.get(0),
+            )?;
+            if bad_count {
+                return Err(ProjectError::Damaged(
+                    "A layout has an invalid row count.".into(),
+                ));
+            }
+            // Why: SQLite may copy the whole annotation key during lookup, including the six-byte prefix.
+            let target = "solve:".len() + crate::NAME_BYTES;
+            // Why: Each solve keeps its own 64-byte state hash. Even an extended UTC timestamp is shorter.
+            for (table, text, lists, invalid) in [
+                (
+                    "state",
+                    "0",
+                    "0",
+                    "octet_length(hash) > 64 OR octet_length(recorded) > 64 OR octet_length(digest) > 64",
+                ),
+                (
+                    "save",
+                    "octet_length(recorded)",
+                    "0",
+                    "typeof(state) != 'integer' OR octet_length(recorded) > 64 OR octet_length(digest) > 64",
+                ),
+                (
+                    "solve",
+                    "octet_length(name)",
+                    "octet_length(head)",
+                    "typeof(state) != 'integer' OR typeof(layout) != 'integer'",
+                ),
                 (
                     "annotation",
                     "octet_length(name) + octet_length(notes)",
                     "octet_length(tags)",
+                    &format!("octet_length(target) > {target} OR octet_length(digest) > 64"),
                 ),
             ] {
-                let (rows, plain, total, largest): (u64, u64, u64, u64) = self.link.query_row(
-                    &format!(
-                        "SELECT count(*), ifnull(sum({text}), 0),
-                         ifnull(sum({lists}), 0), ifnull(max({lists}), 0) FROM {database}.{table}"
-                    ),
-                    [],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-                )?;
+                let sql = format!(
+                    "SELECT count(*), ifnull(sum({text}), 0),
+                     ifnull(sum({lists}), 0), ifnull(max({lists}), 0),
+                     count(*) FILTER (WHERE {invalid}) FROM {database}.{table}"
+                );
+                let (rows, plain, total, largest, damaged): (u64, u64, u64, u64, bool) =
+                    self.link.query_row(&sql, [], |row| row.try_into())?;
+                if damaged {
+                    return Err(ProjectError::Damaged(format!(
+                        "The {table} table has an invalid history field."
+                    )));
+                }
                 if table != "annotation" {
                     self.complete(database, table, rows)?;
                 }

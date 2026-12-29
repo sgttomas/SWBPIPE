@@ -1910,3 +1910,130 @@ fn history_holds_the_growing_list_of_tags_inside_its_grant() {
     let opened = Project::open(&path, &free()).unwrap().project;
     check_history_grant(&opened, check);
 }
+
+#[test]
+fn history_holds_one_case_full_of_places_inside_its_grant() {
+    use swbpipe_project_store::{CaseEnd, CaseOutcome};
+
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("places.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let state = project.record_state(&model, &free()).unwrap();
+    // Why: Growing one list just past a power of two leaves no other list's allowance to borrow.
+    let outcomes = vec![CaseOutcome {
+        basis: "load_case".into(),
+        id: "case".into(),
+        result: CaseEnd::NotSolved {
+            reason: "blocked".into(),
+            places: vec![String::new(); 131_073],
+        },
+    }];
+    let blocked = table("blocked", &state, &[], false);
+    project
+        .record_solve(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &blocked,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "trial",
+                cases: outcomes.clone(),
+            },
+            &free(),
+        )
+        .unwrap();
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    check_history_grant(&opened, |head| {
+        assert_eq!(head.solves.len(), 1);
+        assert_eq!(head.solves[0].cases, outcomes);
+    });
+}
+
+#[test]
+fn history_checks_damaged_fields_inside_its_grant() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("sound.swbpipe");
+    let broken = folder.file("broken.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let rows = rows(1.0);
+    // Why: Each solve retains a copy of the same hash. Only the latest save is checked on open.
+    for n in 0..16 {
+        record(&project, &model, &format!("run{n}"), &rows[..1]);
+    }
+    let name = "s".repeat(swbpipe_project_store::NAME_BYTES);
+    record(&project, &model, &name, &rows[..1]);
+    let label = Annotation {
+        name: "Δ".repeat(4096),
+        tags: vec!["t".repeat(4096)],
+        notes: "note".repeat(4096),
+    };
+    project.label_solve(&name, &label, &free()).unwrap();
+    project.save(&path, &model, &free()).unwrap();
+    project
+        .save(&path, &changed(&model, 44.0), &free())
+        .unwrap();
+    let sound = Project::open(&path, &free()).unwrap().project;
+    metered("healthy history", |pool| sound.history(pool));
+    let healthy = free();
+    let history = sound.history(&healthy).unwrap();
+    assert_eq!(history[0].solves.last().unwrap().label, label);
+
+    for (table, column) in [
+        ("state", "recorded"),
+        ("state", "hash"),
+        ("state", "digest"),
+        ("save", "digest"),
+        ("save", "recorded"),
+        ("annotation", "digest"),
+        ("annotation", "target"),
+        ("save", "state"),
+        ("solve", "state"),
+        ("solve", "layout"),
+        ("layout", "rows"),
+    ] {
+        std::fs::copy(&path, &broken).unwrap();
+        let filter = if table == "annotation" {
+            ""
+        } else {
+            "WHERE id = 1"
+        };
+        // Why: Embedded zeros distinguish the byte size from SQLite's text length.
+        damage(
+            &broken,
+            &format!("UPDATE {table} SET {column} = CAST(zeroblob(10000000) AS TEXT) {filter}"),
+        );
+        let project = Project::open(&broken, &free()).unwrap().project;
+        let read = |limit| {
+            let pool = Pool::of(limit);
+            cells();
+            let (answer, held) = peak(|| project.history(&pool));
+            let taken = pool.most();
+            println!("{table}.{column} limit {limit}, took {taken}, held {held}");
+            assert!(cells().is_empty());
+            assert_eq!(pool.now(), 0);
+            (answer, taken, held)
+        };
+        let (answer, taken, held) = read(healthy.most());
+        assert!(
+            matches!(answer, Err(ProjectError::Damaged(_))),
+            "{table}.{column}"
+        );
+        assert!(held <= taken, "{table}.{column} held {held} of {taken}");
+        let (exact, _, held) = read(taken);
+        assert!(matches!(exact, Err(ProjectError::Damaged(_))));
+        assert!(held <= taken);
+        for limit in [taken - 1, 0] {
+            let (refused, _, held) = read(limit);
+            assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+            assert!(held < 512 * 1024, "loaded {held} bytes before the grant");
+        }
+    }
+}
