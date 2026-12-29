@@ -86,6 +86,7 @@
 .results-kept output { display: block; margin-block: var(--space-2) var(--space-4); }
 .support-load-stepper {
   flex-flow: row wrap;
+  row-gap: var(--space-2);
   border: 0;
   overflow: visible;
   overflow-wrap: anywhere;
@@ -93,5 +94,8 @@
 .support-load-stepper button { white-space: normal; max-width: 100%; }
 .support-load-stepper select { max-width: 100%; min-width: 0; }
 .support-load-stepper output { color: var(--text-secondary); font-size: var(--type-size-chip); }
-/* Leave room for the chosen support, active filters and signed reading below the column headers. */
-.result-detail:has(.support-load-stepper) .results-grid { max-height: 25vh; }
+/* When the support controls wrap, let the scrollable rows give way before the reading and actions. */
+.results-workspace:has(.support-load-stepper) { display: flex; flex-direction: column; height: 100%; }
+.result-detail:has(.support-load-stepper) { display: flex; flex-direction: column; min-height: 0; }
+.result-detail:has(.support-load-stepper) > :not(.results-grid) { flex-shrink: 0; }
+.result-detail:has(.support-load-stepper) .results-grid { min-height: 100px; max-height: 25vh; }
