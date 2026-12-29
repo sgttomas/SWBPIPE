@@ -1,4 +1,3 @@
-// Scalar window checks cannot rule out extra components or edits in another case.
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
@@ -69,7 +68,7 @@ function check(reads) {
   }
 }
 
-export function verifyImposedMotionWindow(results) {
+function verifyImposedMotionWindow(results) {
   assert.equal(results.window,"product");
   const launches=results.launches.filter(entry=>entry.file===file);
   assert.equal(launches.length,1);
@@ -119,7 +118,7 @@ export function verifyImposedMotionWindow(results) {
   return models.length;
 }
 
-if (import.meta.main) test("Four motions, a force and a moment affect only the selected case through undo and redo",()=>{
+test("four motions, a force and a moment affect only the selected case through undo and redo",()=>{
   const actions=[];
   const document={records:[
     {kind:"node",id:"a"},{kind:"node",id:"c"},{kind:"support",id:"rest"},
@@ -139,15 +138,15 @@ if (import.meta.main) test("Four motions, a force and a moment affect only the s
     for (const step of beforeSubmit(id)) read(step,2+3*i,i);
     const point=field.startsWith("force_") || field.startsWith("moment_");
     const fields={axes:entry("model"),[point ? "node" : "support"]:entry(target),[field]:entry({value,unit})};
-    const motion={id,kind:point ? "point_load" : "imposed_motion",source:person,fields};
+    const load={id,kind:point ? "point_load" : "imposed_motion",source:person,fields};
     members.push(id);
-    document.records.push(motion);
+    document.records.push(load);
     read(id+"-committed",3+3*i,i+1);
     members.pop();
     document.records.pop();
     read(id+"-undone",4+3*i,i);
     members.push(id);
-    document.records.push(motion);
+    document.records.push(load);
     read(id+"-redone",5+3*i,i+1);
   }
   const steps=actions.map(({id})=>({file,id,status:"passed",falsified:"failed"}));
