@@ -36,11 +36,16 @@ unsafe impl GlobalAlloc for Counted {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let now = NOW.fetch_add(layout.size(), Ordering::SeqCst) + layout.size();
         MOST.fetch_max(now, Ordering::SeqCst);
-        unsafe { System.alloc(layout) }
+        let result = unsafe { System.alloc(layout) };
+        if !result.is_null() {
+            support::below::live_change(layout.size(), 0);
+        }
+        result
     }
     unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
         NOW.fetch_sub(layout.size(), Ordering::SeqCst);
         unsafe { System.dealloc(at, layout) }
+        support::below::live_change(0, layout.size());
     }
 }
 
@@ -1497,4 +1502,411 @@ fn sign_order_stays_within_the_stored_grant_for_long_combination_statements() {
         assert!(measured <= price, "{name} held {measured} of {price}");
         assert_eq!(pool.now(), 0);
     }
+}
+
+#[test]
+fn warning_classification_fits_the_messages_and_evaluation_grants() {
+    use serde_json::json;
+
+    let _alone = alone();
+    watch();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let folder = Folder::new();
+    let kinds = kinds();
+    let example = &kinds.get("displacement_magnitude").unwrap().example;
+    let mut excess = Vec::new();
+    let mut check = |name: &str, rows: &[Row], cases: &[Basis], context: String, count: usize| {
+        let fresh = telling(&context, name, &state, rows, false);
+        let before = NOW.load(Ordering::SeqCst);
+        let (expected, high) = peak(|| fresh.warnings(cases).unwrap());
+        let retained = NOW.load(Ordering::SeqCst) - before;
+        println!("{name} frame retained {retained}, peak {high}");
+        if let Some(first) = rows.first() {
+            // Why: Raising the grant cannot fix a reader that still builds the product of cases and codes.
+            let bytes: usize = expected
+                .of(first.basis_ref.as_ref().unwrap())
+                .map(str::len)
+                .sum();
+            assert!(
+                high < (rows.len() * bytes) as u64,
+                "{name} expanded all codes"
+            );
+        }
+        let path = folder.file(name);
+        let project = Project::new().unwrap();
+        project.record_state(&model, &free()).unwrap();
+        project
+            .record_solve(
+                NewSolve {
+                    state: &state,
+                    model: &model,
+                    table: &fresh,
+                    mode: "",
+                    solver: Solver::Person,
+                    build: "trial",
+                    cases: vec![],
+                },
+                &free(),
+            )
+            .unwrap();
+        project.save(&path, &model, &free()).unwrap();
+        drop(project);
+        let opened = Project::open(&path, &free()).unwrap();
+        let stored = opened.project.table(name).unwrap();
+        // Why: The integrity check is a separate act, paid for once before either reading.
+        cells();
+        stored
+            .read(kinds.clone(), 3, Need::Rows(0), &free(), |_| Ok(()))
+            .unwrap();
+        assert_eq!(cells().len(), rows.len());
+        let groups = rows
+            .iter()
+            .map(|row| (row.basis_ref.clone(), row.kind.clone()))
+            .collect();
+        for need in [Need::Messages, Need::Evaluation(groups)] {
+            let what = if need == Need::Messages {
+                "messages"
+            } else {
+                "evaluation"
+            };
+            let price = stored.price(&need).unwrap();
+            let short = Pool::of(price - 1);
+            assert!(matches!(
+                stored.read(
+                    kinds.clone(),
+                    3,
+                    need.clone(),
+                    &short,
+                    |_| -> Result<(), String> { panic!("read warnings without their grant") }
+                ),
+                Err(ProjectError::Memory { .. })
+            ));
+            assert_eq!(short.now(), 0);
+            let pool = Pool::of(price);
+            let (answer, measured) = peak(|| {
+                stored.read(kinds.clone(), 3, need, &pool, |held| {
+                    assert_eq!(held.identity(), fresh.identity());
+                    held.warnings(cases)
+                })
+            });
+            let warnings = answer.unwrap();
+            assert_eq!(warnings, expected);
+            assert!(cells().is_empty(), "classification fetched result values");
+            assert_eq!(pool.most(), price);
+            assert_eq!(pool.now(), 0);
+            println!("{name} {what} took {price}, held {measured}");
+            if measured > price {
+                excess.push((name.to_owned(), what, measured - price));
+            }
+            assert_eq!(warnings.of_no_case.len(), usize::from(count == 0));
+            if rows.is_empty() {
+                for case in cases {
+                    assert_eq!(warnings.of(case).count(), count);
+                }
+            } else {
+                for row in rows {
+                    assert_eq!(warnings.of(row.basis_ref.as_ref().unwrap()).count(), count);
+                }
+            }
+        }
+    };
+
+    let shared = |n: usize, width: usize, codes: usize, padding: usize| {
+        let id = format!("result{}", "y".repeat(padding));
+        let cases: Vec<_> = (0..n)
+            .map(|i| {
+                let kind = if i % 2 == 0 {
+                    "load_case"
+                } else {
+                    "combination"
+                };
+                Basis::new(kind, format!("{}{:04}", "x".repeat(padding), i))
+            })
+            .collect();
+        let rows: Vec<_> = cases
+            .iter()
+            .map(|case| Row {
+                id: id.clone(),
+                basis_ref: Some(case.clone()),
+                ..example.clone()
+            })
+            .collect();
+        let diagnostics: Vec<_> = (0..codes)
+            .map(|i| {
+                json!({
+                    "code": format!("{i:04}{}", "W".repeat(width-4)),
+                    "severity": "warning", "affected_refs": [&id]
+                })
+            })
+            .collect();
+        (rows, cases, json!({"diagnostics":diagnostics}).to_string())
+    };
+    for (name, n, width, codes, padding) in [
+        ("shared", 256, 16384, 1, 0),
+        ("long-code", 256, 40960, 1, 0),
+        ("many-codes", 256, 12, 768, 0),
+        ("long-names", 64, 8192, 2, 1024),
+    ] {
+        let (rows, cases, context) = shared(n, width, codes, padding);
+        check(name, &rows, &cases, context, codes);
+    }
+
+    let one_warning = |refs: Vec<String>| {
+        json!({"diagnostics":[{
+            "severity":"warning", "code":"MODEL", "affected_refs":refs
+        }]})
+        .to_string()
+    };
+    check(
+        "repeated",
+        &[],
+        &[],
+        one_warning(vec![String::new(); 262_145]),
+        0,
+    );
+    check(
+        "distinct",
+        &[],
+        &[],
+        one_warning((0..262_145).map(|i| format!("{i:x}")).collect()),
+        0,
+    );
+    let named: Vec<_> = (0..8192).map(|i| format!("{i:x}")).collect();
+    let both: Vec<_> = named
+        .iter()
+        .flat_map(|id| ["load_case", "combination"].map(|ty| Basis::new(ty, id)))
+        .collect();
+    check("direct", &[], &both, one_warning(named), 1);
+    let absent: Vec<_> = (0..4096)
+        .map(|i| Basis::new("load_case", format!("{i}{}", "x".repeat(3072))))
+        .collect();
+    check(
+        "unrelated",
+        &[],
+        &absent,
+        one_warning(vec!["unknown".into()]),
+        0,
+    );
+    let (rows, mut cases, context) = shared(16, 16_384, 1, 0);
+    cases.extend(absent);
+    cases.extend((0..4096).map(|_| Basis::new("load_case", "0000")));
+    check("excess", &rows, &cases, context, 1);
+    assert!(excess.is_empty(), "exceeded warning grants by {excess:?}");
+}
+
+#[test]
+fn recording_repeated_blockers_stays_inside_its_grant() {
+    use swbpipe_project_store::{CaseEnd, CaseOutcome};
+
+    let _alone = alone();
+    watch();
+    let mut data = support::complete();
+    let reason = "a\\b\"\n".repeat(16_384);
+    let places = vec!["some".to_string(); 8193];
+    let mut outcomes = Vec::new();
+    for (kind, basis) in [("case", "load_case"), ("combination", "combination")] {
+        let mut matching = data.records.iter().filter(|row| row.kind == kind);
+        let template = matching.next().unwrap().clone();
+        for i in 1 + matching.count()..24 {
+            let mut row = template.clone();
+            row.id = format!("{kind}-{i}");
+            data.records.push(row);
+        }
+        for row in data.records.iter().filter(|row| row.kind == kind) {
+            outcomes.push(CaseOutcome {
+                basis: basis.into(),
+                id: row.id.clone(),
+                result: CaseEnd::NotSolved {
+                    reason: reason.clone(),
+                    places: places.clone(),
+                },
+            });
+        }
+    }
+    let model = Model::from_records(data).unwrap();
+    let state = model.state_id();
+    let context = serde_json::json!({"diagnostics": [{
+        "code":"BLOCK", "severity":"blocking", "message":reason, "affected_refs":places
+    }]})
+    .to_string();
+    let blocked = telling(&context, "blocked", &state, &[], false);
+    let record_blocked = |pool: &Pool, allowed: bool| {
+        let project = Project::new().unwrap();
+        record(&project, &model, "prior", &rows(1.0)[..1]);
+        let prior = project.table("prior").unwrap();
+        let before = project.history(&free()).unwrap();
+        prior
+            .read(kinds(), 3, Need::Rows(1), &free(), |reader| {
+                let page = reader.page(&query(None, 1))?;
+                // Why: The caller already holds the outcomes before the store starts using its grant.
+                let solve = NewSolve {
+                    state: &state,
+                    model: &model,
+                    table: &blocked,
+                    mode: "sparse_interactive",
+                    solver: Solver::Person,
+                    build: "trial",
+                    cases: outcomes.clone(),
+                };
+                cells();
+                let (answer, live) =
+                    support::below::live_peak(|| project.record_solve(solve, pool));
+                assert!(cells().is_empty());
+                if allowed {
+                    answer.unwrap();
+                    println!("Repeated blocker took {}, held {live}", pool.most());
+                    assert!(live <= pool.most());
+                    let history = project.history(&free()).unwrap();
+                    assert_eq!(history[0].solves[1].cases, outcomes);
+                    assert_eq!(history[0].solves[1].rows, 0);
+                    assert_eq!(project.context("blocked", &free()).unwrap(), context);
+                } else {
+                    assert!(matches!(answer, Err(ProjectError::Memory { .. })));
+                    assert!(live < 512 * 1024, "loaded {live} bytes before the grant");
+                    assert_eq!(pool.now(), 0);
+                    assert_eq!(project.history(&free()).unwrap(), before);
+                    assert!(project.table("blocked").is_err());
+                }
+                assert_eq!(page.rows[0].row, reader.page(&query(None, 1))?.rows[0].row);
+                Ok(())
+            })
+            .unwrap();
+    };
+    let measured = free();
+    record_blocked(&measured, true);
+    let taken = measured.most();
+    assert_eq!(measured.now(), 0);
+    record_blocked(&Pool::of(taken), true);
+    record_blocked(&Pool::of(taken - 1), false);
+    record_blocked(&Pool::of(0), false);
+}
+
+fn check_history_grant(project: &Project, check: impl Fn(&swbpipe_project_store::StateHead)) {
+    let read = |pool: &Pool| {
+        cells();
+        let (answer, held) = peak(|| project.history(pool));
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        (answer, held)
+    };
+    let measured = free();
+    let (history, held) = read(&measured);
+    let taken = measured.most();
+    println!("History took {taken}, held {held}");
+    assert!(held <= taken, "history held {held} of {taken}");
+    let history = history.unwrap();
+    assert_eq!(history.len(), 1);
+    check(&history[0]);
+    for limit in [taken - 1, 0] {
+        let (refused, held) = read(&Pool::of(limit));
+        assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+        assert!(held < 512 * 1024, "loaded {held} bytes before the grant");
+    }
+    let (exact, held) = read(&Pool::of(taken));
+    assert!(held <= taken);
+    assert_eq!(exact.unwrap(), history);
+}
+
+#[test]
+fn history_holds_the_places_and_warnings_of_each_case_inside_its_grant() {
+    use swbpipe_project_store::{CaseEnd, CaseOutcome};
+    let _alone = alone();
+    watch();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "prior", &rows(1.0)[..1]);
+    let prior = project.context("prior", &free()).unwrap();
+    // Why: One more item grows the decoded vector while the tagged case still holds its input.
+    let mut places = vec![String::new(); 174_761];
+    let outcomes: Vec<_> = model
+        .records()
+        .records
+        .iter()
+        .filter_map(|row| {
+            let (basis, result) = match row.kind.as_str() {
+                "case" => (
+                    "load_case",
+                    CaseEnd::NotSolved {
+                        reason: "blocked".into(),
+                        places: std::mem::take(&mut places),
+                    },
+                ),
+                "combination" => (
+                    "combination",
+                    CaseEnd::SolvedWithWarning {
+                        warnings: vec!["w".into(); 43_691],
+                    },
+                ),
+                _ => return None,
+            };
+            Some(CaseOutcome {
+                basis: basis.into(),
+                id: row.id.clone(),
+                result,
+            })
+        })
+        .collect();
+    let mut row = rows(1.0).remove(0);
+    row.basis_ref = Some(Basis::new("combination", "combination"));
+    let solved = table("next", &state, &[row], false);
+    project
+        .record_solve(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &solved,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "trial",
+                cases: outcomes.clone(),
+            },
+            &free(),
+        )
+        .unwrap();
+    project.verify("next", &free()).unwrap();
+    let check = |project: &Project, saved| {
+        check_history_grant(project, |head| {
+            assert_eq!(head.state, state);
+            assert_eq!(head.solves.len(), 2);
+            assert_eq!(head.solves[0].cases, cases());
+            assert_eq!(head.solves[1].cases, outcomes);
+            assert_eq!(head.solves[1].rows, 1);
+            assert_eq!(head.solves[1].saved, saved);
+        });
+    };
+    check(&project, false);
+    assert_eq!(project.context("prior", &free()).unwrap(), prior);
+    assert!(cells().is_empty());
+    let folder = Folder::new();
+    let path = folder.file("cases.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    check(&opened, true);
+    assert_eq!(opened.context("prior", &free()).unwrap(), prior);
+    assert!(!cells().is_empty());
+}
+
+#[test]
+fn history_holds_the_growing_list_of_tags_inside_its_grant() {
+    let _alone = alone();
+    watch();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "prior", &rows(1.0)[..1]);
+    let mut label = Annotation {
+        name: "operating".into(),
+        tags: vec![String::new(); 262_144],
+        notes: "first run".into(),
+    };
+    label.tags.push("a".into());
+    project.label_solve("prior", &label, &free()).unwrap();
+    let check = |head: &swbpipe_project_store::StateHead| assert_eq!(head.solves[0].label, label);
+    check_history_grant(&project, check);
+    let folder = Folder::new();
+    let path = folder.file("labels.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    check_history_grant(&opened, check);
 }

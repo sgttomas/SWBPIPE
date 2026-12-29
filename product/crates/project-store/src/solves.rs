@@ -198,31 +198,46 @@ impl Store {
 
     // Why: SQLite keeps the sizes, so the list is priced before any of it is read.
     fn history_price(&self) -> Result<u64, ProjectError> {
+        const STRING: u64 = size_of::<String>() as u64;
+        // Why: Serde buffers each internally tagged case as values with a payload and a discriminant.
+        const TAGGED: u64 = size_of::<(String, u64)>() as u64;
         let mut bytes = memory::FIXED;
+        let mut scratch = 0;
         for database in self.databases() {
-            for (table, columns) in [
-                ("state", "0"),
-                ("save", "octet_length(recorded)"),
-                ("solve", "octet_length(head) + octet_length(name)"),
+            for (table, text, lists) in [
+                ("state", "0", "0"),
+                ("save", "octet_length(recorded)", "0"),
+                ("solve", "octet_length(name)", "octet_length(head)"),
                 (
                     "annotation",
-                    "octet_length(name) + octet_length(tags) + octet_length(notes)",
+                    "octet_length(name) + octet_length(notes)",
+                    "octet_length(tags)",
                 ),
             ] {
-                let (rows, text): (u64, u64) = self.link.query_row(
-                    &format!("SELECT count(*), ifnull(sum({columns}), 0) FROM {database}.{table}"),
+                let (rows, plain, total, largest): (u64, u64, u64, u64) = self.link.query_row(
+                    &format!(
+                        "SELECT count(*), ifnull(sum({text}), 0),
+                         ifnull(sum({lists}), 0), ifnull(max({lists}), 0) FROM {database}.{table}"
+                    ),
                     [],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                 )?;
                 if table != "annotation" {
                     self.complete(database, table, rows)?;
                 }
+                // Why: Even an empty string needs two quotes and a separator. A grown vector can hold twice its length.
+                let retained = (total / 3).saturating_mul(2 * STRING);
+                // Why: Only the list being decoded also holds its old allocation and, for a case, the buffered values.
+                let extra = STRING + if table == "solve" { 2 * TAGGED } else { 0 };
+                scratch = scratch.max((largest / 3).saturating_mul(extra));
                 bytes = bytes
                     .saturating_add(rows.saturating_mul(2048))
-                    .saturating_add(text.saturating_mul(12));
+                    .saturating_add(plain.saturating_mul(12))
+                    .saturating_add(memory::text(total))
+                    .saturating_add(retained);
             }
         }
-        Ok(bytes)
+        Ok(bytes.saturating_add(scratch))
     }
 
     fn saves(&self) -> Result<HashMap<i64, Vec<String>>, ProjectError> {
@@ -335,18 +350,21 @@ impl Project {
             build: solve.build.into(),
             cases: solve.cases,
         };
-        let text = memory::written(&head)? + context.len() as u64;
-        let text = text + identity.solve.len() as u64;
+        let head_bytes = memory::written(&head)?;
+        let text = context.len() as u64 + identity.solve.len() as u64;
         let written = || {
+            // Why: Use the measured JSON length, including escapes, without a growing buffer.
+            let mut encoded = Vec::with_capacity(head_bytes as usize);
+            serde_json::to_writer(&mut encoded, &head).expect("it was just measured");
             Ok(Written {
                 name: &identity.solve,
                 state,
                 hash: solve.state,
-                head: serde_json::to_string(&head).expect("it was just measured"),
+                head: String::from_utf8(encoded).expect("JSON is UTF-8"),
                 context: &context,
             })
         };
-        store.write_solve(solve.table, written, text, memory)
+        store.write_solve(solve.table, written, head_bytes, text, memory)
     }
 
     /// List every state with the solves recorded against it, in the order they were recorded.
