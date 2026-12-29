@@ -1,6 +1,7 @@
 //! Both callers enter one serialized state transition. The window receives copies, never an editable document.
 mod document;
 mod files;
+mod pack_memory;
 #[cfg(feature = "native-smoke")]
 pub use files::DocumentChoice;
 #[cfg(test)]
@@ -8,6 +9,7 @@ mod recorded_pages;
 use crate::capabilities::{Capabilities, Capability, Handler, Layer, Service};
 use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Work};
 use crate::command_ingress::{Request, admit_raw};
+use crate::memory_pool::Lease;
 use crate::solve_jobs::{SolveBytes, SolveJobRegistry};
 use crate::wire::{Changes, Event, HistoryView, Outcome, Pack, Step, value};
 use crate::{engineering, self_weight, services, solve_command, views};
@@ -49,6 +51,7 @@ struct Open<'a, D> {
     close: CloseGuard,
     solved: BTreeMap<String, u64>,
     services: services::State,
+    pack_memory: pack_memory::Replay,
 }
 
 impl<'a, D> Open<'a, D> {
@@ -62,6 +65,7 @@ impl<'a, D> Open<'a, D> {
             close: CloseGuard::default(),
             solved: BTreeMap::new(),
             services: services::State::default(),
+            pack_memory: Default::default(),
         }
     }
 
@@ -246,6 +250,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 close: held.close.reopened(),
                 solved: BTreeMap::new(),
                 services: services::State::default(),
+                pack_memory: held.pack_memory,
             },
         }
     }
@@ -491,7 +496,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             (Layer::Window, Author::Person)
         };
         let capability = self.0.list.resolve(layer, name)?;
-        let _lease = admit_raw(&self.0.jobs, raw.as_bytes()).map_err(|e| e.message())?;
+        let mut lease = admit_raw(&self.0.jobs, raw.as_bytes()).map_err(|e| e.message())?;
         let binding = self.0.list.implementations.get(name);
         let call = Request::parse_with_integers(&capability, raw, binding.map_or(&[], |r| r.integers))?;
         let mut open = self.state();
@@ -543,9 +548,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     operation: name,
                     arguments: &call.arguments,
                 });
-                self.edit(&mut open, writer, &call, &[step], false)
+                self.edit(&mut open, writer, &call, &[step], false, &mut lease)
             }
-            Capability::Service(service) => self.service(&mut open, writer, service, &call),
+            Capability::Service(service) => self.service(&mut open, writer, service, &call, &mut lease),
         };
         drop(open);
         Events::deliver(&self.0.events);
@@ -557,11 +562,13 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         state: &mut Open<'a, D>,
         writer: Author,
         call: &Request,
+        lease: &mut Lease,
         action: Travel,
     ) -> Result<Value, String> {
         let documents = state.document.records()?.affected(action)?;
         state.expect(call, documents)?;
         let versions = state.next_versions(documents)?;
+        state.pack_memory.reserve::<D>(lease, &self.0.jobs)?;
         let mut events = self.0.events.lock().unwrap();
         // Why: The affected documents came from this editor under the same lock.
         let editor = state.document.records_mut().unwrap();
@@ -584,6 +591,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         call: &Request,
         steps: &[Value],
         preview: bool,
+        lease: &mut Lease,
     ) -> Result<Value, String> {
         let mut model = false;
         let mut pack = false;
@@ -601,6 +609,11 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         }
         let documents = Documents { model, pack };
         state.expect(call, documents)?;
+        let memory = if pack {
+            state.pack_memory.edit(state.document.records()?.other(), steps, lease, &self.0.jobs)?
+        } else {
+            state.pack_memory
+        };
         let raw = serde_json::to_string(steps).unwrap();
         if preview {
             let effects = state
@@ -629,6 +642,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }
         };
         let step = editor.steps().next_back().unwrap().step;
+        state.pack_memory = memory;
         state.advance(&mut events, documents, versions);
         self.publish(&mut events, state, &changes, documents);
         Ok(value(Changes {
@@ -676,6 +690,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         writer: Author,
         service: &Service,
         call: &Request,
+        lease: &mut Lease,
     ) -> Result<Value, String> {
         let args = &call.arguments;
         let jobs = &self.0.jobs;
@@ -692,16 +707,16 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 pack: open.pack_revision,
                 steps: open.document.records()?.steps().collect(),
             })),
-            Handler::Undo => self.travel(open, writer, call, Travel::Undo),
-            Handler::Redo => self.travel(open, writer, call, Travel::Redo),
+            Handler::Undo => self.travel(open, writer, call, lease, Travel::Undo),
+            Handler::Redo => self.travel(open, writer, call, lease, Travel::Redo),
             Handler::UndoChange => {
-                self.travel(open, writer, call, Travel::UndoStep(step_number(args)?))
+                self.travel(open, writer, call, lease, Travel::UndoStep(step_number(args)?))
             }
             Handler::RedoChange => {
-                self.travel(open, writer, call, Travel::RedoStep(step_number(args)?))
+                self.travel(open, writer, call, lease, Travel::RedoStep(step_number(args)?))
             }
             Handler::UndoRequest => {
-                self.travel(open, writer, call, Travel::UndoRequest(step_number(args)?))
+                self.travel(open, writer, call, lease, Travel::UndoRequest(step_number(args)?))
             }
             Handler::Model => Ok(views::model_view(
                 open.document.records()?.model(),
@@ -738,6 +753,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     call,
                     changes,
                     service.handler == Handler::Preview,
+                    lease,
                 )
             }
             Handler::Weight => {

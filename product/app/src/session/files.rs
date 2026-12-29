@@ -92,6 +92,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 }
                 state.services = Default::default();
                 state.document = Held::Records(History::new(editor));
+                state.pack_memory = Default::default();
                 state.revision = revision;
                 if let Some(version) = stamp {
                     state.close.saved(&Work::Model, version);

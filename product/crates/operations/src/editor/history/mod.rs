@@ -146,6 +146,11 @@ pub struct History<'a, D> {
 }
 
 impl<'a, D: Document> History<'a, D> {
+    /// Maximum cached copies of the other document beyond the opening state.
+    /// A new insertion can coexist with them before eviction. The live editor
+    /// and a replay in progress are separate.
+    pub const MAX_DOCUMENT_COPIES: usize = states::COPIES;
+
     pub fn new(editor: Editor<'a, D>) -> Self {
         Self {
             states: States::new(&editor),

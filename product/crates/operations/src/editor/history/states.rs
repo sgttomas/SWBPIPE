@@ -9,7 +9,7 @@ use std::sync::Arc;
 // Why: One thirty-second of the 8 GiB that PRD/REQ-033 allows for the whole product.
 const CEILING: usize = 256 << 20;
 // Why: A second document does not say how large it is, so limit how many copies stay.
-const COPIES: usize = 32;
+pub(super) const COPIES: usize = 32;
 
 // Why: A step changes few records, so a state shares every other one with the state before it.
 pub(super) struct State<D> {
