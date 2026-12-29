@@ -105,8 +105,8 @@ function receipt({joined,models,request}) {
       omissions:{observations,excluded:joined?["guide-a","pull-a"]:[],normal:joined?{"guide-a":prefix+"guide-b"}:{},
         withheld:joined?{external:["pull-a"]}:{}},
     }};
-    return {...common,id:request.id+"-"+index,operation:"transform_pipe_run",arguments:{target:"feed",run},
-      records:difference(rows[index],rows[index+1])};
+    const call={id:request.id+"-"+index,operation:"transform_pipe_run",arguments:{target:"feed",run}};
+    return {...common,...call,records:difference(rows[index],rows[index+1])};
   });
   return {...common,id:request.id,operation:request.operation,records:difference(rows[0],rows[2]),
     expansion:{selection,operations,values}};
