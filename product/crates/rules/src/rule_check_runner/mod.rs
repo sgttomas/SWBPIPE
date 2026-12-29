@@ -409,8 +409,7 @@ fn checks_of(pack: &Value) -> Result<(&str, &[Value]), String> {
     Ok((rule_pack, checks))
 }
 
-// Why: A second case choice can name the same case directly or through its category.
-// Keep the first occurrence, including a named case missing from this model.
+// Why: Named and category choices can overlap. The first choice sets evaluation order.
 fn bases_by_rule<'a>(pack: &Value, model: &'a Model) -> impl Iterator<Item = Result<Vec<BasisRef>, String>> + 'a {
     plan_check_bases(pack).into_iter().map(move |plan| {
         let mut bases = Vec::new();
