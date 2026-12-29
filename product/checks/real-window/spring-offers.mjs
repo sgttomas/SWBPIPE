@@ -10,7 +10,7 @@ const entered = value => ({entered:{value,source:person}});
 const fields = (doc,id) => doc.records.find(row=>row.id===id).fields;
 const documents = {model:true,pack:false};
 
-// Only the per-case spring offer. A snubber's resisted loads belong to the case itself.
+// Why: Snubbers offer resisted loads on the case itself, outside the spring choice record.
 function population() {
   const {records,types} = read("../../crates/model-records/schemas/records.json");
   const choices = records.support_choice.fields;
@@ -25,7 +25,7 @@ function population() {
   return supports.map(s=>s.target);
 }
 
-// IF-02 canonical order for this fixture's ASCII keys and integer quantities.
+// Why: IF-02 hashes the canonical document. This fixture has only ASCII keys and integer quantities.
 function stateOf(document) {
   const text = JSON.stringify(document,(_,value)=>
     value && typeof value==="object" && !Array.isArray(value)
@@ -81,7 +81,7 @@ function check(actions,observations,supports) {
     shown("unheld-"+support,label,"Default offer · As designed (not entered)");
     shown("blank-"+support,"Behaviour","Choose…");
     expect("absent-"+support,document);
-    // Keep unanswered is an explicit pairing. The blank submission created no record.
+    // Why: The blank submission must leave no pairing until Keep unanswered is chosen explicitly.
     shown("keep-"+support,"Behaviour","Keep unanswered");
     document.records.push({kind:"support_choice",id:target,source:person,fields:{
       case:entered("case-a"),support:entered(support),behaviour:{offered:"as_designed"}
@@ -91,7 +91,7 @@ function check(actions,observations,supports) {
     shown("empty-"+support,target+" · Behaviour","Not entered");
     shown("before-name-"+support,"Behaviour for "+target,"Choose…");
   }
-  // Only the name is edited after reopening the case with all four offers.
+  // Why: An unrelated edit tests retention without choosing any behaviour.
   const start=plan.steps.findIndex(s=>s.id==="show-"+supports.at(-1)+"-case");
   const end=plan.steps.findIndex(s=>s.id==="save-name");
   assert.deepEqual(plan.steps.slice(start+1,end).filter(s=>s.select || s.enter || s.click).map(s=>s.id),
@@ -126,7 +126,7 @@ function check(actions,observations,supports) {
       travel("undo-"+id,false,named);
       travel("redo-"+id,true,next);
       if (pending) {
-        // Leave the other answers present when exercising the next pair.
+        // Why: Each later acceptance must preserve all earlier pending answers.
         named=next;
       } else {
         travel("restore-"+support,false,named);
