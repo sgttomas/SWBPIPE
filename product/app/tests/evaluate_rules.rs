@@ -157,9 +157,15 @@ fn pack_with_adjusted_displacement() -> Value {
 
 #[test]
 fn both_callers_lose_only_the_outcome_that_needs_the_missing_value() {
+    use open_pipe_stress_operation_applier::editor::{Action, RecordKinds};
     use swbpipe_model_records::binary64::engineering::Canonical;
 
     let list = catalogue();
+    let support = operations().operation("create_support").unwrap();
+    assert!(matches!(
+        &support.effect,
+        Action::Create { record: RecordKinds::Fixed(kind), .. } if kind == "support"
+    ));
     let rules = pack_with_adjusted_displacement();
     // Why: The tip guide acts only on Z. The Y deflection remains F L³ / (3 E I) in all four solves.
     let inertia = std::f64::consts::PI * (0.2_f64.powi(4) - 0.18_f64.powi(4)) / 64.;
@@ -179,7 +185,7 @@ fn both_callers_lose_only_the_outcome_that_needs_the_missing_value() {
             None => { values.remove("force_z").unwrap(); }
         }
         if guide {
-            edits.push(step("create_support", "guide", json!({"node":"tip","family":"guide","restraints":["UZ"]})));
+            edits.push(step(&support.name, "guide", json!({"node":"tip","family":"guide","restraints":["UZ"]})));
         }
         session.window("apply_changes", &build.to_string()).unwrap();
         let job = solve(&session, 2);
@@ -211,6 +217,18 @@ fn both_callers_lose_only_the_outcome_that_needs_the_missing_value() {
         let reaction = reactions["rows"].as_array().unwrap().iter().find(|r| r["row"]["metadata"]["component"] == "Fz");
         assert_eq!(reaction.is_some(), guide);
         assert_eq!(session.current().1.get("guide").is_some(), guide);
+        if guide {
+            let solved = get("read_solved_record", json!({"solve":job,"revision":2,"record":"guide"}));
+            assert_eq!(solved["solve"], job);
+            assert_eq!(solved["revision"], 2);
+            assert_eq!(solved["state"], state);
+            let record = &solved["record"];
+            assert_eq!(record["kind"], "support");
+            assert_eq!(record["id"], "guide");
+            assert_eq!(record["fields"]["node"]["entered"]["value"], "tip");
+            assert_eq!(record["fields"]["family"]["entered"]["value"], "guide");
+            assert_eq!(record["fields"]["restraints"]["entered"]["value"], json!(["UZ"]));
+        }
         if let Some(entry) = reaction {
             assert_eq!(entry["row"]["unit"], "N");
             check_number(&entry["row"]["value"], -force.unwrap_or(0.));

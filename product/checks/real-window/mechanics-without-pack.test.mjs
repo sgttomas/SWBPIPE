@@ -15,10 +15,31 @@ const inputs = { ...registers(), prd: [{ id: requirement }] };
 test("one personal solve and one reading between two native reads of the empty working pack", () => {
   assert.equal(file.window, "product");
   assert.ok(!("supplied" in file));
-  assert.deepEqual(setup.map(x => x.operation), [
-    "set_model_setting", "set_model_setting", "set_model_setting", "create_material", "create_section",
-    "create_node", "create_node", "connect_pipe_run", "create_support", "create_load_case", "create_primitive_load",
+  const setting = read("../../crates/operations/declarations/set_model_setting.json");
+  assert.equal(setting.effect.action, "setting");
+  const create = ({name, effect}, kind) => {
+    assert.equal(effect.action, "create");
+    assert.equal(effect.record.default ?? effect.record, kind);
+    return name;
+  };
+  const node = create(read("../../crates/operations/declarations/create_node.json"), "node");
+  assert.deepEqual(setup.map(x => [x.id, x.operation, x.arguments.target]), [
+    ["up", setting.name, "project"],
+    ["pressure", setting.name, "project"],
+    ["shear", setting.name, "project"],
+    ["material", create(read("../../crates/operations/declarations/create_material.json"), "material"), "material"],
+    ["section", create(read("../../crates/operations/declarations/create_section.json"), "section"), "section"],
+    ["a", node, "a"],
+    ["b", node, "b"],
+    ["element", create(read("../../crates/operations/declarations/connect_pipe_run.json"), "pipe"), "span"],
+    ["support", create(read("../../crates/operations/declarations/create_support.json"), "support"), "fixed"],
+    ["case", create(read("../../crates/operations/declarations/create_load_case.json"), "case"), "transverse"],
+    ["load", create(read("../../crates/operations/declarations/create_primitive_load.json"), "point_load"), "pull"],
   ]);
+  assert.deepEqual(setup.slice(0, 3).map(x => Object.keys(x.arguments.values)), [
+    ["up"], ["pressure_treatment"], ["shear_model"],
+  ]);
+  assert.ok(!Object.hasOwn(setup.at(-1).arguments, "record"));
   assert.ok(steps.every(x => !x.choose && !x.restart && !x.holdOutcome && !x.select));
   assert.deepEqual(steps.filter(x => x.click).map(x => x.click), [
     "Solve", "Panels", "Results", "Panels", "Stress and ratio table",
