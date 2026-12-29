@@ -7,15 +7,19 @@ import {CommitContext} from "../entry/controls.js";
 import {props,row} from "../geometry-tools/trial.js";
 import {trial} from "../../test/session.js";
 import {Find} from "../find-and-change/FindPanel.js";
-import {fieldsFor} from "../find-and-change/selection.js";
 import {Renumber} from "./RenumberPanel.js";
 
 afterEach(cleanup);
+const invisible=["\u034f","\u115f","\u1160","\u3164","\uffa0","\ufe0f","\u{e0100}"];
 const values=[" ","  "," a","a "," a ","  a","a  ","a  b","a b","\\u0020","\\u0020\\u0020","\t","\\t","\n","\\n",
-  "\u00a0","\\u00a0","\ufeff","\\ufeff","\u200b","\\u200b"," 07 A ","\r","\\r"," = ","\u{e0001}"];
-const cases=[...values.map(text=>({name:"TAG",text})),...[
+  "\u00a0","\\u00a0","\ufeff","\\ufeff","\u200b","\\u200b"," 07 A ","\r","\\r"," = ","\u{e0001}",
+  "A","A\\u034f","A\\ufe0f","A\\udb40\\udd00",...invisible.map(c=>"A"+c)];
+const keys=[
   " TAG","TAG ","TAG A","TAG  A","TAG\tA","TAG\\tA","TAG = \"v\"","TAG =","TAG\u00a0A","TAG\ufeffA",'"TAG"',
-].map(name=>({name,text:'v = "x"'}))];
+  "TAG\\u034f","TAG\\ufe0f","TAG\\udb40\\udd00",...invisible.map(c=>"TAG"+c),
+];
+const cases=[...values.map(text=>({name:"TAG",text})),...keys.map(name=>({name,text:'v = "x"'}))];
+const hidden=/ {2}|[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u00a0]/u;
 const records=cases.flatMap(({name,text},i)=>[
   row("node","n"+i),
   {...row("support","s"+i,{node:"n"+i,name:"Old"}),kept:[{
@@ -29,7 +33,7 @@ function choices(label:string) {
   assert.equal(new Set(options.map(o=>o.label)).size,cases.length);
   for (const [i,o] of options.entries()) {
     assert.equal(o.label,o.textContent);
-    assert.doesNotMatch(o.label,/ {2}|[\p{Cc}\p{Cf}\u00a0]/u);
+    assert.doesNotMatch(o.label,hidden);
     const parts=/^(TAG|"(?:[^"\\]|\\.)*") = (".*")$/u.exec(o.label)!;
     assert.equal(parts[1]==="TAG" ? "TAG" : JSON.parse(parts[1]),cases[i].name);
     assert.equal(JSON.parse(parts[2]),cases[i].text);
@@ -65,15 +69,38 @@ test("find distinguishes the rendered options and sends the literal selector fro
   session.close();
 });
 
-test("a kept field named for refusal retains its raw key behind its label",()=>{
-  const fields=fieldsFor(records);
-  for (const {name} of cases.slice(values.length)) {
-    const option=[...fields].find(([,field])=>field.key==="kept."+name);
-    assert.ok(option);
-    const [label]=option;
-    assert.doesNotMatch(label,/ {2}|[\p{Cc}\p{Cf}\u00a0]/u);
-    assert.equal(JSON.parse(label.slice("kept.".length,-" · text".length)),name);
+test("Find shows distinct kept fields and sends each literal key for refusal",async()=>{
+  const reason="Cannot change a kept attribute";
+  const {session,calls}=await trial(Object.fromEntries(catalogue),()=>{throw reason;});
+  const names=["TAG",...keys];
+  const kept=names.map((key,i)=>({...records[1].kept![0],key,id:"tag"+i}));
+  render(<CommitContext.Provider value={{session,revision:1}}>
+    <Find {...props([records[0],{...records[1],kept}])} offered={session.offered}/>
+  </CommitContext.Provider>);
+  const pick=(key:string,value:string)=>fireEvent.change(screen.getByLabelText(key),{target:{value}});
+  pick("Add record","s0");
+  const select=screen.getByLabelText("Field to change") as HTMLSelectElement;
+  const options=[...select.options].filter(o=>o.label.startsWith("kept."));
+  assert.equal(options.length,names.length);
+  assert.equal(new Set(options.map(o=>o.label)).size,names.length);
+  assert.equal(options[0].label,"kept.TAG · text");
+  for(const [i,option] of options.entries()){
+    assert.equal(option.label,option.textContent);
+    assert.doesNotMatch(option.label,hidden);
+    assert.ok(option.label.endsWith(" · text"));
+    if(i)assert.equal(JSON.parse(option.label.slice("kept.".length,-" · text".length)),names[i]);
+    pick("Field to change",option.value);
+    pick("Find value","Old");
+    pick("Replace value","New");
+    const n=calls.length;
+    await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"Find and change"}));});
+    assert.deepEqual(calls.slice(n).map(c=>c.name),["check_changes"]);
+    const args=JSON.parse(calls[n].source).arguments.changes[0].arguments;
+    assert.deepEqual(args,{target:"s0",run:{range:["s0"],field:"kept."+names[i],find:"Old",replace:"New"}});
+    assert.equal(screen.getByRole("alert",{name:"Change refused"}).textContent,reason);
+    assert.equal(screen.queryByText("Commit Find and change"),null);
   }
+  session.close();
 });
 
 test("renumber retains distinct keys and text and selects the corresponding attached node",()=>{
