@@ -115,7 +115,7 @@ impl Omissions {
         let moved = |row: &Record| -> Result<Record, String> {
             let mut r = row.clone();
             let changes = motion.values(model, row)?;
-            // Only the entered quantities and references are displayed. The copy writes the actual source.
+            // Why: Preview compares quantities in the new axes before the copy assigns their sources.
             write_fields(&mut r, &changes, row.source.author);
             Ok(r)
         };
