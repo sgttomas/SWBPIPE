@@ -76,7 +76,7 @@ fn override_only_choices_consult_the_current_family_on_creation_edit_clear_and_r
         }
         let before = history.model().stored().to_owned();
         let steps = json!(history.steps().collect::<Vec<_>>());
-        // Removing the second step would replay the clear against a guide.
+        // Why: Removing the second step would replay the clear against a guide.
         history
             .travel(t.actor, "undo", Travel::UndoStep(2))
             .unwrap_err();
