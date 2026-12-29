@@ -96,8 +96,8 @@ test("bulk addition and removal use exact identities and retain the requested or
   await click("Remove "+escaped+" from selection");
   assert.equal(screen.getByTestId("bulk-change-scope").textContent,"1 selected entity.");
   choose("Add target",escaped);
-  enter("Change","material");
-  enter("Material","M");
+  choose("Change","Reassign the material");
+  choose("Material","M");
   assert.deepEqual([...screen.getByTestId("bulk-change-affected").querySelectorAll("tbody tr")].map(tr=>tr.firstChild?.textContent),["n 1",escaped]);
   await click("Apply bulk change");
   assert.deepEqual(calls[0].changes.map(c=>c.arguments.target),["n 1","n  1"]);
@@ -105,14 +105,14 @@ test("bulk addition and removal use exact identities and retain the requested or
 
 test("component inspection, node ends, span and bare pipe selectors distinguish all choices", () => {
   trial(components,records("node"));
-  enter("Component kind","tee");
+  choose("Component kind","tee");
   for (const label of ["From node","To node","Branch node"]) options(label);
   cleanup();
   trial(components,records("tee"));
   options("Inspect component");
   cleanup();
   trial(components,records("pipe"));
-  enter("Component kind","expansion_joint");
+  choose("Component kind","expansion joint");
   options("Span to replace");
   cleanup();
   trial(settings,records("pipe"));
@@ -124,7 +124,7 @@ test("case and temperature edits keep the selected record, including a carriage 
   const {calls} = trial(conditions,[...records("case"),row("case",prompt)],{offered:offers("set_load_case_condition_use")});
   options("Condition case",[...ids,prompt],prompt);
   choose("Condition case",'"n\\r1"');
-  enter("Added weight from condition sets","Yes");
+  choose("Added weight from condition sets","Yes");
   await click("Apply condition use");
   assert.equal(calls[0].changes[0].arguments.target,"n\r1");
   cleanup();
@@ -133,7 +133,7 @@ test("case and temperature edits keep the selected record, including a carriage 
   cleanup();
   const points = ids.map(id=>row("material_point",id,{material:entered("steel")}));
   const temp = trial(materials,[row("material","steel"),...points],{offered:offers("delete_material_point")});
-  enter("Material","steel");
+  choose("Material","steel");
   options("Temperature point",ids,"Add a temperature point");
   choose("Temperature point",escaped);
   await click("Remove temperature point");
@@ -149,13 +149,13 @@ test("pressure case, region, joint and both existing terminals keep exact IDs",a
   options("Pressure case");
   cleanup();
   trial(pressure,[row("case","load"),...records("pressure_region")]);
-  enter("Pressure case","load");
+  choose("Pressure case","load");
   options("Pressure region to edit",ids,"Add a pressure region to this case");
   cleanup();
   const {calls} = trial(pressure,[row("case","load"),row("pressure_region","region"),...records("end")],
     {offered:offers("set_field")});
-  enter("Pressure case","load");
-  enter("Pressure region to edit","region");
+  choose("Pressure case","load");
+  choose("Pressure region to edit","region");
   fireEvent.click(screen.getByLabelText("Replace terminals"));
   options("Terminal 1");
   options("Terminal 2");
@@ -168,8 +168,8 @@ test("pressure case, region, joint and both existing terminals keep exact IDs",a
 test("bulk condition assignment transfers a FEFF-only pipe unchanged",async () => {
   const {calls} = trial(bulk,[row("condition","set"),row("pipe","\ufeff")],{offered:offers("assign_condition_set")});
   choose("Add target",invisible);
-  enter("Change","condition-set");
-  enter("Condition set","set");
+  choose("Change","Assign condition set");
+  choose("Condition set","set");
   enter("Assignment ID for "+invisible,"assignment");
   enter("Contents name","Water");
   await click("Apply bulk change");
@@ -181,11 +181,11 @@ test("boundary members use the exact chosen node even beside its trimmed twin",a
   options("Boundary node",[...ids,"\ufeffn 1"]);
   enter("Boundary ID","B");
   enter("Boundary label","Pump");
-  enter("Boundary kind","equipment");
+  choose("Boundary kind","equipment");
   enter("Equipment reference","P");
   enter("Boundary provenance","Test");
-  enter("Boundary coordinate system","global");
-  for (const dof of DOFS) enter(dof+" mode",dof==="UX"?"rigid":"free");
+  choose("Boundary coordinate system","global");
+  for (const dof of DOFS) choose(dof+" mode",dof==="UX"?"rigid":"free");
   for (const [label,node] of [['"\\ufeffn\\u00201"',"\ufeffn 1"],[invisible,"\ufeff"]]) {
     choose("Boundary node",label);
     await click("Create boundary");
@@ -197,7 +197,7 @@ test("boundary members use the exact chosen node even beside its trimmed twin",a
 test("a new support may select an invisible node without submitting an empty choice",async () => {
   const {calls} = trial(supports,records("node"),{offered:offers("create_support")});
   enter("Support ID","new");
-  enter("Support family","guide");
+  choose("Support family","Guide");
   await click("Restrain UY");
   assert.ok(!select("Support node").checkValidity());
   choose("Support node",invisible);
@@ -208,8 +208,8 @@ test("a new support may select an invisible node without submitting an empty cho
 test("the existing condition assignment selector transfers the exact condition ID",async () => {
   const {calls} = trial(conditions,[row("condition","\ufeff"),row("pipe","pipe")],{offered:offers("assign_condition_set")});
   enter("Assignment id","item");
-  enter("Condition set","\ufeff");
-  enter("Assigned pipe","pipe");
+  choose("Condition set",invisible);
+  choose("Assigned pipe","pipe");
   enter("Contents name","Water");
   await click("Assign condition set");
   assert.deepEqual(calls[0].changes[0].arguments.values,{element:"pipe",condition:"\ufeff",contents_name:"Water"});
@@ -222,4 +222,59 @@ test("blank and padded IDs fail while ordinary typed fields keep their own valid
   assert.throws(()=>text(data,"assignment"),/Enter/);
   data.set("assignment","  typed  ");
   assert.equal(text(data,"assignment"),"  typed  ");
+});
+
+const basisIds = [...ids,"Choose…",'"Choose…"'];
+const bases = basisIds.map((id,i) => row("material_basis",id,{name:entered("Basis "+i)}));
+
+test("a point can be created using only the chosen invisible basis",async () => {
+  const {calls} = trial(materials,[row("material","steel"),...bases],{offered:offers("create_material_point")});
+  choose("Material","steel");
+  options("Point basis",basisIds);
+  enter("Temperature point ID","hot");
+  choose("Point basis",invisible);
+  await click("Add temperature point");
+  assert.deepEqual(calls[0].expected,{model:4});
+  assert.deepEqual(calls[0].changes[0].arguments,{
+    target:"hot",position:bases.length+1,values:{material:"steel",basis:"\ufeff"}
+  });
+});
+
+test("a point shows the stored basis and refuses simultaneous replacement and removal",async () => {
+  const point = row("material_point","hot",{material:entered("steel"),basis:entered("n  1"),notes:entered("prior")});
+  const {calls} = trial(materials,[row("material","steel"),...bases,point],{offered:offers("set_field")});
+  choose("Material","steel");
+  choose("Temperature point","hot");
+  assert.equal(screen.getByLabelText("hot · Basis").textContent,escaped);
+  choose("Point basis",invisible);
+  enter("Point provenance","checked");
+  fireEvent.click(screen.getByText("Clear individual fields"));
+  const remove = screen.getByRole("checkbox",{name:"Remove basis"});
+  fireEvent.click(remove);
+  await click("Apply temperature point");
+  assert.match(screen.getByRole("alert").textContent!,/either removal or a replacement/);
+  assert.equal(calls.length,0);
+  fireEvent.click(remove);
+  await click("Apply temperature point");
+  assert.deepEqual(calls[0].changes[0].arguments,{
+    target:"hot",record:"material_point",values:{basis:"\ufeff",notes:"checked"}
+  });
+  choose("Point basis","Choose…");
+  enter("Point provenance","");
+  fireEvent.click(remove);
+  await click("Apply temperature point");
+  assert.deepEqual(calls[1].changes[0].arguments,{
+    target:"hot",record:"material_point",values:{},remove:["basis"]
+  });
+});
+
+test("basis headings, details and delete buttons identify the same exact record",async () => {
+  const {calls} = trial(materials,bases,{offered:offers("delete_material_basis")});
+  for (const [label,id] of [["n 1","n 1"],[escaped,"n  1"],[invisible,"\ufeff"],['"n\\r1"',"n\r1"],
+    [JSON.stringify(escaped),escaped],['"Choose…"',"Choose…"]]) {
+    await click("Delete material basis "+label);
+    assert.deepEqual(calls.at(-1)?.changes[0].arguments,{target:id});
+    assert.ok(screen.getByRole("heading",{name:label}));
+    assert.equal(screen.getByLabelText(label+" · Name").textContent,"Basis "+basisIds.indexOf(id));
+  }
 });

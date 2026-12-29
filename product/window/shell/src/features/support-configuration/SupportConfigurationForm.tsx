@@ -95,7 +95,7 @@ export function SupportConfigurationForm(props: EntryProps) {
         <RecordOptions ids={supports.map(row => row.id)} prompt="Create a new support"/>
       </select>
     </label>
-    <Current row={support} recordPrompt="Create a new support" referenceFields={["node"]}/>
+    <Current row={support} recordPrompt="Create a new support" referenceFields={["node","normal_support"]}/>
     {perCase.length > 0 && <section aria-label="Support choices by case">
       <h4>Per-case participation</h4>
       {perCase.map(row => <Current key={row.id} row={row}/>)}
@@ -112,11 +112,12 @@ export function supportChange(
   const values: Record<string,unknown> = {};
   const optional = (key: string) => Boolean(String(data.get(key) ?? "").trim());
   if (!support || data.get("node")) values.node = identityValue(data.get("node"));
+  if (data.get("normal_support")) values.normal_support = identityValue(data.get("normal_support"));
   if (!support) {
     values.family = text(data,"family");
     if (optional("name")) values.name = text(data,"name");
   }
-  for (const key of ["family","stiffness_axis","hanger_type","sense","normal_support","snubber_response",
+  for (const key of ["family","stiffness_axis","hanger_type","sense","snubber_response",
     "hardware","source_reference","load_side_review_reference","notes"]) {
     if (optional(key)) values[key] = text(data,key);
   }
@@ -207,7 +208,7 @@ function SupportEditor({ records, support }: EntryProps & {support?: TableRow}) 
           <Input name="gap" label="Gap" units={lengths}/>
           <Input name="friction_coefficient" label="Friction coefficient" units={["1"]}/>
           <Input name="reference_load" label="Normal reaction" units={forces}/>
-          <Input name="normal_support" label="Reaction source support" options={eligible.map(row => row.id)}/>
+          <Input recordIds name="normal_support" label="Reaction source support" options={eligible.map(row => row.id)}/>
           <p>Choose a support that restrains a translation or bears on a rest, or enter a normal reaction.
             Choosing one replaces the other.</p>
         </FieldGroup>
