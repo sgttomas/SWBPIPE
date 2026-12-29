@@ -95,23 +95,30 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   }
   async function choose(item: ResultRow, refreshOf?: Location) {
     const sequence = ++requested.current;
-    if (!refreshOf) linked.current = undefined;
+    if (!refreshOf && solved === revision) linked.current = undefined;
     select(item.ordinal);
     setNotice(undefined);
     if (!page || !onLocateResult || !canLocate || !revision) return;
+    function failedLookup() {
+      // Why: A failed lookup in an earlier solve must never dismiss the live model's selection.
+      if (refreshOf || solved === revision) return unlink(refreshOf);
+      const prior = linked.current;
+      linked.current = undefined;
+      if (prior) onLocateResult?.(undefined, prior.location);
+    }
     try {
       const target = await locateResult(session, page, item, revision);
       if (requested.current !== sequence || session.snapshot().view?.revision !== revision) return;
       if (!target) {
         setNotice("This reading has no location on the drawing.");
-        return unlink(refreshOf);
+        return failedLookup();
       }
       const location = refreshOf ? {...target, refresh: true} : target;
       linked.current = {ordinal:item.ordinal, location, units:view.units};
       onLocateResult(location, refreshOf);
     } catch (error) {
       if (requested.current === sequence && session.snapshot().view?.revision === revision) {
-        unlink(refreshOf);
+        failedLookup();
         setNotice(error instanceof Error ? error.message : String(error));
       }
     }

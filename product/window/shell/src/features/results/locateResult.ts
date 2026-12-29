@@ -33,6 +33,17 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
       || row.basis_ref?.ref_id !== basis?.ref_id) {
     throw Error("The selected reading is missing or ambiguous in the solved model.");
   }
+  if (kind === "support_reaction_component_v2") {
+    const shown = page.columns.some(([key]) => key === "si_unit") ? found[0].si_shown : found[0].shown;
+    // Why: A combination's array describes the group, while its table can give each row a distinct sign convention.
+    if (data.place !== "support" || row.value !== item.value || shown !== displayed(page, item)
+        || row.metadata?.component !== filterKey(page, item, "component")
+        || row.metadata?.coordinate_system !== filterKey(page, item, "frame")
+        || row.metadata?.location !== filterKey(page, item, "station")
+        || (basis?.ref_type === "load_case" && data.sign !== item.sign)) {
+      throw Error("The support reading and the solved table disagree. Choose the result again.");
+    }
+  }
   const bend = kind === "curved_bend_macro_element_review";
   const id = resultPlace(data.names,row.entity_ref,kind,row.metadata?.location);
   const record = data.names && Object.hasOwn(data.names, row.entity_ref) ? data.names[row.entity_ref].kind : undefined;
