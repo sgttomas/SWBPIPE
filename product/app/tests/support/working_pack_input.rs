@@ -138,7 +138,7 @@ fn deepest_expression_survives_preview_stop_and_history() {
         evaluate(&s, None, &job, json!({"limit":100})).unwrap()["rows"],
         page["rows"]
     );
-    // An unfinished draft remains editable. The evaluator still enforces the expression limit.
+    // Why: An unfinished draft remains editable even when its expression is too deep to evaluate.
     call(
         &s,
         None,

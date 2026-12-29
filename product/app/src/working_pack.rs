@@ -38,17 +38,17 @@ fn written<S: serde::Serializer>(content: &Option<Arc<Value>>, to: S) -> Result<
     content.as_deref().serialize(to)
 }
 
+/// The command carries the draft as a string. Check its decoded keys and bound
+/// every path, including empty containers, before constructing a recursive value.
 fn draft(text: &str) -> Result<Value, String> {
-    // Four steps to the expression, two per aggregate and four to a table cell.
-    // The iterative walk visits every value, including an empty container at the last path.
+    // Why: Four steps to the expression, two per aggregate and four to a table cell exceed the JSON default.
     const MAX_PATH: usize = 4 + 2 * DEEPEST_PART + 4;
     let refusal = Cell::new(None);
     let checked = Canonical::declared(text, |path| {
         if path.len() > MAX_PATH {
             refusal.set(Some("The document nests too deeply for a rule pack"));
         }
-        // The command sees the draft as one string. A reserved member inside it
-        // would let serde_json reinterpret a string as another document.
+        // Why: This member would make serde_json reinterpret a string as another document.
         if path.last().is_some_and(|key| key == "$serde_json::private::RawValue") {
             refusal.set(Some("Reserved RawValue member in rule pack"));
         }
@@ -57,7 +57,6 @@ fn draft(text: &str) -> Result<Value, String> {
     if let Some(reason) = refusal.get() {
         return Err(reason.into());
     }
-    // Only this bounded, canonical draft can exceed serde_json's default nesting.
     let mut reader = serde_json::Deserializer::from_str(checked.text());
     reader.disable_recursion_limit();
     Value::deserialize(&mut reader).map_err(|error| error.to_string())
