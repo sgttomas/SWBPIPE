@@ -32,6 +32,8 @@ if (process.argv[2] === "--verified") {
     assert.throws(() => verifyWindWindow(omitted), /wind-entry launch/);
     return verifyWindWindow(results);
   }, 17]);
+  const { verifyThermalWindow } = await import("../../../checks/real-window/thermal-interval.mjs");
+  comparisons.push([verifyThermalWindow, 11]);
   process.stdout.write(compare(readFileSync(0)));
 } else {
   for (const [read] of comparisons) {

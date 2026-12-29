@@ -16,6 +16,7 @@ import {
   TERMS_BASES, combinationOperandRefusal, buildCreateCombinationTermIntent, combinationChanges, moveTerm, resolveReference,
   termsDraftProblem, type TermDraft
 } from "./combinationAuthoring.js";
+import {ThermalTargets, thermalTargets} from "./ThermalTargets.js";
 import {SeismicTemplateSection} from "./SeismicTemplateSection.js";
 import {canEnterSeismicLoad, seismicFields, SeismicLoadEntry, SeismicSolveStatus} from "./SeismicLoadEntry.js";
 import {SEISMIC_TEMPLATE_LABEL} from "./seismicTemplate.js";
@@ -89,8 +90,9 @@ function loadLocation(data:FormData,category:PrimitiveLoadCategory) {
   if (primitiveLoadAllowsStation(category) && data.has("member")) {
     return {element:text(data,"member"), distance:quantity(data,"distance")};
   }
+  if (category==="thermal") return thermalTargets(data);
   const target = text(data,"target");
-  return category==="thermal" ? {elements:[target]} : category==="distributed_force" ? {element:target}
+  return category==="distributed_force" ? {element:target}
     : primitiveLoadUsesSupportTarget(category) ? {support:target} : {node:target};
 }
 
@@ -146,12 +148,12 @@ function NewLoad({records,project}:EntryProps) {
     },categoryLabel)}
     <div key={category}>
       {category && primitiveLoadAllowsStation(category) ? <PointTarget records={records}/> :
+        category==="thermal" ? <ThermalTargets pipes={ids(records,"pipe")}/> :
         <Input name="target" label={"Target "+kind} options={ids(records,kind)} required/>}
       {category && category!=="thermal" && <>
         {choose("Direction",direction,primitiveLoadDirectionOptions(category),setDirection,directionLabel)}
         <Input name="axes" options={["model"]} required/>
       </>}
-      {category==="thermal" && <small>Enter a signed temperature interval.</small>}
       {category==="distributed_force" && <small>The load covers the whole pipe.</small>}
       <Input key={direction} name="magnitude" units={units} required/>
       {offer && <small>Offered project unit · {offer}. Select a unit to use it.</small>}
