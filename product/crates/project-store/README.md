@@ -75,10 +75,24 @@ which is safe to delete.
 
 ## Runs of a rule pack
 
-A run holds what it was given: the exact pack and library content, the solve and
-the library values. It also holds what it gave: the rules, the cases with their
-warnings, and every evaluation with its value, limit, ratio, reasons, readings
-and entered values.
+A run identifies the saved or draft pack, the solve, and the library values
+it was given. It holds the rules, the cases with their warnings, and every
+evaluation with its value, limit, ratio, reasons, readings and entered values.
+
+For a value selected from an opened library, keep the pack's input ID and
+the entered number and unit. The saved source names the record, the file
+without its folder, the exact version label and the SHA-256 of the file
+bytes. Each such input has an `origin` with the same record name, the
+selected field, its unmodified source note and, for `spring_stiffness`,
+the supplied `dof`. The caller verifies the selection against the opened
+library. The store checks that these inputs have distinct IDs and that
+readings under those IDs agree in unit and number, including the sign of zero.
+
+The inputs in their supplied order, including their origins, go into
+`given`. Equal quantities from different fields can therefore be told
+apart. Earlier runs omit `origin` on every input and retain their original
+names. Never infer a field from a quantity. Omit absent members entirely.
+An earlier reader lists and preserves runs with origins as unreadable entries.
 
 - The name of a run is a digest of all of that. The same run recorded again is the
   one the project has. Another outcome, reason, converted number or warning makes

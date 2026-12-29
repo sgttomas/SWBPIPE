@@ -4,13 +4,15 @@ use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use support::{
+    below::{cells, watch},
     exchange::{draft, import, saved},
     history::{Folder, changed, damage, every_row, free, record, rows},
-    runs::{amount, evaluations, reason, run},
+    runs::{amount, evaluations, reason, run, selected},
 };
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{
-    Evaluation, Project, ProjectError, Recorded, Run, RunRule, RunWarning, Source, Standing,
+    Entered, Evaluation, Project, ProjectError, Recorded, Run, RunRule, RunWarning, Source,
+    Standing,
 };
 
 fn solved() -> (Project, Model, String) {
@@ -410,22 +412,11 @@ fn a_run_reads_its_results_from_a_solve_that_is_still_the_one_recorded() {
     assert_eq!(page.evaluations, evaluations()[1..2]);
 }
 
-#[test]
-fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
-    let folder = Folder::new();
-    let (project, model, state) = solved();
-    let name = keep(&project, &run(), &evaluations(), &state).name;
-    let path = folder.file("line.swbpipe");
-    project.save(&path, &model, &free()).unwrap();
-    let act = "UPDATE entry SET body = replace(body, '{\"run\":', '{\"added\":1,\"run\":')";
-    damage(&path, act);
-    // Why: With the digest of the earlier text it would be damage, and not another version's work.
-    let refusal = Project::open(&path, &free()).unwrap().project.runs(&free());
-    assert!(matches!(refusal, Err(ProjectError::Damaged(_))));
+fn write_run_digest(path: &std::path::Path) {
     let digest = {
-        let file = Connection::open(&path).unwrap();
-        let sql = "SELECT e.kind, e.name, s.hash, 'one', e.recorded, e.body
-                   FROM entry e JOIN state s ON s.id = e.state";
+        let file = Connection::open(path).unwrap();
+        let sql = "SELECT e.kind, e.name, s.hash, r.name, e.recorded, e.body
+                   FROM entry e JOIN state s ON s.id = e.state JOIN solve r ON r.id = e.solve";
         file.query_row(sql, [], |row| {
             let mut digest = Sha256::new();
             for column in 0..6 {
@@ -438,7 +429,73 @@ fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
         })
         .unwrap()
     };
-    damage(&path, &format!("UPDATE entry SET digest = '{digest}'"));
+    damage(path, &format!("UPDATE entry SET digest = '{digest}'"));
+}
+
+fn check_listed_inputs(original: Run, change: impl FnOnce(&mut Run)) {
+    let folder = Folder::new();
+    let (project, model, state) = solved();
+    let name = keep(&project, &original, &evaluations(), &state).name;
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+    watch();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    drop(cells());
+    let listed = opened.runs(&free()).unwrap();
+    assert!(cells().is_empty());
+    let head = opened.run(&name, &free()).unwrap();
+    assert!(!cells().is_empty());
+    assert_eq!(head.run, original);
+    assert_eq!(listed, [head]);
+    drop(opened);
+
+    // Why: The entry digest can agree with the body even when its inputs disagree with given.
+    let before = serde_json::to_string(&original).unwrap();
+    let mut changed = original;
+    change(&mut changed);
+    let after = serde_json::to_string(&changed).unwrap();
+    let act = format!("UPDATE entry SET body = replace(body, '{before}', '{after}')");
+    damage(&path, &act);
+    write_run_digest(&path);
+    let opened = Project::open(&path, &free()).unwrap().project;
+    assert!(opened.entries(&free()).unwrap()[0].readable);
+    let damaged = |error: ProjectError| {
+        assert!(matches!(error, ProjectError::Damaged(_)), "{error}");
+        assert!(
+            error.to_string().contains(&format!("Run {name}")),
+            "{error}"
+        );
+    };
+    damaged(opened.run(&name, &free()).unwrap_err());
+    damaged(opened.runs(&free()).unwrap_err());
+}
+
+#[test]
+fn listed_inputs_must_match_the_library_value_given() {
+    check_listed_inputs(run(), |run| run.library[0].value.value = 42.0);
+}
+
+#[test]
+fn listed_inputs_must_match_the_pack_given_even_without_a_library() {
+    let mut original = run();
+    original.library.clear();
+    check_listed_inputs(original, |run| run.pack_id = "other".into());
+}
+
+#[test]
+fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
+    let folder = Folder::new();
+    let (project, model, state) = solved();
+    let name = keep(&project, &run(), &evaluations(), &state).name;
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let act = "UPDATE entry SET body = replace(body, '{\"run\":', '{\"added\":1,\"run\":')";
+    damage(&path, act);
+    // Why: With the digest of the earlier text it would be damage, and not another version's work.
+    let refusal = Project::open(&path, &free()).unwrap().project.runs(&free());
+    assert!(matches!(refusal, Err(ProjectError::Damaged(_))));
+    write_run_digest(&path);
     let opened = Project::open(&path, &free()).unwrap().project;
     let heads = opened.entries(&free()).unwrap();
     assert_eq!((heads[0].name.as_str(), heads[0].readable), (&*name, false));
@@ -517,5 +574,291 @@ fn the_list_of_runs_shows_no_altered_head_and_hides_no_lost_one() {
         let refusal = opened.runs(&free()).expect_err(act).to_string();
         assert!(refusal.contains(said), "{act}: {refusal}");
         assert_eq!(opened.run(&names[2], &free()).unwrap().count(), 5, "{act}");
+    }
+}
+
+#[test]
+fn equal_library_values_keep_the_selected_field_after_copy_and_move() {
+    let (project, model, state) = solved();
+    let folder = Folder::new();
+    let other = Folder::new();
+    let mut input = selected("cold_load");
+    let mut all = evaluations();
+    all[0].entered.push(Entered {
+        input_id: input.input_id.clone(),
+        read: input.value.clone(),
+    });
+    let mut given = std::collections::HashSet::new();
+    let mut expected = Vec::new();
+    let mut remember = |input| {
+        let run = Run {
+            library: vec![input],
+            ..run()
+        };
+        let first = keep(&project, &run, &all, &state);
+        assert!(first.new);
+        let head = project.run(&first.name, &free()).unwrap();
+        assert!(given.insert(head.given));
+        expected.push((first.name, run));
+    };
+    for field in ["cold_load", "hot_load", "installed_load"] {
+        remember(selected(field));
+    }
+    input.origin.as_mut().unwrap().note.push('\0');
+    remember(input.clone());
+    input.origin = None;
+    remember(input);
+    let original = folder.file("store");
+    let copied = other.file("copy");
+    let moved = other.file("moved");
+    project.save(&original, &model, &free()).unwrap();
+    drop(project);
+    std::fs::copy(&original, &copied).unwrap();
+    std::fs::rename(&original, &moved).unwrap();
+    for path in [copied, moved] {
+        let p = Project::open(&path, &free()).unwrap().project;
+        assert_eq!(p.runs(&free()).unwrap().len(), expected.len());
+        for (name, run) in &expected {
+            assert_eq!(&p.run(name, &free()).unwrap().run, run);
+            assert_eq!(p.run_page(name, 0, 10, &free()).unwrap().evaluations, all);
+            let again = keep(&p, run, &all, &state);
+            assert!(!again.new);
+            assert_eq!(&again.name, name);
+        }
+    }
+}
+
+#[test]
+fn absent_origins_are_omitted_and_null_or_unrecognized_members_cannot_be_dropped() {
+    let old = run();
+    let bytes = serde_json::to_string(&old).unwrap();
+    assert!(!bytes.contains("\"origin\""));
+    assert_eq!(serde_json::from_str::<Run>(&bytes).unwrap(), old);
+    let mut new = old;
+    new.library = vec![selected("hot_load")];
+    let wire = serde_json::to_value(&new).unwrap();
+    assert!(wire["library"][0]["origin"].get("dof").is_none());
+    for member in ["record", "field", "note", "dof", "other"] {
+        let mut bad = wire.clone();
+        bad["library"][0]["origin"][member] = serde_json::Value::Null;
+        assert!(serde_json::from_value::<Run>(bad).is_err(), "{member}");
+    }
+    let mut bad = wire;
+    bad["library"][0]["origin"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<Run>(bad).is_err());
+}
+
+#[test]
+fn a_named_input_needs_one_consistent_source_and_matching_readings() {
+    let (p, _, state) = solved();
+    let mut r = Run {
+        library: vec![selected("hot_load")],
+        ..run()
+    };
+    let refuse = |input: &Run, all: &[Evaluation]| {
+        let result = p.record_run(input, || all.iter().cloned(), &state, "one", &free());
+        assert!(matches!(result, Err(ProjectError::Refused(_))), "{input:?}");
+    };
+    for (path, value) in [
+        ("/input_id", " x"),
+        ("/input_id", "a\0b"),
+        ("/origin/field", ""),
+        ("/origin/field", "x.y"),
+        ("/origin/field", "0load"),
+        ("/origin/field", "Cold_load"),
+        ("/origin/field", "_load"),
+        ("/origin/field", "a\0b"),
+        ("/origin/note", "  "),
+        ("/origin/record", "Other"),
+        ("/source/name", "Other"),
+        ("/source/file", "x\0"),
+        ("/source/file", "a/b"),
+        ("/source/version", " "),
+        ("/source/version", "v\0"),
+        ("/source/content_sha256", "abcd"),
+        ("/source/content_sha256", &"G".repeat(64)),
+        ("/value/unit", ""),
+        ("/value/unit", "N\0"),
+    ] {
+        let mut bad = serde_json::to_value(&r).unwrap();
+        *bad["library"][0].pointer_mut(path).unwrap() = value.into();
+        refuse(&serde_json::from_value(bad).unwrap(), &[]);
+    }
+    let mut bad = r.clone();
+    for record in ["", " padded", "x\0y"] {
+        let Source::Saved { name, .. } = &mut bad.library[0].source else {
+            unreachable!()
+        };
+        *name = record.into();
+        bad.library[0].origin.as_mut().unwrap().record = record.into();
+        refuse(&bad, &[]);
+    }
+    bad = r.clone();
+    bad.library[0].source = draft("1", None);
+    refuse(&bad, &[]);
+    bad = r.clone();
+    bad.library.push(selected("cold_load"));
+    refuse(&bad, &[]);
+    bad.library[1].input_id = "another".into();
+    bad.library[1].origin = None;
+    refuse(&bad, &[]);
+    bad.library.reverse();
+    refuse(&bad, &[]);
+    for (field, axis) in [
+        ("cold_load", Some("UY")),
+        ("spring_stiffness", None),
+        ("spring_stiffness", Some("RX")),
+    ] {
+        let mut bad = r.clone();
+        let o = bad.library[0].origin.as_mut().unwrap();
+        o.field = field.into();
+        o.dof = axis.map(String::from);
+        refuse(&bad, &[]);
+    }
+    let mut all = evaluations();
+    r.library[0].value = amount(0., "1");
+    r.library[0].origin.as_mut().unwrap().field = "variation_limit".into();
+    for read in [amount(-0., "1"), amount(0., "N")] {
+        all[0].entered = vec![Entered {
+            input_id: r.library[0].input_id.clone(),
+            read,
+        }];
+        refuse(&r, &all);
+    }
+    assert!(p.entries(&free()).unwrap().is_empty());
+    all[0].entered[0].read = r.library[0].value.clone();
+    for axis in ["UX", "UY", "UZ"] {
+        let mut rate = selected("spring_stiffness");
+        rate.input_id = "rate".into();
+        rate.value = amount(7100., "N/m");
+        rate.origin.as_mut().unwrap().dof = Some(axis.into());
+        r.library.truncate(1);
+        r.library.push(rate);
+        let first = keep(&p, &r, &all, &state);
+        assert!(first.new);
+        assert_eq!(p.run(&first.name, &free()).unwrap().run, r);
+    }
+}
+
+#[test]
+fn listed_inputs_cannot_lose_the_selected_library_field() {
+    let original = Run {
+        library: vec![selected("cold_load")],
+        ..run()
+    };
+    check_listed_inputs(original, |run| run.library[0].origin = None);
+}
+
+#[test]
+fn changing_a_library_field_cannot_pass_as_the_run_that_was_recorded() {
+    let (p, model, state) = solved();
+    let folder = Folder::new();
+    let input = Run {
+        library: vec![selected("cold_load")],
+        ..run()
+    };
+    let name = keep(&p, &input, &evaluations(), &state).name;
+    let path = folder.file("original");
+    p.save(&path, &model, &free()).unwrap();
+    for (act, consistent) in [
+        (
+            "UPDATE entry SET body=replace(body,'cold_load','hot_load')",
+            true,
+        ),
+        (
+            r#"UPDATE entry SET body=replace(body,'"record":"Plover','"record":"Other')"#,
+            false,
+        ),
+        (
+            "UPDATE entry SET body=json_set(body,'$.run.library[0].source.file','a/b')",
+            false,
+        ),
+    ] {
+        let copy = folder.file("altered");
+        std::fs::copy(&path, &copy).unwrap();
+        damage(&copy, act);
+        write_run_digest(&copy);
+        let opened = Project::open(&copy, &free()).unwrap().project;
+        assert_eq!(opened.entries(&free()).unwrap()[0].readable, consistent);
+        for read in [
+            opened.run(&name, &free()).map(drop),
+            opened.run_page(&name, 0, 1, &free()).map(drop),
+            opened.run_at(&name, &[0], &free()).map(drop),
+            opened.standings(&name, "", &free()).map(drop),
+        ] {
+            assert!(
+                matches!(read, Err(ProjectError::Damaged(_))),
+                "{act}: {read:?}"
+            );
+        }
+        assert!(matches!(
+            opened.record_run(&input, || evaluations().into_iter(), &state, "one", &free()),
+            Err(ProjectError::Damaged(_))
+        ));
+        let listed = opened.runs(&free());
+        assert!(
+            matches!(listed, Err(ProjectError::Damaged(_))),
+            "{act}: {listed:?}"
+        );
+    }
+}
+
+#[test]
+fn a_changed_library_reading_is_refused_before_reading_the_outcomes() {
+    use support::below::{Cell, REAL};
+    watch();
+    for (field, value, act, stored) in [
+        (
+            "cold_load",
+            amount(875., "N"),
+            "UPDATE entered SET value=876.0",
+            876.0_f64,
+        ),
+        (
+            "cold_load",
+            amount(875., "kN"),
+            "UPDATE entered SET unit='N'",
+            875.0,
+        ),
+        (
+            "variation_limit",
+            amount(0., "1"),
+            "UPDATE entered SET value=-0.0",
+            -0.0,
+        ),
+    ] {
+        let (p, model, state) = solved();
+        let mut input = selected(field);
+        input.value = value.clone();
+        let mut one = evaluations().remove(0);
+        one.entered = vec![Entered {
+            input_id: input.input_id.clone(),
+            read: value,
+        }];
+        let run = Run {
+            library: vec![input],
+            ..run()
+        };
+        let name = keep(&p, &run, &[one], &state).name;
+        let folder = Folder::new();
+        let path = folder.file("reading");
+        p.save(&path, &model, &free()).unwrap();
+        drop(p);
+        damage(&path, act);
+        let opened = Project::open(&path, &free()).unwrap().project;
+        drop(cells());
+        assert!(
+            matches!(opened.run(&name, &free()), Err(ProjectError::Damaged(_))),
+            "{act}"
+        );
+        // Why: The final digest would also reject the edit, after reading every outcome.
+        assert_eq!(
+            cells(),
+            [Cell {
+                class: REAL,
+                bits: stored.to_bits()
+            }],
+            "{act}"
+        );
     }
 }

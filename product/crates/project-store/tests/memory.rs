@@ -1613,3 +1613,68 @@ fn warning_codes_and_shared_references_are_covered_even_without_result_rows() {
         assert_eq!(stored.price(&Need::Rows(1)).unwrap(), ordinary);
     }
 }
+
+#[test]
+fn library_origins_are_measured_before_recording_and_checking_a_duplicate() {
+    let _alone = alone();
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let seed = Project::new().unwrap();
+    record(&seed, &model, "one", &rows(1.));
+    let base = folder.file("base");
+    seed.save(&base, &model, &free()).unwrap();
+    let mut run = run();
+    run.library = (0..1025)
+        .map(|i| {
+            let mut input = support::runs::selected("cold_load");
+            input.input_id = format!("input{i}");
+            input
+        })
+        .collect();
+    // Why: NUL needs six bytes on disk. Measuring only the decoded note misses most of the cost.
+    let ask = |run: &Run| {
+        let never = || -> std::vec::IntoIter<Evaluation> { panic!("read before grant") };
+        match seed.record_run(run, never, &state, "one", &Pool::of(0)) {
+            Err(ProjectError::Memory { bytes, .. }) => bytes,
+            other => panic!("{other:?}"),
+        }
+    };
+    let before = ask(&run);
+    let extra = "Δ\0".repeat(65537);
+    run.library[0]
+        .origin
+        .as_mut()
+        .unwrap()
+        .note
+        .push_str(&extra);
+    let encoded = serde_json::to_vec(&extra).unwrap().len() - 2;
+    assert_eq!(ask(&run) - before, 24 * encoded as u64);
+    let all = evaluations();
+    let keep =
+        |p: &Project, pool: &Pool| p.record_run(&run, || all.iter().cloned(), &state, "one", pool);
+    let fresh = || Project::open(&base, &free()).unwrap().project;
+    prepared("library write", fresh, keep);
+    let project = fresh();
+    let pool = free();
+    let first = keep(&project, &pool).unwrap();
+    assert!(first.new && pool.now() > 0);
+    project.run(&first.name, &free()).unwrap();
+    metered("library checked duplicate", |grant| keep(&project, grant));
+    let path = folder.file("kept");
+    project.save(&path, &model, &free()).unwrap();
+    assert_eq!(pool.now(), 0);
+    let reopened = || Project::open(&path, &free()).unwrap().project;
+    prepared("library duplicate", reopened, |p, pool| {
+        let again = keep(p, pool)?;
+        assert!(!again.new && again.name == first.name);
+        Ok(())
+    });
+    prepared("library first page", reopened, |p, pool| {
+        p.run_page(&first.name, 0, 1, pool)
+    });
+    prepared("library head", reopened, |p, pool| p.run(&first.name, pool));
+    prepared("library entries", reopened, |p, pool| p.entries(pool));
+    prepared("library runs", reopened, |p, pool| p.runs(pool));
+    assert_eq!(reopened().run(&first.name, &free()).unwrap().run, run);
+}

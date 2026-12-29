@@ -8,6 +8,7 @@ pub mod comparison;
 mod digests;
 mod entries;
 mod format;
+mod library_input;
 mod memory;
 mod model_document_file;
 mod model_document_save;
@@ -29,6 +30,7 @@ pub use entries::{
     Source,
 };
 pub use format::{FORMAT_VERSION, NAME_BYTES};
+pub use library_input::{LibraryInput, LibraryOrigin};
 pub use memory::{Lease, Memory};
 pub use model_document_file::{Opened, open};
 pub use model_document_save::{Saved, save};
@@ -38,8 +40,8 @@ pub use project_open::{OpenedProject, Project, ProjectError, ProjectFile, Projec
 pub use project_save::SavedProject;
 pub use results_read::{Need, SolveTable};
 pub use runs::{
-    Entered, Evaluation, LibraryInput, Outcome, Place, Reason, Recorded, RowRead, Run, RunCase,
-    RunRule, RunWarning,
+    Entered, Evaluation, Outcome, Place, Reason, Recorded, RowRead, Run, RunCase, RunRule,
+    RunWarning,
 };
 pub use runs_read::{RunHead, RunPage, Standing};
 pub use solves::{Annotation, CaseEnd, CaseOutcome, NewSolve, SolveHead, Solver, StateHead};

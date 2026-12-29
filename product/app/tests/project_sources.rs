@@ -95,11 +95,13 @@ fn example_run(source: Source, limit: f64) -> (Run, Vec<Evaluation>) {
         }],
         library: vec![
             LibraryInput {
+                origin: None,
                 input_id: "used".into(),
                 value: quantity(90.),
                 source: saved("c"),
             },
             LibraryInput {
+                origin: None,
                 input_id: "other".into(),
                 value: quantity(90.),
                 source: saved("d"),
@@ -535,6 +537,7 @@ fn size_refusals_survive_both_nested_readers_and_smaller_pages_recover() {
         let (mut run, mut rows) = example_run(saved("b"), 80.);
         run.library = (0..count)
             .map(|i| LibraryInput {
+                origin: None,
                 input_id: format!("input-{i}"),
                 value: quantity(90.),
                 // Why: The 129-input case must fit the byte limit to isolate the input cap.
