@@ -27,8 +27,7 @@ export const frameRows: readonly ResultRow[] = supplied.map(([frame, unit, value
   ] };
 });
 
-// DEL-07-01 REQ-004. First numeric appearances give N, mm, rad across all frames
-// and rad, mm within model. Ties and the blank tail retain publication order.
+// Why: Filtering changes which unit has the first numeric reading, so the unit groups can change order.
 export const frameOrder = {
   all: {
     publication: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
