@@ -66,6 +66,7 @@ function drive(plan, { document, driver = DRIVER, transformCallback, timer = set
     };
     const window = { innerWidth: 1280, innerHeight: 800, __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({
       content: node[pseudo] ?? "none", pointerEvents: node.pointerEvents, getPropertyValue: name => node[name] ?? "",
+      overflowX: node.overflowX ?? "visible", overflowY: node.overflowY ?? "visible",
     }) };
     vm.runInNewContext(driver, { window, document, setTimeout: timer, Date: clock, Promise,
       Error, String, JSON, TextEncoder, MessageChannel:channel, Event, productSession });
@@ -200,6 +201,124 @@ test("Results messages include any unexpected notice after opening an empty proj
   assert.deepEqual(await observed(), [{ label: "Window results messages", value: '["Recorded solves","Run Solve"]' }]);
   panel.hidden = true;
   assert.equal((await drive(script, trial)).report.completed, false);
+});
+
+function resultsPage() {
+  const trial = page();
+  const { document } = trial;
+  const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const panel = { overflowY: "auto", clientLeft: 0, clientTop: 0, clientWidth: 210, clientHeight: 120,
+    getBoundingClientRect: () => rect(0, 0, 210, 120) };
+  const grid = { ...element({}), parentElement: panel, overflowX: "auto", overflowY: "auto", scrollLeft: 90,
+    offsetHeight: 100, clientWidth: 180, clientHeight: 97, clientLeft: 1, clientTop: 1,
+    getBoundingClientRect: () => rect(9, 9, 200, 100),
+    scrollBy({ left }) { this.scrollLeft = Math.max(0, Math.min(300, this.scrollLeft + left)); },
+  };
+  const headers = ["Component", "Sign convention"].map(text => ({
+    ...element({ tag: "th", text: text + " ↕" }), get innerText() { return this.textContent; },
+    getBoundingClientRect: () => rect(10, 10, 180, 30),
+  }));
+  const cells = ["component", "sign_convention"].map((column, cellIndex) => ({
+    ...element({ tag: "td", text: cellIndex ? "First line, second line, last line" : "Fy" }),
+    get innerText() { return this.textContent; }, cellIndex, isConnected: true, dataset: { column },
+    getBoundingClientRect: () => rect((cellIndex ? 310 : 10) - grid.scrollLeft, 40, 180, 67),
+  }));
+  const row = { ...element({ tag: "tr" }), cells, getBoundingClientRect: () => rect(10 - grid.scrollLeft, 40, 480, 67) };
+  const body = { ...element({ tag: "tbody" }), rows: [row] };
+  const table = { ...element({ tag: "table" }), tBodies: [body], tHead: { rows: [{ cells: headers }] },
+    closest: selector => selector === ".results-grid" ? grid : null };
+  const heading = element({ text: "selected-job" });
+  heading.previousElementSibling = element({ text: "Revision 3" });
+  const picker = { ...element({ tag: "select" }), selectedOptions: [{ value: "selected-job", label: "Revision 3 · Solve" }] };
+  const tables = [table], covers = [];
+  document.querySelectorAll = selector => ({
+    'table[aria-label="Solved results"]': tables, 'select[aria-label="Result solve"]': [picker],
+    ".result-state > span[title]": [heading], "body *": covers,
+  })[selector] ?? [];
+  document.documentElement = { clientWidth: 300, clientHeight: 200 };
+  document.createRange = () => ({
+    selectNodeContents(cell) { this.cell = cell; },
+    getClientRects() {
+      const left = this.cell.getBoundingClientRect().left + 10;
+      return this.cell === cells[0] ? [rect(left, 64, 18, 15)]
+        : [rect(left, 46, 151, 15), rect(left, 65, 154, 15), rect(left, 84, 60, 15)];
+    },
+  });
+  document.elementFromPoint = (x, y) => cells.find(cell => {
+    const box = cell.getBoundingClientRect();
+    return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+  });
+  const script = { window: "product", ...plan([{ id: "shown", read: { list: "result row" } }]) };
+  const observe = async () => (await drive(script, trial, () => ({}))).report.steps[0];
+  return { document, grid, panel, cells, headers, body, table, tables, heading, covers, observe };
+}
+
+test("a result row reads the two actual cells across horizontal scroll and restores the grid", async () => {
+  const { grid, cells, observe } = resultsPage();
+  for (const component of ["Fy", "Mz"]) {
+    cells[0].textContent = component;
+    const result = await observe();
+    assert.deepEqual(result.observed, [{ label: "Window result row", value: JSON.stringify([component, cells[1].innerText]) }]);
+    assert.equal(grid.scrollLeft, 90);
+  }
+});
+
+test("a scrollbar can leave a 67px result row below a 30px header eight pixels short of readable text", async () => {
+  const { grid, observe } = resultsPage();
+  assert.equal(grid.offsetHeight, 100);
+  grid.clientHeight = 81; // Last line ends at 89 relative to the client top.
+  assert.match((await observe()).error, /Clipped result row/);
+  grid.clientHeight = 96; // Text fits, but the complete row does not.
+  assert.match((await observe()).error, /Clipped result row/);
+  assert.equal(grid.scrollLeft, 90);
+});
+
+test("a result reading fails on clipping, covers, a stale solve or a malformed first row", async () => {
+  for (const [change, reason] of [
+    [({ headers }) => { headers[1].getBoundingClientRect = () => ({ width: 180, height: 31, bottom: 41 }); }, /Clipped result row/],
+    [({ panel }) => { panel.clientHeight = 106; }, /Clipped result row/],
+    [({ document }) => { document.documentElement.clientHeight = 106; }, /Clipped result row/],
+    [({ document }) => { document.documentElement.clientWidth = 110; }, /Clipped result text/],
+    [({ grid }) => { grid.overflowX = "hidden"; }, /Cannot scroll/],
+    [({ grid }) => { grid.scrollBy = () => {}; }, /Clipped result text/],
+    [({ document }) => {
+      const hit = document.elementFromPoint;
+      document.elementFromPoint = (x, y) => y >= 91 ? null : hit(x, y);
+    }, /Covered work area/],
+    [({ covers }) => covers.push({ ...element({}), pointerEvents: "none",
+      getBoundingClientRect: () => ({ left: 35, right: 38, top: 85, bottom: 98, width: 3, height: 13 }) }), /Covered work area/],
+    [({ document }) => {
+      const create = document.createRange;
+      document.createRange = () => {
+        const range = create(), lines = range.getClientRects.bind(range);
+        range.getClientRects = () => lines().map((line, i) => i === 2 ? { ...line, bottom: 108 } : line);
+        return range;
+      };
+    }, /Clipped result text/],
+    [({ document }) => { document.createRange = () => ({ selectNodeContents() {}, getClientRects: () => [] }); }, /Missing result lines/],
+    [({ heading }) => { heading.textContent = "old-job"; }, /disagree/],
+    [({ tables, table }) => tables.push(table), /expected one results table/],
+    [({ table }) => { table.hidden = true; }, /expected one results table/],
+    [({ table }) => { table.closest = () => null; }, /Incomplete result row/],
+    [({ body }) => { body.rows = []; }, /Incomplete result row/],
+    [({ body }) => { body.rows.unshift({ ...body.rows[0], hidden: true }); }, /Incomplete result row/],
+    [({ cells }) => { cells[1].hidden = true; }, /Incomplete result row/],
+    [({ cells }) => { cells[1].textContent = "  "; }, /Missing result text/],
+    [({ headers }) => { headers[1].textContent = "ID"; }, /Mislabelled/],
+    [({ cells }) => { cells[0].dataset.column = "other"; }, /expected one component/],
+    [({ cells }) => { cells[1].dataset.column = "component"; }, /expected one component/],
+    [({ grid, cells }) => {
+      const scroll = grid.scrollBy.bind(grid);
+      grid.scrollBy = delta => { scroll(delta); if (grid.scrollLeft > 90) cells[0].textContent = "changed"; };
+    }, /changed while scrolling/],
+  ]) {
+    const trial = resultsPage();
+    change(trial);
+    const result = await trial.observe();
+    assert.match(result.error, reason);
+    assert.deepEqual(result.observed, []);
+    assert.equal(trial.grid.scrollLeft, 90);
+  }
 });
 
 test("the layout inventory reads the displayed endpoints and signed offsets in row order", async () => {
