@@ -296,6 +296,9 @@ fn reopens_original_and_repeat_solves_after_a_coordinate_change() {
         ] {
             let reason =
                 recorded_pdf(&opened.project, &wrong, kinds(), parts, &Available).unwrap_err();
+            if wrong.solve == "absent" {
+                assert_eq!(reason.to_string(), "The history has no solve absent.");
+            }
             assert!(matches!(reason, ProjectError::Refused(_)), "{reason}");
         }
     }

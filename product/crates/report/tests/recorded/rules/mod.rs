@@ -821,3 +821,124 @@ fn a_converted_value_rounded_to_the_limit_retains_the_recorded_decision() {
         assert!(text.contains(expected), "{text}");
     }
 }
+
+#[test]
+fn prepared_sections_hold_only_the_sources_they_are_printing() {
+    use std::{collections::BTreeMap, sync::Mutex};
+    use swbpipe_report::prepare_recorded_pdf;
+
+    #[derive(Debug, Default)]
+    struct Ledger {
+        held: BTreeMap<String, u64>,
+        peak: u64,
+        limit: Option<u64>,
+        calls: usize,
+        cancel: Option<usize>,
+        saw_results: bool,
+        printed_page: bool,
+    }
+    impl Ledger {
+        fn live(&self) -> u64 {
+            self.held.values().sum()
+        }
+        fn has(&self, name: &str) -> bool {
+            self.held.get(name).is_some_and(|n| *n > 0)
+        }
+    }
+    #[derive(Default)]
+    struct Pool(Arc<Mutex<Ledger>>);
+    #[derive(Debug)]
+    struct Grant(Arc<Mutex<Ledger>>, String, u64);
+    impl Lease for Grant {
+        fn shrink_to(&mut self, bytes: u64) {
+            *self.0.lock().unwrap().held.get_mut(&self.1).unwrap() -= self.2 - bytes;
+            self.2 = bytes;
+        }
+    }
+    impl Drop for Grant {
+        fn drop(&mut self) {
+            self.shrink_to(0);
+        }
+    }
+    impl Memory for Pool {
+        fn reserve(&self, what: &str, bytes: u64) -> Result<Box<dyn Lease>, String> {
+            let mut ledger = self.0.lock().unwrap();
+            ledger.calls += 1;
+            let total = ledger.live() + bytes;
+            if ledger.cancel == Some(ledger.calls) || ledger.limit.is_some_and(|max| total > max) {
+                return Err("Stopped".into());
+            }
+            match what {
+                "reading results" => {
+                    assert!(ledger.has("the history") && ledger.has("a model"));
+                    ledger.saw_results = true;
+                }
+                "a run" | "evaluations of a run" => {
+                    assert!(!ledger.has("the history") && !ledger.has("a model"));
+                    assert!(!ledger.has("reading results"));
+                    if what == "evaluations of a run" {
+                        assert!(ledger.has("a run"));
+                        assert!(!ledger.has(what));
+                    }
+                }
+                "PDF output" if ledger.has("evaluations of a run") => {
+                    assert!(ledger.has("a run"));
+                    ledger.printed_page = true;
+                }
+                _ => {}
+            }
+            ledger.peak = ledger.peak.max(total);
+            *ledger.held.entry(what.to_owned()).or_default() += bytes;
+            Ok(Box::new(Grant(self.0.clone(), what.to_owned(), bytes)))
+        }
+    }
+
+    let project = Project::new().unwrap();
+    let id = solve(&project, &model(1.), "scoped", 90.);
+    let (run, rows, _) = evaluated(&project, &id, &many_rules(), 1.);
+    assert!(rows.len() > 128 && !rows.len().is_multiple_of(128));
+    let key = keep(&project, &id, &run, &rows);
+    let parts = RuleOutcomes {
+        run: &key,
+        input: true,
+        cases: true,
+        results: Some(Units::Stored),
+        warnings: true,
+    };
+    // Why: Measure a repeat read. First use can also require store verification.
+    let expected = report(&project, &id, parts);
+    let pool = Pool::default();
+    let prepare = || prepare_recorded_pdf(&project, &id, kinds(), parts, &pool);
+    let first = prepare().unwrap();
+    let (peak, held, calls) = {
+        let ledger = pool.0.lock().unwrap();
+        assert!(ledger.saw_results && ledger.printed_page);
+        assert_eq!(
+            ledger.live(),
+            ledger.held["PDF output"] + ledger.held["PDF chunk directory"]
+        );
+        (ledger.peak, ledger.live(), ledger.calls)
+    };
+    pool.0.lock().unwrap().limit = Some(held + peak - 1);
+    assert!(matches!(prepare(), Err(ProjectError::Memory { .. })));
+    assert_eq!(pool.0.lock().unwrap().live(), held);
+    assert!(first.chunks().flatten().eq(&expected));
+    pool.0.lock().unwrap().limit = Some(held + peak);
+    let replacement = prepare().unwrap();
+    assert_eq!(pool.0.lock().unwrap().live(), held * 2);
+    assert!(replacement.chunks().eq(first.chunks()));
+    drop(replacement);
+    drop(first);
+    assert_eq!(pool.0.lock().unwrap().live(), 0);
+
+    for stop in 1..=calls {
+        *pool.0.lock().unwrap() = Ledger {
+            cancel: Some(stop),
+            ..Default::default()
+        };
+        assert!(
+            matches!(prepare(), Err(ProjectError::Memory { reason, .. }) if reason == "Stopped")
+        );
+        assert_eq!(pool.0.lock().unwrap().live(), 0, "stopped at grant {stop}");
+    }
+}

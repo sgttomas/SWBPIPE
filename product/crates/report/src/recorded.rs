@@ -60,9 +60,10 @@ pub fn recorded_pdf(
 }
 
 /// Prepare the same report as [recorded_pdf] for a caller retaining the output.
-/// The memory provider admits encoder buffers before allocation and the
-/// returned PDF holds its output grants. Other costs, such as formatting
-/// long model labels and grouping warnings, are outside this encoder budget.
+/// Store grants cover the solve, model, result batches, run and run pages
+/// while they are read. The encoder reserves its buffers before allocation
+/// and the returned PDF keeps its output grants. Formatting, grouping
+/// warnings and projecting evaluations still need separate working space.
 pub fn prepare_recorded_pdf(
     project: &Project,
     selected: &Identity,
@@ -70,21 +71,33 @@ pub fn prepare_recorded_pdf(
     parts: RecordedParts<'_>,
     memory: &dyn Memory,
 ) -> Result<PreparedPdf, ProjectError> {
-    let record = project
-        .history(memory)?
-        .into_iter()
-        .flat_map(|state| state.solves)
-        .find(|s| s.solve == selected.solve)
-        .ok_or_else(|| {
-            ProjectError::Refused("The selected solve is absent from this project.".into())
-        })?;
-    // Why: The stored reader takes its revision from its caller. It cannot check a requested revision for us.
-    if record.state != selected.state || record.revision != selected.revision {
-        return Err(ProjectError::Refused(
-            "The selected model state or revision does not match the recorded solve.".into(),
-        ));
+    let (mut report, run) = project.with_solve_head(&selected.solve, memory, |record| {
+        // Why: The stored reader takes its revision from its caller. It cannot check a requested revision for us.
+        if record.state != selected.state || record.revision != selected.revision {
+            return Err(ProjectError::Refused(
+                "The selected model state or revision does not match the recorded solve.".into(),
+            ));
+        }
+        project.with_model(&record.state, memory, |model| {
+            solve_sections(project, selected, kinds, parts, memory, record, model)
+        })?
+    })??;
+    // Why: Only the encoded pages and the caller's run name are needed for the rule section.
+    if let Some(name) = run {
+        crate::rule_outcomes::append(&mut report, project, selected, name, memory)?;
     }
-    let model = project.model(&record.state, memory)?;
+    report.finish()
+}
+
+fn solve_sections<'m, 'r>(
+    project: &Project,
+    selected: &Identity,
+    kinds: Arc<Kinds>,
+    parts: RecordedParts<'r>,
+    memory: &'m dyn Memory,
+    record: &SolveHead,
+    model: &Model,
+) -> Result<(Table<'m>, Option<&'r str>), ProjectError> {
     if model.state_id() != record.state {
         return Err(ProjectError::Refused(
             "The original model does not match the solve's recorded state.".into(),
@@ -112,10 +125,10 @@ pub fn prepare_recorded_pdf(
         RecordedParts::ResultsAndWarnings(units) => (false, false, Some(units), true, None),
     };
     if input {
-        crate::model_input::listing(&mut report, &model)?;
+        crate::model_input::listing(&mut report, model)?;
     }
     if cases {
-        crate::model_input::cases_and_combinations(&mut report, &model)?;
+        crate::model_input::cases_and_combinations(&mut report, model)?;
     }
     if let Some(units) = results {
         project.table(&record.solve)?.read(
@@ -129,11 +142,11 @@ pub fn prepare_recorded_pdf(
                     selected,
                     reader,
                     units,
-                    Some(&model),
+                    Some(model),
                 ))
             },
         )??;
-        add_not_solved(&mut report, &record, &model)?;
+        add_not_solved(&mut report, record, model)?;
     }
     if warnings {
         let table = project.table(&record.solve)?;
@@ -177,13 +190,10 @@ pub fn prepare_recorded_pdf(
             if reader.identity() != selected {
                 return Err("The warning messages do not belong to the selected solve.".into());
             }
-            Ok(add_warnings(&mut report, reader, &record, &cases, &model))
+            Ok(add_warnings(&mut report, reader, record, &cases, model))
         })??;
     }
-    if let Some(name) = run {
-        crate::rule_outcomes::append(&mut report, project, selected, name, memory)?;
-    }
-    report.finish()
+    Ok((report, run))
 }
 
 fn fact(text: &str) -> String {

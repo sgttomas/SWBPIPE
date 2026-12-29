@@ -31,16 +31,6 @@ pub(super) fn append(
         let relations = validate(run)?;
         report.rules()?;
         rule_sources::print(report, &head)?;
-        let mut view = rules::PackEvaluation {
-            rule_pack_id: run.pack_id.clone(),
-            rule_pack: run.pack.clone(),
-            solve: head.solve.clone(),
-            model_state: head.state.clone(),
-            warnings_of_no_case: Default::default(),
-            rules_without_a_case: vec![],
-            rules: Vec::with_capacity(1),
-            evaluations: Vec::with_capacity(1),
-        };
         // Why: Two bounded scans can put impossible readings first without keeping an index of every evaluation.
         for wrong_first in [true, false] {
             if wrong_first && head.no_outcome == 0 {
@@ -48,32 +38,46 @@ pub(super) fn append(
             }
             for first in (0..head.count()).step_by(BATCH) {
                 let count = (head.count() - first).min(BATCH as u64);
-                let page = project.run_page(name, first, count, memory)?;
-                if page.evaluations.len() != count as usize {
-                    return Err(refused("The recorded run has an incomplete page."));
-                }
-                for (offset, item) in page.evaluations.into_iter().enumerate() {
-                    if wrong_first && item.result.is_ok() {
-                        continue;
+                project.with_run_page(name, first, count, memory, |page| {
+                    // Why: A failed print can leave fields moved from this page in the view.
+                    // Drop both inside the callback, before the page grant ends.
+                    let mut view = rules::PackEvaluation {
+                        rule_pack_id: run.pack_id.clone(),
+                        rule_pack: run.pack.clone(),
+                        solve: head.solve.clone(),
+                        model_state: head.state.clone(),
+                        warnings_of_no_case: Default::default(),
+                        rules_without_a_case: vec![],
+                        rules: Vec::with_capacity(1),
+                        evaluations: Vec::with_capacity(1),
+                    };
+                    if page.evaluations.len() != count as usize {
+                        return Err(refused("The recorded run has an incomplete page."));
                     }
-                    let rule = &run.rules[item.rule];
-                    let relation = relations[item.rule];
-                    let evaluation = project_row(run, item, &page.rows)?;
-                    if (evaluation.kind() == Kind::LooksWrong) != wrong_first {
-                        continue;
+                    for (offset, item) in page.evaluations.into_iter().enumerate() {
+                        if wrong_first && item.result.is_ok() {
+                            continue;
+                        }
+                        let rule = &run.rules[item.rule];
+                        let relation = relations[item.rule];
+                        let evaluation = project_row(run, item, &page.rows)?;
+                        if (evaluation.kind() == Kind::LooksWrong) != wrong_first {
+                            continue;
+                        }
+                        let ordinal = usize::try_from(first + offset as u64)
+                            .map_err(|_| refused("The evaluation index is too large."))?;
+                        view.rules.push(rules::RuleRead {
+                            id: rule.id.clone(),
+                            name: rule.name.clone(),
+                            relation,
+                        });
+                        view.evaluations.push(evaluation);
+                        print(report, ordinal, &view)?;
+                        view.evaluations.clear();
+                        view.rules.clear();
                     }
-                    let ordinal = usize::try_from(first + offset as u64)
-                        .map_err(|_| refused("The evaluation index is too large."))?;
-                    view.rules.push(rules::RuleRead {
-                        id: rule.id.clone(),
-                        name: rule.name.clone(),
-                        relation,
-                    });
-                    view.evaluations.push(evaluation);
-                    print(report, ordinal, &view)?;
-                    view.evaluations.clear();
-                    view.rules.clear();
-                }
+                    Ok(())
+                })??;
             }
         }
         Ok(())
