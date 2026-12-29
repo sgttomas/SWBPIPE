@@ -335,18 +335,21 @@ impl Project {
             build: solve.build.into(),
             cases: solve.cases,
         };
-        let text = memory::written(&head)? + context.len() as u64;
-        let text = text + identity.solve.len() as u64;
+        let head_bytes = memory::written(&head)?;
+        let text = context.len() as u64 + identity.solve.len() as u64;
         let written = || {
+            // Why: Use the measured JSON length, including escapes, without a growing buffer.
+            let mut encoded = Vec::with_capacity(head_bytes as usize);
+            serde_json::to_writer(&mut encoded, &head).expect("it was just measured");
             Ok(Written {
                 name: &identity.solve,
                 state,
                 hash: solve.state,
-                head: serde_json::to_string(&head).expect("it was just measured"),
+                head: String::from_utf8(encoded).expect("JSON is UTF-8"),
                 context: &context,
             })
         };
-        store.write_solve(solve.table, written, text, memory)
+        store.write_solve(solve.table, written, head_bytes, text, memory)
     }
 
     /// List every state with the solves recorded against it, in the order they were recorded.

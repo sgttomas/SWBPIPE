@@ -36,11 +36,16 @@ unsafe impl GlobalAlloc for Counted {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let now = NOW.fetch_add(layout.size(), Ordering::SeqCst) + layout.size();
         MOST.fetch_max(now, Ordering::SeqCst);
-        unsafe { System.alloc(layout) }
+        let result = unsafe { System.alloc(layout) };
+        if !result.is_null() {
+            support::below::live_change(layout.size(), 0);
+        }
+        result
     }
     unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
         NOW.fetch_sub(layout.size(), Ordering::SeqCst);
         unsafe { System.dealloc(at, layout) }
+        support::below::live_change(0, layout.size());
     }
 }
 
@@ -1688,4 +1693,92 @@ fn warning_classification_fits_the_messages_and_evaluation_grants() {
     cases.extend((0..4096).map(|_| Basis::new("load_case", "0000")));
     check("excess", &rows, &cases, context, 1);
     assert!(excess.is_empty(), "exceeded warning grants by {excess:?}");
+}
+
+#[test]
+fn recording_repeated_blockers_stays_inside_its_grant() {
+    use swbpipe_project_store::{CaseEnd, CaseOutcome};
+
+    let _alone = alone();
+    watch();
+    let mut data = support::complete();
+    let reason = "a\\b\"\n".repeat(16_384);
+    let places = vec!["some".to_string(); 8193];
+    let mut outcomes = Vec::new();
+    for (kind, basis) in [("case", "load_case"), ("combination", "combination")] {
+        let mut matching = data.records.iter().filter(|row| row.kind == kind);
+        let template = matching.next().unwrap().clone();
+        for i in 1 + matching.count()..24 {
+            let mut row = template.clone();
+            row.id = format!("{kind}-{i}");
+            data.records.push(row);
+        }
+        for row in data.records.iter().filter(|row| row.kind == kind) {
+            outcomes.push(CaseOutcome {
+                basis: basis.into(),
+                id: row.id.clone(),
+                result: CaseEnd::NotSolved {
+                    reason: reason.clone(),
+                    places: places.clone(),
+                },
+            });
+        }
+    }
+    let model = Model::from_records(data).unwrap();
+    let state = model.state_id();
+    let context = serde_json::json!({"diagnostics": [{
+        "code":"BLOCK", "severity":"blocking", "message":reason, "affected_refs":places
+    }]})
+    .to_string();
+    let blocked = telling(&context, "blocked", &state, &[], false);
+    let record_blocked = |pool: &Pool, allowed: bool| {
+        let project = Project::new().unwrap();
+        record(&project, &model, "prior", &rows(1.0)[..1]);
+        let prior = project.table("prior").unwrap();
+        let before = project.history(&free()).unwrap();
+        prior
+            .read(kinds(), 3, Need::Rows(1), &free(), |reader| {
+                let page = reader.page(&query(None, 1))?;
+                // Why: These outcomes belong to the caller. Only the store's subsequent
+                // allocations, including live SQLite requests, count against its grant.
+                let solve = NewSolve {
+                    state: &state,
+                    model: &model,
+                    table: &blocked,
+                    mode: "sparse_interactive",
+                    solver: Solver::Person,
+                    build: "trial",
+                    cases: outcomes.clone(),
+                };
+                cells();
+                let (answer, live) =
+                    support::below::live_peak(|| project.record_solve(solve, pool));
+                assert!(cells().is_empty());
+                if allowed {
+                    answer.unwrap();
+                    println!("Repeated blocker took {}, held {live}", pool.most());
+                    assert!(live <= pool.most());
+                    let history = project.history(&free()).unwrap();
+                    assert_eq!(history[0].solves[1].cases, outcomes);
+                    assert_eq!(history[0].solves[1].rows, 0);
+                    assert_eq!(project.context("blocked", &free()).unwrap(), context);
+                } else {
+                    assert!(matches!(answer, Err(ProjectError::Memory { .. })));
+                    assert!(live < 512 * 1024, "loaded {live} bytes before the grant");
+                    assert_eq!(pool.now(), 0);
+                    assert_eq!(project.history(&free()).unwrap(), before);
+                    assert!(project.table("blocked").is_err());
+                }
+                assert_eq!(page.rows[0].row, reader.page(&query(None, 1))?.rows[0].row);
+                Ok(())
+            })
+            .unwrap();
+    };
+    let measured = free();
+    record_blocked(&measured, true);
+    let taken = measured.most();
+    assert_eq!(measured.now(), 0);
+    record_blocked(&Pool::of(taken), true);
+    record_blocked(&Pool::of(taken - 1), false);
+    record_blocked(&Pool::of(0), false);
 }
