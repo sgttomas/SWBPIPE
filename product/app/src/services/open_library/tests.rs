@@ -510,3 +510,59 @@ fn inspection_preserves_invisible_labels_and_reports_native_whitespace_by_record
     assert!(inspect(&file).unwrap_err().contains("Supply a version"));
     assert_eq!(s.current().0, 2);
 }
+
+#[test]
+fn nul_in_a_library_identity_cannot_escape_as_a_readable_origin() {
+    let s = session(MemoryPool::new(ScriptedHost::normal()));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/library-identity.json");
+    let choose = |path: &Path| s.window_with_dialog(COMMAND, &packet(), &|_| Ok(Some(path.into())));
+    let before = s.current().1.stored().to_owned();
+    let history = s.window("read_history", &packet()).unwrap();
+    let reply = choose(&path).unwrap();
+    assert_eq!(
+        reply["content_sha256"],
+        "1fec808d58449781b6f85c598e86fcd960245329465219f4dbf5774b8c6fe3d7"
+    );
+    assert_eq!(reply["records"].as_array().unwrap().len(), 1);
+    assert_eq!(reply["records"][0]["name"], "Finch");
+    assert_eq!(
+        reply["records"][0]["values"][0],
+        json!({"field":"wall_thickness","value":0.25,"unit":"in","source":"Gauge\0E","dof":null})
+    );
+    assert_eq!(reply["unreadable"][0]["name"], "Fi\0nch");
+    assert!(!reply.to_string().contains("Other gauge"));
+    assert!(
+        s.window_with_dialog(COMMAND, &packet(), &|_| Ok(None))
+            .unwrap()
+            .is_null()
+    );
+    let dir =
+        Folder(std::env::temp_dir().join(format!("swb-library-identity-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let literal = dir.0.join("Literal.json");
+    fs::write(
+        &literal,
+        fs::read_to_string(&path)
+            .unwrap()
+            .replace(r"\u0000", r"\\u0000"),
+    )
+    .unwrap();
+    let control = choose(&literal).unwrap();
+    assert_eq!(
+        control["content_sha256"],
+        "decec8a4f269753b6e213aea7d028e6a751f7bb58a154eb518f609ed78d62f64"
+    );
+    assert_eq!(control["unreadable"], json!([]));
+    let rows = control["records"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    for (name, note) in [("Finch", r"Gauge\u0000E"), (r"Fi\u0000nch", "Other gauge")] {
+        let row = rows.iter().find(|r| r["name"] == name).unwrap();
+        assert_eq!(row["values"][0]["source"], note);
+    }
+    let invalid = dir.0.join("Bad.json");
+    fs::write(&invalid, FILE.replace("Invented trial A", r"A\u0000B")).unwrap();
+    let error = choose(&invalid).unwrap_err();
+    assert!(error.contains("Bad.json") && error.contains("version") && error.contains("NUL"));
+    assert_eq!(s.current().1.stored(), before);
+    assert_eq!(s.window("read_history", &packet()).unwrap(), history);
+}
