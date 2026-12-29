@@ -1,22 +1,34 @@
-import {useMemo, useState} from "react";
+import {useId, useMemo, useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
 import {Commit, Current, Input, numeric, text} from "../entry/controls.js";
 import {orderedElements} from "../model-data/modelDataIntents.js";
+import {canCreateWind, ProfileReadings, windLoad, WindLoadEntry} from "./WindLoadEntry.js";
 
 export function WindExposureForm(props: EntryProps) {
+  const [creating, setCreating] = useState(false);
+  const status = useId();
   const [loadId, setLoadId] = useState("");
   const loads = props.records.filter(row => row.kind === "wind_load");
   const load = loads.find(row => row.id === loadId);
   return <section id="wind-exposure-form" tabIndex={-1} aria-label="Wind exposure">
     <h3>Wind exposure</h3>
-    <label>Wind load
-      <select aria-label="Wind load" value={loadId} onChange={event => setLoadId(event.target.value)}>
-        <option value="">Choose a wind load…</option>
-        {loads.map(row => <option key={row.id}>{row.id}</option>)}
-      </select>
-    </label>
-    {load ? <ExposureEditor key={load.id} {...props} wind={load}/> : <p>Select a wind load to change its exposure.</p>}
+    {(creating || loads.length>0) && <p><strong id={status}>Wind solve availability</strong>{" "}
+      <output aria-labelledby={status}>{loads.length
+        ? "This model contains a wind load. Solve is unavailable. Earlier results do not include this load."
+        : "You can save a wind load. Adding it prevents solving the model."}</output></p>}
+    {canCreateWind(props.offered) && <button type="button" onClick={()=>setCreating(!creating)}>
+      {creating ? "Cancel new wind load" : "New wind load"}
+    </button>}
+    {creating ? <ExposureEditor {...props}/> : <>
+      <label>Wind load
+        <select aria-label="Wind load" value={loadId} onChange={event => setLoadId(event.target.value)}>
+          <option value="">Choose a wind load…</option>
+          {loads.map(row => <option key={row.id}>{row.id}</option>)}
+        </select>
+      </label>
+      {load ? <ExposureEditor key={load.id} {...props} wind={load}/> : <p>Select a wind load to change its exposure.</p>}
+    </>}
     {props.records.filter(row => row.kind === "wind_span").map(row =>
       <article key={row.id}>
         <strong>{row.id}</strong>
@@ -27,7 +39,7 @@ export function WindExposureForm(props: EntryProps) {
   </section>;
 }
 
-export function exposureChanges(wind: TableRow, records: readonly TableRow[], data: FormData, keys: readonly number[]): Change[] {
+export function exposureChanges(wind: TableRow | undefined, records: readonly TableRow[], data: FormData, keys: readonly number[]): Change[] {
   const changes: Change[] = [];
   const values: Record<string, string[]> = {};
   for (const field of ["elements","spans"]) {
@@ -37,7 +49,7 @@ export function exposureChanges(wind: TableRow, records: readonly TableRow[], da
     } else if (data.get(field)) values[field] = orderedElements(text(data, field));
   }
   function existing(field: string) {
-    const list = wind.fields[field]?.entered?.value;
+    const list = wind?.fields[field]?.entered?.value;
     return Array.isArray(list) ? list as string[] : [];
   }
   const whole = values.elements ?? existing("elements");
@@ -71,26 +83,35 @@ export function exposureChanges(wind: TableRow, records: readonly TableRow[], da
     }}});
     values.spans = [...(values.spans ?? partial), target];
   }
+  if (!wind) {
+    if (!values.elements?.length && !values.spans?.length) throw Error("Enter whole members or partial spans.");
+    // Why: The new spans and the load that uses them must be accepted and undone together.
+    return [...changes, windLoad(data, records.length + changes.length, values)];
+  }
   if (!Object.keys(values).length) throw Error("Choose an exposure change.");
   changes.push({operation:"update_load", arguments:{record:"wind_load", target:wind.id, values}});
   return changes;
 }
 
-function ExposureEditor({wind, records}: EntryProps & {wind:TableRow}) {
+function ExposureEditor({wind, records, offered}: EntryProps & {wind?:TableRow}) {
   const [keys, setKeys] = useState<number[]>([]);
   const [nextKey, setNextKey] = useState(0);
   const pipeIds = useMemo(() => records.filter(row => row.kind === "pipe").map(row => row.id), [records]);
   return <>
-    <Current row={wind}/>
-    <p>Mark whole pipes or enter partial spans measured from each pipe’s start node. Leave a list blank to keep its members.</p>
-    <Commit label="Apply wind exposure" build={data => exposureChanges(wind, records, data, keys)}>
+    {wind && <>
+      <Current row={wind} fields={[...new Set([...Object.keys(wind.fields),"uniform_pressure","profile","elements","spans"])]}/>
+      <ProfileReadings records={records} id={wind.fields.profile?.entered?.value}/>
+    </>}
+    <Commit label={wind ? "Apply wind exposure" : "Create wind load"} build={data => exposureChanges(wind, records, data, keys)}>
+      {!wind && <WindLoadEntry records={records}/>}
       <fieldset>
         <legend>Exposed pipes and spans</legend>
+        <p>Measure partial spans from the start node. {wind && "Leave a list blank to keep its members."}</p>
         <small>Pipe identities · {pipeIds.join(", ")}</small>
         <Input name="elements" label="Whole exposed pipes"/>
-        <label><input type="checkbox" name="clear-elements"/>Clear whole pipes</label>
+        {wind && <label><input type="checkbox" name="clear-elements"/>Clear whole pipes</label>}
         <Input name="spans" label="Existing span identities"/>
-        <label><input type="checkbox" name="clear-spans"/>Remove existing spans from this load</label>
+        {wind && <label><input type="checkbox" name="clear-spans"/>Remove existing spans from this load</label>}
         <small>Enter comma-separated identities in each list.</small>
         {keys.map((key, index) => <fieldset key={key}>
           <legend>Span {index + 1}</legend>
@@ -102,10 +123,10 @@ function ExposureEditor({wind, records}: EntryProps & {wind:TableRow}) {
             Remove span {index + 1}
           </button>
         </fieldset>)}
-        <button type="button" onClick={() => {
+        {offered.has("create_wind_span") && <button type="button" onClick={() => {
           setKeys([...keys, nextKey]);
           setNextKey(nextKey + 1);
-        }}>Add exposure span</button>
+        }}>Add exposure span</button>}
       </fieldset>
     </Commit>
   </>;

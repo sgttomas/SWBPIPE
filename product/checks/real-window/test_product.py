@@ -548,11 +548,11 @@ class Product(unittest.TestCase):
         runner = "product/checks/real-window/"
         readers = ("unanswered", "imposedMotion", "hydrostatic", "caseFriction")
         scenarios = ("keep-unanswered", "spring-choices", "imposed-motion", "hydrostatic-inputs",
-                     "hydrostatic-reuse", "case-friction", "seismic-entry")
+                     "hydrostatic-reuse", "case-friction", "seismic-entry", "wind-entry", "wind-profile-reference")
         sources = {shell + "test/verified-window.mjs", runner + "product_window.py",
                    runner + "report.test.mjs", runner + "coverage.json", runner + "test_product.py",
                    runner + "report.mjs", runner + "run.mjs", runner + "check.mjs", runner + "engine_action.py",
-                   runner + "seismic-entry.mjs",
+                   runner + "seismic-entry.mjs", runner + "wind-entry.mjs",
                    "product/crates/operations/declarations/confirm_value.json"}
         sources.update(shell + "src/features/load-cases/" + name + "Window.test.mjs" for name in readers)
         sources.update(runner + "steps/DEL-10-05/" + name + ".json" for name in scenarios)
@@ -580,6 +580,12 @@ class Product(unittest.TestCase):
              "person", [("create_primitive_load", "factors")]),
             ("seismic-entry", ("point-history", "point-undo-history", "point-redo-history"),
              "person", [("create_primitive_load", "push")]),
+            ("wind-entry", ("gust-history", "gust-undo-history", "gust-redo-history"),
+             "person", [("create_wind_span", "portion"), ("create_primitive_load", "gust")]),
+            ("wind-profile-reference", ("profile-history", "profile-undo-history", "profile-redo-history"),
+             "person", [("create_primitive_load", "from-levels")]),
+            ("wind-profile-reference", ("flat-history", "flat-undo-history", "flat-redo-history"),
+             "person", [("create_primitive_load", "flat")]),
             ("hydrostatic-inputs", ("pressure-commit-history", "pressure-undo-history", "pressure-redo-history"),
              "person", [("assign_test_values", "proof")]),
             ("hydrostatic-reuse", ("reuse-contents-commit-history", "reuse-contents-undo-history", "reuse-contents-redo-history"),

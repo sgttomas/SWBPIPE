@@ -25,6 +25,8 @@ if (process.argv[2] === "--verified") {
   // Why: Only the product capture includes the runner. Isolated shell tests have just the window packages.
   const { verifySeismicWindow } = await import("../../../checks/real-window/seismic-entry.mjs");
   comparisons.push([verifySeismicWindow, 14]);
+  const { verifyWindWindow } = await import("../../../checks/real-window/wind-entry.mjs");
+  comparisons.push([verifyWindWindow, 12]);
   process.stdout.write(compare(readFileSync(0)));
 } else {
   for (const [read] of comparisons) {

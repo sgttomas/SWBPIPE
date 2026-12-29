@@ -363,6 +363,8 @@ test("the load comparisons use product steps and a single reading cannot cover t
     ["hydrostatic-reuse", "reuse-contents-commit-model", "SOW-058", ["REQ-012", "REQ-016"]],
     ["imposed-motion", "anchor-move-committed", "SOW-049", ["REQ-010"]],
     ["seismic-entry", "direct-model", "SOW-051", ["REQ-010"]],
+    ["wind-entry", "gust-model", "SOW-050", ["REQ-010"]],
+    ["wind-profile-reference", "profile-model", "SOW-050", ["REQ-010"]],
     ["keep-unanswered", "before", "SOW-065", ["REQ-016"]],
     ["spring-choices", "chosen", "SOW-065", ["REQ-016"]],
     ["case-friction", "missing-friction", "SOW-066", ["REQ-016"]],
