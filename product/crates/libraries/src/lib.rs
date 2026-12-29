@@ -146,6 +146,19 @@ impl Library {
         &self.records
     }
 
+    /// The identity belongs to the file even when every record is unreadable.
+    pub fn file(&self) -> &str {
+        &self.file
+    }
+
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
+    pub fn content_sha256(&self) -> &str {
+        &self.content_sha256
+    }
+
     pub fn unreadable(&self) -> &[Unreadable] {
         &self.unreadable
     }

@@ -1,0 +1,7 @@
+{
+  "name": "open_library",
+  "description": "Choose a library file to inspect its records, units and sources.",
+  "handler": "choose_open",
+  "layers": ["window"],
+  "arguments": {}
+}

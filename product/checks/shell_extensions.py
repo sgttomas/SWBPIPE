@@ -265,6 +265,7 @@ inventory::submit! {
             for name in group:
                 actions.append(read("expand-" + name, {"list": "regions"}, OPEN, click="Commands"))
                 choice = {"open_model": {"fixture": "cantilever-properties.json"},
+                          "open_library": {"fixture": "library-inspection.json"},
                           "save_model": {"save": "Command trial.json"}}.get(name)
                 actions.append(read("choose-" + name, {"list": "regions"}, OPEN, click=caption(name),
                                     **({"choose": choice} if choice else {})))

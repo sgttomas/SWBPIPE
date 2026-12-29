@@ -286,6 +286,13 @@ fn exercise_service<D: open_pipe_stress_operation_applier::editor::Document + se
             refuses(absent);
         }
     }
+    if name == "open_library" {
+        assert!(actor.is_none());
+        let refusal = command(session, None, name, &valid).unwrap_err();
+        assert_eq!(refusal, "Use the window to choose a library file");
+        assert!(exercised.insert(name.to_owned()));
+        return Value::String(refusal);
+    }
     if matches!(name, "open_model" | "save_model") {
         assert!(actor.is_none());
         let refusal = command(session, None, name, &valid).unwrap_err();
@@ -576,6 +583,7 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(discarded["current"], false);
         assert!(s.solved(id, 2).is_err());
         if !automated {
+            assert_eq!(call("open_library", json!({})), "Use the window to choose a library file");
             for action in ["open_model", "save_model"] {
                 let answer = call(action, json!({}));
                 #[cfg(feature = "native-smoke")]

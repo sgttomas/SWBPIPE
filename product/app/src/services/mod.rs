@@ -90,6 +90,7 @@ pub(crate) enum DocumentFile {
 pub(crate) enum Implementation {
     Document(DocumentFile),
     Read(fn(Context<'_>, &Request) -> Answer),
+    ChooseOpen(SourceDialog, fn(&Path, &mut crate::memory_pool::Lease) -> Answer),
     ChooseSave(Dialog, fn(Context<'_>, &Request) -> Result<Save, String>),
 }
 
@@ -110,6 +111,7 @@ impl Registration {
             Implementation::Document(DocumentFile::Replace(..)) => Handler::ReplaceDocument,
             Implementation::Document(DocumentFile::Persist(..)) => Handler::PersistDocument,
             Implementation::Read(_) => Handler::SessionRead,
+            Implementation::ChooseOpen(..) => Handler::ChooseOpen,
             Implementation::ChooseSave(..) => Handler::ChooseSave,
         }
     }
@@ -193,6 +195,7 @@ mod tests {
     fn a_declared_read_or_pathless_save_requires_an_implementation() {
         for handler in [
             Handler::SessionRead,
+            Handler::ChooseOpen,
             Handler::ChooseSave,
             Handler::PersistDocument,
             Handler::ReplaceDocument,

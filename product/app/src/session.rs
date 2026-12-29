@@ -527,6 +527,28 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     Events::deliver(&self.0.events);
                     answer
                 }
+                services::Implementation::ChooseOpen(dialog, inspect) => {
+                    let choose = choose.ok_or(dialog.unavailable)?;
+                    let _active = self.claim_picker()?;
+                    check_revision("model", call.expected.model, open.revision)?;
+                    drop(open);
+                    let prompt = services::Prompt::Open { dialog, unsaved: false };
+                    let Some(path) = choose(prompt).map_err(|_| dialog.unavailable.to_owned())? else {
+                        return Ok(Value::Null);
+                    };
+                    let current = || {
+                        let state = self.state();
+                        if state.close.closing {
+                            return Err("The application is closing".into());
+                        }
+                        check_revision("model", call.expected.model, state.revision)
+                    };
+                    current()?;
+                    let mut grant = _lease;
+                    let answer = inspect(&path, &mut grant)?;
+                    current()?;
+                    Ok(answer)
+                }
                 services::Implementation::ChooseSave(dialog, prepare) => {
                     let choose = choose.ok_or(dialog.unavailable)?;
                     let _active = self.claim_picker()?;
