@@ -472,6 +472,17 @@ impl Frame {
         Ok(())
     }
 
+    pub(super) fn visit_bases(&self, mut see: impl FnMut(&str, &str, &str)) -> Result<(), String> {
+        // Why: The checked directory already binds each case row to its basis. Only its id is needed.
+        self.visit_groups(|(ty, case, _), words| {
+            for word in words.chunks_exact(WORD) {
+                let ordinal = read_word(word, 0) as usize;
+                see(self.text(ordinal, Id)?, ty, case);
+            }
+            Ok(())
+        })
+    }
+
     pub(super) fn counts(&self) -> Result<Counts<'_>, String> {
         let mut groups = BTreeMap::new();
         let mut indexed = 0;
@@ -928,6 +939,29 @@ mod tests {
         let mut frame = Builder::new(1).unwrap();
         frame.push(row).unwrap();
         frame.finish().unwrap()
+    }
+
+    #[test]
+    fn a_warning_follows_the_indexed_result_only_in_a_checked_group() {
+        let context = serde_json::json!({"diagnostics": [
+            {"severity": "warning", "code": "LINKED", "affected_refs": ["row"]}
+        ]});
+        let mut builder = Builder::with_context(2, usize::MAX, context.to_string()).unwrap();
+        let mut model = full_row();
+        model.basis_ref = None;
+        model.id = "model".into();
+        builder.push(model).unwrap();
+        builder.push(full_row()).unwrap();
+        let mut bytes = builder.finish().unwrap();
+        let cases = [Basis::new("load_case", "weight")];
+        let table = held(bytes.clone(), declarations());
+        let warnings = table.warnings(&cases).unwrap();
+        assert_eq!(warnings.of(&cases[0]).collect::<Vec<_>>(), ["LINKED"]);
+
+        // Why: A directory pointing at the model row must not silently lose the case warning.
+        let index = read_word(&bytes, 12) as usize * WORD;
+        bytes[index + 16..index + 20].copy_from_slice(&0u32.to_le_bytes());
+        assert!(held(bytes, declarations()).warnings(&cases).is_err());
     }
 
     #[test]

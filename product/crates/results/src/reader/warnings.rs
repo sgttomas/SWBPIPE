@@ -1,5 +1,5 @@
 //! The warnings a solve gave, by code. Their text can run to megabytes and is never copied.
-use super::{frame::Field, Basis, Held, Table, Wanted};
+use super::{Basis, Held, Table, Wanted};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -105,14 +105,7 @@ impl Held {
 
     fn visit_bases(&self, mut see: impl FnMut(&str, &str, &str)) -> Result<(), String> {
         match &self.table {
-            Table::Frame(frame) => {
-                for i in 0..frame.count {
-                    if let Some(kind) = frame.optional_text(i, Field::BasisType)? {
-                        see(frame.text(i, Field::Id)?, kind, frame.text(i, Field::Set)?);
-                    }
-                }
-                Ok(())
-            }
+            Table::Frame(frame) => frame.visit_bases(see),
             Table::Stored(rows) => rows.visit(
                 Wanted {
                     id: true,
