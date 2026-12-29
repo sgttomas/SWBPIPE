@@ -37,13 +37,37 @@ function choose(title:string, value:string, choices:readonly string[], set:(item
   </label>;
 }
 
+const categoryChoices = ["sustained","operating","expansion","occasional","test"];
+
+function CategoryField({edit=false}:{edit?:boolean}) {
+  const [value,setValue] = useState("");
+  const title = edit ? "New category" : "Category";
+  return <>
+    <div className="entry-field">
+      {choose("Category choices",categoryChoices.includes(value) ? value : "",categoryChoices,setValue)}
+      <label>{title}
+        <input name={edit ? "value" : "category"} aria-label={title} required={edit} autoComplete="off"
+          value={value} onChange={event=>setValue(event.currentTarget.value)}/>
+      </label>
+    </div>
+    <small>Choose a label or type your own. A category adds no check or limit.</small>
+  </>;
+}
+
+function categoryInput(data:FormData) {
+  const category = String(data.get("category") ?? "");
+  if (category && !category.trim()) throw Error("Enter a category name or leave it blank.");
+  return category;
+}
+
 export function buildCreateLoadCaseIntent(data: FormData, position: number):Change {
   if (text(data,"initial") !== "Start empty" || text(data,"regions") !== "No pressure regions") {
     throw Error("Choose the initial loads and pressure regions.");
   }
   const name = String(data.get("name") ?? "");
+  const category = categoryInput(data);
   return {operation:"create_load_case",arguments:{
-    target:text(data,"caseId"),position,values:{category:text(data,"category"),loads:[],pressure_regions:[],
+    target:text(data,"caseId"),position,values:{...(category ? {category} : {}),loads:[],pressure_regions:[],
       ...(name.trim() ? {name} : {})}
   }};
 }
@@ -52,7 +76,7 @@ function NewCase({records}: EntryProps) {
   return <Commit label="Create case" build={data=>buildCreateLoadCaseIntent(data,records.length)}>
     <Input name="caseId" label="Case ID" required/>
     <Input name="name" label="Case name"/>
-    <Input name="category" required/>
+    <CategoryField/>
     <Input name="initial" label="Initial loads" options={["Start empty"]} required/>
     <Input name="regions" label="Pressure regions" options={["No pressure regions"]} required/>
   </Commit>;
@@ -185,11 +209,14 @@ function PrimitiveEditor({row,...props}:EntryProps & {row:TableRow}) {
 }
 
 function ListChoices({records,row}: {records:Records;row?:TableRow}) {
+  const status=useId();
   const choices = records.filter(item => item.id !== row?.id &&
     ["case","combination","envelope"].includes(item.kind)).map(item => item.id);
   const [selected,setSelected]=useState<string[]>([]);
   return <fieldset>
     <legend>Operands</legend>
+    <span id={status}>Envelope status</span>{" "}
+    <output aria-labelledby={status}>{selected.length ? selected.join(", ") : "Choose at least one operand."}</output>
     {choices.map(id=><span key={id}>
       <button type="button" aria-pressed={selected.includes(id)}
         onClick={()=>{
@@ -197,8 +224,8 @@ function ListChoices({records,row}: {records:Records;row?:TableRow}) {
         }}>
         {selected.includes(id) ? "Remove " : "Include "}{id}
       </button>
-      {selected.includes(id) && <input type="hidden" name="members" value={id}/>}
     </span>)}
+    {selected.map(id=><input key={id} type="hidden" name="members" value={id}/>)}
   </fieldset>;
 }
 
@@ -211,7 +238,7 @@ function Metadata({row,...props}:EntryProps & {row:TableRow}) {
   function value(data:FormData) {
     if (list) {
       const members=data.getAll("members");
-      if (!members.length) throw Error("Choose the operands.");
+      if (!members.length) throw Error("Choose at least one operand.");
       return members;
     }
     if (field==="factor") return quantity(data,"value");
@@ -230,11 +257,13 @@ function Metadata({row,...props}:EntryProps & {row:TableRow}) {
   }
   if (!options.length) return null;
   return <>
+    {options.includes("category") && !row.fields.category && <Current row={row} fields={["category"]}/>}
     {choose("Change "+title+" field",field,options,setField,label)}
     {operation && <Commit label={"Change "+label(field)} key={field} build={data=>({
       operation,arguments:{record:row.kind,target:row.id,values:{[field]:value(data)}}
     })}>
       {list ? <ListChoices records={props.records} row={row}/> :
+        field==="category" ? <CategoryField edit/> :
         field==="tags" || field==="notes" ? <label>New {field}<textarea name="value" required/></label> :
         <Input name="value" label={"New "+field} options={field==="method" ? TERMS_BASES :
           field==="operand" ? operandIds(props.records) : undefined}
@@ -254,15 +283,15 @@ function Envelope({row,...props}:EntryProps & {row?:TableRow}) {
   </>;
   return <Commit label="Create envelope" build={data=>{
     const operands=data.getAll("members");
-    if (!operands.length) throw Error("Choose the operands.");
+    if (!operands.length) throw Error("Choose at least one operand.");
     const name=String(data.get("name")??"");
-    const category=String(data.get("category")??"");
+    const category=categoryInput(data);
     return {operation:"create_envelope",arguments:{target:text(data,"envelopeId"),position:props.records.length,
-      values:{operands,...(name.trim()?{name}:{}),...(category.trim()?{category}:{})}}};
+      values:{operands,...(name.trim()?{name}:{}),...(category?{category}:{})}}};
   }}>
     <Input name="envelopeId" label="Envelope ID" required/>
     <Input name="name" label="Envelope name"/>
-    <Input name="category"/>
+    <CategoryField/>
     <ListChoices records={props.records}/>
     <small>Envelope operands have no factors.</small>
   </Commit>;
@@ -310,17 +339,18 @@ function TermFields({records,term,onChange,index}:{
 }
 
 function NewCombination({records}:EntryProps) {
+  const status = useId();
   const [basis,setBasis] = useState("");
   const [terms,setTerms] = useState<TermDraft[]>([]);
   const difference = basis===OPERATING_DIFFERENCE_TEMPLATE_LABEL;
   return <Commit label="Create combination" build={data=>{
     const chosen = difference ? differenceTerms(text(data,"positive"),text(data,"negative"),text(data,"add"),text(data,"subtract")) : terms;
     return combinationChanges(records,text(data,"combinationId"),difference ? "algebraic" : basis,chosen,
-      String(data.get("category") ?? ""),String(data.get("name") ?? ""));
+      categoryInput(data),String(data.get("name") ?? ""));
   }}>
     <Input name="combinationId" label="Combination ID" required/>
     <Input name="name" label="Combination name"/>
-    <Input name="category"/>
+    <CategoryField/>
     {choose("Combination method",basis,[...TERMS_BASES,OPERATING_DIFFERENCE_TEMPLATE_LABEL],value=>{
       setBasis(value);
       setTerms([]);
@@ -332,6 +362,8 @@ function NewCombination({records}:EntryProps) {
       <Input name="negative" label="Sustained case" options={ids(records,"case")} required/>
       <Input name="subtract" label="Sustained factor (−1)" required/>
     </> : basis && <>
+      <span id={status}>Combination status</span>{" "}
+      <output aria-labelledby={status}>{termsDraftProblem(records,terms,"") ?? plural(terms.length,"term","terms")}</output>
       {terms.map((term,i)=><fieldset key={i}><legend>Term {i+1}</legend>
         <TermFields records={records} term={term} index={i+1} onChange={next=>setTerms(replaceAt(terms,i,next))}/>
         <button type="button" disabled={!i} onClick={()=>setTerms(moveTerm(terms,i,-1))}>Move up</button>
