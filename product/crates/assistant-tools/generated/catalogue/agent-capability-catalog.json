@@ -1850,8 +1850,7 @@
               "values": {
                 "properties": {
                   "category": {
-                    "pattern": "\\S",
-                    "type": "string"
+                    "$ref": "#/$defs/0"
                   },
                   "method": {
                     "enum": [
@@ -2393,8 +2392,7 @@
               "values": {
                 "properties": {
                   "category": {
-                    "pattern": "\\S",
-                    "type": "string"
+                    "$ref": "#/$defs/0"
                   },
                   "name": {
                     "$ref": "#/$defs/0"
@@ -3050,15 +3048,34 @@
       "inputSchema": {
         "$defs": {
           "0": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "1": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
             "x-record-kinds": [
               "condition"
             ]
           },
-          "1": {
-            "pattern": "\\S",
-            "type": "string"
+          "2": {
+            "items": {
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string",
+              "x-record-kinds": [
+                "weight_load",
+                "pressure_load",
+                "temperature_load",
+                "point_load",
+                "imposed_motion",
+                "wind_load",
+                "seismic_load",
+                "occasional_load",
+                "distributed_load"
+              ]
+            },
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "additionalProperties": false,
@@ -3107,11 +3124,10 @@
               "values": {
                 "properties": {
                   "category": {
-                    "pattern": "\\S",
-                    "type": "string"
+                    "$ref": "#/$defs/0"
                   },
                   "contents_condition": {
-                    "$ref": "#/$defs/0"
+                    "$ref": "#/$defs/1"
                   },
                   "friction_active": {
                     "type": "boolean"
@@ -3120,23 +3136,7 @@
                     "type": "boolean"
                   },
                   "loads": {
-                    "items": {
-                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-                      "type": "string",
-                      "x-record-kinds": [
-                        "weight_load",
-                        "pressure_load",
-                        "temperature_load",
-                        "point_load",
-                        "imposed_motion",
-                        "wind_load",
-                        "seismic_load",
-                        "occasional_load",
-                        "distributed_load"
-                      ]
-                    },
-                    "type": "array",
-                    "uniqueItems": true
+                    "$ref": "#/$defs/2"
                   },
                   "modulus_basis": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -3171,13 +3171,13 @@
                     ]
                   },
                   "name": {
-                    "$ref": "#/$defs/1"
+                    "$ref": "#/$defs/0"
                   },
                   "notes": {
-                    "$ref": "#/$defs/1"
+                    "$ref": "#/$defs/0"
                   },
                   "number": {
-                    "$ref": "#/$defs/1"
+                    "$ref": "#/$defs/0"
                   },
                   "omit_lifted_in": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
@@ -3187,7 +3187,7 @@
                     ]
                   },
                   "pressure_condition": {
-                    "$ref": "#/$defs/0"
+                    "$ref": "#/$defs/1"
                   },
                   "pressure_elongation": {
                     "type": "boolean"
@@ -3204,23 +3204,7 @@
                     "uniqueItems": true
                   },
                   "resisted_loads": {
-                    "items": {
-                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-                      "type": "string",
-                      "x-record-kinds": [
-                        "weight_load",
-                        "pressure_load",
-                        "temperature_load",
-                        "point_load",
-                        "imposed_motion",
-                        "wind_load",
-                        "seismic_load",
-                        "occasional_load",
-                        "distributed_load"
-                      ]
-                    },
-                    "type": "array",
-                    "uniqueItems": true
+                    "$ref": "#/$defs/2"
                   },
                   "snubbers_active": {
                     "type": "boolean"
@@ -3234,7 +3218,7 @@
                     "uniqueItems": true
                   },
                   "temperature_condition": {
-                    "$ref": "#/$defs/0"
+                    "$ref": "#/$defs/1"
                   },
                   "use_added_weight": {
                     "type": "boolean"
@@ -3889,6 +3873,10 @@
             "x-dimensions": [
               "length"
             ]
+          },
+          "1": {
+            "pattern": "\\S",
+            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -3947,16 +3935,13 @@
               "values": {
                 "properties": {
                   "name": {
-                    "pattern": "\\S",
-                    "type": "string"
+                    "$ref": "#/$defs/1"
                   },
                   "notes": {
-                    "pattern": "\\S",
-                    "type": "string"
+                    "$ref": "#/$defs/1"
                   },
                   "number": {
-                    "pattern": "\\S",
-                    "type": "string"
+                    "$ref": "#/$defs/1"
                   },
                   "source_frame": {
                     "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",

@@ -156,8 +156,37 @@ fn input(item: &Value, model: &Value) -> Result<Value, String> {
 
 const FIELDS: &str = "/properties/arguments/properties/values/properties";
 
+type FieldUses = BTreeMap<String, Vec<String>>;
+
 fn compact_fields(schema: &mut Value) {
-    let shared = inline_single_use_fields(schema);
+    let uses = field_uses(schema);
+    if uses.is_empty() {
+        return;
+    }
+    // Why: Distinct domains may publish identical values. Compare every encoded keyword after domain checks.
+    let mut first_domain = BTreeMap::new();
+    let mut grouped = FieldUses::new();
+    for (domain, names) in &uses {
+        let shape = schema["$defs"][domain].to_string();
+        let key = first_domain.entry(shape).or_insert_with(|| domain.clone());
+        grouped
+            .entry(key.clone())
+            .or_default()
+            .extend_from_slice(names);
+    }
+    let alternative = (grouped.len() < uses.len()).then(|| schema.clone());
+    compact_domains(schema, uses);
+    if let Some(mut combined) = alternative {
+        compact_domains(&mut combined, grouped);
+        // Why: A new definition may cost more than it saves or make later keys longer.
+        if combined.to_string().len() < schema.to_string().len() {
+            *schema = combined;
+        }
+    }
+}
+
+fn compact_domains(schema: &mut Value, mut shared: FieldUses) {
+    inline_single_use_fields(schema, &mut shared);
     if shared.is_empty()
         || shared
             .keys()
@@ -194,8 +223,7 @@ fn compact_fields(schema: &mut Value) {
     }
 }
 
-// Why: The offer saves space by inlining single-use fields only after checking domain identities.
-fn inline_single_use_fields(schema: &mut Value) -> BTreeMap<String, Vec<String>> {
+fn field_uses(schema: &Value) -> FieldUses {
     fn dollar_keys(value: &Value) -> usize {
         match value {
             Value::Object(map) => map
@@ -208,7 +236,7 @@ fn inline_single_use_fields(schema: &mut Value) -> BTreeMap<String, Vec<String>>
     }
 
     let Some(defs) = schema.get("$defs").and_then(Value::as_object) else {
-        return BTreeMap::new();
+        return FieldUses::new();
     };
     if !defs.iter().all(|(domain, shape)| {
         !domain.is_empty()
@@ -217,21 +245,21 @@ fn inline_single_use_fields(schema: &mut Value) -> BTreeMap<String, Vec<String>>
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_')
             && shape.is_object()
     }) {
-        return BTreeMap::new();
+        return FieldUses::new();
     }
     let Some(fields) = schema.pointer(FIELDS).and_then(Value::as_object) else {
-        return BTreeMap::new();
+        return FieldUses::new();
     };
-    let mut uses = BTreeMap::<String, Vec<String>>::new();
+    let mut uses = FieldUses::new();
     for (name, rule) in fields {
         let Some(domain) = rule["$ref"]
             .as_str()
             .and_then(|r| r.strip_prefix("#/$defs/"))
         else {
-            return BTreeMap::new();
+            return FieldUses::new();
         };
         if rule.as_object().is_none_or(|r| r.len() != 1) || !defs.contains_key(domain) {
-            return BTreeMap::new();
+            return FieldUses::new();
         }
         uses.entry(domain.to_owned())
             .or_default()
@@ -239,7 +267,14 @@ fn inline_single_use_fields(schema: &mut Value) -> BTreeMap<String, Vec<String>>
     }
     // Why: Beyond the root $defs and checked $refs, another keyword could introduce a reference, anchor or scope.
     if uses.len() != defs.len() || dollar_keys(schema) != 1 + fields.len() {
-        return BTreeMap::new();
+        return FieldUses::new();
+    }
+    uses
+}
+
+fn inline_single_use_fields(schema: &mut Value, uses: &mut FieldUses) {
+    if uses.is_empty() {
+        return;
     }
     let mut remaining = std::mem::take(schema["$defs"].as_object_mut().unwrap());
     let fields = schema.pointer_mut(FIELDS).unwrap();
@@ -255,7 +290,6 @@ fn inline_single_use_fields(schema: &mut Value) -> BTreeMap<String, Vec<String>>
     } else {
         schema["$defs"] = Value::Object(remaining);
     }
-    uses
 }
 
 fn operation(item: &Value, model: &Value, defs: &mut Map<String, Value>) -> Result<Value, String> {
@@ -446,12 +480,23 @@ mod tests {
             assert_eq!(item["description"], tool.description);
             let named = input(&item, &model["$defs"]).unwrap();
             let mut previous = named.clone();
-            inline_single_use_fields(&mut previous);
+            let mut uses = field_uses(&previous);
+            inline_single_use_fields(&mut previous, &mut uses);
             assert!(
                 tool.input_schema.to_string().len() <= previous.to_string().len(),
                 "{name}"
             );
-            assert_eq!(resolved(tool.input_schema), resolved(named), "{name}");
+            let mut separate = named.clone();
+            compact_domains(&mut separate, field_uses(&named));
+            assert!(
+                tool.input_schema.to_string().len() <= separate.to_string().len(),
+                "{name}"
+            );
+            assert_eq!(
+                resolved(tool.input_schema).to_string(),
+                resolved(named).to_string(),
+                "{name}"
+            );
         }
     }
 
@@ -548,6 +593,70 @@ mod tests {
         assert_eq!(resolved(schema), resolved(original));
     }
 
+    fn endpoints(from: Value, to: Value) -> Value {
+        let mut schema = envelope(json!({"properties":{"values":{"properties":{
+            "start":{"$ref":"#/$defs/from"},"end":{"$ref":"#/$defs/to"}
+        }}}}));
+        schema["$defs"] = json!({"from":from,"to":to});
+        schema
+    }
+
+    #[test]
+    fn equal_inline_and_shared_shapes_use_one_local_definition() {
+        let list = json!({"type":"array","items":{"type":"string","x-record-kinds":["point"]}});
+        let mut schema = endpoints(list.clone(), list);
+        for extra in [None, Some("from"), Some("to")] {
+            if let Some(domain) = extra {
+                schema.pointer_mut(FIELDS).unwrap()[domain] =
+                    json!({"$ref":format!("#/$defs/{domain}")});
+            }
+            let mut offer = schema.clone();
+            compact_fields(&mut offer);
+            let fields = offer.pointer(FIELDS).unwrap().as_object().unwrap();
+            assert_eq!(
+                offer.get("$defs").and_then(Value::as_object).map(Map::len),
+                Some(1)
+            );
+            assert!(fields.values().all(|rule| rule == &fields["start"]));
+            assert!(offer.to_string().len() < schema.to_string().len());
+            assert_eq!(
+                resolved(offer).to_string(),
+                resolved(schema.clone()).to_string()
+            );
+        }
+    }
+
+    #[test]
+    fn sharing_requires_identical_bytes_and_a_smaller_complete_schema() {
+        let label = json!({"type":"string","pattern":"\\S"});
+        let mut small = endpoints(label.clone(), label);
+        // Why: Three references save one byte before accounting for the new definitions object.
+        small.pointer_mut(FIELDS).unwrap()["other"] = json!({"$ref":"#/$defs/to"});
+        let inline = resolved(small.clone());
+        compact_fields(&mut small);
+        assert_eq!(small, inline);
+
+        let length = json!({"type":"number","x-dimensions":["length"],"default":0.0});
+        for changed in [
+            json!({"type":"number","x-dimensions":["length"],"default":-0.0}),
+            json!({"type":"number","x-dimensions":["area"],"default":0.0}),
+        ] {
+            let mut schema = endpoints(length.clone(), changed);
+            let original = resolved(schema.clone());
+            compact_fields(&mut schema);
+            assert_eq!(schema.to_string(), original.to_string());
+        }
+        for unsafe_shape in [
+            json!({"items":{"$id":"relative","type":"string"}}),
+            json!({"items":{"$ref":"#/$defs/from"}}),
+        ] {
+            let mut schema = endpoints(unsafe_shape.clone(), unsafe_shape);
+            let original = schema.clone();
+            compact_fields(&mut schema);
+            assert_eq!(schema, original);
+        }
+    }
+
     #[test]
     fn widening_a_short_key_cannot_grow_the_offer() {
         let mut fields = Map::new();
@@ -583,7 +692,8 @@ mod tests {
             "Field_length":{"properties":{"entered":{"properties":{"value":{"type":"number"}}}}}
         });
         let mut schema = input(&item, &model).unwrap();
-        inline_single_use_fields(&mut schema);
+        let mut uses = field_uses(&schema);
+        inline_single_use_fields(&mut schema, &mut uses);
         assert_eq!(schema["$defs"], json!({"length":{"type":"number"}}));
         assert_eq!(
             schema["properties"]["arguments"]["properties"]["values"]["properties"],
@@ -598,7 +708,8 @@ mod tests {
 
         let unchanged = |mut candidate: Value| {
             let before = candidate.clone();
-            inline_single_use_fields(&mut candidate);
+            let mut uses = field_uses(&candidate);
+            inline_single_use_fields(&mut candidate, &mut uses);
             assert_eq!(candidate, before);
             compact_fields(&mut candidate);
             assert_eq!(candidate, before);
