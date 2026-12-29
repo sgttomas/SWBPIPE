@@ -156,6 +156,10 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
       </label>
       <button type="button" onClick={() => { select(undefined); request(firstView()); }}>Reset</button>
     </div>
+    {view.filter.frame && <div className="result-filters">
+      <Reading label="Frame filter" value={view.filter.frame} />
+      <button type="button" onClick={() => filter({ frame: undefined })}>Clear frame filter</button>
+    </div>}
     {answer?.failure && <p className="issue" role="alert">{answer.failure}</p>}
     {page && <>
       <div className="result-count">
@@ -219,6 +223,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
           {canLocate && row.value !== null && <button type="button" onClick={() => void choose(row)}>Show in model</button>}
           <button type="button" onClick={() => filter({ entities: [filterKey(page, row, "entity")] })}>This entity</button>
           <button type="button" onClick={() => filter({ case: filterKey(page, row, "case") })}>This case</button>
+          {!view.filter.frame && <button type="button" onClick={() => filter({ frame: filterKey(page, row, "frame") })}>This frame</button>}
           <button type="button" onClick={() => filter({ kinds: [filterKey(page, row, "kind")] })}>This quantity</button>
         </div>
         <details>
