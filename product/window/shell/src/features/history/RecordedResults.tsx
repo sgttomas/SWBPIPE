@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useRecordedLocation } from "./useRecordedLocation.js";
+import { useRecordedLocation, type DrawingLink } from "./useRecordedLocation.js";
 import type { PanelProps } from "../../panels.js";
 import type { Session } from "../../session.js";
 import { sameSource } from "../result-export/csvProvenance.js";
@@ -122,10 +122,10 @@ function Detail({page, row}: {page:Page; row:ResultRow}) {
 }
 
 type Props = {session:Session; revision:number; run:Run; view:View; change:(next:View)=>void;
-  selected?:PanelProps["selected"]; onLocate?:PanelProps["onLocateResult"];
+  selected?:PanelProps["selected"]; onLocate?:PanelProps["onLocateResult"]; drawingLink?:DrawingLink;
   ordinal?:number; mark:(ordinal:number)=>void};
 
-export function RecordedResults({session, revision, run, view, change, ordinal, mark, selected, onLocate}: Props) {
+export function RecordedResults({session, revision, run, view, change, ordinal, mark, selected, onLocate, drawingLink}: Props) {
   const request = useMemo(() => ({session, revision, run, view}), [session, revision, run, view]);
   const [reply, setReply] = useState<{request:typeof request; page?:Page; error?:string}>();
   useEffect(() => {
@@ -138,7 +138,7 @@ export function RecordedResults({session, revision, run, view, change, ordinal, 
   const active = reply?.request === request ? reply : undefined;
   const page = active?.page;
   const row = page?.rows.find(item => item.ordinal === ordinal) ?? page?.rows[0];
-  const drawing=useRecordedLocation(session, revision, run, page, selected, onLocate);
+  const drawing=useRecordedLocation(session, revision, run, page, selected, onLocate, drawingLink);
   function navigate(next:View) {
     drawing.leave();
     change(next);

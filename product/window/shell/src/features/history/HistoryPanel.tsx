@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Panel, PanelProps } from "../../panels.js";
+import type { Location } from "../workspace/modelSelection.js";
 import { firstView, type Source, type View } from "../result-export/csvTable.js";
 import { sameSource } from "../result-export/csvProvenance.js";
 import { useModelStateHistory, type ModelState, type Run } from "./useModelStateHistory.js";
@@ -70,7 +71,10 @@ function History(props:PanelProps) {
   const [selected, select] = useState<Source>();
   const [view, setView] = useState(firstView);
   const [ordinal, mark] = useState<number>();
+  // Why: A preview arriving or leaving temporarily unmounts the results for the same recorded solve.
+  const drawingLink = useRef<WeakRef<Location>>(undefined);
   function choose(run?: Run) {
+    drawingLink.current = undefined;
     select(run && {solve:run.solve, state:run.state, revision:run.revision});
     setView(firstView());
     mark(undefined);
@@ -102,7 +106,7 @@ function History(props:PanelProps) {
         <Cases run={run}/>
         <RecordedWarnings session={session} revision={revision} run={run}/>
         {!run.rows ? <p>No result rows recorded.</p> : available ?
-          <RecordedResults session={session} revision={revision} run={run} view={view} change={change}
+          <RecordedResults session={session} revision={revision} run={run} view={view} change={change} drawingLink={drawingLink}
             ordinal={ordinal} mark={mark} selected={props.selected} onLocate={props.onLocateResult}/> : <p role="alert">Recorded result pages are unavailable.</p>}
       </> : <p role="alert">This solve is no longer in the open project.</p>}
     </> : <>

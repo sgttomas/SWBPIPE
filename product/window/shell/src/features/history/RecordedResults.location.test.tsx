@@ -5,12 +5,13 @@ import { ResultsPanel } from "../results/ResultsPanel.js";
 import { columns, page as currentPage, row } from "../results/test/page.js";
 import { firstView } from "../result-export/csvTable.js";
 import { useModelSelection, type LocateResult, type Location } from "../workspace/modelSelection.js";
-import { original, pendingReply, result } from "./fixture.js";
+import { offered, original, pendingReply, result, states, warnings } from "./fixture.js";
+import { HistoryPanel } from "./HistoryPanel.js";
 import { RecordedResults, type Page } from "./RecordedResults.js";
 import { recordedLocation } from "./useRecordedLocation.js";
 
 async function setup() {
-  const {session,emit}=await trial({read_project_drawing:service("Drawing"),
+  const {session,emit}=await trial({...offered,read_project_drawing:service("Drawing"),
     read_view_array:service("Preview"),prepare_result_table:service("Results")});
   const view=firstView();
   const base=result({...original,query:view});
@@ -81,6 +82,57 @@ example("a recorded row at the live revision keeps the live selection and its ow
   assert.equal(session.snapshot(),before);
   session.close();
 });
+
+for (const action of ["filter","units","page","another solve","new request","dismissed"]) {
+  example("History navigation after a preview change respects the linked drawing on "+action,async()=>{
+    const {session,emit,page,locate}=await setup();
+    const replacement=await locate();
+    assert.ok(replacement?.recorded);
+    const send=session.send;
+    session.send=async(name,text,expected)=>{
+      if (name==="read_project_history") return {revision:1,states};
+      if (name==="read_project_warnings") return warnings(JSON.parse(text));
+      if (name==="read_project_page") return {...result(JSON.parse(text)),names:page.names};
+      return send(name,text,expected);
+    };
+    emit({event:"outcome",revision:1,current:true,report:outcome("unrelated",1)});
+    function Trial() {
+      const snapshot=session.snapshot();
+      const nav=useModelSelection(session,snapshot);
+      return <>
+        <button onClick={()=>nav.locate(replacement)}>Follow same row again</button>
+        <button onClick={nav.returnToModel}>Dismiss drawing</button>
+        <output aria-label="Linked solve">{nav.request?.source?.solve}</output>
+        <HistoryPanel session={session} snapshot={snapshot} selected={nav.selected} onLocateResult={nav.locate}
+          close={()=>assert.fail()}/>
+      </>;
+    }
+    const ui=render(<Trial/>);
+    await read("Project history");
+    press("Inspect solve 1.1");
+    await read("Recorded rows");
+    fireEvent.click(screen.getByRole("button",{name:/^Show recorded row 1 /}));
+    const linked=()=>screen.getByLabelText("Linked solve").textContent;
+    await waitFor(()=>assert.equal(linked(),original.solve));
+    if (action==="new request") press("Follow same row again");
+    if (action==="dismissed") press("Dismiss drawing");
+    if (action==="another solve") {
+      press("Back to history");
+      press("Inspect solve 1.2");
+      await read("Recorded rows");
+    }
+    if (action==="units") emit({event:"outcome",revision:1,current:true,report:outcome("new",1)});
+    else emit({event:"preview_discarded",solve:"unrelated"});
+    ui.rerender(<Trial/>);
+    assert.equal(await read("Recorded rows"),"1–8 of 10");
+    if (action==="units") fireEvent.change(screen.getByLabelText("Recorded units"),{target:{value:"si"}});
+    else if (action==="page") press("Next");
+    else fireEvent.change(screen.getByLabelText("Find a result"),{target:{value:"fixed"}});
+    assert.equal(await read("Recorded rows"),action==="units" ? "1–8 of 10" : action==="page" ? "9–10 of 10" : "1–1 of 1");
+    assert.equal(linked(),action==="another solve" || action==="new request" ? original.solve : "");
+    session.close();
+  });
+}
 
 example("a different value, sign, unit, frame, label, source or solved position cannot select a record",async()=>{
   for (const change of ["value","sign","unit","frame","label","sources","coordinate","node","row","missing","inherited"]) {

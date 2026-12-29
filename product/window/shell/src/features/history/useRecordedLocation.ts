@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { openRecordedDrawing } from "@swbpipe/view3d";
 import type { SelectionKey } from "@swbpipe/app";
 import type { Session } from "../../session.js";
@@ -54,13 +54,16 @@ export async function recordedLocation(session:Session,revision:number,run:Run,p
   if (isOpen() && !signal.aborted) return location;
 }
 
+export type DrawingLink = RefObject<WeakRef<Location>|undefined>;
+
 export function useRecordedLocation(session:Session,revision:number,run:Run,page:Page|undefined,
-  selected?:SelectionKey,onLocate?:LocateResult) {
+  selected?:SelectionKey,onLocate?:LocateResult,drawingLink?:DrawingLink) {
   const [notice,tell]=useState<string>();
   const [busy,setBusy]=useState(false);
   const pending=useRef<AbortController>(undefined);
   // Why: The open view owns the arrays. Returning from it can release them while History stays open.
-  const linked=useRef<WeakRef<Location>>(undefined);
+  const local=useRef<WeakRef<Location>>(undefined);
+  const linked=drawingLink ?? local;
   const available=!!onLocate && session.offered.has("read_project_drawing");
   useLayoutEffect(()=>{
     setBusy(false);
