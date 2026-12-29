@@ -440,3 +440,6 @@ fn undoing_a_request_that_restated_units_leaves_a_later_weight_in_place() {
     assert_eq!(session.current().1.stored(), before.stored());
     assert_eq!(read()["document"], draft["document"]);
 }
+
+#[path = "support/working_pack_input.rs"]
+mod working_pack_input;

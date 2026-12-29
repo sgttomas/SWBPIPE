@@ -1,11 +1,13 @@
 //! The rule pack open beside the model. Its edits share the model's history.
 use open_pipe_stress_operation_applier::editor::{Catalogue, Change, Document};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
 use swbpipe_model_records::binary64::engineering::Canonical;
 use swbpipe_model_records::model::{Attribution, Author, Confirmation, Datum, Entry};
+use swbpipe_rules::expression_evaluator::DEEPEST_PART;
 
 struct PackEdits {
     text: Option<String>,
@@ -36,6 +38,31 @@ fn written<S: serde::Serializer>(content: &Option<Arc<Value>>, to: S) -> Result<
     content.as_deref().serialize(to)
 }
 
+fn draft(text: &str) -> Result<Value, String> {
+    // Four steps to the expression, two per aggregate and four to a table cell.
+    // The iterative walk visits every value, including an empty container at the last path.
+    const MAX_PATH: usize = 4 + 2 * DEEPEST_PART + 4;
+    let refusal = Cell::new(None);
+    let checked = Canonical::declared(text, |path| {
+        if path.len() > MAX_PATH {
+            refusal.set(Some("The document nests too deeply for a rule pack"));
+        }
+        // The command sees the draft as one string. A reserved member inside it
+        // would let serde_json reinterpret a string as another document.
+        if path.last().is_some_and(|key| key == "$serde_json::private::RawValue") {
+            refusal.set(Some("Reserved RawValue member in rule pack"));
+        }
+        None
+    })?;
+    if let Some(reason) = refusal.get() {
+        return Err(reason.into());
+    }
+    // Only this bounded, canonical draft can exceed serde_json's default nesting.
+    let mut reader = serde_json::Deserializer::from_str(checked.text());
+    reader.disable_recursion_limit();
+    Value::deserialize(&mut reader).map_err(|error| error.to_string())
+}
+
 impl WorkingPack {
     fn replace(&mut self, target: &str, entry: &Entry) -> Result<(), String> {
         let Datum::Text(text) = &entry.value else {
@@ -44,8 +71,7 @@ impl WorkingPack {
         if target != "rule_pack" {
             return Err("The working pack is named rule_pack".into());
         }
-        let content: Value =
-            serde_json::from_str(Canonical::parse(text)?.text()).map_err(|error| error.to_string())?;
+        let content = draft(text)?;
         if !content.is_object() {
             return Err("A rule pack is one JSON object".into());
         }
@@ -66,7 +92,7 @@ impl WorkingPack {
             return Err(format!("The rule pack does not hold one limit named {slot}"));
         };
         let value = json!({"value": limit.value, "unit_ref": limit.unit});
-        if held["supplied_value"]["value"].as_f64() == Some(limit.value)
+        if held["supplied_value"]["value"].as_f64().map(f64::to_bits) == Some(limit.value.to_bits())
             && held["supplied_value"]["unit_ref"] == limit.unit {
             return Err(format!("The limit {slot} is unchanged"));
         }
