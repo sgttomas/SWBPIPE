@@ -705,6 +705,7 @@ mod cell_memory {
     struct Sample {
         live: isize,
         peak: isize,
+        above_output: isize,
         requested: u64,
         buffer_bytes: usize,
         buffer: usize,
@@ -737,6 +738,10 @@ mod cell_memory {
                 observe(|s| {
                     s.live = s.live.wrapping_add(layout.size() as isize);
                     s.peak = s.peak.max(s.live);
+                    if s.output > 0 {
+                        s.above_output =
+                            s.above_output.max(s.live.saturating_sub(s.output as isize));
+                    }
                     if s.requested != 0 && s.buffer_bytes == 0 {
                         s.buffer_bytes = layout.size();
                         s.buffer = ptr as usize;
@@ -756,7 +761,7 @@ mod cell_memory {
         }
     }
 
-    struct Limit(u64);
+    struct Limit(&'static str, u64);
     #[derive(Debug)]
     struct Credit;
     impl Lease for Credit {
@@ -774,8 +779,8 @@ mod cell_memory {
     }
     impl Memory for Limit {
         fn reserve(&self, what: &str, bytes: u64) -> Result<Box<dyn Lease>, String> {
-            if what == "PDF cell" {
-                if bytes > self.0 {
+            if what == self.0 {
+                if bytes > self.1 {
                     return Err("Cell budget exhausted".into());
                 }
                 observe(|s| {
@@ -823,43 +828,83 @@ mod cell_memory {
         );
         let id = record(&p, &model(1.), "tall", 5, rows, &context, vec![]);
         for (parts, bytes) in [(Results(Units::Stored), 73), (Warnings, 117)] {
-            let prepare = |pool: &dyn Memory| prepare_recorded_pdf(&p, &id, kinds(), parts, pool);
-            let first = prepare(&Available).unwrap();
-            SAMPLE.set(Some(Sample::default()));
-            let pdf = prepare(&Limit(bytes)).unwrap();
-            let measured = SAMPLE.take().unwrap();
-            assert!(first.chunks().eq(pdf.chunks()));
-            // Why: Keeping every wrapped cell used several megabytes beside the PDF. Allow room for the original reader batches.
-            assert!(
-                measured.peak as usize <= pdf.byte_count() + 512 * 1024,
-                "{measured:?}"
-            );
-            assert_eq!(measured.requested, bytes);
-            assert_eq!(measured.buffer_bytes, bytes as usize);
-            // Why: The page directory can request further output after the cell workspace is released.
-            let output: Vec<_> = pdf.chunks().flatten().copied().collect();
-            let marker = b"endstream";
-            let last = output
-                .windows(marker.len())
-                .rposition(|s| s == marker)
-                .unwrap();
-            assert!(last > 128 * 1024 && measured.output >= last + marker.len());
-            assert_eq!(measured.releases, 1);
-            SAMPLE.set(Some(Sample {
-                cancel: true,
-                ..Default::default()
-            }));
-            let stopped = prepare(&Limit(bytes));
-            let cancelled = SAMPLE.take().unwrap();
-            assert!(
-                matches!(stopped, Err(ProjectError::Memory { reason, .. }) if reason == "Interrupted")
-            );
-            assert_eq!(cancelled.releases, 1);
-            let short = prepare(&Limit(bytes - 1));
-            assert!(matches!(
-                short, Err(ProjectError::Memory { what, bytes: n, reason })
-                    if what == "PDF cell" && n == bytes && reason == "Cell budget exhausted"
-            ));
+            check(&p, &id, parts, "PDF cell", bytes);
         }
+    }
+
+    #[test]
+    fn result_details_hold_one_line_across_sources_ids_and_inline_group_text() {
+        let p = Project::new().unwrap();
+        let mut rows = displacement_rows(3, -1.);
+        rows[0].id = format!("A{}", " ".repeat(65535));
+        rows[1].source_result_refs = vec![
+            format!("{}{}", "ÿ".repeat(122), char::MAX),
+            format!("B{}", " ".repeat(65535)),
+        ];
+        rows[2].metadata = Some(Metadata {
+            component: "UX".into(),
+            coordinate_system: "global".into(),
+            location: "mid".into(),
+            basis: format!("C{}", " ".repeat(65535)),
+            sign_convention: "positive in X".into(),
+        });
+        let id = record(
+            &p,
+            &model(1.),
+            "details",
+            5,
+            rows,
+            r#"{"diagnostics":[]}"#,
+            vec![],
+        );
+        check(&p, &id, Results(Units::Stored), "PDF detail", 253);
+    }
+
+    fn check(
+        p: &Project,
+        id: &Identity,
+        parts: RecordedParts<'_>,
+        label: &'static str,
+        bytes: u64,
+    ) {
+        let prepare = |pool: &dyn Memory| prepare_recorded_pdf(p, id, kinds(), parts, pool);
+        let first = prepare(&Available).unwrap();
+        SAMPLE.set(Some(Sample::default()));
+        let pdf = prepare(&Limit(label, bytes)).unwrap();
+        let measured = SAMPLE.take().unwrap();
+        assert!(first.chunks().eq(pdf.chunks()));
+        // Why: Keeping every wrapped cell used several megabytes beside the PDF. Allow room for the original reader batches.
+        assert!(
+            measured.peak as usize <= pdf.byte_count() + 512 * 1024,
+            "{measured:?}"
+        );
+        // Why: A large final file can hide an early allocation of every line in a reference.
+        assert!(measured.above_output <= 768 * 1024, "{measured:?}");
+        assert_eq!(measured.requested, bytes);
+        assert_eq!(measured.buffer_bytes, bytes as usize);
+        // Why: The page directory can request further output after the cell workspace is released.
+        let output: Vec<_> = pdf.chunks().flatten().copied().collect();
+        let marker = b"endstream";
+        let last = output
+            .windows(marker.len())
+            .rposition(|s| s == marker)
+            .unwrap();
+        assert!(last > 128 * 1024 && measured.output >= last + marker.len());
+        assert_eq!(measured.releases, 1);
+        SAMPLE.set(Some(Sample {
+            cancel: true,
+            ..Default::default()
+        }));
+        let stopped = prepare(&Limit(label, bytes));
+        let cancelled = SAMPLE.take().unwrap();
+        assert!(
+            matches!(stopped, Err(ProjectError::Memory { reason, .. }) if reason == "Interrupted")
+        );
+        assert_eq!(cancelled.releases, 1);
+        let short = prepare(&Limit(label, bytes - 1));
+        assert!(matches!(
+            short, Err(ProjectError::Memory { what, bytes: n, reason })
+                if what == label && n == bytes && reason == "Cell budget exhausted"
+        ));
     }
 }

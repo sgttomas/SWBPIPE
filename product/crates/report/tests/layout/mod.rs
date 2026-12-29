@@ -312,3 +312,51 @@ fn six_digit_escapes_move_the_id_only_when_the_last_line_will_not_fit() {
         assert_eq!(text.matches("-1.00000 mm").count(), 1);
     }
 }
+
+#[test]
+fn eight_line_id_repeats_but_nine_lines_use_the_original_ordinal() {
+    let id = identity("eight-nine", "boundary");
+    // Why: After the ID prefix, six hard joins take 120 characters each and the last line fits 122.
+    for size in [842, 843] {
+        let mut row = displacement_rows(1, -1.).pop().unwrap();
+        row.id = "Q".repeat(size);
+        let source = format!("{}{}{}", "J".repeat(9200), char::MAX, "~END");
+        row.source_result_refs = vec![source.clone(), "LAST".into()];
+        row.metadata = Some(Metadata {
+            component: "UX".into(),
+            coordinate_system: "global".into(),
+            location: "mid".into(),
+            basis: "Z".repeat(2048),
+            sign_convention: "positive in X".into(),
+        });
+        let pdf = results_pdf(&id, &held(&id, vec![row.clone()]), Units::Stored).unwrap();
+        let pages = extracted(&pdf, &id);
+        assert!(pages.len() >= 4);
+        let key = format!("ID{}", row.id);
+        let mut joined = String::new();
+        for (i, page) in pages.iter().enumerate() {
+            let (_, body) = page
+                .split_once("Full group details follow each result ID 0 ")
+                .unwrap();
+            let (data, _) = body.split_once(" Recorded units").unwrap();
+            let flat = data
+                .replace("~+", "")
+                .split_whitespace()
+                .collect::<String>();
+            // Why: A reader can order the ordinal-column marker between the ID prefix and its text.
+            assert_eq!(flat.matches("(cont.)").count(), usize::from(i > 0));
+            let flat = flat.replace("(cont.)", "");
+            let ids = usize::from(i == 0 || size == 842);
+            assert_eq!(flat.matches(&key).count(), ids);
+            assert_eq!(flat.matches('Q').count(), ids * size);
+            assert_eq!(
+                flat.matches("Resultordinal0").count(),
+                usize::from(i > 0 && size == 843)
+            );
+            joined.push_str(&flat.replace("Resultordinal0", "").replace(&key, ""));
+        }
+        assert_eq!(joined.matches("NodeN1UXmid-1.00000mm").count(), 1);
+        assert_eq!(joined.matches('Z').count(), 2048);
+        assert!(joined.ends_with(&format!("Source0{}Source1LAST", printed_key(&source))));
+    }
+}
