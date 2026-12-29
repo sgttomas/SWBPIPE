@@ -101,6 +101,45 @@ fn raw(document: &Value) -> Vec<u8> {
 }
 
 #[test]
+fn nul_diagnostics_fit_the_read_budget_and_keep_the_complete_entry_name() {
+    for (ch, count) in [('\u{7f}', 175_000), ('\u{80}', 11_000), ('\u{80}', 175_000)] {
+        for list in ["check_definitions", "required_inputs", "required_load_cases"] {
+            let mut doc = document(literal(1., "MPa", "stress"));
+            let mut id = ch.to_string().repeat(count);
+            if list != "required_load_cases" {
+                id.push('\0');
+            }
+            id.push('x');
+            let field = match list {
+                "check_definitions" => {
+                    doc[list][0]["check_id"] = json!(id);
+                    "check_id"
+                }
+                "required_inputs" => {
+                    doc[list] = json!([{"input_id":id,"source_kind":"private_library_value",
+                        "quantity_intent":{"dimension":"stress","unit_ref":"MPa"}}]);
+                    "input_id"
+                }
+                _ => {
+                    doc[list][0]["required_load_case_id"] = json!(id);
+                    doc[list][0]["basis_ref"]["ref_id"] = json!("A\0B");
+                    "basis_ref.ref_id"
+                }
+            };
+            let error = read_file("long.json", &raw(&doc)).0.unwrap_err();
+            assert_eq!(error.file.as_deref(), Some("long.json"));
+            assert_eq!(error.entries.len(), 1);
+            let name = serde_json::to_string(&id).unwrap();
+            let entry = &error.entries[0];
+            assert!(entry.contains(&name));
+            assert!(entry.contains(&format!("{list}[0]")));
+            assert!(entry.contains(field) && entry.contains("remove NUL"));
+            assert!(!entry.contains('\0'));
+        }
+    }
+}
+
+#[test]
 fn one_bad_table_names_its_formula_once_even_when_every_pair_is_reversed() {
     for kind in ["lookup", "interpolate"] {
         let mut formula = json!({
