@@ -21,6 +21,8 @@ inventory::submit! {
     }
 }
 
+pub(super) mod assignment;
+
 pub(super) type Libraries = BTreeMap<String, Arc<Opened>>;
 
 pub(super) struct Opened {
