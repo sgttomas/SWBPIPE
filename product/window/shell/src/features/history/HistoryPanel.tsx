@@ -5,6 +5,7 @@ import { sameSource } from "../result-export/csvProvenance.js";
 import { useModelStateHistory, type ModelState, type Run } from "./useModelStateHistory.js";
 import { RecordedWarnings } from "./RecordedWarnings.js";
 import { RecordedResults } from "./RecordedResults.js";
+import { RecordedSources } from "./RecordedSources.js";
 import { Reading } from "./Reading.js";
 import registration from "./panel.json" with { type: "json" };
 
@@ -37,7 +38,8 @@ function RunRow({run, number, inspect}: {run:Run; number:string; inspect:() => v
   </li>;
 }
 
-function StateRow({state, index, current, inspect}: {
+function StateRow({state, index, current, inspect, session, revision}: {
+  session:PanelProps["session"]; revision:number;
   state:ModelState; index:number; current:boolean; inspect:(run:Run) => void;
 }) {
   const title = "State " + (index + 1);
@@ -53,6 +55,7 @@ function StateRow({state, index, current, inspect}: {
       {state.saves.length ? <ol>{state.saves.map((time,i) => <li key={i}>{time}</li>)}</ol>
         : <p>No project save with this model open.</p>}
     </details>
+    <RecordedSources session={session} revision={revision} state={state.state} number={index+1}/>
     {!!state.solves.length && <ul className="model-history-runs" aria-label={"Recorded solves of " + title}>
       {state.solves.map((run,i) => <RunRow key={run.solve} run={run} number={(index+1) + "." + (i+1)}
         inspect={() => inspect(run)}/>)}
@@ -100,6 +103,7 @@ function History(props:PanelProps) {
         <code className="history-id">{run.solve}</code>
         <small>{run.recorded} · {run.mode} · SWBPIPE {run.build}</small>
         <Cases run={run}/>
+        <RecordedSources session={session} revision={revision} state={state.state} run={run}/>
         <RecordedWarnings session={session} revision={revision} run={run}/>
         {!run.rows ? <p>No result rows recorded.</p> : available ?
           <RecordedResults session={session} revision={revision} run={run} view={view} change={change}
@@ -109,7 +113,8 @@ function History(props:PanelProps) {
       <Reading label="Project history" text={states.length + (states.length === 1 ? " model state" : " model states")}/>
       {!states.length ? <p>No states recorded. Save the project or complete a solve to start its history.</p>
         : <ol className="model-history-list">{states.map((item,i) =>
-          <StateRow key={item.state} state={item} index={i} current={item.state === open} inspect={choose}/>)}</ol>}
+          <StateRow key={item.state} state={item} index={i} current={item.state === open} inspect={choose}
+            session={session} revision={revision}/>)}</ol>}
     </>}
   </div>;
 }

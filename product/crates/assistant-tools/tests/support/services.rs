@@ -91,6 +91,10 @@ pub fn solved(client: &mut Client, session: &Desktop, job: &str) {
     assert_eq!(recorded["solve"], job);
     assert_eq!(recorded["state"], result["state"]);
     assert_eq!(recorded["solver"], "assistant");
+    let query = json!({"kind":"library","offset":0,"limit":4});
+    let sources = read("read_project_sources", json!({"state":recorded["state"],"query":query}));
+    assert_eq!(sources, json!({"state":recorded["state"],"query":query,"project_revision":revision,
+        "current":false,"rows":[],"more":false}));
     let source = json!({"solve":job,"state":recorded["state"],"revision":revision});
     let warnings = read("read_project_warnings", source.clone());
     assert_eq!(warnings["identity"], source);

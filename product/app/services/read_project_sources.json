@@ -1,0 +1,7 @@
+{
+  "name": "read_project_sources",
+  "description": "Read recorded sources for a history state. Query with kind library, runs or evaluations, offset and limit (1–8). Runs and evaluations need solve and its revision. Evaluations also need run. Supply the open revision in expected.model.",
+  "handler": "session_read",
+  "layers": ["window", "assistant"],
+  "arguments": {"state": "text", "query": "object"}
+}

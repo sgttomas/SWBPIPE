@@ -164,3 +164,46 @@ impl Source {
         }
     }
 }
+
+impl crate::Project {
+    /// Locate one page of run names for a solve without loading other runs.
+    /// These names are for lookup only. Check each run with [Self::with_run]
+    /// before reporting any source or outcome.
+    pub fn run_names(
+        &self,
+        solve: &str,
+        mut offset: usize,
+        limit: usize,
+        memory: &dyn crate::Memory,
+    ) -> Result<(Vec<String>, bool), ProjectError> {
+        let store = self.ready()?;
+        let (solve, state) = store.solve_row(solve)?;
+        let price = (limit as u64)
+            .saturating_mul((crate::NAME_BYTES + 64) as u64)
+            .saturating_add(crate::memory::FIXED);
+        let _held = crate::memory::take(memory, "run names", price)?;
+        let mut names = Vec::new();
+        for database in store.databases() {
+            let count = store.link.query_row(
+                &format!("SELECT count(*) FROM {database}.entry"),
+                [],
+                |row| row.get(0),
+            )?;
+            store.complete(database, "entry", count)?;
+            let mut query = store.link.prepare_cached(&format!(
+                "SELECT id FROM {database}.entry NOT INDEXED WHERE kind = ?1 AND solve = ?2 AND state = ?3 ORDER BY id"
+            ))?;
+            let mut rows = query.query(rusqlite::params![crate::runs::KIND, solve, state])?;
+            while let Some(row) = rows.next()? {
+                if offset > 0 {
+                    offset -= 1;
+                } else if names.len() == limit {
+                    return Ok((names, true));
+                } else {
+                    names.push(store.entry_name(row.get(0)?)?);
+                }
+            }
+        }
+        Ok((names, false))
+    }
+}

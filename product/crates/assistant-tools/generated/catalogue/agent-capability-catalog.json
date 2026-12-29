@@ -9227,6 +9227,68 @@
       "name": "read_project_page"
     },
     {
+      "description": "Read recorded sources for a history state. Query with kind library, runs or evaluations, offset and limit (1–8). Runs and evaluations need solve and its revision. Evaluations also need run. Supply the open revision in expected.model.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "additionalProperties": false,
+            "properties": {
+              "query": {
+                "type": "object"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "query",
+              "state"
+            ],
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "read_project_sources"
+    },
+    {
       "description": "Read warning codes that name no case or combination for one recorded solve. Use solve, state and revision from read_project_history and the open model revision in expected.model.",
       "inputSchema": {
         "additionalProperties": false,

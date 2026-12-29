@@ -622,11 +622,23 @@ impl Project {
 
     /// Read what a run was given and how many evaluations came to what.
     pub fn run(&self, name: &str, memory: &dyn Memory) -> Result<RunHead, ProjectError> {
+        self.with_run(name, memory, |head| head)
+    }
+
+    /// Hold the checked head's memory while reading the evaluations that refer to it.
+    pub fn with_run<T>(
+        &self,
+        name: &str,
+        memory: &dyn Memory,
+        read: impl FnOnce(RunHead) -> T,
+    ) -> Result<T, ProjectError> {
         let store = self.ready()?;
         let (database, id) = store.run_row(name)?;
         store.sound_run(id, memory)?;
         let _held = memory::measured(memory, "a run", || store.entry_price(database, id))?;
-        store.head(database, id)?.ok_or_else(altered)
+        let head = store.head(database, id)?.ok_or_else(altered)?;
+        drop(store);
+        Ok(read(head))
     }
 
     /// Read evaluations in the order of the run. A page past its end is shorter or empty.

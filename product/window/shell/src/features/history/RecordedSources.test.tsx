@@ -1,0 +1,178 @@
+import { act, assert, example, press, read, render, screen } from "../model-file/test/window.js";
+import { cleanup } from "@testing-library/react";
+import { service, trial, view } from "../../test/session.js";
+import { offered, original, pendingReply, result, states, warnings } from "./fixture.js";
+import { HistoryPanel } from "./HistoryPanel.js";
+import { readSources, type RuleRun, type Source } from "./sourcePage.js";
+
+const sha = (digit:string) => digit.repeat(64);
+const old:Source = {source:"saved", name:"Trial", file:"same.rules", version:"3", content_sha256:sha("a")};
+const edited:Source = {source:"draft", name:"Trial", version:"3", content_sha256:sha("b"), opened_from:[old.file,sha("a")]};
+const sources:Source[] = [old, edited, {...old,content_sha256:sha("b")}, {...edited,version:"",opened_from:null}];
+const runs:RuleRun[] = sources.map((source,i) => ({
+  source,run:sha(String(i+1)),count:i===1?5:1,recorded:"2026-12-29T01:02:03Z",
+}));
+const library = {record:"section-2", record_kind:"section", field:"wall_thickness",
+  origin:{kind:"library", file:"stock.json", version:"7", content_sha256:sha("c"), record:"Finch"}};
+const amount = (value:number) => ({value,unit:"MPa"});
+const evaluation = {ordinal:0, rule:"upper", case:"A", basis:"load_case", outcome:"within", value:amount(90), limit:amount(100), inputs:[]};
+type Args = {state:string; query:{kind:string; offset:number; run?:string}};
+const answer = (args:Args, rows:unknown[]) => ({...args,project_revision:1, current:false, more:false, rows});
+
+async function open(source:(args:Args) => unknown) {
+  const started = await trial({...offered,read_project_sources:service("Sources")});
+  const {session}=started;
+  const sent:Args[]=[];
+  session.send=async(name,args,expected)=>{
+    const request=JSON.parse(args);
+    if (name==="read_project_history") return {revision:expected!.model,states};
+    if (name==="read_project_page") return result(request);
+    if (name==="read_project_warnings") return warnings(request);
+    assert.equal(name,"read_project_sources");
+    assert.equal(expected?.model,1);
+    sent.push(request);
+    return source(request);
+  };
+  const changed = () => assert.fail("Source inspection changed the current selection");
+  const panel = () => <HistoryPanel session={session} snapshot={session.snapshot()} close={changed}
+    onSelect={changed} onLocateResult={changed} selected={{kind:"node",id:"b"}}/>;
+  const tree=render(panel());
+  await read("Project history");
+  return {...started,sent,again:()=>tree.rerender(panel())};
+}
+
+example("each unsolved state can show its own library sources without opening a file",async()=>{
+  let fail=true;
+  const {sent}=await open(args=>{
+    if (fail) throw Error("Memory refused");
+    return answer(args,[library,{...library,field:null,origin:{...library.origin,content_sha256:sha("d")}}]);
+  });
+  assert.equal(sent.length,0);
+  press("Show library sources for state 2");
+  await screen.findByRole("alert");
+  assert.equal(screen.queryByText("No library sources recorded."),null);
+  fail=false;
+  press("Retry sources");
+  await screen.findByText("section · section-2 · wall_thickness");
+  screen.getByText("section · section-2 · Whole record");
+  assert.equal(screen.getAllByText("stock.json · Record Finch").length,2);
+  assert.equal(screen.getAllByText("Version 7").length,2);
+  for (const digit of ["c","d"]) screen.getByText("SHA-256 " + sha(digit));
+  assert.deepEqual(sent[0],{state:states[1].state,query:{kind:"library",offset:0,limit:4}});
+  assert.deepEqual(sent[1],sent[0]);
+  press("Hide library sources for state 2");
+  assert.equal(screen.queryByText(/stock.json/),null);
+});
+
+example("same-labelled runs retain their original file or draft on every page",async()=>{
+  const {sent}=await open(args=>{
+    if (args.query.kind==="runs") return answer(args,runs);
+    const item=runs.find(row=>row.run===args.query.run)!;
+    const {offset}=args.query;
+    const rows=Array.from({length:Math.min(4,item.count-offset)},(_,i)=>({
+      ...evaluation, ordinal:offset+i, rule:"upper-"+(offset+i),
+      ...(item.source===edited && {outcome:"exceeding",limit:amount(80)}),
+      inputs:i===0?[{input_id:"stock",source:{...old,file:"stock.json",name:"Finch"}}]:[],
+    }));
+    return {...answer(args,rows),source:item.source,more:offset+rows.length<item.count};
+  });
+  press("Inspect solve 1.1");
+  await read("Recorded rows");
+  assert.equal(sent.length,0);
+  press("Show rule runs");
+  await screen.findByText("Never-saved draft");
+  screen.getByText("Unsaved draft");
+  screen.getByText("Opened from same.rules");
+  screen.getByText("Original file SHA-256 " + sha("a"));
+  screen.getByText(/Unlabelled/);
+  assert.equal(screen.getAllByText("Saved file · same.rules").length,2);
+  press("Inspect run 1");
+  await screen.findByText("Within · Value 90 MPa · Limit 100 MPa");
+  screen.getByText("Library input · stock");
+  screen.getByText("Saved file · stock.json");
+  press("Back to rule runs");
+  await screen.findByText("Never-saved draft");
+  press("Inspect run 2");
+  await screen.findByText("Evaluation 1 · Rule upper-0");
+  press("Next evaluations");
+  await screen.findByText("Evaluation 5 · Rule upper-4");
+  screen.getByText("Exceeding · Value 90 MPa · Limit 80 MPa");
+  screen.getByText("Unsaved draft");
+  screen.getByText("Run " + runs[1].run);
+  screen.getByText("SHA-256 " + sha("b"));
+  assert.deepEqual(sent.at(-1),{state:original.state,query:{kind:"evaluations",solve:original.solve,
+    revision:original.revision,run:runs[1].run,offset:4,limit:4}});
+  press("Previous evaluations");
+  await screen.findByText("Evaluation 1 · Rule upper-0");
+  assert.equal(await read("Recorded solve"),"First solve");
+});
+
+example("an unavailable source page does not hide earlier runs or fabricate an outcome",async()=>{
+  let failed=true;
+  await open(args=>{
+    if(args.query.kind==="runs") {
+      return args.query.offset ? answer(args,[{...runs[0],run:sha("5")}]) : {...answer(args,runs),more:true};
+    }
+    if(failed) return {...answer(args, [evaluation]),source:sources[2]};
+    return {...answer(args,[{...evaluation,outcome:"no_outcome",value:null,limit:null,case:null,basis:null}]),source:old};
+  });
+  press("Inspect solve 1.1");
+  await read("Recorded rows");
+  press("Show rule runs");
+  await screen.findByText("Next runs");
+  press("Next runs");
+  await screen.findByText("Inspect run 5");
+  press("Inspect run 5");
+  await screen.findByRole("alert");
+  assert.equal(screen.queryByText(/Within · Value/),null);
+  failed=false;
+  press("Retry sources");
+  await screen.findByText("No outcome");
+  screen.getByText("No case recorded");
+  press("Back to rule runs");
+  await screen.findByText("Inspect run 5");
+  press("Previous runs");
+  await screen.findByText("Inspect run 1");
+});
+
+example("a stale or substituted answer cannot supply an evaluation, even with the same label",async()=>{
+  const {session}=await trial({read_project_sources:service("Sources")});
+  const request={session,revision:2,state:original.state,solve:original,selected:runs[0],offset:0};
+  const query={kind:"evaluations",solve:original.solve,revision:original.revision,run:runs[0].run,offset:0,limit:4};
+  const correct={project_revision:2,state:original.state,current:false,query,source:old,more:false,rows:[evaluation]};
+  session.send=async()=>correct;
+  assert.equal((await readSources(request)).kind,"evaluations");
+  for (const wrong of [
+    {state:"other"}, {current:true}, {project_revision:1}, {more:true}, {source:edited}, {source:sources[2]},
+    ...[{solve:"wrong"},{revision:2},{run:runs[2].run},{offset:1},{limit:2}].map(change=>({query:{...query,...change}})),
+    {rows:[]}, {rows:[{...evaluation,ordinal:1}]}, {rows:[{...evaluation,outcome:"unknown"}]},
+    {rows:[{...evaluation,inputs:[{input_id:"stock",source:{...old,file:"folder/stock.json"}}]}]},
+  ]){
+    session.send=async()=>({...correct,...wrong});
+    await assert.rejects(readSources(request));
+  }
+});
+
+example("a late source read is retired on solve change or project replacement",async()=>{
+  for(const replace of [true,false]){
+    const wait=pendingReply();
+    const {sent,emit,again}=await open(()=>wait.promise);
+    press("Inspect solve 1.1");
+    await read("Recorded rows");
+    press("Show rule runs");
+    await screen.findByText("Reading runs…");
+    if (replace) {
+      emit({event:"view",view:view(2),opened_at:2});
+      again();
+      await read("Project history");
+    } else {
+      press("Back to history");
+      press("Inspect solve 1.2");
+      await read("Recorded rows");
+    }
+    await act(async()=>wait.resolve(answer(sent[0],runs)));
+    assert.equal(screen.queryByText(/same.rules/),null);
+    assert.equal(screen.queryByRole("alert"),null);
+    cleanup();
+  }
+});
