@@ -62,7 +62,12 @@ test("choose a branch explicitly and submit the installed operation once in trav
 });
 
 test("line order, explicit moves and selection changes invalidate preview without rounding text",async()=>{
-  const {session,calls,select}=await start();
+  let range=["C","A","D"];
+  const {session,calls,select}=await start(()=>({model:1,changes:[{
+    ...answer.changes[0],target:range[0],
+    expansion:{selection:range.map(record=>({kind:"record",record})),
+      operations:range.map(id=>({id,operation:"rename_node",target:id}))},
+  }]}));
   pick("Add line","supply");
   assert.equal(order(),"A → B → C");
   await click("Reverse order");
@@ -75,18 +80,23 @@ test("line order, explicit moves and selection changes invalidate preview withou
   await click("Renumber nodes");
   const argument=JSON.parse(calls.at(-1)!.source).arguments.changes[0].arguments;
   assert.deepEqual(argument,{target:"C",run:{range:["C","A","D"],first:"+009007199254740993",step:"-1"}});
+  screen.getByText("Commit Renumber nodes");
   select("D");
   assert.equal(screen.queryByText("Commit Renumber nodes"),null);
   await click("Renumber nodes");
+  screen.getByText("Commit Renumber nodes");
   await click("Move C later");
+  range=["A","C","D"];
   assert.equal(screen.queryByText("Commit Renumber nodes"),null);
   await click("Renumber nodes");
+  screen.getByText("Commit Renumber nodes");
   pick("Number step","0");
   assert.equal(screen.queryByText("Commit Renumber nodes"),null);
   await click("Clear range");
   await click("Renumber nodes");
   assert.match(screen.getByRole("alert").textContent!,/at least one node/);
   assert.equal(calls.filter(c=>c.name==="apply_changes").length,0);
+  assert.equal(calls.filter(c=>c.name==="check_changes").length,3);
   session.close();
 });
 

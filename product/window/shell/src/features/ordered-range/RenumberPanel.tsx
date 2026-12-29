@@ -94,7 +94,7 @@ export function Renumber({records,selected,offered}:EntryProps) {
       <div className="entry-field"><Input name="first" label="First number" required/>
         <Input name="step" label="Number step" required/></div>
       <p>Use whole numbers. A negative step counts down. Zero gives every node the same number.
-        Review shared numbers before committing.</p>
+        Review shared numbers before committing. Use Model entry to undo or redo the whole range.</p>
     </Commit>
     <Numbers nodes={nodes}/>
   </>;
