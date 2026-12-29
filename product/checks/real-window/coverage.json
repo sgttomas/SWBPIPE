@@ -569,6 +569,30 @@
         "point-load restored": ["Force Y"]
       }
     },
+    "SOW-046": {
+      "parts": {
+        "Open the pressurised line": ["File name"],
+        "Lengthening included on open": ["case:main · Pressure elongation"],
+        "Included at 100 N solve": ["Preview", "Table status"],
+        "Included at 100 N lift": ["Result rows", "Quantity", "Entity", "Case", "Shown value"],
+        "Included at 100 N reaction": ["Result rows", "Quantity", "Entity", "Case", "Shown value"],
+        "Included at 100 N rest state": ["Result rows", "Quantity", "Sign convention", "Entity", "Case", "Shown value"],
+        "Included at 100 N inner radial stress": ["Result rows", "Quantity", "Entity", "Case", "Shown value"],
+        "Exclude lengthening": ["Pressure elongation", "Revision", "case:main · Pressure elongation"],
+        "Excluded at 100 N solve": ["Preview", "Table status"],
+        "Excluded at 100 N lift": ["Result rows", "Quantity", "Entity", "Case", "Shown value"],
+        "Excluded at 100 N reaction": ["Result rows", "Quantity", "Entity", "Case", "Shown value"],
+        "Excluded at 100 N rest state": ["Result rows", "Quantity", "Sign convention", "Entity", "Case", "Shown value"],
+        "Excluded at 100 N inner radial stress": ["Result rows", "Quantity", "Entity", "Case", "Shown value"],
+        "Restore lengthening": ["Revision", "case:main · Pressure elongation"],
+        "Increase the downward load": ["Existing load", "Component", "New magnitude", "New magnitude unit", "Revision"],
+        "Included at 400 N solve": ["Preview", "Table status"],
+        "Included at 400 N lift": ["Result rows", "Quantity", "Entity", "Case", "Shown value"],
+        "Included at 400 N reaction": ["Result rows", "Quantity", "Entity", "Case", "Shown value"],
+        "Included at 400 N rest state": ["Result rows", "Quantity", "Sign convention", "Entity", "Case", "Shown value"],
+        "Included at 400 N inner radial stress": ["Result rows", "Quantity", "Entity", "Case", "Shown value"]
+      }
+    },
     "SOW-052": {
       "parts": {
         "east case": ["Case ID", "Category", "Initial loads", "Pressure regions", "Case east"],
