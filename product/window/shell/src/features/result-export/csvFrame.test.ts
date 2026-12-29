@@ -8,7 +8,7 @@ import type { View } from "./csvTable.js";
 import { cell, displayed } from "./csvValues.js";
 import { prepareTable } from "./resultExportAdapter.js";
 
-test("saving from the last page uses the whole frame-filtered, sorted SI selection", async () => {
+test("saving from either page uses the whole frame-filtered, sorted SI selection", async () => {
   const view: View = {
     filter: { family: "displacement", frame: "global" },
     sort: sortBy("value"), units: "si", offset: 0, limit: 2,
@@ -33,7 +33,9 @@ test("saving from the last page uses the whole frame-filtered, sorted SI selecti
   });
 
   const start = await prepareTable(session, job, view);
+  assert.equal(await saveCsvTable(session, start), "Saved 3 rows to Results.csv");
   const end = await prepareTable(session, job, turn(view, true));
+  assert.equal(await saveCsvTable(session, end), "Saved 3 rows to Results.csv");
   assert.deepEqual([start, end].flatMap(table => {
     assert.deepEqual(table.columns, headers);
     return table.rows.map(item => [
@@ -45,12 +47,11 @@ test("saving from the last page uses the whole frame-filtered, sorted SI selecti
     [1, "global", "0.00237505 m", "2.375046 mm", "Positive along model Y."],
     [5, "global", "-0.00237505 m", "-2.375046 mm", "Positive along model Y."],
   ]);
-  assert.equal(await saveCsvTable(session, end), "Saved 3 rows to Results.csv");
-  assert.deepEqual(calls, [
-    ...[0, 2].map(offset => ({ name: "prepare_result_table", args: { ...job, units: "si", query: {
+  assert.deepEqual(calls, [[0, 31], [2, 32]].flatMap(([offset, selection]) => [
+    { name: "prepare_result_table", args: { ...job, units: "si", query: {
       filter: { family: "displacement", frame: "global" },
       sort: { column: "value", direction: "descending" }, offset, limit: 2,
-    } } })),
-    { name: "save_result_table", args: { ...job, selection: 32 } },
-  ]);
+    } } },
+    { name: "save_result_table", args: { ...job, selection } },
+  ]));
 });
