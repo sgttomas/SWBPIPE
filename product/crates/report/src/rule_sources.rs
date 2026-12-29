@@ -1,6 +1,7 @@
 //! The rule pack reference and the library inputs belong to the selected run.
 //! A draft's checksum identifies its working contents, independently of the file it came from.
 use crate::{Table, model_input::quoted};
+use swbpipe_model_records::document_validator::is_file_name;
 use swbpipe_project_store::{ProjectError, RunHead, Source, references::stored_pack_version};
 
 struct RulePackRef<'a> {
@@ -10,19 +11,49 @@ struct RulePackRef<'a> {
     checksum: &'a str,
 }
 
-fn identity(source: &Source) -> (&str, &str) {
-    match source {
+pub(super) fn required(value: &str, field: &str) -> Result<(), ProjectError> {
+    if value.trim().is_empty() || value.contains('\0') {
+        return Err(ProjectError::Refused(format!("Invalid recorded {field}.")));
+    }
+    Ok(())
+}
+
+fn identity(source: &Source) -> Result<(&str, &str), ProjectError> {
+    let digest = |value: &str| {
+        value.len() == 64
+            && value
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    let file = |name: &str| is_file_name(name) && !name.contains('\0');
+    let (name, checksum, valid_origin) = match source {
         Source::Saved {
             name,
             content_sha256,
+            file: leaf,
             ..
-        }
-        | Source::Draft {
+        } => (name, content_sha256, file(leaf)),
+        Source::Draft {
             name,
             content_sha256,
+            opened_from,
             ..
-        } => (name, content_sha256),
+        } => (
+            name,
+            content_sha256,
+            opened_from
+                .as_ref()
+                .is_none_or(|(leaf, original)| file(leaf) && digest(original)),
+        ),
+    };
+    stored_pack_version(source.version_label())?;
+    required(name, "source name")?;
+    if !valid_origin || !digest(checksum) {
+        return Err(ProjectError::Refused(
+            "The recorded source has an invalid file or checksum.".into(),
+        ));
     }
+    Ok((name, checksum))
 }
 
 fn version(label: Option<&str>) -> String {
@@ -50,15 +81,21 @@ fn origin(source: &Source) -> String {
 
 pub(super) fn print(report: &mut Table, head: &RunHead) -> Result<(), ProjectError> {
     let run = &head.run;
-    let (name, checksum) = identity(&run.source);
+    required(&head.recorded, "run time")?;
+    required(&run.language_version, "rule language version")?;
+    required(&run.swbpipe_version, "evaluation build")?;
+    // Why: IF-13 permits an omitted pack ID. Its source name and content are still required.
+    if !run.pack_id.is_empty() {
+        required(&run.pack_id, "pack identifier")?;
+    }
+    let (name, checksum) = identity(&run.source)?;
     let pack = RulePackRef {
         rule_pack_id: &run.pack_id,
         name,
         version: run.source.version_label(),
         checksum,
     };
-    stored_pack_version(pack.version)?;
-    if pack.name.trim().is_empty() || pack.name != run.pack {
+    if pack.name != run.pack {
         return Err(ProjectError::Refused(
             "The recorded pack and its source disagree on the pack name.".into(),
         ));
@@ -102,7 +139,9 @@ pub(super) fn print(report: &mut Table, head: &RunHead) -> Result<(), ProjectErr
             ),
     );
     for (index, input) in run.library.iter().enumerate() {
-        let (name, digest) = identity(&input.source);
+        required(&input.input_id, "library input identifier")?;
+        required(&input.value.unit, "library input unit")?;
+        let (name, digest) = identity(&input.source)?;
         let title = format!(
             "Library input {} | {} {}",
             quoted(&input.input_id),

@@ -1,4 +1,5 @@
 //! Project a recorded IF-15 evaluation into IF-12's display cells without running a pack.
+use crate::rule_sources::required;
 use crate::{BATCH, Table, model_input::quoted, rule_sources};
 use std::collections::{BTreeMap, BTreeSet};
 use swbpipe_project_store::{self as store, Memory, Project, ProjectError, Run};
@@ -27,12 +28,7 @@ pub(super) fn append(
             ));
         }
         let run = &head.run;
-        let mut ids = BTreeSet::new();
-        for rule in &run.rules {
-            if !ids.insert(&rule.id) {
-                return Err(refused("The recorded run repeats a rule identifier."));
-            }
-        }
+        let relations = validate(run)?;
         report.rules();
         rule_sources::print(report, &head)?;
         let mut view = rules::PackEvaluation {
@@ -61,6 +57,7 @@ pub(super) fn append(
                         continue;
                     }
                     let rule = &run.rules[item.rule];
+                    let relation = relations[item.rule];
                     let evaluation = project_row(run, item, &page.rows)?;
                     if (evaluation.kind() == Kind::LooksWrong) != wrong_first {
                         continue;
@@ -70,7 +67,7 @@ pub(super) fn append(
                     view.rules.push(rules::RuleRead {
                         id: rule.id.clone(),
                         name: rule.name.clone(),
-                        relation: rule.relation.as_deref().map(relation).transpose()?,
+                        relation,
                     });
                     view.evaluations.push(evaluation);
                     print(report, ordinal, &view);
@@ -81,6 +78,33 @@ pub(super) fn append(
         }
         Ok(())
     })?
+}
+
+fn validate(run: &Run) -> Result<Vec<Option<&'static str>>, ProjectError> {
+    for code in &run.warnings_of_no_case {
+        required(code, "warning code")?;
+    }
+    for case in &run.cases {
+        if !matches!(case.basis.as_str(), "load_case" | "combination") {
+            return Err(refused("Unknown recorded rule case basis."));
+        }
+        required(&case.id, "case identifier")?;
+        for warning in &case.warnings {
+            required(&warning.code, "warning code")?;
+        }
+    }
+    // Why: A rule with no matching case still belongs to the run and has no evaluation to check later.
+    let mut ids = BTreeSet::new();
+    run.rules
+        .iter()
+        .map(|rule| {
+            required(&rule.id, "rule identifier")?;
+            if !ids.insert(&rule.id) {
+                return Err(refused("The recorded run repeats a rule identifier."));
+            }
+            rule.relation.as_deref().map(relation).transpose()
+        })
+        .collect()
 }
 
 fn relation(key: &str) -> Result<&'static str, ProjectError> {
@@ -95,6 +119,45 @@ fn relation(key: &str) -> Result<&'static str, ProjectError> {
     }
 }
 
+fn recorded_outcome(
+    outcome: store::Outcome,
+    rule: &store::RunRule,
+) -> Result<rules::Outcome, ProjectError> {
+    let ratio = match outcome.ratio {
+        Ok(number) if number.is_finite() && number >= 0.0 => Ratio::Formed(number),
+        Ok(_) => return Err(refused("Invalid recorded rule ratio.")),
+        Err(code) => Ratio::Missing(
+            NoRatio::from_code(&code)
+                .ok_or_else(|| refused("Unknown recorded reason for no ratio."))?,
+        ),
+    };
+    // Why: A conversion may overflow and displayed values can tie. Only the recorded evaluator decides the outcome.
+    let condition = ratio == Ratio::Missing(NoRatio::Condition);
+    match (&outcome.value, &outcome.limit) {
+        (None, None) if condition && outcome.value_in_limit_unit.is_none() => {}
+        (Some(value), Some(limit))
+            if !condition
+                && rule.relation.is_some()
+                && (value.unit != limit.unit || outcome.value_in_limit_unit.is_none()) =>
+        {
+            required(&value.unit, "rule value unit")?;
+            required(&limit.unit, "rule limit unit")?;
+        }
+        _ => return Err(refused("Incomplete recorded rule comparison.")),
+    }
+    Ok(rules::Outcome {
+        standing: if outcome.exceeds {
+            Standing::Exceeding
+        } else {
+            Standing::Within
+        },
+        value: outcome.value,
+        limit: outcome.limit,
+        value_in_limit_unit: outcome.value_in_limit_unit,
+        ratio,
+    })
+}
+
 fn project_row(
     run: &Run,
     item: store::Evaluation,
@@ -104,31 +167,7 @@ fn project_row(
     let rule = &run.rules[item.rule];
     let case = item.case.map(|index| &run.cases[index]);
     let result = match item.result {
-        Ok(outcome) => {
-            if outcome.value.is_some() != outcome.limit.is_some()
-                || (outcome.value.is_some() && rule.relation.is_none())
-                || (outcome.value.is_none() && outcome.value_in_limit_unit.is_some())
-            {
-                return Err(refused("Incomplete recorded rule comparison."));
-            }
-            Ok(rules::Outcome {
-                standing: if outcome.exceeds {
-                    Standing::Exceeding
-                } else {
-                    Standing::Within
-                },
-                value: outcome.value,
-                limit: outcome.limit,
-                value_in_limit_unit: outcome.value_in_limit_unit,
-                ratio: match outcome.ratio {
-                    Ok(number) => Ratio::Formed(number),
-                    Err(code) => Ratio::Missing(
-                        NoRatio::from_code(&code)
-                            .ok_or_else(|| refused("Unknown recorded reason for no ratio."))?,
-                    ),
-                },
-            })
-        }
+        Ok(outcome) => Ok(recorded_outcome(outcome, rule)?),
         Err(reasons) => Err(reasons
             .into_iter()
             .map(
@@ -212,7 +251,7 @@ fn print(report: &mut Table, index: usize, view: &rules::PackEvaluation) {
         reason,
         warnings,
         inputs,
-    ] = view.cells(0);
+    ] = view.original_cells(0);
     let title = format!(
         "Evaluation {index} | Pack {} | Rule {} | ID {}",
         quoted(&view.rule_pack),

@@ -8,6 +8,10 @@ const STRESS: &str = "element_local_axial_normal_stress";
 const FORCE: &str = "support_reaction_force_magnitude_v2";
 
 fn solve(project: &Project, model: &Model, name: &str, value: f64) -> Identity {
+    solve_at(project, model, name, value, "P1")
+}
+
+fn solve_at(project: &Project, model: &Model, name: &str, value: f64, pipe: &str) -> Identity {
     let reading = |kind: &str, id: &str, entity: &str, n| {
         let mut row = kinds().get(kind).unwrap().example.clone();
         row.value = Some(n);
@@ -24,7 +28,7 @@ fn solve(project: &Project, model: &Model, name: &str, value: f64) -> Identity {
         12,
         vec![
             reading(FORCE, "reaction", "S1", -5.),
-            reading(STRESS, "normal", "P1", value),
+            reading(STRESS, "normal", pipe, value),
         ],
         r#"{"diagnostics":[{"code":"SEE_PIPE","severity":"warning","affected_refs":["normal"]}]}"#,
         vec![case("HOT", &["SEE_PIPE"])],
@@ -59,7 +63,7 @@ fn body(pdf: &[u8], id: &Identity) -> String {
         .join(" ")
 }
 
-fn expected_rows(pe: &r::PackEvaluation, upper: f64, extra: f64) -> Vec<String> {
+fn expected_rows(upper: f64, extra: f64) -> Vec<String> {
     // Why: Independent rational conversions use 1 ksi = 4.4482216152605 / 0.0254² / 1000 MPa.
     let sum = if extra == 1. {
         96.89475729316837
@@ -82,21 +86,29 @@ fn expected_rows(pe: &r::PackEvaluation, upper: f64, extra: f64) -> Vec<String> 
         } else {
             r::Kind::Within
         };
-        let cells = pe.cells(i);
+        let ratio = match key {
+            "upper" if upper == 100. => "0.900000",
+            "upper" => "1.12500",
+            "near" => "just above 1",
+            "zero" => "No ratio: limit of zero",
+            "converted" => "0.870226",
+            "sum" if extra == 1. => "0.968948",
+            "sum" => "1.03790",
+            _ => unreachable!(),
+        };
         let (raw, unit) = if i == 3 { (90., "ksi") } else { (value, "MPa") };
         let mut row = format!(
             r#"{i} Evaluation {i} | Pack "Blue limits" | Rule "{key}" | ID "{key}" Outcome {} | Ratio {} Case "HOT" | load_case "HOT" Place P1 Value {} MPa | Must be {} | Limit {} {unit} Recorded value {raw} MPa | Recorded limit {limit} {unit}"#,
             kind.words(),
-            cells[1],
-            cells[5],
-            cells[7],
-            cells[8]
+            ratio,
+            swbpipe_results::reader::rounded(raw),
+            "less than or equal to",
+            swbpipe_results::reader::rounded(limit)
         );
         if i == 3 {
-            row.push_str(" | Compared as 13.05339639571883 ksi")
-        }
-        if i == 3 || i == 4 {
-            row.push_str(&format!(" {}", cells[10]));
+            row.push_str(" | Compared as 13.05339639571883 ksi Value compared as 13.0534 ksi");
+        } else if i == 4 {
+            row.push_str(" Inputs in different units were converted");
         }
         row.push_str(" Warnings HOT: SEE_PIPE Inputs stress: 90 MPa");
         if i == 4 {
@@ -109,13 +121,17 @@ fn expected_rows(pe: &r::PackEvaluation, upper: f64, extra: f64) -> Vec<String> 
         (5, "missing", r::Kind::NoOutcome),
         (6, "suspect", r::Kind::LooksWrong),
     ] {
-        let cells = pe.cells(i);
+        let reason = if i == 6 {
+            "magnitude: the value looks wrong: Support reaction force magnitude is -5 N on HOT at S1, and can never be negative there"
+        } else {
+            "absent: required rule-check input is not supplied"
+        };
         let place = if i == 6 { " Place S1" } else { "" };
         let mut row = format!(
             r#"{i} Evaluation {i} | Pack "Blue limits" | Rule "{key}" | ID "{key}" Outcome {} | Ratio {} Case "HOT" | load_case "HOT"{place} Reason {} Warnings HOT: SEE_PIPE"#,
             kind.words(),
-            cells[1],
-            cells[11]
+            "No ratio: no outcome",
+            reason
         );
         if i == 6 {
             row.push_str(
@@ -155,7 +171,7 @@ fn exact_run_after_moving_and_reopening_with_the_same_labels() {
     let preview = saved.edited(pack(71.).document()).unwrap();
     let mut expected = vec![];
     for (source, upper, extra) in [(&saved, 100., 1.), (&draft, 80., 1.), (&saved, 100., 2.)] {
-        let (run, rows, pe) = evaluated(&p, &id, source, extra);
+        let (run, rows, _) = evaluated(&p, &id, source, extra);
         let name = keep(&p, &id, &run, &rows);
         assert_eq!(name, keep(&p, &id, &run, &rows));
         let head = p.run(&name, &Available).unwrap();
@@ -175,7 +191,7 @@ fn exact_run_after_moving_and_reopening_with_the_same_labels() {
             source.source().content_sha256(),
             head.recorded
         );
-        expected.push((name, heading, expected_rows(&pe, upper, extra)));
+        expected.push((name, heading, expected_rows(upper, extra)));
     }
     let (_, _, shown) = evaluated(&p, &id, &preview, 1.);
     assert_eq!(
@@ -281,19 +297,24 @@ fn every_reason_and_original_index_across_batches() {
     );
     let mut reasons = std::collections::BTreeSet::new();
     for (i, row) in pe.evaluations.iter().enumerate() {
-        let cells = pe.cells(i);
-        assert!(!cells[1].is_empty());
-        if let Ok(r::Outcome {
-            ratio: r::Ratio::Missing(why),
-            ..
-        }) = &row.result
-        {
-            assert_eq!(cells[1], why.to_string());
-            reasons.insert(*why);
-        }
+        let ratio = match &row.result {
+            Err(_) => "No ratio: no outcome".into(),
+            Ok(answer) => match answer.ratio {
+                r::Ratio::Missing(why) => {
+                    reasons.insert(why);
+                    why.to_string()
+                }
+                r::Ratio::Formed(n) if n == 1. => "1".into(),
+                r::Ratio::Formed(_) if row.rule_id == "near" => "just above 1".into(),
+                r::Ratio::Formed(n) => swbpipe_results::reader::rounded(n),
+            },
+        };
         let expected = format!(
             r#"{i} Evaluation {i} | Pack "Blue limits" | Rule "{}" | ID "{}" Outcome {} | Ratio {} Case "HOT""#,
-            row.rule, row.rule_id, cells[0], cells[1]
+            row.rule,
+            row.rule_id,
+            row.kind().words(),
+            ratio
         );
         assert_eq!(text.matches(&expected).count(), 1, "{expected}");
     }
@@ -355,6 +376,13 @@ fn selected_parts_keep_their_order_and_sources_stay_paired() {
         unreachable!()
     };
     version.clear();
+    run.rules.push(s::RunRule {
+        id: "unused".into(),
+        name: "Cold only".into(),
+        relation: Some("less_than".into()),
+    });
+    run.rules_without_a_case.push("Cold only".into());
+    run.warnings_of_no_case.push("CHECK_ALL".into());
     let source = s::Source::Draft {
         name: "Grey".into(),
         version: "rev B".into(),
@@ -374,7 +402,7 @@ fn selected_parts_keep_their_order_and_sources_stay_paired() {
         run: &key,
         input: true,
         cases: true,
-        results: None,
+        results: Some(Units::Stored),
         warnings: true,
     };
     let pdf = report(&p, &id, parts);
@@ -383,9 +411,12 @@ fn selected_parts_keep_their_order_and_sources_stay_paired() {
     for word in [
         "Model input",
         "Cases and combinations",
-        "Warnings",
+        "SWBPIPE / Results",
+        "SWBPIPE / Warnings",
         "Rule outcomes",
         "No version label",
+        "Rule without a matching case \"Cold only\"",
+        "Solve warning without a case \"CHECK_ALL\"",
         "Library input \"extra\" | 1 ksi",
         "Library \"Blue library\"",
         "Library input \"another\" | 4 mm",
@@ -424,6 +455,367 @@ fn very_long_rule_keeps_its_evaluation_index_on_continuation_pages() {
         assert!(page.contains("Evaluation 0"), "{page}");
     }
     let text = pages.join(" ");
+    assert!(
+        text.contains("Rule \"start ") && text.contains("end\" | ID \"upper\""),
+        "{text}"
+    );
     assert_eq!(text.matches("Recorded limit 100 MPa").count(), 2);
     assert_eq!(text.matches("Outcome Within | Ratio 0.900000").count(), 1);
+}
+
+#[test]
+fn actual_pack_names_survive_without_spreadsheet_quotes() {
+    let p = Project::new().unwrap();
+    let mut draft = model(1.).records().clone();
+    draft
+        .records
+        .iter_mut()
+        .find(|item| item.id == "HOT")
+        .unwrap()
+        .fields
+        .insert(
+            "name".into(),
+            Field {
+                entered: Some(Entry {
+                    value: Datum::Text("+X Seismic".into()),
+                    source: draft.project.source.clone(),
+                }),
+                offered: None,
+            },
+        );
+    let original = Model::from_records(draft).unwrap();
+    let pipe = r"@Café\B";
+    let id = solve_at(&p, &original, "wind", 90., pipe);
+    let mut doc = pack(100.).document().clone();
+    doc["metadata"]["name"] = "+Piping Limits".into();
+    doc["check_definitions"].as_array_mut().unwrap().truncate(1);
+    doc["check_definitions"][0]["name"] = "-Z Wind check".into();
+    doc["check_definitions"][0]["check_id"] = "-Z_check".into();
+    doc["required_inputs"][0]["solver_result_ref"]["entity_ref"] = pipe.into();
+    doc["required_inputs"][0]["input_id"] = "+stress".into();
+    doc["check_definitions"][0]["required_input_refs"][0]["ref_id"] = "+stress".into();
+    doc["formula_declarations"][0]["input_refs"][0]["ref_id"] = "+stress".into();
+    doc["formula_declarations"][0]["declaration_payload"]["expression_ast"]["variable_id"] =
+        "+stress".into();
+    let pack = swbpipe_rules::pack_file::Pack::draft(&doc).unwrap();
+    let (run, rows, pe) = evaluated(&p, &id, &pack, 1.);
+    let mut csv = Vec::new();
+    pe.write_csv(&[], &[0], &mut csv).unwrap();
+    let csv = String::from_utf8(csv).unwrap();
+    for text in [
+        "'-Z Wind check",
+        "'+X Seismic",
+        r"'@Café\B",
+        "'+stress: 90 MPa",
+    ] {
+        assert!(csv.contains(text), "{csv}")
+    }
+    let key = keep(&p, &id, &run, &rows);
+    let pdf = report(
+        &p,
+        &id,
+        RuleOutcomes {
+            run: &key,
+            input: false,
+            cases: true,
+            results: None,
+            warnings: false,
+        },
+    );
+    let text = identified(&pdf, &id).join(" ");
+    for label in [
+        r#"Name "+X Seismic""#,
+        "Draft without an original file",
+        r#"Pack "+Piping Limits" | Rule "-Z Wind check" | ID "-Z_check""#,
+        r#"Case "+X Seismic" | load_case "HOT""#,
+        r"Place @Café\B",
+        "Warnings +X Seismic: SEE_PIPE",
+        "Inputs +stress: 90 MPa",
+        r#"Input "+stress" | 90 MPa"#,
+    ] {
+        assert!(text.contains(label), "Missing {label}: {text}");
+    }
+}
+
+#[test]
+fn raw_labels_keep_apostrophes_controls_and_full_width_prefixes() {
+    let p = Project::new().unwrap();
+    let id = solve(&p, &model(1.), "labels", 90.);
+    let (mut run, mut rows, _) = evaluated(&p, &id, &pack(100.), 1.);
+    for (i, name) in [
+        "'literal",
+        "=formula",
+        "\tIndented",
+        "\rReturn",
+        "\nNew",
+        "\u{feff}＠BOM",
+        "  ＝Wide",
+    ]
+    .iter()
+    .enumerate()
+    {
+        run.rules[i].name = (*name).into();
+    }
+    rows[0].readings[0].input_id = "－original".into();
+    rows[0].places[0].entity = "＋place".into();
+    rows[5].result.as_mut().unwrap_err()[0].subject = "=subject".into();
+    rows[4].entered[0].input_id = "'extra".into();
+    run.cases[0].name = "'authentic".into();
+    run.cases[0].warnings[0].case = "'authentic".into();
+    let answer = rows[0].result.as_mut().unwrap();
+    answer.value.as_mut().unwrap().unit = "'unit".into();
+    answer.limit.as_mut().unwrap().unit = "'unit".into();
+    let key = keep(&p, &id, &run, &rows);
+    let text = body(&report(&p, &id, only(&key)), &id);
+    for rule in &run.rules {
+        let encoded = printed_key(&rule.name).replace("  ", " ~{0020}");
+        assert!(
+            text.contains(&format!("Rule \"{encoded}\"")),
+            "Missing {encoded}: {text}"
+        );
+    }
+    for label in [
+        "Inputs ~{FF0D}original: 90 MPa",
+        "Place ~{FF0B}place",
+        "Reason =subject:",
+        "; 'extra: 1 ksi",
+        "Case \"'authentic\"",
+        "Warnings 'authentic: SEE_PIPE",
+        "Value 90.0000 'unit",
+        "Limit 100.000 'unit",
+    ] {
+        assert!(text.contains(label), "Missing {label}: {text}");
+    }
+}
+
+#[test]
+fn malformed_sources_and_unused_run_identifiers_are_refused() {
+    let p = Project::new().unwrap();
+    let id = solve(&p, &model(1.), "sources", 90.);
+    let (original, rows, _) = evaluated(&p, &id, &pack(100.), 1.);
+    let mut accepted = vec![];
+    let mut expect_refusal = |name: &str, bad: s::Run| {
+        let key = keep(&p, &id, &bad, &rows);
+        if !matches!(
+            recorded_pdf(&p, &id, kinds(), only(&key), &Available),
+            Err(ProjectError::Refused(_))
+        ) {
+            accepted.push(name.to_owned())
+        }
+    };
+    for (name, value) in [("blank version", "   "), ("NUL version", "v1\0bad")] {
+        for pack in [true, false] {
+            let mut bad = original.clone();
+            let src = if pack {
+                &mut bad.source
+            } else {
+                &mut bad.library[0].source
+            };
+            let s::Source::Saved { version, .. } = src else {
+                unreachable!()
+            };
+            *version = value.into();
+            expect_refusal(&format!("{name} pack={pack}"), bad);
+        }
+    }
+    let mut bad = original.clone();
+    let s::Source::Saved { name, .. } = &mut bad.library[0].source else {
+        unreachable!()
+    };
+    *name = "  ".into();
+    expect_refusal("library name", bad);
+    let mut bad = original.clone();
+    bad.library[0].input_id.clear();
+    expect_refusal("library input", bad);
+    let mut bad = original.clone();
+    bad.library[0].value.unit = " ".into();
+    expect_refusal("library unit", bad);
+    let mut bad = original.clone();
+    bad.library[0].source = s::Source::Draft {
+        name: "Lib".into(),
+        version: "v3".into(),
+        content_sha256: "a".repeat(64),
+        opened_from: Some(("file.json".into(), " ".into())),
+    };
+    expect_refusal("original digest", bad);
+    let mut bad = original.clone();
+    let s::Source::Saved { content_sha256, .. } = &mut bad.source else {
+        unreachable!()
+    };
+    content_sha256.clear();
+    expect_refusal("pack digest", bad);
+    for hash in ["A".repeat(64), "x".repeat(64), "9".repeat(63)] {
+        let mut bad = original.clone();
+        let s::Source::Saved { content_sha256, .. } = &mut bad.library[0].source else {
+            unreachable!()
+        };
+        *content_sha256 = hash;
+        expect_refusal("library digest", bad);
+    }
+    let mut bad = original.clone();
+    bad.library[0].source = s::Source::Draft {
+        name: "Lib".into(),
+        version: "v3".into(),
+        content_sha256: "b".repeat(64),
+        opened_from: Some(("bad\0name".into(), "c".repeat(64))),
+    };
+    expect_refusal("original file", bad);
+    let mut bad = original.clone();
+    bad.rules[0].id.clear();
+    expect_refusal("rule identifier", bad);
+    let mut bad = original.clone();
+    bad.cases[0].id.clear();
+    expect_refusal("case identifier", bad);
+    let mut bad = original.clone();
+    bad.cases[0].warnings[0].code.clear();
+    expect_refusal("case warning", bad);
+    let mut bad = original.clone();
+    bad.language_version.clear();
+    expect_refusal("grammar", bad);
+    let mut bad = original.clone();
+    bad.swbpipe_version.clear();
+    expect_refusal("build", bad);
+    let mut bad = original.clone();
+    bad.rules.push(s::RunRule {
+        id: "unused".into(),
+        name: "Unused".into(),
+        relation: Some("unknown".into()),
+    });
+    bad.rules_without_a_case.push("Unused".into());
+    expect_refusal("unused relation", bad);
+    let mut bad = original.clone();
+    bad.cases[0].basis = "bad | basis".into();
+    expect_refusal("basis", bad);
+    let mut bad = original.clone();
+    bad.warnings_of_no_case.push(" ".into());
+    expect_refusal("blank warning", bad);
+    assert!(
+        accepted.is_empty(),
+        "Printed malformed sources: {accepted:?}"
+    );
+}
+
+#[test]
+fn contradictory_outcomes_are_refused_without_recalculating() {
+    let p = Project::new().unwrap();
+    let id = solve(&p, &model(1.), "structural", 90.);
+    let (run, rows, _) = evaluated(&p, &id, &pack(100.), 1.);
+    let mut accepted = vec![];
+    for (name, numeric, ratio, compared) in [
+        ("condition with ratio", false, Ok(0.75), None),
+        (
+            "condition with numeric reason",
+            false,
+            Err(NoRatio::ZeroLimit),
+            None,
+        ),
+        (
+            "numeric with condition reason",
+            true,
+            Err(NoRatio::Condition),
+            None,
+        ),
+        ("same units converted", true, Ok(0.9), Some(999.)),
+        ("negative ratio", true, Ok(-0.5), None),
+    ] {
+        let mut bad = rows.clone();
+        let answer = bad[0].result.as_mut().unwrap();
+        if !numeric {
+            answer.value = None;
+            answer.limit = None
+        }
+        answer.ratio = ratio.map_err(|why| why.code().into());
+        answer.value_in_limit_unit = compared;
+        let key = keep(&p, &id, &run, &bad);
+        if !matches!(
+            recorded_pdf(&p, &id, kinds(), only(&key), &Available),
+            Err(ProjectError::Refused(_))
+        ) {
+            accepted.push(name)
+        }
+    }
+    assert!(
+        accepted.is_empty(),
+        "Printed contradictory records: {accepted:?}"
+    );
+}
+
+#[test]
+fn a_conversion_that_overflows_can_still_have_a_recorded_outcome() {
+    let p = Project::new().unwrap();
+    let id = solve(&p, &model(1.), "overflow", 1e308);
+    let mut doc = pack(100.).document().clone();
+    doc["check_definitions"].as_array_mut().unwrap().truncate(1);
+    doc["value_slots"][0]["quantity_intent"]["unit_ref"] = "Pa".into();
+    doc["value_slots"][0]["supplied_value"]["unit_ref"] = "Pa".into();
+    let pack = swbpipe_rules::pack_file::Pack::draft(&doc).unwrap();
+    let (run, rows, _) = evaluated(&p, &id, &pack, 1.);
+    let answer = rows[0].result.as_ref().unwrap();
+    assert!(answer.exceeds && answer.value_in_limit_unit.is_none());
+    assert_eq!(answer.ratio, Err(NoRatio::NoOneNumber.code().into()));
+    let key = keep(&p, &id, &run, &rows);
+    let text = body(&report(&p, &id, only(&key)), &id);
+    assert!(
+        text.contains(&format!(
+            "Outcome Exceeding | Ratio {}",
+            NoRatio::NoOneNumber
+        )),
+        "{text}"
+    );
+    assert!(
+        text.contains("Value compared in Pa, where no one number holds it"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_existing_import_name_cannot_select_a_rule_run() {
+    let p = Project::new().unwrap();
+    let id = solve(&p, &model(1.), "import", 90.);
+    let import = s::Entry::Import(s::Import {
+        format: "invented".into(),
+        file: "sample.txt".into(),
+        sha256: "a".repeat(64),
+        unread: vec![],
+    });
+    p.record_entry("imported", &import, None, None, &[], &Available)
+        .unwrap();
+    assert!(matches!(
+        recorded_pdf(&p, &id, kinds(), only("imported"), &Available),
+        Err(ProjectError::Refused(_))
+    ));
+}
+
+#[test]
+fn a_converted_value_rounded_to_the_limit_retains_the_recorded_decision() {
+    let project = Project::new().unwrap();
+    // Why: Rational conversion places 90 MPa below its nearest ksi number and 100 MPa above its nearest.
+    for (name, mpa, ksi, expected) in [
+        (
+            "below",
+            90.,
+            13.05339639571883,
+            "Within | Ratio just below 1",
+        ),
+        (
+            "above",
+            100.,
+            14.50377377302092,
+            "Exceeding | Ratio just above 1",
+        ),
+    ] {
+        let id = solve(&project, &model(1.), name, mpa);
+        let mut doc = pack(ksi).document().clone();
+        doc["check_definitions"].as_array_mut().unwrap().truncate(1);
+        doc["value_slots"][0]["quantity_intent"]["unit_ref"] = "ksi".into();
+        doc["value_slots"][0]["supplied_value"]["unit_ref"] = "ksi".into();
+        let checked = swbpipe_rules::pack_file::Pack::draft(&doc).unwrap();
+        let (run, rows, _) = evaluated(&project, &id, &checked, 1.);
+        let answer = rows[0].result.as_ref().unwrap();
+        assert_eq!(answer.value_in_limit_unit, Some(ksi));
+        assert_eq!(answer.limit.as_ref().unwrap().value, ksi);
+        let key = keep(&project, &id, &run, &rows);
+        let text = body(&report(&project, &id, only(&key)), &id);
+        assert!(text.contains(expected), "{text}");
+    }
 }
