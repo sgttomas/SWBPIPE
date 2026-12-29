@@ -103,6 +103,7 @@ impl Run {
         author: Author,
         related: &mut Vec<String>,
         movement: Motion<'_>,
+        transfers: &mut super::authoring::Transfers,
     ) -> Result<(BTreeMap<String, Entry>, Vec<String>), String> {
         let mut selected = self.selection(model)?;
         let mut copies = self.identities.clone().unwrap_or_default();
@@ -242,6 +243,7 @@ impl Run {
             self.joined(model, &next, &movement)?;
             return Err(reason);
         }
+        transfers.copies = copies;
         Ok((entries, corrected))
     }
 

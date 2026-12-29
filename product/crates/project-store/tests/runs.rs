@@ -4,6 +4,7 @@ use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
 use support::{
+    below::{cells, watch},
     exchange::{draft, import, saved},
     history::{Folder, changed, damage, every_row, free, record, rows},
     runs::{amount, evaluations, reason, run},
@@ -410,22 +411,11 @@ fn a_run_reads_its_results_from_a_solve_that_is_still_the_one_recorded() {
     assert_eq!(page.evaluations, evaluations()[1..2]);
 }
 
-#[test]
-fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
-    let folder = Folder::new();
-    let (project, model, state) = solved();
-    let name = keep(&project, &run(), &evaluations(), &state).name;
-    let path = folder.file("line.swbpipe");
-    project.save(&path, &model, &free()).unwrap();
-    let act = "UPDATE entry SET body = replace(body, '{\"run\":', '{\"added\":1,\"run\":')";
-    damage(&path, act);
-    // Why: With the digest of the earlier text it would be damage, and not another version's work.
-    let refusal = Project::open(&path, &free()).unwrap().project.runs(&free());
-    assert!(matches!(refusal, Err(ProjectError::Damaged(_))));
+fn write_run_digest(path: &std::path::Path) {
     let digest = {
-        let file = Connection::open(&path).unwrap();
-        let sql = "SELECT e.kind, e.name, s.hash, 'one', e.recorded, e.body
-                   FROM entry e JOIN state s ON s.id = e.state";
+        let file = Connection::open(path).unwrap();
+        let sql = "SELECT e.kind, e.name, s.hash, r.name, e.recorded, e.body
+                   FROM entry e JOIN state s ON s.id = e.state JOIN solve r ON r.id = e.solve";
         file.query_row(sql, [], |row| {
             let mut digest = Sha256::new();
             for column in 0..6 {
@@ -438,7 +428,73 @@ fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
         })
         .unwrap()
     };
-    damage(&path, &format!("UPDATE entry SET digest = '{digest}'"));
+    damage(path, &format!("UPDATE entry SET digest = '{digest}'"));
+}
+
+fn check_listed_inputs(original: Run, change: impl FnOnce(&mut Run)) {
+    let folder = Folder::new();
+    let (project, model, state) = solved();
+    let name = keep(&project, &original, &evaluations(), &state).name;
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+    watch();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    drop(cells());
+    let listed = opened.runs(&free()).unwrap();
+    assert!(cells().is_empty());
+    let head = opened.run(&name, &free()).unwrap();
+    assert!(!cells().is_empty());
+    assert_eq!(head.run, original);
+    assert_eq!(listed, [head]);
+    drop(opened);
+
+    // Why: The entry digest can agree with the body even when its inputs disagree with given.
+    let before = serde_json::to_string(&original).unwrap();
+    let mut changed = original;
+    change(&mut changed);
+    let after = serde_json::to_string(&changed).unwrap();
+    let act = format!("UPDATE entry SET body = replace(body, '{before}', '{after}')");
+    damage(&path, &act);
+    write_run_digest(&path);
+    let opened = Project::open(&path, &free()).unwrap().project;
+    assert!(opened.entries(&free()).unwrap()[0].readable);
+    let damaged = |error: ProjectError| {
+        assert!(matches!(error, ProjectError::Damaged(_)), "{error}");
+        assert!(
+            error.to_string().contains(&format!("Run {name}")),
+            "{error}"
+        );
+    };
+    damaged(opened.run(&name, &free()).unwrap_err());
+    damaged(opened.runs(&free()).unwrap_err());
+}
+
+#[test]
+fn listed_inputs_must_match_the_library_value_given() {
+    check_listed_inputs(run(), |run| run.library[0].value.value = 42.0);
+}
+
+#[test]
+fn listed_inputs_must_match_the_pack_given_even_without_a_library() {
+    let mut original = run();
+    original.library.clear();
+    check_listed_inputs(original, |run| run.pack_id = "other".into());
+}
+
+#[test]
+fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
+    let folder = Folder::new();
+    let (project, model, state) = solved();
+    let name = keep(&project, &run(), &evaluations(), &state).name;
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let act = "UPDATE entry SET body = replace(body, '{\"run\":', '{\"added\":1,\"run\":')";
+    damage(&path, act);
+    // Why: With the digest of the earlier text it would be damage, and not another version's work.
+    let refusal = Project::open(&path, &free()).unwrap().project.runs(&free());
+    assert!(matches!(refusal, Err(ProjectError::Damaged(_))));
+    write_run_digest(&path);
     let opened = Project::open(&path, &free()).unwrap().project;
     let heads = opened.entries(&free()).unwrap();
     assert_eq!((heads[0].name.as_str(), heads[0].readable), (&*name, false));

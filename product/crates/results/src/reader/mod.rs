@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use stored::Cells;
 
 pub use frame::{Builder, Frame};
 pub use kinds::{Combination, Declaration, Kinds, Negative, Place, Section, StationSign, Unit};
@@ -48,6 +49,15 @@ pub struct Row {
     pub metadata: Option<Metadata>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub component_body: Option<ComponentBody>,
+}
+
+impl Row {
+    fn check_scale(&self) -> Result<(), String> {
+        if let Some(body) = &self.component_body {
+            frame::finite(body.stiffness_scale)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -169,6 +179,7 @@ impl Held {
                     sources: true,
                 };
                 rows.visit(everything, &mut |_, row| {
+                    row.check_scale()?;
                     let body = row.component_body.as_ref();
                     let body = body.map(|b| b.component_ref.len() + b.section_role.len());
                     size.add(row, body)
@@ -269,7 +280,12 @@ impl Held {
     fn checked_row(&self, ordinal: usize) -> Result<(Row, &Declaration, &Unit), String> {
         let row = match &self.table {
             Table::Frame(frame) => frame.row(ordinal)?,
-            Table::Stored(rows) => rows.row(ordinal)?,
+            Table::Stored(rows) => {
+                let row = rows.row(ordinal)?;
+                row.amount()?;
+                row.check_scale()?;
+                row
+            }
         };
         let declaration = self.kinds.get(&row.kind)?;
         let unit = declaration.unit(&row.unit)?;

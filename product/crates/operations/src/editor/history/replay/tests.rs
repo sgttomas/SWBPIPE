@@ -17,6 +17,10 @@ fn catalogue() -> Catalogue {
     Catalogue::discover(&Path::new(env!("CARGO_MANIFEST_DIR")).join("declarations")).unwrap()
 }
 
+fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) -> bool {
+    super::equivalent(original, replayed, target, |_, _| false)
+}
+
 fn pair(before: &Record, after: &Record) -> RecordChange {
     let snapshot = |row: &Record| {
         Some(Snapshot {
@@ -161,7 +165,9 @@ fn a_retained_write_cannot_gain_or_lose_related_rows() {
             altered.records.push(original.records[0].clone());
         }
         let mut staged = (*h.opening).clone();
-        let reason = tx.inputs[0].apply(&mut staged, &altered).unwrap_err();
+        let reason = tx.inputs[0]
+            .apply(&mut staged, &altered, |_, _| false)
+            .unwrap_err();
         assert!(matches!(reason, Refusal::Reason(r) if r.contains("depends on the selected work")));
     }
 }
