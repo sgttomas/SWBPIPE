@@ -26,7 +26,7 @@ function fileName(value: unknown) {
 }
 
 function display(value: string) {
-  if (!/[\uFEFF\u0085]/u.test(value) && /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value)) {
+  if (!/[\u0000\uFEFF\u0085]/u.test(value) && /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value)) {
     return value;
   }
   return "(escaped) " + JSON.stringify(value).replace(/[\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,
