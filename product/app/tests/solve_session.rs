@@ -589,6 +589,10 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(kept["identity"], page["identity"]);
         assert_eq!(kept["rows"], page["rows"]);
         assert_eq!(kept["current"], false);
+        let query = json!({"kind":"library","offset":0,"limit":4});
+        let sources = call("read_project_sources", json!({"state":snapshot.state_id(),"query":query}));
+        assert_eq!(sources, json!({"state":snapshot.state_id(),"query":query,
+            "project_revision":8,"current":false,"rows":[],"more":false}));
         if !automated {
             for action in ["open_model", "save_model", "open_project", "save_project"] {
                 let answer = call(action, json!({}));
