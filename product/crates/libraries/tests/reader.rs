@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use swbpipe_libraries::{Library, LibraryKind, Record};
 use swbpipe_model_records::model::{Model, Origin};
+use swbpipe_units::Dimension;
 
 struct Folder(PathBuf);
 
@@ -82,6 +83,61 @@ fn compare(name: &str, expected: &Value, actual: &Record) {
         assert_eq!(got.source, value["source"], "{name}.{field}");
         assert_eq!(got.dof.as_deref(), value["dof"].as_str(), "{name}.{field}");
     }
+}
+
+#[test]
+fn quantities_borrow_the_entered_field_with_its_schema_dimension() {
+    let mut data = examples();
+    let rows = &mut data["records"];
+    rows["Larch"]["values"]["datum_temperature"] = q(20., "C", "datum");
+    rows["Finch"]["values"]["mill_tolerance"] = q(0.1, "1", "fraction");
+    rows["Osprey"]["values"]["mill_tolerance"] = q(1., "mm", "length");
+    rows["Alder"]["values"]["component_weight"] = q(3., "kg", "mass");
+    rows["Willow"]["values"]["component_weight"] = q(24., "N", "force");
+    rows["Alder"]["values"]["entered_weight"] = q(2., "kg/m", "linear mass");
+    rows["Willow"]["values"]["entered_weight"] = q(12., "N/m", "linear force");
+    let library = Library::read("trial.json", data.to_string().as_bytes()).unwrap();
+    assert!(
+        library.unreadable().is_empty(),
+        "{:?}",
+        library.unreadable()
+    );
+    for (name, field, expected) in [
+        ("Larch", "datum_temperature", Dimension::Temperature),
+        ("Finch", "mill_tolerance", Dimension::Dimensionless),
+        ("Osprey", "mill_tolerance", Dimension::Length),
+        ("Alder", "component_weight", Dimension::Mass),
+        ("Willow", "component_weight", Dimension::Force),
+        ("Alder", "entered_weight", Dimension::MassPerLength),
+        ("Willow", "entered_weight", Dimension::ForcePerLength),
+        ("Plover", "spring_stiffness", Dimension::LinearStiffness),
+    ] {
+        let record = &library.records()[name];
+        let (value, dimension) = record.quantity(field).unwrap();
+        assert!(std::ptr::eq(value, &record.values[field]));
+        assert_eq!(dimension, expected, "{name}.{field}");
+    }
+}
+
+#[test]
+fn a_constructed_record_cannot_borrow_a_dimension_from_an_unrelated_schema() {
+    let mut record = Record {
+        kind: LibraryKind::Component,
+        family: Some("bend".into()),
+        values: serde_json::from_value(json!({"radius":q(1., "mm", "bend")})).unwrap(),
+    };
+    assert!(record.quantity("radius").is_some());
+    assert!(record.quantity("Radius").is_none());
+    for family in [None, Some("missing"), Some("section"), Some("valve")] {
+        record.family = family.map(str::to_owned);
+        assert!(record.quantity("radius").is_none());
+    }
+    record.family = Some("bend".into());
+    record.values.get_mut("radius").unwrap().unit = "invented".into();
+    assert!(record.quantity("radius").is_none());
+    record.kind = LibraryKind::Hanger;
+    record.values = serde_json::from_value(json!({"cold_load":q(20., "N", "trial")})).unwrap();
+    assert!(record.quantity("cold_load").is_none());
 }
 
 #[test]

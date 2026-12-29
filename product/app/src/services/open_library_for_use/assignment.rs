@@ -184,13 +184,25 @@ pub(in crate::services) fn resolve<'a>(
         .records()
         .get(&assignment.record)
         .ok_or(Refusal::Record)?;
-    let quantity = record.values.get(&assignment.field).ok_or(Refusal::Field)?;
-    // Why: IF-11 checked the field, note and axis. Check IF-12 compatibility without replacing the entered unit.
-    let dimension = input["quantity_intent"]["dimension"]
+    let (quantity, field_dimension) = record.quantity(&assignment.field).ok_or(Refusal::Field)?;
+    let intent = &input["quantity_intent"];
+    let dimension = intent["dimension"]
         .as_str()
         .and_then(decode_dimension)
         .ok_or(Refusal::Input)?;
-    Unit::entered(&quantity.unit, dimension).map_err(|_| Refusal::Unit)?;
+    // Why: IF-12 reads the supplied symbol under the rule's dimension. The same symbol
+    // can describe a scale reading, an interval or an unrelated custom unit.
+    let field = Unit::entered(&quantity.unit, field_dimension).map_err(|_| Refusal::Unit)?;
+    let supplied = Unit::entered(&quantity.unit, dimension).map_err(|_| Refusal::Unit)?;
+    if !field.converts_to(&supplied) {
+        return Err(Refusal::Unit);
+    }
+    if let Some(symbol) = intent["unit_ref"].as_str().filter(|s| !s.is_empty()) {
+        let target = Unit::entered(symbol, dimension).map_err(|_| Refusal::Unit)?;
+        if !field.converts_to(&target) {
+            return Err(Refusal::Unit);
+        }
+    }
     Ok(Selected {
         opened,
         pack: pack.source(),

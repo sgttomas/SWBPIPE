@@ -6,6 +6,8 @@ use std::{fs, path::PathBuf};
 use swbpipe_model_records::model::Origin;
 use swbpipe_rules::pack_file;
 
+mod dimensions;
+
 fn document(dimension: &str, unit: &str) -> Value {
     json!({
         "grammar_version":"1.1.0","metadata":{"name":"Invented rules","rule_pack_version":"R"},
@@ -67,6 +69,7 @@ const MIXED: &str = r#"{"version":" 3 ","records":{
        "spring_stiffness":{"value":7100,"unit":"N/m","source":" Δ\u0000note ","dof":"UY"},
        "variation_limit":{"value":-0.0,"unit":"1","source":"Invented limit"}}},
    "Bad note":{"kind":"section","values":{"wall_thickness":{"value":1,"unit":"in","source":" "}}},
+   "No source":{"kind":"material","values":{"datum_temperature":{"value":20,"unit":"degC"}}},
    "Bad axis":{"kind":"hanger","family":"variable_spring_hanger","values":{
        "spring_stiffness":{"value":7100,"unit":"N/m","source":"Invented","dof":"RY"}}}
 }}"#;
@@ -142,6 +145,14 @@ fn rule_intent_does_not_rewrite_the_field_source_or_unit() {
         .value();
     assert_eq!(raw.input_id, "held");
     assert_eq!((raw.value, raw.unit.as_str()), (0.875, "kN"));
+    let cold = choice(&id, "Plover", "cold_load");
+    for symbol in ["", "lbf"] {
+        assert!(resolve(copies, &pack("force", symbol), &cold).is_ok());
+    }
+    assert_eq!(
+        resolve(copies, &pack("force", "invented-force"), &cold).err(),
+        Some(Refusal::Unit)
+    );
     let ratio = pack("dimensionless", "1");
     let zero = resolve(copies, &ratio, &choice(&id, "Plover", "variation_limit"))
         .unwrap()
@@ -150,6 +161,7 @@ fn rule_intent_does_not_rewrite_the_field_source_or_unit() {
     assert_eq!(zero.unit, "1");
     for (record, field) in [
         ("Bad note", "wall_thickness"),
+        ("No source", "datum_temperature"),
         ("Bad axis", "spring_stiffness"),
         ("plover", "cold_load"),
     ] {
@@ -194,10 +206,12 @@ fn the_declared_input_and_checked_pack_source_must_still_match() {
     }
     let mut unused = document.clone();
     unused["check_definitions"][0]["required_input_refs"] = json!([]);
+    let mut absent = document.clone();
+    absent.as_object_mut().unwrap().remove("required_inputs");
     let mut named = document.clone();
     named["required_inputs"][0]["source_kind"] = json!("owner_design_basis");
     named["required_inputs"][0]["supplied_value"] = json!({"value":875,"unit_ref":"N"});
-    for different in [unused, named] {
+    for different in [absent, unused, named] {
         let pack = Pack::draft(&different).unwrap();
         assert_eq!(resolve(copies, &pack, &cold).err(), Some(Refusal::Input));
     }

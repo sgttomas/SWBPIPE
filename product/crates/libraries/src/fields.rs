@@ -19,16 +19,26 @@ static HANGER: LazyLock<HangerSchema> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../hanger.schema.yaml")).expect("embedded hanger schema")
 });
 
-pub(super) fn record(text: &str) -> Result<Record, String> {
-    let row: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let kind = row["kind"]
-        .as_str()
-        .and_then(LibraryKind::from_token)
-        .ok_or("Missing or unknown library kind")?;
-    let family = match kind {
-        LibraryKind::Material | LibraryKind::Section => None,
+impl Record {
+    /// Borrow a field with the dimension declared for its entered unit in this record.
+    pub fn quantity(&self, field: &str) -> Option<(&SourcedQuantity, Dimension)> {
+        let quantity = self.values.get(field)?;
+        let target = schema(self.kind, self.family.as_deref()).ok()?;
+        let dimension = field_dimension(target, field, &quantity.unit).ok()?;
+        Some((quantity, dimension))
+    }
+}
+
+fn schema(kind: LibraryKind, family: Option<&str>) -> Result<&str, String> {
+    match kind {
+        LibraryKind::Material | LibraryKind::Section => {
+            if family.is_some() {
+                return Err("Unexpected record field".into());
+            }
+            Ok(kind.token())
+        }
         LibraryKind::Component | LibraryKind::Hanger => {
-            let name = row["family"].as_str().ok_or("Supply a family")?;
+            let name = family.ok_or("Supply a family")?;
             let known = if kind == LibraryKind::Component {
                 matches!(
                     name,
@@ -51,9 +61,50 @@ pub(super) fn record(text: &str) -> Result<Record, String> {
             if !known {
                 return Err(format!("Unknown {} family {name}", kind.token()));
             }
-            Some(name.to_owned())
+            Ok(if kind == LibraryKind::Hanger {
+                kind.token()
+            } else {
+                name
+            })
         }
+    }
+}
+
+fn field_dimension(target: &str, field: &str, unit: &str) -> Result<Dimension, String> {
+    let dimensions = if target == LibraryKind::Hanger.token() {
+        HANGER.fields.get(field).map(std::slice::from_ref)
+    } else {
+        MODEL
+            .records
+            .get(target)
+            .and_then(|record| record.fields.get(field))
+            .and_then(|name| MODEL.types.get(name))
+            .filter(|domain| domain.form == Form::Quantity)
+            .map(|domain| domain.of.as_slice())
+    }
+    .ok_or_else(|| format!("Unknown {target} quantity {field}"))?;
+    // Why: A component weight may be either a mass or a force. The unit selects the declared alternative.
+    let mut matches = dimensions
+        .iter()
+        .filter_map(|name| Dimension::from_schema_value(name).ok())
+        .filter(|&dimension| unit_by_symbol(unit, dimension).is_ok());
+    match (matches.next(), matches.next()) {
+        (Some(dimension), None) => Ok(dimension),
+        _ => Err(format!("Invalid unit {unit} for {field}")),
+    }
+}
+
+pub(super) fn record(text: &str) -> Result<Record, String> {
+    let row: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let kind = row["kind"]
+        .as_str()
+        .and_then(LibraryKind::from_token)
+        .ok_or("Missing or unknown library kind")?;
+    let family = match kind {
+        LibraryKind::Material | LibraryKind::Section => None,
+        LibraryKind::Component | LibraryKind::Hanger => row["family"].as_str(),
     };
+    let target = schema(kind, family)?;
     let entries = row["values"]
         .as_object()
         .filter(|v| !v.is_empty())
@@ -83,19 +134,11 @@ pub(super) fn record(text: &str) -> Result<Record, String> {
         } else if raw.get("dof").is_some() {
             return Err(format!("Unexpected dof on {field}"));
         }
-        let target = family.as_deref().unwrap_or(kind.token());
-        if kind == LibraryKind::Hanger {
-            check_hanger(field, &quantity)?;
-        } else {
-            let domain = MODEL.records[target]
-                .fields
-                .get(field)
-                .map(|name| &MODEL.types[name])
-                .filter(|domain| domain.form == Form::Quantity)
-                .ok_or_else(|| format!("Unknown {target} quantity {field}"))?;
-            if !domain.accepts_unit(&quantity.unit) {
-                return Err(format!("Invalid unit {} for {field}", quantity.unit));
-            }
+        field_dimension(target, field, &quantity.unit)?;
+        if kind == LibraryKind::Hanger
+            && (quantity.value < 0.0 || (field != "variation_limit" && quantity.value == 0.0))
+        {
+            return Err(format!("Invalid hanger value for {field}"));
         }
         values.insert(field.clone(), quantity);
     }
@@ -104,24 +147,9 @@ pub(super) fn record(text: &str) -> Result<Record, String> {
     }
     Ok(Record {
         kind,
-        family,
+        family: family.map(str::to_owned),
         values,
     })
-}
-
-fn check_hanger(field: &str, quantity: &SourcedQuantity) -> Result<(), String> {
-    let dimension = HANGER
-        .fields
-        .get(field)
-        .and_then(|name| Dimension::from_schema_value(name).ok())
-        .ok_or_else(|| format!("Unknown hanger quantity {field}"))?;
-    if unit_by_symbol(&quantity.unit, dimension).is_err() {
-        return Err(format!("Invalid unit {} for {field}", quantity.unit));
-    }
-    if quantity.value < 0.0 || (field != "variation_limit" && quantity.value == 0.0) {
-        return Err(format!("Invalid hanger value for {field}"));
-    }
-    Ok(())
 }
 
 fn check_range(values: &BTreeMap<String, SourcedQuantity>) -> Result<(), String> {
