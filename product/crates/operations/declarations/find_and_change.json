@@ -1,0 +1,30 @@
+{
+  "name": "find_and_change",
+  "description": "Replace matching field values in range. Preview lists matches.",
+  "effect": {
+    "action": "expand",
+    "fields": [
+      "range",
+      "field",
+      "find",
+      "replace"
+    ]
+  },
+  "example": {
+    "target": "load",
+    "run": {
+      "range": [
+        "load"
+      ],
+      "field": "force_y",
+      "find": {
+        "value": 1,
+        "unit": "kN"
+      },
+      "replace": {
+        "value": 1250,
+        "unit": "N"
+      }
+    }
+  }
+}

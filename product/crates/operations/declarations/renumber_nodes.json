@@ -1,0 +1,23 @@
+{
+  "name": "renumber_nodes",
+  "description": "Number nodes in range order. Preview shows shared numbers.",
+  "effect": {
+    "action": "expand",
+    "fields": [
+      "range",
+      "first",
+      "step"
+    ]
+  },
+  "example": {
+    "target": "node",
+    "run": {
+      "range": [
+        "node",
+        "end"
+      ],
+      "first": "20",
+      "step": "-10"
+    }
+  }
+}

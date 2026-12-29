@@ -7630,6 +7630,82 @@
       "name": "evaluate_rules"
     },
     {
+      "description": "Replace matching field values in range. Preview lists matches.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "run": {
+                  "field": "force_y",
+                  "find": {
+                    "unit": "kN",
+                    "value": 1
+                  },
+                  "range": [
+                    "load"
+                  ],
+                  "replace": {
+                    "unit": "N",
+                    "value": 1250
+                  }
+                },
+                "target": "load"
+              }
+            ],
+            "properties": {
+              "run": {
+                "type": "object"
+              },
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "find_and_change"
+    },
+    {
       "description": "Prepare a weight plan for the selected pipes.",
       "inputSchema": {
         "additionalProperties": false,
@@ -10150,6 +10226,76 @@
         "type": "object"
       },
       "name": "rename_support"
+    },
+    {
+      "description": "Number nodes in range order. Preview shows shared numbers.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "run": {
+                  "first": "20",
+                  "range": [
+                    "node",
+                    "end"
+                  ],
+                  "step": "-10"
+                },
+                "target": "node"
+              }
+            ],
+            "properties": {
+              "run": {
+                "type": "object"
+              },
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "renumber_nodes"
     },
     {
       "description": "Set or explicitly remove the listed fields on a single record. An edit never changes its identity.",
