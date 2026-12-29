@@ -3,6 +3,7 @@ import {label, rowName, routes, type TableRow} from "@swbpipe/tables";
 import {Commit, Current, Input, quantity, text} from "../entry/controls.js";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
 import {LoadReferenceStateInputs, CaseSupportChoices} from "./LoadReferenceStateInputs.js";
+import {CaseFriction, NewCaseFriction, newCaseFriction} from "./CaseFriction.js";
 import {HydrostaticTestControl, describeTestCondition} from "./HydrostaticTestControl.js";
 import {OPERATING_DIFFERENCE_SOLVE_NOTE, OPERATING_DIFFERENCE_TEMPLATE_LABEL, differenceTerms} from "./operatingDifferenceTemplate.js";
 import {
@@ -68,17 +69,18 @@ export function buildCreateLoadCaseIntent(data: FormData, position: number):Chan
   const category = categoryInput(data);
   return {operation:"create_load_case",arguments:{
     target:text(data,"caseId"),position,values:{...(category ? {category} : {}),loads:[],pressure_regions:[],
-      ...(name.trim() ? {name} : {})}
+      ...(name.trim() ? {name} : {}),...newCaseFriction(data)}
   }};
 }
 
-function NewCase({records}: EntryProps) {
+function NewCase({records,offered}: EntryProps) {
   return <Commit label="Create case" build={data=>buildCreateLoadCaseIntent(data,records.length)}>
     <Input name="caseId" label="Case ID" required/>
     <Input name="name" label="Case name"/>
     <CategoryField/>
     <Input name="initial" label="Initial loads" options={["Start empty"]} required/>
     <Input name="regions" label="Pressure regions" options={["No pressure regions"]} required/>
+    <NewCaseFriction records={records} offered={offered}/>
   </Commit>;
 }
 
@@ -317,7 +319,10 @@ function CaseEditor({row,...props}:EntryProps & {row:TableRow}) {
       {id:"loads",title:"Loads",summary:plural(members.length,"load","loads"),hasContent:!!members.length,
         render:()=>members.map(load=><article key={load.id}><b>{rowName(load)}</b><Current row={load}/></article>)},
       {id:"hydrostatic",title:"Test condition",render:()=><HydrostaticTestControl {...props} loadCase={row}/>},
-      {id:"supports",title:"Support behaviour",render:()=><CaseSupportChoices {...props} loadCase={row}/>},
+      {id:"supports",title:"Support behaviour",render:()=><>
+        <CaseFriction records={records} loadCase={row}/>
+        <CaseSupportChoices {...props} loadCase={row}/>
+      </>},
       {id:"inputs",title:"Separate inputs",summary:describeTestCondition(row.fields.hydrostatic?.entered?.value),
         hasContent:row.fields.hydrostatic?.entered?.value===true ||
           props.records.some(input=>input.kind==="test_values" && input.fields.case?.entered?.value===row.id),
