@@ -338,3 +338,30 @@ fn a_resolver_keeps_only_its_edit_fields_and_an_ordered_known_range() {
     };
     assert!(unsafe_plan.history_values(&reversed, &doc).is_err());
 }
+
+#[test]
+fn a_generic_run_cannot_delay_transform_validation_until_after_an_earlier_edit() {
+    let list = list();
+    let transform = list.operation("transform_pipe_run").unwrap();
+    let mut args = json!(transform.example);
+    args["run"]["mode"] = json!("unknown");
+    let invalid = wire(&transform.name, args);
+    let batch = json!([
+        {"id":"first","operation":"rename_node","arguments":{"target":"missing","values":{"name":"New"}}},
+        invalid
+    ]);
+    for actor in AUTHORS {
+        let mut h = History::new(Editor::new(&list, model(), ()).unwrap());
+        let why = h.check(actor, "invalid", &invalid.to_string()).unwrap_err();
+        assert!(
+            why.contains("Batch") && why.contains(&transform.name),
+            "{why}"
+        );
+        assert_eq!(
+            h.apply(actor, "invalid", &batch.to_string()).unwrap_err(),
+            why
+        );
+        assert_eq!(h.model().stored(), model().stored());
+        assert_eq!(h.steps().count(), 0);
+    }
+}

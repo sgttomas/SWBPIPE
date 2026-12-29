@@ -236,6 +236,14 @@ impl<'a, D: Document> Editor<'a, D> {
         if request.trim().is_empty() || calls.is_empty() {
             return Err("Give the request and at least one operation".into());
         }
+        // Why: A malformed transform can decode as a generic run. Reject it before staging any call.
+        for call in calls {
+            if matches!(call.arguments, Arguments::Expand { .. })
+                && self.operations.registered(&call.operation)?.expand.is_none()
+            {
+                return Err(format!("Batch contains an invalid run for {}", call.operation));
+            }
+        }
         let mut ids = HashSet::new();
         check_ids(&mut ids, calls)?;
         let mut changes = Vec::with_capacity(calls.len());
