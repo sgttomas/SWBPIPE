@@ -109,3 +109,28 @@ test("only the explicit case actions set an empty list or remove the recorded ch
     {record:"case",target:"run",values:{},remove:["pressure_regions"]},
   ]);
 });
+
+test("recorded lists distinguish one comma-bearing ID, separate IDs and empty displays",() => {
+  trial(pressure,[
+    row("case","none",{pressure_regions:entered(["zone, one"],true),pressure_condition:entered("Choose…",true)}),
+    row("pressure_region","zone, one",{members:entered(["a, b"],true),terminals:entered(["end, one","end two"])}),
+    row("pressure_region","pair",{members:entered(["a","b"])}),
+    row("pipe","a, b"),row("pipe","none"),row("pipe","a"),row("bend","b"),
+    row("end","end, one",{node:entered("n  1",true),element:entered(bom,true)}),row("end","end two"),
+  ],{offered:catalogue});
+  choose("Pressure case","none");
+  choose("Pressure region to edit","zone, one");
+  const reading = (label:string) => screen.getByLabelText(label).textContent;
+  assert.equal(reading("none · Pressure regions"),'"zone, one"');
+  assert.equal(reading("none · Pressure condition"),'"Choose…"');
+  assert.equal(reading("zone, one · Members"),'"a, b"');
+  assert.equal(reading("zone, one · Terminals"),'"end, one", end two');
+  assert.equal(reading("end, one · Node"),'"n\\u0020\\u00201"');
+  assert.equal(reading("end, one · Element"),'"\\ufeff"');
+  assert.equal(screen.getAllByText(/Pending ·/).length,5);
+  screen.getByText(/using this region · "none"$/);
+  screen.getByText(/expansion joints · "a, b", "none", a, b$/);
+  choose("Pressure region to edit","pair");
+  assert.equal(reading("pair · Members"),"a, b");
+  screen.getByText(/using this region · none$/);
+});

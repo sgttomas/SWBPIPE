@@ -8,6 +8,12 @@ type List = "members" | "pressure_regions";
 const names = {members:"region members", pressure_regions:"pressure regions"};
 export const regionPrompt = "Add a pressure region to this case";
 
+// Why: A single ID must never read as two entries or as the empty list.
+export function listLabel(id:string) {
+  const label = identityLabel(id);
+  return label === id && (id.includes(", ") || id === "none") ? JSON.stringify(id) : label;
+}
+
 // Why: The native editor permits U+FEFF, which trim() would silently remove.
 const lines = (input:string) => input.split(/\r\n?|\n/).map(line => line.replace(/^\p{White_Space}+|\p{White_Space}+$/gu,""));
 
@@ -20,13 +26,13 @@ export function pressureIds(data:FormData, field:List, options:string[], optiona
   if (optional && !input) return;
   if (typeof input !== "string") throw Error("Enter "+names[field]+".");
   const ids = lines(input);
-  // Why: Textareas normalize CR and CRLF to LF. A single ID may span any
-  // contiguous group of rows, even inside a longer list of ordinary IDs.
+  // Why: A textarea normalizes CR and CRLF to LF, so any block of rows could be one ID.
   const block = "\n"+ids.join("\n")+"\n";
   const typed = new Set(ids);
   for (const id of options) {
     const label = recordLabel(id,field === "members" ? "Choose…" : regionPrompt);
-    if ((label !== id && typed.has(label)) ||
+    const display = listLabel(id);
+    if ((label !== id && typed.has(label)) || (display !== id && typed.has(display)) ||
         (/[\r\n]/.test(id) && block.includes("\n"+lines(id).join("\n")+"\n"))) {
       throw Error("Ambiguous ID. Choose "+names[field]+" to select the exact records in order.");
     }
@@ -54,7 +60,7 @@ export function PressureList({field,options,optional=false}: {field:List;options
   </>;
 }
 
-// Keep attribution and pending marks on the native field. Escape each ID only for display.
+// Why: Formatting the list for display must preserve the field’s source and pending mark.
 export function PressureCurrent({row}: {row?:TableRow}) {
   if (!row) return null;
   const isCase = row.kind === "case";
@@ -63,9 +69,9 @@ export function PressureCurrent({row}: {row?:TableRow}) {
     const cell = fields[key];
     const entry = cell?.entered;
     if (entry && Array.isArray(entry.value)) {
-      fields[key] = {...cell,entered:{...entry,value:entry.value.map(identityLabel)}};
+      fields[key] = {...cell,entered:{...entry,value:entry.value.map(listLabel)}};
     }
   }
   return <Current row={{...row,fields}} recordPrompt={isCase ? "Choose…" : regionPrompt}
-    fields={isCase ? ["pressure_regions","pressure_condition"] : undefined}/>;
+    referenceFields={["pressure_condition"]} fields={isCase ? ["pressure_regions","pressure_condition"] : undefined}/>;
 }

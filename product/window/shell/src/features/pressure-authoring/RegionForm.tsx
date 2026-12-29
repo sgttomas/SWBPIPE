@@ -1,6 +1,6 @@
 import {elementIds} from "../model-data/OrderedTargets.js";
-import {PressureCurrent, PressureList, pressureIds} from "./PressureList.js";
-import {RecordOptions, identityLabel, identityValue} from "../entry/recordOptions.js";
+import {PressureCurrent, PressureList, listLabel, pressureIds} from "./PressureList.js";
+import {RecordOptions, identityValue} from "../entry/recordOptions.js";
 import {useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import type {Change} from "../entry/types.js";
@@ -68,7 +68,7 @@ function Terminal({name,index,records,elements}:{
           <RecordOptions ids={ends.map(row => row.id)}/>
         </select>
       </label>
-      <Current recordPrompt="Choose…" row={ends.find(row => row.id === id)}/>
+      <Current recordPrompt="Choose…" referenceFields={["node","element"]} row={ends.find(row => row.id === id)}/>
     </>}
   </fieldset>;
 }
@@ -84,13 +84,13 @@ export function RegionForm(props:RegionProps) {
   const terminals = region?.fields.terminals?.entered?.value;
   return <>
     {region && <>
-      <p>Changes affect all cases using this region · {uses.map(row => identityLabel(row.id)).join(", ") || "none"}</p>
+      <p>Changes affect all cases using this region · {uses.map(row => listLabel(row.id)).join(", ") || "none"}</p>
       <PressureCurrent row={region}/>
-      {Array.isArray(terminals) && terminals.map(id => <Current key={id} recordPrompt="Choose…" row={records.find(row => row.id === id)}/>)}
+      {Array.isArray(terminals) && terminals.map(id => <Current key={id} recordPrompt="Choose…" referenceFields={["node","element"]} row={records.find(row => row.id === id)}/>)}
     </>}
     <Commit label={region ? "Apply pressure region" : "Add pressure region"} build={data => regionChanges(props,data)}>
       {!region && <Input name="id" label="Region ID" required/>}
-      <p>Pipes, bends and expansion joints · {elements.map(identityLabel).join(", ") || "none"}</p>
+      <p>Pipes, bends and expansion joints · {elements.map(listLabel).join(", ") || "none"}</p>
       <p>You can record other elements as members. The pressure calculation requires the run described above.</p>
       <PressureList field="members" options={elementIds(records)} optional={!!region}/>
       <Input name="pressure_basis" label="Region pressure basis" options={["gauge","absolute"]} required={!region}/>
