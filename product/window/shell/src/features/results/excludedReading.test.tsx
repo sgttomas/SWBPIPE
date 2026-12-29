@@ -5,7 +5,7 @@ import { useModelSelection } from "../workspace/modelSelection.js";
 import type { View } from "../result-export/csvTable.js";
 
 // Why: Equal readings at one node in nine cases make a link by value or entity ambiguous.
-async function open(current: boolean) {
+async function open(current: boolean, delaySecond = false) {
   const rows = Array.from({length: 9}, (_, i) => {
     const item = row(i);
     return {...item, cells: item.cells.map((v, j) => j === 1 ? "N-7" : j === 2 ? "load_case:" + i : v)};
@@ -32,6 +32,7 @@ async function open(current: boolean) {
       if (name !== "read_view_array") return props.session.send(name, text);
       const {basis, kind} = JSON.parse(text);
       const ordinal = Number(basis.ref_id);
+      if (delaySecond && ordinal === 1) await held;
       return {identity, current, place: "node", quantity: "Displacement Y", entries: [
         {ordinal, row: {id: "row-" + ordinal, kind, entity_ref: "N-7", basis_ref: basis}},
       ]};
@@ -90,6 +91,18 @@ for (const current of [true, false]) {
       assert.equal(read("Label"), "");
     });
   }
+
+  example(age + " exclusion while the next row is still loading retires the last confirmed label", async () => {
+    const {release} = await open(current, true);
+    fireEvent.click(within(await ready()).getAllByRole("row")[2]);
+    assert.equal(read("Case"), "load_case:1");
+    await change("absent");
+    assert.equal(read("Label"), "");
+    await act(async () => release());
+    assert.equal(read("Label"), "");
+    assert.equal(read("Drawing"), "N-7");
+    assert.equal(read("Live"), current ? "N-7" : "live");
+  });
 
   example(age + " exclusion cannot retire a newer link to the very same row", async () => {
     const {release} = await open(current);

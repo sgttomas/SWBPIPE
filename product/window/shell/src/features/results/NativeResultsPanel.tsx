@@ -32,7 +32,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   // Why: An explicit deselection must not fall back to the first row.
   const [selected, select] = useState<number|null>();
   const priorRecord = useRef<typeof record>(undefined);
-  type Link = { ordinal: number; location: Location; units: View["units"] };
+  type Link = { superseded?: boolean; ordinal: number; location: Location; units: View["units"] };
   const linked = useRef<Link | undefined>(undefined);
   function request(next: View) {
     if (selected === null && next.filter !== view.filter) select(undefined);
@@ -81,7 +81,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
     if (prior) {
       const updated = prior.location.source && sameSource(page.identity, prior.location.source) &&
         page.rows.find(item=>item.ordinal===prior.ordinal);
-      if (!updated) unlink(prior.location);
+      if (prior.superseded || !updated) unlink(prior.location);
       else if (prior.units !== view.units) void choose(updated, prior.location);
     }
   }, [record, page, current, revision, solved, view.units]);
@@ -95,7 +95,8 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   }
   async function choose(item: ResultRow, refreshOf?: Location) {
     const sequence = ++requested.current;
-    if (!refreshOf) linked.current = undefined;
+    // Why: If a page interrupts this lookup, the previous label still needs retiring, never refreshing.
+    if (!refreshOf && linked.current) linked.current.superseded = true;
     select(item.ordinal);
     setNotice(undefined);
     if (!page || !onLocateResult || !canLocate || !revision) return;
