@@ -81,16 +81,36 @@ pub(crate) fn check_save(
 
 impl Store {
     pub(crate) fn open_state(&self) -> Result<i64, ProjectError> {
-        let (id, state, recorded, digest) = self
+        // Why: Filtering damaged saves could silently open an older model.
+        // Why: The integer reader reports a wrong storage class without needing the text or blob itself.
+        let (id, state, recorded, digest): (i64, i64, Option<String>, Option<String>) = self
             .link
             .query_row(
-                "SELECT id, state, recorded, digest FROM saved.save ORDER BY id DESC LIMIT 1",
+                "SELECT id, CASE typeof(state) WHEN 'text' THEN '' WHEN 'blob' THEN x'' ELSE state END AS state,
+                        CASE WHEN octet_length(recorded) <= 64 THEN recorded END AS recorded,
+                        CASE WHEN octet_length(digest) <= 64 THEN digest END AS digest
+                 FROM saved.save ORDER BY id DESC LIMIT 1",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| row.try_into(),
             )
             .optional()?
             .ok_or_else(|| ProjectError::Damaged("It names no open model.".into()))?;
-        check_save(&self.state_hash(state)?, (id, recorded, digest))?;
+        // Why: The opening grant covers a 64-byte hex hash and the shorter UTC time before the model is priced.
+        let hash: Option<String> = self
+            .link
+            .query_row(
+                "SELECT CASE WHEN octet_length(hash) <= 64 THEN hash END AS hash FROM saved.state WHERE id = ?1",
+                [state],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| ProjectError::Damaged("It names a model state it does not hold.".into()))?;
+        let (Some(recorded), Some(digest), Some(hash)) = (recorded, digest, hash) else {
+            return Err(ProjectError::Damaged(format!(
+                "The time or a hash of save {id} is too long."
+            )));
+        };
+        check_save(&hash, (id, recorded, digest))?;
         Ok(state)
     }
 

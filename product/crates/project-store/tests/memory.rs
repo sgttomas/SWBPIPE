@@ -2037,3 +2037,100 @@ fn history_checks_damaged_fields_inside_its_grant() {
         }
     }
 }
+
+#[test]
+fn opening_checks_only_the_latest_save_inside_its_grant() {
+    use rusqlite::types::Type;
+
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("sound.swbpipe");
+    let broken = folder.file("broken.swbpipe");
+    let first = Model::from_records(support::complete()).unwrap();
+    let last = changed(&first, 44.0);
+    {
+        let project = Project::new().unwrap();
+        project.save(&path, &first, &free()).unwrap();
+        project.save(&path, &last, &free()).unwrap();
+    }
+    let open = |path: &Path, limit| {
+        let pool = Pool::of(limit);
+        cells();
+        let (answer, held) = support::below::live_peak(|| Project::open(path, &pool));
+        let taken = pool.most();
+        println!("Open limit {limit}, took {taken}, held {held}");
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        if taken == 0 {
+            assert!(held < 512 * 1024, "loaded {held} before the grant");
+        } else {
+            assert!(held <= taken, "opening held {held} of {taken}");
+        }
+        (answer, taken)
+    };
+    let (opened, full) = open(&path, u64::MAX);
+    assert_eq!(opened.unwrap().model.stored(), last.stored());
+    assert_eq!(open(&path, full).0.unwrap().model.stored(), last.stored());
+    for limit in [full - 1, 0] {
+        assert!(matches!(
+            open(&path, limit).0,
+            Err(ProjectError::Memory { .. })
+        ));
+    }
+    for (table, column, wrong_type) in [
+        ("save", "recorded", None),
+        ("save", "digest", None),
+        ("state", "hash", None),
+        ("save", "state", Some(Type::Text)),
+        ("save", "state", Some(Type::Blob)),
+    ] {
+        println!("Damaged {table}.{column} {wrong_type:?}");
+        std::fs::copy(&path, &broken).unwrap();
+        let value = if wrong_type == Some(Type::Blob) {
+            "zeroblob(10000000)"
+        } else {
+            "CAST(zeroblob(10000000) AS TEXT)"
+        };
+        damage(
+            &broken,
+            &format!("UPDATE {table} SET {column} = {value} WHERE id = 2"),
+        );
+        let check = |limit| {
+            let (answer, taken) = open(&broken, limit);
+            let refusal = answer.err().expect("opened a damaged latest save");
+            if let Some(expected) = wrong_type {
+                assert!(matches!(
+                    refusal,
+                    ProjectError::Database(rusqlite::Error::InvalidColumnType(_, name, kind))
+                        if name == "state" && kind == expected
+                ));
+            } else {
+                assert!(matches!(refusal, ProjectError::Damaged(_)));
+                assert!(refusal.to_string().contains("save 2"));
+            }
+            taken
+        };
+        let fixed = check(full);
+        assert!(fixed < full);
+        assert_eq!(check(fixed), fixed);
+        for limit in [fixed - 1, 0] {
+            assert!(matches!(
+                open(&broken, limit).0,
+                Err(ProjectError::Memory { .. })
+            ));
+        }
+    }
+    // Why: The earlier save belongs to history. It must not prevent opening the latest model.
+    std::fs::copy(&path, &broken).unwrap();
+    damage(
+        &broken,
+        "UPDATE save SET recorded = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1",
+    );
+    let opened = open(&broken, full).0.unwrap();
+    assert_eq!(opened.model.stored(), last.stored());
+    assert!(matches!(
+        opened.project.history(&free()),
+        Err(ProjectError::Damaged(_))
+    ));
+}
