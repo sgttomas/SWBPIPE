@@ -50,14 +50,32 @@ fn explicit_case_choice_and_exceptions_are_independent_and_reversible() {
 
         let mut unanswered = setting("case", "case", json!({}));
         unanswered["arguments"]["remove"] = json!(["friction_active"]);
+        let mut remove_note = fields("support_choice", "run-first", json!({}));
+        remove_note["arguments"]["remove"] = json!(["notes"]);
         let mut h = History::new(t.editor.clone());
         let mut states = vec![h.model().stored().to_owned()];
         for edit in [
             change_case("case", true),
             override_for("run-first", "case", "example-friction", false),
+            fields(
+                "support_choice",
+                "run-first",
+                json!({"name":"Outlet slide"}),
+            ),
+            fields(
+                "support_choice",
+                "run-first",
+                json!({"tags":["outlet"],"notes":"During fill"}),
+            ),
             change_case("case", false),
             change_override("run-first", Some(true)),
             change_override("run-first", None),
+            remove_note,
+            fields(
+                "support_choice",
+                "run-first",
+                json!({"name":"Follows case"}),
+            ),
             change_override("run-first", Some(false)),
             change_override("run-first", None),
             unanswered,
@@ -192,6 +210,17 @@ fn new_and_existing_choices_refuse_wrong_targets_and_unrelated_inputs_atomically
         }
         t.apply(change_override("override", None));
         t.reject(change_override("override", None));
+        let rename = fields("support_choice", "override", json!({"name":"Trial"}));
+        let mut remove = fields("support_choice", "spare-choice", json!({"name":"Changed"}));
+        remove["arguments"]["remove"] = json!(["behaviour"]);
+        assert!(t
+            .reject(json!([rename, remove]))
+            .contains("spare-choice.behaviour"));
+        let mut guide = t.example("update_support");
+        guide["arguments"]["target"] = json!("example-friction");
+        assert!(t
+            .reject(json!([guide, rename]))
+            .contains("example-friction"));
     })
 }
 

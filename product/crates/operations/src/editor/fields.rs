@@ -227,14 +227,22 @@ pub(super) fn check(
     values: &Values,
     remove: &[String],
 ) -> Result<(), String> {
+    let labels_only = || {
+        let labels = ["name", "number", "notes", "tags"];
+        values
+            .keys()
+            .chain(remove)
+            .all(|key| labels.contains(&key.as_str()))
+    };
     match row.kind.as_str() {
         "support_choice" if remove.iter().any(|key| key == "behaviour") => {
             return Err(creation::missing(row, "behaviour"));
         }
-        // Why: Stored choices can already carry both answers. Check only the one being edited.
+        // Why: A friction pair can have labels but no spring answer, even after clearing its override.
         "support_choice" => {
             if values.contains_key("friction_override")
                 || remove.iter().any(|key| key == "friction_override")
+                || (labels_only() && !row.fields.contains_key("behaviour"))
             {
                 return super::inputs::friction_override(model, row);
             }
@@ -253,12 +261,7 @@ pub(super) fn check(
         }
         _ => {}
     }
-    let labels = ["name", "number", "notes", "tags"];
-    if values
-        .keys()
-        .chain(remove)
-        .all(|key| labels.contains(&key.as_str()))
-    {
+    if labels_only() {
         return Ok(());
     }
     match row.kind.as_str() {
