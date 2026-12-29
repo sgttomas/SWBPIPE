@@ -93,3 +93,103 @@ test("an outstanding choice excludes a second, and malformed answers cannot stan
   assert.match(screen.getByRole("alert").textContent!,/Incomplete library response/);
   assert.equal(screen.queryByLabelText("Library file"),null);
 });
+
+async function inspect(...answers: unknown[]) {
+  const {session} = await trial(capabilities, () => answers.shift());
+  render(<LibraryInspection session={session} snapshot={session.snapshot()} close={()=>{}}/>);
+  await act(async()=>choose());
+}
+
+const search = (value:string) => fireEvent.change(screen.getByRole("searchbox"),{target:{value}});
+
+for (const {name,caption,queries} of [
+  {name:"Plover",caption:"Hanger hardware · variable spring hanger",queries:["variable_spring","variable spring","VARIABLE SPRING HANGER"]},
+  {name:"Robin",caption:"Component · expansion joint",queries:["expansion_joint","expansion joint"]},
+]) {
+  test("search by token or displayed family finds "+caption,async()=>{
+    const file=sample();
+    const joint={name:"Robin",kind:"component",family:"expansion_joint",values:[
+      {field:"end_i_offset_x",value:5,unit:"mm",source:"Invented offset",dof:null},
+    ]};
+    await inspect({...file,records:[...file.records,joint]});
+    for (const value of queries) {
+      search(value);
+      assert.deepEqual(screen.queryAllByRole("heading").map(h=>h.textContent),[name],value);
+      screen.getByText(caption);
+    }
+    search("wrong family");
+    screen.getByText("No matching records.");
+  });
+}
+
+const escaped = String.raw`(escaped) "\uFEFF"`;
+for (const location of ["version","source","readable","unreadable"]) {
+  test("a native U+FEFF "+location+" stays visible alongside the other records",async()=>{
+    const file=sample();
+    if (location==="version") file.version="\uFEFF";
+    if (location==="source") file.records[0].values[0].source="\uFEFF";
+    if (location==="readable") file.records[0].name="\uFEFF";
+    if (location==="unreadable") file.unreadable[0].name="\uFEFF";
+    await inspect(file,null);
+    screen.getByText("2 readable · 1 unreadable");
+    assert.equal(screen.getByLabelText("Library SHA-256").textContent,file.content_sha256);
+    if (location==="version") assert.equal(screen.getByLabelText("Library version").textContent,escaped);
+    if (location==="source") screen.getByText(escaped);
+    if (location==="unreadable") assert.ok(screen.getByRole("alert").textContent!.includes(escaped));
+    if (location==="readable") {
+      for (const query of ["\uFEFF","\\uFEFF"]) {
+        search(query);
+        assert.equal(screen.getByRole("heading").textContent,escaped);
+      }
+    }
+    await act(async()=>choose());
+    screen.getByText(/Open cancelled/);
+    screen.getByText(escaped);
+    assert.equal(screen.getByLabelText("Library SHA-256").textContent,file.content_sha256);
+  });
+}
+
+test("U+0085 is native whitespace, including at the edge of a readable record name",async()=>{
+  const source=sample(), readable=sample(), padded=sample(), unreadable=sample();
+  source.records[0].values[0].source="\u0085";
+  readable.records[0].name="\u0085";
+  padded.records[0].name="\u0085Finch";
+  unreadable.unreadable[0].name="\u0085";
+  await inspect(sample(), {...sample(),version:"\u0085"},source,readable,padded,unreadable);
+  for (const label of ["version","source","readable","padded","unreadable"]) {
+    await act(async()=>choose());
+    assert.match(screen.getByRole("alert").textContent!,/Incomplete library response/,label);
+    assert.equal(screen.queryByLabelText("Library file"),null);
+  }
+});
+
+test("the model filename rule rejects both blanks and padded dot names without trimming valid labels",async()=>{
+  const names=["\u0085","\uFEFF","\u0085.\uFEFF","\uFEFF..\u0085","..","dir\\file"];
+  await inspect({...sample(),file:"  Bird.json  "},...names.map(file=>({...sample(),file})));
+  assert.equal(screen.getByLabelText("Library file").textContent,"  Bird.json  ");
+  for (const name of names) {
+    await act(async()=>choose());
+    assert.match(screen.getByRole("alert").textContent!,/Incomplete library response/,JSON.stringify(name));
+    assert.equal(screen.queryByLabelText("Library file"),null);
+  }
+});
+
+test("native labels with U+0085 retain their content and a late reply cannot replace another session",async()=>{
+  let finish: (reply:unknown)=>void;
+  const first=await trial(capabilities,()=>new Promise(resolve=>{finish=resolve;}));
+  const view=render(<LibraryInspection session={first.session} snapshot={first.session.snapshot()} close={()=>{}}/>);
+  choose();
+  const current=sample();
+  current.version="\u0085A ";
+  current.records[0].values[0].source="Gauge\u0085E";
+  current.unreadable[0].name="\u0085Pine";
+  const other=await trial(capabilities,()=>current);
+  view.rerender(<LibraryInspection session={other.session} snapshot={other.session.snapshot()} close={()=>{}}/>);
+  await act(async()=>choose());
+  await act(async()=>finish(sample(9)));
+  assert.equal(screen.getByLabelText("Library version").textContent,String.raw`(escaped) "\u0085A "`);
+  screen.getByText(String.raw`(escaped) "Gauge\u0085E"`);
+  assert.ok(screen.getByRole("alert").textContent!.includes(String.raw`(escaped) "\u0085Pine"`));
+  assert.equal(screen.getByLabelText("wall thickness").textContent,"7.25 mm");
+  assert.equal(screen.getByLabelText("Library SHA-256").textContent,current.content_sha256);
+});

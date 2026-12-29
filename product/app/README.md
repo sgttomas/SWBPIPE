@@ -211,6 +211,13 @@ Prepare a save using validated arguments and a pinned snapshot. The
 session lock is released before the returned function asks the person
 for a destination. Only the native window supplies the chooser.
 
+For a personal file inspection such as [Open library](src/services/open_library.rs),
+pair `choose_open` with `Implementation::ChooseOpen`. The window supplies
+empty arguments and the current model revision. The native picker passes
+the chosen path to the reader, which uses the command's capped memory grant.
+The session checks the revision and close state before and after the read.
+Cancellation returns `null`. Inspection leaves the model and history intact.
+
 A document service uses `Implementation::Document`. Pair
 `replace_document` with `DocumentFile::Replace` or
 `persist_document` with `DocumentFile::Persist`. Both declarations

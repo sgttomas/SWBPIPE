@@ -468,3 +468,45 @@ fn a_refusal_in_each_phase_releases_the_original_budget() {
         assert_eq!(pool.reserved_total(), 0);
     }
 }
+
+#[test]
+fn inspection_preserves_invisible_labels_and_reports_native_whitespace_by_record() {
+    let s = session(MemoryPool::new(ScriptedHost::normal()));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/library-labels.json");
+    let inspect =
+        |path: &Path| s.window_with_dialog(COMMAND, &packet(), &|_| Ok(Some(path.into())));
+    let reply = inspect(&path).unwrap();
+    assert_eq!(reply["version"], "\u{feff}");
+    assert_eq!(
+        reply["content_sha256"],
+        "11edbdd9c671a7c08c217fa991b8c0f58fed05883a42e0303485cdf0382596e0"
+    );
+    let rows = reply["records"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["name"], "Robin");
+    assert_eq!(rows[0]["family"], "expansion_joint");
+    assert_eq!(rows[1]["name"], "\u{feff}");
+    assert_eq!(rows[1]["family"], "variable_spring_hanger");
+    assert_eq!(rows[1]["values"][0]["source"], "\u{feff}");
+    let issues = reply["unreadable"].as_array().unwrap();
+    let names: Vec<_> = issues.iter().map(|r| r["name"].as_str().unwrap()).collect();
+    assert_eq!(
+        names,
+        ["Record 3", "\u{85}Pine", "Sora", "\u{feff}\u{feff}"]
+    );
+    assert!(
+        issues[2]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Missing source")
+    );
+    for bad in ["\u{85}", "\u{feff}", "\u{85}.\u{feff}", "\u{feff}..\u{85}"] {
+        assert!(inspect(Path::new(bad)).unwrap_err().contains("valid name"));
+    }
+    let dir = Folder(std::env::temp_dir().join(format!("library-labels-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let file = dir.0.join("Trial.json");
+    fs::write(&file, FILE.replace("Invented trial A", "\u{85}")).unwrap();
+    assert!(inspect(&file).unwrap_err().contains("Supply a version"));
+    assert_eq!(s.current().0, 2);
+}

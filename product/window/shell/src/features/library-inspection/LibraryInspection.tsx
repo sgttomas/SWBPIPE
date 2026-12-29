@@ -16,16 +16,34 @@ type State = {pending?: boolean; file?: Library; error?: string; cancelled?: boo
 const kinds = new Map([
   ["material", "Material"], ["section", "Pipe section"], ["component", "Component"], ["hanger", "Hanger hardware"],
 ]);
-const text = (s: unknown): s is string => typeof s === "string" && !!s.trim();
+// Why: The reader follows Unicode White_Space, which includes U+0085 and excludes U+FEFF.
+const text = (s: unknown): s is string => typeof s === "string" && /\P{White_Space}/u.test(s);
+
+function fileName(value: unknown) {
+  if (!text(value) || /[/\\]/.test(value)) return false;
+  // Why: The model's file name rule also treats U+FEFF as blank around dot names.
+  return !/^[\p{White_Space}\uFEFF]*(?:\.{1,2}[\p{White_Space}\uFEFF]*)?$/u.test(value);
+}
+
+function display(value: string) {
+  if (!/[\uFEFF\u0085]/u.test(value) && /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value)) {
+    return value;
+  }
+  return "(escaped) " + JSON.stringify(value).replace(/[\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,
+    c => c.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")).join(""));
+}
+
+const familyLabel = (row: Row) => row.family?.replaceAll("_"," ");
 
 function checked(raw: unknown) {
   const file = raw as Library;
-  if (!file || !text(file.file) || /[/\\]/.test(file.file) || !text(file.version) ||
+  if (!file || !fileName(file.file) || !text(file.version) ||
       !/^[a-f0-9]{64}$/.test(file.content_sha256) ||
       !Array.isArray(file.records) || !Array.isArray(file.unreadable) ||
       !(file.records.length + file.unreadable.length) ||
       file.unreadable.some(issue => !text(issue?.name) || !text(issue.reason)) ||
-      file.records.some(row => !text(row?.name) || !kinds.has(row.kind) ||
+      file.records.some(row => !text(row?.name) || /^\p{White_Space}|\p{White_Space}$/u.test(row.name) ||
+        !kinds.has(row.kind) ||
         !(row.family === null || text(row.family)) || !Array.isArray(row.values) || !row.values.length ||
         row.values.some(q => !text(q?.field) || !Number.isFinite(q.value) || !text(q.unit) ||
           !text(q.source) || !(q.dof === null || text(q.dof))))) {
@@ -65,7 +83,7 @@ function inspection() {
           publish({file});
           return {
             message:"Library · " + file.records.length + " readable · " + file.unreadable.length + " unreadable",
-            detail:file.file, until:signal,
+            detail:display(file.file), until:signal,
           };
         },
         fail(reason: unknown) {
@@ -99,18 +117,20 @@ function Reading({label, value}: {label: string; value: string}) {
 
 function Contents({file}: {file: Library}) {
   const [filter, setFilter] = useState("");
-  const shown = file.records.filter(row =>
-    [row.name, kinds.get(row.kind), row.family].join(" ").toLowerCase().includes(filter.trim().toLowerCase()));
+  const query = filter.replace(/^\p{White_Space}+|\p{White_Space}+$/gu,"").toLowerCase();
+  const shown = file.records.filter(row => !query ||
+    [row.name,kinds.get(row.kind),row.family].join(" ").toLowerCase().includes(query) ||
+    [display(row.name),kinds.get(row.kind),familyLabel(row)].join(" ").toLowerCase().includes(query));
   return <>
     <div className="library-identity">
-      <Reading label="Library file" value={file.file}/>
-      <Reading label="Library version" value={file.version}/>
+      <Reading label="Library file" value={display(file.file)}/>
+      <Reading label="Library version" value={display(file.version)}/>
       <Reading label="Library SHA-256" value={file.content_sha256}/>
     </div>
     <Reading label="Records" value={file.records.length + " readable · " + file.unreadable.length + " unreadable"}/>
     {!!file.unreadable.length && <div role="alert" className="issue">
       <strong>Could not read</strong>
-      <ul>{file.unreadable.map(({name,reason},i) => <li key={i}><bdi>{name}</bdi> — {reason}</li>)}</ul>
+      <ul>{file.unreadable.map(({name,reason},i) => <li key={i}><bdi>{display(name)}</bdi> — {reason}</li>)}</ul>
     </div>}
     {!!file.records.length && <label>Find a record
       <input type="search" value={filter} onChange={e => setFilter(e.currentTarget.value)}
@@ -118,12 +138,12 @@ function Contents({file}: {file: Library}) {
     </label>}
     {!!file.records.length && !shown.length && <p>No matching records.</p>}
     {shown.map(row => <section className="library-record" key={row.name}>
-      <h3><bdi>{row.name}</bdi></h3>
-      <span>{kinds.get(row.kind)}{row.family && " · " + row.family.replaceAll("_", " ")}</span>
+      <h3><bdi>{display(row.name)}</bdi></h3>
+      <span>{kinds.get(row.kind)}{row.family && " · " + familyLabel(row)}</span>
       {row.values.map(q => <div className="library-property" key={q.field}>
         <Reading label={q.field.replaceAll("_"," ")}
           value={(Object.is(q.value,-0) ? "-0" : String(q.value)) + " " + q.unit + (q.dof ? " · " + q.dof : "")}/>
-        <small>Source <bdi>{q.source}</bdi></small>
+        <small>Source <bdi>{display(q.source)}</bdi></small>
       </div>)}
     </section>)}
   </>;
