@@ -88,7 +88,7 @@ impl<D> Open<'_, D> {
                     mode: &mode,
                     solver,
                     build: env!("CARGO_PKG_VERSION"),
-                    cases: outcomes(model, table, &messages)?,
+                    cases: outcomes(model, table, &result.frame, &messages)?,
                 };
                 let mut closing = None;
                 project
@@ -184,7 +184,7 @@ impl Messages {
                 blocker = blocker.max(bytes);
             }
             if issue.severity == "warning" {
-                // Why: Both the reader's set and the recorded list hold warning codes.
+                // Why: Allow for each warning in the index and the recorded list of every case.
                 warnings = warnings.saturating_add(256 + 2 * issue.code.len() as u64);
             }
         }
@@ -241,12 +241,63 @@ impl Messages {
     }
 }
 
+// Why: These outcomes stay inside publication until the store has validated every row and committed.
 fn outcomes(
     model: &Model,
     table: &swbpipe_results::reader::Held,
+    frame: &swbpipe_results::reader::Frame,
     context: &Messages,
 ) -> Result<Vec<CaseOutcome>, String> {
-    case_outcomes(&case_bases(model), table, context)
+    let cases = case_bases(model);
+    let warnings = context
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == "warning");
+    let count = warnings.clone().map(|d| d.affected_refs.len()).sum();
+    if count == 0 {
+        return case_outcomes(&cases, table, context, |_, _| Vec::new());
+    }
+    let mut links = Vec::with_capacity(count);
+    for issue in warnings {
+        for name in &issue.affected_refs {
+            links.push((name.as_str(), issue.code.as_str()));
+        }
+    }
+    links.sort_unstable();
+    links.dedup();
+    // Why: Many rows can share one id. Expand its codes only once per case.
+    let mut names = vec![BTreeSet::new(); cases.len()];
+    let positions: BTreeMap<_, _> = cases
+        .iter()
+        .enumerate()
+        .map(|(i, case)| ((case.ref_type.as_str(), case.ref_id.as_str()), i))
+        .collect();
+    let mut assign = |name: &str, kind: &str, id: &str| {
+        let start = links.partition_point(|(key, _)| *key < name);
+        if links.get(start).is_some_and(|(key, _)| *key == name)
+            && let Some(&index) = positions.get(&(kind, id))
+        {
+            names[index].insert(start);
+        }
+    };
+    // Why: One name can identify a case directly and results of several other cases.
+    for case in &cases {
+        assign(&case.ref_id, &case.ref_type, &case.ref_id);
+    }
+    frame.visit_bases(assign)?;
+    case_outcomes(&cases, table, context, |index, _| {
+        let mut codes = BTreeSet::new();
+        for &start in &names[index] {
+            let name = links[start].0;
+            for &(key, code) in &links[start..] {
+                if key != name {
+                    break;
+                }
+                codes.insert(code);
+            }
+        }
+        codes.into_iter().map(str::to_owned).collect()
+    })
 }
 
 fn case_bases(model: &Model) -> Vec<Basis> {
@@ -296,8 +347,15 @@ impl SolveBytes {
                 }
             }
         }
-        let messages = serde_json::from_str(self.context()).map_err(|e| e.to_string())?;
-        case_outcomes(&cases, table, &messages)
+        let messages: Messages = serde_json::from_str(self.context()).map_err(|e| e.to_string())?;
+        let warnings = if messages.diagnostics.iter().any(|d| d.severity == "warning") {
+            table.warnings(&cases)?
+        } else {
+            Default::default()
+        };
+        case_outcomes(&cases, table, &messages, |_, case| {
+            warnings.of(case).map(String::from).collect()
+        })
     }
 }
 
@@ -305,19 +363,15 @@ fn case_outcomes(
     cases: &[Basis],
     table: &swbpipe_results::reader::Held,
     context: &Messages,
+    codes: impl Fn(usize, &Basis) -> Vec<String>,
 ) -> Result<Vec<CaseOutcome>, String> {
-    let warnings = if context.diagnostics.iter().any(|d| d.severity == "warning") {
-        table.warnings(cases)?
-    } else {
-        Default::default()
-    };
     let solved = context
         .status
         .as_ref()
         .is_some_and(|status| status.mechanics == "MECHANICS_SOLVED");
     let quantities = table.case_quantities()?;
     let mut outcomes = Vec::new();
-    for case in cases {
+    for (index, case) in cases.iter().enumerate() {
         // Why: A withheld subtraction or range can still carry its operands' modulus basis records.
         let published = quantities.iter().any(|q| {
             q.basis.as_ref() == Some(case) && q.kind != "combination_modulus_basis_record"
@@ -325,7 +379,7 @@ fn case_outcomes(
         let result = if !solved || !published {
             context.missing(case, cases, published)
         } else {
-            let warnings: Vec<_> = warnings.of(case).map(String::from).collect();
+            let warnings = codes(index, case);
             if warnings.is_empty() {
                 CaseEnd::Solved {}
             } else {

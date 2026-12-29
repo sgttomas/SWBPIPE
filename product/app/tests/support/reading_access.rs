@@ -1,6 +1,8 @@
 //! The temporary observation build runs this test through the same worker and native session.
 #[path = "bend.rs"]
 mod bend;
+#[path = "reply.rs"]
+mod reply;
 use super::{solve, support::*};
 use std::{
     collections::BTreeMap,
@@ -349,6 +351,81 @@ fn check_mixed_recording(catalog: &Capabilities) {
     observed::end();
 }
 
+fn check_named_warnings(catalog: &Capabilities) {
+    use swbpipe_results::reader::Builder;
+    let seed = start(catalog, properties());
+    command(&seed, None, "apply_changes", &construction()).unwrap();
+    let mut model = seed.current().1.records().clone();
+    let method = json!({"entered":{"value":"algebraic","source":model.project.source}});
+    let sum = json!({"kind":"combination","id":"sum","source":model.project.source,"fields":{"method":method}});
+    model.records.push(serde_json::from_value(sum).unwrap());
+    let issue = |code: &str, name: &str| json!({"severity":"warning","code":code,"message":"Invented","affected_refs":[name]});
+    let context = json!({"model_ref":"cantilever","status":{"mechanics":"MECHANICS_SOLVED",
+        "rule_check":"RULE_INPUTS_INCOMPLETE","professional_acceptance":"NOT_PROVIDED"},
+        "diagnostics":[issue("SHARED","shared"),issue("LAST","last"),issue("MODEL","input"),
+                       issue("DIRECT","case"),issue("ALSO","shared")]});
+    let count = 3 * MAX_PAGE_ROWS;
+    let mut frame = Builder::with_context(count, usize::MAX, context.to_string()).unwrap();
+    let kinds =
+        swbpipe_results::reader::Kinds::discover(&root().join("../crates/results/kinds")).unwrap();
+    let example = &kinds.get("global_nodal_displacement_y").unwrap().example;
+    for i in 0..count {
+        let mut row = example.clone();
+        row.value = Some(i as f64);
+        row.entity_ref = "tip".into();
+        row.id = if i == 0 {
+            "input"
+        } else if i + 1 == count {
+            "last"
+        } else {
+            "shared"
+        }
+        .into();
+        row.basis_ref = match i {
+            0 => None,
+            i if i % 2 == 0 => Some(Basis::new("load_case", "case")),
+            _ => Some(Basis::new("combination", "sum")),
+        };
+        frame.push(row).unwrap();
+    }
+    let worker = reply::Answer(frame.finish().unwrap());
+    let session = Session::open(
+        catalog,
+        Model::from_records(model).unwrap(),
+        (),
+        Default::default(),
+        jobs().process(Arc::new(worker)),
+        Bindings::new(),
+    )
+    .unwrap();
+    observed::begin((0..count).map(|i| (i as f64).to_bits()));
+    let id = solve(&session, 1);
+    session.solved(&id, 1).unwrap().check_storage();
+    check_recording(observed::events(), count);
+    observed::end();
+
+    let read = |name, args| command(&session, None, name, &request(args, 1)).unwrap();
+    let history = read("read_project_history", json!({}));
+    let saved = &history["states"][0]["solves"][0];
+    assert_eq!(saved["solve"], id);
+    let cases = saved["cases"].as_array().unwrap();
+    for (kind, name, codes) in [
+        ("load_case", "case", ["ALSO", "DIRECT", "SHARED"]),
+        ("combination", "sum", ["ALSO", "LAST", "SHARED"]),
+    ] {
+        let case = cases
+            .iter()
+            .find(|row| row["basis"] == kind && row["id"] == name)
+            .unwrap();
+        assert_eq!(case["result"]["warnings"], json!(codes));
+    }
+    let target = json!({"solve":id,"state":session.current().1.state_id(),"revision":1});
+    assert_eq!(
+        read("read_project_warnings", target)["warnings_of_no_case"],
+        json!(["MODEL"])
+    );
+}
+
 #[test]
 fn one_worker_frame_supplies_limited_reads_and_a_bounded_stream() {
     let catalog = catalogue();
@@ -401,6 +478,7 @@ fn one_worker_frame_supplies_limited_reads_and_a_bounded_stream() {
     assert!(observed::samples() - recorded > count);
     observed::end();
     check_mixed_recording(&catalog);
+    check_named_warnings(&catalog);
     println!(
         "Observed one worker frame, {count} rows, {} arrays and streams of {global} and {count} rows",
         places.len()

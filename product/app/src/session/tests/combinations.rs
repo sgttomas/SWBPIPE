@@ -1,17 +1,8 @@
 //! A withheld combination keeps the solver's own reason through a saved and reopened project.
-use super::*;
+use super::{reply::Answer as Solved, *};
 use swbpipe_case_solving::{
     Diagnostic, MechanicsEnvelope, PreviewSolverMode, run_linear_static_preview_value_with_mode,
 };
-
-struct Solved(Vec<u8>);
-impl WorkerLauncher for Solved {
-    fn command(&self) -> std::io::Result<Command> {
-        let mut command = Reply.command()?;
-        command.arg("valid").arg(json!(self.0).to_string());
-        Ok(command)
-    }
-}
 
 fn combination(id: &str) -> Value {
     let (basis, [first, second], declared) = match id {

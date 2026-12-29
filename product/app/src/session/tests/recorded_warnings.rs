@@ -1,21 +1,11 @@
 //! A recorded warning follows the original model, including after a different state opens.
-use super::*;
-use swbpipe_results::reader::{Basis, Builder};
+use super::{reply::Answer, *};
+use swbpipe_results::reader::{Basis, Builder, Row};
 
 const READ: &str = "read_project_warnings";
 const KINK: &str = "CURVED_BEND_TANGENT_DISCONTINUITY";
 
-struct Answer(Vec<u8>);
-
-impl WorkerLauncher for Answer {
-    fn command(&self) -> std::io::Result<Command> {
-        let mut command = Reply.command()?;
-        command.arg("valid").arg(json!(self.0).to_string());
-        Ok(command)
-    }
-}
-
-fn supplied(list: &Capabilities, rows: usize, kink: bool) -> Answer {
+fn supplied(list: &Capabilities, rows: usize, kink: bool, last: impl Fn(&mut Row)) -> Answer {
     let mut messages = vec![
         json!({"code":"LOAD_CATEGORY_PREVIEW_MAPPED","severity":"warning",
             "affected_refs":["pull","case"],"message":"Load category mapped."}),
@@ -55,16 +45,54 @@ fn supplied(list: &Capabilities, rows: usize, kink: bool) -> Answer {
         };
         row.basis_ref = Some(Basis::new("load_case", "case"));
         row.entity_ref = "tip".into();
+        if i + 1 == rows {
+            last(&mut row);
+        }
         builder.push(row).unwrap();
     }
     Answer(builder.finish().unwrap())
 }
 
 #[test]
+fn a_malformed_named_result_never_reaches_admission_or_history() {
+    let list = Capabilities::installed().unwrap();
+    for model_only in [false, true] {
+        let worker = supplied(&list, 48, false, |row| {
+            row.unit = "undeclared".into();
+            if model_only {
+                row.basis_ref = None;
+            }
+        });
+        let mut jobs = SolveJobRegistry::native()
+            .unwrap()
+            .process(Arc::new(worker));
+        let (admit, admitted) = mpsc::channel();
+        jobs.before_record_commit = Some(Arc::new(move || admit.send(()).unwrap()));
+        let session = build(&list, jobs.clone());
+        let project = session.state().project().unwrap();
+        project.record_state(&blank(), &jobs).unwrap();
+        let before = project.history(&jobs).unwrap();
+        let unsaved = session.unsaved();
+        let events = session.subscribe();
+        let id = solve(&session);
+        let event = || wait_for_job(&session, &id, &events, Duration::from_secs(10));
+        assert_eq!(event()["event"], "progress");
+        let end = event();
+        assert_eq!(end["report"]["state"], "refused", "{end}");
+        assert!(end.to_string().contains("Undeclared unit"), "{end}");
+        assert!(admitted.try_recv().is_err());
+        assert!(session.solved(&id, 2).is_err());
+        assert!(project.table(&id).is_err());
+        assert_eq!(project.history(&jobs).unwrap(), before);
+        assert_eq!(session.unsaved(), unsaved);
+    }
+}
+
+#[test]
 fn recorded_warnings_are_separate_from_cases_after_edit_save_and_reopen() {
     let list = Capabilities::installed().unwrap();
     for (rows, kink) in [(0, true), (12, true), (12, false)] {
-        let worker = supplied(&list, rows, kink);
+        let worker = supplied(&list, rows, kink, |_| {});
         let session = build(
             &list,
             SolveJobRegistry::native()

@@ -470,7 +470,9 @@ impl Frame {
         Ok(())
     }
 
-    pub(super) fn visit_bases(&self, mut see: impl FnMut(&str, &str, &str)) -> Result<(), String> {
+    /// Visit only the result IDs and basis names in the checked case directory.
+    /// This does not decode values or validate the contents of individual rows.
+    pub fn visit_bases(&self, mut see: impl FnMut(&str, &str, &str)) -> Result<(), String> {
         // Why: The checked directory already binds each case row to its basis. Only its id is needed.
         self.visit_groups(|(ty, case, _), words| {
             for word in words.chunks_exact(WORD) {
