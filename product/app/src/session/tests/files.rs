@@ -712,8 +712,83 @@ fn a_running_solve_is_named_before_it_is_lost_and_keeping_the_work_lets_it_finis
     }
 }
 
+// Why: SQLite's memory high water belongs to the process. Run this only in an isolated allocator trial.
+fn drawing_peak(session: &Session<'_, ()>, raw: &str, projection: &str) {
+    use crate::memory_pool::ResourceRefusal;
+    unsafe extern "C" {
+        fn sqlite3_memory_used() -> i64;
+        fn sqlite3_memory_highwater(reset: i32) -> i64;
+    }
+
+    let jobs = &session.0.jobs;
+    let pool = jobs.pool();
+    let before = pool.reserved_total();
+    let settings = pool.settings();
+    let read = |limit| {
+        pool.configure(limit, limit, false).unwrap();
+        let result = session.window("read_project_drawing", raw);
+        assert_eq!(pool.reserved_total(), before);
+        result
+    };
+    // Why: Successive refusals expose the actual overlapping leases without summing disjoint grants.
+    let mut limit = before + 1;
+    let mut refused_projection = false;
+    while let Err(reason) = read(limit) {
+        refused_projection |= reason.contains(projection);
+        let next = match jobs.pool_status().last_refusal {
+            Some(ResourceRefusal::PoolExhausted {
+                requested_bytes,
+                reserved_bytes,
+                ..
+            }) => reserved_bytes + requested_bytes,
+            Some(ResourceRefusal::IngressExceedsBudget { required_bytes, .. }) => required_bytes,
+            _ => panic!("{reason}"),
+        };
+        assert!(next > limit && next <= settings.0, "{reason}");
+        limit = next;
+    }
+    assert!(refused_projection, "No refusal for {projection}");
+    let short = read(limit - 1).unwrap_err();
+    assert!(
+        short.contains("drawing reply") && short.contains("PoolExhausted"),
+        "{short}"
+    );
+
+    assert!(matches!(
+        jobs.pool_status().last_refusal,
+        Some(ResourceRefusal::PoolExhausted { requested_bytes, reserved_bytes, .. })
+            if requested_bytes + reserved_bytes == limit
+    ));
+
+    // SAFETY: These calls only sample and reset SQLite's own counters in this isolated process.
+    let sqlite = unsafe {
+        sqlite3_memory_highwater(1);
+        sqlite3_memory_used()
+    };
+    let (reply, heap) = crate::ingress::counting::measure(|| read(limit));
+    // SAFETY: This call only reads the high water of the same SQLite library.
+    let high = unsafe { sqlite3_memory_highwater(0) };
+    let sqlite = high.saturating_sub(sqlite).max(0) as u64;
+    let grant = limit - before;
+    println!(
+        "{projection}: {grant} granted, {} Rust, {sqlite} SQLite, {} live at return",
+        heap.peak_requested, heap.live_requested
+    );
+    assert!(heap.live_requested > 0 && heap.peak_requested + sqlite <= grant);
+    assert_eq!(reply.unwrap()["current"], false);
+    pool.configure(settings.0, settings.1, false).unwrap();
+    assert_eq!(pool.reserved_total(), before);
+}
+
 #[test]
 fn recorded_drawing_pages_cover_a_group_larger_than_one_reply_for_both_callers() {
+    crate::allocation_trial::run(
+        "session::tests::files::recorded_drawing_pages_cover_a_group_larger_than_one_reply_for_both_callers",
+        trial_drawing_pages,
+    );
+}
+
+fn trial_drawing_pages() {
     use swbpipe_project_store::{NewSolve, Solver};
     use swbpipe_results::reader::{Basis, Builder, Frame, Held as Results, Identity, Metadata};
 
@@ -737,12 +812,20 @@ fn recorded_drawing_pages_cover_a_group_larger_than_one_reply_for_both_callers()
         sign_convention: "positive tension".into(),
     });
     let count = 1003;
-    let mut frame = Builder::with_context(count, usize::MAX, "{}".into()).unwrap();
+    let mut frame = Builder::with_context(count + 1, usize::MAX, "{}".into()).unwrap();
     for i in 0..count {
         row.id = format!("stress:{i}");
         row.value = Some(i as f64 + 0.25);
         frame.push(row.clone()).unwrap();
     }
+    row.id = "model-stress".into();
+    row.basis_ref = None;
+    row.component_body = Some(swbpipe_results::reader::ComponentBody {
+        component_ref: "pipe".into(),
+        stiffness_scale: 1.,
+        section_role: "reference_pipe_section".into(),
+    });
+    frame.push(row).unwrap();
     let source = Identity {
         solve: "stress".into(),
         state: state.clone(),
@@ -787,7 +870,24 @@ fn recorded_drawing_pages_cover_a_group_larger_than_one_reply_for_both_callers()
         result
     };
     assert!(read(&args, false).unwrap_err().contains("size limit"));
+    let mut selected = args.clone();
+    selected["query"]["page"] = json!({"offset":500,"limit":500});
+    drawing_peak(&session, &packet(selected.clone()), "drawing labels");
+    selected["query"] = json!({"view":"geometry"});
+    drawing_peak(&session, &packet(selected), "drawing geometry");
     for automated in [false, true] {
+        let mut model = args.clone();
+        model["query"] = json!({"view":"group","kind":kind,"basis":{"model":true}});
+        let whole = read(&model, automated).unwrap();
+        assert_eq!(whole["entries"][0]["row"]["id"], "model-stress");
+        assert_eq!(
+            whole["entries"][0]["row"]["component_body"]["component_ref"],
+            "pipe"
+        );
+        model["query"]["page"] = json!({"offset":0,"limit":1});
+        let part = read(&model, automated).unwrap();
+        assert_eq!(part["page"]["basis"], json!({"model":true}));
+        assert_eq!(part["page"]["array"]["entries"], whole["entries"]);
         let mut offset = 0;
         loop {
             args["query"]["page"] = json!({"offset":offset,"limit":500});

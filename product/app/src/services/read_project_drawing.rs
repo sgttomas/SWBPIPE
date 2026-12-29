@@ -210,7 +210,9 @@ impl Selection<'_> {
                 .saturating_add(4096)
                 .saturating_add((ids as u64).saturating_mul(2))
         });
-        let _labels = memory.reserve("drawing labels", bytes)?;
+        let _labels = memory
+            .reserve("drawing labels", bytes)
+            .map_err(|e| format!("Not enough memory for the drawing labels. {e}"))?;
         let names = Names::rows(model, array.entries.iter().map(|e| &e.source.row));
         if let Some((Range { offset, limit }, total, query)) = part {
             let end = offset + array.entries.len();
@@ -253,10 +255,12 @@ impl Selection<'_> {
         } else {
             // Why: Each borrowed record can grow the point and connection vectors and add a node map.
             let records = model.records().records.len() as u64;
-            let _projection = memory.reserve(
-                "drawing geometry",
-                records.saturating_add(1).saturating_mul(4096),
-            )?;
+            let _projection = memory
+                .reserve(
+                    "drawing geometry",
+                    records.saturating_add(1).saturating_mul(4096),
+                )
+                .map_err(|e| format!("Not enough memory for the drawing geometry. {e}"))?;
             let identity = held.identity();
             bounded(
                 memory,

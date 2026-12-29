@@ -165,6 +165,8 @@ fn both_callers_draw_the_recorded_support_after_it_is_deleted_and_the_project_re
     for query in [
         json!({"view":"geometry","path":"other"}),
         json!({"view":"group","kind":kind,"basis":{"model":false}}),
+        json!({"view":"group","kind":kind,"basis":{"ref_type":"load_case","ref_id":" "}}),
+        json!({"view":"group","kind":kind,"basis":{"ref_type":"","ref_id":"case"}}),
         json!({"view":"group","kind":kind,"basis":{"ref_type":"load_case","ref_id":"other"}}),
         json!({"view":"group","kind":kind,"basis":["load_case","case"]}),
         json!({"view":"group","kind":"absent","basis":basis}),
