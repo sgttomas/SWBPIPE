@@ -396,7 +396,7 @@ impl Held {
                     match sort {
                         None => plain.push(i),
                         Some(sort) if numerical(sort) => {
-                            numbers.add(i, row.value, Cow::Owned(row.unit.clone()))
+                            numbers.add(i, row.amount()?, Cow::Owned(row.unit.clone()))
                         }
                         Some(sort) if sort.column == Column::SignConvention => {
                             signs.push((sign_key(&self.kinds, row)?, i));

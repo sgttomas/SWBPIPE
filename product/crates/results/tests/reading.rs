@@ -68,6 +68,9 @@ mod sign;
 #[path = "reading/storage.rs"]
 mod storage;
 
+#[path = "reading/stored.rs"]
+mod stored;
+
 #[path = "reading/member.rs"]
 mod member;
 

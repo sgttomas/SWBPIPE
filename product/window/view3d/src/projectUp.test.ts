@@ -1,8 +1,8 @@
 import { testWithPalette as test } from "./renderer.test.js";
 import assert from "node:assert/strict";
-import { InstancedMesh, Matrix4, PerspectiveCamera, Vector3 } from "three";
+import { InstancedMesh, Matrix4, PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
 import { fixture, readings, record } from "./fixture.test.js";
-import { geometry } from "./geometry.js";
+import { entityKey, geometry } from "./geometry.js";
 import { buildDeformationOverlay } from "./deformationOverlay.js";
 import { drawModel, drawResults } from "./layers.js";
 import { standardViewPose } from "./viewportCameraRule.js";
@@ -10,6 +10,46 @@ import { pickPointPrimitive, pointPickPrimitives } from "./viewportSelection.js"
 
 const origin={x:0,y:0,z:0};
 const canvas={getBoundingClientRect:()=>({left:0,top:0,width:600,height:600})} as HTMLCanvasElement;
+
+test("an anchor hit beats the pipe's six-pixel margin without losing nearby picks",()=>{
+  const view=fixture(new Map([["n",origin],["end",{x:10,y:0,z:0}]]),[
+    {kind:"pipe",id:"run",nodes:{from_node:"n",to_node:"end"}},
+    {kind:"support",id:"fixed",nodes:{node:"n"}},
+  ],[record("support","fixed",{family:"anchor",node:"n"})]);
+  const index=geometry(view);
+  const camera=new PerspectiveCamera(42,1,.001,100);
+  camera.position.z=32;
+  camera.updateMatrixWorld();
+  const options={index,camera,canvas,renderOrigin:origin,clientX:300,clientY:305};
+  const targets=pointPickPrimitives(index,origin);
+  const anchor={type:"support",id:"fixed"} as const, pipe={type:"pipe",id:"run"} as const;
+  const large=new Map([[entityKey(pipe),.4]]);
+  // Why: Raycast the displayed triangles independently of the pick volumes and their tolerances.
+  function surfaces(x:number,radii=new Map<string,number>()) {
+    const ray=new Raycaster();
+    ray.setFromCamera(new Vector2(x/300-1,1-options.clientY/300),camera);
+    const meshes=drawModel(index,origin,radii);
+    for (const mesh of meshes) mesh.updateMatrixWorld();
+    return ray.intersectObjects(meshes).filter(hit=>Math.abs(hit.point.clone().project(camera).z)<1)
+      .map(hit=>hit.object.userData.viewportPaletteRole);
+  }
+  assert.deepEqual(surfaces(300),["support"]);
+  // Why: One pixel along the span avoids casting exactly along the cylinder's end plane.
+  assert.deepEqual(surfaces(301,large),["pipe","support"]);
+  const clipped=camera.clone();
+  clipped.far=31.5;
+  clipped.updateProjectionMatrix();
+  for (const order of [targets,[...targets].reverse()]) {
+    assert.deepEqual(pickPointPrimitive(order,options),anchor);
+    const occluded={...options,clientX:301,actualOdRadiusByPipe:large};
+    assert.deepEqual(pickPointPrimitive(order,occluded),pipe);
+    assert.deepEqual(pickPointPrimitive(order,{...occluded,hiddenKeys:new Set([entityKey(pipe)])}),anchor);
+    assert.equal(pickPointPrimitive(order,{...options,camera:clipped}),null);
+    assert.deepEqual(pickPointPrimitive(order,{...options,clientY:300}),{type:"node",id:"n"});
+    assert.deepEqual(pickPointPrimitive(order,{...options,clientX:350}),pipe);
+    assert.equal(pickPointPrimitive(order,{...options,clientX:350,clientY:307}),null);
+  }
+});
 
 for (const [axis,xyz] of [
   ["+Z",[0,0,1]],["-X",[-1,0,0]],["-Z",[0,0,-1]],["+X",[1,0,0]],["-Y",[0,-1,0]],["+Y",[0,1,0]],
