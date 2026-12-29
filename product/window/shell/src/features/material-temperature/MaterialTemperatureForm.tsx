@@ -1,4 +1,4 @@
-import {RecordOptions} from "../entry/recordOptions.js";
+import {RecordOptions, identityLabel, identityValue} from "../entry/recordOptions.js";
 import { MaterialConstitutiveForm, expansionUnits, optionalQuantities, stressUnits } from "../pressure-authoring/PressureAuthoringPanel.js";
 import { ExpansionLawsEditor } from "./ExpansionLawsEditor.js";
 import { useId, useState } from "react";
@@ -30,9 +30,9 @@ export function MaterialTemperatureForm(props: EntryProps) {
     </div>}
     <details open><summary>Material bases</summary>
       {bases.map(row => <div key={row.id}>
-        <h4>{row.id}</h4>
-        <Current row={row}/>
-        <Commit label={"Delete material basis "+row.id}
+        <h4>{identityLabel(row.id)}</h4>
+        <Current row={row} recordPrompt="Choose…"/>
+        <Commit label={"Delete material basis "+identityLabel(row.id)}
           build={() => ({operation:"delete_material_basis",arguments:{target:row.id}})}/>
       </div>)}
       <Commit label="Create material basis" build={data => ({
@@ -59,7 +59,7 @@ const properties = [
 export function temperaturePoint(data:FormData, records:readonly TableRow[], material:TableRow, row?:TableRow):Change {
   const target = row?.id ?? text(data,"id");
   const values = optionalQuantities(data,properties.map(([key]) => key));
-  if (data.get("basis")) values.basis = text(data,"basis");
+  if (data.get("basis")) values.basis = identityValue(data.get("basis"));
   if (data.get("notes")) values.notes = text(data,"notes");
   if (row) {
     const remove = data.getAll("remove").map(String);
@@ -87,11 +87,11 @@ function TemperatureEditor({records,material,bases}:{
         <RecordOptions ids={rows.map(point => point.id)} prompt="Add a temperature point"/>
       </select>
     </label>
-    <Current recordPrompt="Add a temperature point" row={row}/>
+    <Current recordPrompt="Add a temperature point" row={row} referenceFields={["basis"]}/>
     <Commit key={id} label={row ? "Apply temperature point" : "Add temperature point"}
       build={data => temperaturePoint(data,records,material,row)}>
       {!row && <Input name="id" label="Temperature point ID" required/>}
-      <Input name="basis" label="Point basis" options={bases.map(item => item.id)}/>
+      <Input recordIds name="basis" label="Point basis" options={bases.map(item => item.id)}/>
       {properties.map(([key,label,units]) => <Input key={key} name={key} label={"Point "+label} units={units}/>)}
       <Input name="notes" label="Point provenance"/>
       {row && <details><summary>Clear individual fields</summary>
