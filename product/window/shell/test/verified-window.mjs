@@ -36,6 +36,8 @@ if (process.argv[2] === "--verified") {
   comparisons.push([verifyThermalWindow, 11]);
   const { verifySpringOffers } = await import("../../../checks/real-window/spring-offers.mjs");
   comparisons.push([verifySpringOffers, 45]);
+  const { verifyOperatingConditions } = await import("../../../checks/real-window/operating-conditions.mjs");
+  comparisons.push([verifyOperatingConditions, 41]);
   process.stdout.write(compare(readFileSync(0)));
 } else {
   for (const [read] of comparisons) {
