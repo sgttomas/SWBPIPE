@@ -21,6 +21,10 @@ export function primitiveLoadUsesSupportTarget(category: PrimitiveLoadCategory):
   return category === "imposed_displacement";
 }
 
+export function primitiveLoadAllowsStation(category: PrimitiveLoadCategory): boolean {
+  return category === "concentrated_force" || category === "concentrated_moment";
+}
+
 export function primitiveLoadDirectionOptions(category: PrimitiveLoadCategory): string[] {
   if (category === "thermal") return [];
   if (category === "imposed_displacement") return ["UX", "UY", "UZ", "RX", "RY", "RZ"];
@@ -65,7 +69,7 @@ export function primitiveField(category: PrimitiveLoadCategory, direction: strin
   return {record: "point_load", field: (category === "concentrated_moment" ? "moment_" : "force_") + axis};
 }
 
-export function primitiveUnitField(row: TableRow, field: string) {
+export function primitiveUnitField(row: Pick<TableRow,"kind"|"fields">, field: string) {
   const spec = fieldType(row,field);
   if (spec.type !== "quantity") throw Error("Choose a quantity to edit.");
   return spec.units;
