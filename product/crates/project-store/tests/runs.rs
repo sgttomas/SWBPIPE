@@ -102,6 +102,136 @@ fn a_run_comes_back_whole_before_and_after_saving_and_moving() {
 }
 
 #[test]
+fn final_run_admission_covers_insert_and_duplicate_without_losing_pending_work() {
+    let (project, model, state) = solved();
+    let first = keep(&project, &run(), &evaluations(), &state);
+    let pending = project.runs(&free()).unwrap();
+    let second = Run {
+        source: saved("7"),
+        ..run()
+    };
+    let all: Vec<_> = (0..200).flat_map(|_| evaluations()).collect();
+    // Why: A checkpoint measures the workspace again, after SQLite committed or rolled back.
+    let retained = || {
+        let pool = free();
+        let _copy = project.checkpoint(&pool).unwrap();
+        pool.now()
+    };
+    let before = retained();
+    let passes = Cell::new(0);
+    let write = |pool: &Pool, expected_passes, decision| {
+        passes.set(0);
+        project.record_run_if(
+            &second,
+            || {
+                passes.set(passes.get() + 1);
+                all.iter().cloned()
+            },
+            &state,
+            "one",
+            pool,
+            || {
+                assert_eq!(passes.get(), expected_passes);
+                decision
+            },
+        )
+    };
+    let measured = free();
+    let stop = || Err(String::from("stopped before commit"));
+    assert!(matches!(
+        write(&measured, 2, stop()),
+        Err(ProjectError::Refused(reason)) if reason == "stopped before commit"
+    ));
+    assert_eq!(measured.now(), 0);
+    assert_eq!(retained(), before);
+    assert_eq!(project.runs(&free()).unwrap(), pending);
+    check(&project, &first.name, false);
+
+    let short = Pool::of(measured.most() - 1);
+    let refused = project.record_run_if(
+        &second,
+        || all.iter().cloned(),
+        &state,
+        "one",
+        &short,
+        || panic!("a run without its write grant reached admission"),
+    );
+    assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+    assert_eq!(short.now(), 0);
+    assert_eq!(retained(), before);
+    let exact = Pool::of(measured.most());
+    let added = write(&exact, 2, Ok(())).unwrap();
+    assert!(added.new);
+    let growth = retained() - before;
+    assert!(growth > 0);
+    assert_eq!(exact.now(), growth);
+
+    let duplicate = free();
+    assert!(matches!(
+        write(&duplicate, 1, stop()),
+        Err(ProjectError::Refused(reason)) if reason == "stopped before commit"
+    ));
+    let again = write(&duplicate, 1, Ok(())).unwrap();
+    assert!(!again.new);
+    assert_eq!(again.name, added.name);
+    assert_eq!(duplicate.now(), 0);
+    assert_eq!(exact.now(), growth);
+    assert_eq!(retained(), before + growth);
+    assert_eq!(project.runs(&free()).unwrap().len(), 2);
+    let folder = Folder::new();
+    let path = folder.file("runs.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    assert_eq!(exact.now(), 0);
+    let reopened = Project::open(&path, &free()).unwrap().project;
+    assert_eq!(reopened.runs(&free()).unwrap().len(), 2);
+    assert_eq!(reopened.run(&first.name, &free()).unwrap().run, run());
+    assert_eq!(reopened.run(&added.name, &free()).unwrap().run, second);
+    let last = all.len() - evaluations().len();
+    let page = reopened
+        .run_page(&added.name, last as u64, 10, &free())
+        .unwrap();
+    assert_eq!(page.evaluations, all[last..]);
+    assert_eq!(keep(&reopened, &second, &all, &state), again);
+}
+
+#[test]
+fn a_changed_iterator_or_damaged_duplicate_never_reaches_run_admission() {
+    let (project, model, state) = solved();
+    let passes = Cell::new(0);
+    let changed = || {
+        let mut all = evaluations();
+        if passes.replace(passes.get() + 1) > 0 {
+            all[0].inputs_converted ^= true;
+        }
+        all.into_iter()
+    };
+    let pool = free();
+    let never = || panic!("an invalid run reached admission");
+    let refused = project.record_run_if(&run(), changed, &state, "one", &pool, never);
+    assert!(refused.unwrap_err().to_string().contains("changed while"));
+    assert_eq!(pool.now(), 0);
+    assert!(project.runs(&free()).unwrap().is_empty());
+
+    let folder = Folder::new();
+    let path = folder.file("broken.swbpipe");
+    keep(&project, &run(), &evaluations(), &state);
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+    damage(&path, "UPDATE evaluation SET value = 91.0 WHERE ordinal = 0");
+    let opened = Project::open(&path, &free()).unwrap().project;
+    let refusal = opened.record_run_if(
+        &run(),
+        || evaluations().into_iter(),
+        &state,
+        "one",
+        &pool,
+        never,
+    );
+    assert!(matches!(refusal, Err(ProjectError::Damaged(_))));
+    assert_eq!(pool.now(), 0);
+}
+
+#[test]
 fn held_grants_cover_nested_reads_of_the_selected_solve_and_run() {
     watch();
     let folder = Folder::new();

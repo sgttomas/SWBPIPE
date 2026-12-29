@@ -536,6 +536,23 @@ impl Project {
         solve: &str,
         memory: &dyn Memory,
     ) -> Result<Recorded, ProjectError> {
+        self.record_run_if(run, evaluations, state, solve, memory, || Ok(()))
+    }
+
+    /// Like [Self::record_run], with final admission before committing a new run
+    /// or returning a verified duplicate. Refusal leaves the project unchanged.
+    /// The callback runs under the store lock and must not reenter the store.
+    /// Hold the caller's guard through the return. Mark unsaved work only on
+    /// success with `Recorded::new` set.
+    pub fn record_run_if<I: Iterator<Item = Evaluation>>(
+        &self,
+        run: &Run,
+        evaluations: impl Fn() -> I,
+        state: &str,
+        solve: &str,
+        memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<Recorded, ProjectError> {
         let mut store = self.ready()?;
         let sources = run.library.iter().map(|input| &input.source);
         let mut files = [&run.source].into_iter().chain(sources);
@@ -591,6 +608,8 @@ impl Project {
             }
             // Why: A run damaged in the file must not pass for the one just made.
             store.sound_run(id, memory)?;
+            store.trusted()?;
+            admit().map_err(ProjectError::Refused)?;
             return Ok(Recorded { name, new: false });
         }
         body.longest = found.longest;
@@ -611,7 +630,7 @@ impl Project {
         let parts = [KIND, &name, state, solve, &recorded, &text].map(Some);
         let digest = entry_digest(parts, &[]);
         let before = store.added_bytes()?;
-        let written = (|| {
+        let written = (|| -> Result<_, ProjectError> {
             let act = store.link.unchecked_transaction()?;
             let entry = insert_entry(&store, parts, (Some(state_id), Some(solve_id)), &digest)?;
             let mut writer = Writer {
@@ -638,12 +657,16 @@ impl Project {
             if stream.finish() != name {
                 return Err(changed());
             }
-            Ok(act.commit()?)
+            // Why: A failed measurement must still roll back the run and all its details.
+            let added = store.added_bytes()?.saturating_sub(before);
+            store.trusted()?;
+            admit().map_err(ProjectError::Refused)?;
+            act.commit()?;
+            Ok(added)
         })();
         // Why: A statement keeps the text it was last given.
         store.link.flush_prepared_statement_cache();
-        written?;
-        store.keep(lease, before)?;
+        store.retain(lease, written?);
         Ok(Recorded { name, new: true })
     }
 }
