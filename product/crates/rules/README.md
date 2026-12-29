@@ -190,11 +190,13 @@ one member, `swbpipe_rule_pack_v1`. Its value is the document, including
 the grammar version, pack metadata, inputs, named limits, expressions,
 case choices, mappings and checks. The optional `metadata.rule_pack_version`
 is the person's nonblank version label. A missing label remains absent.
-The reader keeps a nonblank label exactly, including surrounding spaces.
-It compares categories as typed. Pack names and identifiers must have no
-leading or trailing whitespace, so the name on the outcome and the names
-used to look up entries agree. Numbers round-trip as binary64, with their
-units unchanged. The application owns all file access.
+The reader keeps the label exactly, including surrounding spaces. To keep
+recorded sources readable, files and checked drafts reject NUL in the pack
+name, version label, check ID, referenced case or combination ID and private
+library input ID. Categories are compared as typed. Pack names and identifiers
+must have no leading or trailing whitespace, so the name on the outcome and
+the names used to look up entries agree. Numbers round-trip as binary64,
+with their units unchanged. The application owns all file access.
 
 `pack_file::decode` takes a leaf file name and the bytes read. It lists
 unreadable declarations by their IDs, or their positions if unnamed.

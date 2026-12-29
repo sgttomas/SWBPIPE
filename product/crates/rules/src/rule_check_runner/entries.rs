@@ -302,6 +302,24 @@ const LISTS: &[List] = &[
     ("check_definitions", "/check_id", rule),
 ];
 
+fn has_nul(value: &Value) -> bool {
+    value.as_str().is_some_and(|text| text.contains('\0'))
+}
+
+// Why: History reads these identifiers verbatim. Other IDs stay local to the pack.
+fn history_field_with_nul(list: &str, entry: &Value) -> Option<&'static str> {
+    match list {
+        "required_inputs" if entry["source_kind"] == "private_library_value" => {
+            has_nul(&entry["input_id"]).then_some("input_id")
+        }
+        "required_load_cases" => {
+            has_nul(&entry["basis_ref"]["ref_id"]).then_some("basis_ref.ref_id")
+        }
+        "check_definitions" => has_nul(&entry["check_id"]).then_some("check_id"),
+        _ => None,
+    }
+}
+
 pub(crate) fn unreadable(document: &Value) -> Vec<String> {
     let Some(members) = document.as_object() else {
         return vec!["rule pack".into()];
@@ -321,7 +339,9 @@ pub(crate) fn unreadable(document: &Value) -> Vec<String> {
         bad.push("grammar_version".into());
     }
     let metadata = &document["metadata"];
-    if !identifier(&metadata["name"]) {
+    if has_nul(&metadata["name"]) {
+        bad.push("metadata.name (remove NUL)".into());
+    } else if !identifier(&metadata["name"]) {
         bad.push("metadata.name".into());
     }
     if let Some(fields) = metadata.as_object() {
@@ -329,6 +349,10 @@ pub(crate) fn unreadable(document: &Value) -> Vec<String> {
             let valid = match key.as_str() {
                 "name" => continue,
                 "rule_pack_id" => identifier(value),
+                "rule_pack_version" if has_nul(value) => {
+                    bad.push("metadata.rule_pack_version (remove NUL)".into());
+                    continue;
+                }
                 "rule_pack_version" => value.as_str().is_some_and(|s| !s.trim().is_empty()),
                 _ => false,
             };
@@ -355,7 +379,12 @@ pub(crate) fn unreadable(document: &Value) -> Vec<String> {
                 bad.push(format!("{list}[{index}]"));
                 continue;
             };
-            if (!unpadded(id)
+            if let Some(field) = history_field_with_nul(list, entry) {
+                if reported.insert(id) {
+                    let quoted = format!("{id:?}");
+                    bad.push(format!("{list}[{index}].{field} {quoted} (remove NUL)"));
+                }
+            } else if (!unpadded(id)
                 || !seen.insert(id)
                 || !entry.get("name").is_none_or(identifier)
                 || !readable(entry))
