@@ -386,6 +386,113 @@ test("the load comparisons use product steps and a single reading cannot cover t
   }
 });
 
+test("temperature load coverage binds the two signed intervals to their pipes and both solved cases", () => {
+  const file = "steps/DEL-10-05/thermal-interval.json";
+  const plan = discover(fileURLToPath(new URL("./steps", import.meta.url))).find(p => p.file === file);
+  assert.equal(plan.target, "product");
+  const cases = plan.setup.filter(s => s.operation === "create_load_case");
+  assert.deepEqual(cases.map(s => [s.arguments.position, s.arguments.target]), [[8,"standby"],[9,"spare"]]);
+  const byId = new Map(plan.steps.map(s => [s.id, s]));
+  const checked = new Set();
+  function expect(id, part, label, value) {
+    const s = byId.get(id);
+    assert.deepEqual(s.requirements, ["REQ-010"], id);
+    assert.deepEqual(s.items, [{item:"SOW-047", part}], id);
+    assert.deepEqual([s.read, s.expect], [label, value], id);
+    checked.add(id);
+    return s;
+  }
+  for (const [phase, edit, revision, change, unit, views] of [
+    ["Cooling", "cool", 5, -36, "degF", ["stored", "review-shift"]],
+    ["Heating", "heat-shift", 8, 30, "K", ["changed"]],
+  ]) {
+    const part = phase === "Cooling" ? "Cooling interval" : "Edited interval";
+    for (const prefix of views) {
+      expect(prefix+"-elements", part, "shift · Elements", "outlet, inlet");
+      expect(prefix+"-interval", part, "shift · Interval", change+" "+unit);
+    }
+    // Why: A revision identifies the edit, but only the native fields identify a temperature load.
+    for (const [suffix, version] of [["-model", revision-2], ["-redo-model", revision]]) {
+      const s = expect(edit+suffix, part, "Revision", String(version));
+      assert.equal(s.call.tool, "read_model");
+      const fields = s.toolCheck.fields;
+      assert.equal(fields.revision, version);
+      assert.equal(fields["document.records.8.fields.loads.entered.value.length"], 1);
+      assert.equal(fields["document.records.8.fields.loads.entered.value.0"], "base");
+      assert.equal(fields["document.records.9.fields.loads.entered.value.1"], "shift");
+      const field = key => fields["document.records.12."+key];
+      assert.deepEqual([field("id"), field("kind")], ["shift", "temperature_load"]);
+      assert.deepEqual([0,1].map(i => field("fields.elements.entered.value."+i)), ["outlet","inlet"]);
+      assert.deepEqual(["value","unit"].map(k => field("fields.interval.entered.value."+k)), [change,unit]);
+    }
+    assert.equal(expect(phase+"-solve", phase+" solve", "Preview", "Current revision").click, "Solve");
+    assert.equal(expect(phase+"-table", phase+" solve", "Table status", "Current revision").click, "Results");
+    // Why: Free growth uses the signed interval. The unheated case has only axial extension from its tip force.
+    const kelvin = unit === "degF" ? change*5/9 : change;
+    const area = Math.PI*(0.2**2-0.18**2)/4;
+    for (const owner of ["spare","standby"]) {
+      const strain = owner === "spare" ? 12e-6*kelvin : 1200/(200e9*area);
+      const prefix = phase.toLowerCase()+"-"+owner+"-";
+      const array = byId.get(prefix+"c-value");
+      assert.equal(array.call.tool, "read_view_array");
+      assert.deepEqual(array.call.arguments.arguments, {solve:"@last", revision, kind:"global_nodal_displacement_x",
+        basis:{ref_type:"load_case", ref_id:owner}});
+      for (const [node, index, metres] of [["b",1,2],["c",2,5]]) {
+        const row = (suffix, label, expected) =>
+          expect(prefix+node+"-"+suffix, phase+" "+owner+" at "+node, label, expected);
+        const search = row("find", "Result rows", "1–1 of 1");
+        const source = owner === "spare" ? "result:loadcase:spare:" : "result:";
+        assert.equal(search.enter.text, source+"disp:"+node+":ux");
+        row("quantity", "Quantity", "Nodal displacement X");
+        row("case", "Case", "load_case:"+owner);
+        row("entity", "Entity", node);
+        row("frame", "Frame", "global");
+        const shown = (strain*metres*1000).toPrecision(6)+" mm";
+        row("value", "Shown value", shown);
+        assert.equal(array.toolCheck.fields["entries."+index+".shown"], shown);
+      }
+    }
+  }
+  const claims = plan.steps.filter(s => s.items.some(i => (i.item ?? i) === "SOW-047"));
+  assert.equal(checked.size, 62);
+  assert.deepEqual(new Set(claims.map(s => s.id)), checked);
+});
+
+test("temperature load credit needs every distinct reading, including the unchanged sibling after the edit", () => {
+  const {items} = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url)));
+  const {steps} = JSON.parse(readFileSync(new URL("./steps/DEL-10-05/thermal-interval.json", import.meta.url)));
+  const samples = steps.filter(s => s.items.some(i => i.item === "SOW-047")).map(s => ({
+    ...s, piece:"DEL-10-05", status:"passed", falsified:"failed", observed:[observation(s.read, s.expect)],
+  }));
+  const missing = rows => report({...real, coverage:items, results:{...results(rows), window:"product"}})
+    .unproved.find(r => r.id === "REQ-010").missing;
+  const gap = rows => missing(rows).find(g => g.item === "SOW-047");
+  const parts = items["SOW-047"].parts;
+  const values = samples.filter(s => s.read !== "Revision");
+  assert.equal(Object.keys(parts).length, 12);
+  assert.equal(Object.values(parts).flat().length, 56);
+  assert.equal(values.length, 58);
+  assert.deepEqual(missing(values).map(g => g.item), ["SOW-045","SOW-046","SOW-048","SOW-049","SOW-050","SOW-051"]);
+  assert.deepEqual(gap(samples.filter(s => s.read === "Revision")).missingParts, Object.keys(parts));
+  for (const [part, labels] of Object.entries(parts)) {
+    const rows = values.filter(s => s.items[0].part === part);
+    assert.deepEqual(new Set(labels), new Set(rows.map(s => s.read)), part);
+    for (const label of labels) {
+      const matches = rows.filter(s => s.read === label);
+      assert.equal(matches.length, part === "Cooling interval" ? 2 : 1, label);
+      const rest = samples.filter(s => !matches.includes(s));
+      const absent = {item:"SOW-047", reason:"missing clauses", missingParts:[part]};
+      assert.deepEqual(gap(rest), absent, label);
+      for (const s of matches) {
+        assert.equal(gap([...rest,s]), undefined, s.id);
+        for (const patch of [{value:"incorrect"}, {falsified:"passed"}]) {
+          assert.deepEqual(gap([...rest,{...s, observed:[{...s.observed[0], ...patch}]}]), absent, s.id);
+        }
+      }
+    }
+  }
+});
+
 test("operating conditions need both stored assignments and all three links on each case", () => {
   const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
   const { steps } = JSON.parse(readFileSync(new URL("./steps/DEL-10-05/operating-conditions.json", import.meta.url), "utf8"));

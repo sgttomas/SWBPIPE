@@ -619,6 +619,22 @@
         "Included at 400 N inner radial stress": ["Result rows", "Quantity", "Entity", "Case", "Shown value"]
       }
     },
+    "SOW-047": {
+      "parts": {
+        "Cooling interval": ["shift · Elements", "shift · Interval"],
+        "Cooling solve": ["Preview", "Table status"],
+        "Cooling spare at b": ["Result rows", "Quantity", "Case", "Entity", "Frame", "Shown value"],
+        "Cooling spare at c": ["Result rows", "Quantity", "Case", "Entity", "Frame", "Shown value"],
+        "Cooling standby at b": ["Result rows", "Quantity", "Case", "Entity", "Frame", "Shown value"],
+        "Cooling standby at c": ["Result rows", "Quantity", "Case", "Entity", "Frame", "Shown value"],
+        "Edited interval": ["shift · Elements", "shift · Interval"],
+        "Heating solve": ["Preview", "Table status"],
+        "Heating spare at b": ["Result rows", "Quantity", "Case", "Entity", "Frame", "Shown value"],
+        "Heating spare at c": ["Result rows", "Quantity", "Case", "Entity", "Frame", "Shown value"],
+        "Heating standby at b": ["Result rows", "Quantity", "Case", "Entity", "Frame", "Shown value"],
+        "Heating standby at c": ["Result rows", "Quantity", "Case", "Entity", "Frame", "Shown value"]
+      }
+    },
     "SOW-057": {
       "parts": {
         "Hot run": [
