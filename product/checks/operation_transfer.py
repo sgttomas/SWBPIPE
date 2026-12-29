@@ -1,6 +1,7 @@
 """Trace the editor transfer and check the removal of its audit and result readers."""
 from contextlib import redirect_stdout
 from dataclasses import replace
+from importlib import import_module
 from io import StringIO
 from pathlib import Path
 import json
@@ -462,6 +463,9 @@ def scripted_calls(path, document):
                 elif proof["effect"] == "read" and call["tool"] == "read_history":
                     yield from history_observations(request, observed)
                     continue
+                elif proof["effect"] == "refused" and observed == {"reason": "kept_attribute"}:
+                    if not import_module("product.checks.real-window.engine_action").kept_request(call):
+                        continue
                 elif proof["effect"] != "refused" or observed.get("reason") not in ("stale", "unknown_tool"):
                     continue
             yield id(call), "tool"
@@ -998,6 +1002,29 @@ trial(entry, rows, {offered:offers("trial_edit")});'''
                 check(fields, invalid)
         with self.assertRaisesRegex(ValueError, "second declaration"):
             check(fields, effect="change")
+
+    def test_only_a_kept_field_edit_can_name_the_operation_for_a_kept_refusal(self):
+        path = "product/checks/real-window/steps/DEL-05-04/attempt.json"
+        declaration = json.loads(blob(self.root, self.head, OPERATIONS + "declarations/find_and_change.json"))
+        name = declaration["name"]
+        run = dict(range=["tip"], field="kept.TAG", find="A", replace="B")
+        reason = dict(reason="kept_attribute")
+
+        def check(values=run, tool=name, observed=reason):
+            request = dict(id="q", request="edit", expected={"model": 2}, arguments=dict(target="tip", run=values))
+            step = dict(id="one", requirements=[], items=[], read="Revision", expect="2",
+                        call=dict(via="engine", tool=tool, arguments=request),
+                        toolCheck=dict(effect="refused", fields=observed))
+            source = json.dumps(dict(window="product", steps=[step])).encode()
+            other_declarations(path, source, {name, "trial_edit"})
+
+        check()
+        for invalid in [dict(tool="trial_edit"), dict(observed=dict(reason, extra=True)),
+                        dict(values=dict(run, field="name")), dict(values=dict(run, field="keptish")),
+                        dict(values=dict(run, range=[])), dict(values=dict(run, handler=name)),
+                        dict(values=dict(run, find=name)), dict(values=dict(run, replace=None))]:
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "second declaration"):
+                check(**invalid)
 
     def test_an_engine_operation_must_match_its_revision_and_request_evidence(self):
         path = "product/checks/real-window/steps/DEL-11-01/entry.json"

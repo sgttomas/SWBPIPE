@@ -42,6 +42,15 @@ class Product(unittest.TestCase):
             declaration.write_text(json.dumps(dict(name=declaration.stem, effect={"action": "modify"})))
             with self.assertRaisesRegex(ValueError, "Invalid confirmation"):
                 judge["is_confirmation"](declaration.stem)
+            replacement = judge["REPLACEMENT"]
+            call = dict(via="engine", tool=replacement.stem)
+            with self.assertRaises(FileNotFoundError):
+                judge["kept_request"](call)
+            entry = json.loads(reader.engine_action.REPLACEMENT.read_bytes())
+            for wrong in [dict(entry, name="other"), dict(entry, effect=dict(action="expand", fields=["field"]))]:
+                replacement.write_text(json.dumps(wrong))
+                with self.assertRaisesRegex(ValueError, "Invalid replacement"):
+                    judge["kept_request"](call)
 
     def test_unchanged_confirmation_requires_the_original_pending_entry_and_matching_event(self):
         name = reader.engine_action.DECLARATION.stem
@@ -379,6 +388,56 @@ class Product(unittest.TestCase):
             check([save, first], csvFrom="original")
         with self.assertRaisesRegex(ValueError, "repeated solve"):
             check([first, dict(first, id="again"), save], csvFrom="original")
+
+    def test_kept_refusal_requires_the_current_declared_edit_and_unchanged_window(self):
+        name = reader.engine_action.REPLACEMENT.stem
+        run = dict(range=["tip"], field="kept.TAG", find="07 A", replace="other")
+        request = dict(id="q", request="edit", expected={"model": 3}, arguments=dict(target="tip", run=run))
+        call = dict(via="engine", tool=name, arguments=request)
+        key = dict(session="window", request="edit", sequence=2)
+        view = dict(revision=3, state="a"*64)
+        reason = dict(reason="kept_attribute")
+        tool = dict(route="engine", name=name, key=key, started=key, ended=key, input=request, before=view,
+                    after=view, visible=view, events=[], result=None, refusal=reason)
+
+        def check(sent=call, actual=tool, fields=reason):
+            step = dict(call=sent, toolCheck=dict(effect="refused", fields=fields))
+            return reader.engine_action.check(step, actual, None, 1)
+
+        def revise(packet):
+            return check(dict(call, arguments=packet), dict(tool, input=packet))
+
+        def attempt(values):
+            return revise(dict(request, arguments=dict(target="tip", run=values)))
+
+        self.assertEqual(check(), 2)
+        self.assertEqual(attempt(dict(run, field="kept", find="absent")), 2)
+        self.assertEqual(attempt(dict(run, field="kept[0].bytes")), 2)
+        for field in ["name", "keptish", "kept.", "kept[", "notes.kept", None]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                attempt(dict(run, field=field))
+        for values in [dict(run, range=["elsewhere"]), dict(run, find=None), dict(run, handler="other"),
+                       dict(field=run["field"], range=["tip"], find="07 A")]:
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                attempt(values)
+        for expected in [dict(model=2), dict(model=4), dict(model=3, pack=1)]:
+            with self.subTest(expected=expected), self.assertRaises(ValueError):
+                revise(dict(request, expected=expected))
+        with self.assertRaises(ValueError):
+            check(dict(call, tool="other"), dict(tool, name="other"))
+        with self.assertRaises(ValueError):
+            check(dict(call, via="window"))
+        changed = dict(view, state="b"*64)
+        for mutation in [dict(route="window"), dict(name="other"), dict(input={}), dict(events=[{}]), dict(result={}),
+                         dict(visible=changed), dict(after=changed, visible=changed), dict(started=None), dict(ended=None),
+                         dict(key=dict(key, request="other")), dict(key=dict(key, sequence=1)),
+                         dict(refusal=dict(reason="unknown_tool")), dict(refusal=dict(reason="stale")),
+                         dict(refusal=dict(reason="other")), dict(refusal=dict(reason, extra=True))]:
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                check(actual=dict(tool, **mutation))
+        for fields in [dict(extra=True), dict(reason, extra=True)]:
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                check(actual=dict(tool, refusal=dict(reason, extra=True)), fields=fields)
 
     def test_engine_read_checks_the_live_tool_and_the_visible_revision(self):
         request = dict(request="read", id="check", arguments={"record": "tip"}, expected=dict(model=2))

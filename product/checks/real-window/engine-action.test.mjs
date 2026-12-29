@@ -101,6 +101,40 @@ test("reads and refusals preserve the model, while undo needs the assistant's hi
   undo(t=>{t.result.movement.author="person";});
 });
 
+test("only the current declared edit of a kept field proves a kept refusal", () => {
+  const {name} = JSON.parse(readFileSync(new URL("../../crates/operations/declarations/find_and_change.json", import.meta.url)));
+  const run = {range:["tip"], field:"kept.TAG", find:"07 A", replace:"other"};
+  const input = {...edit.arguments, arguments:{target:"tip",run}};
+  const call = {...edit,tool:name,arguments:input};
+  const refusal = {reason:"kept_attribute"};
+  const step = {call,toolCheck:{effect:"refused",fields:refusal}};
+  const tool = {...report,name,input,after:before,visible:before,events:[],result:null,refusal};
+  const check = (sent, actual=tool, proof=step.toolCheck) =>
+    engineAnswer({call:sent,toolCheck:proof},actual);
+  const revise = (request) => check({...call,arguments:request},{...tool,input:request});
+  const attempt = (values) => revise({...input,arguments:{target:"tip",run:values}});
+  assert.ok(check(call));
+  assert.ok(attempt({...run,field:"kept",find:"absent"}));
+  assert.ok(attempt({...run,field:"kept[0].bytes"}));
+  for (const field of ["name","keptish","kept.","kept[","notes.kept",null]) {
+    assert.equal(attempt({...run,field}),false);
+  }
+  for (const values of [{...run,range:["wrong"]},{...run,find:null},{...run,handler:"other"},
+    {field:run.field,range:run.range,find:run.find}]) assert.equal(attempt(values),false);
+  for (const expected of [{model:2},{model:4},{model:3,pack:1}]) assert.equal(revise({...input,expected}),false);
+  assert.equal(check({...call,tool:"add"},{...tool,name:"add"}),false);
+  assert.equal(check({...call,via:"window"}),false);
+  for (const change of [{route:"window"},{name:"add"},{input:edit.arguments},{events:report.events},
+    {result:{}},{visible:after},{after,visible:after},{started:null},{ended:null},
+    {key:{...key,sequence:0}},{key:{...key,request:"other"}},{refusal:{reason:"stale"}},
+    {refusal:{reason:"unknown_tool"}},{refusal:{reason:"other"}},{refusal:{...refusal,extra:true}}]) {
+    assert.equal(check(call,{...tool,...change}),false);
+  }
+  for (const fields of [{extra:true},{...refusal,extra:true}]) {
+    assert.equal(check(call,{...tool,refusal:{...refusal,extra:true}},{...step.toolCheck,fields}),false);
+  }
+});
+
 test("history array counts are exact, own properties and use canonical indexes",()=>{
   const call={...edit,tool:"read_history"};
   const receipt={...report,name:call.tool,after:before,visible:before,events:[],
@@ -139,7 +173,7 @@ test("only the assistant's unchanged pending confirmation can keep the model has
   }
 });
 
-test("a reduced command list needs a declaration only for a confirmation", async t => {
+test("a reduced command list needs the corresponding declaration only for the evidence it checks", async t => {
   const root = mkdtempSync(join(tmpdir(), "window-operations-"));
   t.after(() => rmSync(root, {recursive:true, force:true}));
   const folder = join(root, "checks", "real-window");
@@ -155,4 +189,14 @@ test("a reduced command list needs a declaration only for a confirmation", async
   mkdirSync(files, {recursive:true});
   writeFileSync(join(files, name + ".json"), JSON.stringify({name,effect:{action:"modify"}}));
   assert.throws(trial, /Invalid confirmation declaration/);
+  const replacement = JSON.parse(readFileSync(new URL("../../crates/operations/declarations/find_and_change.json", import.meta.url)));
+  const call = {...edit,tool:replacement.name,arguments:{...edit.arguments,arguments:replacement.example}};
+  const refusal = {reason:"kept_attribute"};
+  const refused = () => verify({call,toolCheck:{effect:"refused",fields:refusal}},
+    {...report,name:call.tool,input:call.arguments,after:before,visible:before,events:[],result:null,refusal});
+  assert.throws(refused, {code:"ENOENT"});
+  for (const wrong of [{...replacement,name:"other"},{...replacement,effect:{action:"expand",fields:["field"]}}]) {
+    writeFileSync(join(files, call.tool + ".json"), JSON.stringify(wrong));
+    assert.throws(refused, /Invalid replacement declaration/);
+  }
 });

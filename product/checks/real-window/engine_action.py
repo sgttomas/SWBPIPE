@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 DECLARATION = Path(__file__).resolve().parents[2] / "crates/operations/declarations/confirm_value.json"
+REPLACEMENT = Path(__file__).resolve().parents[2] / "crates/operations/declarations/find_and_change.json"
 
 
 def is_confirmation(name):
@@ -14,6 +15,28 @@ def is_confirmation(name):
     if entry["name"] != name or entry["effect"] != {"action": "confirm"}:
         raise ValueError("Invalid confirmation declaration")
     return True
+
+
+def kept_request(call):
+    """Only an explicit record range and a text replacement of a kept field prove this refusal."""
+    if call.get("via") != "engine" or call["tool"] != REPLACEMENT.stem:
+        return False
+    entry = json.loads(REPLACEMENT.read_bytes())
+    if entry["name"] != call["tool"] or entry["effect"] != dict(action="expand", fields=["range", "field", "find", "replace"]):
+        raise ValueError("Invalid replacement declaration")
+    packet = call["arguments"]
+    args = packet["arguments"]
+    run = args.get("run")
+    if (packet.keys() != {"id", "request", "expected", "arguments"} or packet["expected"].keys() != {"model"}
+            or args.keys() != {"target", "run"} or not isinstance(run, dict)
+            or run.keys() != set(entry["effect"]["fields"])):
+        return False
+    ids = run["range"]
+    return (isinstance(ids, list) and bool(ids) and ids[0] == args["target"]
+            and all(isinstance(s, str) and s and s.strip() == s for s in [packet["id"], packet["request"], *ids])
+            and len(set(ids)) == len(ids) and isinstance(run["find"], str) and isinstance(run["replace"], str)
+            and isinstance(run["field"], str)
+            and bool(re.fullmatch(r"kept(?:\.[a-zA-Z0-9_-]+|\[(?:0|[1-9][0-9]*)\](?:\.bytes)?)?", run["field"])))
 
 
 def same(a, b):
@@ -80,9 +103,12 @@ def check(step, tool, last, sequence, *, solve=None):
     unchanged = not events and same(before, after)
     result, refusal = tool["result"], tool["refusal"]
     if proof["effect"] == "refused":
-        if (solve is not None or not unchanged or result is not None or not isinstance(refusal, dict)
-                or not (refusal.get("reason") == "unknown_tool" and expected == before["revision"]
-                        or refusal.get("reason") == "stale" and expected < before["revision"])):
+        if solve is not None or not unchanged or result is not None or not isinstance(refusal, dict):
+            raise ValueError("Unproved refusal")
+        current = expected == before["revision"]
+        if not (refusal.get("reason") == "unknown_tool" and current
+                or refusal.get("reason") == "stale" and expected < before["revision"]
+                or refusal == proof["fields"] == {"reason": "kept_attribute"} and current and kept_request(call)):
             raise ValueError("Unproved refusal")
         match_fields(refusal, proof["fields"])
         return key["sequence"]
