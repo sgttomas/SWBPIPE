@@ -678,3 +678,54 @@ fn case_region_order_survives_page_breaks_and_an_explicit_empty_selection() {
     assert!(!text.contains("PR-1"));
     assert!(text.contains(r#"Case "COLD" | Name Not entered | Category Not entered Primitive loads Not entered Pressure regions None"#),"{text}");
 }
+
+#[test]
+fn interleaved_terms_keep_their_original_order_including_unassigned_terms() {
+    let mut data = definitions("operating", 2.).records().clone();
+    let seed = data.records.iter().find(|r| r.id == "t1").unwrap().clone();
+    data.records.retain(|r| r.kind != "term");
+    let mut expected = Vec::new();
+    for i in (0..1200).rev() {
+        let mut term = seed.clone();
+        term.id = format!("term-{i:04}");
+        match i % 3 {
+            0 => {
+                term.fields.remove("combination");
+            }
+            1 => put(&mut term, "combination", Datum::Text("ABS".into())),
+            _ => {}
+        }
+        data.records.push(term);
+    }
+    for group in [2, 1, 0] {
+        expected.extend(
+            (0..1200)
+                .rev()
+                .filter(|i| i % 3 == group)
+                .map(|i| format!("term-{i:04}")),
+        );
+    }
+    let p = Project::new().unwrap();
+    let m = Model::from_records(data).unwrap();
+    let id = record(
+        &p,
+        &m,
+        "interleaved",
+        1,
+        displacement_rows(1, -1.),
+        "{}",
+        vec![],
+    );
+    cell_memory::check_index(&p, &id, Results(Units::Stored), "PDF term index", 0).unwrap();
+    let pdf = cell_memory::check_index(&p, &id, ONLY, "PDF term index", 1200 * size_of::<usize>())
+        .unwrap();
+    let text = identified(&pdf, &id).join(" ");
+    let terms: Vec<_> = text
+        .split("Term \"")
+        .skip(1)
+        .map(|s| s.split_once('"').unwrap().0)
+        .collect();
+    assert_eq!(terms, expected);
+    assert!(text.contains("Method Square root of the sum of squares Terms None"));
+    assert!(text.contains("Terms without a recorded combination Term \"term-1197\""));
+}

@@ -974,6 +974,51 @@ mod cell_memory {
         assert!(warm.chunks().eq(pdf.chunks()));
     }
 
+    pub(super) fn check_index(
+        p: &Project,
+        id: &Identity,
+        parts: RecordedParts,
+        label: &'static str,
+        bytes: usize,
+    ) -> Result<Vec<u8>, ProjectError> {
+        let bytes = bytes as u64;
+        let prepare =
+            |limit| prepare_recorded_pdf(p, id, kinds(), parts, &Limit(Some((label, limit))));
+        if bytes > 0 {
+            SAMPLE.set(Some(Sample::default()));
+            let short = prepare(bytes - 1);
+            let denied = SAMPLE.take().unwrap();
+            assert_eq!(denied.buffer_bytes, 0);
+            assert_eq!(denied.releases, 0);
+            assert!(
+                matches!(short, Err(ProjectError::Memory { what, bytes: n, reason })
+                    if what == label && n == bytes && reason == "Cell budget exhausted")
+            );
+        }
+        SAMPLE.set(Some(Sample::default()));
+        let result = prepare(bytes);
+        let measured = SAMPLE.take().unwrap();
+        assert_eq!(measured.requested, bytes);
+        assert_eq!(measured.buffer_bytes, bytes as usize);
+        assert_eq!(measured.releases, usize::from(bytes != 0));
+        let pdf = result?;
+        if bytes != 0 {
+            assert!(measured.output > 128 * 1024, "{measured:?}");
+            SAMPLE.set(Some(Sample {
+                cancel: true,
+                ..Default::default()
+            }));
+            let stopped = prepare(bytes);
+            let cancelled = SAMPLE.take().unwrap();
+            assert!(
+                matches!(stopped, Err(ProjectError::Memory { reason, .. }) if reason == "Interrupted")
+            );
+            assert_eq!(cancelled.requested, bytes);
+            assert_eq!(cancelled.releases, 1);
+        }
+        Ok(pdf.chunks().flatten().copied().collect())
+    }
+
     fn check(
         p: &Project,
         id: &Identity,

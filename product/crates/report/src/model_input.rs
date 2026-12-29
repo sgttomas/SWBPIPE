@@ -1,11 +1,15 @@
 //! Model inputs and case definitions in their original units, from the recorded state.
 use crate::table::Span::{Quoted, Text};
-use crate::{Table, buffer::Render, table::InputRecord};
-use std::collections::BTreeMap;
+use crate::{
+    Table,
+    buffer::{Buffer, Render},
+    table::InputRecord,
+};
 use std::fmt::Write;
 use swbpipe_model_records::model::{
     Attribution, Author, Datum, Model, Origin, PressureBasis, Record, definition::MODEL,
 };
+use swbpipe_project_store::Memory;
 
 const UNANSWERED: &str = "Not entered";
 
@@ -257,7 +261,7 @@ fn loads<'a>(model: &'a Model, case: &'a Record) -> impl Iterator<Item = String>
 // Why: Factors and references belong to individual term records, even for repeated operands.
 struct CombinationRow<'a> {
     definition: &'a Record,
-    terms: &'a [&'a Record],
+    terms: &'a [usize],
 }
 
 impl CombinationRow<'_> {
@@ -282,8 +286,10 @@ impl CombinationRow<'_> {
         line
     }
 
-    fn difference<'a>(&'a self, model: &Model) -> Option<(&'a str, &'a str)> {
+    fn difference<'a>(&self, model: &'a Model) -> Option<(&'a str, &'a str)> {
         let [a, b] = self.terms else { return None };
+        let records = &model.records().records;
+        let (a, b) = (&records[*a], &records[*b]);
         let x = a.text("operand")?;
         let y = b.text("operand")?;
         if x == y || model.get(x)?.kind != "case" || model.get(y)?.kind != "case" {
@@ -304,9 +310,11 @@ impl CombinationRow<'_> {
     fn lines<'a>(&'a self, model: &'a Model) -> impl Iterator<Item = String> + 'a {
         let method = std::iter::once(self.method(model));
         let empty = self.terms.is_empty().then(|| "Terms None".into());
-        method
-            .chain(empty)
-            .chain(self.terms.iter().map(|term| term_line(model, term)))
+        method.chain(empty).chain(
+            self.terms
+                .iter()
+                .map(|&i| term_line(model, &model.records().records[i])),
+        )
     }
 }
 
@@ -338,18 +346,34 @@ fn envelope<'a>(model: &'a Model, record: &'a Record) -> impl Iterator<Item = St
     )
 }
 
-pub(super) fn cases_and_combinations(report: &mut Table, model: &Model) -> Render {
-    // Why: Model references resolve by kind. A missing answer must not attach a term to another definition.
-    let mut by_parent: BTreeMap<Option<&str>, Vec<&Record>> = BTreeMap::new();
-    for term in model.records().records.iter().filter(|r| r.kind == "term") {
-        by_parent
-            .entry(term.text("combination"))
-            .or_default()
-            .push(term);
-    }
+pub(super) fn cases_and_combinations(
+    report: &mut Table,
+    model: &Model,
+    memory: &dyn Memory,
+) -> Render {
+    let records = &model.records().records;
+    let terms = records
+        .iter()
+        .enumerate()
+        .filter_map(|(i, r)| (r.kind == "term").then_some(i));
+    let count = terms.clone().count();
+    let mut order = if count == 0 {
+        Buffer::empty()
+    } else {
+        Buffer::allocate(Some(memory), "PDF term index", count)?
+    };
+    order.data.extend(terms);
+    // Why: The original position keeps terms in entered order without a stable sort's scratch allocation.
+    let parent = |i: usize| records[i].text("combination");
+    order.data.sort_unstable_by_key(|&i| (parent(i), i));
+    let terms_for = |id: Option<&str>| {
+        let start = order.data.partition_point(|&i| parent(i) < id);
+        let end = order.data.partition_point(|&i| parent(i) <= id);
+        &order.data[start..end]
+    };
     report.definitions()?;
     let mut number = 0;
-    for record in &model.records().records {
+    for record in records {
         if !matches!(record.kind.as_str(), "case" | "combination" | "envelope") {
             continue;
         }
@@ -366,24 +390,22 @@ pub(super) fn cases_and_combinations(report: &mut Table, model: &Model) -> Rende
         match record.kind.as_str() {
             "case" => report.definition(number, &heading, loads(model, record))?,
             "combination" => {
-                let terms = by_parent
-                    .remove(&Some(record.id.as_str()))
-                    .unwrap_or_default();
                 let row = CombinationRow {
                     definition: record,
-                    terms: &terms,
+                    terms: terms_for(Some(&record.id)),
                 };
                 report.definition(number, &heading, row.lines(model))?;
             }
             _ => report.definition(number, &heading, envelope(model, record))?,
         }
     }
-    if let Some(terms) = by_parent.get(&None) {
+    let unassigned = terms_for(None);
+    if !unassigned.is_empty() {
         number += 1;
         report.definition(
             number,
             &[Text("Terms without a recorded combination")],
-            terms.iter().map(|term| term_line(model, term)),
+            unassigned.iter().map(|&i| term_line(model, &records[i])),
         )?;
     }
     if number == 0 {

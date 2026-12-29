@@ -460,3 +460,81 @@ fn quoted_outcomes_keep_the_eight_line_title_and_flow_into_the_remaining_space()
         assert_eq!(all.join(" ").replace("~+ ", ""), expected);
     }
 }
+
+#[test]
+fn only_selected_nonempty_indexes_reserve_space_and_ambiguous_outcomes_release_it() {
+    let p = Project::new().unwrap();
+    let m = model(1.);
+    let blocked = unsolved("load_case", "HOT", "Stopped", &[]);
+    let both = CasesAndCombinations {
+        results: Some(Units::Stored),
+        warnings: false,
+    };
+    let names_only = CasesAndCombinations {
+        results: None,
+        warnings: false,
+    };
+    let bytes = size_of::<(usize, bool)>();
+    for (name, cases) in [("empty", vec![]), ("solved", vec![case("HOT", &[])])] {
+        let id = record(&p, &m, name, 1, displacement_rows(1, 1.), "{}", cases);
+        for label in ["PDF term index", "PDF outcome index"] {
+            cell_memory::check_index(&p, &id, both, label, 0).unwrap();
+        }
+    }
+    let cases = vec![case("HOT", &[]), blocked.clone(), blocked];
+    let id = record(
+        &p,
+        &m,
+        "duplicate",
+        1,
+        displacement_rows(1, 1.),
+        "{}",
+        cases,
+    );
+    cell_memory::check_index(&p, &id, names_only, "PDF outcome index", 0).unwrap();
+    let err = cell_memory::check_index(&p, &id, both, "PDF outcome index", 2 * bytes).unwrap_err();
+    assert!(
+        matches!(err, ProjectError::Refused(s) if s.contains("duplicate") && s.contains("HOT"))
+    );
+}
+
+#[test]
+fn typed_outcomes_follow_record_order_across_pages() {
+    let p = Project::new().unwrap();
+    let mut cases = vec![case("COLD", &[])];
+    let mut expected = Vec::new();
+    for i in (0..400).rev() {
+        let name = format!("K{i:04}");
+        for basis in ["load_case", "combination"] {
+            cases.push(unsolved(basis, &name, "Stopped", &["N1"]));
+            let row = expected.len() + 1;
+            expected.push(format!(
+                r#"{row} Not solved | Basis "{basis}" | ID "{name}" | Name Missing Reason "Stopped" Affected reference 1 "N1""#
+            ));
+        }
+    }
+    let id = record(
+        &p,
+        &model(1.),
+        "ordered",
+        1,
+        displacement_rows(1, -1.),
+        "{}",
+        cases,
+    );
+    let pdf = cell_memory::check_index(
+        &p,
+        &id,
+        Results(Units::Stored),
+        "PDF outcome index",
+        800 * size_of::<(usize, bool)>(),
+    )
+    .unwrap();
+    let pages = identified(&pdf, &id);
+    let text = pages[1..]
+        .iter()
+        .map(|p| outcomes(p))
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert_eq!(text, expected.join(" "));
+}

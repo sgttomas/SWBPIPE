@@ -1,11 +1,9 @@
 //! Bind a report to the immutable solve record before asking for rows or messages.
+use crate::buffer::Buffer;
 use crate::table::Span;
 use crate::table::Span::Text;
 use crate::{BATCH, PreparedPdf, Table, Units, add_results, case_label};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-};
+use std::{collections::BTreeSet, sync::Arc};
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{CaseEnd, Memory, Need, Project, ProjectError, SolveHead};
 use swbpipe_results::reader::{Basis, Held, Identity, Kinds};
@@ -130,7 +128,7 @@ fn solve_sections<'m, 'r>(
         crate::model_input::listing(&mut report, model)?;
     }
     if cases {
-        crate::model_input::cases_and_combinations(&mut report, model)?;
+        crate::model_input::cases_and_combinations(&mut report, model, memory)?;
     }
     if let Some(units) = results {
         project.table(&record.solve)?.read(
@@ -148,7 +146,7 @@ fn solve_sections<'m, 'r>(
                 ))
             },
         )??;
-        add_not_solved(&mut report, record, model)?;
+        add_not_solved(&mut report, record, model, memory)?;
     }
     if warnings {
         let table = project.table(&record.solve)?;
@@ -202,22 +200,33 @@ fn add_not_solved(
     report: &mut Table,
     record: &SolveHead,
     model: &Model,
+    memory: &dyn Memory,
 ) -> Result<(), ProjectError> {
     // Why: Only keys printed here need checking. Unrelated warning records can be ambiguous.
-    let mut seen: BTreeMap<_, _> = record
-        .cases
+    let cases = &record.cases;
+    let unsolved = cases
         .iter()
-        .filter(|case| matches!(case.result, CaseEnd::NotSolved { .. }))
-        .map(|case| ((&case.basis, &case.id), false))
-        .collect();
-    if seen.is_empty() {
+        .enumerate()
+        .filter_map(|(i, c)| matches!(c.result, CaseEnd::NotSolved { .. }).then_some((i, false)));
+    let count = unsolved.clone().count();
+    if count == 0 {
         return Ok(());
     }
+    let mut seen = Buffer::allocate(Some(memory), "PDF outcome index", count)?;
+    seen.data.extend(unsolved);
+    // Why: Each typed key has one flag, even if a solved record comes before its Not solved duplicate.
+    let key = |i: usize| (&cases[i].basis, &cases[i].id);
+    seen.data.sort_unstable_by_key(|&(i, _)| key(i));
+    seen.data.dedup_by_key(|(i, _)| key(*i));
     let mut row = 0;
-    for case in &record.cases {
-        let Some(found) = seen.get_mut(&(&case.basis, &case.id)) else {
+    for case in cases {
+        let Ok(position) = seen
+            .data
+            .binary_search_by_key(&(&case.basis, &case.id), |&(i, _)| key(i))
+        else {
             continue;
         };
+        let found = &mut seen.data[position].1;
         if *found {
             return Err(ProjectError::Refused(format!(
                 "The recorded solve has duplicate outcomes for basis {:?}, ID {:?}, including Not solved.",
