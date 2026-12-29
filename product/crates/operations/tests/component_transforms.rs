@@ -1607,7 +1607,8 @@ fn repeated(before: &Model, actor: Author, order: &Value) -> (Model, Value) {
     let [change] = receipt.as_slice() else {
         panic!("expected one repeat")
     };
-    assert_eq!(change.operation, "repeat_pattern");
+    let repeat = OPERATIONS.operation("repeat_pattern").unwrap();
+    assert_eq!(change.operation, repeat.name);
     assert_eq!(change.author, actor);
     assert_eq!(change.request, "pattern");
     assert_eq!(change.target, "part");
@@ -1623,8 +1624,9 @@ fn repeated(before: &Model, actor: Author, order: &Value) -> (Model, Value) {
     assert_eq!(canonical(&json!(step.changes[0].values)), canonical(run));
     let copies = run["copies"].as_array().unwrap();
     assert_eq!(edit.operations.len(), copies.len());
+    let transform = OPERATIONS.operation("transform_pipe_run").unwrap();
     for (op, placement) in edit.operations.iter().zip(copies) {
-        assert_eq!(op.change.operation, "transform_pipe_run");
+        assert_eq!(op.change.operation, transform.name);
         assert_eq!(op.change.author, actor);
         assert_eq!(op.change.request, "pattern");
         assert_eq!(op.change.target, "part");
