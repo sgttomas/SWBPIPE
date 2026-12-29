@@ -860,7 +860,7 @@ impl MemoryPool {
 pub struct MemoryGrant(Arc<MemoryPool>);
 
 /// Bytes the assistant host holds on the shared pool until this is dropped.
-pub struct Reservation(Lease);
+pub struct Reservation(pub(crate) Lease);
 
 impl MemoryGrant {
     pub(crate) fn new(pool: &Arc<MemoryPool>) -> Self {

@@ -50,6 +50,7 @@ impl LiveHost {
         let dispatcher = Arc::new(Dispatcher::new(active.0.clone(), move |solve, revision| {
             session.solved(solve, revision).is_ok()
         }));
+        let pending = Arc::downgrade(&dispatcher);
         let bridge = Bridge::start_contained(&catalog.0, limits, contained, move |call| {
             let service = dispatcher.clone();
             async move { service.call(call) }
@@ -64,6 +65,10 @@ impl LiveHost {
             ended.await;
             if let Some(bridge) = listener.upgrade() {
                 bridge.close().await;
+            }
+            // Why: A stopped bridge can still own its dispatcher after its last connection closes.
+            if let Some(dispatcher) = pending.upgrade() {
+                dispatcher.discard();
             }
         });
         Ok(host)

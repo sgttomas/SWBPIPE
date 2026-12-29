@@ -402,6 +402,7 @@ impl<D: Document + Serialize> Session<'_, D> {
         assistant: Option<&RequestKey>,
         request: &Request,
         read: fn(services::ProjectRead<'_>, &Request) -> services::Answer,
+        reply: &mut Lease,
     ) -> services::Answer {
         let check = || {
             let state = self.state();
@@ -419,6 +420,7 @@ impl<D: Document + Serialize> Session<'_, D> {
         let (project, revision) = check()?;
         let answer = read(
             services::ProjectRead {
+                reply,
                 project: project.as_ref(),
                 revision,
                 memory: &self.0.jobs,

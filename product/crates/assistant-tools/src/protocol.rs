@@ -30,21 +30,25 @@ struct Answer {
     offset: usize,
     item: String,
     solve: Option<(String, u64)>,
+    _held: Option<swbpipe_app::Reservation>,
 }
 
 #[derive(Default)]
 pub struct Replies(Option<Answer>);
 
 impl Replies {
-    pub fn start(&mut self, name: &str, item: &str, value: Value, project: bool) -> ToolOutput {
+    pub fn start(
+        &mut self,
+        name: &str,
+        item: &str,
+        reply: impl Into<swbpipe_app::Reply>,
+        project: bool,
+    ) -> ToolOutput {
         self.0 = None;
-        let text = value.to_string();
-        // Why: The encoded MCP result quotes this text again and includes the caller's request ID.
-        if text.len() < MAX_TEXT_BYTES / 3 {
-            return ToolOutput::text(text);
-        }
+        let reply = reply.into();
+        let value = reply.value();
         // Why: IF-04 pages and arrays nest the identity. Solved views and records carry it directly.
-        let source = value.get("identity").unwrap_or(&value);
+        let source = value.get("identity").unwrap_or(value);
         // Why: A recorded reading belongs to the open project, independent of any live preview.
         let recorded = project
             && value["project_revision"].is_u64()
@@ -60,7 +64,35 @@ impl Replies {
             }
             _ => None,
         };
+        // Why: A quoted 8 KiB fragment can double. Keep its growing packet buffer and cursor beside the full text.
+        let packet = |length| {
+            if length < MAX_TEXT_BYTES / 3 {
+                0
+            } else {
+                MAX_TEXT_BYTES as u64
+            }
+        };
+        let (text, held) = match reply.into_text(packet) {
+            Ok(encoded) => encoded,
+            Err(reason) => return ToolOutput::failure(reason),
+        };
+        self.send(name, item, text, solve, held)
+    }
+
+    fn send(
+        &mut self,
+        name: &str,
+        item: &str,
+        text: String,
+        solve: Option<(String, u64)>,
+        held: Option<swbpipe_app::Reservation>,
+    ) -> ToolOutput {
+        // Why: The encoded MCP result quotes this text again and includes the caller's request ID.
+        if text.len() < MAX_TEXT_BYTES / 3 {
+            return ToolOutput::text(text);
+        }
         self.0 = Some(Answer {
+            _held: held,
             name: name.into(),
             text,
             offset: 0,
@@ -102,10 +134,11 @@ impl Replies {
             },
         })
         .unwrap();
+        let output = ToolOutput::text(packet);
         if !more {
             self.0 = None;
         }
-        ToolOutput::text(packet)
+        output
     }
 }
 
@@ -125,6 +158,48 @@ mod tests {
             panic!("expected one text value")
         };
         text
+    }
+
+    #[cfg(feature = "scripted-memory")]
+    #[test]
+    fn only_a_pending_answer_keeps_the_project_reservation() {
+        let memory = swbpipe_app::ScriptedMemory::new(1 << 20);
+        let grant = memory.grant();
+        let other = grant.reserve(1024).unwrap();
+        let mut replies = Replies::default();
+        let name = "read_project_history";
+        let send = |replies: &mut Replies, size| {
+            let reservation = grant.reserve(size as u64 + MAX_TEXT_BYTES as u64).unwrap();
+            let body = Value::String("Δ".repeat(size / 2)).to_string();
+            replies.send(name, "one", body, None, Some(reservation))
+        };
+        assert!(send(&mut replies, 40).success);
+        assert_eq!(memory.reserved_bytes(), other.bytes());
+        for replace in [true, false] {
+            let mut output = send(&mut replies, MAX_TEXT_BYTES);
+            loop {
+                let packet: Value = serde_json::from_str(text(&output)).unwrap();
+                let Some(cursor) = packet["swbpipe_page"]["next"].as_str() else {
+                    break;
+                };
+                assert_eq!(
+                    memory.reserved_bytes(),
+                    other.bytes() + 2 * MAX_TEXT_BYTES as u64
+                );
+                assert!(!replies.continuation("read_project_page", cursor).success);
+                if replace {
+                    assert!(replies.start(name, "two", Value::Null, true).success);
+                    assert!(!replies.continuation(name, cursor).success);
+                    break;
+                }
+                output = replies.continuation(name, cursor);
+                assert!(output.success);
+            }
+            assert_eq!(memory.reserved_bytes(), other.bytes());
+        }
+        assert!(send(&mut replies, MAX_TEXT_BYTES).success);
+        drop(replies);
+        assert_eq!(memory.reserved_bytes(), other.bytes());
     }
 
     #[test]

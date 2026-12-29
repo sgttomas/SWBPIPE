@@ -8,6 +8,8 @@ mod solve_jobs;
 
 mod names;
 mod publication;
+mod reply;
+pub use reply::Reply;
 pub use swbpipe_solve_process::WORKER_FLAG as SOLVE_WORKER_FLAG;
 
 pub fn run_solve_worker() -> i32 {

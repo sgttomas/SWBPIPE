@@ -203,13 +203,17 @@ fn respond<R: Runtime>(invoke: Invoke<R>, show: Show<R>, open: Open<R>) {
     };
     let reply = input.and_then(|raw| {
         use crate::services::Prompt;
-        desktop.window_with_dialog(invoke.message.command(), raw, &|prompt| match prompt {
+        desktop.window_with_reply(invoke.message.command(), raw, &|prompt| match prompt {
             Prompt::Save(dialog) => choose(view.app_handle(), dialog, show),
             Prompt::Open { dialog, loss } => open(view.app_handle(), dialog, loss),
         })
     });
     match reply {
-        Ok(value) => invoke.resolver.resolve(value),
+        Ok(reply) if !reply.reserved() => invoke.resolver.resolve(reply.into_value()),
+        Ok(reply) => match reply.into_text(|_| 0) {
+            Ok((text, _held)) => invoke.resolver.resolve(tauri::ipc::Response::new(text)),
+            Err(reason) => invoke.resolver.reject(reason),
+        },
         Err(reason) => invoke.resolver.reject(reason),
     }
 }

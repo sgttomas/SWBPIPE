@@ -263,8 +263,11 @@ impl Store {
         Ok(saves)
     }
 
-    fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
-        let _held = memory::measured(memory, "the history", || self.history_price())?;
+    fn history(
+        &self,
+        memory: &dyn Memory,
+    ) -> Result<(Vec<StateHead>, Box<dyn memory::Lease>), ProjectError> {
+        let held = memory::measured(memory, "the history", || self.history_price())?;
         let (mut solves, mut saves) = (self.solves()?, self.saves()?);
         let mut states = Vec::new();
         for database in self.databases() {
@@ -290,7 +293,7 @@ impl Store {
                 });
             }
         }
-        Ok(states)
+        Ok((states, held))
     }
 
     fn annotate(
@@ -424,7 +427,17 @@ impl Project {
 
     /// List every state with the solves recorded against it, in the order they were recorded.
     pub fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
-        self.ready()?.history(memory)
+        Ok(self.ready()?.history(memory)?.0)
+    }
+
+    /// Lend the history under its grant without holding the store lock during the reading.
+    pub fn with_history<T>(
+        &self,
+        memory: &dyn Memory,
+        read: impl FnOnce(&[StateHead]) -> T,
+    ) -> Result<T, ProjectError> {
+        let held = self.ready()?.history(memory)?;
+        Ok(read(&held.0))
     }
 
     pub fn label_state(

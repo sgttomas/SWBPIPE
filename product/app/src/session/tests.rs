@@ -18,6 +18,7 @@ mod example;
 mod combinations;
 mod files;
 mod project_guard;
+mod project_reply;
 mod recorded_warnings;
 #[path = "../../tests/support/reply.rs"]
 mod reply;

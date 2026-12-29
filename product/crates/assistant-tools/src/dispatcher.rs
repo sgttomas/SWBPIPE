@@ -21,6 +21,10 @@ impl<F: Fn(&str, u64) -> bool> Dispatcher<F> {
             replies: Mutex::new(Replies::default()),
         }
     }
+    pub fn discard(&self) {
+        *self.replies.lock().unwrap_or_else(|e| e.into_inner()) = Replies::default();
+    }
+
     pub fn call(&self, call: RawToolCall) -> ToolOutput {
         let key = self.actor.key();
         if call.namespace != NAMESPACE
@@ -35,7 +39,7 @@ impl<F: Fn(&str, u64) -> bool> Dispatcher<F> {
         };
         // Why: Recognize only the cursor object. The application checks the original bytes of every ordinary call.
         if let Ok(cursor) = serde_json::from_str::<Continue>(call.arguments.get()) {
-            if self.actor.tools().is_err() {
+            if !self.actor.is_active() {
                 *replies = Replies::default();
                 return ToolOutput::failure("The request has ended.");
             }

@@ -39,6 +39,7 @@ pub(crate) struct Context<'a> {
 }
 
 pub(crate) struct ProjectRead<'a> {
+    pub reply: &'a mut crate::memory_pool::Lease,
     pub project: Option<&'a swbpipe_project_store::Project>,
     pub memory: &'a dyn swbpipe_project_store::Memory,
     pub catalogue: &'a crate::Capabilities,

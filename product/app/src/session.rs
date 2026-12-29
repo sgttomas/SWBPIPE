@@ -505,7 +505,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub fn window(&self, name: &str, raw: &str) -> Result<Value, String> {
-        self.invoke(None, name, raw, None)
+        self.invoke(None, name, raw, None).map(crate::Reply::into_value)
     }
 
     pub(crate) fn opens_file_dialog(&self, name: &str) -> bool {
@@ -542,6 +542,15 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         raw: &str,
         choose: &services::Picker<'_>,
     ) -> Result<Value, String> {
+        self.window_with_reply(name, raw, choose).map(crate::Reply::into_value)
+    }
+
+    pub(crate) fn window_with_reply(
+        &self,
+        name: &str,
+        raw: &str,
+        choose: &services::Picker<'_>,
+    ) -> Result<crate::Reply, String> {
         self.invoke(None, name, raw, Some(choose))
     }
 
@@ -587,14 +596,14 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         name: &str,
         raw: &str,
         choose: Option<&services::Picker<'_>>,
-    ) -> Result<Value, String> {
+    ) -> Result<crate::Reply, String> {
         let (layer, writer) = if assistant.is_some() {
             (Layer::Assistant, Author::Assistant)
         } else {
             (Layer::Window, Author::Person)
         };
         let capability = self.0.list.resolve(layer, name)?;
-        let _lease = admit_raw(&self.0.jobs, raw.as_bytes()).map_err(|e| e.message())?;
+        let mut lease = admit_raw(&self.0.jobs, raw.as_bytes()).map_err(|e| e.message())?;
         let binding = self.0.list.implementations.get(name);
         let call = Request::parse_with_integers(&capability, raw, binding.map_or(&[], |r| r.integers))?;
         let mut open = self.state();
@@ -610,7 +619,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             if let services::Implementation::ReadProject(read) = binding.implementation {
                 let owner = open.close.clone();
                 drop(open);
-                return self.read_project(owner, assistant, &call, read);
+                let value = self.read_project(owner, assistant, &call, read, &mut lease)?;
+                return Ok(crate::Reply::project(value, lease));
             }
             let state = &mut *open;
             let context = services::Context {
@@ -643,7 +653,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     drop(open);
                     save(&|| choose(services::Prompt::Save(dialog)))
                 }
-            };
+            }.map(crate::Reply::from);
         }
         let result = match capability {
             Capability::Operation(_) => {
@@ -658,7 +668,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         };
         drop(open);
         Events::deliver(&self.0.events);
-        result
+        result.map(crate::Reply::from)
     }
 
     fn travel(
@@ -981,7 +991,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 }
 
-impl<D: Document + Serialize> Assistant<'_, D> {
+impl<'a, D: Document + Serialize> Assistant<'a, D> {
     pub fn key(&self) -> &RequestKey {
         &self.key
     }
@@ -991,11 +1001,21 @@ impl<D: Document + Serialize> Assistant<'_, D> {
         async move { lifetime.closed().await }
     }
 
-    pub fn tools(&self) -> Result<BTreeMap<String, Value>, String> {
+    fn active(&self) -> Result<MutexGuard<'_, Open<'a, D>>, String> {
         let state = self.session.state();
         if state.active_key() != Some(&self.key) || state.guard().closing {
             return Err("The request has ended".into());
         }
+        Ok(state)
+    }
+
+    /// A continuation must recheck its request without rebuilding the tool catalogue.
+    pub fn is_active(&self) -> bool {
+        self.active().is_ok()
+    }
+
+    pub fn tools(&self) -> Result<BTreeMap<String, Value>, String> {
+        let _state = self.active()?;
         Ok(self.session.0.list.descriptions(Layer::Assistant))
     }
 
@@ -1005,6 +1025,11 @@ impl<D: Document + Serialize> Assistant<'_, D> {
     }
 
     pub fn call(&self, name: &str, raw: &str) -> Result<Value, String> {
+        self.call_with_reply(name, raw).map(crate::Reply::into_value)
+    }
+
+    /// Keep the native reply charged while the tool bridge encodes it.
+    pub fn call_with_reply(&self, name: &str, raw: &str) -> Result<crate::Reply, String> {
         self.session.invoke(Some(&self.key), name, raw, None)
     }
     pub fn end(&self, reason: &str) -> Result<Value, String> {
