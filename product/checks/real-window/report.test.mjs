@@ -523,7 +523,7 @@ test("renumbering cannot prove another block edit or borrow a neighbouring outco
       assert.deepEqual(coverage["SOW-032"].parts[move+" "+edit], [...labels, "Window layout rows"]);
     }
   }
-  for (const edit of ["generate", "repeat", "copy", "mirror", "rotate", "split", "find and change"]) {
+  for (const edit of ["generate", "repeat joined", "repeat apart", "copy", "mirror", "rotate", "split", "find and change"]) {
     for (const actor of ["panel", "tool"]) {
       for (const move of ["undo", "redo"]) assert.ok(outstanding.includes(move+" "+edit+" by "+actor), edit);
       assert.ok(outstanding.includes("connections after "+edit+" by "+actor), edit);
