@@ -13,7 +13,7 @@ test("the planner shows component evidence and warnings and never applies the co
     }});
   enter("Plan case ID","g");
   enter("Plan case label","Invented");
-  enter("Plan pipes","p");
+  enter("Plan pipe 1","p");
   enter("Plan gravity","9.8");
   enter("Plan gravity unit","m/s^2");
   enter("Self-weight provenance","Invented");
