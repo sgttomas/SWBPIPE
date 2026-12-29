@@ -55,7 +55,35 @@ def build(product: Path, target: Path, *, engine=False) -> Path:
     return binary
 
 
-def check_export(step, receipt, table, solved):
+RESULT_HEADERS = ["Quantity", "Entity", "Case", "Location", "Frame", "Component",
+                  "Value", "Unit", "Entered source", "Kind", "ID", "Sign convention"]
+
+
+def ordered_rows(step, table, solved, turns):
+    previous = table.get("previous")
+    view, reference = step.get("csvView"), step.get("csvRows")
+    if (not isinstance(previous, list) or not 1 <= len(previous) <= 31 or len(previous) != len(turns)
+            or not isinstance(reference, list) or not 8 * len(turns) < len(reference) <= 8 * (len(turns) + 1)
+            or not isinstance(view, dict) or set(view) != {"text", "family", "filters", "units", "sort"}):
+        raise ValueError("Incomplete CSV walk or reference")
+    solve, revision, state = solved
+    keys = ["quantity", "entity", "case", "station", "frame", "component", "value",
+            "si_unit" if view["units"] == "si" else "unit", "source_value", "kind", "id", "sign_convention"]
+    rows = []
+    for page, action in zip([*previous, table], [*turns, step["id"]], strict=True):
+        start = len(rows)
+        end = min(start + 8, len(reference))
+        if (not isinstance(page, dict) or page.get("id") != action or page.get("solve") != solve
+                or type(page.get("revision")) is not int or page["revision"] != revision or page.get("state") != state
+                or page.get("view") != view or page.get("columns") != RESULT_HEADERS or page.get("keys") != keys
+                or page.get("range") != f"{start + 1}–{end} of {len(reference)}"
+                or not isinstance(page.get("rows"), list) or len(page["rows"]) != end - start):
+            raise ValueError("Missing, misplaced or mismatched CSV page")
+        rows.extend(page["rows"])
+    return rows
+
+
+def check_export(step, receipt, table, solved, turns=()):
     if (not solved or step["click"] != "Save CSV" or step.get("read") != "CSV save"
             or not isinstance(table, dict) or not isinstance(receipt["csv"], str)):
         raise ValueError("A CSV save must follow a solve and display its receipt")
@@ -65,8 +93,13 @@ def check_export(step, receipt, table, solved):
             or type(table.get("revision")) is not int or table["revision"] != revision):
         raise ValueError("CSV table does not match the requested solve and revision")
     columns, rows = table.get("columns"), table.get("rows")
+    if "csvView" in step:
+        rows = ordered_rows(step, table, solved, turns)
+    elif ("previous" in table or "csvRows" in step or not isinstance(rows, list)
+          or table.get("range") != f"1–{len(rows)} of {len(rows)}"):
+        raise ValueError("The complete selected page must be visible before saving")
     if (not isinstance(columns, list) or not columns or not all(isinstance(c, str) and c for c in columns)
-            or not isinstance(rows, list) or not rows or table.get("range") != f"1–{len(rows)} of {len(rows)}"
+            or not rows
             or not all(isinstance(row, list) and len(row) == len(columns) for row in rows)):
         raise ValueError("The complete selected page must be visible before saving")
     message = f"Saved {len(rows)} {'row' if len(rows) == 1 else 'rows'} to {receipt['name']}"
@@ -78,9 +111,12 @@ def check_export(step, receipt, table, solved):
     records = csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
     if list(records) != [*metadata, columns, *rows]:
         raise ValueError("CSV differs from the solved table on screen")
+    # Why: Display and file can agree on the same wrong tie or value.
+    if "csvView" in step and rows != step["csvRows"]:
+        raise ValueError("Displayed rows and CSV differ from the independent reference")
 
 
-def check_choice(step, action, fixtures, known, *, solved=None):
+def check_choice(step, action, fixtures, known, *, solved=None, turns=()):
     if ("choose" in step) != ("choice" in action):
         raise ValueError("Missing or unexpected chooser answer")
     if "choose" not in step:
@@ -122,7 +158,7 @@ def check_choice(step, action, fixtures, known, *, solved=None):
     if key in known:
         raise ValueError("Reused model destination")
     if kind == "csv":
-        check_export(step, receipt, action.get("table"), solved)
+        check_export(step, receipt, action.get("table"), solved, turns)
         known[key] = None
     elif kind == "fixture":
         path = fixtures / name
@@ -174,6 +210,8 @@ def check_actions(launch, expected, setup, fixtures, known):
     jobs = set()
     running = {}
     latest = held = None
+    turns = []
+    references = {}
 
     def claim(job):
         if not isinstance(job, str) or not job.strip() or job in jobs:
@@ -194,7 +232,31 @@ def check_actions(launch, expected, setup, fixtures, known):
         if "csvFrom" in step and (not isinstance(source, str) or source not in solves
                                  or "csv" not in step.get("choose", {})):
             raise ValueError("CSV source must name a previous solve in this launch")
-        check_choice(step, action, fixtures, known, solved=solves.get(source))
+        if "csvPage" in step:
+            if step["csvPage"] is not True or step.get("click") != "Next" or "choose" in step or len(turns) >= 31:
+                raise ValueError("Invalid CSV page turn")
+            turns.append(action["id"])
+        elif turns or "csvView" in step or "csvRows" in step:
+            if not turns or "csvView" not in step or "csv" not in step.get("choose", {}):
+                raise ValueError("Interrupted CSV walk")
+            reference = step.get("csvRows")
+            view = step["csvView"]
+            if not isinstance(view, dict):
+                raise ValueError("Missing CSV view")
+            selection = {**view, "sort": None, "solve": source}
+            if isinstance(reference, dict):
+                name, order = reference.get("from"), reference.get("order")
+                original = references.get(name) if isinstance(name, str) else None
+                if (set(reference) != {"from", "order"} or not original or not engine_action.same(original[0], selection)
+                        or not isinstance(order, list) or any(type(i) is not int for i in order)
+                        or sorted(order) != list(range(len(original[1])))):
+                    raise ValueError("Invalid ordered CSV reference")
+                step = {**step, "csvRows": [original[1][i] for i in order]}
+            elif isinstance(reference, list):
+                references[action["id"]] = selection, reference
+        check_choice(step, action, fixtures, known, solved=solves.get(source), turns=turns)
+        if "csvView" in step:
+            turns.clear()
         if "call" in step:
             try:
                 if step["call"].get("via") != "engine" or (setup and not sequence and action["tool"]["before"]["revision"] != opened):
@@ -291,6 +353,8 @@ def check_actions(launch, expected, setup, fixtures, known):
             # Why: An earlier preview retains its own state across edits, undo and later solves.
             latest = action["id"]
             solves[latest] = solve["job"], revision, native.get("modelState")
+    if turns:
+        raise ValueError("Unfinished CSV walk")
     if held:
         raise ValueError("Unreleased solve outcome")
 

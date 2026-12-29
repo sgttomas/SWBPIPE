@@ -346,6 +346,77 @@ class Product(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 read(**change)
 
+    def test_a_forward_walk_binds_every_page_to_the_source_and_independent_readings(self):
+        from base64 import b64encode
+        from hashlib import sha256
+        import csv
+        import io
+
+        view = dict(text="  ReAcTiOn  ", family="reaction", units="stored", sort=["value", "descending"],
+                    filters={"Frame filter": "global"})
+        keys = ["quantity", "entity", "case", "station", "frame", "component", "value",
+                "unit", "source_value", "kind", "id", "sign_convention"]
+        columns = ["Quantity", "Entity", "Case", "Location", "Frame", "Component", "Value", "Unit",
+                   "Entered source", "Kind", "ID", "Sign convention"]
+        original = [["Reaction", "fixed", f"load_case:{i}", "node", "global", "Fy",
+                     "-30.0000" if i % 2 else "30.0000", "N", "-30 N" if i % 2 else "30 N",
+                     "support_reaction_component_v2", f"row-{i}", "Positive along Y."] for i in range(18)]
+        state = "a" * 64
+        source = ("job", 7, state)
+        step = dict(id="save", click="Save CSV", read="CSV save", expect="Saved 18 rows to Trial.csv",
+                    csvView=view, csvRows=original)
+
+        def page(id, start):
+            return dict(id=id, solve="job", revision=7, state=state, view=deepcopy(view), keys=keys[:],
+                        columns=columns[:], rows=deepcopy(original[start:start+8]),
+                        range=f"{start+1}–{min(start+8,18)} of 18")
+
+        table = dict(page("save",16), previous=[page("first",0), page("second",8)])
+
+        def check(doc, file=original, plan=step):
+            stream = io.StringIO(newline="")
+            csv.writer(stream).writerows([["Solve","job"], ["State",state], ["Revision","7"], columns, *file])
+            data = stream.getvalue().encode("utf-8-sig")
+            receipt = dict(name="Trial.csv", csv=b64encode(data).decode(), sha256=sha256(data).hexdigest())
+            reader.check_export(plan, receipt, doc, source, ["first","second"])
+
+        check(table)
+        for change in [
+            lambda t: t.pop("previous"), lambda t: t["previous"].pop(), lambda t: t["previous"].reverse(),
+            lambda t: t["previous"].append(t["previous"][0]), lambda t: t.update(range="17–18 of 19"),
+            lambda t: t.update(id="other"), lambda t: t.update(state="b"*64),
+            lambda t: t["previous"][0].update(range="1–7 of 18"), lambda t: t["previous"][0]["rows"].pop(),
+            lambda t: t["previous"][0].update(revision=8), lambda t: t["previous"][1].update(solve="other"),
+            lambda t: t["previous"][1].update(state="b"*64), lambda t: t["previous"][0].update(id="second"),
+            lambda t: t["previous"][1]["columns"].reverse(), lambda t: t["previous"][0]["keys"].reverse(),
+            lambda t: t["previous"][1]["rows"][0].__setitem__(7, "kN"),
+            lambda t: t["view"].update(text="reaction"), lambda t: t["view"].update(family="all"),
+            lambda t: t["view"].update(filters={}), lambda t: t["view"].update(units="si"),
+            lambda t: t["view"].update(sort=["value","ascending"]),
+        ]:
+            wrong = deepcopy(table)
+            change(wrong)
+            with self.assertRaises(ValueError):
+                check(wrong)
+        with self.assertRaises(ValueError):
+            check(table, plan={**step, "csvView":dict(view, units="si")})
+        for corruption in ("tie", "sign", "unit", "duplicate"):
+            wrong = deepcopy(table)
+            a, b = [p["rows"] for p in wrong["previous"]]
+            if corruption == "tie":
+                a[7], b[0] = b[0], a[7]
+            elif corruption == "duplicate":
+                b[0] = a[7]
+            else:
+                b[0][6 if corruption == "sign" else 7] = "-30.0000" if corruption == "sign" else "kN"
+            altered = [*a, *b, *wrong["rows"]]
+            with self.assertRaisesRegex(ValueError, "differs from the solved table"):
+                check(wrong)
+            with self.assertRaisesRegex(ValueError, "differs from the solved table"):
+                check(table, altered)
+            with self.assertRaisesRegex(ValueError, "independent reference"):
+                check(wrong, altered)
+
     def test_csv_source_distinguishes_two_solves_of_the_same_revision(self):
         from base64 import b64encode
         from hashlib import sha256

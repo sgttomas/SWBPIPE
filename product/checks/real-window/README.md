@@ -201,7 +201,7 @@ It also saves a long cantilever, starts a solve and discards it while its
 worker is running. Each route and window close must name that loss alone,
 exit cleanly, leave no worker and preserve the bytes of the saved project.
 
-For a CSV step the complete selection must fit on the displayed page.
+A plain CSV save requires the complete selection on the displayed page.
 The driver reads the columns and cells before the click. After exit the
 parent reads the file. The independent reader checks the file digest,
 solve, model state, revision, headers and every cell against the display.
@@ -210,6 +210,38 @@ against the last solve in this launch. To export a different preview,
 select it and add `"csvFrom": "solve-reference"` to the save step,
 using the ID of the earlier solve step in the same launch. The model
 state comes from the start of that solve, even after a later edit.
+For a longer selection start at row 1 and put `"csvPage": true` on
+each consecutive `Next` click. Save immediately on the last page.
+The driver reads the departing page before each turn and the last page
+before saving. A walk covers 2 to 32 pages with eight rows per full
+page. A new launch, edit, choice, filter, sort or other intervening step
+cannot continue a walk. Start again after a change.
+
+Give the save step both `csvView` and `csvRows`. The following view
+expects a descending numeric sort and no row filters.
+
+```json
+{"text": "", "family": "reaction", "filters": {}, "units": "stored", "sort": ["value", "descending"]}
+```
+
+Use the exact search input and family value, the active filter labels
+(`Entity filter`, `Case filter`, `Frame filter`, `Quantity filter`) and
+their raw values, and `stored` or `si`. A sort names the displayed column
+key (`si_unit` for the SI unit column) and `ascending` or `descending`.
+Use `null` for publication order. The driver opens Source and identity
+to read State and restores its previous position.
+
+Supply `csvRows` as the complete ordered list of twelve-cell string rows
+from an independent calculation or the original solve before the reader.
+For another order of the same selection, use an object with `from` naming
+the literal save step and `order` listing each zero-based reference row
+index exactly once. Both saves must belong to the same solve and launch
+and keep the same filters, search and units. The expected view and cells
+stay in the parent. The reader compares every page with that view and
+solve, checks consecutive ranges and compares the cells with both the
+complete file and the independent rows. The reference must distinguish
+the particular fault the scenario claims to detect.
+
 The separate presentation check compares a filtered, sorted selection
 across several pages. The scripted client prepares its page through the
 Engine and its attempt to save is refused before the native file command.
