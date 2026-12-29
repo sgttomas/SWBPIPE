@@ -13,6 +13,7 @@ use swbpipe_results::reader::{Basis, Builder, Frame, Held, Identity, Kinds, Meta
 
 fn kinds() -> Arc<Kinds> {
     let files = [
+        include_str!("../../results/kinds/combination_modulus_basis_record.json"),
         include_str!("../../results/kinds/global_nodal_displacement_x.json"),
         include_str!("../../results/kinds/element_local_axial_normal_stress.json"),
         include_str!("../../results/kinds/nonlinear_support_active_set_state_code.json"),

@@ -9,7 +9,7 @@ fn named_model(shared: &str, sum: &str, idle: Option<&str>) -> Model {
     ])
 }
 
-fn model_with_bases(bases: &[(&str, &str, Option<&str>)]) -> Model {
+pub(super) fn model_with_bases(bases: &[(&str, &str, Option<&str>)]) -> Model {
     let mut draft = model(1.).records().clone();
     draft.records.retain(|item| item.kind != "case");
     for &(kind, id, name) in bases {

@@ -259,6 +259,24 @@ impl Table {
         );
     }
 
+    pub fn result_outcome(
+        &mut self,
+        number: usize,
+        heading: &str,
+        entries: impl Iterator<Item = String>,
+    ) {
+        if number == 1 {
+            self.section(
+                "SWBPIPE   /   Results",
+                "/F3 17",
+                &[(38, "Row"), (92, "Recorded case and combination outcomes")],
+            );
+        }
+        // Why: Keeping a page-long reason together would leave the heading alone on the first sheet.
+        let parts = entries.flat_map(|s| detail(&s)).map(|line| vec![line]);
+        self.indexed_blocks("Outcome row", number, heading, parts);
+    }
+
     pub fn rules(&mut self) {
         self.section(
             "SWBPIPE  /  Rule outcomes",
@@ -366,13 +384,23 @@ impl Table {
         heading: &str,
         entries: impl Iterator<Item = String>,
     ) {
+        self.indexed_blocks(label, number, heading, entries.map(|entry| detail(&entry)));
+    }
+
+    fn indexed_blocks(
+        &mut self,
+        label: &str,
+        number: usize,
+        heading: &str,
+        entries: impl Iterator<Item = Block>,
+    ) {
         let title: Block = lines(heading, X[0], BOLD, 110).collect();
         let owner = if title.len() <= 8 {
             title.clone()
         } else {
             detail(&format!("{label} {number}"))
         };
-        let parts = std::iter::once(title).chain(entries.map(|entry| detail(&entry)));
+        let parts = std::iter::once(title).chain(entries);
         self.draw(number, &[], false, parts, &owner);
     }
 

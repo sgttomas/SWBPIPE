@@ -221,6 +221,19 @@ fn published_section(basis: &str) -> Option<&str> {
     .then_some(section)
 }
 
+fn case_name<'a>(model: &'a Model, basis: &str, id: &str) -> Option<&'a str> {
+    model
+        .get(id)
+        .filter(|record| {
+            matches!(
+                (basis, record.kind.as_str()),
+                ("load_case", "case") | ("combination", "combination") | ("envelope", "envelope")
+            )
+        })
+        .and_then(|r| r.text("name"))
+        .filter(|n| !n.trim().is_empty())
+}
+
 fn case_label(
     model: Option<&Model>,
     basis: Option<&swbpipe_results::reader::Basis>,
@@ -237,18 +250,7 @@ fn case_label(
             Err("The solve has an incomplete or ambiguous case reference.".into())
         }
         Some(b) => {
-            let name = model
-                .and_then(|m| m.get(&b.ref_id))
-                .filter(|record| {
-                    matches!(
-                        (b.ref_type.as_str(), record.kind.as_str()),
-                        ("load_case", "case")
-                            | ("combination", "combination")
-                            | ("envelope", "envelope")
-                    )
-                })
-                .and_then(|r| r.text("name"))
-                .filter(|n| !n.trim().is_empty());
+            let name = model.and_then(|m| case_name(m, &b.ref_type, &b.ref_id));
             let mut label = format!("{} {}", b.ref_type, field(&b.ref_id));
             if let Some(name) = name {
                 label.push_str(" / ");
