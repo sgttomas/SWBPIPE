@@ -1,0 +1,84 @@
+import {useId, useState} from "react";
+import {sourceText, type TableRow} from "@swbpipe/tables";
+
+const elements = new Set(["pipe","bend","tee","branch","reducer","valve","flange","expansion_joint",
+  "rigid","olet","instrument","cap","unclassified"]);
+
+export function elementIds(records: readonly TableRow[]) {
+  return records.filter(row => elements.has(row.kind)).map(row => row.id);
+}
+
+// Why: Option text collapses whitespace. Escape invisible separators and literal lookalikes only for display.
+export function identityLabel(id: string) {
+  if (!["Choose…","None","Empty list","Not entered"].includes(id) &&
+      !/["\\]|^ | $|  |[^\S ]|[\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(id)) return id;
+  return JSON.stringify(id).replace(/[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, char =>
+    char.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4,"0")).join(""));
+}
+
+export function orderedTargets(data: FormData, field: string) {
+  const ids = data.getAll(field).map(id => {
+    if (typeof id !== "string" || !id.trim()) throw Error("Choose an identity in every row.");
+    return id;
+  });
+  if (!ids.length) throw Error("Choose at least one identity.");
+  if (new Set(ids).size !== ids.length) throw Error("Choose each identity only once.");
+  return ids;
+}
+
+export function OrderedTargets({field, label, noun, options, selected}: {
+  field: string; label: string; noun: string; options: string[]; selected?: string;
+}) {
+  const [ids,setIds] = useState([""]);
+  const count = useId();
+  const chosen = ids.filter(Boolean);
+  return <div>
+    <span id={count}>Selected {noun}s</span>{" "}<output aria-labelledby={count}>{chosen.length}</output>
+    {ids.map((id,index) => {
+      const title = index ? label + " " + (index+1) : label;
+      return <div key={index} className="entry-field">
+        <label>{title}
+          <select name={field} aria-label={title} value={id} required
+            onChange={event => setIds(ids.map((value,i) => i === index ? event.currentTarget.value : value))}>
+            <option value="">Choose…</option>
+            {options.filter(item => item === id || !chosen.includes(item)).map(item =>
+              <option key={item} value={item}>{identityLabel(item)}</option>)}
+          </select>
+        </label>
+        {(id || ids.length > 1) && <button type="button"
+          onClick={() => setIds(ids.length === 1 ? [""] : ids.filter((_,i) => i !== index))}>
+          Remove {noun} {index+1}
+        </button>}
+      </div>;
+    })}
+    {chosen.length === ids.length && chosen.length < options.length &&
+      <button type="button" onClick={() => setIds([...ids,""])}>Add {noun}</button>}
+    {selected && ids.slice(0,-1).every(Boolean) && options.includes(selected) && !chosen.includes(selected) &&
+      <button type="button" onClick={() => setIds([...chosen,selected])}>Add selected pipe {identityLabel(selected)}</button>}
+  </div>;
+}
+
+export function StoredTargets({row, field}: {row: TableRow; field: "elements" | "spans"}) {
+  const key = useId();
+  const cell = row.fields[field];
+  const entry = cell?.entered;
+  const ids: string[] = Array.isArray(entry?.value) ? entry.value : [];
+  const noun = field === "elements" ? "Element" : "Span";
+  const prefix = identityLabel(row.id) + " · " + noun;
+  return <dl className="entry-values">
+    <div><dt id={key}>{prefix} count</dt><dd><output aria-labelledby={key}>{ids.length}</output></dd></div>
+    {ids.length === 0 && <div><dt id={key+"-empty"}>{prefix}s</dt>
+      <dd><output aria-labelledby={key+"-empty"}>{entry ? "Empty list" : "Not entered"}</output></dd>
+    </div>}
+    {ids.map((id,index) => <div key={index}>
+      <dt id={key+index}>{prefix}{ids.length === 1 ? "s" : " " + (index+1)}</dt>
+      <dd><output aria-labelledby={key+index}>{identityLabel(id)}</output></dd>
+    </div>)}
+    {entry && <div><dt id={key+"-source"}>{prefix}s source</dt>
+      <dd><output aria-labelledby={key+"-source"}>{entry.source.pending && <strong>Pending · </strong>}{sourceText(entry.source)}</output></dd>
+    </div>}
+    {Array.isArray(cell?.offered) && <div><dt>Offered · {noun}s</dt>
+      <dd><ol>{cell.offered.map((id,index) => <li key={index}>{identityLabel(id)}</li>)}</ol></dd>
+    </div>}
+  </dl>;
+}
