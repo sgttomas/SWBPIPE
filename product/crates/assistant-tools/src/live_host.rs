@@ -25,8 +25,7 @@ impl Active {
 impl Drop for Active {
     fn drop(&mut self) {
         let _ = self.actor.end("The tool connection closed.");
-        // Why: The ending task may already have upgraded its weak reference. Never wait
-        // here for a call in progress, which owns the answer until it finishes.
+        // Why: The ending task may still hold the answer. An active call releases its own copy without blocking drop.
         if let Ok(mut replies) = self.pending.try_lock() {
             *replies = Replies::default();
         }
