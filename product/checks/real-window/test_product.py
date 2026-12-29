@@ -549,12 +549,13 @@ class Product(unittest.TestCase):
         readers = ("unanswered", "imposedMotion", "hydrostatic", "caseFriction")
         scenarios = ("keep-unanswered", "spring-choices", "imposed-motion", "hydrostatic-inputs",
                      "hydrostatic-reuse", "case-friction", "seismic-entry", "wind-entry", "wind-profile-reference",
-                     "wind-members", "thermal-interval")
+                     "wind-members", "thermal-interval", "spring-offers")
         sources = {shell + "test/verified-window.mjs", runner + "product_window.py",
                    runner + "report.test.mjs", runner + "coverage.json", runner + "test_product.py",
                    runner + "report.mjs", runner + "run.mjs", runner + "check.mjs", runner + "engine_action.py",
                    runner + "seismic-entry.mjs", runner + "wind-entry.mjs", runner + "wind-entry.test.mjs",
-                   runner + "thermal-interval.mjs", "product/app/tests/fixtures/entry-choices.json",
+                   runner + "thermal-interval.mjs", runner + "spring-offers.mjs",
+                   "product/app/tests/fixtures/entry-choices.json",
                    "product/crates/operations/declarations/confirm_value.json"}
         sources.update(shell + "src/features/load-cases/" + name + "Window.test.mjs" for name in readers)
         sources.update(runner + "steps/DEL-10-05/" + name + ".json" for name in scenarios)
