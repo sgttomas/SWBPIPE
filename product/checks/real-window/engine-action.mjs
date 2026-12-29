@@ -18,6 +18,27 @@ const positive = value => Number.isSafeInteger(value) && value > 0;
 const model = value => positive(value?.revision) && typeof value.state === "string" && /^[0-9a-f]{64}$/.test(value.state);
 const fieldName = /^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/;
 
+const replacement = new URL("../../crates/operations/declarations/find_and_change.json", import.meta.url);
+const identified = value => typeof value === "string" && !!value.trim() && value.trim() === value;
+
+function keptRequest(call) {
+  const {tool, arguments:packet} = call;
+  if (tool + ".json" !== replacement.pathname.split("/").at(-1)) return false;
+  const entry = JSON.parse(readFileSync(replacement, "utf8"));
+  if (entry.name !== tool || !isDeepStrictEqual(entry.effect, {action:"expand",fields:["range","field","find","replace"]})) {
+    throw Error("Invalid replacement declaration");
+  }
+  const {id,request,expected,arguments:args} = packet;
+  const {target,run} = args;
+  return identified(id) && identified(request) && Object.keys(packet).length === 4
+    && isDeepStrictEqual(expected, {model:expected.model}) && Object.keys(args).length === 2
+    && object(run) && isDeepStrictEqual(Object.keys(run).sort(), [...entry.effect.fields].sort())
+    && Array.isArray(run.range) && run.range.length > 0 && run.range[0] === target
+    && run.range.every(identified) && new Set(run.range).size === run.range.length
+    && typeof run.find === "string" && typeof run.replace === "string" && typeof run.field === "string"
+    && /^kept(?:\.[a-zA-Z0-9_-]+|\[(?:0|[1-9][0-9]*)\](?:\.bytes)?)?$/.test(run.field);
+}
+
 export function hasEngineCheck(step) {
   const check = step.toolCheck;
   const input = step.call?.arguments;
@@ -25,6 +46,9 @@ export function hasEngineCheck(step) {
       || !object(input.arguments) || !positive(input.expected?.model) || !object(check)
       || !["change", "history", "read", "refused", "solve"].includes(check.effect)
       || !object(check.fields) || !Object.keys(check.fields).length) return false;
+  if (check.effect === "refused" && check.fields.reason === "kept_attribute") {
+    return step.solve === undefined && isDeepStrictEqual(check.fields, {reason:"kept_attribute"}) && keptRequest(step.call);
+  }
   if (check.effect === "solve" || step.solve !== undefined) {
     if (check.effect !== "solve" || step.call.tool !== "solve" || !object(step.solve)) return false;
   } else if (step.call.tool === "solve" && check.effect !== "refused") return false;
@@ -72,6 +96,10 @@ export function engineAnswer(step, tool, latest, solve) {
   const same = !events.length && isDeepStrictEqual(before, after);
   if (effect === "refused") {
     if (!same || result !== null || !matches(fields, refusal)) return false;
+    if (refusal?.reason === "kept_attribute") {
+      return solve === undefined && sent.expected.model === before.revision
+        && fields.reason === "kept_attribute" && isDeepStrictEqual(refusal, fields);
+    }
     return refusal?.reason === "unknown_tool" && sent.expected.model === before.revision
       || refusal?.reason === "stale" && sent.expected.model < before.revision;
   }
