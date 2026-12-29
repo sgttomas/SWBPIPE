@@ -17,7 +17,9 @@ const close = -0.002647028243115856;
 const entry = { ordinal, row, shown: "-0.00264703 mm", si_shown: "-2.64703e-6 m", si_unit: "m", si_value: row.value / 1000 };
 const quantity = "Nodal displacement Y";
 const sign = "Linear combination of factored values.";
-const array = { identity, current: true, place: "node", quantity, entries: [entry] };
+const array = { identity, current: true, place: "node", quantity, entries: [entry], combine: "signed_component",
+  sign: "Check each row. Unsigned values have no direction. Different sources can govern different components. " +
+    "The following applies only to signed values. Positive along model Y." };
 
 function table(si: boolean) {
   const item = { ordinal, value: row.value, sign, sources, cells: [
@@ -65,7 +67,8 @@ example("an unsigned magnitude keeps its three immediate sources without inventi
     label, "B", "combination:C_SIGNED", "", "unstated", "", "0.00448029", "mm",
     magnitude.value + " mm", magnitude.kind, id, meaning,
   ] };
-  const reply = { ...array, quantity: label, combine: "magnitude", entries: [
+  const reply = { ...array, quantity: label, combine: "magnitude",
+    sign: meaning + " Do not infer a simultaneous load or shape.", entries: [
     { ordinal: 261, row: magnitude, shown: "0.00448029 mm", si_shown: "4.48029e-6 m", si_value: magnitude.value / 1000, si_unit: "m" },
   ] };
   const lookup = (ids: string[]) => locateResult({ ...session, send: async () => reply },
@@ -203,6 +206,11 @@ example("a sourced SI reading rejects an inverted sign but permits conversion un
   const tiny = "-0." + "0".repeat(323) + "5";
   assert.equal(Number(tiny), -Number.MIN_VALUE);
   assert.equal((await lookup(-Number.MIN_VALUE, tiny + " mm", -0, "-0.00000"))?.reading?.value, "-0.00000 m");
+  // The native conversion can add a zero offset after scaling a negative subnormal to zero.
+  assert.equal((await lookup(-Number.MIN_VALUE, tiny + " mm", 0, "0.00000"))?.reading?.value, "0.00000 m");
+  await assert.rejects(lookup(-Number.MIN_VALUE, tiny + " mm", 0, "-0.00000"), /disagree/);
+  await assert.rejects(lookup(-Number.MIN_VALUE, tiny + " mm", -0, "0.00000"), /disagree/);
+  await assert.rejects(lookup(row.value, row.value + " mm", -0, "-2.64703e-6"), /disagree/);
   for (const source of [close + " mm", row.value + " m", " mm"]) {
     await assert.rejects(lookup(row.value, source, entry.si_value, "-2.64703e-6"), /disagree/);
   }
@@ -238,4 +246,21 @@ example("switching to SI clears a contradictory link until a successful retry", 
   click("Show in model");
   await waitFor(() => assert.equal(linked(), entry.si_shown));
   assert.equal(screen.queryByLabelText("Result location"), null);
+});
+
+example("member and connector places require compatible solved records", async () => {
+  const { session } = await client();
+  const t = table(false);
+  const lookup = (place: string, kind: string) => {
+    const names = { B: { kind } };
+    return locateResult({ ...session, send: async () => ({ ...array, names, place }) }, { ...t, names }, t.rows[0], 2);
+  };
+  for (const place of ["member", "connector"]) {
+    for (const kind of ["node", "support", "case", "section", "project"]) {
+      await assert.rejects(lookup(place, kind), /disagree/);
+    }
+    assert.equal((await lookup(place, "expansion_joint"))?.key.kind, "expansion_joint");
+  }
+  await assert.rejects(lookup("connector", "pipe"), /disagree/);
+  assert.equal((await lookup("member", "pipe"))?.key.kind, "pipe");
 });

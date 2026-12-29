@@ -9,10 +9,25 @@ export function tablePlace(page:ResultTable, item:ResultRow) {
   return resultPlace(page.names,filterKey(page,item,"entity"),filterKey(page,item,"kind"),filterKey(page,item,"station"));
 }
 
-function matchesReading(page: ResultTable, item: ResultRow, entry: ViewReading, sign: ViewArray["sign"]) {
+// The model's element_ref records other than straight pipes are drawn as components.
+const components = new Set(["bend", "tee", "branch", "reducer", "valve", "flange", "expansion_joint",
+  "rigid", "olet", "instrument", "cap", "unclassified"]);
+
+function matchesSI({ row, si_unit, si_value, si_shown }: ViewReading) {
+  if (row.value === null || si_value === null || !Number.isFinite(si_value)) return false;
+  if ((row.value === 0 || row.unit === si_unit) && !Object.is(si_value, row.value)) return false;
+  // Why: Scaling can underflow and the reader's zero offset can remove a negative sign.
+  // Use the published SI zero, including its sign, without repeating the conversion.
+  if (si_value === 0) return si_shown === (Object.is(si_value, -0) ? "-0.00000 " : "0.00000 ") + si_unit;
+  return (row.value < 0) === (si_value < 0);
+}
+
+function matchesReading(page: ResultTable, item: ResultRow, entry: ViewReading, data: ViewArray) {
   const { row } = entry;
-  // Why: Combination rows can have different sign conventions from the group.
-  if ((!row.basis_ref || row.basis_ref.ref_type === "load_case") && sign !== item.sign) return false;
+  // Why: Derived combinations can have a different sign statement for each row.
+  const shared = !row.basis_ref || row.basis_ref.ref_type === "load_case" ||
+    data.combine === "separate" || data.combine === "state";
+  if (!data.sign?.trim() || (shared && data.sign !== item.sign)) return false;
 
   // Why: Equal rounded numbers can come from different operands. The table keeps the stored value even in SI.
   const source = cell(page, item, "source_value");
@@ -21,10 +36,7 @@ function matchesReading(page: ResultTable, item: ResultRow, entry: ViewReading, 
       !Object.is(Number(amount), row.value)) return false;
 
   const si = page.columns.some(([key]) => key === "si_unit");
-  // Why: Positive unit scales preserve sign, but a nonzero value can underflow to zero.
-  if (si && (!Number.isFinite(entry.si_value) ||
-      (row.value && entry.si_value && (row.value < 0) !== (entry.si_value < 0)) ||
-      ((entry.si_unit === row.unit || row.value === 0) && !Object.is(entry.si_value, row.value)))) return false;
+  if (!matchesSI(entry)) return false;
   const axes = row.metadata?.coordinate_system;
   return (si ? entry.si_unit === cell(page, item, "si_unit") : row.unit === cell(page, item, "unit")) &&
     (si ? entry.si_shown : entry.shown) === displayed(page, item) &&
@@ -57,47 +69,27 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
       || row.basis_ref?.ref_id !== basis?.ref_id) {
     throw Error("The selected reading is missing or ambiguous in the solved model.");
   }
-  const sources = item.sources ?? [];
-  const refs = row.source_result_refs ?? [];
-  const supportScalar = kind === "support_reaction_along_direction_v1" ||
-    kind === "support_reaction_force_magnitude_v2" || kind === "support_reaction_moment_magnitude_v2";
-  if ((supportScalar && data.place !== "support") ||
-      refs.length !== sources.length || refs.some((id, i) => id !== sources[i])) {
-    throw Error("The drawing and table disagree about the selected reading or its sources. Choose the result again.");
-  }
-  if (kind === "support_reaction_component_v2") {
-    const entry = found[0];
-    const si = page.columns.some(([key]) => key === "si_unit");
-    const axes = row.metadata?.coordinate_system;
-    const frame = axes?.trim() ? axes : "unstated";
-    const unitsMatch = si
-      ? entry.si_unit === cell(page, item, "si_unit") && cell(page, item, "source_value").endsWith(" " + row.unit)
-        && (entry.si_unit !== row.unit || Object.is(entry.si_value, row.value))
-      : row.unit === cell(page, item, "unit");
-    // Why: A combination's array describes the group, while its table can give each row a distinct sign convention.
-    if (data.place !== "support" || !Object.is(row.value, item.value) || !unitsMatch
-        || (si ? entry.si_shown : entry.shown) !== displayed(page, item)
-        || (row.metadata?.component ?? "") !== filterKey(page, item, "component")
-        || frame !== filterKey(page, item, "frame")
-        || (row.metadata?.location ?? "") !== filterKey(page, item, "station")
-        || ((!basis || basis.ref_type === "load_case") && data.sign !== item.sign)) {
-      throw Error("The support reading and the solved table disagree. Choose the result again.");
-    }
-  } else if ((supportScalar || (data.place !== "support" && sources.length > 0)) &&
-      !matchesReading(page, item, found[0], data.sign)) {
-    throw Error("The drawing and table disagree about the selected reading or its sources. Choose the result again.");
-  }
   const bend = kind === "curved_bend_macro_element_review";
   const id = resultPlace(data.names,row.entity_ref,kind,row.metadata?.location);
   const record = data.names && Object.hasOwn(data.names, row.entity_ref) ? data.names[row.entity_ref].kind : undefined;
   const tableRecord = page.names && Object.hasOwn(page.names, row.entity_ref) ? page.names[row.entity_ref].kind : undefined;
-  const target = data.place === "member" || data.place === "connector" ? record : data.place;
+  const member = data.place === "member" || data.place === "connector";
+  const target = member ? record : data.place;
+  if (member && record && !(components.has(record) || (data.place === "member" && record === "pipe"))) {
+    throw Error("The drawing place and solved record disagree. Choose the result again.");
+  }
   if (bend && (record !== "bend" || id !== filterKey(page, item, "station"))) {
     throw Error("The bend input and its member disagree in this solve.");
   }
   if (!target || !id || tablePlace(page,item)!==id || (record && record !== target)
       || (tableRecord && tableRecord !== target)) {
-    throw Error("The selected reading has no matching record in this solve.");
+    throw Error("The drawing and table disagree. The selected reading has no matching record in this solve.");
+  }
+  const sources = item.sources ?? [];
+  const refs = row.source_result_refs ?? [];
+  if (refs.length !== sources.length || refs.some((id, i) => id !== sources[i]) ||
+      ((data.place === "support" || sources.length > 0) && !matchesReading(page, item, found[0], data))) {
+    throw Error("The drawing and table disagree about the selected reading or its sources. Choose the result again.");
   }
   const reading = {ordinal: item.ordinal, kind, quantity: data.quantity, value: displayed(page, item),
     station: filterKey(page, item, "station"), component: filterKey(page, item, "component"),

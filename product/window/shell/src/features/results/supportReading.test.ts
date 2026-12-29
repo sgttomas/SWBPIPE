@@ -106,3 +106,40 @@ example("a directed reaction retains signed zero without assuming an unstated fr
   assert.equal((await lookup(-0))?.reading?.frame, "unstated");
   await assert.rejects(lookup(0), /disagree/);
 });
+
+for (const kind of [component, "synthetic_support_local_reaction_v1"]) {
+  example(kind + " checks the entered amount, converted sign and signed zero", async () => {
+    const { session } = await client();
+    const label = kind === component ? labels[component] : "Trial local reaction";
+    for (const si of [false, true]) for (const value of [-100, -0]) {
+      const unit = si ? "N" : "lbf";
+      const stored = value ? "-100.000" : "-0.00000";
+      const converted = value ? "-444.822" : "-0.00000";
+      const amount = value ? "-100" : "-0";
+      const row = { kind, unit: "lbf", value, id: "r12", entity_ref: "support-1",
+        basis_ref: { ref_type: "load_case", ref_id: "Example" } };
+      const entry = { ordinal: 12, row, si_unit: "N", si_value: value ? -444.82216152604997 : -0,
+        shown: stored + " lbf", si_shown: converted + " N" };
+      const lookup = (patch: object = {}, source = amount + " lbf") => {
+        const item = { ordinal: 12, sign: reaction, sources: [], value, cells: [
+          label, row.entity_ref, "load_case:Example", "", "unstated", "", si ? converted : stored, unit,
+          source, kind, row.id, reaction,
+        ] };
+        const table = page({ rows: [item], columns: page().columns.map(([key, title]) =>
+          [si && key === "unit" ? "si_unit" : key, title] as const) });
+        return locateResult({ ...session, send: async () => ({
+          identity, current: true, place: "support", quantity: label, sign: reaction, combine: "signed_component",
+          entries: [{ ...entry, ...patch }],
+        }) }, table, item, 2);
+      };
+      assert.equal((await lookup())?.reading?.value, si ? entry.si_shown : entry.shown);
+      for (const source of ["999 lbf", " lbf", amount + " N", value ? "-100.00000000000001 lbf" : "0 lbf"]) {
+        await assert.rejects(lookup({}, source), /disagree/);
+      }
+      if (si) for (const change of [{ si_value: -entry.si_value }, { si_value: Number.NaN },
+        { si_value: null }, { si_value: 0 }, { si_unit: "lbf" }]) {
+        await assert.rejects(lookup(change), /disagree/);
+      }
+    }
+  });
+}

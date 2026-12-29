@@ -16,7 +16,7 @@ const moment = { ordinal: 17, value: -240, sign, sources: [],
   cells: [quantity, "fixed", "load_case:back", "node", "global", "Mz", "-240.000", "N*m", "-240 N*m", kind, "moment", sign] };
 const force = { ordinal: 13, value: 120, sign, sources: [],
   cells: [quantity, "fixed", "load_case:back", "node", "global", "Fy", "120.000", "N", "120 N", kind, "force", sign] };
-const earlier = page({ current: false, rows: [force, moment], total: 2 });
+const earlier = page({ current: false, rows: [force, moment], total: 2, names: { fixed: { kind: "support" } } });
 
 example("an earlier reaction with reused identifiers must match the solved component and signed reading", async () => {
   const { session } = await client();
