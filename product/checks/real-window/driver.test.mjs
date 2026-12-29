@@ -266,9 +266,9 @@ test("a result row reads the two actual cells across horizontal scroll and resto
 test("a scrollbar can leave a 67px result row below a 30px header eight pixels short of readable text", async () => {
   const { grid, observe } = resultsPage();
   assert.equal(grid.offsetHeight, 100);
-  grid.clientHeight = 81; // Last line ends at 89 relative to the client top.
+  grid.clientHeight = 81;
   assert.match((await observe()).error, /Clipped result row/);
-  grid.clientHeight = 96; // Text fits, but the complete row does not.
+  grid.clientHeight = 96;
   assert.match((await observe()).error, /Clipped result row/);
   assert.equal(grid.scrollLeft, 90);
 });

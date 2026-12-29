@@ -93,8 +93,7 @@
   function resultViewport(grid) {
     const root = document.documentElement;
     let left = 0, top = 0, right = root.clientWidth, bottom = root.clientHeight;
-    // The border box includes the horizontal scrollbar. Intersect the usable
-    // grid with any clipping panels between it and the window.
+    // Why: The horizontal scrollbar consumes space inside the border box that a row cannot use.
     for (let node = grid; node && node !== root; node = node.parentElement) {
       const box = node.getBoundingClientRect();
       const style = window.getComputedStyle(node);
@@ -121,7 +120,7 @@
     }
     const box = cell.getBoundingClientRect();
     const body = row.getBoundingClientRect();
-    // The sticky cells themselves can move independently of the header row.
+    // Why: Sticky cells can move independently of the header row.
     const top = Math.max(view.top, ...headers.map(header => header.getBoundingClientRect().bottom));
     if (!(body.top >= top && body.bottom <= view.bottom && box.top >= body.top && box.bottom <= body.bottom)) {
       throw Error("Clipped result row");
