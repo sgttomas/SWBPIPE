@@ -16,7 +16,7 @@ SUPPORTS = {
 }
 LOADS = {"cancellation": "j", "span": "ig", "balance": "g", "snubber": "g",
          "conditions": "che", "wind": "ag", "weight": "bg", "stress": "def",
-         "combinations": "ef", "omissions": "ef"}
+         "combinations": "ef", "omissions": "ef", "component_weight": "b"}
 PACKAGES = tuple(dict.fromkeys((*LOADS, *SUPPORTS)))
 MODULES = {"fractions", "itertools", "json", "math", "pathlib"}
 
@@ -469,6 +469,51 @@ def identify_stress(data):
                     raise ValueError(f"{name}.{basis}.{place} stress count")
 
 
+def identify_component_weight(data):
+    expect(data["basis"], "component weight", rule="PRD CON-02", axes="model XYZ = local xyz",
+           section="nominal mechanics and metal, mill deduction for contents",
+           sign="support on pipe, node on member, right-handed moments and rotations")
+    model = data["model"]
+    expect(model, "line", axis="+X", up="+Z", pressure="absent", bending="Euler-Bernoulli",
+           length_m={"AB": 2.25, "BC": .6, "CD": 1.75}, OD_m=.26, nominal_wall_m=.012,
+           mill_tolerance_m=.0015, mechanical_wall="nominal", insulation_m=.075,
+           metal_kg_m3=7810, contents_kg_m3=870, insulation_kg_m3=130, E_Pa=197000000000, nu=.28,
+           valve=dict(node="C", member="BC", role="mechanics_geometry_only",
+                      weight_N=2350, offset_m=[-.175, .12, .125], stiffness_scale=3),
+           flange_in_TWO=dict(node="B", member="AB", role="not_solver_consumed",
+                              weight_N=640, offset_m=[.05, -.10, .075]))
+    if any("allowance" in key for key in model):
+        raise ValueError("entered corrosion allowance")
+    xyz = [.30, .35, .40]
+    factors = {"WEIGHT-NZ": [0, 0, -1], "SEISMIC-X": [.30, 0, 0], "SEISMIC-Y": [0, .35, 0],
+               "SEISMIC-Z": [0, 0, .40], "SEISMIC-XYZ": xyz, "SEISMIC-XYZ-G10": xyz,
+               "TWO-WEIGHT-NZ": [0, 0, -1], "TWO-SEISMIC-XYZ": xyz}
+    layouts = {"CANT": ["A"], "FIXED": ["A", "D"]}
+    cases = data["cases"]
+    fields(cases, (f"SCW-{layout}-EX-{load}" for layout in layouts for load in factors), "component weight")
+    for name, case in cases.items():
+        _, layout, _, load = name.split("-", 3)
+        expect(case, name, anchors=layouts[layout], gravity_m_s2=10 if load.endswith("G10") else 9.79,
+               factors_XYZ=factors[load], flange=load.startswith("TWO-"))
+        required = {f"motion.{node}.{q}" for node in "ABCD" for q in "ux_m uy_m uz_m rx_rad ry_rad rz_rad".split()}
+        places = ["load.C", "resultant.A", *("support." + a for a in layouts[layout])]
+        for edge in model["length_m"]:
+            places.extend((f"end.{edge}.i", f"end.{edge}.j"))
+            required.update(f"load.{edge}.q{axis}_N_per_m" for axis in "xyz")
+        actions = "Fx_N Fy_N Fz_N Mx_Nm My_Nm Mz_Nm".split()
+        required.update(f"{place}.{q}" for place in places for q in actions)
+        answer = case["expected"]
+        fields(answer, required, name)
+        if any(type(v) not in (int, float) for v in answer.values()):
+            raise ValueError(f"{name} nonnumeric result")
+        if case["flange"] and answer != cases[name.replace("TWO-", "")]["expected"]:
+            raise ValueError(f"{name} unconsumed flange changed response")
+        for q in actions:
+            if (answer["support.A." + q] != answer["end.AB.i." + q]
+                    or answer.get("support.D." + q, 0) != answer["end.CD.j." + q]):
+                raise ValueError(f"{name} {q} anchor equilibrium")
+
+
 def validate(name, data):
     if name in SUPPORTS:
         expect(data, name, subjects=list(SUPPORTS[name]))
@@ -497,7 +542,8 @@ def validate(name, data):
                     fields(case, ("applied_YZ_N", "AB_q_YZ_N_per_m", "sum_F_N", "sum_M_about_Q_Nm",
                                   "A_on_pipe_F_N", "A_on_pipe_couple_Nm", "support_M_about_Q_Nm"), mode)
     else:
-        {"omissions": identify_omissions, "snubber": identify_snubbers,
+        {"component_weight": identify_component_weight,
+         "omissions": identify_omissions, "snubber": identify_snubbers,
          "contact": identify_contact, "restraints": identify_restraints,
          "conditions": identify_conditions, "stress": identify_stress, "combinations": check_combinations}[name](data)
 
@@ -516,6 +562,10 @@ def inventory(records):
         else:
             raise ValueError(f"removing {name} did not fail")
     for name, path, fault in (
+        ("component_weight", "model.mechanical_wall", "mill-reduced"),
+        ("component_weight", "model.mill_tolerance_m", 0),
+        ("component_weight", "cases.SCW-FIXED-EX-SEISMIC-Y.anchors", ["A"]),
+        ("component_weight", "cases.SCW-CANT-EX-SEISMIC-Y.expected", {}),
         ("snubber", "cases.marked.states.B", "unknown"),
         ("contact", "cases.inclined.slide.states.T", "unknown"),
         ("lifted", "cases.target.tips.A.support_Fy_N", 0),

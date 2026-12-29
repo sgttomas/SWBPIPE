@@ -151,6 +151,8 @@ fn sorting_a_table_checks_both_off_page_keys_before_writing_any_csv() {
         for direction in [Direction::Ascending, Direction::Descending] {
             for (column, field) in [
                 (Column::Quantity, 36),
+                (Column::SignConvention, 36),
+                (Column::SignConvention, 48),
                 (Column::SiUnit, 36),
                 (Column::SiUnit, 40),
             ] {
@@ -178,6 +180,11 @@ fn sorting_a_table_checks_both_off_page_keys_before_writing_any_csv() {
         }
         for (column, invalid_unit, reason) in [
             (Column::Quantity, false, "Undeclared result kind missing"),
+            (
+                Column::SignConvention,
+                false,
+                "Undeclared result kind missing",
+            ),
             (Column::SiUnit, false, "Undeclared result kind missing"),
             (
                 Column::SiUnit,
@@ -647,4 +654,43 @@ fn a_matching_group_cannot_mask_invalid_trailing_keys_or_an_unindexed_partial_ba
     let old = unindexed.clone();
     unindexed[112..116].copy_from_slice(&old[52..56]);
     assert_eq!(lookup(unindexed), "Invalid solved table");
+}
+
+#[test]
+fn a_sign_order_checks_off_page_combination_metadata_before_writing() {
+    let mut row = value(0);
+    row.basis_ref = Some(Basis::new("combination", "A"));
+    let source = frame(&[value(1), row]);
+    let request = Query {
+        sort: Some(Sort {
+            column: Column::SignConvention,
+            direction: Direction::Ascending,
+        }),
+        offset: 2,
+        ..page()
+    };
+    for (slot, bad) in [
+        (48, 0),
+        (52, 0),
+        (56, 0),
+        (60, 0),
+        (64, 0),
+        (68, 0),
+        (72, 0),
+        (68, u32::MAX),
+        (72, u32::MAX),
+    ] {
+        let mut bytes = source.clone();
+        bytes[60 + slot..64 + slot].copy_from_slice(&bad.to_le_bytes());
+        let table = open(bytes);
+        assert_eq!(table.page(&request).unwrap_err(), "Invalid solved table");
+        let mut output = Vec::new();
+        assert_eq!(
+            table
+                .write_csv(&request, DisplayUnits::Stored, &mut output)
+                .unwrap_err(),
+            "Invalid solved table"
+        );
+        assert!(output.is_empty());
+    }
 }

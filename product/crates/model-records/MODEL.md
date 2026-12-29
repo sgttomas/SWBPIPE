@@ -51,6 +51,12 @@ case that selects one. It also refuses a model that holds test values
 or a pressure load. This holds until DEL-03-03 connects the operating
 and test pressures.
 
+The static solve takes pressure lengthening from each case's entered
+`pressure_elongation` choice. Only cases with an explicit yes go on the
+solver's list of operating cases for this effect. Choosing no or leaving
+the choice unanswered keeps it off. Including it requires the model
+to declare its pressure treatment.
+
 A case can select either a named material basis or an interpolation
 temperature, independently of the temperature load. Each point in a
 named basis belongs to one material. The joint axes use row-major

@@ -6,7 +6,9 @@ order and a private scratch directory. Print the returned report. Run the
 adverse controls from the repository root with
 `python3 -B -m unittest product.runner.verification.engineering.test_engineering`.
 
-The helper reads the 15 independent JSON records as data. It checks the
+The helper reads the 15 original independent JSON records and the
+separate [component weight reference](../../../reference/engineering/component_weight/README.md).
+It checks the
 inventory, original values and request mappings independently of which
 cases succeed. It calls the existing admission, value and typed probes in
 each mode and links one direct observer against each build's libraries.
@@ -17,6 +19,17 @@ state mismatch, new miss, or changed answer still outside its allowance
 fails. Check `unmet` and the outstanding work even when the helper returns.
 
 ## What the readings mean
+
+- Component weight keeps its own data and request pins. Only the base
+  with the original reference checker can lack the package. Both builds
+  use the same 16 new cases even on introduction. Each builds its own
+  gravity actions with the weight probe and generates seismic actions
+  in the solve. Keep the nominal mechanical wall mark and omit the
+  corrosion allowance and pressure declaration. Compare all 87 readings
+  per cantilever case and 93 per fixed-fixed case, including zeros, at
+  both entries in each mode. This adds 1,440 readings per entry and mode
+  to the numerical comparison. The separate pre-removal measurement
+  retains its original population.
 
 - Cancellation uses the three actual tip forces or six separate full-span
   intensities and one joint couple, with both signs and both orders. The

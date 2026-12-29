@@ -124,7 +124,8 @@ def compare_files(folder, answer):
     key = pages[0]["identity"]
     require(key["state"] == prepared["sha256"] and pages[1]["identity"] == key, "table solution")
     headings = pages[0]["columns"]
-    require(headings == pages[1]["columns"] and len(headings) == 11, "table columns")
+    require(headings == pages[1]["columns"] and len(headings) == 12
+            and list(headings[11]) == ["sign_convention", "Sign convention"], "table columns")
     rows = [row for page in pages for row in page["rows"]]
     require(len({row["ordinal"] for row in rows}) == len(rows) == 4, "displacement selection")
     values = [row["value"] for row in rows]
@@ -135,6 +136,8 @@ def compare_files(folder, answer):
             "filtered displacements and stable tie order")
     require(all(row["cells"][7] == "m" and row["cells"][2] == "load_case:tip-load" for row in rows),
             "CSV case and displayed unit")
+    require(all(len(row["cells"]) == 12 and row["cells"][11] == row["sign"] == f"Positive along model {axis}."
+                for row, axis in zip(rows, "YZYZ", strict=True)), "displacement sign convention")
     with (folder / "Selected displacements.csv").open(encoding="utf-8-sig", newline="") as stream:
         records = list(csv.reader(stream, strict=True))
     require(records[:3] == [["Solve", key["solve"]], ["State", key["state"]], ["Revision", str(key["revision"])]],

@@ -40,7 +40,7 @@ use crate::section_basis::bit_equal;
 use open_pipe_stress_correct_norm::norm3;
 use open_pipe_stress_units::{canonical_unit, Dimension};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 type Check = Result<(), String>;
 
@@ -1290,6 +1290,7 @@ pub(crate) fn validate(source: &Value) -> Check {
     let nonlinear = results.iter().any(|r| case_of(r).is_some() && r["kind"] == STATE_CODE);
     let mut modulus: HashMap<&str, Option<String>> = HashMap::new();
     let mut withheld_combinations: Vec<(&str, &str)> = Vec::new();
+    let ended = ended_states(results);
     for record in records {
         require(keys(record, &RECORD_KEYS), "RECORD_SHAPE")?;
         let id = text(&record["combination_id"], "RECORD_SHAPE")?;
@@ -1397,6 +1398,18 @@ pub(crate) fn validate(source: &Value) -> Check {
                 format!("combination {id} withholds {} combined row(s) that could not be formed: {named}", built.withheld.len()), id));
         }
         expected_diagnostics.push(diagnostic(format!("{DIAGNOSTIC_PREFIX}derived:{}", identity(&[id])), DERIVED, "info", format!("combination {id} {DERIVED_TEXT}"), id));
+        let cases = combination_graph.reached(id);
+        for (family, code, severity, (named, text)) in [
+            ("support-states", "COMBINATION_OPERAND_SUPPORT_STATES_DIFFER", "info", state_notice(id, &ended, cases)),
+            ("case-checks", "COMBINATION_OPERAND_CHECKS_NOT_PASSED", "warning", check_notice(id, quality, cases)),
+        ] {
+            if named.is_empty() {
+                continue;
+            }
+            let notice = format!("{DIAGNOSTIC_PREFIX}{family}:{}", identity(&[id]));
+            let refs: Vec<&str> = std::iter::once(id).chain(named).collect();
+            expected_diagnostics.push(json!({"id": notice, "code": code, "severity": severity, "message": text, "source": DIAGNOSTIC_SOURCE, "affected_refs": refs}));
+        }
         if has_maximum {
             expected_diagnostics.push(diagnostic(format!("{DIAGNOSTIC_PREFIX}maximum:{}", identity(&[id])), MAXIMUM_UNAVAILABLE, "info", MAXIMUM_TEXT.to_string(), id));
         }
@@ -1426,6 +1439,126 @@ pub(crate) fn validate(source: &Value) -> Check {
         require(matching.len() == 1 && bit_equal(matching[0], expected), "DIAGNOSTICS")?;
     }
     Ok(())
+}
+
+type EndedStates<'a> = BTreeMap<&'a str, HashMap<&'a str, String>>;
+
+// Why: Normal rows identify friction, but a zero gap and a rest can have identical rows in a mixed set.
+fn ended_states(results: &[Value]) -> EndedStates<'_> {
+    let mut classes = HashSet::new();
+    let mut normals = HashSet::new();
+    let mut absolute = HashMap::new();
+    let mut relative = HashMap::new();
+    let mut states = Vec::new();
+    for row in results {
+        let (Some(case), Some(id)) = (case_of(row), row["entity_ref"].as_str()) else { continue };
+        let key = (case, id);
+        match row["kind"].as_str() {
+            Some("nonlinear_support_active_set_iteration_count") => {
+                let basis = row["metadata"]["basis"].as_str().unwrap_or_default();
+                if let Some(list) = basis.split("; ").find_map(|part| part.strip_prefix("support_classes=")) {
+                    classes.extend(list.split(','));
+                }
+            }
+            Some("nonlinear_support_friction_normal_reaction_input" | "nonlinear_support_friction_normal_reaction_derived") => {
+                normals.insert(key);
+            }
+            Some("nonlinear_support_final_relative_displacement") => { relative.insert(key, &row["value"]); }
+            Some("nonlinear_support_final_displacement") => { absolute.insert(key, &row["value"]); }
+            Some(STATE_CODE) => states.push((key, row)),
+            _ => {}
+        }
+    }
+    let gaps = classes.contains("gap");
+    let rests = classes.contains("lift_off") || classes.contains("one_way");
+    let mut ended = EndedStates::new();
+    for (key, row) in states {
+        let (case, support) = key;
+        let label = match row["value"].as_f64() {
+            Some(3.0) => {
+                let axis = row["metadata"]["location"].as_str().unwrap_or_default().to_ascii_uppercase();
+                let slip = relative.get(&key).or_else(|| absolute.get(&key)).and_then(|v| v.as_f64()).unwrap_or_default();
+                if slip > 0.0 { format!("sliding toward +{axis}") }
+                else if slip < 0.0 { format!("sliding toward -{axis}") }
+                else { "sliding".into() }
+            }
+            Some(2.0) => "holding".into(),
+            Some(0.0) if normals.contains(&key) => "out of contact".into(),
+            Some(value) => match (gaps, rests, value == 1.0) {
+                (true, true, true) => "in contact",
+                (true, true, false) => "out of contact",
+                (true, false, true) => "closed",
+                (true, false, false) => "open",
+                (_, _, true) => "resting",
+                (_, _, false) => "lifted off",
+            }.into(),
+            None => continue,
+        };
+        ended.entry(support).or_default().insert(case, label);
+    }
+    ended
+}
+
+fn named_list<T: AsRef<str>>(items: &[T], join: &str) -> String {
+    let shown: Vec<_> = items.iter().take(8).map(AsRef::as_ref).collect();
+    let mut text = shown.join(join);
+    if items.len() > shown.len() {
+        text.push_str(&format!(" and {} more", items.len() - shown.len()));
+    }
+    text
+}
+
+fn state_notice<'a>(id: &str, ended: &EndedStates<'a>, cases: &[&str]) -> (Vec<&'a str>, String) {
+    let mut names = Vec::new();
+    let mut descriptions = Vec::new();
+    let mut explanation = "";
+    for (&support, states) in ended {
+        let mut order = Vec::new();
+        let mut grouped = HashMap::new();
+        for &case in cases {
+            let Some(label) = states.get(case) else { continue };
+            grouped.entry(label.as_str()).or_insert_with(|| {
+                order.push(label.as_str());
+                Vec::new()
+            }).push(case);
+        }
+        if order.len() < 2 {
+            continue;
+        }
+        names.push(support);
+        if grouped.contains_key("in contact") {
+            explanation = " In contact means the solve treated a rest as resting or a gap as closed. Out of contact means it treated a rest as lifted off or a gap as open.";
+        } else if grouped.contains_key("resting") {
+            explanation = " Resting and lifted off describe contact along the restrained axis, regardless of orientation.";
+        }
+        let mut text = format!("{support} is ");
+        for (i, label) in order.iter().enumerate() {
+            match i {
+                0 => {}
+                1 if order.len() == 2 => text.push_str(" and "),
+                _ if i + 1 == order.len() => text.push_str(", and "),
+                _ => text.push_str(", "),
+            }
+            text.push_str(&format!("{label} in {}", named_list(&grouped[label], ", ")));
+        }
+        descriptions.push(text);
+    }
+    let list = named_list(&descriptions, "; ");
+    (names, format!("combination {id} takes cases in which supports ended in different states: {list}.{explanation} Each case was solved with its own support states, so the combined values do not belong to one state of the line"))
+}
+
+fn check_notice<'a>(id: &str, quality: &[Value], cases: &[&'a str]) -> (Vec<&'a str>, String) {
+    let mut names = Vec::new();
+    let mut descriptions = Vec::new();
+    for &case in cases {
+        let Some(q) = quality.iter().find(|q| q["basis_ref"]["ref_type"] == "load_case" && q["basis_ref"]["ref_id"] == case) else { continue };
+        if let Some(status) = q["solve_quality"].as_str().filter(|s| *s != "checks_passed") {
+            names.push(case);
+            descriptions.push(format!("{case} ({status})"));
+        }
+    }
+    let list = named_list(&descriptions, ", ");
+    (names, format!("combination {id} takes cases whose numerical checks did not pass: {list}. Use its values for inspection only"))
 }
 
 /// One expected diagnostic, whole, as the producer's `diag` states it.
@@ -1631,6 +1764,21 @@ fn spring_applied_load_row(spring: &SpringRow<'_>, case: &str, position: usize) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notices_follow_reached_cases_and_relative_slip() {
+        let quality = |id: &str, status: &str| json!({"basis_ref":{"ref_type":"load_case","ref_id":id},"solve_quality":status});
+        let cases = [quality("cold", "sensitive"), quality("other", "unresolved"), quality("hot", "unresolved"), quality("first", "checks_passed")];
+        let (names, text) = check_notice("range", &cases, &["first", "hot", "cold"]);
+        assert_eq!(names, ["hot", "cold"]);
+        assert_eq!(text, "combination range takes cases whose numerical checks did not pass: hot (unresolved), cold (sensitive). Use its values for inspection only");
+        let row = |kind: &str, value: f64| json!({"kind":kind,"value":value,"entity_ref":"shoe","metadata":{"location":"ux"},
+            "basis_ref":{"ref_type":"load_case","ref_id":"hot"}});
+        let mut rows = [row("nonlinear_support_final_relative_displacement", 1.0), row(STATE_CODE, 3.0), row("nonlinear_support_final_displacement", -2.0)];
+        assert_eq!(ended_states(&rows)["shoe"]["hot"], "sliding toward +UX");
+        rows.reverse();
+        assert_eq!(ended_states(&rows)["shoe"]["hot"], "sliding toward +UX");
+    }
 
     fn exact(terms: &[(f64, f64)]) -> Option<f64> {
         let mut sum = ExactProducts::new();

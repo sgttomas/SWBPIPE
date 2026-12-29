@@ -875,7 +875,7 @@ impl<'a> Topology<'a> {
 
 /// Whether the reducer's offset is read: present, and the mode is not the
 /// honoured `not_solver_consumed` (§3.2, P6).
-fn offset_is_read(component: &PreviewComponent) -> bool {
+pub(super) fn offset_is_read(component: &PreviewComponent) -> bool {
     eccentric_offset(component).is_some()
         && component.mechanics_interface.as_ref().and_then(|i| i.solver_consumption.as_deref()) != Some("not_solver_consumed")
 }

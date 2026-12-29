@@ -8,7 +8,8 @@ from product.reference.archive import encode
 from product.reference.comparison import compare_change, compare_expected
 from ..expected.population import require
 
-KINDS = {"N": "force", "N*m": "moment", "m": "displacement", "rad": "rotation", "Pa": "stress"}
+KINDS = {"N": "force", "N*m": "moment", "m": "displacement", "rad": "rotation", "Pa": "stress",
+         "N/m": "force_per_length"}
 
 
 def bits(number):

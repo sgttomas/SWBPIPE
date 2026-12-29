@@ -26,3 +26,33 @@ example("all displayed headers order the selection natively without re-ranking r
   assert.equal(calls.at(-1)?.args.query.sort,undefined);
   assert.ok(screen.queryByText("Publication order") === null);
 });
+
+example("equal readings keep their own sign in the grid and selection when sorted", async () => {
+  const statements = ["Positive along model Y.", "Absolute sum. Unsigned value with no direction."];
+  const rows = statements.map((sign, i) => {
+    const item = row(i);
+    const cells = [...item.cells];
+    cells[11] = sign;
+    cells[2] = i ? "combination:B" : "load_case:A";
+    cells[6] = "2.37505";
+    cells[8] = "2.375046 mm";
+    return { ...item, value: 2.375046, cells, sign };
+  });
+  const {props, calls} = await client((_, {query}) => page({
+    total: 2,
+    rows: query.sort ? [...rows].reverse() : rows,
+  }));
+  render(<ResultsPanel {...props}/>);
+  const table = await ready();
+  const statement = () => screen.getByLabelText("Sign convention").textContent;
+  assert.equal(statement(), statements[0]);
+  const unsigned = within(table).getByRole("cell", {name: statements[1]});
+  fireEvent.click(unsigned);
+  assert.equal(statement(), statements[1]);
+  click("Sort by Sign convention");
+  const sorted = await ready();
+  assert.deepEqual(calls.at(-1)?.args.query.sort, {column: "sign_convention", direction: "ascending"});
+  assert.equal(within(sorted).getByRole("columnheader", {name: "Sign convention"}).getAttribute("aria-sort"), "ascending");
+  assert.equal(within(sorted).getAllByRole("row")[1].lastElementChild?.textContent, statements[1]);
+  assert.equal(statement(), statements[1]);
+});

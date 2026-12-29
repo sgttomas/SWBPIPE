@@ -1,6 +1,7 @@
 """Compare current engineering inputs at both release builds and expose remaining work."""
 
 from collections import Counter
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +10,7 @@ from product.reference.archive import encode, identity
 from .. import route_bindings
 from ..expected.population import require
 from ..product_source import ProductBuild, product_refusal
-from . import direct, loading, models, uniform
+from . import component_weight, direct, loading, models, uniform
 from .judge import judge
 from .published import Published
 
@@ -47,11 +48,23 @@ FLOAT = "CHECKED-JSON-UNSAFE-INTEGRAL-FLOAT"
 INTEGER = "CHECKED-JSON-UNSAFE-INTEGER"
 
 
-def references(root):
-    files = (root / REFERENCE).glob("*/expected.json")
+# Why: An absent directory alone cannot distinguish introduction from a deleted package.
+PRE_COMPONENT_CHECK = "941b30195a32c5adb7520beffd3790723f28313cc63241cdc6261af978b25ed9"
+
+
+def references(root, *, base=False):
+    folder = root / REFERENCE
+    files = folder.glob("*/expected.json")
     packages = {path.parent.name: json.loads(path.read_bytes()) for path in files}
+    component = packages.pop("component_weight", None)
     require(packages.keys() == REMAINING.keys() and identity(packages) == DATA,
             "engineering reference population or original values changed")
+    if base and not (folder / "component_weight").exists():
+        require(sha256((folder / "check.py").read_bytes()).hexdigest() == PRE_COMPONENT_CHECK,
+                "base lost registered component weight package")
+    else:
+        require(identity(component) == component_weight.DATA, "missing or changed component weight reference")
+        packages["component_weight"] = component
     return packages
 
 
@@ -221,17 +234,38 @@ def check_cancellation(comparison, mode):
             f"{mode} failed cancellation response")
 
 
+def component_results(build, data, mode):
+    results = {}
+    for name, request in component_weight.requests(build, data):
+        count = 87 if name.startswith("SCW-CANT-") else 93
+        for entry in ("value", "typed"):
+            env, findings = attempt(build, request, mode, entry)
+            require(env and not findings, f"component weight refused {name} {entry} {mode}: {findings}")
+            group = component_weight.readings(data, name, env)
+            results["component_weight", name, entry] = name, group, count
+    require(len(results) == 32, "incomplete component weight comparisons")
+    return results
+
+
+def check_component_weight(comparison, mode):
+    for entry in ("value", "typed"):
+        require(comparison["measurements"].get("component_weight/" + entry) == 1440,
+                f"{mode} incomplete component weight comparisons at {entry}")
+    for miss in comparison["misses"]:
+        if miss["reference"] == "engineering/component_weight":
+            require(miss["met"], f"{mode} failed component weight response {miss}")
+
+
 def verify(tools, folder):
     """Use numerical.verify's two existing release builds and its private work directory."""
     left, right = tools
     require(not left.earlier and not right.earlier and left.root != right.root and left.bin != right.bin,
             "independent product builds required")
-    for command in ("value", "typed"):
+    for command in ("value", "typed", "weight"):
         require(not (left.bin / command).samefile(right.bin / command), "shared engineering entry " + command)
     tools = left, right = tuple(map(ProductBuild, tools))
     data = references(right.root)
-    if (left.root / REFERENCE).exists():
-        references(left.root)
+    references(left.root, base=True)
     requests = [*models.requests(data), *models.support_requests(data)]
     require(identity([requests, list(models.hanger_requests(data, None))]) == REQUESTS
             and identity(direct.inputs(data, requests, None)) == DIRECT,
@@ -242,7 +276,10 @@ def verify(tools, folder):
         for mode in MODES:
             old = observe(left, binaries[0], data, requests, mode, route_bindings.restored(left.root))
             new = observe(right, binaries[1], data, requests, mode, route_bindings.restored(right.root))
+            for build, (results, _) in zip(tools, (old, new), strict=True):
+                results.update(component_results(build, data["component_weight"], mode))
             report[mode] = reconcile(old, new, mode)
+            check_component_weight(report[mode], mode)
             check_cancellation(report[mode], mode)
             report[mode]["uniform"] = uniform.check(tools, mode)
     report["unmet"] = sum(not m["met"] for mode in MODES for m in report[mode]["misses"])
