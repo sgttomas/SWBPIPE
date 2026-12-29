@@ -62,8 +62,7 @@ impl<D: OpenDocument> History<'_, D> {
             .checked_add(header)
             .ok_or(overflow)?;
         let largest = self.open_cost.largest.max(copy);
-        // Why: Each open keeps an applied flag for every preceding step, a
-        // transaction, one dependency tree node and the text of its one key.
+        // Why: Each open retains one dependency tree node and a flag per earlier step.
         let key = D::replacement_key();
         let charges = [
             copy,
@@ -80,8 +79,7 @@ impl<D: OpenDocument> History<'_, D> {
             .into_iter()
             .try_fold(self.retained_open_bytes(), usize::checked_add)
             .ok_or(overflow)?;
-        // Why: A replay may retain both caches, the current and staged documents,
-        // and the versions on both sides of a write. All may have detached on edit.
+        // Why: Both caches, current, staged and both sides of a write may each hold a full copy.
         let peak_open_bytes = largest
             .checked_mul(2 * COPIES + 4)
             .and_then(|n| n.checked_add(retained_open_bytes))
