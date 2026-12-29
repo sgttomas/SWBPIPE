@@ -354,6 +354,36 @@ test("CSV coverage needs the filtered table and the save receipts in both unit s
   }
 });
 
+test("operating conditions need both stored assignments and all three links on each case", () => {
+  const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  const { steps } = JSON.parse(readFileSync(new URL("./steps/DEL-10-05/operating-conditions.json", import.meta.url), "utf8"));
+  const samples = steps.filter(s => s.requirements.includes("REQ-012")).map(s => ({
+    ...s, piece:"DEL-10-05", status:"passed", falsified:"failed", observed:[observation(s.read, s.expect)],
+  }));
+  const missing = rows => report({...real, coverage:items, results:{...results(rows), window:"product"}})
+    .unproved.find(r => r.id === "REQ-012")?.missing.find(gap => gap.item === "SOW-057");
+  const stored = samples.filter(s => s.scroll && s.read.includes(" · "));
+  assert.equal(stored.length, 18);
+  assert.equal(missing(stored), undefined);
+  assert.ok(missing(samples.filter(s => s.enter || s.select)));
+  for (const reading of stored) {
+    const [{part}] = reading.items;
+    const rest = samples.filter(s => s !== reading);
+    const gap = {item:"SOW-057", reason:"missing clauses", missingParts:[part]};
+    assert.deepEqual(missing(rest), gap, reading.id);
+    const field = reading.read.split(" · ")[1];
+    const other = stored.find(s => s.items[0].part !== part && s.read.split(" · ")[1] === field);
+    assert.ok(other, reading.id);
+    assert.deepEqual(missing([...rest, {...reading, observed:other.observed}]), gap, reading.id);
+    if (field === "Element") assert.equal(other.expect, reading.expect);
+    else {
+      assert.notEqual(other.expect, reading.expect);
+      const wrong = {...reading.observed[0], value:other.expect};
+      assert.deepEqual(missing([...rest, {...reading, observed:[wrong]}]), gap, reading.id);
+    }
+  }
+});
+
 test("the product declarations alone prove nothing and a direct edit needs both observations", () => {
   const declared = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
   assert.deepEqual(declared.items["SOW-144"], {observe: ["Model records", "Revision"]});
