@@ -92,6 +92,12 @@ impl Library {
 
     /// Read the exact bytes supplied by the native host, without looking up a path.
     pub fn read(file: &str, bytes: &[u8]) -> Result<Self, Unreadable> {
+        if file.contains('\0') {
+            return Err(Unreadable {
+                name: String::new(),
+                reason: "The library file name cannot contain NUL".into(),
+            });
+        }
         if !is_file_name(file) {
             return Err(Unreadable {
                 name: String::new(),
@@ -108,13 +114,18 @@ impl Library {
         }
         let input: Input =
             serde_json::from_str(text).map_err(|error| failure(error.to_string()))?;
+        if input.version.contains('\0') {
+            return Err(failure("The library version cannot contain NUL".into()));
+        }
         if input.version.trim().is_empty() || input.records.is_empty() {
             return Err(failure("Supply a version and named records".into()));
         }
         let mut records = BTreeMap::new();
         let mut unreadable = Vec::new();
         for (index, (name, raw)) in input.records.into_iter().enumerate() {
-            let result = if name.trim().is_empty() || name.trim() != name {
+            let result = if name.contains('\0') {
+                Err("A library record name cannot contain NUL".into())
+            } else if name.trim().is_empty() || name.trim() != name {
                 Err("Supply a nonblank record name without surrounding space".into())
             } else {
                 Canonical::parse(raw.get()).and_then(|row| fields::record(row.text()))
