@@ -22,12 +22,57 @@ pub enum Solver {
 }
 
 /// How one case or combination ended.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "end", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "end", rename_all = "snake_case")]
 pub enum CaseEnd {
     Solved {},
     SolvedWithWarning { warnings: Vec<String> },
     NotSolved { reason: String, places: Vec<String> },
+}
+
+// Why: A derived internally tagged reader buffers an arbitrary tree before checking the case fields.
+impl<'de> Deserialize<'de> for CaseEnd {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, MapAccess, Visitor};
+
+        struct Outcome;
+        impl<'de> Visitor<'de> for Outcome {
+            type Value = CaseEnd;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a recorded case outcome")
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, mut fields: M) -> Result<CaseEnd, M::Error> {
+                let mut end = None;
+                let mut warnings = None;
+                let mut reason = None;
+                let mut places = None;
+                while let Some(key) = fields.next_key::<String>()? {
+                    match key.as_str() {
+                        "end" if end.is_none() => end = Some(fields.next_value::<String>()?),
+                        "warnings" if warnings.is_none() => warnings = Some(fields.next_value()?),
+                        "reason" if reason.is_none() => reason = Some(fields.next_value()?),
+                        "places" if places.is_none() => places = Some(fields.next_value()?),
+                        _ => return Err(M::Error::custom("Unknown or repeated case field.")),
+                    }
+                }
+                match (end.as_deref(), warnings, reason, places) {
+                    (Some("solved"), None, None, None) => Ok(CaseEnd::Solved {}),
+                    (Some("solved_with_warning"), Some(warnings), None, None) => {
+                        Ok(CaseEnd::SolvedWithWarning { warnings })
+                    }
+                    (Some("not_solved"), None, Some(reason), Some(places)) => {
+                        Ok(CaseEnd::NotSolved { reason, places })
+                    }
+                    _ => Err(M::Error::custom(
+                        "The case fields do not match its outcome.",
+                    )),
+                }
+            }
+        }
+        input.deserialize_map(Outcome)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,11 +160,18 @@ fn label_digest(target: &str, texts: [&str; 3]) -> String {
 impl Store {
     pub(crate) fn state_hash(&self, id: i64) -> Result<String, ProjectError> {
         let database = self.holder("state", id);
+        // Why: A table lookup has no grant for anything longer than the 64-byte model hash.
         self.link
-            .prepare_cached(&format!("SELECT hash FROM {database}.state WHERE id = ?1"))?
-            .query_row([id], |row| row.get(0))
+            .prepare_cached(&format!(
+                "SELECT CASE WHEN octet_length(hash) <= 64 THEN hash END AS hash
+                 FROM {database}.state WHERE id = ?1"
+            ))?
+            .query_row([id], |row| row.get::<_, Option<String>>(0))
             .optional()?
-            .ok_or_else(|| ProjectError::Damaged("It names a model state it does not hold.".into()))
+            .ok_or_else(|| {
+                ProjectError::Damaged("It names a model state it does not hold.".into())
+            })?
+            .ok_or_else(|| ProjectError::Damaged("A model state hash is too long.".into()))
     }
 
     fn solve_known(&self, name: &str) -> Result<bool, ProjectError> {
@@ -203,37 +255,70 @@ impl Store {
     // Why: SQLite keeps the sizes, so the list is priced before any of it is read.
     fn history_price(&self) -> Result<u64, ProjectError> {
         const STRING: u64 = size_of::<String>() as u64;
-        // Why: Serde buffers each internally tagged case as values with a payload and a discriminant.
-        const TAGGED: u64 = size_of::<(String, u64)>() as u64;
         let mut bytes = memory::FIXED;
         let mut scratch = 0;
         for database in self.databases() {
-            for (table, text, lists) in [
-                ("state", "0", "0"),
-                ("save", "octet_length(recorded)", "0"),
-                ("solve", "octet_length(name)", "octet_length(head)"),
+            // Why: SQLite can hold a long text even in an integer column.
+            let bad_count: bool = self.link.query_row(
+                &format!(
+                    "SELECT EXISTS(SELECT 1 FROM {database}.layout WHERE typeof(rows) != 'integer')"
+                ),
+                [],
+                |row| row.get(0),
+            )?;
+            if bad_count {
+                return Err(ProjectError::Damaged(
+                    "A layout has an invalid row count.".into(),
+                ));
+            }
+            // Why: SQLite may copy the whole annotation key during lookup, including the six-byte prefix.
+            let target = "solve:".len() + crate::NAME_BYTES;
+            // Why: Each solve keeps its own 64-byte state hash. Even an extended UTC timestamp is shorter.
+            for (table, text, lists, invalid) in [
+                (
+                    "state",
+                    "0",
+                    "0",
+                    "octet_length(hash) > 64 OR octet_length(recorded) > 64 OR octet_length(digest) > 64",
+                ),
+                (
+                    "save",
+                    "octet_length(recorded)",
+                    "0",
+                    "typeof(state) != 'integer' OR octet_length(recorded) > 64 OR octet_length(digest) > 64",
+                ),
+                (
+                    "solve",
+                    "octet_length(name)",
+                    "octet_length(head)",
+                    "typeof(state) != 'integer' OR typeof(layout) != 'integer'",
+                ),
                 (
                     "annotation",
                     "octet_length(name) + octet_length(notes)",
                     "octet_length(tags)",
+                    &format!("octet_length(target) > {target} OR octet_length(digest) > 64"),
                 ),
             ] {
-                let (rows, plain, total, largest): (u64, u64, u64, u64) = self.link.query_row(
-                    &format!(
-                        "SELECT count(*), ifnull(sum({text}), 0),
-                         ifnull(sum({lists}), 0), ifnull(max({lists}), 0) FROM {database}.{table}"
-                    ),
-                    [],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-                )?;
+                let sql = format!(
+                    "SELECT count(*), ifnull(sum({text}), 0),
+                     ifnull(sum({lists}), 0), ifnull(max({lists}), 0),
+                     count(*) FILTER (WHERE {invalid}) FROM {database}.{table}"
+                );
+                let (rows, plain, total, largest, damaged): (u64, u64, u64, u64, bool) =
+                    self.link.query_row(&sql, [], |row| row.try_into())?;
+                if damaged {
+                    return Err(ProjectError::Damaged(format!(
+                        "The {table} table has an invalid history field."
+                    )));
+                }
                 if table != "annotation" {
                     self.complete(database, table, rows)?;
                 }
                 // Why: Even an empty string needs two quotes and a separator. A grown vector can hold twice its length.
                 let retained = (total / 3).saturating_mul(2 * STRING);
-                // Why: Only the list being decoded also holds its old allocation and, for a case, the buffered values.
-                let extra = STRING + if table == "solve" { 2 * TAGGED } else { 0 };
-                scratch = scratch.max((largest / 3).saturating_mul(extra));
+                // Why: Only the list being decoded also holds its old allocation during growth.
+                scratch = scratch.max((largest / 3).saturating_mul(STRING));
                 bytes = bytes
                     .saturating_add(rows.saturating_mul(2048))
                     .saturating_add(plain.saturating_mul(12))

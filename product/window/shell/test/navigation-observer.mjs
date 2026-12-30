@@ -6,6 +6,30 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
   const request = name => call(name,new TextEncoder().encode(JSON.stringify({id:"inspect",request:"window",arguments:{}})));
   const state = async () => ({view:await request("read_model"),history:await request("read_history")});
   const o = outcome.navigation = {};
+  if (step.id==="find-reaction") {
+    const [row,...others]=list(".results-grid tbody tr");
+    if (!row || others.length) throw Error("Expected one filtered result");
+    const grid=row.closest(".results-grid");
+    const sign=row.querySelector('[data-column="sign_convention"]');
+    const start=grid.scrollLeft;
+    try {
+      grid.scrollLeft=grid.scrollWidth;
+      // Why: The sticky header and a horizontal scrollbar can leave less than a full row in view.
+      const bounds=grid.getBoundingClientRect();
+      const top=grid.querySelector("thead th").getBoundingClientRect().bottom;
+      const bottom=bounds.top+grid.clientTop+grid.clientHeight;
+      const body=row.getBoundingClientRect();
+      const range=document.createRange();
+      range.selectNodeContents(sign);
+      const lines=[...range.getClientRects()];
+      const visible=lines.length>0 && lines.every(line=>line.width>0 && line.height>0 &&
+        [line.top+1,line.bottom-1].every(y=>sign.contains(document.elementFromPoint(line.left+line.width/2,y))));
+      o.result={component:row.querySelector('[data-column="component"]').innerText,sign:sign.innerText,
+        complete:body.top>=top && body.bottom<=bottom && visible};
+    } finally {
+      grid.scrollLeft=start;
+    }
+  }
   if (step.id==="enumerate" || step.id.startsWith("only-")) {
     o.inventory=list(".record-list [data-record-id]").filter(drawn).map(r=>[r.dataset.recordKind,r.dataset.recordId]);
   }
@@ -69,6 +93,29 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
       }
     }
   }
+  if (step.id==="ratio-start" || step.id==="ratio-end") {
+    o.native=await state();
+    o.input=window.viewInput;
+    o.solve=readingTarget("Solve to evaluate").value;
+  }
+  if (step.id.startsWith("ratio-pick-")) {
+    const [,,action,index]=step.id.split("-");
+    if (!["click","enter","space"].includes(action)) throw Error("Unknown ratio action "+action);
+    const cells=list('.ratio-grid tbody td[data-column="ratio"]').filter(drawn);
+    o.ratios=cells.map(cell=>cell.textContent);
+    o.solve=readingTarget("Solve to evaluate").value;
+    const cell=cells[index], row=cell.closest("tr");
+    row.focus();
+    cell.scrollIntoView({block:"center",behavior:"instant"});
+    const box=cell.getBoundingClientRect();
+    if (!cell.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))) throw Error("Ratio is covered");
+    const before=JSON.stringify(window.viewInput);
+    if (action==="click") cell.click();
+    else row.dispatchEvent(new KeyboardEvent("keydown",{key:action==="enter"?"Enter":" ",bubbles:true,cancelable:true}));
+    await until(()=>JSON.stringify(window.viewInput)!==before,3500,"a new drawing selection for "+step.id);
+    await pause();
+  }
+  if (step.id==="ratio-member") o.buttons=list(".ratio-detail button").filter(drawn).map(button=>button.textContent);
   if (!target) return;
   const inFrame = (item,clip) => {
     const box=item.getBoundingClientRect(), area=clip.getBoundingClientRect();
@@ -124,6 +171,10 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
   }
   o.delta=[changed(point,blank,18),changed(point,restored,18),changed(other,blank,6)];
 }
+
+if (import.meta.main) test("an unknown ratio action cannot become a Space press", async () => {
+  await assert.rejects(observeNavigation({id:"ratio-pick-other-0"},{},null,{}),/Unknown ratio action/);
+});
 
 if (import.meta.main) test("case observations distinguish visible and cleared links", async t => {
   const prior=globalThis.document;

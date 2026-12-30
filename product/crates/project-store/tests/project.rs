@@ -252,6 +252,28 @@ fn confined(path: &Path, also_readable: &str) -> std::process::Output {
 
 #[test]
 fn a_moved_and_a_copied_file_each_open_whole_with_nothing_else_readable() {
+    // Why: Other saves in this test process can occupy the single directory sync worker after rename.
+    const CHILD: &str = "SWBPIPE_TRIAL_MOVE_COPY";
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "a_moved_and_a_copied_file_each_open_whole_with_nothing_else_readable",
+                "--nocapture",
+            ])
+            .env_clear()
+            .env("TMPDIR", std::env::temp_dir())
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stdout);
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && text.contains("move and copy checked"),
+            "{text}\n{errors}"
+        );
+        return;
+    }
     let folder = Folder::new();
     let (project, first, model) = filled();
     let expected = given([&first, &model], &model);
@@ -295,6 +317,7 @@ fn a_moved_and_a_copied_file_each_open_whole_with_nothing_else_readable() {
             .exists([])
             .unwrap()
     );
+    println!("move and copy checked");
 }
 
 #[test]

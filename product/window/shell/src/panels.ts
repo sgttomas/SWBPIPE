@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { SelectionKey } from "@swbpipe/app";
-import type { Location } from "./features/workspace/modelSelection.js";
+import type { LocateResult } from "./features/workspace/modelSelection.js";
 import type { Session, Snapshot } from "./session.js";
 
 export type PanelProps = Readonly<{
@@ -10,7 +10,7 @@ export type PanelProps = Readonly<{
   initialSolve?: string;
   selected?: SelectionKey;
   onSelect?: (key: SelectionKey) => void;
-  onLocateResult?: (location: Location | undefined, refreshOf?: Location) => void;
+  onLocateResult?: LocateResult;
   solveActions?: readonly { id: string; label: string; open: (solve: string) => void }[];
 }>;
 

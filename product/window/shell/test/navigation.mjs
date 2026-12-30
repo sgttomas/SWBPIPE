@@ -3,6 +3,7 @@ import {test} from "node:test";
 import {copyFileSync,readFileSync} from "node:fs";
 import {join} from "node:path";
 import {distant,inventory,junction,pairs,places,results} from "./navigation-cases.mjs";
+import {checkRatio,ratioScenario} from "./navigation-ratio.mjs";
 
 const edits=[
   ["bend","elbow0","flexibility_in_plane",1.45,"1"],["valve","gate1","component_weight",48,"kg"],
@@ -109,8 +110,8 @@ function redo(steps) {
 
 export async function checkNavigation(work, run, runner, schema) {
   const {choices}=await import("../../../checks/real-window/choices.mjs");
-  const plans=runner.discover(join(work,"product/checks/real-window/steps")).filter(item=>item.piece==="DEL-10-04");
-  const scenario=name=>plans.find(plan=>plan.file.endsWith("/"+name+".json"));
+  const plans=runner.discover(join(work,"product/checks/real-window/steps"));
+  const scenario=(name,piece="DEL-10-04")=>plans.find(plan=>plan.piece===piece && plan.file.endsWith("/"+name+".json"));
   let count=0;
   async function observe({steps,setup,supplied},targets={}) {
     const probes=Object.fromEntries(Object.entries(targets).map(([step,{point,controls,before}])=>
@@ -158,7 +159,10 @@ export async function checkNavigation(work, run, runner, schema) {
   original.records.find(row=>row.id==="leg").kept[0].bytes[0]^=1;
   assert.throws(()=>checkRetained(retained,original),assert.AssertionError);
 
-  const linked=await observe(scenario("follow-a-reading"),results());
+  const reading=scenario("follow-a-reading");
+  const linked=await observe(reading,results());
+  const sign=reading.steps.find(step=>step.id==="reaction-body").expect;
+  assert.deepEqual(linked["find-reaction"].navigation.result,{component:"Fy",sign,complete:true});
   assert.match(linked["force-at-end"].navigation.labels[0][1],/End j958\.000 N$/);
   assert.throws(()=>checkPlace(linked["force-at-end"].navigation,{...results()["force-at-end"],kind:"node",id:"n5"}),assert.AssertionError);
   for (const id of ["read-signed-moved","read-signed-removed"]) {
@@ -170,6 +174,8 @@ export async function checkNavigation(work, run, runner, schema) {
   assert.deepEqual(linked["load-from-case"].navigation.cases,["Select out-force in out"]);
   assert.deepEqual(linked["load-at-drawing"].navigation.cases,["Select back-moment in back"]);
   assert.deepEqual(linked["leave-load-in-drawing"].navigation.cases,[]);
+  const ratios=ratioScenario(scenario("stress-ratio","DEL-08-01"));
+  checkRatio(await observe(ratios,ratios.targets));
   const pair=pairs();
   await observe(pair,pair.targets);
   console.log("Checked the browser inventory, retained fields, native history and shared locations in the installed window");

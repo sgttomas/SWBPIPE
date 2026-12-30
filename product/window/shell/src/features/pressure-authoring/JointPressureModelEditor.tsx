@@ -1,3 +1,4 @@
+import {RecordOptions} from "../entry/recordOptions.js";
 import { useState } from "react";
 import type { TableRow } from "@swbpipe/tables";
 import { Commit, Current, Input, quantity, text } from "../entry/controls.js";
@@ -13,8 +14,7 @@ export function JointPressureModelEditor({project,records}: EntryProps) {
     <summary>Joint pressure model</summary>
     <label>Expansion joint
       <select aria-label="Expansion joint" value={id} onChange={event => setId(event.target.value)}>
-        <option value="">Choose…</option>
-        {components.map(row => <option key={row.id}>{row.id}</option>)}
+        <RecordOptions ids={components.map(row => row.id)}/>
       </select>
     </label>
     {component && <Editor key={component.id} component={component}/>}
@@ -40,7 +40,7 @@ function Editor({component}:{component:TableRow}) {
   const [kind,setKind] = useState("");
   return <section aria-label="Joint pressure model"><h3>Joint pressure model</h3>
     <p>The effective area is explicit user data. Pressure magnitude comes from the case region that lists this connector.</p>
-    <Current row={component} fields={["pressure_model",...pressureFields]}/>
+    <Current recordPrompt="Choose…" row={component} fields={["pressure_model",...pressureFields]}/>
     <Commit label="Apply joint pressure model" build={data => jointEdit(component,kind,data)}>
       <label>Joint pressure model kind
         <select aria-label="Joint pressure model kind" value={kind} onChange={event => setKind(event.target.value)}>

@@ -345,7 +345,7 @@ impl Scan<'_> {
     /// Scans a string whose opening quote was consumed; prices its owned copy.
     /// Returns whether it decodes to the `RawValue` token. A key of a struct
     /// the decoder builds is also matched against its field names (`field`).
-    fn string(&mut self, mut field: Option<&mut FieldMatch>) -> Result<bool, IngressInvalid> {
+    fn string(&mut self, mut field: Option<&mut FieldMatch>) -> Result<(bool, u64), IngressInvalid> {
         let mut decoded: u64 = 0;
         let mut escaped = false;
         let mut token_match = true;
@@ -422,7 +422,7 @@ impl Scan<'_> {
         if escaped {
             self.largest_scratch = self.largest_scratch.max(decoded.saturating_add(SCRATCH_ESCAPE_SLACK));
         }
-        Ok(token_match && token_pos == RAW_VALUE_TOKEN.len())
+        Ok((token_match && token_pos == RAW_VALUE_TOKEN.len(), decoded))
     }
 
     fn digits(&mut self) -> u64 {
@@ -548,6 +548,22 @@ pub(crate) fn prescan_regions(input: &[u8], root: &'static RegionStruct) -> Resu
 }
 
 fn scan(input: &[u8], root: Option<&'static RegionStruct>) -> Result<(IngressBound, RegionBytes), IngressInvalid> {
+    scan_with(input, root, |_| Some(()))
+}
+
+// Why: Commands can price their own parser during validation without changing solve or region estimates.
+pub(crate) enum Token {
+    String { key: bool, decoded: u64, quoted: u64 },
+    Number(u64),
+    Literal,
+    Group { object: bool, entries: u64, depth: u64 },
+}
+
+pub(crate) fn scan_with(
+    input: &[u8],
+    root: Option<&'static RegionStruct>,
+    mut observe: impl FnMut(Token) -> Option<()>,
+) -> Result<(IngressBound, RegionBytes), IngressInvalid> {
     if let Err(error) = std::str::from_utf8(input) {
         return Err(invalid("invalid UTF-8", error.valid_up_to()));
     }
@@ -573,6 +589,8 @@ fn scan(input: &[u8], root: Option<&'static RegionStruct>) -> Result<(IngressBou
             }
             return Err(invalid("unexpected end of input", scan.index));
         };
+        let start = scan.index;
+        let mut price = |token| observe(token).ok_or(invalid("input too large to price", start));
         let mut value_done = false;
         match expect {
             Expect::Done => return Err(invalid("trailing characters", scan.index)),
@@ -598,7 +616,8 @@ fn scan(input: &[u8], root: Option<&'static RegionStruct>) -> Result<(IngressBou
                             expect = if byte == b'{' { Expect::KeyOrObjectEnd } else { Expect::ValueOrArrayEnd };
                         }
                         b'"' => {
-                            scan.string(None)?;
+                            let (_, decoded) = scan.string(None)?;
+                            price(Token::String { key: false, decoded, quoted: (scan.index - start) as u64 })?;
                             value_done = true;
                         }
                         b't' => {
@@ -616,6 +635,7 @@ fn scan(input: &[u8], root: Option<&'static RegionStruct>) -> Result<(IngressBou
                         b'-' | b'0'..=b'9' => {
                             scan.index -= 1;
                             scan.number()?;
+                            price(Token::Number((scan.index - start) as u64))?;
                             value_done = true;
                         }
                         _ => return Err(invalid("expected a value", scan.index - 1)),
@@ -633,9 +653,11 @@ fn scan(input: &[u8], root: Option<&'static RegionStruct>) -> Result<(IngressBou
                         Ctx::Struct(table) => Some(FieldMatch::new(table)),
                         _ => None,
                     };
-                    if scan.string(field.as_mut())? {
+                    let (reserved, decoded) = scan.string(field.as_mut())?;
+                    if reserved {
                         return Err(invalid("reserved RawValue token key", scan.index));
                     }
+                    price(Token::String { key: true, decoded, quoted: (scan.index - start) as u64 })?;
                     key_field = field.and_then(|field| field.matched());
                     expect = Expect::Colon;
                 } else {
@@ -665,6 +687,15 @@ fn scan(input: &[u8], root: Option<&'static RegionStruct>) -> Result<(IngressBou
             }
         }
         if value_done {
+            match byte {
+                b']' | b'}' => price(Token::Group {
+                    object: stack[depth].object,
+                    entries: stack[depth].count,
+                    depth: (depth + 1) as u64,
+                })?,
+                b't' | b'f' | b'n' => price(Token::Literal)?,
+                _ => {}
+            }
             if depth == 0 {
                 expect = Expect::Done;
             } else {

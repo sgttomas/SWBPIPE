@@ -151,6 +151,189 @@ fn sqlite_is_measured_by_what_it_asks_for() {
 }
 
 #[test]
+fn an_older_solve_never_copies_an_oversized_state_hash() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("healthy.swbpipe");
+    let broken = folder.file("broken.swbpipe");
+    let first = Model::from_records(support::complete()).unwrap();
+    let latest = changed(&first, 44.0);
+    {
+        let project = Project::new().unwrap();
+        record(&project, &first, "older", &rows(1.0)[..1]);
+        project.save(&path, &first, &free()).unwrap();
+        project.save(&path, &latest, &free()).unwrap();
+    }
+    std::fs::copy(&path, &broken).unwrap();
+    damage(
+        &broken,
+        "UPDATE state SET hash = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1",
+    );
+    let open = |path: &Path| {
+        cells();
+        let opened = Project::open(path, &free()).unwrap();
+        assert_eq!(opened.model.stored(), latest.stored());
+        assert!(cells().is_empty());
+        opened.project
+    };
+    let pool = free();
+    open(&path).verify("older", &pool).unwrap();
+    let price = pool.most();
+    assert_eq!(cells().len(), 2);
+    assert!(price > FIXED);
+    let old_time = folder.file("old-time.swbpipe");
+    std::fs::copy(&path, &old_time).unwrap();
+    // Why: The time belongs to the history. A solve with its original model is still verifiable.
+    damage(
+        &old_time,
+        "UPDATE state SET recorded = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1",
+    );
+    for file in [&path, &broken, &old_time] {
+        let bad_history = file != &path;
+        let bad_hash = file == &broken;
+        for visited in [false, true] {
+            let ready = || {
+                let project = open(file);
+                if visited {
+                    let history = project.history(&free());
+                    if bad_history {
+                        assert!(matches!(history, Err(ProjectError::Damaged(_))));
+                    } else {
+                        assert_eq!(history.unwrap().len(), 2);
+                    }
+                    assert!(cells().is_empty());
+                }
+                project
+            };
+            let project = ready();
+            // Why: Looking up the table has no grant and must not copy unbounded state text.
+            let (table, held) = support::below::live_peak(|| project.table("older"));
+            println!("Table {file:?}, visited {visited}, held {held}");
+            assert!(cells().is_empty());
+            assert!(held < 512 * 1024, "table held {held}");
+            if bad_hash {
+                assert!(
+                    matches!(table, Err(ProjectError::Damaged(reason)) if reason.contains("older"))
+                );
+            } else {
+                assert_eq!(table.unwrap().len(), 2);
+            }
+            for limit in [price, price - 1, FIXED, FIXED - 1, 0] {
+                let project = ready();
+                let pool = Pool::of(limit);
+                let (result, held) = support::below::live_peak(|| project.verify("older", &pool));
+                let taken = pool.most();
+                println!("Verify limit {limit}, took {taken}, held {held}");
+                assert_eq!(pool.now(), 0);
+                if taken == 0 {
+                    assert!(held < 512 * 1024, "verify held {held} before the grant");
+                } else {
+                    assert!(held <= taken, "verify held {held} of {taken}");
+                }
+                if limit < price {
+                    assert!(matches!(result, Err(ProjectError::Memory { .. })));
+                    assert_eq!(
+                        taken,
+                        if bad_history && limit >= FIXED {
+                            FIXED
+                        } else {
+                            0
+                        }
+                    );
+                } else {
+                    assert_eq!(taken, price);
+                    if !bad_hash {
+                        result.unwrap();
+                        assert_eq!(cells().len(), 2);
+                        continue;
+                    }
+                    assert!(
+                        matches!(result, Err(ProjectError::Damaged(reason)) if reason.contains("older"))
+                    );
+                }
+                assert!(cells().is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn reading_an_older_model_takes_the_cache_before_measuring_the_row() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("models.swbpipe");
+    let earlier = Model::from_records(support::complete()).unwrap();
+    let latest = changed(&earlier, 44.0);
+    let state = earlier.state_id();
+    {
+        let project = Project::new().unwrap();
+        project.save(&path, &earlier, &free()).unwrap();
+        project.save(&path, &latest, &free()).unwrap();
+    }
+    let sound = folder.file("sound.swbpipe");
+    std::fs::copy(&path, &sound).unwrap();
+    let read = |limit| {
+        let opened = Project::open(&path, &free()).unwrap();
+        assert_eq!(opened.model.stored(), latest.stored());
+        let pool = Pool::of(limit);
+        cells();
+        let (answer, held) = support::below::live_peak(|| opened.project.model(&state, &pool));
+        let taken = pool.most();
+        println!("Earlier model limit {limit}, took {taken}, held {held}");
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        if taken == 0 {
+            assert!(held < 512 * 1024, "model held {held} before its grant");
+        } else {
+            assert!(held <= taken, "model held {held} of {taken}");
+        }
+        (answer, taken)
+    };
+    let (model, price) = read(u64::MAX);
+    assert_eq!(model.unwrap().stored(), earlier.stored());
+    assert!(price > FIXED);
+    // Why: A damaged history time leaves the earlier model intact.
+    for fields in [
+        &["recorded"][..],
+        &["bytes"],
+        &["weight"],
+        &["recorded", "bytes"],
+    ] {
+        std::fs::copy(&sound, &path).unwrap();
+        for field in fields {
+            damage(
+                &path,
+                &format!(
+                    "UPDATE state SET {field} = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1"
+                ),
+            );
+        }
+        for limit in [0, FIXED - 1] {
+            let (refused, taken) = read(limit);
+            assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+            assert_eq!(taken, 0);
+        }
+        if fields == ["recorded"] {
+            assert!(matches!(
+                read(price - 1).0,
+                Err(ProjectError::Memory { .. })
+            ));
+            let (valid, taken) = read(price);
+            assert_eq!(valid.unwrap().stored(), earlier.stored());
+            assert_eq!(taken, price);
+        } else {
+            for limit in [FIXED, u64::MAX] {
+                let (refused, taken) = read(limit);
+                assert!(matches!(refused, Err(ProjectError::Database(_))));
+                assert_eq!(taken, FIXED);
+            }
+        }
+    }
+}
+
+#[test]
 fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     let _alone = alone();
     let folder = Folder::new();
@@ -2005,7 +2188,7 @@ fn history_holds_the_places_and_warnings_of_each_case_inside_its_grant() {
     let project = Project::new().unwrap();
     record(&project, &model, "prior", &rows(1.0)[..1]);
     let prior = project.context("prior", &free()).unwrap();
-    // Why: One more item grows the decoded vector while the tagged case still holds its input.
+    // Why: The growing list briefly holds both allocations alongside the input text.
     let mut places = vec![String::new(); 174_761];
     let outcomes: Vec<_> = model
         .records()
@@ -2096,4 +2279,281 @@ fn history_holds_the_growing_list_of_tags_inside_its_grant() {
     project.save(&path, &model, &free()).unwrap();
     let opened = Project::open(&path, &free()).unwrap().project;
     check_history_grant(&opened, check);
+}
+
+#[test]
+fn history_holds_one_case_full_of_places_inside_its_grant() {
+    use swbpipe_project_store::{CaseEnd, CaseOutcome};
+
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("places.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let state = project.record_state(&model, &free()).unwrap();
+    // Why: Growing one list just past a power of two leaves no other list's allowance to borrow.
+    let outcomes = vec![CaseOutcome {
+        basis: "load_case".into(),
+        id: "case".into(),
+        result: CaseEnd::NotSolved {
+            reason: "blocked".into(),
+            places: vec![String::new(); 131_073],
+        },
+    }];
+    let blocked = table("blocked", &state, &[], false);
+    project
+        .record_solve(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &blocked,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "trial",
+                cases: outcomes.clone(),
+            },
+            &free(),
+        )
+        .unwrap();
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    check_history_grant(&opened, |head| {
+        assert_eq!(head.solves.len(), 1);
+        assert_eq!(head.solves[0].cases, outcomes);
+    });
+}
+
+#[test]
+fn history_rejects_malformed_case_lists_inside_its_grant() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("history.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "earlier", &rows(1.0)[..1]);
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+
+    // Why: The record is readable as JSON, but each place must be a string.
+    let item = format!("{}0{}", "[".repeat(110), "]".repeat(110));
+    let places = vec![item.as_str(); 4500].join(",");
+    damage(
+        &path,
+        &format!(
+            "UPDATE solve SET head = json_set(head, '$.cases[2].result.places', json('[{places}]'))"
+        ),
+    );
+    let read = |limit| {
+        let project = Project::open(&path, &free()).unwrap().project;
+        let pool = Pool::of(limit);
+        cells();
+        let (answer, held) = support::below::live_peak(|| project.history(&pool));
+        let taken = pool.most();
+        println!("Case list limit {limit}, took {taken}, held {held}");
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        if taken == 0 {
+            assert!(held < 512 * 1024, "loaded {held} before the grant");
+        } else {
+            assert!(held <= taken, "history held {held} of {taken}");
+        }
+        (answer, taken)
+    };
+    let (answer, taken) = read(u64::MAX);
+    assert!(matches!(answer, Err(ProjectError::Damaged(reason)) if reason.contains("earlier")));
+    let (exact, reserved) = read(taken);
+    assert_eq!(reserved, taken);
+    assert!(matches!(exact, Err(ProjectError::Damaged(reason)) if reason.contains("earlier")));
+    for limit in [taken - 1, 0] {
+        assert!(matches!(read(limit).0, Err(ProjectError::Memory { .. })));
+    }
+}
+
+#[test]
+fn history_checks_damaged_fields_inside_its_grant() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("sound.swbpipe");
+    let broken = folder.file("broken.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let rows = rows(1.0);
+    // Why: Each solve retains a copy of the same hash. Only the latest save is checked on open.
+    for n in 0..16 {
+        record(&project, &model, &format!("run{n}"), &rows[..1]);
+    }
+    let name = "s".repeat(swbpipe_project_store::NAME_BYTES);
+    record(&project, &model, &name, &rows[..1]);
+    let label = Annotation {
+        name: "Δ".repeat(4096),
+        tags: vec!["t".repeat(4096)],
+        notes: "note".repeat(4096),
+    };
+    project.label_solve(&name, &label, &free()).unwrap();
+    project.save(&path, &model, &free()).unwrap();
+    project
+        .save(&path, &changed(&model, 44.0), &free())
+        .unwrap();
+    let sound = Project::open(&path, &free()).unwrap().project;
+    metered("healthy history", |pool| sound.history(pool));
+    let healthy = free();
+    let history = sound.history(&healthy).unwrap();
+    assert_eq!(history[0].solves.last().unwrap().label, label);
+
+    for (table, column) in [
+        ("state", "recorded"),
+        ("state", "hash"),
+        ("state", "digest"),
+        ("save", "digest"),
+        ("save", "recorded"),
+        ("annotation", "digest"),
+        ("annotation", "target"),
+        ("save", "state"),
+        ("solve", "state"),
+        ("solve", "layout"),
+        ("layout", "rows"),
+    ] {
+        std::fs::copy(&path, &broken).unwrap();
+        let filter = if table == "annotation" {
+            ""
+        } else {
+            "WHERE id = 1"
+        };
+        // Why: Embedded zeros distinguish the byte size from SQLite's text length.
+        damage(
+            &broken,
+            &format!("UPDATE {table} SET {column} = CAST(zeroblob(10000000) AS TEXT) {filter}"),
+        );
+        let project = Project::open(&broken, &free()).unwrap().project;
+        let read = |limit| {
+            let pool = Pool::of(limit);
+            cells();
+            let (answer, held) = peak(|| project.history(&pool));
+            let taken = pool.most();
+            println!("{table}.{column} limit {limit}, took {taken}, held {held}");
+            assert!(cells().is_empty());
+            assert_eq!(pool.now(), 0);
+            (answer, taken, held)
+        };
+        let (answer, taken, held) = read(healthy.most());
+        assert!(
+            matches!(answer, Err(ProjectError::Damaged(_))),
+            "{table}.{column}"
+        );
+        assert!(held <= taken, "{table}.{column} held {held} of {taken}");
+        let (exact, _, held) = read(taken);
+        assert!(matches!(exact, Err(ProjectError::Damaged(_))));
+        assert!(held <= taken);
+        for limit in [taken - 1, 0] {
+            let (refused, _, held) = read(limit);
+            assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+            assert!(held < 512 * 1024, "loaded {held} bytes before the grant");
+        }
+    }
+}
+
+#[test]
+fn opening_checks_only_the_latest_save_inside_its_grant() {
+    use rusqlite::types::Type;
+
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("sound.swbpipe");
+    let broken = folder.file("broken.swbpipe");
+    let first = Model::from_records(support::complete()).unwrap();
+    let last = changed(&first, 44.0);
+    {
+        let project = Project::new().unwrap();
+        project.save(&path, &first, &free()).unwrap();
+        project.save(&path, &last, &free()).unwrap();
+    }
+    let open = |path: &Path, limit| {
+        let pool = Pool::of(limit);
+        cells();
+        let (answer, held) = support::below::live_peak(|| Project::open(path, &pool));
+        let taken = pool.most();
+        println!("Open limit {limit}, took {taken}, held {held}");
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        if taken == 0 {
+            assert!(held < 512 * 1024, "loaded {held} before the grant");
+        } else {
+            assert!(held <= taken, "opening held {held} of {taken}");
+        }
+        (answer, taken)
+    };
+    let (opened, full) = open(&path, u64::MAX);
+    assert_eq!(opened.unwrap().model.stored(), last.stored());
+    assert_eq!(open(&path, full).0.unwrap().model.stored(), last.stored());
+    for limit in [full - 1, 0] {
+        assert!(matches!(
+            open(&path, limit).0,
+            Err(ProjectError::Memory { .. })
+        ));
+    }
+    for (table, column, wrong_type) in [
+        ("save", "recorded", None),
+        ("save", "digest", None),
+        ("state", "hash", None),
+        ("save", "state", Some(Type::Text)),
+        ("save", "state", Some(Type::Blob)),
+        ("state", "bytes", Some(Type::Text)),
+        ("state", "bytes", Some(Type::Blob)),
+        ("state", "bytes", Some(Type::Real)),
+        ("state", "weight", Some(Type::Text)),
+        ("state", "weight", Some(Type::Blob)),
+        ("state", "weight", Some(Type::Real)),
+    ] {
+        println!("Damaged {table}.{column} {wrong_type:?}");
+        std::fs::copy(&path, &broken).unwrap();
+        let value = match wrong_type {
+            Some(Type::Blob) => "zeroblob(10000000)",
+            Some(Type::Real) => "1.5",
+            _ => "CAST(zeroblob(10000000) AS TEXT)",
+        };
+        damage(
+            &broken,
+            &format!("UPDATE {table} SET {column} = {value} WHERE id = 2"),
+        );
+        let check = |limit| {
+            let (answer, taken) = open(&broken, limit);
+            let refusal = answer.err().expect("opened a damaged latest save");
+            if let Some(expected) = wrong_type {
+                assert!(matches!(
+                    refusal,
+                    ProjectError::Database(rusqlite::Error::InvalidColumnType(_, name, kind))
+                        if name == column && kind == expected
+                ));
+            } else {
+                assert!(matches!(refusal, ProjectError::Damaged(_)));
+                assert!(refusal.to_string().contains("save 2"));
+            }
+            taken
+        };
+        let fixed = check(full);
+        assert!(fixed < full);
+        assert_eq!(check(fixed), fixed);
+        for limit in [fixed - 1, 0] {
+            assert!(matches!(
+                open(&broken, limit).0,
+                Err(ProjectError::Memory { .. })
+            ));
+        }
+    }
+    // Why: The earlier save belongs to history. It must not prevent opening the latest model.
+    std::fs::copy(&path, &broken).unwrap();
+    damage(
+        &broken,
+        "UPDATE save SET recorded = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1",
+    );
+    let opened = open(&broken, full).0.unwrap();
+    assert_eq!(opened.model.stored(), last.stored());
+    assert!(matches!(
+        opened.project.history(&free()),
+        Err(ProjectError::Damaged(_))
+    ));
 }
