@@ -29,7 +29,8 @@ export async function client(reply:(name:string)=>unknown,first=model(),offered=
   let dispatch!:(x:{payload:unknown})=>void;
   const session=await openSession(async(name,bytes)=>{
     if(name==="read_capabilities")return {read_model:service("Current model"),
-      ...(offered ? {open_model:service("Open"),save_model:service("Save")} : {})};
+      ...(offered ? {open_model:service("Open"),save_model:service("Save"),
+        open_project:service("Open"),save_project:service("Save")} : {})};
     const data=JSON.parse(new TextDecoder().decode(bytes));
     calls.push({name,args:data});
     if (calls.length===1) return first;
@@ -42,7 +43,7 @@ export async function client(reply:(name:string)=>unknown,first=model(),offered=
 
 if (import.meta.main) test("a read-only file trial cannot invoke either chooser",async()=>{
   const {session,calls}=await client(()=>model(),model(),false);
-  for (const name of ["open_model","save_model"]) {
+  for (const name of ["open_model","save_model","open_project","save_project"]) {
     await assert.rejects(session.send(name,"{}"),/Unavailable command/);
   }
   assert.deepEqual(calls.map(c=>c.name),["read_model"]);

@@ -339,7 +339,7 @@ code land in none.
 | DEL-05-03 | MOD-09 changes, defines IF-09; MOD-19 adds (through IF-29) |
 | DEL-05-04 | MOD-09 changes (the transform takes every kind of component, an operation can expand into existing ones, and the history names such a step), adds (through IF-08); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-05-05 | MOD-10 adds, defines IF-10; MOD-07 changes (its model checks that only warn or inform move out); MOD-09 adds (through IF-08); MOD-19 adds (through IF-29); MOD-24 changes (a missing value reported in place in the layout table); MOD-25 adds (through IF-28), changes (a missing value reported in place in the forms) |
-| DEL-06-01 | MOD-14 changes; MOD-04 changes (IF-04's reader also reads rows the project store keeps); MOD-19 adds (through IF-29), changes (the open session holds a project); MOD-25 adds (through IF-28), changes (the model file's panels, which DEL-06-04 moves) |
+| DEL-06-01 | MOD-14 changes; MOD-04 changes (IF-04's reader also reads rows the project store keeps); MOD-19 adds (through IF-29), changes (the open session holds a project); MOD-25 adds (through IF-28), changes (the model file's panels, which DEL-06-04 moves; the Results panel's notice of recorded solves and where to read them in History) |
 | DEL-06-02 | MOD-14 changes; MOD-19 adds (through IF-29), changes (every act that writes over a file keeps a backup through MOD-14 first); MOD-25 adds (through IF-28) |
 | DEL-06-03 | MOD-11 adds, defines IF-11; MOD-09 changes (library apply moves out); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-06-04 | MOD-14 adds, defines IF-15; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28; the model file's panels) |
@@ -483,7 +483,9 @@ same code. Treatments:
 - **MOD-25 Window shell:** one order for each group of files that several
   pieces of work change, so that panels that share no file wait on no other.
   The shell, order: DEL-10-06 > DEL-10-04 > DEL-10-08. The carried results
-  table, order: DEL-07-01 > DEL-07-02. The model file's panels, order: DEL-06-04 > DEL-06-01.
+  table, order: DEL-07-01 > DEL-06-01 > DEL-07-02. DEL-06-01 changes only
+  the notice of recorded solves in Results (DL-87). The model file's panels,
+  order: DEL-06-04 > DEL-06-01.
   The forms, order: DEL-10-08 > DEL-10-05 > DEL-05-05. DEL-10-08 removes
   the load prefill at the move. DEL-10-05 retests the changed forms.
   The conversation panel, order: DEL-11-04 > DEL-11-03.

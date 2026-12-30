@@ -94,6 +94,12 @@ def include_filters(sample):
                            sort=dict(column="value", direction="descending"))
 
 
+def historical_filters(sample):
+    include_filters(sample)
+    # Why: The reader matches the set and station literally, including a value of "all".
+    sample["query"]["filter"].update(set="tip-load", station="node")
+
+
 def copy_arguments(sample):
     other = deepcopy(sample)
     keys = ["origin", "turn", "turn-far", *sample["run"]["pipes"]]
@@ -117,6 +123,8 @@ def plan(catalogue, trial, text):
             sample["solve"] = "current-solve"
         if name in ("read_result_page", "prepare_result_table"):
             include_filters(sample)
+        if name == "read_project_page":
+            historical_filters(sample)
         operation = name not in trial["services"]
         calls = list(requests(tool["inputSchema"], sample, text))
         if operation and declarations[name]["effect"]["action"] == "transform":
@@ -189,10 +197,32 @@ def check_opened(response):
                 and entry["row"].get("value") for entry in page["rows"]), "result reading of opened case")
 
 
+def historical_control(execute, program, folder, trial):
+    sample = deepcopy(trial["samples"]["read_project_page"])
+    sample["solve"] = "current-solve"
+    historical_filters(sample)
+    live = dict(solve=sample["solve"], revision=sample["revision"])
+    calls = [("read_results", dict(id="live", request="trial", arguments=live)),
+             ("read_project_page", dict(id="recorded", request="trial", arguments=sample))]
+    batch = dict(operations=False, solved=True, calls=calls)
+    response = execute(program, "--unopened", cwd=folder, payload=json.dumps(batch).encode())
+    check_replies(calls, response, "")
+    outcome, page = (json.loads(reply["ok"]) for reply in response["replies"])
+    identity = {key: outcome[key] for key in ("solve", "state", "revision")}
+    require(outcome["current"] is True and page["current"] is False and page["identity"] == identity
+            and identity["state"] == sample["state"] == response["before"]["state"],
+            "historical filter control needs the original solve and state")
+    expected, = [entry["row"] for array in trial["readings"] for entry in array["entries"]
+                 if entry["row"]["id"] == "result:disp:b:uy"]
+    require(page["total"] == 1 and [entry["row"] for entry in page["rows"]] == [expected],
+            "historical filters must select the signed displacement at b")
+
+
 def exercise(execute, program, folder, trial):
     folder.mkdir()
     invented = prepare(folder, trial["model"]["document"])
     catalogue = execute(program, "--catalogue")
+    historical_control(execute, program, folder, trial)
     count = 0
     for name in invented:
         for text in (name, str(folder / name)):

@@ -15,52 +15,17 @@ use solve_wait::wait_for_job;
 
 #[path = "../../tests/support/example.rs"]
 mod example;
+mod combinations;
 mod files;
+mod project_guard;
+mod project_reply;
+mod recorded_warnings;
+#[path = "../../tests/support/reply.rs"]
+mod reply;
 use example::{construction, properties, request};
+use reply::Reply;
 
 const MODE: &str = "sparse_interactive";
-struct Reply;
-impl WorkerLauncher for Reply {
-    fn command(&self) -> std::io::Result<Command> {
-        let mut cmd = Command::new("/usr/bin/python3");
-        cmd.env_clear().args([
-            "-I",
-            "-S",
-            "-c",
-            r#"
-import struct,sys,os
-source=sys.stdin.buffer
-request=struct.unpack('<4s6Q',source.read(52))
-revision=request[-1]
-payload=source.read(request[-2])
-if 'CHECK_INPUT' in os.environ:
-    assert payload == os.environ['CHECK_INPUT'].encode()
-    assert revision == 17
-os.write(1,struct.pack('<4s3Q',b'RDY!',0,0,revision))
-assert struct.unpack('<4s3Q',source.read(28))==(b'STRT',0,0,revision)
-frame=struct.pack('<8sIIQI4s',b'SWBROW02',0,8,32,2,b'{}')
-action=sys.argv[1] if len(sys.argv)>1 else 'empty'
-if action!='empty':
-    import json
-    frame=bytes(json.loads(sys.argv[2]))
-if action=='refuse':
-    reason=b'publication refused'
-    os.write(1,struct.pack('<4s3Q',b'FAIL',len(reason),0,0)+reason)
-    sys.exit(0)
-if action=='damaged': frame=frame[:-1]
-if action=='corrupt':
-    assert frame.count(b'{}')==1
-    frame=frame.replace(b'{}',b'\xff}')
-size=request[2]+1 if action=='oversize' else len(frame)
-if action=='truncated': frame=frame[:-1]
-if action=='revision': revision+=1
-if action=='trailing': frame+=b'!'
-os.write(1,struct.pack('<4s3Q',b'RSLT',size,0,revision)+frame)
-"#,
-        ]);
-        Ok(cmd)
-    }
-}
 
 fn build(list: &Capabilities, jobs: SolveJobRegistry) -> Session<'_, ()> {
     build_with(list, jobs, ())
@@ -754,7 +719,7 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
         .lock()
         .unwrap()
         .sources
-        .insert(id.clone(), Held::Records(blank()));
+        .insert(id.clone(), Arc::new(Held::Records(blank())));
     let query = json!({"solve":id,"revision":2,"query":{"offset":0,"limit":1}});
     let mut table = query.clone();
     table["units"] = json!("si");
@@ -872,7 +837,7 @@ fn an_archived_source_keeps_its_identity_without_becoming_a_model() {
     let source = "recorded-cantilever";
     let state = Open::new(Held::Archived(source.into()), 1);
     let session: Session<'_, ()> = Session::resume(
-        Checkpoint { list: &list, state },
+        Checkpoint::initial(&list, state),
         SolveJobRegistry::native().unwrap(),
         Bindings::new(),
     )
@@ -1231,7 +1196,7 @@ fn a_window_can_read_while_publishing_and_a_second_writer_cannot_overtake_its_ch
 }
 
 #[test]
-fn only_the_two_model_files_and_the_two_result_exports_use_native_dialogs() {
+fn only_model_and_project_files_and_the_two_result_exports_use_native_dialogs() {
     let list = Capabilities::installed().unwrap();
     let session = build(&list, SolveJobRegistry::native().unwrap());
     for name in list.descriptions(Layer::Window).keys() {
@@ -1239,7 +1204,8 @@ fn only_the_two_model_files_and_the_two_result_exports_use_native_dialogs() {
             session.opens_file_dialog(name),
             matches!(
                 name.as_str(),
-                "open_model" | "save_model" | "save_result_table" | "save_rule_outcomes"
+                "open_model" | "save_model" | "open_project" | "save_project"
+                    | "save_result_table" | "save_rule_outcomes"
             ),
             "{name}"
         );
@@ -1346,11 +1312,11 @@ fn opening_cannot_partly_reset_the_session_on_revision_exhaustion_or_pack_refusa
         let args = request(json!({}), revision).to_string();
         assert_eq!(
             s.window_with_dialog("open_model", &args, &|choice| {
-                assert!(matches!(choice, services::Prompt::Open { unsaved: false, .. }));
+                assert!(matches!(choice, services::Prompt::Open { loss, .. } if !loss.any()));
                 Ok(Some(file.clone()))
             })
             .unwrap_err(),
-            reason
+            format!("{reason}\nThe open work is unchanged.")
         );
         assert_eq!(s.current().0, revision);
         assert_eq!(s.current().1.state_id(), prior);

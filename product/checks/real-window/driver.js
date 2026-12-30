@@ -281,6 +281,10 @@
       }
       return {label:"Window model selection", value:JSON.stringify(entries)};
     }
+    if (list === "results messages") {
+      const body = single(elements('aside[aria-label="Results"] .panel-body'), "Results panel");
+      return { label: "Window results messages", value: JSON.stringify(text(body).split(/\n+/)) };
+    }
     if (list === "layout rows") return { label: "Window layout rows", value: JSON.stringify(layoutRows()) };
     if (list.startsWith("drawing ")) return { label: "Window " + list, value: JSON.stringify(drawingInventory(list)) };
     const entries = list === "controls" ? controls()
@@ -505,16 +509,19 @@
   async function perform(step, session) {
     const outcome = { id: step.id, observed: [] };
     try {
-      const before = step.solve && !step.solve.delayed ? await session.before() : null;
+      const before = step.starts || (step.solve && !step.solve.delayed) ? await session.before() : null;
       if (step.holdOutcome) await session.hold(step.id);
       if (step.call) outcome.tool = await session.tool(step.call);
       if (step.choice) {
         if (step.choice.kind === "csv") outcome.table = displayedTable();
         if (await call("native_smoke_clear_choices") !== 0) throw Error("A previous file choice was not used");
-        await call("native_smoke_choose", {path: step.choice.path});
+        const declined = ["cancel", "keep"].includes(step.choice.kind);
+        await call("native_smoke_choose", declined ? {keep: step.choice.kind === "keep"} : {path: step.choice.path});
       }
       if (step.click !== undefined) await click(step.click);
       if (step.holdOutcome) outcome.held = await session.pending();
+      if (step.starts) outcome.started = await session.started(step.id, before);
+      if (step.ended) outcome.ended = await session.ended(step.ended);
       const local = session ? pageTurn : pause;
       if (step.enter !== undefined) await change(step.enter, false, step.read, local);
       if (step.select !== undefined) await change(step.select, true, step.read, local);
@@ -547,7 +554,8 @@
       if (step.choice) {
         const remaining = await call("native_smoke_clear_choices");
         if (remaining !== 0) throw Error("The product did not use the file choice");
-        outcome.choice = { kind: step.choice.kind, name: step.choice.name, remaining };
+        const question = await call("native_smoke_question") ?? null;
+        outcome.choice = { kind: step.choice.kind, name: step.choice.name, remaining, question };
       }
       if (step.read !== undefined) outcome.observed.push(read(step.read, scrolled, card));
       if (step.read === "Shown value" && step.call?.arguments.arguments.solve === "@last") {

@@ -247,17 +247,20 @@ def add_document_trials(source):
         "replace_document": """
 DocumentFile::Replace(SourceDialog {
     title: "Open a sample", filter: "Sample", extension: "txt",
-    warning: "Discard changes?", message: "This replaces the sample.", unavailable: "Choose in the window",
-}, |path| {
+    warning: "Discard changes?", act: "Replacing the sample", unavailable: "Choose in the window",
+}, |path, _| {
     let saved = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     if saved != crate::blank().state_id() { return Err("Invalid sample".into()); }
-    Ok(Opened { snapshot: Snapshot { model: crate::blank() }, receipt: Receipt::new() })
+    Ok(Opened {
+        project: swbpipe_project_store::Project::new().map_err(|e| e.to_string())?,
+        snapshot: Snapshot { model: crate::blank() }, receipt: Receipt::new(),
+    })
 })""",
         "persist_document": """
 DocumentFile::Persist(Dialog {
     title: "Save a sample", file: "sample.txt", filter: "Sample", extension: "txt",
     unavailable: "Choose in the window",
-}, |path, snapshot| {
+}, |path, _, snapshot| {
     std::fs::write(path, snapshot.model.state_id()).map_err(|e| e.to_string())?;
     Ok(Receipt::new())
 })""",
@@ -340,7 +343,7 @@ fn only_a_person_can_choose_the_destination() {
     assert_eq!(session.window_with_dialog(open, &args, &|_| Ok(Some(path.clone()))).unwrap_err(), "Invalid sample");
     assert!(actor.tools().is_ok());
     let opened = session.window_with_dialog(open, &args, &|prompt| {
-        assert!(matches!(prompt, Prompt::Open { unsaved: true, .. }));
+        assert!(matches!(prompt, Prompt::Open { loss, .. } if loss.any()));
         Ok(Some(model.clone()))
     }).unwrap();
     assert_eq!(opened["revision"], 2);

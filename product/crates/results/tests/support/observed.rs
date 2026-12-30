@@ -52,6 +52,13 @@ pub fn events() -> Vec<Read> {
     std::mem::take(&mut ACTIVE.lock().unwrap().as_mut().unwrap().reads)
 }
 
+// Why: Recording also runs where nothing is being observed.
+pub fn handed_on() {
+    if let Some(log) = ACTIVE.lock().unwrap().as_mut() {
+        log.reads.push(Read::Written);
+    }
+}
+
 pub fn samples() -> usize {
     ACTIVE.lock().unwrap().as_ref().unwrap().samples
 }

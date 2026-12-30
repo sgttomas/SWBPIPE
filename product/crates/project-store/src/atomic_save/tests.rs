@@ -652,6 +652,38 @@ mod projects {
 
     type Fault = (Option<Point>, Option<fn(&Path)>);
 
+    #[test]
+    fn a_model_save_never_overwrites_a_change_after_the_choice() {
+        let model = Model::open(MODEL).unwrap();
+        let project = Project::new().unwrap();
+        for before in [None, Some("first"), Some("remove")] {
+            let dir = Folder::new();
+            let target = dir.0.join("selected");
+            if let Some(contents) = before {
+                fs::write(&target, contents).unwrap();
+            }
+            let mut trial = Trial {
+                damage: Some(|temp| {
+                    let target = temp.parent().unwrap().join("selected");
+                    if fs::read_to_string(&target).as_deref().ok() == Some("remove") {
+                        fs::remove_file(target).unwrap();
+                    } else {
+                        fs::write(target, "changed by another program").unwrap();
+                    }
+                }),
+                ..Default::default()
+            };
+            let error = project
+                .save_model_with(&target, &model, &mut trial)
+                .unwrap_err();
+            assert!(error.to_string().contains("changed"), "{error}");
+            assert!(!trial.events.contains(&Point::Rename));
+            let final_bytes =
+                (before != Some("remove")).then_some("changed by another program".into());
+            assert_eq!(fs::read_to_string(target).ok(), final_bytes);
+        }
+    }
+
     fn cut(path: &Path) {
         let file = OpenOptions::new().write(true).open(path).unwrap();
         let bytes = file.metadata().unwrap().len();
@@ -753,7 +785,7 @@ mod projects {
         let as_model = |at: &Path| {
             crate::save(at, &model).unwrap();
         };
-        let project = |origin| Store::attached_to(origin, &Free).map(drop);
+        let project = |origin| Store::attached_to::<Model>(origin, &Free).map(drop);
         let model_file = |origin| Project::from_model_file(origin).map(drop);
         type Way<'a> = (
             &'a dyn Fn(&Path),

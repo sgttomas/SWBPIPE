@@ -209,9 +209,18 @@ impl Held {
 
     /// List actual case and quantity choices without decoding or copying any result values.
     pub fn quantities(&self) -> Result<Vec<ViewQuantity<'_>>, String> {
+        self.list_quantities(true)
+    }
+
+    /// List just the cases and combinations with their quantities, without scanning model inputs.
+    pub fn case_quantities(&self) -> Result<Vec<ViewQuantity<'_>>, String> {
+        self.list_quantities(false)
+    }
+
+    fn list_quantities(&self, include_model: bool) -> Result<Vec<ViewQuantity<'_>>, String> {
         match &self.table {
             Table::Frame(frame) => {
-                let counts = frame.counts()?.into_iter();
+                let counts = frame.counts(include_model)?.into_iter();
                 counts
                     .map(|((basis, kind), count)| self.quantity(basis, kind, count))
                     .collect()
@@ -219,6 +228,7 @@ impl Held {
             Table::Stored(rows) => {
                 let counts = rows.counts()?.iter();
                 counts
+                    .filter(|((basis, _), _)| include_model || basis.is_some())
                     .map(|((basis, kind), count)| {
                         let basis = basis.as_ref().map(|(ty, id)| (ty.as_str(), id.as_str()));
                         self.quantity(basis, kind, *count)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-// Why: Only the parent knows the expected identities. The WebView receives coordinates for pixel sampling.
+// Why: Only the parent knows the expected identities. The WebView receives sample points and any unselected control node.
 export async function observeNavigation(step, outcome, target, {call, until, pause, drawn, readingTarget}) {
   const list = selector => [...document.querySelectorAll(selector)];
   const request = name => call(name,new TextEncoder().encode(JSON.stringify({id:"inspect",request:"window",arguments:{}})));
@@ -157,20 +157,89 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
     }
     return next.pixels;
   }
+  // Why: Rounding the radius before the edges can include a neighboring highlight beyond three CSS pixels.
+  const rx=3*canvas.width/canvas.clientWidth, ry=3*canvas.height/canvas.clientHeight;
+  if (![rx,ry].every(r=>Number.isFinite(r) && r>=1)) throw Error("Invalid canvas scale at "+step.id);
+  const probe=([x,y])=>[Math.round(x-rx),Math.round(y-ry),Math.round(x+rx),Math.round(y+ry)];
+  const box=([x,y],r)=>[Math.floor(x)-r,Math.floor(y)-r,x+r,y+r];
   const blank=await present([]);
+  if (target.clear) o.near=target.clear.map(p=>{
+    const at=first.project(p);
+    if (!inside(at,8)) throw Error("Missing adjacent control at "+step.id);
+    return changed(probe(at),blank);
+  });
+  // Why: A highlighted pipe can cover part of its end node. Adding that node must light up new pixels.
+  if (target.ends) o.added=[];
+  for (const [p,id] of target.ends??[]) {
+    const at=first.project(p);
+    if (!inside(at,8)) throw Error("Missing end node at "+step.id);
+    const both=await present([...first.keys,JSON.stringify(["node",id])]);
+    o.added.push(changed(probe(at),both,true));
+  }
   const restored=await present(first.keys);
-  function changed([x,y],pixels,radius) {
+  function changed([left,bottom,right,top],pixels,onlyClear=false) {
     let count=0;
-    for(let i=Math.max(0,Math.floor(x)-radius);i<Math.min(canvas.width,x+radius);i++) {
-      for(let j=Math.max(0,Math.floor(y)-radius);j<Math.min(canvas.height,y+radius);j++) {
+    for(let i=Math.max(0,left);i<Math.min(canvas.width,right);i++) {
+      for(let j=Math.max(0,bottom);j<Math.min(canvas.height,top);j++) {
         const k=(j*canvas.width+i)*4;
+        if (onlyClear && [0,1,2,3].some(c=>blank[k+c]!==first.pixels[k+c])) continue;
         if ([0,1,2,3].some(c=>pixels[k+c]!==first.pixels[k+c])) count++;
       }
     }
     return count;
   }
-  o.delta=[changed(point,blank,18),changed(point,restored,18),changed(other,blank,6)];
+  // Why: For a short pipe a lit endpoint alone can reach the wider selection sample.
+  const selection=target.ends?probe(point):box(point,18);
+  o.delta=[changed(selection,blank),changed(box(point,18),restored),changed(box(other,6),blank)];
 }
+
+if (import.meta.main) test("a pipe, its endpoint and a nearby support stay distinct at different canvas scales", async t => {
+  const prior={window:globalThis.window,document:globalThis.document};
+  t.after(()=>{
+    for (const [key,value] of Object.entries(prior)) {
+      if (value===undefined) delete globalThis[key];
+      else globalThis[key]=value;
+    }
+  });
+  globalThis.window={};
+  const target={point:[32],controls:[[72]],clear:[[20]],ends:[[[46],"end"]]};
+  for (const vertical of [false,true]) for (const scale of [1,1.17,1.25,2]) {
+    const [clientWidth,clientHeight]=vertical?[32,96]:[96,32];
+    const canvas={clientWidth,clientHeight,width:Math.floor(clientWidth*scale),height:Math.floor(clientHeight*scale)};
+    globalThis.document={querySelector:()=>canvas,querySelectorAll:()=>[]};
+    const project=([place])=>{
+      const [x,y]=vertical?[16,place]:[place,16];
+      return [x*canvas.width/clientWidth,y*canvas.height/clientHeight,0];
+    };
+    const offset=place=>{
+      const [x,y]=project([place]);
+      return 4*(Math.floor(y)*canvas.width+Math.floor(x));
+    };
+    async function sample(lit,added=46) {
+      let sequence=0;
+      function present(keys) {
+        const pixels=new Uint8Array(canvas.width*canvas.height*4);
+        if (keys.length) for (const place of lit) pixels[offset(place)]=255;
+        if (keys.length===2) pixels[offset(added)]=128;
+        canvas.trial={keys,sequence:++sequence,pixels,present,project};
+      }
+      present([JSON.stringify(["pipe","p1"])]);
+      const outcome={};
+      await observeNavigation({id:"read-p1"},outcome,target,{drawn:()=>true,until:check=>assert.ok(check())});
+      return outcome.navigation;
+    }
+    const pipe=await sample([23.5,32]);
+    assert.deepEqual(pipe.near,[0],"the pipe's edge is 3.5 CSS pixels from the support");
+    assert.deepEqual(pipe.added,[1]);
+    assert.deepEqual(pipe.delta,[1,0,0]);
+    assert.deepEqual((await sample([22.5,32])).near,[1],"a change inside the support sample counts");
+    assert.equal((await sample([46])).delta[0],0,"the endpoint alone cannot stand in for the pipe");
+    assert.deepEqual((await sample([32,46])).added,[0],"recoloring a lit pixel adds no endpoint coverage");
+    assert.deepEqual((await sample([32],50)).added,[0],"a change away from the endpoint does not count");
+    canvas[vertical?"clientHeight":"clientWidth"]=0;
+    await assert.rejects(sample([32]),/Invalid canvas scale/);
+  }
+});
 
 if (import.meta.main) test("an unknown ratio action cannot become a Space press", async () => {
   await assert.rejects(observeNavigation({id:"ratio-pick-other-0"},{},null,{}),/Unknown ratio action/);

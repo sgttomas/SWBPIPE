@@ -453,8 +453,8 @@ class InstalledClient(unittest.TestCase):
             module.write_text(unguarded)
             close = app / "src/close_command.rs"
             private = close.read_text()
-            helper = private.replace('#[cfg(feature = "native-smoke")]\npub(crate) fn request_quit',
-                                     'pub(crate) fn request_quit')
+            helper = private.replace('#[cfg(feature = "native-smoke")]\npub(crate) fn request_exit',
+                                     'pub(crate) fn request_exit')
             self.assertNotEqual(private, helper)
             close.write_text(helper)
             binary = compile_session(product, kept, True, application=True)

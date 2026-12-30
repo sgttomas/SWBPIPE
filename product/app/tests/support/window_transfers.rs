@@ -18,7 +18,7 @@ pub fn record(message: Value) {
 
 pub fn window<R: tauri::Runtime>(
     invocation: &tauri::ipc::Invoke<R>,
-    reply: &Result<Value, String>,
+    reply: &Result<crate::Reply, String>,
 ) {
     let input = match invocation.message.payload() {
         tauri::ipc::InvokeBody::Raw(raw) => serde_json::from_slice::<Value>(raw).unwrap(),
@@ -29,7 +29,7 @@ pub fn window<R: tauri::Runtime>(
     );
 }
 
-pub fn tool(name: &str, input: &str, reply: &Result<Value, String>) {
+pub fn tool(name: &str, input: &str, reply: &Result<crate::Reply, String>) {
     let arguments = serde_json::from_str::<Value>(input).unwrap();
     record(json!({"layer":"assistant","command":name,"input":arguments,"reply":reply}));
 }

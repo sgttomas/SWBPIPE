@@ -430,6 +430,56 @@ fn newer_older_foreign_and_damaged_files_are_refused_by_name_and_left_alone() {
     }
 }
 
+#[test]
+fn a_file_is_called_damaged_only_when_it_is_recognised_as_a_project() {
+    let folder = Folder::new();
+    let (project, _, model) = filled();
+    let path = folder.file("sound.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap();
+    let recorded = project.history(&free()).unwrap();
+    let solves: usize = recorded.iter().map(|state| state.solves.len()).sum();
+    assert!(solves > 1);
+    assert_eq!(opened.solves, solves as u64);
+    let bytes = fs::read(&path).unwrap();
+    let refusal = |contents: &[u8]| {
+        let path = folder.file("other");
+        fs::write(&path, contents).unwrap();
+        Project::open(&path, &free()).map(drop).unwrap_err()
+    };
+    assert!(matches!(refusal(b""), ProjectError::Empty));
+    // Why: A project whose beginning is gone looks like any other unknown file, so the words allow for both.
+    for unknown in [&b"notes"[..], b" \n", b"[]", &bytes[1..], b"\xff\xfe{"] {
+        let refusal = refusal(unknown);
+        assert!(matches!(refusal, ProjectError::Unknown), "{refusal}");
+        assert!(refusal.to_string().contains("or its beginning is damaged"));
+    }
+    let mut mode = bytes.clone();
+    mode[18] = 9;
+    for damaged in [&bytes[..17], &bytes[..bytes.len() / 2], &mode] {
+        let refusal = refusal(damaged);
+        assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+        assert!(!refusal.to_string().contains("file:"), "{refusal}");
+    }
+    // Why: The model reader allows any blank space before the model but no byte-order mark, so opening does too.
+    let spaced = format!("{}{}", " \n".repeat(80_000), model.stored());
+    fs::write(&path, &spaced).unwrap();
+    assert_eq!(Project::open(&path, &free()).unwrap().solves, 0);
+    let marked = format!("\u{feff}{}", model.stored());
+    assert!(Model::open(&spaced).is_ok() && Model::open(&marked).is_err());
+    assert!(matches!(refusal(marked.as_bytes()), ProjectError::Unknown));
+
+    let path = folder.file("used.swbpipe");
+    fs::write(&path, &bytes).unwrap();
+    let other = Connection::open(&path).unwrap();
+    other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let locked = Project::open(&path, &free()).map(drop).unwrap_err();
+    assert_eq!(
+        locked.to_string(),
+        "Another program is using this project file. Close the file there, then try again."
+    );
+}
+
 const WATCHED: &str = "SWBPIPE_TRIAL_WATCHED";
 
 #[test]
@@ -619,6 +669,40 @@ fn an_altered_time_or_label_is_refused_by_name_and_the_project_still_opens() {
         let refusal = opened.project.history(&free()).unwrap_err();
         assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
         assert!(refusal.to_string().contains(named), "{act} gave {refusal}");
+    }
+}
+
+#[test]
+fn the_open_receipt_reports_the_declared_total_even_if_the_history_has_gaps() {
+    let folder = Folder::new();
+    let path = folder.file("study.swbpipe");
+    let broken = folder.file("damaged.swbpipe");
+    let project = Project::new().unwrap();
+    let model = Model::from_records(support::complete()).unwrap();
+    for count in 0..=3 {
+        if count > 0 {
+            record(&project, &model, &format!("solve {count}"), &[]);
+        }
+        project.save(&path, &model, &free()).unwrap();
+        let opened = Project::open(&path, &free()).unwrap();
+        assert_eq!(opened.solves, count);
+        assert!(opened.missing.is_empty());
+        assert_eq!(opened.project.history(&free()).unwrap()[0].solves.len() as u64, count);
+    }
+    for (which, remaining, tail) in [
+        ("id = 2", 2, false),
+        ("id = 3", 2, true),
+        ("id >= 2", 1, true),
+        ("id != 2", 1, true),
+        ("id > 0", 0, true),
+    ] {
+        fs::copy(&path, &broken).unwrap();
+        damage(&broken, &format!("DELETE FROM solve WHERE {which}"));
+        let opened = Project::open(&broken, &free()).unwrap();
+        assert_eq!(opened.solves, 3, "{which}");
+        assert_eq!(opened.missing.iter().any(|line| line.contains("solve")), tail);
+        let refused = opened.project.history(&free()).unwrap_err();
+        assert!(refused.to_string().contains(&format!("{remaining} of its 3 solve records")), "{refused}");
     }
 }
 

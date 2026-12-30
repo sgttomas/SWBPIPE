@@ -1,0 +1,7 @@
+{
+  "name": "save_project",
+  "description": "Save the model, project history and recorded solves together in a file you choose.",
+  "handler": "persist_document",
+  "layers": ["window"],
+  "arguments": {}
+}

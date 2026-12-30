@@ -42,6 +42,10 @@ function checkPlace(mark,target) {
   assert.deepEqual(mark.layout,[[line,true]]);
   if (target.browser) assert.deepEqual(mark.browser,[[kind,id,true]]);
   assert.deepEqual(mark.labels.map(pair=>pair[0]),["Select "+kind+" "+id+" in drawing"]);
+  if (target.clear) assert.deepEqual(mark.near,target.clear.map(()=>0),`${kind} ${id} highlight reached another place`);
+  if (target.ends) assert.ok(Array.isArray(mark.added) && mark.added.length===target.ends.length &&
+    target.ends.every((_,i)=>Number.isSafeInteger(mark.added[i]) && mark.added[i]>0),
+    `For ${kind} ${id}, selecting the adjoining node added no highlight`);
   const [highlight,restored,other]=mark.delta;
   assert.ok(highlight>0 && restored===0 && other===0,
     `${kind} ${id} changed pixels at selection ${highlight}, after restore ${restored}, at unselected item ${other}`);
@@ -114,8 +118,8 @@ export async function checkNavigation(work, run, runner, schema) {
   const scenario=(name,piece="DEL-10-04")=>plans.find(plan=>plan.piece===piece && plan.file.endsWith("/"+name+".json"));
   let count=0;
   async function observe({steps,setup,supplied},targets={}) {
-    const probes=Object.fromEntries(Object.entries(targets).map(([step,{point,controls,before}])=>
-      [step,{point,controls,before}]));
+    const probes=Object.fromEntries(Object.entries(targets).map(([step,{point,controls,before,clear,ends}])=>
+      [step,{point,controls,before,clear,ends}]));
     const {report,pid}=await run("navigation",setup,steps,home=>choices(home,work,steps),
       {inspection:"navigation",targets:probes,supplied});
     for (const [i,step] of steps.entries()) {
@@ -160,11 +164,16 @@ export async function checkNavigation(work, run, runner, schema) {
   assert.throws(()=>checkRetained(retained,original),assert.AssertionError);
 
   const reading=scenario("follow-a-reading");
-  const linked=await observe(reading,results());
+  const readings=results();
+  const linked=await observe(reading,readings);
   const sign=reading.steps.find(step=>step.id==="reaction-body").expect;
   assert.deepEqual(linked["find-reaction"].navigation.result,{component:"Fy",sign,complete:true});
+  const member=linked["read-p1"].navigation;
+  for (const fault of [{near:member.near.with(0,1)},{added:member.added.with(0,0)},{added:member.added.slice(1)}]) {
+    assert.throws(()=>checkPlace({...member,...fault},readings["read-p1"]),assert.AssertionError);
+  }
   assert.match(linked["force-at-end"].navigation.labels[0][1],/End j958\.000 N$/);
-  assert.throws(()=>checkPlace(linked["force-at-end"].navigation,{...results()["force-at-end"],kind:"node",id:"n5"}),assert.AssertionError);
+  assert.throws(()=>checkPlace(linked["force-at-end"].navigation,{...readings["force-at-end"],kind:"node",id:"n5"}),assert.AssertionError);
   for (const id of ["read-signed-moved","read-signed-removed"]) {
     const mark=linked[id].navigation;
     assert.equal(mark.revision,2);

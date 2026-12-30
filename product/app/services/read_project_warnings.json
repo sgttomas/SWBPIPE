@@ -1,0 +1,7 @@
+{
+  "name": "read_project_warnings",
+  "description": "Read warning codes that name no case or combination for one recorded solve. Use solve, state and revision from read_project_history and the open model revision in expected.model.",
+  "handler": "session_read",
+  "layers": ["window", "assistant"],
+  "arguments": {"solve": "text", "state": "text", "revision": "integer"}
+}
