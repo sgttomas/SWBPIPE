@@ -264,6 +264,19 @@ class ResultWindow(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue(presentation.matches("product/checks/" + name))
 
+        # Why: The app's dependency on the store would hide a missing input to observe_storage.
+        graph = {"crates/project-store": set()}
+        writer = "product/crates/project-store/src/results_write.rs"
+        reader = "product/crates/project-store/src/results_read.rs"
+        other = selection.Check("other", path, ("other",), (reader,))
+        for source, expected in ((writer, presentation), (reader, other)):
+            with self.subTest(direct=source):
+                self.assertEqual(presentation.matches(source), source == writer)
+            with self.subTest(selected=source):
+                plan = selection.select(graph, [presentation, other], {source}, {source}, locations=set())
+                self.assertFalse(plan.fallback)
+                self.assertEqual(plan.checks, (expected,))
+
     def engine(self, report):
         identity = report["identity"]
         revision = identity["revision"]

@@ -12,6 +12,7 @@
       "inputs": [
         "product/app/**",
         "product/crates/assistant-tools/**",
+        "product/crates/project-store/src/results_write.rs",
         "product/window/shell/**",
         "product/crates/results/**",
         "product/crates/solver-kernel/src/**",
