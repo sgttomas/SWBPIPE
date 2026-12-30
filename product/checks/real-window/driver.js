@@ -520,6 +520,16 @@
       }
       if (step.click !== undefined) await click(step.click);
       if (step.holdOutcome) outcome.held = await session.pending();
+      if (step.quit) {
+        let question;
+        await call("native_smoke_press_quit", {how: step.quit, keep: true});
+        const end = Date.now() + SETTLE_MS;
+        while (!(question = await call("native_smoke_question"))) {
+          if (Date.now() > end) throw Error("No question after a quit by " + step.quit);
+          await pause();
+        }
+        outcome.quit = {how: step.quit, question};
+      }
       if (step.starts) outcome.started = await session.started(step.id, before);
       if (step.ended) outcome.ended = await session.ended(step.ended);
       const local = session ? pageTurn : pause;

@@ -297,6 +297,56 @@ mod tests {
         answer(discard);
     }
 
+    fn model() -> (tauri::App<MockRuntime>, Desktop, crate::SolveJobRegistry) {
+        use crate::memory_pool::{MemoryPool, test_host::ScriptedHost};
+        use std::sync::Arc;
+        let jobs = crate::SolveJobRegistry::with_hooks(
+            MemoryPool::new(ScriptedHost::normal()),
+            Arc::new(swbpipe_solve_process::CurrentExeLauncher),
+            // Why: A real job must stay queued until the test answers the question.
+            Arc::new(|_| Ok(())),
+        );
+        let (app, session) = with_jobs(jobs.clone());
+        let changes: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/native-session.json")).unwrap();
+        let edit = serde_json::json!({"id":"edit","request":"R","expected":{"model":1},
+            "arguments":{"changes":changes}});
+        session.window("apply_changes", &edit.to_string()).unwrap();
+        (app, session, jobs)
+    }
+
+    fn start(session: &Desktop) -> serde_json::Value {
+        let solve = serde_json::json!({"id":"solve","request":"R","expected":{"model":2},
+            "arguments":{"mode":"sparse_interactive"}});
+        session.window("solve", &solve.to_string()).unwrap()
+    }
+
+    #[test]
+    fn a_duplicate_cannot_add_a_running_solve_to_displayed_consent() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let (app, session, jobs) = model();
+        let kind = CloseKind::Window;
+        tauri::WebviewWindowBuilder::new(
+            &app,
+            crate::command_webview::COMMAND_WEBVIEW,
+            tauri::WebviewUrl::default(),
+        )
+        .build()
+        .unwrap();
+        assert!(!may_close(app.handle(), kind, hold));
+        let job = start(&session);
+        assert!(jobs.unfinished().contains(job["job_id"].as_str().unwrap()));
+        assert!(!may_close(app.handle(), kind, hold));
+        assert_eq!(questions(), 1);
+        reply(true);
+        assert!(
+            !session.closed(),
+            "Discard silently lost a solve absent from the displayed question"
+        );
+        assert_eq!(questions(), 1);
+        reply(false);
+    }
+
     fn request(app: &tauri::App<MockRuntime>, kind: CloseKind) -> bool {
         fn record(quit: bool) {
             REPLIES.lock().unwrap().push(quit);
@@ -324,6 +374,102 @@ mod tests {
                 .as_deref(),
             Some(_text)
         );
+    }
+
+    #[test]
+    fn discard_covers_only_the_shown_jobs_even_if_the_count_is_unchanged() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        use CloseKind::{Quit, Window};
+        for (first, second) in [(Window, Quit), (Quit, Window), (Quit, Quit), (Window, Window)] {
+            for change in ["new", "added", "replaced"] {
+                let (app, session, jobs) = model();
+                tauri::WebviewWindowBuilder::new(
+                    &app,
+                    crate::command_webview::COMMAND_WEBVIEW,
+                    tauri::WebviewUrl::default(),
+                )
+                .build()
+                .unwrap();
+                let initial = if change == "new" {
+                    None
+                } else {
+                    assert!(session.saved(&crate::Work::Model, session.unsaved()[&crate::Work::Model]));
+                    Some(start(&session))
+                };
+                assert!(!request(&app, first));
+                let act = if first == Quit {
+                    "Quitting"
+                } else {
+                    "Closing the window"
+                };
+                let loss = if initial.is_some() {
+                    "a solve that is still running"
+                } else {
+                    "unsaved model changes"
+                };
+                shown(&app, first, &format!("{act} will discard {loss}."));
+                if change == "replaced" {
+                    let old = initial.unwrap();
+                    jobs.cancel(
+                        old["job_id"].as_str().unwrap(),
+                        old["backend_cancellation_token"].as_str().unwrap(),
+                    )
+                    .unwrap();
+                    assert!(jobs.unfinished().is_empty());
+                }
+                let next = start(&session);
+                let running = jobs.unfinished();
+                assert!(running.contains(next["job_id"].as_str().unwrap()));
+                assert_eq!(running.len(), if change == "added" { 2 } else { 1 });
+                assert!(!request(&app, second));
+                assert_eq!(questions(), 1);
+                reply(true);
+                assert!(!session.closed());
+                assert!(REPLIES.lock().unwrap().is_empty());
+                let quit = first == Quit || second == Quit;
+                let effective = if quit { Quit } else { Window };
+                let act = if quit { "Quitting" } else { "Closing the window" };
+                let loss = match change {
+                    "new" => "unsaved model changes and a solve that is still running",
+                    "added" => "solves that are still running",
+                    _ => "a solve that is still running",
+                };
+                shown(&app, effective, &format!("{act} will discard {loss}."));
+                reply(false);
+                assert_eq!(jobs.unfinished(), running);
+                assert!(!session.closed());
+                assert_eq!(questions(), 0);
+                assert_eq!(*REPLIES.lock().unwrap(), if quit { vec![false] } else { vec![] });
+                assert!(!request(&app, effective));
+                shown(&app, effective, &format!("{act} will discard {loss}."));
+                reply(true);
+                assert!(session.closed());
+                assert_eq!(questions(), 0);
+                assert_eq!(
+                    *REPLIES.lock().unwrap(),
+                    if quit { vec![false, true] } else { vec![] }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_duplicate_before_the_job_starts_cannot_authorize_it_either() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let (app, session, jobs) = model();
+        assert!(!request(&app, CloseKind::Quit));
+        assert!(!request(&app, CloseKind::Window));
+        let job = start(&session);
+        reply(true);
+        shown(
+            &app,
+            CloseKind::Quit,
+            "Quitting will discard unsaved model changes and a solve that is still running.",
+        );
+        reply(false);
+        assert!(jobs.unfinished().contains(job["job_id"].as_str().unwrap()));
+        assert_eq!(*REPLIES.lock().unwrap(), [false]);
+        assert!(!session.closed());
     }
 
     #[test]

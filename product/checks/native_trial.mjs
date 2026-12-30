@@ -264,6 +264,25 @@ async function observe(probe) {
     }
     window.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener(event, eventId);
     await invoke("plugin:event|unlisten", { event, eventId });
+    if (plan.running) {
+      const setup = await windowCall("apply_changes", packet(1, { changes: plan.changes }));
+      check(setup.model === 2 && setup.changes.length === plan.changes.length, "incomplete cantilever");
+      await invoke("native_smoke_choose", { path: plan.destination });
+      const saved = await windowCall("save_project", packet(2));
+      check(saved.revision === 2 && !saved.replaced && await invoke("native_smoke_clear_choices") === 0,
+        "expected a new project with no unsaved work");
+      const start = await windowCall("solve", packet(2, { mode: "sparse_interactive" }));
+      check(start.revision === 2 && start.job_id, "no job for the saved revision");
+      const until = Date.now() + 10000;
+      let status;
+      do {
+        status = await windowCall("solve_status", packet(2, { solve: start.job_id }));
+        if (status.report.state === "running" && status.report.resource.worker_pid) break;
+        check(Date.now() < until && ["queued", "running"].includes(status.report.state), "missed the running worker");
+        await invoke("native_smoke_pause");
+      } while (true);
+      report.running = { job: start.job_id, status, saved: saved.file };
+    }
     if (plan.discard === false) {
       report.asked = {};
       // Why: Each way is pressed twice, so an answer cannot settle the next request.
