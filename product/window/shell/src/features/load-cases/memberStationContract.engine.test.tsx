@@ -39,6 +39,42 @@ for (const {distance,force} of [
   }}]);
 });
 
+test("member choices and measurement ends distinguish lookalike IDs from one another and the prompt",()=>{
+  const ends = {from_node:cell("N 1"),to_node:cell("N  1")};
+  trial([row("node","N 1"),row("node","N  1"),row("pipe","Span 1"),row("pipe","Span  1",ends),
+    row("bend","Choose…"),...cases("Run A","Run  A")]);
+  const labels = (name:string)=>Array.from(field(name).querySelectorAll("option"),option=>option.label);
+  assert.deepEqual(labels("Load case"),["Choose…","Run A",'"Run\\u0020\\u0020A"']);
+  enter("Load kind","concentrated_force");
+  assert.deepEqual(labels("Target node"),["Choose…","N 1",'"N\\u0020\\u00201"']);
+  click("Place along a member");
+  assert.deepEqual(labels("Target member"),["Choose…","Span 1",'"Span\\u0020\\u00201"','"Choose…"']);
+  enter("Target member","Span  1");
+  assert.equal(field("Target member").value,"Span  1");
+  assert.ok(screen.getByText('Measure along the pipe from N 1 toward "N\\u0020\\u00201".'));
+});
+
+test("display escapes never enter the case or target sent with a station load",async()=>{
+  const {sent} = trial([row("pipe","\uFEFF"),...cases("Run  A")]);
+  enter("Load case","Run  A");
+  enter("Load ID","pull");
+  enter("Load kind","concentrated_force");
+  click("Place along a member");
+  enter("Target member","\uFEFF");
+  enter("Direction","global_y");
+  enter("Axes","model");
+  enter("Distance from start","7");
+  enter("Distance from start unit","m");
+  enter("Magnitude","1");
+  enter("Magnitude unit","kN");
+  await submit("Add load");
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].changes[0].arguments.case,"Run  A");
+  assert.deepEqual(sent[0].changes[0].arguments.values,{
+    element:"\uFEFF",distance:{value:7,unit:"m"},axes:"model",force_y:{value:1,unit:"kN"}
+  });
+});
+
 test("the form reports a refused station without fabricating a stored load",async()=>{
   const {sent,request} = stationDraft();
   enter("Distance from start","10.000000000000002");
