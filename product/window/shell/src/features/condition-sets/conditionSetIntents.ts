@@ -1,3 +1,4 @@
+import {identityValue} from "../entry/recordOptions.js";
 import type {TableRow} from "@swbpipe/tables";
 import {quantity, text} from "../entry/controls.js";
 import type {Change} from "../entry/types.js";
@@ -49,7 +50,7 @@ export function assignConditionSetIntent(data: FormData, position: number): Chan
   if (!Object.keys(values).length) throw Error("Enter operating values for the pipe.");
   return {operation: "assign_condition_set", arguments: {
     target: text(data, "assignment"), position,
-    values: {condition: text(data, "condition"), element: text(data, "element"), ...values}
+    values: {condition: identityValue(data.get("condition")), element: identityValue(data.get("element")), ...values}
   }};
 }
 
@@ -67,7 +68,10 @@ export const marks = ["use_added_weight", "use_wind_exposure"] as const;
 export function conditionUseIntent(target: string, data: FormData | null): Change {
   if (!data) return {operation: "clear_load_case_condition_use", arguments: {target}};
   const values: Values = {};
-  for (const key of choices) if (data.get(key)) values[key] = text(data, key);
+  for (const key of choices) {
+    const id = data.get(key);
+    if (id) values[key] = identityValue(id);
+  }
   for (const key of marks) {
     const choice = data.get(key);
     if (choice === "Yes" || choice === "No") values[key] = choice === "Yes";

@@ -22,7 +22,7 @@ export function PipeConditionSetField({records,selected,scope}: EntryProps & {sc
       <h3>Condition set assignments</h3>
       {assignments.map(row => <article key={row.id}>
         <strong>{row.id}</strong>
-        <Current row={row} />
+        <Current row={row} referenceFields={["condition","element"]} />
         <details>
           <summary>Change values for {row.id}</summary>
           <Commit label={`Update assignment ${row.id}`} build={data => editAssignment(row.id, data)}>
@@ -40,8 +40,8 @@ export function PipeConditionSetField({records,selected,scope}: EntryProps & {sc
         : !pipes.length ? <p>Add a pipe before assigning a condition set.</p>
         : <Commit label="Assign condition set" build={data => assignConditionSetIntent(data, records.length)}>
           <Input name="assignment" label="Assignment id" required />
-          <Input name="condition" label="Condition set" options={sets} required />
-          <Input name="element" label="Assigned pipe" options={pipes.map(row => row.id)} required />
+          <Input name="condition" label="Condition set" options={sets} recordIds required />
+          <Input name="element" label="Assigned pipe" options={pipes.map(row => row.id)} recordIds required />
           <ConditionSetFields />
         </Commit>}
     </section>

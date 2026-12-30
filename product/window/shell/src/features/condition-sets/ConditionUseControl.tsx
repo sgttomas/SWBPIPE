@@ -1,4 +1,5 @@
 // Why: An unanswered control must leave the stored case setting and its origin alone.
+import {RecordOptions, recordLabel} from "../entry/recordOptions.js";
 import {useEffect, useState} from "react";
 import {shown} from "@swbpipe/tables";
 import type {EntryProps} from "../entry/types.js";
@@ -22,17 +23,16 @@ export function ConditionUseControl(props: EntryProps) {
       <h3>Conditions for a case</h3>
       <label>Condition case
         <select aria-label="Condition case" value={caseId} onChange={event => {props.draft?.clear();setCaseId(event.target.value);}}>
-          <option value="">Choose a case…</option>
-          {records.filter(row => row.kind === "case").map(row => <option key={row.id}>{row.id}</option>)}
+          <RecordOptions ids={records.filter(row => row.kind === "case").map(row => row.id)} prompt="Choose a case…"/>
         </select>
       </label>
       {loadCase && <div key={caseId}>
-        <Current row={loadCase} fields={[...choices,...marks]}/>
+        <Current recordPrompt="Choose a case…" row={loadCase} fields={[...choices,...marks]} referenceFields={choices}/>
         <Commit label="Apply condition use" build={data => conditionUseIntent(caseId, data)}>
           <p>Leave a choice blank to keep its current value.</p>
-          <Input label="Temperature condition key" {...choice("temperature_condition")} options={keys}/>
-          <Input label="Pressure condition key" {...choice("pressure_condition")} options={keys}/>
-          <Input label="Contents condition key" {...choice("contents_condition")} options={keys}/>
+          <Input label="Temperature condition key" {...choice("temperature_condition")} options={keys} recordIds/>
+          <Input label="Pressure condition key" {...choice("pressure_condition")} options={keys} recordIds/>
+          <Input label="Contents condition key" {...choice("contents_condition")} options={keys} recordIds/>
           {keys.length === 0 ? <p className="muted" data-testid="load-condition-use-no-keys">No condition set states a condition key yet.</p> : null}
           <Input label="Added weight from condition sets" {...choice("use_added_weight")} options={["Yes","No"]}/>
           <Input label="Wind exposure from condition sets" {...choice("use_wind_exposure")} options={["Yes","No"]}/>
@@ -95,7 +95,7 @@ export function ConditionResolutionPreview(props: EntryProps & {caseId: string})
           {resolvedCase ? (
             <>
               <table data-testid="condition-resolution-preview-records">
-                <caption>Generated loads for {caseId}</caption>
+                <caption>Generated loads for {recordLabel(caseId,"Choose a case…")}</caption>
                 <thead><tr><th scope="col">Pipe</th><th scope="col">Category</th><th scope="col">Magnitude</th><th scope="col">Direction</th><th scope="col">Dimension</th></tr></thead>
                 <tbody>
                   {(resolvedCase.generated_primitive_loads ?? []).length === 0 ? <tr><td colSpan={5}>No generated loads.</td></tr> : null}
@@ -116,7 +116,7 @@ export function ConditionResolutionPreview(props: EntryProps & {caseId: string})
                   : `Wind-exposed pipes from the sets: ${resolvedCase.wind_exposed_pipe_refs.length ? resolvedCase.wind_exposed_pipe_refs.join(", ") : "none"}.`}
               </p>
             </>
-          ) : <p>No generated records returned for {caseId}.</p>}
+          ) : <p>No generated records returned for {recordLabel(caseId,"Choose a case…")}.</p>}
           <EngineFeedback testId="condition-resolution-preview" error="" notice="" diagnostics={preview.diagnostics}/>
         </>
       ) : null}

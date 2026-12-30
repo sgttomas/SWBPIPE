@@ -1,3 +1,4 @@
+import {RecordOptions} from "../entry/recordOptions.js";
 import {useState} from "react";
 import {shown, type TableRow} from "@swbpipe/tables";
 import type {Entry, EntryProps} from "../entry/types.js";
@@ -35,12 +36,11 @@ function BareWeight({records}: Pick<EntryProps,"records">) {
     <legend>Bare-pipe weight</legend>
     <label>Weight pipe
       <select value={target} onChange={event => setTarget(event.target.value)}>
-        <option value="">Choose…</option>
-        {pipes.map(pipe => <option key={pipe.id}>{pipe.id}</option>)}
+        <RecordOptions ids={pipes.map(pipe => pipe.id)}/>
       </select>
     </label>
     {row && <div key={target}>
-      <Current row={row} fields={[...sources.map(([field]) => field),"bare_basis","conversion_basis","conversion_gravity"]}/>
+      <Current row={row} recordPrompt="Choose…" fields={[...sources.map(([field]) => field),"bare_basis","conversion_basis","conversion_gravity"]}/>
       {!sources.length && <p>No weight source on this pipe.</p>}
       {sources.length > 1 && !chosen && <p role="alert">Competing weights. Choose a source explicitly.</p>}
       {chosen && <p>Selected · {chosen[2]} · {conversion === "mass_per_length" && gravity

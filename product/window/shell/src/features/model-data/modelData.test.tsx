@@ -37,7 +37,9 @@ test("a line can be created, renamed and removed without modifying its elements"
   const {calls,publish} = trial(lines,pipes,{offered:offers("create_line","update_line","delete_line")});
   enter("Line id","run");
   enter("New line label","Outlet");
-  enter("Ordered elements","q,p");
+  enter("Ordered elements","q");
+  await click("Add line element");
+  enter("Ordered elements 2","p");
   await click("Create line");
   assert.deepEqual(calls[0].changes[0].arguments,{target:"run",position:2,values:{name:"Outlet",elements:["q","p"]}});
   publish([...pipes,row("line","run",{name:entered("Outlet"),elements:entered(["q","p"])})]);
