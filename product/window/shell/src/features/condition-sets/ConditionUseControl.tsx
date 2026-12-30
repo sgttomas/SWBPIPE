@@ -1,5 +1,5 @@
 // Why: An unanswered control must leave the stored case setting and its origin alone.
-import {RecordOptions, recordLabel} from "../entry/recordOptions.js";
+import {RecordOptions, identityLabel, listIdentityLabel, recordLabel} from "../entry/recordOptions.js";
 import {useEffect, useState} from "react";
 import {shown} from "@swbpipe/tables";
 import type {EntryProps} from "../entry/types.js";
@@ -101,7 +101,7 @@ export function ConditionResolutionPreview(props: EntryProps & {caseId: string})
                   {(resolvedCase.generated_primitive_loads ?? []).length === 0 ? <tr><td colSpan={5}>No generated loads.</td></tr> : null}
                   {(resolvedCase.generated_primitive_loads ?? []).map(record => (
                     <tr key={record.id} data-testid={`condition-resolution-preview-record-${record.id}`}>
-                      <td>{typeof record.target === "string" ? record.target : record.target.pipe}</td>
+                      <td>{identityLabel(typeof record.target === "string" ? record.target : record.target.pipe)}</td>
                       <td>{record.category}</td>
                       <td>{shown(record.magnitude)}</td>
                       <td>{record.direction ?? "—"}</td>
@@ -113,7 +113,7 @@ export function ConditionResolutionPreview(props: EntryProps & {caseId: string})
               <p data-testid="condition-resolution-preview-wind">
                 {resolvedCase.wind_exposed_pipe_refs === null
                   ? "Wind exposure is not taken from the sets in this case."
-                  : `Wind-exposed pipes from the sets: ${resolvedCase.wind_exposed_pipe_refs.length ? resolvedCase.wind_exposed_pipe_refs.join(", ") : "none"}.`}
+                  : `Wind-exposed pipes from the sets: ${resolvedCase.wind_exposed_pipe_refs.map(id => listIdentityLabel(id,"none")).join(", ") || "none"}.`}
               </p>
             </>
           ) : <p>No generated records returned for {recordLabel(caseId,"Choose a case…")}.</p>}

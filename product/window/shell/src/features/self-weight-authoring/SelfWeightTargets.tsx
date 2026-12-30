@@ -1,3 +1,4 @@
+import {formatIdentity} from "../entry/recordOptions.js";
 import {useId, useState} from "react";
 import {sourceText, type TableRow} from "@swbpipe/tables";
 import type {EntryProps} from "../entry/types.js";
@@ -6,12 +7,8 @@ import type {EntryProps} from "../entry/types.js";
 const kinds=new Set(["pipe","bend","tee","branch","reducer","valve","flange","expansion_joint",
   "rigid","olet","instrument","cap","unclassified"]);
 
-// Why: Option text collapses whitespace. Escape invisible separators and literal lookalikes only for display.
 export function targetLabel(id: string) {
-  if (!["Choose…","Choose a load…","Not supplied","None","Empty list","Not entered"].includes(id) &&
-      !/["\\]|^ | $|  |[^\S ]|[\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(id)) return id;
-  return JSON.stringify(id).replace(/[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, char =>
-    char.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4,"0")).join(""));
+  return formatIdentity(id, ["Choose…","Choose a load…","Not supplied","None","Empty list","Not entered"]);
 }
 
 // Why: IF-02 rejects outer Unicode White_Space. JavaScript trim also strips legal U+FEFF identities.

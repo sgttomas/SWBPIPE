@@ -1,4 +1,6 @@
-import {RecordOptions, identityLabel, identityValue} from "../entry/recordOptions.js";
+import {elementIds} from "../model-data/OrderedTargets.js";
+import {PressureCurrent, PressureList, pressureIds} from "./PressureList.js";
+import {RecordOptions, identityValue, listIdentityLabel} from "../entry/recordOptions.js";
 import {useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import type {Change} from "../entry/types.js";
@@ -14,9 +16,8 @@ export function regionChanges({records,region,attach}:RegionProps, data:FormData
   const target = region?.id ?? text(data,"id");
   const values:Record<string,unknown> = {};
   const changes:Change[] = [];
-  if (!region || data.get("members")) {
-    values.members = text(data,"members").split("\n").map(id => id.trim());
-  }
+  const members = pressureIds(data,"members",elementIds(records),!!region);
+  if (members) values.members = members;
   if (!region || data.get("pressure_basis")) values.pressure_basis = text(data,"pressure_basis");
   if (!region || data.get("pressure") || data.get("pressureUnit")) values.pressure = quantity(data,"pressure");
   if (data.get("notes")) values.notes = text(data,"notes");
@@ -67,7 +68,7 @@ function Terminal({name,index,records,elements}:{
           <RecordOptions ids={ends.map(row => row.id)}/>
         </select>
       </label>
-      <Current recordPrompt="Choose…" row={ends.find(row => row.id === id)}/>
+      <Current recordPrompt="Choose…" referenceFields={["node","element"]} row={ends.find(row => row.id === id)}/>
     </>}
   </fieldset>;
 }
@@ -83,16 +84,15 @@ export function RegionForm(props:RegionProps) {
   const terminals = region?.fields.terminals?.entered?.value;
   return <>
     {region && <>
-      <p>Changes affect all cases using this region · {uses.map(row => identityLabel(row.id)).join(", ") || "none"}</p>
-      <Current row={region} recordPrompt="Add a pressure region to this case"/>
-      {Array.isArray(terminals) && terminals.map(id => <Current key={id} recordPrompt="Choose…" row={records.find(row => row.id === id)}/>)}
+      <p>Changes affect all cases using this region · {uses.map(row => listIdentityLabel(row.id,"none")).join(", ") || "none"}</p>
+      <PressureCurrent row={region}/>
+      {Array.isArray(terminals) && terminals.map(id => <Current key={id} recordPrompt="Choose…" referenceFields={["node","element"]} row={records.find(row => row.id === id)}/>)}
     </>}
     <Commit label={region ? "Apply pressure region" : "Add pressure region"} build={data => regionChanges(props,data)}>
       {!region && <Input name="id" label="Region ID" required/>}
-      <p>Available members · {elements.join(", ") || "none"}</p>
-      <label>Region members in order, one ID per line
-        <textarea name="members" aria-label="Region members" required={!region}/>
-      </label>
+      <p>Pipes, bends and expansion joints · {elements.map(id => listIdentityLabel(id,"none")).join(", ") || "none"}</p>
+      <p>You can record other elements as members. The pressure calculation requires the run described above.</p>
+      <PressureList field="members" options={elementIds(records)} optional={!!region}/>
       <Input name="pressure_basis" label="Region pressure basis" options={["gauge","absolute"]} required={!region}/>
       <Input name="pressure" label="Region pressure" units={["Pa","kPa","MPa","bar","psi"]} required={!region}/>
       {region && <label><input type="checkbox" name="replace_terminals" checked={replace}

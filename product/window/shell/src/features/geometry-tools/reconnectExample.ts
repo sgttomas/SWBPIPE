@@ -1,4 +1,5 @@
 import type {EntryProps} from "../entry/types.js";
+import {identityLabel} from "../entry/recordOptions.js";
 import {field, type Records} from "./batchFormSupport.js";
 import {buildReconnectBatch, emptyGeometryDraft} from "./geometryDraft.js";
 
@@ -29,7 +30,7 @@ export async function reconnectOperationExample({records,read}: EntryProps) {
     try {
       const changes = buildReconnectBatch(records, draft).map(op => ({...op,id:"example"}));
       await read("check_changes", {changes});
-      return `Example only · Move the ${candidate.end} end of ${candidate.pipe} to ${candidate.target}.`;
+      return `Example only · Move the ${candidate.end} end of ${identityLabel(candidate.pipe)} to ${identityLabel(candidate.target)}.`;
     } catch {
       // Why: A blocked attachment rules out this candidate but other pipes may still be eligible.
     }

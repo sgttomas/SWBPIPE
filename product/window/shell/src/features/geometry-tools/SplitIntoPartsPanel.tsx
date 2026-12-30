@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { EntryProps } from "../entry/types.js";
 import { Commit, Current } from "../entry/controls.js";
+import { identityLabel } from "../entry/recordOptions.js";
 import { TextField } from "./batchFormSupport.js";
 import { engineConvert, exactCoordinateText } from "./directionArithmetic.js";
 import {
@@ -43,11 +44,12 @@ export function SplitIntoPartsPanel({records,read,selected}: EntryProps) {
       return buildSplitIntoPartsBatch(plan);
     }}>
       <p>Splits one pipe into N equal parts. The original pipe keeps its ID on the first part. Each new pipe carries the source’s data. Node k is placed at A + (B − A) · (k / N) in the units of A, without display rounding. {NUMBER_TOKEN} in a pattern is replaced by first + (k − 1) · step.</p>
-      <TextField label="Pipe to split" choices={records.filter(row => row.kind === "pipe").map(row => row.id)}
+      <TextField label="Pipe to split" recordIds choices={records.filter(row => row.kind === "pipe").map(row => row.id)}
         value={request.pipeId} onChange={value => set("pipeId",value)}/>
       <button type="button" disabled={selected?.kind !== "pipe"}
         onClick={() => selected && set("pipeId", selected.id)}>Use selected pipe</button>
-      <Current row={records.find(row => row.id === request.pipeId)}/>
+      <Current row={records.find(row => row.id === request.pipeId)}
+        recordPrompt="Choose…" referenceFields={["from_node","to_node","material","section","line"]}/>
       {TEXT_FIELDS.map(([key, label]) => (
         <label key={key}>{label}
           <input aria-label={label} inputMode={key === "parts" || key === "firstNumber" || key === "step" ? "numeric" : undefined}
@@ -61,14 +63,16 @@ export function SplitIntoPartsPanel({records,read,selected}: EntryProps) {
             <caption>New nodes</caption>
             <thead><tr><th scope="col">k</th><th scope="col">ID</th><th scope="col">Label</th><th scope="col">X ({plan.units.x})</th><th scope="col">Y ({plan.units.y})</th><th scope="col">Z ({plan.units.z})</th></tr></thead>
             <tbody>{plan.nodes.map((node) => (
-              <tr key={node.id}><td>{node.k}</td><td>{node.id}</td><td>{node.label}</td>
+              <tr key={node.id}><td>{node.k}</td><td>{identityLabel(node.id)}</td><td>{node.label}</td>
                 <td>{exactCoordinateText(node.position.x)}</td><td>{exactCoordinateText(node.position.y)}</td><td>{exactCoordinateText(node.position.z)}</td></tr>
             ))}</tbody>
           </table>
           <table data-testid="split-parts-pieces">
             <caption>Pipes after the split</caption>
             <thead><tr><th scope="col">ID</th><th scope="col">From</th><th scope="col">To</th></tr></thead>
-            <tbody>{plan.pieces.map((piece) => <tr key={piece.id}><td>{piece.id}</td><td>{piece.from}</td><td>{piece.to}</td></tr>)}</tbody>
+            <tbody>{plan.pieces.map((piece) => <tr key={piece.id}>
+              <td>{identityLabel(piece.id)}</td><td>{identityLabel(piece.from)}</td><td>{identityLabel(piece.to)}</td>
+            </tr>)}</tbody>
           </table>
           <p data-testid="split-parts-summary">{plan.parts - 1} splits{plan.corrections ? ` and ${plan.corrections} exact placement${plan.corrections === 1 ? "" : "s"}, where a split rounds a coordinate differently from the stated position` : ""}.</p>
         </>

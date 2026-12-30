@@ -1,5 +1,6 @@
 import type {Change} from "../entry/types.js";
 import {numeric} from "../entry/controls.js";
+import {identityLabel, identityValue} from "../entry/recordOptions.js";
 import {describeIdentity, field, number, text, type Records} from "./batchFormSupport.js";
 
 export type NewIdentity = { id: string; label: string; provenance: string };
@@ -69,7 +70,8 @@ export function reconnectPayload(model: Records, draft: GeometryDraft): Record<s
   if (draft.pipeRefs.length !== 1) throw new Error("Reconnect requires exactly one source pipe.");
   const [pipe] = selectedGeometry(model, draft.pipeRefs).pipe_segments;
   if (draft.reconnectEnd !== "from" && draft.reconnectEnd !== "to") throw new Error("Choose which end of the pipe moves (from or to).");
-  const target = draft.toNewPoint ? text(draft.newNode.id, "New node ID") : text(draft.targetNode, "Target node");
+  if (!draft.toNewPoint && !draft.targetNode) throw new Error("Target node is required.");
+  const target = draft.toNewPoint ? text(draft.newNode.id, "New node ID") : identityValue(draft.targetNode);
   if (draft.toNewPoint) {
     identity(draft.newNode, "New node");
     text(draft.pointUnit, "New point unit");
@@ -126,7 +128,7 @@ export function geometryPayload(model: Records, draft: GeometryDraft): Record<st
   if (!["translate", "rotate", "mirror"].includes(draft.action)) throw new Error("Choose a geometry tool.");
   if (!["copy", "in_place"].includes(draft.mode)) throw new Error("Choose copy or in-place mode explicitly.");
   const bend = selected.pipe_segments.find(p => p.kind === "bend");
-  if (draft.mode === "copy" && bend) throw new Error(`A copy cannot include a bend yet. Remove ${bend.id} from the run.`);
+  if (draft.mode === "copy" && bend) throw new Error(`A copy cannot include a bend yet. Remove ${identityLabel(bend.id)} from the run.`);
   if (draft.coordinateSystem !== "global") throw new Error("Confirm the global coordinate system.");
   const vector = { x: numeric(draft.vector.x), y: numeric(draft.vector.y), z: numeric(draft.vector.z), unit: text(draft.vector.unit, "Length unit") };
   let transform: Record<string, unknown> = { kind: "translate", translation: vector };
@@ -141,7 +143,7 @@ export function geometryPayload(model: Records, draft: GeometryDraft): Record<st
   if (draft.mode === "copy") {
     const map = (rows: CopyIdentity[], expected: string[], label: string) => {
       if (rows.length !== expected.length || expected.some(id => rows.filter(r => r.source_ref === id).length !== 1)) throw new Error(`${label} needs an explicit mapping for every source.`);
-      return expected.map(id => ({ source_ref: id, ...identity(rows.find(r => r.source_ref === id)!, `${label} ${id}`) }));
+      return expected.map(id => ({ source_ref: id, ...identity(rows.find(r => r.source_ref === id)!, `${label} ${identityLabel(id)}`) }));
     };
     payload.identities = Object.fromEntries([
       ...map(draft.copyNodes, selected.nodes.map(n => n.id), "Copied node"),

@@ -1,6 +1,7 @@
 import {useId} from "react";
 import type {EntryProps} from "../entry/types.js";
 import {Commit, Current, Input, text} from "../entry/controls.js";
+import {identityLabel, listIdentityLabel} from "../entry/recordOptions.js";
 import {referencePack, removeReference, REDISTRIBUTION_STATUSES, rulePackReference} from "./modelDataIntents.js";
 
 export function RulePackModelReferences({records}: EntryProps) {
@@ -10,14 +11,14 @@ export function RulePackModelReferences({records}: EntryProps) {
     <div className="report-list" data-testid="rule-pack-model-references">
       <h3>Used with this model</h3>
       <div id={summary}>Referenced pack identities</div>
-      <output aria-labelledby={summary}>{references.map(row => row.id).join(", ") || "None"}</output>
+      <output aria-labelledby={summary}>{references.map(row => listIdentityLabel(row.id)).join(", ") || "None"}</output>
       <small>A reference records which pack the model uses. It never makes a check pass.</small>
       {references.length === 0 ? <small data-testid="rule-pack-model-references-empty">No rule pack is referenced by this model.</small> : null}
       {references.map(reference => (
         <article className="operation-record" key={reference.id} data-testid={`rule-pack-model-ref-${reference.id}`}>
-          <strong>{reference.id}</strong>
-          <Current row={reference} />
-          <Commit label={`Remove reference ${reference.id}`} build={() => removeReference(reference.id)} />
+          <strong>{identityLabel(reference.id)}</strong>
+          <Current row={reference} recordPrompt="Choose…" />
+          <Commit label={`Remove reference ${identityLabel(reference.id)}`} build={() => removeReference(reference.id)} />
         </article>
       ))}
       <Commit label="Use with this model" build={data => referencePack(text(data, "id"),

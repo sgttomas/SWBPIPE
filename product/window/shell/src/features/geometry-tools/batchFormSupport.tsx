@@ -1,5 +1,6 @@
 import type {TableRow} from "@swbpipe/tables";
 import {decimal} from "@swbpipe/tables";
+import {RecordOptions} from "../entry/recordOptions.js";
 import type {Change} from "../entry/types.js";
 
 export type Records = readonly TableRow[];
@@ -15,13 +16,15 @@ export function number(value: string, label: string): number {
 export function issue(check: () => unknown): string {
   try { check(); return ""; } catch (error) { return error instanceof Error ? error.message : String(error); }
 }
-export function TextField({label, value, choices, onChange}: {
-  label: string; value: string; choices?: readonly string[]; onChange: (value: string) => void;
+export function TextField({label, value, choices, recordIds, onChange}: {
+  label: string; value: string; choices?: readonly string[]; recordIds?: boolean; onChange: (value: string) => void;
 }) {
   return <label>{label}
     {choices ? <select aria-label={label} value={value} onChange={event => onChange(event.target.value)}>
-      <option value="">Choose…</option>
-      {choices.map(item => <option key={item} value={item}>{item}</option>)}
+      {recordIds ? <RecordOptions ids={choices}/> : <>
+        <option value="">Choose…</option>
+        {choices.map(item => <option key={item} value={item}>{item}</option>)}
+      </>}
     </select> : <input aria-label={label} value={value} onChange={event => onChange(event.target.value)}/>}
   </label>;
 }

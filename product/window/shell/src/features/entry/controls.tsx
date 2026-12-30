@@ -1,4 +1,4 @@
-import {RecordOptions, identityLabel, recordLabel} from "./recordOptions.js";
+import {RecordOptions, identityLabel, listIdentityLabel, recordLabel} from "./recordOptions.js";
 import {createContext, useContext, useId, useRef, useState, type ReactNode} from "react";
 import {fieldLabel, label as describe, shown, sourceText, type TableRow} from "@swbpipe/tables";
 import type {Session} from "../../session.js";
@@ -71,23 +71,34 @@ export function Current({row, fields, prefix="", recordPrompt, referenceFields}:
   </dl>;
 }
 
+function previewValue(key: string, value: Parameters<typeof shown>[0] | undefined) {
+  if (value === undefined) return "—";
+  if (typeof value === "string" && ["from_node","to_node","line","section","material"].includes(key)) {
+    return recordLabel(value,"—");
+  }
+  if (key === "elements" && Array.isArray(value)) {
+    return shown(value.map(id => listIdentityLabel(id)));
+  }
+  return shown(value);
+}
+
 export function PreviewDetails({preview}: {preview: Preview}) {
   const id = useId();
   return <section className="entry-preview" aria-label="Geometry preview">
     <h3><span id={id}>Preview revision</span>{" "}
       <output aria-labelledby={id}>{preview.basisRevision}</output></h3>
     {preview.changes.map((change,index) => <div key={index}>
-      <strong>{describe(change.operation)} · {change.target}</strong>
+      <strong>{describe(change.operation)} · {identityLabel(change.target)}</strong>
       {change.records.map(({before,after},position) => {
         const old = before?.record, next = after?.record;
         const kind = (next ?? old)?.kind ?? "";
         const fields = [...new Set([...Object.keys(old?.fields ?? {}),...Object.keys(next?.fields ?? {})])]
           .filter(key => JSON.stringify(old?.fields[key]) !== JSON.stringify(next?.fields[key]));
         return <div key={position}>
-          <b>{!next ? "Remove" : !old ? "Create" : "Change"} · {next?.id ?? old?.id}</b>
+          <b>{!next ? "Remove" : !old ? "Create" : "Change"} · {identityLabel(next?.id ?? old?.id ?? "")}</b>
           {fields.map(key => {
             const prior = old?.fields[key]?.entered, value = next?.fields[key]?.entered;
-            return <div key={key}>{fieldLabel(kind,key)} · {prior ? shown(prior.value) : "—"} → {value ? shown(value.value) : "—"}</div>;
+            return <div key={key}>{fieldLabel(kind,key)} · {previewValue(key,prior?.value)} → {previewValue(key,value?.value)}</div>;
           })}
         </div>;
       })}
