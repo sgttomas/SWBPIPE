@@ -86,6 +86,11 @@ def check_reply(entry, data, reply):
     check_producer(json.loads(data)["model"], found[0].decode(), entry + " reply")
 
 
+def probe_path(path):
+    # macOS can give the temporary directory an alias. Never follow a link at the executable itself.
+    return path.parent.resolve(strict=True) / path.name
+
+
 class ProductBuild:
     """Bind a comparison to the ordinary build unless measuring switches explicitly."""
 
@@ -104,7 +109,7 @@ class ProductBuild:
             path = self.profile / name
             digest = self.built.get(path)
         else:
-            path = Path(entry)
+            path = probe_path(Path(entry))
             digest = self.probes.get(path)
         require(digest is not None, f"unbound solver program {entry}")
         require(path.is_file() and path.resolve() == path and binary_digest(path) == digest,
@@ -115,6 +120,8 @@ class ProductBuild:
         # The compiler picks libraries by glob. Check both the membership and bytes before linking.
         require(dict(verify(self.build.root, self.profile, measurement=self.measurement)) == self.built,
                 "changed solver libraries")
+        target = probe_path(target)
+        require(not target.is_symlink(), "wrong probe output")
         output = self.build.probe(source, crates, target, *args, **kwargs)
         require(output == target and output.is_file() and output.resolve() == output, "wrong probe output")
         self.probes[output] = binary_digest(output)

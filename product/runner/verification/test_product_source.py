@@ -96,6 +96,47 @@ class BuildIdentity(unittest.TestCase):
             tool.invoke(exe)
         build.invoke.assert_called_once()
 
+    def test_probe_accepts_a_temporary_directory_alias_but_not_a_redirected_output(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        profile = root / "release"
+        profile.mkdir()
+        for name in product_source.ENTRIES:
+            (profile / name).write_bytes(name.encode())
+        product_source.bind(root, root)
+        directory = root / "physical"
+        directory.mkdir()
+        alias = root / "alias"
+        alias.symlink_to(directory, target_is_directory=True)
+        target = alias / "probe"
+        binary = directory / target.name
+        build = Mock(root=root, bin=profile)
+        tool = ProductBuild(build)
+
+        def compile_probe(source, crates, output):
+            output.write_bytes(b"probe")
+            return output
+
+        build.probe.side_effect = compile_probe
+        linked = tool.probe(Path("src"), [], target)
+        self.assertEqual(linked, binary)
+        build.probe.assert_called_once_with(Path("src"), [], binary)
+        tool.invoke(linked)
+        tool.invoke(target)
+        for call in build.invoke.call_args_list:
+            self.assertEqual(call.args[0], binary)
+        binary.rename(root / "other")
+        binary.symlink_to(root / "other")
+        with self.assertRaisesRegex(ValueError, "changed solver program"):
+            tool.invoke(target)
+        with self.assertRaisesRegex(ValueError, "wrong probe output"):
+            tool.probe(Path("src"), [], target)
+        build.probe.assert_called_once()
+        alias.unlink()
+        alias.symlink_to(root, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "unbound solver program"):
+            tool.invoke(target)
+        self.assertEqual(build.invoke.call_count, 2)
+
     def test_recorded_calls_cannot_use_a_measurement_runner(self):
         root = Path(self.enterContext(TemporaryDirectory())).resolve()
         profile = root / "release"
