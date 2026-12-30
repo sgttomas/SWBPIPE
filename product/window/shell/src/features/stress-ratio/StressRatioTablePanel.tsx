@@ -1,7 +1,9 @@
 import { useEffect, useId, useState } from "react";
+import type { SelectionKey } from "@swbpipe/app";
 import type { Panel, PanelProps } from "../../panels.js";
 import type { Run } from "../../session.js";
 import { resultAge } from "../result-export/csvProvenance.js";
+import { hasDrawingPlace } from "../workspace/modelSelection.js";
 import registration from "./panel.json" with { type: "json" };
 import { PackChanges } from "./PackChanges.js";
 import { saveOutcomes } from "./stressRatioSave.js";
@@ -55,6 +57,25 @@ function Outcomes({ session, snapshot, run, onSelect }: Pick<PanelProps, "sessio
   if (!page) return <p role="status" aria-busy="true">Evaluating the rule pack.</p>;
   const current = page.current && !!run.outcome?.current;
   const row = page.rows.find(item => item.position === chosen) ?? page.rows[0];
+  const model = snapshot.view;
+  const places = (item: RatioRow) => {
+    const resolved = current && model?.revision === revision &&
+      model.state === page.identity.state && page.pack.revision === snapshot.pack
+      ? recordsOf(page, item).filter(record => hasDrawingPlace(model.geometry, record)) : [];
+    // Why: Several stations can belong to one member. A missing station must never make a row look unambiguous.
+    const records = new Map(resolved.map(record => [JSON.stringify([record.kind, record.id]), record]));
+    const target = resolved.length === item.places.length && records.size === 1 ? resolved[0] : undefined;
+    return { records, target };
+  };
+  const show = (record: SelectionKey) => {
+    const live = session.snapshot();
+    if (live.view === model && live.pack === snapshot.pack && live.runs.includes(run)) onSelect?.(record);
+  };
+  const activate = (item: RatioRow) => {
+    choose(item.position);
+    const { target } = places(item);
+    if (target) show(target);
+  };
   const columns = shownColumns(page);
   const save = async () => {
     setSaved({ busy: true });
@@ -87,18 +108,18 @@ function Outcomes({ session, snapshot, run, onSelect }: Pick<PanelProps, "sessio
       <table aria-label={"Outcomes of " + page.pack.name}>
         <thead><tr>{columns.map(({ key: column, title }) => <th scope="col" key={column}>{title}</th>)}</tr></thead>
         <tbody>{page.rows.map(item => <tr key={item.position} data-kind={item.kind} aria-selected={item === row}
-          tabIndex={0} onClick={() => choose(item.position)} onKeyDown={event => {
+          tabIndex={0} onClick={() => activate(item)} onKeyDown={event => {
             if (event.key !== "Enter" && event.key !== " ") return;
             event.preventDefault();
-            choose(item.position);
+            if (!event.repeat) activate(item);
           }}>{columns.map(({ key: column, index }) => <td key={column} data-column={column}>{item.cells[index]}</td>)}</tr>)}</tbody>
       </table>
     </div>
     <small>Worst first. 6 significant digits. Choose a row for its inputs.</small>
     {row && <section className="ratio-detail" aria-label="Chosen row">
       <Chosen page={page} row={row} />
-      {current && onSelect && recordsOf(page, row).map(record => <button type="button" key={record.id}
-        onClick={() => onSelect(record)}>Show {record.id} in model</button>)}
+      {onSelect && Array.from(places(row).records, ([key, record]) => <button type="button" key={key}
+        onClick={() => show(record)}>Show {record.id} in model</button>)}
     </section>}
     {session.offered.has("save_rule_outcomes") && <div className="ratio-save" aria-busy={!!saved.busy}>
       {saved.failure && <p role="alert">{saved.failure}</p>}

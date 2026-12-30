@@ -50,12 +50,19 @@ export async function client(reply: Reply = usualReply, offered = ["evaluate_rul
   const offers = { read_model: service("Current view"), ...Object.fromEntries(offered.map(name => [name, service(name)])) };
   const session = await openSession(async (name, bytes) => {
     if (name === "read_capabilities") return offers;
-    if (name === "read_model") return view(2);
+    if (name === "read_model") return { ...view(2), state: identity.state, geometry: {
+      revision: 2, points: [{ id: "N", metres: [0, 0, 0] }], connections: [
+        { kind: "pipe", id: "P-0", nodes: { from_node: "N" } },
+        { kind: "bend", id: "B-1", nodes: { to_node: "N" } },
+        { kind: "support", id: "S", nodes: { node: "N" } },
+      ],
+    } };
     const args = JSON.parse(new TextDecoder().decode(bytes)).arguments;
     calls.push({ name, args });
     return reply(name, args);
   }, async () => () => {});
-  const props = { session, snapshot: { ...session.snapshot(), pack: 4, runs: [run(outcome(job.solve, job.revision))] }, close() {} };
+  const snapshot = { ...session.snapshot(), pack: 4, runs: [run(outcome(job.solve, job.revision))] };
+  const props = { session: { ...session, snapshot: () => snapshot }, snapshot, close() {} };
   return { session, calls, props };
 }
 
