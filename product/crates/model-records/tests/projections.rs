@@ -325,7 +325,7 @@ fn reference_shape(value: &Value) -> Option<&'static str> {
     }
 }
 
-// Read the schema independently of the generator's walk through the catalogue.
+// Why: Repeating the catalogue traversal could miss the same error on the offered side.
 fn check_references(source: &str) {
     let (_, data) = source
         .trim_end()

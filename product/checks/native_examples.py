@@ -265,7 +265,7 @@ def check_incremental_declaration(product, cache):
 
 class InstalledClient(unittest.TestCase):
     def check_reference_reload(self, product, compiler):
-        # A change to reference metadata can leave both index files byte-identical.
+        # Why: A change to reference metadata can leave both index files byte-identical.
         module = product / "app/generated/model/references.ts"
         original = module.read_text()
         probe = original.replace('["case","loads","list",false]', '["case","loads","scalar",true]')

@@ -23,7 +23,7 @@ fn main() {
     std::fs::write(Path::new(folder).join(name), data).unwrap();
 }
 
-// The declarations erase the distinction between an identity and ordinary text.
+// Why: The declarations erase the distinction between an identity and ordinary text.
 fn references() -> String {
     let mut rows = Vec::new();
     for (kind, record) in &MODEL.records {
