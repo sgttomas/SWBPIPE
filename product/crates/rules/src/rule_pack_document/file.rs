@@ -213,6 +213,15 @@ impl Pack {
         &self.source
     }
 
+    /// Move a decoded file into native opening history without copying its tree.
+    /// A draft has no saved bytes of its own, even if it remembers a file.
+    pub fn into_saved(self) -> Option<(Value, FileIdentity)> {
+        match self.source.origin {
+            Origin::Saved(file) => Some((self.document, file)),
+            Origin::Draft { .. } => None,
+        }
+    }
+
     pub fn evaluate(
         &self,
         model: &Model,

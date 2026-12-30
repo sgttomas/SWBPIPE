@@ -1,11 +1,19 @@
 //! The rule pack open beside the model. Its edits share the model's history.
-use open_pipe_stress_operation_applier::editor::{Catalogue, Change, Document};
+use open_pipe_stress_operation_applier::editor::{Catalogue, Change, Document, OpenDocument};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
 use swbpipe_model_records::binary64::engineering::Canonical;
 use swbpipe_model_records::model::{Attribution, Author, Confirmation, Datum, Entry};
+
+mod cost;
+mod opening;
+pub use opening::{OpenedPackFile, PackOpening};
+#[cfg(test)]
+mod tests;
+
+const TARGET: &str = "rule_pack";
 
 struct PackEdits {
     text: Option<String>,
@@ -29,7 +37,16 @@ pub struct WorkingPack {
     #[serde(serialize_with = "written")]
     content: Option<Arc<Value>>,
     text: Option<Attribution>,
-    limits: BTreeMap<String, Attribution>,
+    #[serde(serialize_with = "marks")]
+    limits: Option<Arc<BTreeMap<String, Attribution>>>,
+}
+
+fn marks<S: serde::Serializer>(
+    limits: &Option<Arc<BTreeMap<String, Attribution>>>,
+    to: S,
+) -> Result<S::Ok, S::Error> {
+    // Why: No marks need no backing allocation. The document still publishes an empty object.
+    limits.as_deref().unwrap_or(&BTreeMap::new()).serialize(to)
 }
 
 fn written<S: serde::Serializer>(content: &Option<Arc<Value>>, to: S) -> Result<S::Ok, S::Error> {
@@ -41,7 +58,7 @@ impl WorkingPack {
         let Datum::Text(text) = &entry.value else {
             return Err("Write the rule pack as text".into());
         };
-        if target != "rule_pack" {
+        if target != TARGET {
             return Err("The working pack is named rule_pack".into());
         }
         let content: Value =
@@ -51,7 +68,7 @@ impl WorkingPack {
         }
         self.content = Some(Arc::new(content));
         self.text = Some(entry.source.clone());
-        self.limits.clear();
+        self.limits = None;
         Ok(())
     }
 
@@ -71,13 +88,27 @@ impl WorkingPack {
             return Err(format!("The limit {slot} is unchanged"));
         }
         held["supplied_value"] = value;
-        self.limits.insert(slot.into(), entry.source.clone());
+        Arc::make_mut(self.limits.get_or_insert_default()).insert(slot.into(), entry.source.clone());
         Ok(())
+    }
+}
+
+impl OpenDocument for WorkingPack {
+    fn replacement_key() -> (String, String) {
+        // Why: Opening a file replaces the same text even when the writer is absent.
+        ("rule_pack::text".into(), TARGET.into())
+    }
+
+    fn retained_bytes(&self) -> usize {
+        cost::heap(self)
     }
 }
 
 impl Document for WorkingPack {
     fn history_key(operation: &str, target: &str, field: &str) -> (String, String) {
+        if target == TARGET && field == "text" {
+            return Self::replacement_key();
+        }
         // Why: Confirming the pack does not replace it or change which limits belong to it.
         if Some(operation) == EDITS.text.as_deref() && field == "confirm" {
             return (operation.into(), field.into());
@@ -86,8 +117,7 @@ impl Document for WorkingPack {
     }
 
     fn history_parent(operation: &str, _: &str, field: &str) -> Option<(String, String)> {
-        let parent = EDITS.text.as_ref()?;
-        (Some(operation) == EDITS.limit.as_deref() || field == "confirm").then(|| (parent.clone(), "rule_pack".into()))
+        (Some(operation) == EDITS.limit.as_deref() || field == "confirm").then(Self::replacement_key)
     }
 
     fn validate_change(&self, before: &Self, change: &Change) -> Result<(), String> {
@@ -111,8 +141,11 @@ impl Document for WorkingPack {
                 return Err("Confirm the existing value without editing it".into());
             }
             let source = match operation {
-                name if Some(name) == EDITS.text.as_deref() && target == "rule_pack" => self.text.as_mut(),
-                name if Some(name) == EDITS.limit.as_deref() => self.limits.get_mut(target),
+                name if Some(name) == EDITS.text.as_deref() && target == TARGET => self.text.as_mut(),
+                name if Some(name) == EDITS.limit.as_deref() => self
+                    .limits
+                    .as_mut()
+                    .and_then(|marks| Arc::make_mut(marks).get_mut(target)),
                 _ => None,
             }.filter(|entry| entry.pending).ok_or("No pending rule pack change here")?;
             source.pending = false;
@@ -131,4 +164,51 @@ impl Document for WorkingPack {
     fn validate(&self) -> Result<(), String> {
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn limit_marks_share_until_written_and_keep_their_wire_shape() {
+    use swbpipe_model_records::model::{Origin, Quantity};
+    let mut pack = WorkingPack::default();
+    let pending = |value| Entry {
+        value,
+        source: Attribution {
+            origin: Origin::EnteredByAssistant {},
+            author: Author::Assistant,
+            pending: true,
+            confirmation: None,
+            note: None,
+        },
+    };
+    let text = pending(Datum::Text(r#"{"value_slots":[{"slot_id":"a"}]}"#.into()));
+    let limit = |value| {
+        pending(Datum::Quantity(Quantity {
+            value,
+            unit: "mm".into(),
+        }))
+    };
+    pack.replace("rule_pack", &text).unwrap();
+    pack.set_limit("a", &limit(90.)).unwrap();
+    let old = pack.clone();
+    assert!(Arc::ptr_eq(old.limits.as_ref().unwrap(), pack.limits.as_ref().unwrap()));
+    let wire = serde_json::to_value(&old).unwrap();
+    assert_eq!(wire["limits"], json!({"a":limit(90.).source}));
+    pack.set_limit("a", &limit(70.)).unwrap();
+    assert!(!Arc::ptr_eq(old.limits.as_ref().unwrap(), pack.limits.as_ref().unwrap()));
+    let mut confirm = pending(Datum::Flag(true));
+    confirm.source.author = Author::Person;
+    let mut copy = old.clone();
+    copy.write(EDITS.limit.as_deref().unwrap(), "a", &BTreeMap::from([("confirm".into(), confirm)]))
+        .unwrap();
+    assert!(Arc::ptr_eq(
+        copy.content.as_ref().unwrap(),
+        old.content.as_ref().unwrap()
+    ));
+    assert!(!Arc::ptr_eq(copy.limits.as_ref().unwrap(), old.limits.as_ref().unwrap()));
+    assert!(!copy.limits.as_ref().unwrap()["a"].pending);
+    let mut replaced = old.clone();
+    replaced.replace("rule_pack", &text).unwrap();
+    assert_eq!(serde_json::to_value(&replaced).unwrap()["limits"], json!({}));
+    assert_eq!(serde_json::to_value(&old).unwrap(), wire);
 }
