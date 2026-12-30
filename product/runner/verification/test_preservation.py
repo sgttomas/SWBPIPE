@@ -41,6 +41,11 @@ class PreservationTests(unittest.TestCase):
                 assess(before, after, census, transfer=False)
 
         first, second = original["above_tenth"]
+        omitted = dict(damaged, above_tenth=[first])
+        for candidate in (omitted, dict(omitted, cases=[dict(omitted["cases"][0], answers=None)])):
+            with self.assertRaisesRegex(ValueError, "unsupported resolution.*'y'"):
+                assess(original, candidate, census, transfer=False)
+
         for uses in ([first], [first, dict(second, observed=-2.0)], [first, dict(second, limit="0")]):
             with self.assertRaisesRegex(ValueError, "inconsistent CON-02 failure.*'y'"):
                 assess(original, dict(original, above_tenth=uses), census, transfer=False)

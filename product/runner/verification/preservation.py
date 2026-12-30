@@ -124,6 +124,12 @@ def assess(before, after, census, *, transfer):
     require(attempts(before, absent) == attempts(after, missing), "different direct attempts")
     if transfer:
         require(failures.keys() == misses.keys(), "changed miss population during the move")
+    for key in misses.keys() - failures.keys():
+        address = group(misses[key])
+        old, new = groups[address], current[address]
+        require(old.get("answers") and new.get("answers") and old.get("compared") and new.get("compared")
+                and (old["answers"] != new["answers"] or old["compared"] != new["compared"]),
+                f"unsupported resolution {key}")
     for key, failure in failures.items():
         require(key in misses, f"new miss {key}")
         previous = misses[key]
