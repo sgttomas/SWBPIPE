@@ -1094,7 +1094,7 @@ fn convertible(
 /// Validates a user-supplied table. Findings are pushed in a fixed order
 /// (id, unit metadata, row count, per-row finiteness, monotonicity) so the
 /// diagnostic stream stays deterministic.
-fn validate_table(
+pub(crate) fn validate_table(
     table: &UserTable,
     minimum_rows: usize,
     findings: &mut Vec<EvaluationFinding>,

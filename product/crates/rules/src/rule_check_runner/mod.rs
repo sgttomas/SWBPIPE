@@ -4,6 +4,7 @@
 //! Each evaluation is one rule on one case or combination at one place. It reads
 //! within or exceeding the person's limit, or has no outcome and says why.
 
+pub(crate) mod entries;
 mod shown;
 mod summary;
 
