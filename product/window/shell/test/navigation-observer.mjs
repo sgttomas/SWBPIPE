@@ -93,6 +93,29 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
       }
     }
   }
+  if (step.id==="ratio-start" || step.id==="ratio-end") {
+    o.native=await state();
+    o.input=window.viewInput;
+    o.solve=readingTarget("Solve to evaluate").value;
+  }
+  if (step.id.startsWith("ratio-pick-")) {
+    const [,,action,index]=step.id.split("-");
+    if (!["click","enter","space"].includes(action)) throw Error("Unknown ratio action "+action);
+    const cells=list('.ratio-grid tbody td[data-column="ratio"]').filter(drawn);
+    o.ratios=cells.map(cell=>cell.textContent);
+    o.solve=readingTarget("Solve to evaluate").value;
+    const cell=cells[index], row=cell.closest("tr");
+    row.focus();
+    cell.scrollIntoView({block:"center",behavior:"instant"});
+    const box=cell.getBoundingClientRect();
+    if (!cell.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))) throw Error("Ratio is covered");
+    const before=JSON.stringify(window.viewInput);
+    if (action==="click") cell.click();
+    else row.dispatchEvent(new KeyboardEvent("keydown",{key:action==="enter"?"Enter":" ",bubbles:true,cancelable:true}));
+    await until(()=>JSON.stringify(window.viewInput)!==before,3500,"a new drawing selection for "+step.id);
+    await pause();
+  }
+  if (step.id==="ratio-member") o.buttons=list(".ratio-detail button").filter(drawn).map(button=>button.textContent);
   if (!target) return;
   const inFrame = (item,clip) => {
     const box=item.getBoundingClientRect(), area=clip.getBoundingClientRect();
@@ -162,6 +185,10 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
   }
   o.delta=[changed(point,blank,18),changed(point,restored,18),changed(other,blank,6)];
 }
+
+if (import.meta.main) test("an unknown ratio action cannot become a Space press", async () => {
+  await assert.rejects(observeNavigation({id:"ratio-pick-other-0"},{},null,{}),/Unknown ratio action/);
+});
 
 if (import.meta.main) test("case observations distinguish visible and cleared links", async t => {
   const prior=globalThis.document;

@@ -11,7 +11,7 @@ test("the self-weight case and explicit empty region selection share a single na
   enter("Gravity value unit","m/s^2");
   enter("Weight load id","dead");
   enter("Weight parts","pipe");
-  enter("Self-weight pipes","pipe:W4-1");
+  enter("Weight member 1","pipe:W4-1");
   await click("Create self-weight case");
   assert.equal(calls.length,0);
   assert.equal((screen.getByLabelText("Pressure regions") as HTMLSelectElement).value,"");

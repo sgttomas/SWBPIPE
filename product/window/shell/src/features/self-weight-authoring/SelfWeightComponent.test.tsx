@@ -13,13 +13,16 @@ test("the planner shows component evidence and warnings and never applies the co
     }});
   enter("Plan case ID","g");
   enter("Plan case label","Invented");
-  enter("Plan pipes","p");
+  enter("Plan pipe 1","p");
   enter("Plan gravity","9.8");
   enter("Plan gravity unit","m/s^2");
   enter("Self-weight provenance","Invented");
   screen.getByText("Inspect native pipe weight evidence").click();
   await click("Generate self-weight plan");
   assert.match(screen.getByLabelText("Self-weight source evidence").textContent!,/valve/);
+  assert.equal(screen.getByLabelText("Proposed load count").textContent,"1");
+  assert.equal(screen.getByLabelText("Evidence pipe 1").textContent,"Not supplied");
+  assert.equal(screen.getByLabelText("Proposed pipe 1").textContent,"Not supplied");
   assert.ok(screen.getByText(/Inspect mass/));
   assert.equal(calls.length,0);
   publish([]);

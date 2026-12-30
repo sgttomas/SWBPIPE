@@ -15,6 +15,48 @@ use swbpipe_project_store::{
 };
 use swbpipe_results::reader::{Basis, Builder, Frame, Held, Identity};
 
+#[test]
+fn case_outcomes_accept_only_the_fields_of_their_kind_in_any_order() {
+    use swbpipe_project_store::CaseEnd;
+    let read = |text: &str| serde_json::from_str::<CaseEnd>(text);
+    for (text, expected) in [
+        (r#"{"end":"solved"}"#, CaseEnd::Solved {}),
+        (
+            r#"{"warnings":["Δ",""],"end":"solved_with_warning"}"#,
+            CaseEnd::SolvedWithWarning {
+                warnings: vec!["Δ".into(), String::new()],
+            },
+        ),
+        (
+            r#"{"places":["node:4"],"reason":"free","end":"not_solved"}"#,
+            CaseEnd::NotSolved {
+                reason: "free".into(),
+                places: vec!["node:4".into()],
+            },
+        ),
+    ] {
+        assert_eq!(read(text).unwrap(), expected);
+        let stored = serde_json::to_string(&expected).unwrap();
+        assert_eq!(read(&stored).unwrap(), expected);
+    }
+    for bad in [
+        r#"["solved"]"#,
+        r#"{}"#,
+        r#"{"end":"unknown"}"#,
+        r#"{"end":"solved","end":"solved"}"#,
+        r#"{"end":"solved","extra":false}"#,
+        r#"{"end":"solved","warnings":[]}"#,
+        r#"{"end":"solved_with_warning"}"#,
+        r#"{"end":"solved_with_warning","warnings":null}"#,
+        r#"{"warnings":[],"warnings":[],"end":"solved_with_warning"}"#,
+        r#"{"end":"not_solved","reason":"free"}"#,
+        r#"{"places":[1],"reason":"free","end":"not_solved"}"#,
+        r#"{"places":[],"reason":"free","end":"not_solved","warnings":[]}"#,
+    ] {
+        assert!(read(bad).is_err(), "{bad}");
+    }
+}
+
 fn history(project: &Project) -> Vec<StateHead> {
     project.history(&free()).unwrap()
 }

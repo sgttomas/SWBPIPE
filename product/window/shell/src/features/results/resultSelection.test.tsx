@@ -1,7 +1,7 @@
 import { act, assert, client, example, fireEvent, identity, page, ready, render, row, screen, waitFor, within } from "./test/window.js";
 import { ResultsPanel } from "./ResultsPanel.js";
 import { locateResult } from "./locateResult.js";
-import { service } from "../../test/session.js";
+import { outcome, run, service } from "../../test/session.js";
 import { useModelSelection, type Location } from "../workspace/modelSelection.js";
 
 async function linkedTable(current=true) {
@@ -271,4 +271,125 @@ example("the last chosen number owns the drawing, and totals release its locatio
   await act(async () => late(array));
   assert.equal(selected.length,2);
   assert.equal(selected[1],undefined);
+});
+
+for (const current of [true, false]) {
+  for (const origin of ["model", "result"]) {
+    example("first unsuccessful lookup keeps details after a " + origin + " pick with current=" + current, async () => {
+      const first = row(7);
+      const unavailable = { ...row(8), sign: "Case sign.", value: -3.5, cells: [...row(8).cells] };
+      unavailable.cells[0] = "Case quantity";
+      unavailable.cells[6] = "-3.50000";
+      unavailable.cells[8] = "-3.5 mm";
+      unavailable.cells[9] = "case_kind";
+      unavailable.cells[11] = unavailable.sign;
+      const blank = { ...row(9), value: null, cells: row(9).cells.map((cell, i) => i === 6 || i === 8 ? "" : cell) };
+      const { props } = await client(() => page({ current, rows: [first, unavailable, blank], total: 3 }));
+      const snapshot = { ...props.snapshot,
+        runs: props.snapshot.runs.map(run => ({ ...run, outcome: { ...run.outcome!, current } })) };
+      let missing = false;
+      const session = { ...props.session, snapshot: () => snapshot,
+        offered: new Map([...props.session.offered, ["read_view_array", service("Read")]]),
+        send: async (name: string, text: string) => {
+          if (name !== "read_view_array") return props.session.send(name, text);
+          const kind = JSON.parse(text).kind;
+          const common = { identity, current: true, quantity: first.cells[0] };
+          if (kind === "case_kind") return { ...common, place: missing ? "node" : "case", entries: [] };
+          return { ...common, place: "node", entries: [{ ordinal: 7, row: { kind, id: "row-7",
+            entity_ref: "N-7", basis_ref: { ref_type: "load_case", ref_id: "A" } } }] };
+        },
+      };
+      function Window() {
+        const nav = useModelSelection(session, snapshot);
+        return <>
+          <button onClick={() => nav.pick({ kind: "node", id: "N-7" })}>Pick node</button>
+          <button onClick={() => nav.locate(undefined)}>Clear selection</button>
+          <output aria-label="Live selection">{nav.selected?.id}</output>
+          <output aria-label="Linked reading">{nav.request?.reading?.ordinal}</output>
+          <ResultsPanel {...props} session={session} snapshot={snapshot} selected={nav.selected} onLocateResult={nav.locate}/>
+        </>;
+      }
+      render(<Window/>);
+      const [, drawable, other, absent] = within(await ready()).getAllByRole("row");
+      const value = (name: string) => screen.getByLabelText(name).textContent;
+      for (missing of [false, true]) {
+        fireEvent.click(origin === "model" ? screen.getByText("Pick node") : drawable);
+        await waitFor(() => assert.equal(value("Live selection"), "N-7"));
+        assert.equal(value("Linked reading"), origin === "result" ? "7" : "");
+        fireEvent.click(other);
+        await waitFor(() => assert.equal(value("Live selection"), ""));
+        assert.equal(value("Linked reading"), "");
+        assert.equal(value("Quantity"), "Case quantity");
+        assert.equal(value("Shown value"), "-3.50000 mm");
+        assert.ok(screen.getByText("row-8", { selector: "dd" }));
+        assert.equal(value("Sign convention"), "Case sign.");
+        assert.equal(value("Result location"), missing ? "The selected reading is missing or ambiguous in the solved model." :
+          "This reading has no location on the drawing.");
+        assert.equal(other.getAttribute("aria-selected"), "true");
+      }
+      fireEvent.click(drawable);
+      await waitFor(() => assert.equal(value("Linked reading"), "7"));
+      fireEvent.click(absent);
+      await waitFor(() => assert.equal(value("Live selection"), ""));
+      assert.equal(value("Shown value"), "No numeric value");
+      assert.equal(value("Result location"), "This reading has no location on the drawing.");
+      fireEvent.click(screen.getByText("Pick node"));
+      assert.equal(screen.queryByLabelText("Result location"), null);
+      fireEvent.click(screen.getByText("Clear selection"));
+      if (current) assert.equal(screen.queryByLabelText("Shown value"), null);
+    });
+  }
+}
+
+example("a current case total releases both the earlier drawing and live pick on the first click", async () => {
+  const old = { solve: "earlier", revision: 1, state: "state-1" };
+  const detail = row(7);
+  const sign = "A count of completed iterations or remaining state changes, as labelled.";
+  const total = { ordinal: 8, value: 3, sign, sources: [], cells: [
+    "Nonlinear support active set iteration count", "nonlinear_supports", "load_case:A", "load_case",
+    "solver_iteration", "active_set_iteration_count", "3.00000", "count", "3 count",
+    "nonlinear_support_active_set_iteration_count", "case-total", sign,
+  ] };
+  const { props } = await client((_, args) => args.solve === old.solve
+    ? page({ identity: old, current: false, rows: [detail] }) : page({ rows: [total] }));
+  const snapshot = { ...props.snapshot, runs: [...props.snapshot.runs, run(outcome(old.solve, old.revision), false)] };
+  const session = { ...props.session, snapshot: () => snapshot,
+    offered: new Map([...props.session.offered, ["read_view_array", service("Read")]]),
+    send: async (name: string, text: string) => {
+      if (name !== "read_view_array") return props.session.send(name, text);
+      const { solve, kind } = JSON.parse(text);
+      if (solve === identity.solve) return { identity, current: true, place: "case", entries: [] };
+      return { identity: old, current: false, place: "node", quantity: detail.cells[0],
+        entries: [{ ordinal: 7, row: { kind, id: "row-7", entity_ref: "N-7",
+          basis_ref: { ref_type: "load_case", ref_id: "A" } } }] };
+    },
+  };
+  function Window() {
+    const nav = useModelSelection(session, snapshot);
+    return <>
+      <button onClick={() => nav.pick({ kind: "node", id: "N" })}>Pick N</button>
+      <output aria-label="Live selection">{nav.selected?.id}</output>
+      <output aria-label="Linked reading">{nav.request?.reading?.ordinal}</output>
+      <ResultsPanel {...props} session={session} snapshot={snapshot} selected={nav.selected} onLocateResult={nav.locate}/>
+    </>;
+  }
+  render(<Window/>);
+  const value = (name: string) => screen.getByLabelText(name).textContent;
+  const switchTo = (solve: string) => fireEvent.change(screen.getByLabelText("Result solve"), { target: { value: solve } });
+  await ready();
+  fireEvent.click(screen.getByText("Pick N"));
+  switchTo(old.solve);
+  fireEvent.click(within(await ready()).getAllByRole("row")[1]);
+  await waitFor(() => assert.equal(value("Linked reading"), "7"));
+  assert.equal(value("Live selection"), "N");
+  switchTo(identity.solve);
+  const target = within(await ready()).getAllByRole("row")[1];
+  assert.equal(value("Linked reading"), "7");
+  assert.equal(value("Live selection"), "N");
+  fireEvent.click(target);
+  assert.equal((await screen.findByLabelText("Result location")).textContent, "This reading has no location on the drawing.");
+  assert.equal(value("Linked reading"), "");
+  assert.equal(value("Component"), "active_set_iteration_count");
+  assert.equal(value("Shown value"), "3.00000 count");
+  assert.deepEqual([value("Live selection"), target.getAttribute("aria-selected")], ["", "true"]);
 });

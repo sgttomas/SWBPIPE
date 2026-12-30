@@ -6,6 +6,7 @@ import { useSelectionSessionState } from "./selectionSessionState.js";
 import { applySelection, emptySelection } from "./selectionState.js";
 
 export type Location = NonNullable<ViewProps["locate"]>;
+export type LocateResult = (location: Location | undefined, refreshOf?: Location, dismiss?: "earlier-only") => void;
 
 export type EntityRef = Readonly<{
   type: "project" | "material" | "section" | "node" | "pipe" | "support" | "component" | "load" | "combination" | "diagnostic";
@@ -87,7 +88,7 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
   const link = earlier ? past?.link : active?.link;
   // Why: The table needs the exact reply token. A newly mounted or restored drawing needs the whole selection.
   const drawing = useMemo(() => request && link ? {...request, refresh: false, link} : request, [request, link]);
-  const locate = useCallback((location: Location | undefined, refreshOf?: Location) => {
+  const locate = useCallback<LocateResult>((location, refreshOf, dismiss) => {
     // Why: Changing units can refresh an open label but must never reopen a dismissed reading.
     if (refreshOf && refreshOf !== request) return;
     if (location?.refresh && !updatesReading(location, refreshOf)) return;
@@ -99,9 +100,9 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     } else if (location) choose(location.key, location, origin);
     else {
       inspect(undefined);
-      if (!earlier) publish(null);
+      if (dismiss !== "earlier-only") publish(null);
     }
-  }, [choose, document, earlier, link, publish, request, session, snapshot.openedAt]);
+  }, [choose, document, link, publish, request, session, snapshot.openedAt]);
   const returnToModel = useCallback(() => {
     inspect(undefined);
     if (active?.locate) choose(active.key);

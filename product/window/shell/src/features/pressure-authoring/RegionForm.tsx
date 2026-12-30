@@ -1,3 +1,4 @@
+import {RecordOptions, identityLabel, identityValue} from "../entry/recordOptions.js";
 import {useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import type {Change} from "../entry/types.js";
@@ -21,10 +22,12 @@ export function regionChanges({records,region,attach}:RegionProps, data:FormData
   if (data.get("notes")) values.notes = text(data,"notes");
   if (!region || data.has("replace_terminals")) {
     values.terminals = ["first","last"].map(key => {
-      if (!data.has(key+"New")) return text(data,key);
+      if (!data.has(key+"New")) return identityValue(data.get(key));
       const id = text(data,key+"Id");
       const fields:Record<string,string> = {
-        node:text(data,key+"Node"),element:text(data,key+"Element"),kind:text(data,key+"Kind"),
+        node:identityValue(data.get(key+"Node")),
+        element:identityValue(data.get(key+"Element")),
+        kind:text(data,key+"Kind"),
       };
       if (data.get(key+"Notes")) fields.notes = text(data,key+"Notes");
       changes.push({operation:"create_end",arguments:{target:id,position:records.length+changes.length,values:fields}});
@@ -54,18 +57,17 @@ function Terminal({name,index,records,elements}:{
     {create && <input type="hidden" name={name+"New"} value="yes"/>}
     {create ? <>
       <Input name={name+"Id"} label={label+" ID"} required/>
-      <Input name={name+"Node"} label={label+" node"} options={records.filter(row => row.kind === "node").map(row => row.id)} required/>
-      <Input name={name+"Element"} label={label+" element"} options={elements} required/>
+      <Input name={name+"Node"} label={label+" node"} options={records.filter(row => row.kind === "node").map(row => row.id)} recordIds required/>
+      <Input name={name+"Element"} label={label+" element"} options={elements} recordIds required/>
       <Input name={name+"Kind"} label={label+" kind"} options={["open","closed","equipment","nozzle","branch_open","connected"]} required/>
       <Input name={name+"Notes"} label={label+" provenance"}/>
     </> : <>
       <label>{label}
         <select aria-label={label} name={name} required value={id} onChange={event => setId(event.target.value)}>
-          <option value="">Choose…</option>
-          {ends.map(row => <option key={row.id}>{row.id}</option>)}
+          <RecordOptions ids={ends.map(row => row.id)}/>
         </select>
       </label>
-      <Current row={ends.find(row => row.id === id)}/>
+      <Current recordPrompt="Choose…" row={ends.find(row => row.id === id)}/>
     </>}
   </fieldset>;
 }
@@ -81,9 +83,9 @@ export function RegionForm(props:RegionProps) {
   const terminals = region?.fields.terminals?.entered?.value;
   return <>
     {region && <>
-      <p>Changes affect all cases using this region · {uses.map(row => row.id).join(", ") || "none"}</p>
-      <Current row={region}/>
-      {Array.isArray(terminals) && terminals.map(id => <Current key={id} row={records.find(row => row.id === id)}/>)}
+      <p>Changes affect all cases using this region · {uses.map(row => identityLabel(row.id)).join(", ") || "none"}</p>
+      <Current row={region} recordPrompt="Add a pressure region to this case"/>
+      {Array.isArray(terminals) && terminals.map(id => <Current key={id} recordPrompt="Choose…" row={records.find(row => row.id === id)}/>)}
     </>}
     <Commit label={region ? "Apply pressure region" : "Add pressure region"} build={data => regionChanges(props,data)}>
       {!region && <Input name="id" label="Region ID" required/>}
