@@ -122,6 +122,8 @@ export function QuantityReadout({ quantity, labelledBy }: { quantity: DisplaySou
   </span>;
 }
 
+const recordPrompt = "Choose a record…";
+
 function RecordQuantities({row}: {row:TableRow}) {
   const {preference} = useDisplayUnits();
   const id = useId();
@@ -131,7 +133,7 @@ function RecordQuantities({row}: {row:TableRow}) {
     return [{field, quantity:{...value, dimension_id:displayDimension(field,value.unit)}}];
   });
   return <>
-    <Current row={row} recordPrompt="Choose a record…"/>
+    <Current row={row} recordPrompt={recordPrompt} referencePrompt={recordPrompt}/>
     {quantities.length === 0 ? <small>No entered quantities on this record.</small> :
       preference !== "entered" && <dl>
         {quantities.map(({field,quantity}) => <div key={field}>
@@ -154,7 +156,7 @@ export function DisplayUnits({read, project, records, selected}: EntryProps) {
     <DisplayUnitSelector/>
     <label>Display record
       <select value={row?.id ?? ""} onChange={event => setPicked(event.target.value)}>
-        <RecordOptions ids={[project,...records].map(record => record.id)} prompt="Choose a record…"/>
+        <RecordOptions ids={[project,...records].map(record => record.id)} prompt={recordPrompt}/>
       </select>
     </label>
     {row && <RecordQuantities key={row.id} row={row}/>}

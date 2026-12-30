@@ -71,7 +71,7 @@ export function ComponentForm({records,project}:EntryProps) {
         <RecordOptions ids={components.map(row => row.id)}/>
       </select>
     </label>}
-    <Current recordPrompt="Choose…" row={current} referenceFields={["from_node","to_node","branch_node","replaces_span"]}/>
+    <Current recordPrompt="Choose…" row={current}/>
     <label>Component kind
       <select aria-label="Component kind" value={draft?.kind ?? ""}
         onChange={event => setDraft(event.target.value ? defaultComponentDraft(event.target.value as CreatableComponentKind) : undefined)}>
@@ -85,7 +85,7 @@ export function ComponentForm({records,project}:EntryProps) {
       {input("provenance","Component notes")}
       {draft.kind === "expansion_joint" ? <>
         {input("primaryPipeRef","Span to replace",records.filter(row => row.kind === "pipe").map(row => row.id),true)}
-        <Current recordPrompt="Choose…" row={records.find(row => row.id === draft.primaryPipeRef)} referenceFields={["from_node","to_node"]} fields={["from_node","to_node"]}/>
+        <Current recordPrompt="Choose…" row={records.find(row => row.id === draft.primaryPipeRef)} fields={["from_node","to_node"]}/>
         <ConnectorDraftFields model={project} draft={draft} prefix="create" TextInput={TextInput} update={update}/>
       </> : <>
         {input("node","From node",nodes,true)}

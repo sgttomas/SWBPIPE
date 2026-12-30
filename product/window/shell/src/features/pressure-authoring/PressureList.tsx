@@ -58,14 +58,6 @@ export function PressureList({field,options,optional=false}: {field:List;options
 export function PressureCurrent({row}: {row?:TableRow}) {
   if (!row) return null;
   const isCase = row.kind === "case";
-  const fields = {...row.fields};
-  for (const key of isCase ? ["pressure_regions"] : ["members","terminals"]) {
-    const cell = fields[key];
-    const entry = cell?.entered;
-    if (entry && Array.isArray(entry.value)) {
-      fields[key] = {...cell,entered:{...entry,value:entry.value.map(id => listIdentityLabel(id,"none"))}};
-    }
-  }
-  return <Current row={{...row,fields}} recordPrompt={isCase ? "Choose…" : regionPrompt}
-    referenceFields={["pressure_condition"]} fields={isCase ? ["pressure_regions","pressure_condition"] : undefined}/>;
+  return <Current row={row} recordPrompt={isCase ? "Choose…" : regionPrompt}
+    listSentinel="none" fields={isCase ? ["pressure_regions","pressure_condition"] : undefined}/>;
 }

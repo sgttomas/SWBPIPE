@@ -49,7 +49,7 @@ export function SplitIntoPartsPanel({records,read,selected}: EntryProps) {
       <button type="button" disabled={selected?.kind !== "pipe"}
         onClick={() => selected && set("pipeId", selected.id)}>Use selected pipe</button>
       <Current row={records.find(row => row.id === request.pipeId)}
-        recordPrompt="Choose…" referenceFields={["from_node","to_node","material","section","line"]}/>
+        recordPrompt="Choose…"/>
       {TEXT_FIELDS.map(([key, label]) => (
         <label key={key}>{label}
           <input aria-label={label} inputMode={key === "parts" || key === "firstNumber" || key === "step" ? "numeric" : undefined}

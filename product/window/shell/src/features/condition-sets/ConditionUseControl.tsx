@@ -27,7 +27,7 @@ export function ConditionUseControl(props: EntryProps) {
         </select>
       </label>
       {loadCase && <div key={caseId}>
-        <Current recordPrompt="Choose a case…" row={loadCase} fields={[...choices,...marks]} referenceFields={choices}/>
+        <Current recordPrompt="Choose a case…" row={loadCase} fields={[...choices,...marks]}/>
         <Commit label="Apply condition use" build={data => conditionUseIntent(caseId, data)}>
           <p>Leave a choice blank to keep its current value.</p>
           <Input label="Temperature condition key" {...choice("temperature_condition")} options={keys} recordIds/>

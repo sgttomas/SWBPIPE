@@ -17,7 +17,7 @@ function Assignment({row}: {row: TableRow}) {
   const label = identityLabel(row.id);
   return <article>
     <strong>{label}</strong>
-    <Current row={row} recordPrompt="Choose…" referenceFields={["condition","element"]} />
+    <Current row={row} recordPrompt="Choose…" />
     <details>
       <summary>Change values for {label}</summary>
       <Commit label={`Update assignment ${label}`} build={data => editAssignment(row.id, data)}>

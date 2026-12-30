@@ -68,7 +68,7 @@ function Terminal({name,index,records,elements}:{
           <RecordOptions ids={ends.map(row => row.id)}/>
         </select>
       </label>
-      <Current recordPrompt="Choose…" referenceFields={["node","element"]} row={ends.find(row => row.id === id)}/>
+      <Current recordPrompt="Choose…" row={ends.find(row => row.id === id)}/>
     </>}
   </fieldset>;
 }
@@ -86,7 +86,7 @@ export function RegionForm(props:RegionProps) {
     {region && <>
       <p>Changes affect all cases using this region · {uses.map(row => listIdentityLabel(row.id,"none")).join(", ") || "none"}</p>
       <PressureCurrent row={region}/>
-      {Array.isArray(terminals) && terminals.map(id => <Current key={id} recordPrompt="Choose…" referenceFields={["node","element"]} row={records.find(row => row.id === id)}/>)}
+      {Array.isArray(terminals) && terminals.map(id => <Current key={id} recordPrompt="Choose…" row={records.find(row => row.id === id)}/>)}
     </>}
     <Commit label={region ? "Apply pressure region" : "Add pressure region"} build={data => regionChanges(props,data)}>
       {!region && <Input name="id" label="Region ID" required/>}
