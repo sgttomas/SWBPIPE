@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import vm from "node:vm";
+import { productDriver } from "./session.mjs";
+import { challenge, productFailures } from "./product.mjs";
 
 const DRIVER = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
 
@@ -47,10 +51,12 @@ function page({ ready = true } = {}) {
   return { document, all, count, add };
 }
 
-function drive(plan, { document, timer = setTimeout, channel = MessageChannel, clock = Date, session = {}, productSession = async () => session }, reply = () => null) {
+function drive(plan, { document, driver = DRIVER, transformCallback, timer = setTimeout, channel = MessageChannel,
+  clock = Date, session = {}, productSession = async () => session }, reply = () => null) {
   return new Promise((resolve) => {
     const calls = [];
     const ipc = {
+      transformCallback,
       invoke: async (command, args) => {
         calls.push([command, args]);
         if (command === "native_smoke_plan") return plan;
@@ -61,12 +67,31 @@ function drive(plan, { document, timer = setTimeout, channel = MessageChannel, c
     const window = { innerWidth: 1280, innerHeight: 800, __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({
       content: node[pseudo] ?? "none", pointerEvents: node.pointerEvents, getPropertyValue: name => node[name] ?? "",
     }) };
-    vm.runInNewContext(DRIVER, { window, document, setTimeout: timer, Date: clock, Promise,
+    vm.runInNewContext(driver, { window, document, setTimeout: timer, Date: clock, Promise,
       Error, String, JSON, TextEncoder, MessageChannel:channel, Event, productSession });
   });
 }
 
 const plan = (steps, ending = "quit") => ({ nonce: "n", head: "h", launch: 1, ending, steps });
+
+test("a quit waits for the native question and fails if it never arrives", async () => {
+  const step = {id:"quit", quit:"key"};
+  const question = "Quitting will discard a solve that is still running.";
+  for (const answer of [question, null]) {
+    let elapsed = 0;
+    const trial = {...page(), clock: {now: () => elapsed}};
+    const {report, calls} = await drive({window:"product", ...plan([step])}, trial, name => {
+      if (name === "read_capabilities") return {};
+      if (name === "native_smoke_pause") elapsed += 1000;
+      if (name === "native_smoke_question") return elapsed < 2000 ? null : answer;
+    });
+    const presses = calls.filter(([name]) => name === "native_smoke_press_quit");
+    assert.deepEqual(JSON.parse(JSON.stringify(presses)), [["native_smoke_press_quit", {how:"key", keep:true}]]);
+    assert.equal(report.completed, !!answer);
+    if (answer) assert.deepEqual(report.steps[0].quit, {how:"key", question});
+    else assert.match(report.steps[0].error, /No question after a quit by key/);
+  }
+});
 
 test("the solve step reads only the job whose outcome it received, even with another preview open", async () => {
   const trial = page();
@@ -162,6 +187,19 @@ test("selection reads each drawn surface independently and rejects a covered tar
   }
   trial.document.elementFromPoint=()=>null;
   assert.equal((await get()).completed,false);
+});
+
+test("Results messages include any unexpected notice after opening an empty project", async () => {
+  const panel = element({ text: "Run Solve" });
+  const trial = page();
+  trial.document.querySelectorAll = selector => selector === 'aside[aria-label="Results"] .panel-body' ? [panel] : [];
+  const script = plan([{ id: "empty", read: { list: "results messages" } }]);
+  const observed = async () => (await drive(script, trial)).report.steps[0].observed;
+  assert.deepEqual(await observed(), [{ label: "Window results messages", value: '["Run Solve"]' }]);
+  panel.textContent = "Recorded solves\n\nRun Solve";
+  assert.deepEqual(await observed(), [{ label: "Window results messages", value: '["Recorded solves","Run Solve"]' }]);
+  panel.hidden = true;
+  assert.equal((await drive(script, trial)).report.completed, false);
 });
 
 test("the layout inventory reads the displayed endpoints and signed offsets in row order", async () => {
@@ -594,8 +632,21 @@ test("check the queue before the click and after its asynchronous file work sett
     });
     assert.equal(report.completed, mode === "consumed");
     assert.deepEqual(events, mode === "stale" ? ["check"] : ["check", choice.path, "click", "settled", "check"]);
-    if (mode === "consumed") assert.deepEqual(report.steps[0].choice, {kind:choice.kind, name:choice.name, remaining:0});
+    if (mode === "consumed") assert.deepEqual(report.steps[0].choice, {kind:choice.kind, name:choice.name, remaining:0, question:null});
     else assert.match(report.steps[0].error, mode === "stale" ? /previous file choice/ : /did not use/);
+  }
+});
+
+test("a declined file choice sends no path, and the question asked is reported word for word", async () => {
+  const lost = "Opening another project will discard a solve that is still running.";
+  for (const [kind, sent] of [["cancel", {keep:false}], ["keep", {keep:true}]]) {
+    const choice = {kind, name:null};
+    const { report, calls } = await drive(plan([{id:"open", click:"Add one", choice, read:"Count"}]), page(), command =>
+      command === "native_smoke_question" ? lost : 0);
+    assert.equal(report.completed, true, report.steps[0].error);
+    const chosen = calls.filter(([name]) => name === "native_smoke_choose").map(([, args]) => args);
+    assert.equal(JSON.stringify(chosen), JSON.stringify([sent]));
+    assert.deepEqual(report.steps[0].choice, {kind, name:null, remaining:0, question:lost});
   }
 });
 
@@ -800,4 +851,38 @@ test("the real work areas must show both ends of every entered span", async () =
   document.documentElement.clientHeight=200;
   box.width=0;
   assert.match((await observe()).error,/expected one drawing canvas, found 0/);
+});
+
+test("a running solve agrees with the model before the click and the displayed revision", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "running-solve-"));
+  t.after(() => rmSync(directory, {recursive:true, force:true}));
+  const driver = readFileSync(productDriver(directory), "utf8");
+  const script = {window:"product", ...plan([{id:"start", click:"Solve", starts:true, read:"Revision"}])};
+  async function start(revision) {
+    const trial = page();
+    trial.driver = driver;
+    trial.document.title = "SWBPIPE";
+    trial.all[0].textContent = "Revision";
+    trial.count.textContent = "2";
+    trial.add.textContent = "Solve";
+    trial.transformCallback = notify => {
+      trial.add.onclick = () => notify({payload:{event:"progress", solve:"J", revision, state:"queued"}});
+      return 1;
+    };
+    const {report} = await drive(script, trial, name => {
+      if (name === "read_capabilities") return {read_capabilities:{}};
+      if (name === "read_model") return {revision:2, state:"a".repeat(64)};
+    });
+    return report;
+  }
+  const good = await start(2);
+  assert.deepEqual(good.steps[0].started, {job:"J", revision:2});
+  assert.deepEqual(productFailures(script, good, 7), []);
+  challenge(script, good, 7);
+  for (const revision of [1, 3, undefined]) assert.match((await start(revision)).steps[0].error ?? "", /revision/);
+  const [label] = good.steps[0].observed;
+  for (const observed of [[], [label, label], [{...label, value:"3"}]]) {
+    const bad = {...good, steps:[{...good.steps[0], observed}]};
+    assert.match(productFailures(script, bad, 7)[0], /PRODUCT-SOLVE/);
+  }
 });

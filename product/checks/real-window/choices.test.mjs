@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { choices, validateChoice } from "./choices.mjs";
+import { choices, validateChoice, validateQuit } from "./choices.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
 import { productFailures, challenge } from "./product.mjs";
 import { discover } from "./run.mjs";
@@ -148,10 +148,79 @@ test("each planned click must consume its own answer and no other action gets on
   const {home,samples}=scenario(t);
   const files=choices(home,samples,[input]);
   const plan={steps:[{id:"open",choice:files.action("open")},{id:"read"}]};
-  const choice={kind:"fixture",name:"Inputs.json",remaining:0};
+  const choice={kind:"fixture",name:"Inputs.json",remaining:0,question:null};
   const report={identity:{title:"SWBPIPE",capabilities:["read_capabilities"]},steps:[{id:"open",choice},{id:"read"}]};
   assert.deepEqual(productFailures(plan,report,7),[]);
   challenge(plan,report,7);
   report.steps[1].choice=choice;
   assert.match(productFailures(plan,report,7)[0],/PRODUCT-CHOICE/);
+});
+
+test("declining a choice names no file, and Keep working must state the question it answers", t => {
+  const {home, samples} = scenario(t);
+  const lost = "Opening another project will discard unsaved model changes.";
+  const cancel = {id:"cancel", click:"Save project", choose:{cancel:true}};
+  const keep = {id:"keep", click:"Open project", choose:{keep:true}, asks:lost};
+  const files = choices(home, samples, [cancel, keep]);
+  assert.deepEqual(files.action("cancel"), {kind:"cancel", name:null});
+  assert.deepEqual(files.receipt("keep", {kind:"keep"}), {kind:"keep"});
+  for (const invalid of [{...cancel, choose:{cancel:"a.json"}}, {...cancel, choose:{cancel:false}}, {...cancel, click:""},
+    {...cancel, enter:{}}, {...keep, asks:null}, {...keep, asks:undefined}, {...keep, choose:{keep:true, cancel:true}},
+    {...cancel, asks:" "}, {...save, asks:lost}, {...input, asks:3}]) {
+    assert.throws(() => validateChoice(invalid, new Map()), /choice|question/);
+  }
+  validateChoice({...input, asks:null}, new Map());
+});
+
+test("the exact question before a file choice, or its absence, is part of the evidence", () => {
+  const lost = "Opening another project will discard unsaved model changes.";
+  const judge = (asks, question, kind = "keep") => {
+    const name = kind === "keep" ? null : "Inputs.json";
+    const plan = {steps:[{id:"open", choice:{kind, name}, asks}]};
+    const report = {identity:{title:"SWBPIPE",capabilities:["read_capabilities"]},
+      steps:[{id:"open", choice:{kind, name, remaining:0, question}}]};
+    const reasons = productFailures(plan, report, 7);
+    if (!reasons.length) challenge(plan, report, 7);
+    return reasons;
+  };
+  assert.deepEqual(judge(lost, lost), []);
+  assert.deepEqual(judge(null, null, "fixture"), []);
+  assert.deepEqual(judge(undefined, lost, "fixture"), []);
+  for (const [asks, question] of [[lost, null], [null, lost], [lost, lost + " Now."], [undefined, undefined]]) {
+    assert.match(judge(asks, question)[0], /PRODUCT-CHOICE/);
+  }
+});
+
+test("a solve that keeps running is followed from its start to its own completed end", () => {
+  const plan = {steps:[{id:"start", starts:true}, {id:"end", ended:"start"}]};
+  const end = {job:"J", state:"completed", available:true, current:true};
+  const report = (started, ended) => ({identity:{title:"SWBPIPE",capabilities:["read_capabilities"]},
+    steps:[{id:"start", ...(started && {started})}, {id:"end", ...(ended && {ended})}]});
+  const start = {job:"J", revision:2};
+  const good = report(start, end);
+  assert.deepEqual(productFailures(plan, good, 7), []);
+  challenge(plan, good, 7);
+  assert.match(productFailures(plan, report(null, end), 7)[0], /missing or wrong start for start/);
+  for (const bad of [report(start, null), report({...start, job:"K"}, end),
+    ...[{state:"cancelled"}, {available:false}, {current:false}].map(change => report(start, {...end, ...change}))]) {
+    assert.deepEqual(productFailures(plan, bad, 7), ["PRODUCT-SOLVE: the running solve did not finish for end"]);
+  }
+  assert.match(productFailures({steps:[{id:"start"}, {id:"end"}]}, good, 7)[0], /PRODUCT-SOLVE/);
+});
+
+test("a kept quit names its way and its exact question", () => {
+  const lost = "Quitting will discard a solve that is still running.";
+  const step = {id:"quit", quit:"menu", asks:lost};
+  validateQuit(step);
+  for (const change of [{quit:"exit"}, {quit:true}, {asks:null}, {asks:""}, {click:"Solve"}, {ended:"first"}]) {
+    assert.throws(() => validateQuit({...step, ...change}), /quit/);
+  }
+  const report = quit => ({identity:{title:"SWBPIPE",capabilities:["read_capabilities"]}, steps:[{id:"quit", ...(quit && {quit})}]});
+  const good = report({how:"menu", question:lost});
+  assert.deepEqual(productFailures({steps:[step]}, good, 7), []);
+  challenge({steps:[step]}, good, 7);
+  for (const bad of [report(), report({how:"key", question:lost}), report({how:"menu", question:null})]) {
+    assert.match(productFailures({steps:[step]}, bad, 7)[0], /PRODUCT-QUIT/);
+  }
+  assert.match(productFailures({steps:[{id:"quit"}]}, good, 7)[0], /PRODUCT-QUIT/);
 });

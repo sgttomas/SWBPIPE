@@ -120,6 +120,203 @@ fn both_actors_evaluate_the_working_pack_and_see_what_the_results_give() {
     }
 }
 
+// Why: Both rules read the same displacement. Only the second needs the guide, load and lookup.
+fn pack_with_adjusted_displacement() -> Value {
+    let mut rules = pack();
+    let intent = |dimension: &str, unit: &str| json!({"dimension":dimension,"unit_ref":unit});
+    rules["required_inputs"] = json!([
+        {"input_id":"moved","source_kind":"solver_result","quantity_intent":intent("length","mm"),
+            "solver_result_ref":{"result_kind":"global_nodal_displacement_y","entity_ref":"tip",
+                "location":"node","component":"nodal_displacement_y"}},
+        {"input_id":"reaction","source_kind":"solver_result","quantity_intent":intent("force","N"),
+            "solver_result_ref":{"result_kind":"support_reaction_component_v2","entity_ref":"guide",
+                "location":"node","component":"Fz"}},
+        {"input_id":"force","source_kind":"model_input","quantity_intent":intent("force","N"),
+            "model_value_ref":{"record_ref":"pull","field":"force_z"}},
+        {"input_id":"temperature","source_kind":"user_supplied_rule_value","quantity_intent":intent("temperature","degC"),
+            "supplied_value":{"value":20.0,"unit_ref":"degC"}}
+    ]);
+    let variable = |id: &str| json!({"node":"variable_ref","variable_id":id});
+    let factor = |id: &str, n: f64| json!({"node":"binary","operator":"divide","left":variable(id),
+        "right":{"node":"literal","quantity":{"value":n,"unit_ref":"N","dimension":"force"}}});
+    let lookup = json!({"node":"lookup","mode":"exact","argument":variable("temperature"),
+        "table":{"table_id":"scale","rows":[{"argument":20.0,"result":2.0}],
+            "argument_dimension":"temperature","argument_unit_ref":"degC",
+            "result_dimension":"dimensionless","result_unit_ref":"1"}});
+    let multiply = |left: Value, right: Value| json!({"node":"binary","operator":"multiply","left":left,"right":right});
+    let adjusted = multiply(multiply(variable("moved"), multiply(factor("reaction", 400.), factor("force", -400.))), lookup);
+    let inputs = ["moved", "reaction", "force", "temperature"].map(|id| json!({"ref_id":id,"ref_type":"required_input"}));
+    rules["formula_declarations"].as_array_mut().unwrap().push(json!({
+        "formula_id":"adjusted","input_refs":inputs,"declaration_payload":{"expression_ast":adjusted}
+    }));
+    rules["check_definitions"][1]["formula_ref"]["ref_id"] = json!("adjusted");
+    rules["check_definitions"][1]["required_input_refs"] = json!(inputs);
+    rules["value_slots"][1]["supplied_value"]["value"] = json!(0.8);
+    rules
+}
+
+#[test]
+fn both_callers_lose_only_the_outcome_that_needs_the_missing_value() {
+    use open_pipe_stress_operation_applier::editor::{Action, RecordKinds};
+    use swbpipe_model_records::binary64::engineering::Canonical;
+
+    let list = catalogue();
+    let support = operations().operation("create_support").unwrap();
+    assert!(matches!(
+        &support.effect,
+        Action::Create { record: RecordKinds::Fixed(kind), .. } if kind == "support"
+    ));
+    let rules = pack_with_adjusted_displacement();
+    // Why: The tip guide acts only on Z. The Y deflection remains F L³ / (3 E I) in all four solves.
+    let inertia = std::f64::consts::PI * (0.2_f64.powi(4) - 0.18_f64.powi(4)) / 64.;
+    let tip_mm = 1000. * 1000. * 2_f64.powi(3) / (3. * 200e9 * inertia);
+    let check_number = |actual: &Value, expected: f64| {
+        let n = actual.as_f64().unwrap();
+        assert!((n - expected).abs() <= expected.abs() * 1e-10, "{n} expected {expected}");
+    };
+    for (force, guide) in [(Some(-400.), true), (None, true), (Some(0.), true), (Some(-400.), false)] {
+        let session = Session::open(&list, properties(), WorkingPack::default(), Default::default(), jobs(), Bindings::default()).unwrap();
+        let mut build = construction();
+        let edits = build["arguments"]["changes"].as_array_mut().unwrap();
+        let pull = edits.iter_mut().find(|edit| edit["arguments"]["target"] == "pull").unwrap();
+        let values = pull["arguments"]["values"].as_object_mut().unwrap();
+        match force {
+            Some(z) => { values.insert("force_z".into(), q(z, "N")); }
+            None => { values.remove("force_z").unwrap(); }
+        }
+        if guide {
+            edits.push(step(&support.name, "guide", json!({"node":"tip","family":"guide","restraints":["UZ"]})));
+        }
+        session.window("apply_changes", &build.to_string()).unwrap();
+        let job = solve(&session, 2);
+        let get = |name: &str, args| call(&session, None, name, json!({}), args).unwrap();
+        let state = session.current().1.state_id();
+        let identity = json!({"solve":job,"revision":2,"state":state});
+        let load = get("read_solved_record", json!({"solve":job,"revision":2,"record":"pull"}));
+        assert_eq!(load["solve"], job);
+        assert_eq!(load["revision"], 2);
+        assert_eq!(load["state"], state);
+        assert_eq!(load["record"]["id"], "pull");
+        assert_eq!(load["record"]["fields"].get("force_z").is_some(), force.is_some());
+        assert_eq!(load["record"].pointer("/fields/force_z/entered/value").cloned(), force.map(|n| q(n, "N")));
+
+        let read = |kind: &str, entity: &str| {
+            let page = get("read_result_page", json!({"solve":job,"revision":2,"query":{"offset":0,"limit":10,
+                "filter":{"kinds":[kind],"entities":[entity],"case":"load_case:case"}}}));
+            assert_eq!(page["identity"], identity);
+            assert_eq!(page["current"], true);
+            assert_eq!(page["total"], page["rows"].as_array().unwrap().len());
+            page
+        };
+        let motion = read("global_nodal_displacement_y", "tip");
+        assert_eq!(motion["total"], 1);
+        let tip = &motion["rows"][0];
+        assert_eq!(tip["row"]["unit"], "mm");
+        check_number(&tip["row"]["value"], tip_mm);
+        let reactions = read("support_reaction_component_v2", "guide");
+        let reaction = reactions["rows"].as_array().unwrap().iter().find(|r| r["row"]["metadata"]["component"] == "Fz");
+        assert_eq!(reaction.is_some(), guide);
+        assert_eq!(session.current().1.get("guide").is_some(), guide);
+        if guide {
+            let solved = get("read_solved_record", json!({"solve":job,"revision":2,"record":"guide"}));
+            assert_eq!(solved["solve"], job);
+            assert_eq!(solved["revision"], 2);
+            assert_eq!(solved["state"], state);
+            let record = &solved["record"];
+            assert_eq!(record["kind"], "support");
+            assert_eq!(record["id"], "guide");
+            assert_eq!(record["fields"]["node"]["entered"]["value"], "tip");
+            assert_eq!(record["fields"]["family"]["entered"]["value"], "guide");
+            assert_eq!(record["fields"]["restraints"]["entered"]["value"], json!(["UZ"]));
+        }
+        if let Some(entry) = reaction {
+            assert_eq!(entry["row"]["unit"], "N");
+            check_number(&entry["row"]["value"], -force.unwrap_or(0.));
+        }
+        let reading = |id: &str, entry: &Value| json!({"input_id":id,"ordinal":entry["ordinal"],"row_id":entry["row"]["id"],
+            "read":{"value":entry["row"]["value"],"unit":entry["row"]["unit"]}});
+        let mut needed = vec![reading("moved", tip)];
+        if let Some(entry) = reaction {
+            needed.push(reading("reaction", entry));
+        }
+
+        let host = session.begin("completeness", "R").unwrap();
+        let check = |candidate: &Value, expected: Result<f64, (&str, &str)>| {
+            let revision = get("read_pack", json!({}))["revision"].as_u64().unwrap();
+            let text = candidate.to_string();
+            call(&session, None, &operations().operation("write_rule_pack").unwrap().name, json!({"pack":revision}), write(&text)).unwrap();
+            let draft = get("read_pack", json!({}));
+            let sha = Canonical::parse(&text).unwrap().sha256();
+            assert_eq!(Canonical::parse(&draft["document"]["content"].to_string()).unwrap().sha256(), sha);
+            let page = evaluate(&session, None, &job, json!({"limit":2})).unwrap();
+            assert_eq!(evaluate(&session, Some(&host), &job, json!({"limit":2})).unwrap(), page);
+            assert_eq!(page["identity"], identity);
+            assert_eq!(page["current"], true);
+            assert_eq!(page["pack"]["sha256"], sha);
+            assert_eq!(page["pack"]["revision"], revision + 1);
+            assert_eq!(page["total"], 2);
+            let row = |id: &str| page["rows"].as_array().unwrap().iter().find(|r| r["rule_id"] == id).unwrap();
+            let independent = row("generous");
+            let adjusted = row("tight");
+            assert_eq!(independent["basis"], json!({"ref_type":"load_case","ref_id":"case"}));
+            assert_eq!(adjusted["basis"], independent["basis"]);
+            assert_eq!(independent["readings"], json!([needed[0]]));
+            assert_eq!(independent["kind"], "within");
+            check_number(&independent["result"]["outcome"]["value"]["value"], tip_mm);
+            check_number(&independent["result"]["outcome"]["ratio"], tip_mm / 1000.);
+            assert_eq!(adjusted["readings"], json!(needed));
+            let exceeds = expected.is_ok_and(|n| n > 0.8);
+            assert_eq!(page["summary"]["within"], 1 + usize::from(expected.is_ok() && !exceeds));
+            assert_eq!(page["summary"]["exceeding"], usize::from(exceeds));
+            assert_eq!(page["summary"]["governing"], expected.is_ok());
+            assert_eq!(page["summary"]["without_an_outcome"], usize::from(expected.is_err()));
+            match expected {
+                Ok(n) => {
+                    assert_eq!(adjusted["kind"], if exceeds { "exceeding" } else { "within" });
+                    let outcome = &adjusted["result"]["outcome"];
+                    assert_eq!(outcome["value"]["unit"], "mm");
+                    assert_eq!(outcome["limit"], q(0.8, "mm"));
+                    check_number(&outcome["value"]["value"], n);
+                    check_number(&outcome["ratio"], n / 0.8);
+                }
+                Err((code, subject)) => {
+                    assert_eq!(adjusted["kind"], "no_outcome", "{subject}");
+                    assert!(adjusted["result"].get("outcome").is_none());
+                    let reasons = adjusted["result"]["no_outcome"].as_array().unwrap();
+                    assert_eq!(reasons.len(), 1);
+                    assert_eq!(reasons[0]["code"], code);
+                    assert_eq!(reasons[0]["subject"], subject);
+                    assert_eq!(adjusted["cells"][1], "No ratio: no outcome");
+                    assert!(adjusted["cells"][11].as_str().unwrap().contains(subject));
+                }
+            }
+            assert_eq!(get("read_pack", json!({})), draft);
+        };
+        match (force, guide) {
+            (None, _) => check(&rules, Err(("RULE_MODEL_VALUE_MISSING", "force"))),
+            (_, false) => check(&rules, Err(("RULE_SOLVER_RESULT_ROW_MISSING", "reaction"))),
+            (Some(0.), _) => check(&rules, Ok(0.)),
+            _ => {
+                check(&rules, Ok(2. * tip_mm));
+                for (parent, field, code, subject) in [
+                    ("/value_slots/1", "supplied_value", "RULE_LIMIT_MISSING", "tight"),
+                    ("/check_definitions/1", "value_slot_refs", "RULE_LIMIT_MISSING", "value_slot_refs"),
+                    ("/required_inputs/3", "supplied_value", "RuleInputMissing", "temperature"),
+                    ("/formula_declarations/1/declaration_payload/expression_ast/right", "table", "DECODE_ERROR", "adjusted"),
+                ] {
+                    let mut missing = rules.clone();
+                    missing.pointer_mut(parent).unwrap().as_object_mut().unwrap().remove(field).unwrap();
+                    check(&missing, Err((code, subject)));
+                }
+                let mut empty = rules.clone();
+                empty["formula_declarations"][1]["declaration_payload"]["expression_ast"]["right"]["table"]["rows"] = json!([]);
+                check(&empty, Err(("TableMalformed", "scale (expression.right.table)")));
+                check(&rules, Ok(2. * tip_mm));
+            }
+        }
+    }
+}
+
 #[test]
 fn a_changed_limit_changes_the_outcome_and_undo_gives_the_first_pack_back() {
     let list = catalogue();

@@ -1,3 +1,4 @@
+import {RecordOptions} from "../entry/recordOptions.js";
 import { useId, useState, type ReactElement } from "react";
 import { Commit, Current } from "../entry/controls.js";
 import type { Entry, EntryProps } from "../entry/types.js";
@@ -48,12 +49,14 @@ export function ComponentForm({records,project}:EntryProps) {
   const update = (key:keyof ComponentDraft, value:string) => {
     setDraft(before => before && {...before,[key]:value});
   };
-  const input = (key:keyof ComponentDraft,label:string,options?:readonly string[]) => {
+  const input = (key:keyof ComponentDraft,label:string,options?:readonly string[], identities = false) => {
     if (!draft) return null;
     return options ? <label>{label}
       <select value={draft[key]} aria-label={label} onChange={event => update(key,event.target.value)}>
-        <option value="">Choose…</option>
-        {options.map(option => <option key={option}>{option}</option>)}
+        {identities ? <RecordOptions ids={options}/> : <>
+          <option value="">Choose…</option>
+          {options.map(option => <option key={option}>{option}</option>)}
+        </>}
       </select></label> :
       <TextInput label={label} value={draft[key]} testId={"component-"+key} onChange={value => update(key,value)}/>;
   };
@@ -65,11 +68,10 @@ export function ComponentForm({records,project}:EntryProps) {
     <span id={inventory}>Component count</span>{" "}<output aria-labelledby={inventory}>{components.length}</output>
     {components.length > 0 && <label>Inspect component
       <select aria-label="Inspect component" value={shown} onChange={event => setShown(event.target.value)}>
-        <option value="">Choose…</option>
-        {components.map(row => <option key={row.id}>{row.id}</option>)}
+        <RecordOptions ids={components.map(row => row.id)}/>
       </select>
     </label>}
-    <Current row={current}/>
+    <Current recordPrompt="Choose…" row={current} referenceFields={["from_node","to_node","branch_node","replaces_span"]}/>
     <label>Component kind
       <select aria-label="Component kind" value={draft?.kind ?? ""}
         onChange={event => setDraft(event.target.value ? defaultComponentDraft(event.target.value as CreatableComponentKind) : undefined)}>
@@ -82,12 +84,12 @@ export function ComponentForm({records,project}:EntryProps) {
       {input("label","Component label")}
       {input("provenance","Component notes")}
       {draft.kind === "expansion_joint" ? <>
-        {input("primaryPipeRef","Span to replace",records.filter(row => row.kind === "pipe").map(row => row.id))}
-        <Current row={records.find(row => row.id === draft.primaryPipeRef)} fields={["from_node","to_node"]}/>
+        {input("primaryPipeRef","Span to replace",records.filter(row => row.kind === "pipe").map(row => row.id),true)}
+        <Current recordPrompt="Choose…" row={records.find(row => row.id === draft.primaryPipeRef)} referenceFields={["from_node","to_node"]} fields={["from_node","to_node"]}/>
         <ConnectorDraftFields model={project} draft={draft} prefix="create" TextInput={TextInput} update={update}/>
       </> : <>
-        {input("node","From node",nodes)}
-        {input("endNode","To node",nodes)}
+        {input("node","From node",nodes,true)}
+        {input("endNode","To node",nodes,true)}
         {input("geometrySourceReference","Geometry source")}
         {draft.kind === "bend" ? <>
           {quantity("bendRadius","Bend radius","lengthUnit")}
@@ -96,7 +98,7 @@ export function ComponentForm({records,project}:EntryProps) {
           {input("outOfPlane","Out-of-plane flexibility (1)")}
           {input("bendSource","Flexibility source")}
         </> : draft.kind === "tee" || draft.kind === "branch" ? <>
-          {input("branchNode","Branch node",nodes)}
+          {input("branchNode","Branch node",nodes,true)}
           {input("branchRunSize","Run size")}
           {input("branchHeaderSize","Header size")}
           {input("lengthUnit","Run and header size unit",lengths)}

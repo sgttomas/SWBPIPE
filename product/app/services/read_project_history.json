@@ -1,0 +1,7 @@
+{
+  "name": "read_project_history",
+  "description": "List model states, their saves and recorded solves in the open project. Use read_project_page for rows of one recorded solve.",
+  "handler": "session_read",
+  "layers": ["window", "assistant"],
+  "arguments": {}
+}

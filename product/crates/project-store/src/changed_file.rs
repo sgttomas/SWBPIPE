@@ -70,6 +70,15 @@ impl Origin {
         })
     }
 
+    pub(crate) fn try_clone(&self) -> io::Result<Self> {
+        Ok(Self {
+            path: self.path.clone(),
+            file: self.file.try_clone()?,
+            seen: self.seen.clone(),
+            head: self.head,
+        })
+    }
+
     pub(crate) fn rewritten(&self) -> io::Result<bool> {
         Ok(Seen::of(&self.file.metadata()?) != self.seen || head(&self.file)? != self.head)
     }
@@ -80,6 +89,10 @@ impl Origin {
 
     pub(crate) fn in_place(&self) -> io::Result<bool> {
         Ok(Seen::at(&self.path)?.as_ref() == Some(&self.seen) && !self.rewritten()?)
+    }
+
+    pub(crate) fn same_file(&self, chosen: Option<&Seen>) -> bool {
+        chosen.is_some_and(|chosen| chosen.file == self.seen.file)
     }
 
     pub(crate) fn may_replace(&self, chosen: Option<&Seen>) -> io::Result<bool> {

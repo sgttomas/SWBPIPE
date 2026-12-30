@@ -566,10 +566,17 @@ impl Store {
             ))?
             .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))?;
         let (state, solve) = self.run_of(id)?;
+        let state = self.state_hash(state)?;
+        let solve = self.solve_name(solve)?;
+        if given(&body.run, &state, &solve) != body.given {
+            return Err(ProjectError::Damaged(format!(
+                "Run {name}: Its inputs are not the ones recorded."
+            )));
+        }
         Ok(Some(RunHead {
             name,
-            state: self.state_hash(state)?,
-            solve: self.solve_name(solve)?,
+            state,
+            solve,
             recorded,
             saved: database != "main",
             given: body.given,

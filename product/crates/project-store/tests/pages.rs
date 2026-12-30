@@ -1,9 +1,11 @@
 //! A recorded solve answers every query exactly as the solved table did.
 pub mod support;
 use serde_json::{Value, json};
-use support::history::{Folder, changed, free, groups, kinds, member_length, record, rows, table};
+use support::history::{
+    Folder, Pool, changed, free, groups, kinds, member_length, record, rows, table,
+};
 use swbpipe_model_records::model::Model;
-use swbpipe_project_store::{Project, SolveTable};
+use swbpipe_project_store::{Need, Project, ProjectError, SolveTable};
 use swbpipe_results::reader::{Basis, DisplayUnits, Held, Query, Row, StationSide};
 
 fn queries() -> Vec<Value> {
@@ -37,6 +39,7 @@ fn queries() -> Vec<Value> {
         "station",
         "basis",
         "sign",
+        "sign_convention",
     ];
     let mut sorts = vec![Value::Null];
     for column in columns {
@@ -194,4 +197,88 @@ fn a_member_field_reads_the_same_on_both_sides_of_its_jump() {
         assert!(distinct.len() > 5);
         Ok(())
     });
+}
+
+#[test]
+fn sign_order_keeps_the_original_page_table_and_csv_with_the_same_grant_after_reopening() {
+    let folder = Folder::new();
+    let file = folder.file("original.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../fixtures/results/skew_along_direction_combinations_preview.json");
+    let mut fixture: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut rows: Vec<Row> = serde_json::from_value(fixture["envelope"]["results"].take()).unwrap();
+    let zero = rows.len();
+    rows.push(Row {
+        id: "signed zero".into(),
+        value: Some(-0.),
+        ..rows[31].clone()
+    });
+    let project = Project::new().unwrap();
+    record(&project, &model, "original", &rows);
+    let live = table("original", &model.state_id(), &rows, true);
+    let need = Need::Search(7);
+    let price = project.table("original").unwrap().price(&need).unwrap();
+
+    let compare = |project: &Project| {
+        project.verify("original", &free()).unwrap();
+        let stored = project.table("original").unwrap();
+        assert_eq!(stored.price(&need).unwrap(), price);
+        let exact = Pool::of(price);
+        stored
+            .read(kinds(), 3, need.clone(), &exact, |held| {
+                assert_eq!(held.identity(), live.identity());
+                for direction in ["ascending", "descending"] {
+                    let mut query: Query = serde_json::from_value(json!({
+                        "offset":0,"limit":7,"locate":zero,
+                        "sort":{"column":"sign_convention","direction":direction}
+                    }))
+                    .unwrap();
+                    query.offset = live.page(&query)?.located.unwrap();
+                    let page = held.page(&query)?;
+                    assert_eq!(json!(page), json!(live.page(&query)?));
+                    assert_eq!(page.rows[0].ordinal, zero);
+                    assert_eq!(
+                        page.rows[0].row.value.unwrap().to_bits(),
+                        (-0.0f64).to_bits()
+                    );
+                    for units in [DisplayUnits::Si, DisplayUnits::Stored] {
+                        let shown = held.table(&query, units)?;
+                        assert_eq!(json!(shown), json!(live.table(&query, units)?));
+                        assert_eq!(shown.rows[0].cells[6], "-0.00000");
+                        let csv = |data: &Held| {
+                            let mut out = Vec::new();
+                            assert_eq!(
+                                data.write_csv(&query, units, &mut out).unwrap(),
+                                rows.len() + 1
+                            );
+                            out
+                        };
+                        assert_eq!(csv(held), csv(&live));
+                    }
+                }
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(exact.most(), price);
+        assert_eq!(exact.now(), 0);
+        let short = Pool::of(price - 1);
+        let refused = stored.read(
+            kinds(),
+            3,
+            need.clone(),
+            &short,
+            |_| -> Result<(), String> { panic!("sign order read with an insufficient grant") },
+        );
+        assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+        assert_eq!(short.now(), 0);
+    };
+
+    compare(&project);
+    project
+        .save(&file, &changed(&model, 12.5), &free())
+        .unwrap();
+    drop(project);
+    let reopened = Project::open(&file, &free()).unwrap().project;
+    compare(&reopened);
 }

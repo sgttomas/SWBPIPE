@@ -4,6 +4,7 @@ use crate::{
     digests::Stream,
     format::{check_name, nameable, shown},
     memory::{self, Memory},
+    model_document_shape::FileModel,
     results_write::Written,
     states::{self, check_save},
 };
@@ -21,12 +22,57 @@ pub enum Solver {
 }
 
 /// How one case or combination ended.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "end", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "end", rename_all = "snake_case")]
 pub enum CaseEnd {
     Solved {},
     SolvedWithWarning { warnings: Vec<String> },
     NotSolved { reason: String, places: Vec<String> },
+}
+
+// Why: A derived internally tagged reader buffers an arbitrary tree before checking the case fields.
+impl<'de> Deserialize<'de> for CaseEnd {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, MapAccess, Visitor};
+
+        struct Outcome;
+        impl<'de> Visitor<'de> for Outcome {
+            type Value = CaseEnd;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a recorded case outcome")
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, mut fields: M) -> Result<CaseEnd, M::Error> {
+                let mut end = None;
+                let mut warnings = None;
+                let mut reason = None;
+                let mut places = None;
+                while let Some(key) = fields.next_key::<String>()? {
+                    match key.as_str() {
+                        "end" if end.is_none() => end = Some(fields.next_value::<String>()?),
+                        "warnings" if warnings.is_none() => warnings = Some(fields.next_value()?),
+                        "reason" if reason.is_none() => reason = Some(fields.next_value()?),
+                        "places" if places.is_none() => places = Some(fields.next_value()?),
+                        _ => return Err(M::Error::custom("Unknown or repeated case field.")),
+                    }
+                }
+                match (end.as_deref(), warnings, reason, places) {
+                    (Some("solved"), None, None, None) => Ok(CaseEnd::Solved {}),
+                    (Some("solved_with_warning"), Some(warnings), None, None) => {
+                        Ok(CaseEnd::SolvedWithWarning { warnings })
+                    }
+                    (Some("not_solved"), None, Some(reason), Some(places)) => {
+                        Ok(CaseEnd::NotSolved { reason, places })
+                    }
+                    _ => Err(M::Error::custom(
+                        "The case fields do not match its outcome.",
+                    )),
+                }
+            }
+        }
+        input.deserialize_map(Outcome)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,11 +84,14 @@ pub struct CaseOutcome {
     pub result: CaseEnd,
 }
 
-/// A solve to record against a state already in the history.
-pub struct NewSolve<'a> {
+/// A solve and the identity of the state it was given.
+pub type NewSolve<'a> = Input<'a, Model>;
+
+// Why: Only the editable specialization leaves this module through the production API.
+pub struct Input<'a, M> {
     pub state: &'a str,
     /// The model the solve was given.
-    pub model: &'a Model,
+    pub model: &'a M,
     /// The solved rows, with the status and messages the solve gave. All of it is recorded.
     pub table: &'a Held,
     pub mode: &'a str,
@@ -111,11 +160,18 @@ fn label_digest(target: &str, texts: [&str; 3]) -> String {
 impl Store {
     pub(crate) fn state_hash(&self, id: i64) -> Result<String, ProjectError> {
         let database = self.holder("state", id);
+        // Why: A table lookup has no grant for anything longer than the 64-byte model hash.
         self.link
-            .prepare_cached(&format!("SELECT hash FROM {database}.state WHERE id = ?1"))?
-            .query_row([id], |row| row.get(0))
+            .prepare_cached(&format!(
+                "SELECT CASE WHEN octet_length(hash) <= 64 THEN hash END AS hash
+                 FROM {database}.state WHERE id = ?1"
+            ))?
+            .query_row([id], |row| row.get::<_, Option<String>>(0))
             .optional()?
-            .ok_or_else(|| ProjectError::Damaged("It names a model state it does not hold.".into()))
+            .ok_or_else(|| {
+                ProjectError::Damaged("It names a model state it does not hold.".into())
+            })?
+            .ok_or_else(|| ProjectError::Damaged("A model state hash is too long.".into()))
     }
 
     fn solve_known(&self, name: &str) -> Result<bool, ProjectError> {
@@ -198,31 +254,79 @@ impl Store {
 
     // Why: SQLite keeps the sizes, so the list is priced before any of it is read.
     fn history_price(&self) -> Result<u64, ProjectError> {
+        const STRING: u64 = size_of::<String>() as u64;
         let mut bytes = memory::FIXED;
+        let mut scratch = 0;
         for database in self.databases() {
-            for (table, columns) in [
-                ("state", "0"),
-                ("save", "octet_length(recorded)"),
-                ("solve", "octet_length(head) + octet_length(name)"),
+            // Why: SQLite can hold a long text even in an integer column.
+            let bad_count: bool = self.link.query_row(
+                &format!(
+                    "SELECT EXISTS(SELECT 1 FROM {database}.layout WHERE typeof(rows) != 'integer')"
+                ),
+                [],
+                |row| row.get(0),
+            )?;
+            if bad_count {
+                return Err(ProjectError::Damaged(
+                    "A layout has an invalid row count.".into(),
+                ));
+            }
+            // Why: SQLite may copy the whole annotation key during lookup, including the six-byte prefix.
+            let target = "solve:".len() + crate::NAME_BYTES;
+            // Why: Each solve keeps its own 64-byte state hash. Even an extended UTC timestamp is shorter.
+            for (table, text, lists, invalid) in [
+                (
+                    "state",
+                    "0",
+                    "0",
+                    "octet_length(hash) > 64 OR octet_length(recorded) > 64 OR octet_length(digest) > 64",
+                ),
+                (
+                    "save",
+                    "octet_length(recorded)",
+                    "0",
+                    "typeof(state) != 'integer' OR octet_length(recorded) > 64 OR octet_length(digest) > 64",
+                ),
+                (
+                    "solve",
+                    "octet_length(name)",
+                    "octet_length(head)",
+                    "typeof(state) != 'integer' OR typeof(layout) != 'integer'",
+                ),
                 (
                     "annotation",
-                    "octet_length(name) + octet_length(tags) + octet_length(notes)",
+                    "octet_length(name) + octet_length(notes)",
+                    "octet_length(tags)",
+                    &format!("octet_length(target) > {target} OR octet_length(digest) > 64"),
                 ),
             ] {
-                let (rows, text): (u64, u64) = self.link.query_row(
-                    &format!("SELECT count(*), ifnull(sum({columns}), 0) FROM {database}.{table}"),
-                    [],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )?;
+                let sql = format!(
+                    "SELECT count(*), ifnull(sum({text}), 0),
+                     ifnull(sum({lists}), 0), ifnull(max({lists}), 0),
+                     count(*) FILTER (WHERE {invalid}) FROM {database}.{table}"
+                );
+                let (rows, plain, total, largest, damaged): (u64, u64, u64, u64, bool) =
+                    self.link.query_row(&sql, [], |row| row.try_into())?;
+                if damaged {
+                    return Err(ProjectError::Damaged(format!(
+                        "The {table} table has an invalid history field."
+                    )));
+                }
                 if table != "annotation" {
                     self.complete(database, table, rows)?;
                 }
+                // Why: Even an empty string needs two quotes and a separator. A grown vector can hold twice its length.
+                let retained = (total / 3).saturating_mul(2 * STRING);
+                // Why: Only the list being decoded also holds its old allocation during growth.
+                scratch = scratch.max((largest / 3).saturating_mul(STRING));
                 bytes = bytes
                     .saturating_add(rows.saturating_mul(2048))
-                    .saturating_add(text.saturating_mul(12));
+                    .saturating_add(plain.saturating_mul(12))
+                    .saturating_add(memory::text(total))
+                    .saturating_add(retained);
             }
         }
-        Ok(bytes)
+        Ok(bytes.saturating_add(scratch))
     }
 
     fn saves(&self) -> Result<HashMap<i64, Vec<String>>, ProjectError> {
@@ -244,8 +348,11 @@ impl Store {
         Ok(saves)
     }
 
-    fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
-        let _held = memory::measured(memory, "the history", || self.history_price())?;
+    fn history(
+        &self,
+        memory: &dyn Memory,
+    ) -> Result<(Vec<StateHead>, Box<dyn memory::Lease>), ProjectError> {
+        let held = memory::measured(memory, "the history", || self.history_price())?;
         let (mut solves, mut saves) = (self.solves()?, self.saves()?);
         let mut states = Vec::new();
         for database in self.databases() {
@@ -271,7 +378,7 @@ impl Store {
                 });
             }
         }
-        Ok(states)
+        Ok((states, held))
     }
 
     fn annotate(
@@ -301,18 +408,14 @@ impl Store {
         )?;
         self.keep(lease, before)
     }
-}
 
-impl Project {
-    /// Record a solve once, against the state whose model it solved.
-    pub fn record_solve(
-        &self,
-        solve: NewSolve<'_>,
+    fn record_solve(
+        &mut self,
+        state: Option<i64>,
+        solve: Input<'_, impl FileModel>,
         memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), ProjectError> {
-        let mut store = self.ready()?;
-        check_name(&solve.table.identity().solve)?;
-        let state = store.state_known(solve.state)?;
         let identity = solve.table.identity();
         for solved in [solve.model.state_id(), identity.state.clone()] {
             if solved != solve.state {
@@ -322,7 +425,7 @@ impl Project {
                 });
             }
         }
-        if store.solve_known(&identity.solve)? {
+        if self.solve_known(&identity.solve)? {
             return Err(ProjectError::Fixed(format!("Solve {}", identity.solve)));
         }
         // Why: Taken apart from the rows, the messages could be those of another solve.
@@ -335,23 +438,91 @@ impl Project {
             build: solve.build.into(),
             cases: solve.cases,
         };
-        let text = memory::written(&head)? + context.len() as u64;
-        let text = text + identity.solve.len() as u64;
-        let written = || {
+        let head_bytes = memory::written(&head)?;
+        let text = context.len() as u64 + identity.solve.len() as u64;
+        // Why: A first solve adds the same compressed model that record_state would keep.
+        let text = match state {
+            Some(_) => text,
+            None => text.saturating_add(solve.model.stored().len() as u64),
+        };
+        let written = |store: &Store| {
+            let state = match state {
+                Some(id) => id,
+                None => store.insert_state(solve.model, solve.state, &head.recorded)?,
+            };
+            // Why: Use the measured JSON length, including escapes, without a growing buffer.
+            let mut encoded = Vec::with_capacity(head_bytes as usize);
+            serde_json::to_writer(&mut encoded, &head).expect("it was just measured");
             Ok(Written {
                 name: &identity.solve,
                 state,
                 hash: solve.state,
-                head: serde_json::to_string(&head).expect("it was just measured"),
+                head: String::from_utf8(encoded).expect("JSON is UTF-8"),
                 context: &context,
             })
         };
-        store.write_solve(solve.table, written, text, memory)
+        self.write_solve(solve.table, written, head_bytes, text, memory, admit)
+    }
+}
+
+impl Project {
+    /// Record a solve once against a state already in the history.
+    pub fn record_solve(
+        &self,
+        solve: NewSolve<'_>,
+        memory: &dyn Memory,
+    ) -> Result<(), ProjectError> {
+        let mut store = self.ready()?;
+        check_name(&solve.table.identity().solve)?;
+        let state = store.state_known(solve.state)?;
+        store.record_solve(Some(state), solve, memory, || Ok(()))
+    }
+
+    /// Record a completed solve and, if new, its model state in the same transaction.
+    pub fn record_solved_state(
+        &self,
+        solve: NewSolve<'_>,
+        memory: &dyn Memory,
+    ) -> Result<(), ProjectError> {
+        self.record_solved_state_if(solve, memory, || Ok(()))
+    }
+
+    /// Ask the caller for final admission after inserting all rows, before committing.
+    /// A refusal rolls back the whole transaction. The callback must not reenter this store.
+    pub fn record_solved_state_if(
+        &self,
+        solve: NewSolve<'_>,
+        memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), ProjectError> {
+        self.record_input(solve, memory, admit)
+    }
+
+    pub(crate) fn record_input(
+        &self,
+        solve: Input<'_, impl FileModel>,
+        memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), ProjectError> {
+        let mut store = self.ready()?;
+        check_name(&solve.table.identity().solve)?;
+        let state = store.state_row(solve.state)?;
+        store.record_solve(state, solve, memory, admit)
     }
 
     /// List every state with the solves recorded against it, in the order they were recorded.
     pub fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
-        self.ready()?.history(memory)
+        Ok(self.ready()?.history(memory)?.0)
+    }
+
+    /// Lend the history under its grant without holding the store lock during the reading.
+    pub fn with_history<T>(
+        &self,
+        memory: &dyn Memory,
+        read: impl FnOnce(&[StateHead]) -> T,
+    ) -> Result<T, ProjectError> {
+        let held = self.ready()?.history(memory)?;
+        Ok(read(&held.0))
     }
 
     pub fn label_state(
@@ -386,7 +557,7 @@ impl Project {
         let store = self.ready()?;
         let (solve, _) = store.solve_row(solve)?;
         store.sound(solve, memory)?;
-        let _held = memory::take(memory, "the solve's messages", store.context_bytes(solve)?)?;
+        let _held = memory::take(memory, "the solve's messages", store.context_bytes(solve, false)?)?;
         store.context(solve)
     }
 }

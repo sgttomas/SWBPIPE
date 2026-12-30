@@ -12,7 +12,7 @@ export function ExpansionLawsEditor({material}:{material:TableRow}) {
   const stored = fields.filter(key => material.fields[key]?.entered);
   return <section aria-label="Material expansion laws" data-testid="expansion-laws-editor">
     <h3>Expansion law</h3>
-    <Current row={material} fields={fields}/>
+    <Current row={material} recordPrompt="Choose…" fields={fields}/>
     <p>Enter each datum, value and unit explicitly. Use temperature points to enter tabulated coefficients or engineering strain.</p>
     <Commit label="Apply expansion law" build={data => {
       const values = optionalQuantities(data,["datum_temperature","expansion_coefficient"]);

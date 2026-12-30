@@ -1,7 +1,8 @@
 //! Check the model using the open path before the first filesystem change.
 use crate::{
-    Durability, FileError, FileIdentity,
+    Durability, FileError, FileIdentity, Project, ProjectError,
     atomic_save::{self, AtomicSaveIo, SystemAtomicSaveIo},
+    changed_file::{self, Origin, Seen},
     model_document_shape::{self, FileModel},
 };
 use serde::Serialize;
@@ -29,14 +30,18 @@ pub(crate) fn save_input<M: FileModel>(destination: &Path, model: &M) -> Result<
     )
 }
 
+fn checked<M: FileModel>(destination: &Path, bytes: &[u8]) -> Result<FileIdentity, FileError> {
+    let reopened = model_document_shape::read::<M>(bytes)?;
+    Ok(FileIdentity::describe(destination, &reopened, bytes))
+}
+
 pub(crate) fn save_bytes<M: FileModel>(
     destination: &Path,
     bytes: &[u8],
     operations: &mut impl AtomicSaveIo,
     log: &mut impl io::Write,
 ) -> Result<Saved, FileError> {
-    let reopened = model_document_shape::read::<M>(bytes)?;
-    let file = FileIdentity::describe(destination, &reopened, bytes);
+    let file = checked::<M>(destination, bytes)?;
     let (replaced, durability) =
         atomic_save::write(destination, bytes, operations, log).map_err(FileError::Write)?;
     Ok(Saved {
@@ -44,4 +49,61 @@ pub(crate) fn save_bytes<M: FileModel>(
         replaced,
         durability,
     })
+}
+
+impl Project {
+    /// Save only the model without replacing the project that holds its history.
+    pub fn save_model(&self, destination: &Path, model: &Model) -> Result<Saved, ProjectError> {
+        self.save_model_with(destination, model, &mut SystemAtomicSaveIo)
+    }
+
+    pub(crate) fn save_model_with(
+        &self,
+        destination: &Path,
+        model: &Model,
+        operations: &mut impl AtomicSaveIo,
+    ) -> Result<Saved, ProjectError> {
+        let found = Seen::at(destination).map_err(ProjectError::Read)?;
+        let mut store = self.lock();
+        let mut remember = store.origin.is_none();
+        if let Some(origin) = &store.origin {
+            let same = origin.same_file(found.as_ref());
+            if same && store.base.is_some() {
+                return Err(ProjectError::Refused(
+                    "A model file would erase the open project's history. Choose another file."
+                        .into(),
+                ));
+            }
+            if !origin
+                .may_replace(found.as_ref())
+                .map_err(ProjectError::Read)?
+            {
+                return Err(ProjectError::Changed);
+            }
+            remember = same;
+        }
+        changed_file::settled(destination).map_err(ProjectError::Read)?;
+        let bytes = model.stored().as_bytes();
+        let file = checked::<Model>(destination, bytes).map_err(ProjectError::File)?;
+        let confirm = |temp: &Path| {
+            let next = remember.then(|| Origin::open(temp)).transpose()?;
+            changed_file::settled(destination)?;
+            if Seen::at(destination)? != found {
+                return Err(io::Error::other(ProjectError::Changed));
+            }
+            Ok(next)
+        };
+        let (replaced, durability, next) =
+            atomic_save::write_checked(destination, bytes, operations, confirm, &mut io::stderr())
+                .map_err(|error| ProjectError::File(FileError::Write(error)))?;
+        if let Some(mut origin) = next {
+            origin.path = destination.to_owned();
+            store.origin = Some(origin);
+        }
+        Ok(Saved {
+            file,
+            replaced,
+            durability,
+        })
+    }
 }

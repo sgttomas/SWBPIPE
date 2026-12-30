@@ -68,7 +68,7 @@ class SuppliedResults(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "signed tip forces"):
             supplied.verify(self.sample, self.plan, self.product)
 
-    def test_all_eleven_columns_and_the_visible_grid_belong_to_the_same_job(self):
+    def test_all_twelve_columns_and_the_visible_grid_belong_to_the_same_job(self):
         for path, value in [
             (["page", "rows", 0, "row", "value"], -0.0),
             (["stored", "rows", 1, "cells", 8], "999999 kg"),
@@ -78,6 +78,7 @@ class SuppliedResults(unittest.TestCase):
             (["si", "columns", 7, 0], "unit"),
             (["drawn", 2, "columns", 8, 1], "Raw"),
             (["drawn", 2, "cells", 8], "garbage"),
+            (["drawn", 2, "cells", 11], "Unsigned magnitude."),
             (["drawn", 3, "job"], "other"),
             (["drawn", 3, "id"], "earlier"),
             (["drawn", 3, "rounding"], "5 significant digits"),

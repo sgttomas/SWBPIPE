@@ -32,7 +32,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   // Why: An explicit deselection must not fall back to the first row.
   const [selected, select] = useState<number|null>();
   const priorRecord = useRef<typeof record>(undefined);
-  type Link = { ordinal: number; location: Location; units: View["units"] };
+  type Link = { superseded?: boolean; ordinal: number; location: Location; units: View["units"] };
   const linked = useRef<Link | undefined>(undefined);
   function request(next: View) {
     if (selected === null && next.filter !== view.filter) select(undefined);
@@ -58,16 +58,21 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   const current = !!page?.current && !!run.outcome?.current;
   const canLocate = onLocateResult && session.offered.has("read_view_array");
   const [notice, setNotice] = useState<string>();
+  const noticeLabel = useId();
+  const [locating, setLocating] = useState(false);
   const requested = useRef(0);
   useLayoutEffect(() => {
-    if (record || !page) setNotice(undefined);
+    setLocating(false);
     return () => { requested.current++; };
   }, [page, revision, record, onLocateResult]);
   useLayoutEffect(() => {
+    setNotice(undefined);
+  }, [page, revision]);
+  useLayoutEffect(() => {
     if (!page) return;
     const previous = priorRecord.current;
-    priorRecord.current = record;
     const moved = previous?.kind!==record?.kind || previous?.id!==record?.id;
+    if (moved) setNotice(undefined);
     if (current && revision===solved) {
       const matching = record ? page.rows.filter(item => tablePlace(page,item)===record.id) : [];
       if (matching.length) select(before => matching.some(item => item.ordinal===before) ? before : matching[0].ordinal);
@@ -76,15 +81,18 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
         linked.current = undefined;
       }
     }
-    // Why: A new page can supersede an array read before it confirms the displayed units.
+    // Why: A replacement page can exclude the linked row even when the display units stay the same.
     const prior = linked.current;
-    if (prior && prior.units !== view.units) {
+    if (prior) {
       const updated = prior.location.source && sameSource(page.identity, prior.location.source) &&
         page.rows.find(item=>item.ordinal===prior.ordinal);
-      if (updated) void choose(updated, prior.location);
-      else unlink(prior.location);
+      if (prior.superseded || !updated) unlink(prior.location);
+      else if (prior.units !== view.units) void choose(updated, prior.location);
     }
   }, [record, page, current, revision, solved, view.units]);
+  useLayoutEffect(() => {
+    if (page) priorRecord.current = record;
+  });
   const row = selected===null ? undefined : selectedRow(page, selected);
   // Why: A filtered page can preview its first number without selecting a different model record.
   const marked = page && row && current && revision === solved && record &&
@@ -95,31 +103,45 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   }
   async function choose(item: ResultRow, refreshOf?: Location) {
     const sequence = ++requested.current;
-    if (!refreshOf) linked.current = undefined;
+    // Why: If a page interrupts this lookup, the previous label still needs retiring, never refreshing.
+    if (!refreshOf && linked.current) linked.current.superseded = true;
     select(item.ordinal);
     setNotice(undefined);
     if (!page || !onLocateResult || !canLocate || !revision) return;
+    setLocating(true);
+    function failedLookup() {
+      // Why: The earlier drawing can outlive the panel that opened it. Only the shell knows which reading is active.
+      if (refreshOf) return unlink(refreshOf);
+      if (solved === revision) {
+        // Why: Releasing the old highlight is part of this row choice, not an external deselection.
+        priorRecord.current = undefined;
+        return unlink();
+      }
+      onLocateResult?.(undefined, undefined, "earlier-only");
+    }
     try {
       const target = await locateResult(session, page, item, revision);
       if (requested.current !== sequence || session.snapshot().view?.revision !== revision) return;
       if (!target) {
         setNotice("This reading has no location on the drawing.");
-        return unlink(refreshOf);
+        return failedLookup();
       }
       const location = refreshOf ? {...target, refresh: true} : target;
       linked.current = {ordinal:item.ordinal, location, units:view.units};
       onLocateResult(location, refreshOf);
     } catch (error) {
       if (requested.current === sequence && session.snapshot().view?.revision === revision) {
-        unlink(refreshOf);
+        failedLookup();
         setNotice(error instanceof Error ? error.message : String(error));
       }
+    } finally {
+      if (requested.current === sequence) setLocating(false);
     }
   }
   const filter = (patch: Filter) => request({ ...view, offset: 0, filter: { ...view.filter, ...patch } });
   const units = view.units;
 
-  return <div className="result-detail" aria-busy={!answer}>
+  return <div className="result-detail" aria-busy={!answer || locating}>
     <div className="result-state">
       {page && <span className={current && revision === solved ? "active-state" : ""}>
         <Reading label="Table status" value={resultAge(current, solved, revision)} />
@@ -214,7 +236,10 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
           <Reading label="Location" value={cell(page, row, "station")} />
         </div>
         <p><Reading label="Sign convention" value={row.sign} /></p>
-        {notice && <p role="status">{notice}</p>}
+        {notice && <div className="result-reading">
+          <span id={noticeLabel}>Result location</span>
+          <p role="status" aria-labelledby={noticeLabel}>{notice}</p>
+        </div>}
         <div className="result-filters">
           {canLocate && row.value !== null && <button type="button" onClick={() => void choose(row)}>Show in model</button>}
           <button type="button" onClick={() => filter({ entities: [filterKey(page, row, "entity")] })}>This entity</button>

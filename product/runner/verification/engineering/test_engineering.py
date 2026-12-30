@@ -3,11 +3,13 @@
 from copy import deepcopy
 import math
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock
 
 from product.reference.archive import encode, identity, inventory
-from . import DIRECT, EXACT, FLOAT, REQUESTS, attempt, check_cancellation, check_stop, direct, models, reconcile, references, uniform
+from . import (DIRECT, EXACT, FLOAT, REFERENCE, REQUESTS, attempt, check_cancellation, check_component_weight, check_stop,
+               component_weight, direct, models, reconcile, references, uniform)
 from .judge import Reading, bits, judge
 from .published import Published, local
 
@@ -22,6 +24,82 @@ def example(actual, published=None):
 
 
 class Trial(unittest.TestCase):
+    def test_component_inventory_required_on_head_and_after_registration(self):
+        all_sets = references(ROOT)
+        self.assertEqual(all_sets, references(ROOT, base=True))
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            target = root / REFERENCE
+            for name, package in all_sets.items():
+                if name != "component_weight":
+                    (target / name).mkdir(parents=True)
+                    (target / name / "expected.json").write_bytes(encode(package))
+            (target / "check.py").write_bytes((ROOT / REFERENCE / "check.py").read_bytes())
+            for base in (False, True):
+                with self.assertRaisesRegex(ValueError, "component weight"):
+                    references(root, base=base)
+            added = target / "component_weight" / "expected.json"
+            added.parent.mkdir()
+            data = all_sets["component_weight"]
+            changed = deepcopy(data)
+            key = "SCW-FIXED-EX-SEISMIC-Y"
+            changed["cases"][key]["expected"]["motion.B.uy_m"] = 0
+            for wrong in (all_sets["weight"], changed, dict(data, cases={})):
+                added.write_bytes(encode(wrong))
+                for base in (False, True):
+                    with self.assertRaisesRegex(ValueError, "component weight"):
+                        references(root, base=base)
+            added.write_bytes(encode(data))
+            self.assertEqual(references(root), all_sets)
+            (target / "unexpected").mkdir()
+            (target / "unexpected" / "expected.json").write_bytes(encode(data))
+            with self.assertRaisesRegex(ValueError, "population"):
+                references(root)
+
+    def test_component_inputs_carry_no_corrosion_allowance_or_reference_results(self):
+        data = references(ROOT)["component_weight"]
+        trials = list(component_weight.inputs(data))
+        self.assertEqual(identity(trials), component_weight.REQUESTS)
+        self.assertEqual(len(trials), 16)
+        self.assertEqual(sum(plan is not None for _, _, plan in trials), 4)
+        for name, request, _ in trials:
+            body = request["model"]
+            self.assertNotIn("pressure_contract", body)
+            self.assertEqual(len(body["supports"]), 1 if "-CANT-" in name else 2)
+            for member in body["pipe_segments"]:
+                section = member["section"]
+                self.assertNotIn("corrosion_allowance", section)
+                self.assertEqual(section["mechanical_wall"], "nominal")
+                self.assertEqual(section["mill_tolerance"], dict(value=.0015, unit="m"))
+            data["cases"][name]["expected"].clear()
+        self.assertEqual(list(component_weight.inputs(data)), trials)
+        data["model"]["mechanical_wall"] = "unmarked"
+        with self.assertRaisesRegex(ValueError, "changed component weight requests"):
+            list(component_weight.requests(Mock(), data))
+
+    def test_component_weight_reader_rejects_stale_case_and_missing_action(self):
+        data = references(ROOT)["component_weight"]
+        key = "SCW-CANT-EX-SEISMIC-Y"
+        row = dict(id="one", kind="global_nodal_displacement_y", entity_ref="B",
+                   basis_ref=dict(ref_type="load_case", ref_id=key), unit="mm", value=1)
+        env = dict(status=dict(mechanics="MECHANICS_SOLVED"), results=[row])
+        with self.assertRaisesRegex(ValueError, "no results"):
+            component_weight.readings(data, "SCW-FIXED-EX-SEISMIC-Y", env)
+        with self.assertRaisesRegex(KeyError, "element-global-end:AB"):
+            component_weight.readings(data, key, env)
+
+    def test_component_comparison_rejects_a_dropped_entry_or_unchanged_miss(self):
+        mode = "sparse_interactive"
+        counts = {"component_weight/value": 1440, "component_weight/typed": 1440}
+        report = dict(measurements=counts, misses=[])
+        check_component_weight(report, mode)
+        for entry in counts:
+            with self.assertRaisesRegex(ValueError, "incomplete component weight"):
+                check_component_weight(dict(report, measurements={entry: 1440}), mode)
+        report["misses"].append(dict(reference="engineering/component_weight", met=False))
+        with self.assertRaisesRegex(ValueError, "failed component weight"):
+            check_component_weight(report, mode)
+
     def test_the_original_skew_control_has_a_physical_response_as_well_as_a_warning(self):
         body = next(item["request"] for item in inventory() if item["id"] == uniform.SKEW)
         targets = uniform.skew_targets(body)

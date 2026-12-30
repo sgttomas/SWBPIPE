@@ -1,9 +1,10 @@
 //! A real solve is recorded only against the state it solved, for every kind the solver admits.
 pub mod support;
-use std::{collections::BTreeSet, time::Duration};
+use std::{collections::BTreeSet, fs, time::Duration};
 use support::*;
 use swbpipe_model_records::model::definition::MODEL;
-use swbpipe_project_store::{Lease, Memory, NewSolve, Project, ProjectError, Solver};
+use swbpipe_project_store::{Lease, Memory, Need, NewSolve, Project, ProjectError, Solver};
+use swbpipe_results::reader::{Kinds, Query};
 
 #[derive(Debug)]
 struct Unmetered;
@@ -241,6 +242,21 @@ fn with_change(model: &Value, id: &str, name: &str, value: &Value) -> Model {
     Model::open(&model.to_string()).unwrap()
 }
 
+fn solve(session: &Session<'_, ()>, revision: u64) -> Arc<swbpipe_app::SolveBytes> {
+    let events = session.subscribe();
+    let input = request(json!({"mode":"sparse_interactive"}), revision);
+    let receipt = session.window("solve", &input.to_string()).unwrap();
+    let job = receipt["job_id"].as_str().unwrap();
+    loop {
+        let event = wait_for_job(session, job, &events, Duration::from_secs(60));
+        if event["event"] == "outcome" {
+            assert_eq!(event["report"]["state"], "completed", "{event}");
+            break;
+        }
+    }
+    session.solved(job, revision).unwrap()
+}
+
 fn offer(
     project: &Project,
     state: &str,
@@ -248,19 +264,8 @@ fn offer(
     model: &Model,
 ) -> Result<(), ProjectError> {
     let session = start(list, model.clone());
-    let events = session.subscribe();
-    let input = request(json!({"mode":"sparse_interactive"}), 1);
-    let receipt = session.window("solve", &input.to_string()).unwrap();
-    let job = receipt["job_id"].as_str().unwrap();
-    loop {
-        let event = wait_for_job(&session, job, &events, Duration::from_secs(60));
-        if event["event"] == "outcome" {
-            assert_eq!(event["report"]["state"], "completed", "{event}");
-            break;
-        }
-    }
-    let solved = session.solved(job, 1).unwrap();
-    let kinds = swbpipe_results::reader::Kinds::discover(&root().join("../crates/results/kinds"));
+    let solved = solve(&session, 1);
+    let kinds = Kinds::discover(&root().join("../crates/results/kinds"));
     let mut answer = None;
     solved
         .with_reader(Arc::new(kinds.unwrap()), |table| {
@@ -280,6 +285,99 @@ fn offer(
         })
         .unwrap();
     answer.unwrap()
+}
+
+#[test]
+fn saving_a_later_edit_keeps_the_workers_original_model_and_results() {
+    let list = catalogue();
+    let session = start(&list, properties());
+    command(&session, None, "apply_changes", &construction()).unwrap();
+    let (revision, original) = session.current();
+    let solved = solve(&session, revision);
+    apply(&session, None, change_force(-1000.), revision).unwrap();
+    let (_, edited) = session.current();
+    assert_ne!(original.state_id(), edited.state_id());
+    let project = Project::new().unwrap();
+    let kinds = Arc::new(Kinds::discover(&root().join("../crates/results/kinds")).unwrap());
+    let query = Query {
+        filter: Default::default(),
+        sort: None,
+        offset: 0,
+        limit: 31,
+        locate: None,
+    };
+    let (identity, expected) = solved
+        .with_reader(kinds.clone(), |table| {
+            let record = |model: &Model| {
+                project.record_solved_state(
+                    NewSolve {
+                        state: &model.state_id(),
+                        model,
+                        table,
+                        mode: "sparse_interactive",
+                        solver: Solver::Person,
+                        build: env!("CARGO_PKG_VERSION"),
+                        cases: vec![],
+                    },
+                    &Unmetered,
+                )
+            };
+            assert!(matches!(
+                record(&edited),
+                Err(ProjectError::Mismatch { .. })
+            ));
+            assert!(project.history(&Unmetered).unwrap().is_empty());
+            record(&original).unwrap();
+            let before = project.history(&Unmetered).unwrap();
+            assert!(matches!(record(&original), Err(ProjectError::Fixed(_))));
+            assert_eq!(project.history(&Unmetered).unwrap(), before);
+            let page = table.page(&query)?;
+            assert!(!page.rows.is_empty());
+            Ok((page.identity.clone(), page.rows))
+        })
+        .unwrap();
+    let mut token = [0; 16];
+    getrandom::fill(&mut token).unwrap();
+    let path = std::env::temp_dir().join(format!("{:x}.swbpipe", u128::from_ne_bytes(token)));
+    project.save(&path, &edited, &Unmetered).unwrap();
+    drop((project, session, solved));
+    let moved = path.with_extension("moved.swbpipe");
+    fs::rename(&path, &moved).unwrap();
+    let opened = Project::open(&moved, &Unmetered).unwrap();
+    assert_eq!(opened.model.stored(), edited.stored());
+    let history = opened.project.history(&Unmetered).unwrap();
+    assert_eq!(history.len(), 2);
+    assert!(history[0].saves.is_empty());
+    assert_eq!(history[0].solves[0].solve, identity.solve);
+    assert_eq!(history[1].saves.len(), 1);
+    assert!(history[1].solves.is_empty());
+    let source = opened.project.model(&identity.state, &Unmetered).unwrap();
+    assert_eq!(source.stored(), original.stored());
+    let table = opened.project.table(&identity.solve).unwrap();
+    table
+        .read(
+            kinds,
+            history[0].solves[0].revision,
+            Need::Rows(query.limit),
+            &Unmetered,
+            |held| {
+                let actual = held.page(&query)?;
+                assert_eq!(actual.identity, &identity);
+                assert_eq!(actual.rows.len(), expected.len());
+                for (found, given) in actual.rows.iter().zip(&expected) {
+                    assert_eq!(found.ordinal, given.ordinal);
+                    assert_eq!(found.row, given.row);
+                    assert_eq!(
+                        found.row.value.map(f64::to_bits),
+                        given.row.value.map(f64::to_bits)
+                    );
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+    drop((table, opened));
+    fs::remove_file(moved).unwrap();
 }
 
 #[test]

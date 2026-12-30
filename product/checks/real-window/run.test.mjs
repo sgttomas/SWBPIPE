@@ -19,7 +19,7 @@ function steps(t, files) {
 }
 
 test("only product steps can request a view or layout inventory", t => {
-  for (const list of ["layout rows", "drawing nodes", "drawing spans", "drawing symbols", "drawing shape", "drawing reactions", "drawing peak"]) {
+  for (const list of ["results messages", "layout rows", "drawing nodes", "drawing spans", "drawing symbols", "drawing shape", "drawing reactions", "drawing peak"]) {
     const record = read("observe", { list }, [["one", "1"]]);
     const files = window => steps(t, { "DEL-10-03/test.json": { window, steps: [record] } });
     const [product] = discover(files("product"));
@@ -63,6 +63,19 @@ test("only a CSV choice can name an earlier solve in its own launch", t => {
     [solve, { ...save, csvFrom: "unknown" }], [solve, read("read", "Job", "1", { csvFrom: "first" })]]) {
     assert.throws(() => files(...plan), /CSV source/);
   }
+});
+
+test("only a plain Solve click can start a solve to follow, and only its own launch can see it end", t => {
+  const start = read("start", "Revision", "2", { click: "Solve", starts: true });
+  const end = read("end", "Revision", "2", { ended: "start" });
+  const files = (...plan) => discover(steps(t, { "DEL-06-01/a.json": {window: "product", steps: plan} }));
+  assert.equal(files(start, end)[0].steps[1].ended, "start");
+  assert.equal(files(start)[0].steps.length, 1);
+  for (const plan of [[end], [end, start], [start, {restart:"quit"}, end], [start, end, {...end, id:"again"}],
+    [{...start, click:"Run"}], [{...start, starts:"yes"}], [{...start, holdOutcome:true}]]) {
+    assert.throws(() => files(...plan), /started that solve|plain Solve|to hold/);
+  }
+  assert.throws(() => files(read("x", "Revision", "2", { asks: null })), /only a file choice/);
 });
 
 test("a folder not named for a piece, a stray file or a malformed step file is refused", (t) => {

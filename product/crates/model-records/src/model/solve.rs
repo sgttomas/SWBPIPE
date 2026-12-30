@@ -442,6 +442,7 @@ impl Model {
         let mut cases = Vec::new();
         let mut hangers = Vec::new();
         let mut case_ids = Vec::new();
+        let mut elongating = Vec::new();
         let mut choices = Vec::new();
         for row in &self.records().records {
             match row.kind.as_str() {
@@ -490,6 +491,15 @@ impl Model {
                 "case" => {
                     cases.push(cases::case(row, self, projection, has_points)?);
                     case_ids.push(row.id.as_str());
+                    if row.entered("pressure_elongation") == Some(&Datum::Flag(true)) {
+                        if treatment.is_none() {
+                            return Err(format!(
+                                "case[{}].pressure_elongation requires a pressure treatment",
+                                row.id
+                            ));
+                        }
+                        elongating.push(row.id.as_str());
+                    }
                 }
                 "section" => {
                     // Why: The solver reads mill tolerance as an absolute reduction in wall thickness.
@@ -567,6 +577,13 @@ impl Model {
                 ("mode", mode),
                 ("shear_model", shear),
             ]);
+            // Why: An empty list is invalid. An omitted selection keeps lengthening off in every case.
+            if !elongating.is_empty() {
+                model["model_settings"] = map([(
+                    "pressure_elongation",
+                    map([("operating_load_cases", value(elongating))]),
+                )]);
+            }
         } else {
             model["model_settings"] = map([("shear_model", shear)]);
         }

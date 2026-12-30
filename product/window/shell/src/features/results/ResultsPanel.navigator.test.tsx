@@ -6,7 +6,7 @@ example("the selection identifies the component even when reactions share a quan
     ...row(index),
     sign: "The support acts on the pipe.",
     cells: ["Support reaction component", "fixed", "load_case:east", "node", "global", component,
-      "-700.000", index === 0 ? "N" : "N*m", "-700", "support_reaction_component_v2", "row-" + index],
+      "-700.000", index === 0 ? "N" : "N*m", "-700", "support_reaction_component_v2", "row-" + index, "The support acts on the pipe."],
   }));
   const {props} = await client(() => page({rows, total:rows.length}));
   render(<ResultsPanel {...props}/>);

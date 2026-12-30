@@ -3,7 +3,8 @@ use crate::{
     ProjectError, Store,
     digests::Stream,
     format::{nameable, shown},
-    memory::{self, Memory, Weight},
+    memory::{self, Lease, Memory, Weight},
+    model_document_shape::FileModel,
 };
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
@@ -81,16 +82,36 @@ pub(crate) fn check_save(
 
 impl Store {
     pub(crate) fn open_state(&self) -> Result<i64, ProjectError> {
-        let (id, state, recorded, digest) = self
+        // Why: Filtering damaged saves could silently open an older model.
+        // Why: The integer reader reports a wrong storage class without needing the text or blob itself.
+        let (id, state, recorded, digest): (i64, i64, Option<String>, Option<String>) = self
             .link
             .query_row(
-                "SELECT id, state, recorded, digest FROM saved.save ORDER BY id DESC LIMIT 1",
+                "SELECT id, CASE typeof(state) WHEN 'text' THEN '' WHEN 'blob' THEN x'' ELSE state END AS state,
+                        CASE WHEN octet_length(recorded) <= 64 THEN recorded END AS recorded,
+                        CASE WHEN octet_length(digest) <= 64 THEN digest END AS digest
+                 FROM saved.save ORDER BY id DESC LIMIT 1",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| row.try_into(),
             )
             .optional()?
             .ok_or_else(|| ProjectError::Damaged("It names no open model.".into()))?;
-        check_save(&self.state_hash(state)?, (id, recorded, digest))?;
+        // Why: The opening grant covers a 64-byte hex hash and the shorter UTC time before the model is priced.
+        let hash: Option<String> = self
+            .link
+            .query_row(
+                "SELECT CASE WHEN octet_length(hash) <= 64 THEN hash END AS hash FROM saved.state WHERE id = ?1",
+                [state],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| ProjectError::Damaged("It names a model state it does not hold.".into()))?;
+        let (Some(recorded), Some(digest), Some(hash)) = (recorded, digest, hash) else {
+            return Err(ProjectError::Damaged(format!(
+                "The time or a hash of save {id} is too long."
+            )));
+        };
+        check_save(&hash, (id, recorded, digest))?;
         Ok(state)
     }
 
@@ -108,9 +129,9 @@ impl Store {
     }
 
     /// Add the model to the history. The same model is always the same state.
-    pub fn record_state(
+    pub(crate) fn record_state(
         &mut self,
-        model: &Model,
+        model: &impl FileModel,
         memory: &dyn Memory,
     ) -> Result<String, ProjectError> {
         let hash = model.state_id();
@@ -122,40 +143,56 @@ impl Store {
         let most = memory::text(bytes).saturating_add(memory::FIXED);
         let lease = memory::take(memory, "a model state", most)?;
         let before = self.added_bytes()?;
+        self.insert_state(model, &hash, &now()?)?;
+        self.keep(lease, before)?;
+        Ok(hash)
+    }
+
+    pub(crate) fn insert_state(
+        &self,
+        model: &impl FileModel,
+        hash: &str,
+        recorded: &str,
+    ) -> Result<i64, ProjectError> {
         let packed = memory::pack(model.stored().as_bytes());
         let id = self.next("state")?;
-        let recorded = now()?;
         self.link.execute(
             "INSERT INTO main.state VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 id,
                 hash,
                 recorded,
-                bytes,
+                model.stored().len() as u64,
                 Weight::of(model.stored().as_bytes()).price(),
                 packed,
-                state_digest(&hash, &recorded)
+                state_digest(hash, recorded)
             ],
         )?;
-        self.keep(lease, before)?;
-        Ok(hash)
+        Ok(id)
     }
 
     /// Read the model a state holds and check it against the state's hash.
-    pub fn model(&self, hash: &str, memory: &dyn Memory) -> Result<Model, ProjectError> {
+    pub(crate) fn model(
+        &self,
+        hash: &str,
+        memory: &dyn Memory,
+    ) -> Result<(Model, Box<dyn Lease>), ProjectError> {
         let id = self.state_known(hash)?;
-        self.model_row(id, memory)
+        let sizes = self.measure_model_sizes(id, memory, "a model")?;
+        self.load_model(id, sizes, memory, false)
     }
 
-    fn model_sizes(&self, id: i64) -> Result<(String, u64, u64, u64), ProjectError> {
+    // Why: Pricing precedes the grant. Only the subsequent model check needs the hash.
+    fn model_sizes(&self, id: i64) -> Result<(u64, u64, u64), ProjectError> {
         let database = self.holder("state", id);
+        // Why: The sizes set the model grant. Preserve numeric values and reject other types without copying them.
         self.link
             .prepare_cached(&format!(
-                "SELECT hash, bytes, weight, octet_length(model) FROM {database}.state WHERE id = ?1"
+                "SELECT CASE typeof(bytes) WHEN 'text' THEN '' WHEN 'blob' THEN x'' ELSE bytes END AS bytes,
+                        CASE typeof(weight) WHEN 'text' THEN '' WHEN 'blob' THEN x'' ELSE weight END AS weight,
+                        octet_length(model) FROM {database}.state WHERE id = ?1"
             ))?
-            .query_row([id], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-            })
+            .query_row([id], |row| row.try_into())
             .optional()?
             .ok_or_else(|| ProjectError::Damaged("The model's state is missing.".into()))
     }
@@ -169,14 +206,46 @@ impl Store {
         memory::unpack(&packed, bytes)
     }
 
-    pub(crate) fn model_text_price(&self, id: i64) -> Result<u64, ProjectError> {
-        let (_, bytes, _, packed) = self.model_sizes(id)?;
+    fn measure_model_sizes(
+        &self,
+        id: i64,
+        memory: &dyn Memory,
+        what: &str,
+    ) -> Result<(u64, u64, u64), ProjectError> {
+        // Why: Reaching the model size past an oversized field can fill the page cache before the read is priced.
+        let database = self.holder("state", id);
+        let needs_cache: bool = self
+            .link
+            .query_row(
+                &format!(
+                    "SELECT octet_length(hash) > 64 OR octet_length(recorded) > 64
+                         OR typeof(bytes) != 'integer' OR typeof(weight) != 'integer'
+                     FROM {database}.state WHERE id = ?1"
+                ),
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| ProjectError::Damaged("The model's state is missing.".into()))?;
+        let _measuring = needs_cache
+            .then(|| memory::take(memory, what, memory::FIXED))
+            .transpose()?;
+        self.model_sizes(id)
+    }
+
+    pub(crate) fn model_text_price(
+        &self,
+        id: i64,
+        memory: &dyn Memory,
+    ) -> Result<u64, ProjectError> {
+        let (bytes, _, packed) = self.measure_model_sizes(id, memory, "checking a solve")?;
         Ok(memory::text(bytes).saturating_add(memory::text(packed)))
     }
 
     // Why: The hash is of the stored text, so the model need not be built to check it.
     pub(crate) fn check_model_text(&self, id: i64) -> Result<String, ProjectError> {
-        let (hash, bytes, weight, _) = self.model_sizes(id)?;
+        let (bytes, weight, _) = self.model_sizes(id)?;
+        let hash = self.state_hash(id)?;
         let text = self.model_text(id, bytes)?;
         let whole = format!("{:x}", Sha256::digest(&text)) == hash;
         if whole && Weight::of(text.as_bytes()).price() == weight {
@@ -187,25 +256,57 @@ impl Store {
         )))
     }
 
-    pub(crate) fn model_row(&self, id: i64, memory: &dyn Memory) -> Result<Model, ProjectError> {
-        let (hash, bytes, weight, packed) = self.model_sizes(id)?;
+    pub(crate) fn model_row<M: FileModel>(
+        &self,
+        id: i64,
+        memory: &dyn Memory,
+    ) -> Result<(M, Box<dyn Lease>), ProjectError> {
+        // Why: Opening the file already holds the grant for measuring this row.
+        self.load_model(id, self.model_sizes(id)?, memory, false)
+    }
+
+    pub(crate) fn model_for_reading(
+        &self,
+        state: &str,
+        memory: &dyn Memory,
+    ) -> Result<(Model, Box<dyn Lease>), ProjectError> {
+        let id = self.state_known(state)?;
+        let sizes = self.measure_model_sizes(id, memory, "a model")?;
+        self.load_model(id, sizes, memory, true)
+    }
+
+    fn load_model<M: FileModel>(
+        &self,
+        id: i64,
+        (bytes, weight, packed): (u64, u64, u64),
+        memory: &dyn Memory,
+        beside_reader: bool,
+    ) -> Result<(M, Box<dyn Lease>), ProjectError> {
         let needed = [weight, bytes, memory::text(packed), memory::FIXED]
             .into_iter()
             .fold(0, u64::saturating_add);
-        let _held = memory::take(memory, "a model", needed)?;
+        let mut held = memory::take(memory, "a model", needed)?;
+        let hash = self.state_hash(id)?;
         let text = self.model_text(id, bytes)?;
         if Weight::of(text.as_bytes()).price() > weight {
             return Err(ProjectError::Damaged(
                 "A model needs more memory than its state gives.".into(),
             ));
         }
-        let model = Model::open(&text).map_err(ProjectError::Invalid)?;
+        let model = M::parse(&text).map_err(|error| match error {
+            crate::FileError::Invalid(issues) => ProjectError::Invalid(issues),
+            other => ProjectError::File(other),
+        })?;
         if model.stored() != text || model.state_id() != hash {
             return Err(ProjectError::Damaged(format!(
                 "The model of state {hash} is not the one recorded."
             )));
         }
-        Ok(model)
+        // Why: Once the model is checked, a simultaneous reading already holds both caches of this connection.
+        if beside_reader {
+            held.shrink_to(needed - 2 * crate::format::CACHE_BYTES);
+        }
+        Ok((model, held))
     }
 }
 

@@ -462,13 +462,18 @@ impl Store {
     pub(crate) fn write_solve<'a>(
         &mut self,
         table: &Held,
-        solve: impl FnOnce() -> Result<Written<'a>, ProjectError>,
+        solve: impl FnOnce(&Self) -> Result<Written<'a>, ProjectError>,
+        head_bytes: u64,
         text: u64,
         memory: &dyn Memory,
+        admit: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), ProjectError> {
         let rows = table.len() as u64;
         let size = table.text_size().map_err(ProjectError::Refused)?;
         let page = rows.min(MAX_PAGE_ROWS as u64);
+        let (before, pages) = self.workspace_bytes(head_bytes)?;
+        // Why: The JSON, bound parameter and encoded record coexist while SQLite fills the new pages.
+        let head = head_bytes.saturating_mul(3).saturating_add(pages);
         // Why: Names not seen before, and each cache of names, hold at most the solved table's text.
         let most = (table.bytes() as u64)
             .saturating_mul(4)
@@ -476,18 +481,25 @@ impl Store {
             .saturating_add((size.links as u64).saturating_mul(96))
             .saturating_add(page.saturating_mul(memory::text(size.longest as u64) + 1024))
             .saturating_add(self.known_price(rows, size)?)
+            .saturating_add(head)
             .saturating_add(memory::text(text))
             .saturating_add(memory::FIXED);
         let lease = memory::take(memory, "recording the solve", most)?;
-        let solve = solve()?;
-        let before = self.added_bytes()?;
-        let act = self.link.unchecked_transaction()?;
-        let written = insert(self, table, size, &solve, memory);
-        let written = written.and_then(|()| Ok(act.commit()?));
+        let written = (|| -> Result<_, ProjectError> {
+            let act = self.link.unchecked_transaction()?;
+            let solve = solve(self)?;
+            insert(self, table, size, &solve, memory)?;
+            // Why: A failed measurement must still roll back both the state and its solve.
+            let added = self.added_bytes()?.saturating_sub(before);
+            self.trusted()?;
+            admit().map_err(ProjectError::Refused)?;
+            act.commit()?;
+            Ok(added)
+        })();
         // Why: A statement keeps the text it was last given.
         self.link.flush_prepared_statement_cache();
-        written?;
-        self.keep(lease, before)
+        self.retain(lease, written?);
+        Ok(())
     }
 }
 

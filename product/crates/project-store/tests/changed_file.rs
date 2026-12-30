@@ -424,3 +424,56 @@ fn a_file_written_over_and_given_its_old_time_is_still_noticed() {
         assert!(matches!(answer, Err(ProjectError::Rewritten)), "{answer:?}");
     }
 }
+
+#[test]
+fn a_checkpoint_owns_its_unsaved_pages_and_the_file_it_opened() {
+    use support::history::Pool;
+    let folder = Folder::new();
+    let (path, open) = saved(&folder, "line.swbpipe");
+    let project = open.project;
+    let model = open.model;
+    let edited = changed(&model, 3.);
+    record(&project, &edited, "two", &rows(2.));
+    let before = project.history(&free()).unwrap();
+    let source = free();
+    let copy = project.checkpoint(&source).unwrap();
+    let retained = source.now();
+    assert!(retained > 0);
+    drop(copy);
+    assert_eq!(source.now(), 0);
+    let short = Pool::of(source.most() - 1);
+    assert!(matches!(
+        project.checkpoint(&short),
+        Err(ProjectError::Memory { .. })
+    ));
+    assert_eq!(short.now(), 0);
+    let copy = project.checkpoint(&source).unwrap();
+    assert!(matches!(
+        copy.resume(&Pool::of(retained - 1)),
+        Err(ProjectError::Memory { .. })
+    ));
+    assert_eq!(source.now(), 0);
+    assert_eq!(project.history(&free()).unwrap(), before);
+
+    let copy = project.checkpoint(&source).unwrap();
+    record(&project, &edited, "three", &rows(3.));
+    project.save(&path, &edited, &free()).unwrap();
+    let destination = Pool::of(retained);
+    let resumed = copy.resume(&destination).unwrap();
+    assert_eq!(source.now(), 0);
+    assert_eq!(destination.now(), retained);
+    assert_eq!(resumed.history(&free()).unwrap(), before);
+    for name in ["one", "two"] {
+        resumed.verify(name, &free()).unwrap();
+    }
+    record(&resumed, &model, "different", &rows(4.));
+    assert!(matches!(
+        resumed.save(&path, &model, &free()),
+        Err(ProjectError::Changed)
+    ));
+    let other = folder.file("separate.swbpipe");
+    resumed.save(&other, &model, &free()).unwrap();
+    assert_eq!(destination.now(), 0);
+    assert_eq!(solves(&path), ["one", "two", "three"]);
+    assert_eq!(solves(&other), ["one", "different", "two"]);
+}

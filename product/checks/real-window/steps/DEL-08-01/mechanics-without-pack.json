@@ -1,0 +1,33 @@
+{
+  "window": "product",
+  "calculation": {"method": "For a two metre cantilever along X with a force of -800 N on global Y at b, use I = π (0.2⁴ − 0.18⁴) / 64 m⁴ and E = 200 GPa. Euler–Bernoulli tip displacement F L³ / (3 E I) gives -0.3949177613 mm, or -0.394918 mm to six significant figures."},
+  "setup": [
+    {"id": "up", "operation": "set_model_setting", "arguments": {"target": "project", "values": {"up": "+Z"}}},
+    {"id": "pressure", "operation": "set_model_setting", "arguments": {"target": "project", "values": {"pressure_treatment": "exact_pressure_v3"}}},
+    {"id": "shear", "operation": "set_model_setting", "arguments": {"target": "project", "values": {"shear_model": "euler_bernoulli"}}},
+    {"id": "material", "operation": "create_material", "arguments": {"target": "material", "position": 0, "values": {"constitutive_basis": "homogeneous_isotropic_E_nu_v1", "elastic_modulus": {"value": 200, "unit": "GPa"}, "poisson_ratio": {"value": 0.3, "unit": "1"}}}},
+    {"id": "section", "operation": "create_section", "arguments": {"target": "section", "position": 0, "values": {"outside_diameter": {"value": 200, "unit": "mm"}, "wall_thickness": {"value": 10, "unit": "mm"}, "corrosion_allowance": {"value": 0, "unit": "mm"}}}},
+    {"id": "a", "operation": "create_node", "arguments": {"target": "a", "position": 0, "values": {"x": {"value": 0, "unit": "m"}, "y": {"value": 0, "unit": "m"}, "z": {"value": 0, "unit": "m"}}}},
+    {"id": "b", "operation": "create_node", "arguments": {"target": "b", "position": 0, "values": {"x": {"value": 2, "unit": "m"}, "y": {"value": 0, "unit": "m"}, "z": {"value": 0, "unit": "m"}}}},
+    {"id": "element", "operation": "connect_pipe_run", "arguments": {"target": "span", "position": 0, "values": {"from_node": "a", "to_node": "b", "local_y_x": {"value": 0, "unit": "1"}, "local_y_y": {"value": 1, "unit": "1"}, "local_y_z": {"value": 0, "unit": "1"}, "material": "material", "section": "section"}}},
+    {"id": "support", "operation": "create_support", "arguments": {"target": "fixed", "position": 0, "values": {"node": "a", "family": "anchor", "restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"]}}},
+    {"id": "case", "operation": "create_load_case", "arguments": {"target": "transverse", "position": 0, "values": {"category": "Invented static check", "loads": [], "pressure_regions": []}}},
+    {"id": "load", "operation": "create_primitive_load", "arguments": {"target": "pull", "case": "transverse", "position": 0, "values": {"node": "b", "axes": "model", "force_y": {"value": -800, "unit": "N"}}}}
+  ],
+  "steps": [
+    {"id": "before", "requirements": [], "items": [], "call": {"tool": "read_pack", "via": "engine", "arguments": {"id": "before", "request": "read-before", "expected": {"model": 2}, "arguments": {}}}, "toolCheck": {"effect": "read", "fields": {"revision": 1, "document.content": null, "document.text": null}}, "read": "Revision", "expect": "2"},
+    {"id": "mechanics", "requirements": ["REQ-051"], "items": [{"item": "SOW-122", "part": "solve"}], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+    {"id": "panels", "requirements": [], "items": [], "click": "Panels", "read": "Preview", "expect": "Current revision"},
+    {"id": "table", "requirements": [], "items": [], "click": "Results", "read": "Table status", "expect": "Current revision"},
+    {"id": "locate", "requirements": ["REQ-051"], "items": [{"item": "SOW-122", "part": "signed tip displacement"}], "enter": {"label": "Search results", "text": "result:disp:b:uy"}, "read": "Result rows", "expect": "1–1 of 1"},
+    {"id": "quantity", "requirements": ["REQ-051"], "items": [{"item": "SOW-122", "part": "signed tip displacement"}], "read": "Quantity", "expect": "Nodal displacement Y"},
+    {"id": "entity", "requirements": ["REQ-051"], "items": [{"item": "SOW-122", "part": "signed tip displacement"}], "read": "Entity", "expect": "b"},
+    {"id": "case", "requirements": ["REQ-051"], "items": [{"item": "SOW-122", "part": "signed tip displacement"}], "read": "Case", "expect": "load_case:transverse"},
+    {"id": "frame", "requirements": ["REQ-051"], "items": [{"item": "SOW-122", "part": "signed tip displacement"}], "read": "Frame", "expect": "global"},
+    {"id": "reading", "requirements": ["REQ-051"], "items": [{"item": "SOW-122", "part": "signed tip displacement"}], "call": {"tool": "prepare_result_table", "via": "engine", "arguments": {"id": "reading", "request": "read-reading", "expected": {"model": 2}, "arguments": {"solve": "@last", "revision": 2, "units": "stored", "query": {"offset": 0, "limit": 1, "filter": {"kinds": ["global_nodal_displacement_y"], "entities": ["b"], "case": "load_case:transverse"}}}}}, "toolCheck": {"effect": "read", "fields": {"current": true, "identity.revision": 2, "total": 1, "rows.length": 1, "rows.0.cells.0": "Nodal displacement Y", "rows.0.cells.1": "b", "rows.0.cells.2": "load_case:transverse", "rows.0.cells.4": "global", "rows.0.cells.6": "-0.394918", "rows.0.cells.7": "mm", "rows.0.cells.9": "global_nodal_displacement_y", "rows.0.cells.10": "result:disp:b:uy", "rows.0.sign": "Positive along model Y."}}, "read": "Shown value", "expect": "-0.394918 mm"},
+    {"id": "after", "requirements": [], "items": [], "call": {"tool": "read_pack", "via": "engine", "arguments": {"id": "after", "request": "read-after", "expected": {"model": 2}, "arguments": {}}}, "toolCheck": {"effect": "read", "fields": {"revision": 1, "document.content": null, "document.text": null}}, "read": "Table status", "expect": "Current revision"},
+    {"id": "direction", "requirements": ["REQ-051"], "items": [{"item": "SOW-122", "part": "signed tip displacement"}], "scroll": "Sign convention", "read": "Sign convention", "expect": "Positive along model Y."},
+    {"id": "review-panels", "requirements": [], "items": [], "click": "Panels", "read": "Revision", "expect": "2"},
+    {"id": "no-pack", "requirements": ["REQ-051"], "items": [{"item": "SOW-122", "part": "no rule pack"}], "click": "Stress and ratio table", "read": "Rule outcomes", "expect": "No rule pack is open. No ratio is shown."}
+  ]
+}

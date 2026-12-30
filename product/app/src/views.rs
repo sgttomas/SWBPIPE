@@ -53,6 +53,27 @@ fn point(row: &Record) -> Point<'_> {
     }
 }
 
+#[derive(Serialize)]
+pub(crate) struct SolvedPoint<'a> {
+    #[serde(flatten)]
+    position: Point<'a>,
+    shown_metres: [Option<String>; 3],
+}
+
+pub(crate) fn solved_point<'a>(model: &'a Model, id: &str) -> Option<SolvedPoint<'a>> {
+    let record = model.solved_record(id)?;
+    let node = match record.kind.as_str() {
+        "node" => record,
+        "support" => model.get(record.text("node")?)?,
+        _ => return None,
+    };
+    (node.kind == "node").then(|| {
+        let position = point(node);
+        let shown = position.metres.map(|n| n.map(swbpipe_results::reader::rounded));
+        SolvedPoint { position, shown_metres: shown }
+    })
+}
+
 pub(crate) fn model_view(model: &Model, revision: u64) -> Value {
     let mut points = Vec::new();
     let mut ends = Vec::new();

@@ -91,6 +91,7 @@ impl Split {
         id: &str,
         author: Author,
         related: &mut Vec<String>,
+        transfers: &mut super::authoring::Transfers,
     ) -> Result<BTreeMap<String, Entry>, String> {
         let original = before
             .get(id)
@@ -179,6 +180,8 @@ impl Split {
                         if updates.contains_key(left) {
                             row.fields.remove(left);
                             other.fields.remove(right);
+                            transfers.replaced.push((row.id.clone(), left));
+                            transfers.replaced.push((other.id.clone(), right));
                         }
                     }
                     values.insert("element".into(), Datum::Text(self.new_pipe.clone()));
@@ -199,7 +202,7 @@ impl Split {
         }
         data.records.extend([node, tail]);
         data.records.extend(added);
-        super::transform::divide(before, data, [id, &self.new_pipe], author)?;
+        super::transform::divide(before, data, [id, &self.new_pipe], author, transfers)?;
         for row in &mut data.records {
             super::authoring::extend_lists(
                 row,
@@ -211,6 +214,7 @@ impl Split {
                 related.push(row.id.clone());
             }
         }
+        transfers.copies = companions;
         Ok(entries)
     }
 

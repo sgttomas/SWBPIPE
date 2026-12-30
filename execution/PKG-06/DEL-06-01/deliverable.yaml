@@ -8,6 +8,8 @@ code_paths:
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-06-01/**
   - product/checks/native_history.py
+  - product/checks/real-window/coverage.json
+  - product/checks/shell_extensions.py
 needs:
   - from: DEL-06-04
     condition: >-
@@ -59,6 +61,9 @@ needs:
       same IF-04 data, including location, units and governing source.
       Preserve actual applied forces and moments, source, station and
       side data and governing components without another solve (AC-001).
+      DEL-07-01 supplies the carried Results panel in MOD-25. This piece
+      adds its notice of recorded solves before DEL-07-02 changes the
+      table (DL-87, REQ-010, AC-014, VER-014).
   - from: DEL-10-01
     condition: >-
       The native side holding the open model with a revision number, and the

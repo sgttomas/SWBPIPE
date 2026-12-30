@@ -690,6 +690,7 @@ fn a_solve_altered_between_two_openings_gives_no_page_and_names_itself() {
         swbpipe_project_store::Need::Rows(1),
         swbpipe_project_store::Need::Search(1000),
         swbpipe_project_store::Need::Messages,
+        swbpipe_project_store::Need::Warnings,
         swbpipe_project_store::Need::Group {
             basis: Some(Basis::new("load_case", "SUS:1")),
             kind: DISPLACEMENT.into(),

@@ -32,6 +32,7 @@ checks:
   - product/runner/verification/engineering/direct.py
   - product/runner/verification/engineering/judge.py
   - product/runner/verification/engineering/loading.py
+  - product/runner/verification/engineering/component_weight.py
   - product/runner/verification/engineering/models.py
   - product/runner/verification/engineering/published.py
   - product/runner/verification/engineering/uniform.py

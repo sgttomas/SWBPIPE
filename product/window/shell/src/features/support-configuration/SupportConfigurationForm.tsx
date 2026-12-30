@@ -1,3 +1,4 @@
+import {RecordOptions, recordLabel, identityValue} from "../entry/recordOptions.js";
 import { useId, useState, type ReactNode } from "react";
 import type { TableRow } from "@swbpipe/tables";
 import type { Change, Entry, EntryProps } from "../entry/types.js";
@@ -91,11 +92,10 @@ export function SupportConfigurationForm(props: EntryProps) {
     <p>Choose the support family and enter its physical inputs. Family names do not supply restraints or engineering values.</p>
     <label>Support to edit
       <select aria-label="Support to edit" value={id} onChange={e => setId(e.target.value)}>
-        <option value="">Create a new support</option>
-        {supports.map(row => <option key={row.id}>{row.id}</option>)}
+        <RecordOptions ids={supports.map(row => row.id)} prompt="Create a new support"/>
       </select>
     </label>
-    <Current row={support}/>
+    <Current row={support} recordPrompt="Create a new support" referenceFields={["node","normal_support"]}/>
     {perCase.length > 0 && <section aria-label="Support choices by case">
       <h4>Per-case participation</h4>
       {perCase.map(row => <Current key={row.id} row={row}/>)}
@@ -111,12 +111,13 @@ export function supportChange(
   if (!support && records.some(row => row.id === target)) throw Error("Support ID already exists. Enter a unique ID.");
   const values: Record<string,unknown> = {};
   const optional = (key: string) => Boolean(String(data.get(key) ?? "").trim());
+  if (!support || data.get("node")) values.node = identityValue(data.get("node"));
+  if (data.get("normal_support")) values.normal_support = identityValue(data.get("normal_support"));
   if (!support) {
-    values.node = text(data,"node");
     values.family = text(data,"family");
     if (optional("name")) values.name = text(data,"name");
   }
-  for (const key of ["node","family","stiffness_axis","hanger_type","sense","normal_support","snubber_response",
+  for (const key of ["family","stiffness_axis","hanger_type","sense","snubber_response",
     "hardware","source_reference","load_side_review_reference","notes"]) {
     if (optional(key)) values[key] = text(data,key);
   }
@@ -165,9 +166,9 @@ function SupportEditor({ records, support }: EntryProps & {support?: TableRow}) 
       {create ? <>
         <Input name="id" label="Support ID" required/>
         <Input name="name" label="Support label"/>
-      </> : <p className="support-identity">{support.id} · Blank fields keep their stored values.
+      </> : <p className="support-identity">{recordLabel(support.id,"Create a new support")} · Blank fields keep their stored values.
         Choosing restraints replaces the whole set.</p>}
-      <Input name="node" label="Support node" options={nodeOptions} required={create}/>
+      <Input recordIds name="node" label="Support node" options={nodeOptions} required={create}/>
       {storedDirection && <p data-testid="support-direction-stored">Direction (x, y, z), stored: <output aria-label="Stored direction">{storedDirection}</output></p>}
       <FamilyField create={create}/>
       <fieldset className="support-dofs">
@@ -207,7 +208,7 @@ function SupportEditor({ records, support }: EntryProps & {support?: TableRow}) 
           <Input name="gap" label="Gap" units={lengths}/>
           <Input name="friction_coefficient" label="Friction coefficient" units={["1"]}/>
           <Input name="reference_load" label="Normal reaction" units={forces}/>
-          <Input name="normal_support" label="Reaction source support" options={eligible.map(row => row.id)}/>
+          <Input recordIds name="normal_support" label="Reaction source support" options={eligible.map(row => row.id)}/>
           <p>Choose a support that restrains a translation or bears on a rest, or enter a normal reaction.
             Choosing one replaces the other.</p>
         </FieldGroup>

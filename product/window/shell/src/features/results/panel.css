@@ -41,8 +41,8 @@
 .result-reading > output { font-weight: var(--type-weight-semibold); white-space: pre-wrap; }
 .results-grid {
   overflow: auto;
-  /* Leave a complete row below the sticky header when the horizontal scrollbar takes space. */
-  min-height: 80px;
+  /* Reserve space for the sticky header, a wrapped sign and the horizontal scrollbar even for one match. */
+  min-height: 9lh;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-card);
   max-height: 39vh;
@@ -54,6 +54,12 @@
 .results-grid th[aria-sort] button { color: var(--accent-text); font-weight: var(--type-weight-semibold); }
 .results-grid th button span { color: var(--text-muted); }
 .results-grid td { border-top: 1px solid var(--border-hairline); white-space: pre; }
+.results-grid [data-column=sign_convention] {
+  min-width: min(42ch, 66vw);
+  max-width: 52ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .results-grid [data-column=value], .results-grid [data-column=source_value] {
   font-family: var(--font-mono); text-align: right;
 }
@@ -77,3 +83,4 @@
 .result-save { padding-top: var(--space-4); border-top: 1px solid var(--border-hairline); }
 .csv-action { justify-content: end; overflow-wrap: anywhere; }
 .csv-action .primary { flex-shrink: 0; }
+.results-kept output { display: block; margin-block: var(--space-2) var(--space-4); }

@@ -25,7 +25,7 @@ from product.runner.verification.expected.systems.system_common import Observati
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = import_module("product.checks.real-window.product_window")
 REFERENCE = "13fbd1a8bd2535ed3dc1eb336993fdfba220692dddf42cb93b0dfb4371b09a26"
-COLUMNS = ["Quantity", "Entity", "Case", "Location", "Frame", "Component", "Value", "Unit", "Entered source", "Kind", "ID"]
+COLUMNS = ["Quantity", "Entity", "Case", "Location", "Frame", "Component", "Value", "Unit", "Entered source", "Kind", "ID", "Sign convention"]
 UNITS = {"mm": ("m", .001), "N": ("N", 1.), "N*m": ("N*m", 1.), "rad": ("rad", 1.)}
 
 
@@ -175,6 +175,13 @@ def observe_storage(product, target):
           "observed::read(self, observed::Read::Number(ordinal));")
     after(frame, "fn row(&self, ordinal: usize) -> Result<Row, String> {",
           "observed::read(self, observed::Read::Row(ordinal));")
+    # Why: The observed model has fewer rows than an ordinary page, which alone could never show a bounded pass.
+    insert(reader / "query.rs", "pub const MAX_PAGE_ROWS: usize = 1000;", "pub const MAX_PAGE_ROWS: usize = 16;")
+    store = product / "crates/project-store/src/results_write.rs"
+    handed = "swbpipe_results::reader::observed::handed_on();"
+    after(store, "        cuts.add(&published.row);", handed)
+    insert(store, "            blocks.add(&published.row)?;\n        }\n",
+           "            blocks.add(&published.row)?;\n        }\n        " + handed + "\n")
     after(app / "publication.rs", "fn receive(bytes: Vec<u8>) -> Result<Frame, String> {",
           "swbpipe_results::reader::observed::receive(&bytes);")
     after(app / "solve_jobs.rs", "impl SolveBytes {", """
@@ -256,6 +263,63 @@ class ResultWindow(unittest.TestCase):
                      "real-window/session.mjs", "real-window/client.mjs"):
             with self.subTest(name=name):
                 self.assertTrue(presentation.matches("product/checks/" + name))
+
+        # Why: The app's dependency on the store would hide a missing input to observe_storage.
+        graph = {"crates/project-store": set()}
+        writer = "product/crates/project-store/src/results_write.rs"
+        reader = "product/crates/project-store/src/results_read.rs"
+        other = selection.Check("other", path, ("other",), (reader,))
+        for source, expected in ((writer, presentation), (reader, other)):
+            with self.subTest(direct=source):
+                self.assertEqual(presentation.matches(source), source == writer)
+            with self.subTest(selected=source):
+                plan = selection.select(graph, [presentation, other], {source}, {source}, locations=set())
+                self.assertFalse(plan.fallback)
+                self.assertEqual(plan.checks, (expected,))
+
+        # Why: Adding a nested file makes the launcher try to read its top-level directory as a file.
+        directory = "product/crates/operations/declarations"
+        entries = {item.relative_to(ROOT).as_posix() for item in (ROOT / directory).iterdir()}
+        self.assertTrue(entries)
+        inputs = entries | {
+            f"{directory}/future.txt",
+            f"{directory}/nested/other.json",
+            f"{directory}/nested/deeper/other.txt",
+            "product/runner/verification/product_source.py",
+            "product/runner/verification/admission/witnesses.json",
+        }
+        unrelated = {
+            "product/crates/operations/src/lib.rs",
+            "product/runner/verification/other.py",
+            "product/runner/verification/admission/other.json",
+        }
+        graph = {"crates/operations": set(), "runner": set()}
+        for source in sorted(inputs | unrelated):
+            with self.subTest(direct=source):
+                self.assertEqual(presentation.matches(source), source in inputs)
+            with self.subTest(selected=source):
+                plan = selection.select(graph, [presentation], {source}, {source}, locations=set())
+                self.assertFalse(plan.fallback)
+                self.assertEqual(plan.checks, (presentation,) if source in inputs else ())
+
+        # Why: Fixture changes select all checks, masking missing inputs to the Rust reading target.
+        fixtures = ROOT / "fixtures/results"
+        contracts = {item.name for item in fixtures.glob("semantic_contract_v0_3_*")}
+        self.assertTrue(contracts)
+        for name in sorted(contracts | {
+            "semantic_contract_v0_3_future.txt",
+            "semantic_contract_v0_3_future/nested/child.json",
+            "skew_along_direction_combinations_preview.json",
+            "pressure_v3_combination_reader_corpus.json",
+            "preview_physics_held_status_corpus.json",
+            "preview_physics_difference_basis_corpus.json",
+        }):
+            with self.subTest(fixture=name):
+                self.assertTrue(presentation.matches(f"fixtures/results/{name}"))
+        for name in ("base_reader_outcomes.json", "semantic_contract_v0_4_other.json",
+                     "nested/semantic_contract_v0_3_other.json"):
+            with self.subTest(unrelated=name):
+                self.assertFalse(presentation.matches(f"fixtures/results/{name}"))
 
     def engine(self, report):
         identity = report["identity"]
@@ -586,7 +650,7 @@ class ResultWindow(unittest.TestCase):
         cells = shown["visible"]
         self.assertEqual(cells[:8], [definition["label"], row["entity_ref"], "load_case:case", meta["location"],
                                     meta["coordinate_system"], meta["component"], displayed(row["value"]), row["unit"]])
-        self.assertEqual(cells[9:], [kind, row["id"]])
+        self.assertEqual(cells[9:], [kind, row["id"], definition["sign"]])
         number, unit = cells[8].rsplit(" ", 1)
         self.assertEqual((float(number), unit), (row["value"], row["unit"]))
 
@@ -616,6 +680,8 @@ class ResultWindow(unittest.TestCase):
         for ordinal, cells in zip(positions, rows, strict=True):
             self.assertEqual(len(cells),len(COLUMNS))
             self.assertEqual(cells[2], "load_case:tip-load")
+            declaration = json.loads((self.kind_files / (cells[9] + ".json")).read_bytes())
+            self.assertEqual(cells[11], declaration["sign"])
             number, stored = cells[8].rsplit(" ",1)
             unit, scale = UNITS[stored]
             original = float(number)
@@ -646,11 +712,13 @@ class ResultWindow(unittest.TestCase):
             changed["sources"][0]["page"]["rows"][0]["row"][name]=value
             with self.subTest(changed=name), self.assertRaises(AssertionError):
                 self.inclined(changed,steps)
-        for name in ("sign", "state", "digits", "physical"):
+        for name in ("sign", "sign cell", "state", "digits", "physical"):
             changed = copy.deepcopy(reference)
             sample = next(s for s in changed["sources"] if s["id"] == "result:disp:N1:rx")
             if name == "sign":
                 sample["sign"] = "Positive by the left-hand rule about model X."
+            elif name == "sign cell":
+                sample["visible"][11] = "Unsigned rotation."
             elif name == "state":
                 sample["page"]["identity"]["state"] = "wrong"
             elif name == "digits":

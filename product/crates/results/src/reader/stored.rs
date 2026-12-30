@@ -124,7 +124,7 @@ impl<'a> Cells<'a> for &'a Row {
     }
 
     fn amount(self) -> Result<Option<f64>, String> {
-        Ok(self.value)
+        self.value.map(super::frame::finite).transpose()
     }
 
     fn each_source(self, see: &mut dyn FnMut(&'a str)) -> Result<(), String> {

@@ -5,7 +5,7 @@ from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from io import BytesIO, StringIO, TextIOWrapper
 import os
 from pathlib import Path
-from queue import Empty
+from queue import Empty, Queue
 import signal
 import subprocess
 import sys
@@ -398,6 +398,69 @@ class NativeComparison(unittest.TestCase):
                     self.assertFalse(host.routes)
                 host.close()
 
+    def test_only_reopened_project_rows_can_answer_a_project_call(self):
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
+        for route in (b"", b"session", b"reopened", b"refusal", b"typed", b"project"):
+            with self.subTest(route=route), patch.object(worker.subprocess, "Popen") as start:
+                proc = start.return_value
+                proc.stdout = BytesIO(b"SWBPIPE_OBSERVATION 1 " + (route + b"\t" if route else b"") + b"{}\n")
+                proc.stdin = BytesIO()
+                proc.wait.return_value = 0
+                host = worker.Host(programs, False)
+                host.project = True
+                if route == b"project":
+                    self.assertEqual(host.solve(b"{}", "sparse_interactive"), b"{}")
+                    self.assertEqual(host.routes, {"project": 1})
+                else:
+                    with self.assertRaisesRegex(ValueError, "missing project readback"):
+                        host.solve(b"{}", "sparse_interactive")
+                    self.assertFalse(host.observed)
+                self.assertEqual(proc.stdin.getvalue(), b'project\t[1,"sparse_interactive",{}]\n')
+                host.close()
+
+    def test_bound_project_replay_checks_each_input_and_requires_the_control_receipt(self):
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
+        items = [i for i in worker.inventory() if i["id"] == worker.PROJECT_CONTROL
+                 or i["id"].startswith(("a0258ae800fc", "ccedc38c5c52"))]
+        control, second, third = sorted(items, key=lambda i: i["id"])
+        self.assertEqual(control["id"], worker.PROJECT_CONTROL)
+        tool = Build(Path("head"), Path("bin"), False)
+
+        def observe(requests, receipt=b"project-check"):
+            def play(build, metadata, jobs):
+                for item in requests:
+                    build.workers.regular[0].solve(encode(item["request"]), "sparse_interactive")
+                return {"requests": 2}
+
+            with (patch.object(worker.subprocess, "Popen") as start,
+                  patch.object(worker, "inventory", return_value=[control, second]),
+                  patch.object(replay, "recorded", side_effect=play)):
+                proc = start.return_value
+                proc.stdin = BytesIO()
+                proc.stdout = BytesIO(b"".join(
+                    b"SWBPIPE_OBSERVATION %d %s\t{}\n" % (i, receipt if item is control else b"project")
+                    for i, item in enumerate(requests, 1)))
+                proc.wait.return_value = 0
+                host = worker.Host(programs, False)
+                try:
+                    _, routes, projects = worker.recorded_sessions(tool, Mock(regular=[host]))
+                    self.assertTrue(projects)
+                    self.assertEqual(routes, {"project": 2})
+                    self.assertTrue(proc.stdin.getvalue().startswith(b"project-check\t"))
+                finally:
+                    host.close()
+
+        observe([control, second])
+        for inputs in ([control], [control, control], [control, third], [control, second, second]):
+            with self.assertRaisesRegex(ValueError, "bound project request"):
+                observe(inputs)
+        with self.assertRaisesRegex(ValueError, "missing project readback"):
+            observe([control], receipt=b"project")
+        for bound in (Counter(project=1), Counter(reopened=2), Counter(project=1, reopened=1)):
+            with self.assertRaisesRegex(ValueError, "project route evidence"):
+                worker.session_report("head", {"requests": 2}, bound, Counter(project=2),
+                                      reopens=True, projects=True)
+
     def test_a_route_without_a_payload_cannot_become_an_untagged_reply(self):
         programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         for typed, route in [(False, b"session"), (False, b"reopened"), (False, b"refusal"), (True, b"typed")]:
@@ -600,6 +663,66 @@ sys.exit(2)
         with patch.object(worker, "Host", side_effect=[Mock(), Mock(), Mock()]):
             return worker.Workers(None, stack)
 
+    def test_independent_s6_needs_its_own_sparse_value_replies_including_caller_only_inputs(self):
+        inputs = worker.freeze()
+        items = list(live.requests({"rt_a3_s6"}))
+        self.assertEqual(len(items), 64)
+        caller = next(item for item in items if item["id"].startswith("20b97635e641"))
+        rest = [item for item in items if item is not caller]
+        tool = Build(Path("head"), Path("bin"), False)
+        programs = binaries(Path(self.enterContext(TemporaryDirectory())))
+
+        def trial(calls, *, route=b"s6-value", changed=False):
+            with (patch.object(worker.subprocess, "Popen") as start, patch.object(live, "observed", {}),
+                  patch.object(Build, "invoke", return_value=b"-0.0"), redirect_stdout(StringIO()),
+                  patch.dict(os.environ, GITHUB_STEP_SUMMARY="")):
+                proc = start.return_value
+                proc.stdin = BytesIO()
+                proc.stdout = BytesIO(b"".join(b"SWBPIPE_OBSERVATION %d %s\t-0.0\n" % (n, route)
+                                               for n in range(1, len(calls) + 1)))
+                proc.wait.return_value = 0
+                host = worker.Host(programs, False)
+                pool = self.hosts()
+                pool.regular = [host]
+                pool.available = Queue()
+                pool.available.put(host)
+                try:
+                    with worker.independent_sessions(tool, pool, inputs) as native:
+                        for item in calls:
+                            reply = native.invoke("value", data=encode(live.translate(item["request"])))
+                            live.record_response(item["id"], b"0.0" if changed and item is caller else reply)
+                    self.assertEqual(proc.stdin.getvalue().count(b"s6-value\t"), 64)
+                    self.assertFalse(host.routes)
+                finally:
+                    host.close()
+
+        trial(items)
+        for wrong in ([*rest], [*rest, rest[0]], [*items, caller]):
+            with self.assertRaisesRegex(ValueError, "S6 project value reply"):
+                trial(wrong)
+        with self.assertRaisesRegex(ValueError, "S6 project value reply"):
+            trial(items, changed=True)
+        for route in (b"project", b"reopened", b"typed"):
+            with self.assertRaisesRegex(ValueError, "missing project readback"):
+                trial([caller], route=route)
+
+    def test_s6_value_routing_leaves_the_original_base_and_other_entries_alone(self):
+        item = next(live.requests({"rt_a3_s6"}))
+        data = encode(item["request"])
+        pool = self.hosts()
+        with patch.object(Build, "invoke", return_value=b"reply"):
+            pool.solve = Mock(return_value=b"reply")
+            pool.typed.solve.return_value = b"reply"
+            with worker.independent_sessions(Build(Path("base"), Path("bin"), False), pool,
+                                             worker.freeze()) as native:
+                native.invoke("value", data=data)
+                pool.solve.assert_called_once_with(data, "sparse_interactive")
+            head = worker.Native(None, None, False, pool, frozenset({item["id"]}))
+            head.invoke("typed", data=data)
+            pool.typed.solve.assert_called_once_with(data, "sparse_interactive")
+            head.invoke("value", "dense_scrutiny", data=data)
+            pool.solve.assert_called_with(data, "dense_scrutiny")
+
     def test_a_failed_worker_still_joins_its_direct_call(self):
         for typed in (False, True):
             with self.subTest(typed=typed):
@@ -649,10 +772,11 @@ sys.exit(2)
         hosts.typed.solve.assert_not_called()
 
     def test_application_pairs_overlap_and_still_check_replies_in_order(self):
-        models = [dict(id=str(i), request={"example": i}) for i in (1, 2)]
+        models = [dict(id=key, request={"example": i}, group="G3")
+                  for i, key in enumerate((worker.PROJECT_CONTROL, "second"))]
         programs = binaries(Path(self.enterContext(TemporaryDirectory())))
         ready = Barrier(2, timeout=5)
-        hosts = [Mock(observed=set(), routes=Counter(reopened=1)) for _ in range(2)]
+        hosts = [Mock(observed={(r["id"], "sparse_interactive")}, routes=Counter(project=1)) for r in models]
         hosts.append(Mock(observed=set(), routes=Counter()))
         completed = Event()
         reported = []
@@ -679,13 +803,15 @@ sys.exit(2)
         for host in hosts[:2]:
             host.solve.side_effect = solve
         with (redirect_stdout(StringIO()), patch.object(worker.os, "chdir"), patch.object(worker, "Host", side_effect=hosts),
-              patch.object(worker, "run", side_effect=inspect), patch.object(worker, "freeze"),
-              patch.object(worker, "inventory", return_value=[]),
+              patch.object(worker, "run", side_effect=inspect),
+              patch.object(worker, "freeze", return_value={"requests": [], "affiliations": {}}),
+              patch.object(worker, "inventory", side_effect=[models, []]),
               patch.object(worker.structure, "read", return_value=({"MOD-14": SimpleNamespace(planned=False)}, set())),
               patch.object(replay, "recorded", return_value=dict(requests=2, cases=5)),
               patch.dict(os.environ, GITHUB_STEP_SUMMARY=""),
               patch.object(Build, "invoke", side_effect=lambda verb, *, data, timeout: data)):
             worker.observe(Build(Path("head"), Path("bin"), False), programs)
+            self.assertFalse(any(host.project for host in hosts[:2]))
         self.assertEqual(reported, [(item, encode(item["request"])) for item in models])
         for host in hosts[:2]:
             host.solve.assert_called_once()
@@ -700,9 +826,13 @@ sys.exit(2)
             with self.subTest(observer=observer.__name__):
                 # Why: A reader diagnostic on the line of unittest dots invalidates the external test count.
                 with (redirect_stderr(StringIO()) as progress, patch.object(observer.os, "chdir"),
-                      patch.object(worker, "Host"), patch.object(replay, "recorded"),
                       patch.object(product_source, "verify"),
-                      patch.object(observer, "freeze", return_value={"direct": [], "requests": []}),
+                      patch.object(worker, "Host", side_effect=[
+                          Mock(observed={(worker.PROJECT_CONTROL, "sparse_interactive")}, routes=Counter(project=1)),
+                          Mock(observed=set(), routes=Counter()), Mock(observed=set(), routes=Counter())]),
+                      patch.object(replay, "recorded", return_value={"requests": 1}),
+                      patch.object(worker, "inventory", return_value=[{"id": worker.PROJECT_CONTROL, "group": "G3"}]),
+                      patch.object(observer, "freeze", return_value={"direct": [], "requests": [], "affiliations": {}}),
                       patch.object(observer, "FAMILIES", ("robustness",)), patch.object(live, "start") as start,
                       patch.object(robustness, "build"),
                       patch.object(robustness, "private_models", side_effect=AtCopy) as copy,
