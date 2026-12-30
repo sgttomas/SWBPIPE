@@ -117,11 +117,13 @@ export function pressureProfileLine(project:TableRow):string | null {
 export type PressureOpenItem = Readonly<{ kind: "allowance" | "regions" | "shear"; id?: string; text: string }>;
 export function pressureOpenItems(project:TableRow, records:readonly TableRow[]): PressureOpenItem[] {
   if (!isPressureV3(project)) return [];
+  // Why: An entered name or number can equal the ID. Format only the fallback supplied to rowName.
+  const title = (row:TableRow) => rowName({...row,id:identityLabel(row.id)});
   return [
     ...records.filter(row => row.kind === "section" && !row.fields.corrosion_allowance?.entered)
-      .map(row => ({ kind: "allowance" as const, id: row.id, text: `${rowName(row)} has not been given a corrosion allowance` })),
+      .map(row => ({ kind: "allowance" as const, id: row.id, text: `${title(row)} has not been given a corrosion allowance` })),
     ...records.filter(row => row.kind === "case" && !row.fields.pressure_regions?.entered)
-      .map(row => ({ kind: "regions" as const, id: row.id, text: `${rowName(row)} has not been given pressure regions` })),
+      .map(row => ({ kind: "regions" as const, id: row.id, text: `${title(row)} has not been given pressure regions` })),
     ...(documentShearModel(project) ? [] : [{ kind: "shear" as const, text: "Choose whether shear deformation is included." }])
   ];
 }
