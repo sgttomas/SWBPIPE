@@ -112,3 +112,25 @@ test("case annotation distinguishes offered and entered load references in their
   assert.equal(screen.getByLabelText("C · Resisted loads").textContent,spaced+", n 1");
   assert.equal(screen.getByLabelText("C · Resisted loads source").textContent,"Pending · Entered · assistant");
 });
+
+test("operating and test annotations distinguish the condition, case and element from ordinary contents",async () => {
+  const operating = row("operating_values","operating",{
+    condition:entered("c  1"),element:entered("p  1"),contents_name:entered("c  1"),pressure:entered({value:2,unit:"bar"})
+  });
+  const proof = row("test_values","proof",{case:entered("t\r1"),element:entered("p  1"),contents_name:entered("p  1")});
+  const {calls} = trial(lines,[operating,proof,row("condition","c  1"),row("condition","c 1"),
+    row("case","t\r1"),row("pipe","p  1"),row("pipe","p 1")],{offered:catalogue});
+  choose("Annotation target","operating","operating");
+  assert.equal(screen.getByLabelText("operating · Condition").textContent,'"c\\u0020\\u00201"');
+  assert.equal(screen.getByLabelText("operating · Element").textContent,'"p\\u0020\\u00201"');
+  assert.equal(screen.getByLabelText("operating · Contents name").textContent,"c  1");
+  assert.equal(screen.getByLabelText("operating · Gauge pressure").textContent,"2 bar");
+  choose("Annotation target","proof","proof");
+  assert.equal(screen.getByLabelText("proof · Case").textContent,'"t\\r1"');
+  assert.equal(screen.getByLabelText("proof · Element").textContent,'"p\\u0020\\u00201"');
+  assert.equal(screen.getByLabelText("proof · Contents name").textContent,"p  1");
+  choose("Source field","element","element");
+  enter("Source note","Hydrotest");
+  await click("Save source note");
+  assert.deepEqual(calls[0].changes[0].arguments,{target:"proof",field:"element",note:"Hydrotest"});
+});

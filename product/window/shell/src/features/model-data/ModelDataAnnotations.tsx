@@ -12,7 +12,9 @@ const prompt = "Choose a record…";
 const references = new Map([
   ["pipe", ["from_node","to_node","line","material","section","ends"]],
   ["line", ["elements"]],
-  ["case", ["loads","resisted_loads"]]
+  ["case", ["loads","resisted_loads"]],
+  ["operating_values", ["condition","element"]],
+  ["test_values", ["case","element"]]
 ]);
 
 function annotationDisplay(row: TableRow): TableRow {
