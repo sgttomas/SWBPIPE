@@ -443,7 +443,7 @@ impl SolveTable {
             }
         };
         let messages = match need.messages() {
-            true => self.with(|store| store.context_bytes(self.solve))?,
+            true => self.with(|store| store.message_bytes(self.solve, true))?,
             false => 0,
         };
         Ok(price(self.size, rows.min(self.count), compared)
@@ -1092,7 +1092,7 @@ impl Store {
             Ok(self
                 .known_price(kept.rows as u64, kept.size)?
                 .saturating_add(memory::text(text))
-                .saturating_add(self.model_text_price(state)?))
+                .saturating_add(self.model_text_price(state, memory)?))
         };
         let of_solve = |error: ProjectError| match self.solve_name(id) {
             Ok(name) => error.of_solve(&name),
@@ -1165,13 +1165,25 @@ impl Store {
     }
 
     pub(crate) fn context_bytes(&self, solve: i64) -> Result<u64, ProjectError> {
+        self.message_bytes(solve, false)
+    }
+
+    fn message_bytes(&self, solve: i64, classify: bool) -> Result<u64, ProjectError> {
         let database = self.holder("solve", solve);
         let (bytes, packed): (u64, u64) = self.link.query_row(
             &format!("SELECT bytes, octet_length(context) FROM {database}.solve WHERE id = ?1"),
             [solve],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
+        // Why: Only lengths are known before loading. Each four bytes can add a distinct one-letter name.
+        let classification = if classify {
+            // Why: Allow 96 bytes per name for its set entry, indexed flags and growing links to codes.
+            bytes.saturating_mul(96 / 4)
+        } else {
+            0
+        };
         Ok(memory::text(bytes)
+            .saturating_add(classification)
             .saturating_add(memory::text(packed))
             .saturating_add(memory::FIXED))
     }

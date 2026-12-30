@@ -154,7 +154,11 @@ unsafe fn headed(start: *mut u8, bytes: usize) -> *mut c_void {
 unsafe extern "C" fn request(bytes: c_int) -> *mut c_void {
     let bytes = usize::try_from(bytes).unwrap();
     // SAFETY: The layout is never empty.
-    unsafe { headed(System.alloc(layout(bytes)), bytes) }
+    let result = unsafe { headed(System.alloc(layout(bytes)), bytes) };
+    if !result.is_null() {
+        live_change(bytes, 0);
+    }
+    result
 }
 
 unsafe extern "C" fn give_back(at: *mut c_void) {
@@ -162,6 +166,7 @@ unsafe extern "C" fn give_back(at: *mut c_void) {
     unsafe {
         let (start, bytes) = block(at);
         System.dealloc(start, layout(bytes));
+        live_change(0, bytes);
     }
 }
 
@@ -170,7 +175,11 @@ unsafe extern "C" fn resize(at: *mut c_void, bytes: c_int) -> *mut c_void {
     // SAFETY: As for `give_back`, and the layout is never empty.
     unsafe {
         let (start, before) = block(at);
-        headed(System.realloc(start, layout(before), bytes + HEAD), bytes)
+        let result = headed(System.realloc(start, layout(before), bytes + HEAD), bytes);
+        if !result.is_null() {
+            live_change(bytes, before);
+        }
+        result
     }
 }
 
@@ -208,4 +217,22 @@ pub fn count_requests() {
         let answer = unsafe { ffi::sqlite3_config(ffi::SQLITE_CONFIG_MALLOC, &raw const methods) };
         assert_eq!(answer, ffi::SQLITE_OK);
     });
+}
+
+thread_local! {
+    static LIVE: std::cell::Cell<Option<(i64, i64)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Track the simultaneous change in requests, excluding allocations the caller already held.
+pub fn live_change(added: usize, removed: usize) {
+    if let Some((current, peak)) = LIVE.get() {
+        let current = current + added as i64 - removed as i64;
+        LIVE.set(Some((current, peak.max(current))));
+    }
+}
+
+pub fn live_peak<T>(act: impl FnOnce() -> T) -> (T, u64) {
+    assert!(LIVE.replace(Some((0, 0))).is_none());
+    let result = act();
+    (result, LIVE.take().unwrap().1 as u64)
 }
