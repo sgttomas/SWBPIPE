@@ -277,17 +277,18 @@ class ResultWindow(unittest.TestCase):
                 self.assertFalse(plan.fallback)
                 self.assertEqual(plan.checks, (expected,))
 
-        # Why: The engine launch reads every immediate entry before it chooses an operation.
+        # Why: Adding a nested file makes the launcher try to read its top-level directory as a file.
         directory = "product/crates/operations/declarations"
         entries = {item.relative_to(ROOT).as_posix() for item in (ROOT / directory).iterdir()}
         self.assertTrue(entries)
         inputs = entries | {
             f"{directory}/future.txt",
+            f"{directory}/nested/other.json",
+            f"{directory}/nested/deeper/other.txt",
             "product/runner/verification/programs.py",
             "product/runner/verification/admission/witnesses.json",
         }
         unrelated = {
-            f"{directory}/nested/other.json",
             "product/crates/operations/src/lib.rs",
             "product/runner/verification/other.py",
             "product/runner/verification/admission/other.json",
@@ -300,6 +301,25 @@ class ResultWindow(unittest.TestCase):
                 plan = selection.select(graph, [presentation], {source}, {source}, locations=set())
                 self.assertFalse(plan.fallback)
                 self.assertEqual(plan.checks, (presentation,) if source in inputs else ())
+
+        # Why: Fixture changes select all checks, masking missing inputs to the Rust reading target.
+        fixtures = ROOT / "fixtures/results"
+        contracts = {item.name for item in fixtures.glob("semantic_contract_v0_3_*")}
+        self.assertTrue(contracts)
+        for name in sorted(contracts | {
+            "semantic_contract_v0_3_future.txt",
+            "semantic_contract_v0_3_future/nested/child.json",
+            "skew_along_direction_combinations_preview.json",
+            "pressure_v3_combination_reader_corpus.json",
+            "preview_physics_held_status_corpus.json",
+            "preview_physics_difference_basis_corpus.json",
+        }):
+            with self.subTest(fixture=name):
+                self.assertTrue(presentation.matches(f"fixtures/results/{name}"))
+        for name in ("base_reader_outcomes.json", "semantic_contract_v0_4_other.json",
+                     "nested/semantic_contract_v0_3_other.json"):
+            with self.subTest(unrelated=name):
+                self.assertFalse(presentation.matches(f"fixtures/results/{name}"))
 
     def engine(self, report):
         identity = report["identity"]
