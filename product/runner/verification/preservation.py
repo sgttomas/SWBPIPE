@@ -1,5 +1,6 @@
 """Decide whether a change preserves independently checked results. Never grant product accuracy."""
 from collections import Counter
+from fractions import Fraction
 
 from .expected import accounting, deferred
 from .expected.population import require
@@ -35,6 +36,24 @@ def index(rows, key):
     return by_id
 
 
+def checked_misses(report):
+    """A failed case can still hide the loss of one of its individual measurements."""
+    misses = index(report["misses"], miss)
+    failures = {}
+    for key, row in index(report["above_tenth"], miss).items():
+        error, limit = Fraction(row["error"]), Fraction(row["limit"])
+        require(row["rule"] == "CON-02" and error * 10 > limit, f"invalid above-tenth use {key}")
+        if error > limit:
+            require(key in misses, f"unreported CON-02 failure {key}")
+            failures[key] = row
+    for key, row in misses.items():
+        if row["criterion"].startswith("CON-02 "):
+            use = failures.get(key)
+            require(use and use["error"] == row["error"] and use["limit"] == row["limit"]
+                    and identical(use["observed"], row["current"]), f"inconsistent CON-02 failure {key}")
+    return misses
+
+
 def attempts(report, unavailable):
     """Follow every unsuccessful retry, including distinct sparse and dense stops."""
     expected = {c["case"]: c for c in unavailable.values() if c["reference"] == deferred.RF}
@@ -66,7 +85,7 @@ def observation(report, census):
     for name in ("coverage_gaps", "issues", "omitted_fields"):
         require(not report[name], f"{name}: {report[name][:2]}")
     groups = index(report["cases"], group)
-    misses = index(report["misses"], miss)
+    misses = checked_misses(report)
     unavailable = index(report["unpublished"], lambda r: (r["reference"], r["request"], r["case"]))
     require(groups and accounting.population(report["cases"], report["unpublished"]) == census,
             "changed independent quantity population")

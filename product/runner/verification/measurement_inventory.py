@@ -106,19 +106,14 @@ def inventory(report):
 def losses(report, before, after, census):
     """Reconcile the retained failures to the actual comparison groups and the frozen obligations."""
     from .expected import accounting, deferred
-    from .preservation import group, miss
+    from .preservation import checked_misses, group
 
     require(report["mode"] == "current" and report["input_census"] == census and
             accounting.population(report["cases"], report["unpublished"]) == census,
             "incomplete input or unpublished inventory")
     for row in report["unpublished"]:
         deferred.validate(row, row["current"])
-    misses = index(report["misses"], miss)
-    referrals = index(report["above_tenth"], miss)
-    require(all(m["rule"] == "CON-02" and Fraction(m["error"]) * 10 > Fraction(m["limit"])
-                for m in referrals.values()), "invalid above-tenth use")
-    require(all(k in referrals and referrals[k]["error"] == m["error"] and referrals[k]["limit"] == m["limit"]
-                for k, m in misses.items() if m["criterion"].startswith("CON-02 ")), "missing miss referral")
+    misses = checked_misses(report)
     omitted = index(report["omitted_fields"], lambda row: (*group(row), row["reason"]))
     failed = {group(r) for r in (*misses.values(), *omitted.values())}
     missing = Counter()

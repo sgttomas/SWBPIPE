@@ -21,6 +21,49 @@ def report(value=1.125, *, result="u", state="closed", include=True):
 
 
 class PreservationTests(unittest.TestCase):
+    def test_a_missing_miss_in_a_still_failing_case_is_not_a_resolution(self):
+        def pair(second):
+            case = dict(reference="beam", request="cantilever", case="tip", solved=True, states={})
+            targets = [dict(id=name, kind="force", unit="N", value=0.0) for name in ("x", "y")]
+            actual = [dict(row, value=value) for row, value in zip(targets, (1.0, second), strict=True)]
+            for row in actual:
+                row["published"] = [published(row)]
+            record = CurrentReport()
+            record.compare("test", dict(case, values=targets), dict(case, values=actual))
+            return dict(record.result(), observed_requests=3147)
+
+        original = pair(2.0)
+        census = original["input_census"]
+        self.assertEqual(len(original["misses"]), 2)
+        damaged = dict(original, misses=original["misses"][:1])
+        for before, after in ((original, damaged), (damaged, original), (damaged, damaged)):
+            with self.assertRaisesRegex(ValueError, "unreported CON-02 failure.*'y'"):
+                assess(before, after, census, transfer=False)
+
+        first, second = original["above_tenth"]
+        for uses in ([first], [first, dict(second, observed=-2.0)], [first, dict(second, limit="0")]):
+            with self.assertRaisesRegex(ValueError, "inconsistent CON-02 failure.*'y'"):
+                assess(original, dict(original, above_tenth=uses), census, transfer=False)
+
+        improved = pair(1e-4)
+        self.assertEqual(len(improved["above_tenth"]), 2)
+        result = assess(original, improved, census, transfer=False)
+        self.assertEqual((result["unchanged_misses"], result["resolved_misses"]), (1, 1))
+        with self.assertRaisesRegex(ValueError, "miss population"):
+            assess(original, improved, census, transfer=True)
+
+    def test_a_reference_specific_miss_needs_no_con02_referral(self):
+        case = dict(reference="beam", request="inputs", case="load", solved=True, states={})
+        target = dict(id="weight", kind="force", unit="N", value=1.0, origin="without_solve", criterion=0.0)
+        observed = dict(target, value=2.0)
+        record = CurrentReport()
+        record.compare("test", dict(case, values=[target]),
+                       dict(case, values=[dict(observed, published=[published(observed)])]))
+        actual = dict(record.result(), observed_requests=3147)
+        self.assertEqual(actual["above_tenth"], [])
+        result = assess(actual, deepcopy(actual), actual["input_census"], transfer=False)
+        self.assertEqual(result["unchanged_misses"], 1)
+
     def test_the_transfer_preserves_passing_values_before_and_after_conversion(self):
         from .expected.report import Report
 
