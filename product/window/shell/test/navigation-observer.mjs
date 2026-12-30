@@ -157,11 +157,14 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
     }
     return next.pixels;
   }
+  // Why: Six buffer pixels at 2× cover three CSS pixels. At 1× six would reach the neighboring highlight.
+  const probeRadius=Math.round(3*canvas.width/canvas.clientWidth);
+  if (!Number.isSafeInteger(probeRadius) || probeRadius<1) throw Error("Invalid canvas scale at "+step.id);
   const blank=await present([]);
   if (target.clear) o.near=target.clear.map(p=>{
     const at=first.project(p);
     if (!inside(at,8)) throw Error("Missing adjacent control at "+step.id);
-    return changed(at,blank,6);
+    return changed(at,blank,probeRadius);
   });
   // Why: A highlighted pipe can cover part of its end node. Adding that node must light up new pixels.
   if (target.ends) o.added=[];
@@ -169,7 +172,7 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
     const at=first.project(p);
     if (!inside(at,8)) throw Error("Missing end node at "+step.id);
     const both=await present([...first.keys,JSON.stringify(["node",id])]);
-    o.added.push(changed(at,both,6,true));
+    o.added.push(changed(at,both,probeRadius,true));
   }
   const restored=await present(first.keys);
   function changed([x,y],pixels,radius,onlyClear=false) {
@@ -183,8 +186,50 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
     }
     return count;
   }
-  o.delta=[changed(point,blank,18),changed(point,restored,18),changed(other,blank,6)];
+  // Why: For a short pipe a lit endpoint alone can reach the wider selection sample.
+  o.delta=[changed(point,blank,target.ends?probeRadius:18),changed(point,restored,18),changed(other,blank,6)];
 }
+
+if (import.meta.main) test("a pipe, its endpoint and a nearby support stay distinct at different canvas scales", async t => {
+  const prior={window:globalThis.window,document:globalThis.document};
+  t.after(()=>{
+    for (const [key,value] of Object.entries(prior)) {
+      if (value===undefined) delete globalThis[key];
+      else globalThis[key]=value;
+    }
+  });
+  globalThis.window={};
+  const target={point:[32],controls:[[72]],clear:[[20]],ends:[[[46],"end"]]};
+  for (const scale of [1,1.25,2]) {
+    const canvas={clientWidth:96,width:96*scale,height:32*scale};
+    globalThis.document={querySelector:()=>canvas,querySelectorAll:()=>[]};
+    const project=([x])=>[x*scale,16*scale,0];
+    async function sample(lit,added=46) {
+      let sequence=0;
+      function present(keys) {
+        const pixels=new Uint8Array(canvas.width*canvas.height*4);
+        const light=x=>{pixels[4*(16*scale*canvas.width+Math.floor(x*scale))]=255;};
+        if (keys.length) lit.forEach(light);
+        if (keys.length===2) light(added);
+        canvas.trial={keys,sequence:++sequence,pixels,present,project};
+      }
+      present([JSON.stringify(["pipe","p1"])]);
+      const outcome={};
+      await observeNavigation({id:"read-p1"},outcome,target,{drawn:()=>true,until:check=>assert.ok(check())});
+      return outcome.navigation;
+    }
+    const pipe=await sample([24,32]);
+    assert.deepEqual(pipe.near,[0],"the pipe's edge is four CSS pixels from the support");
+    assert.deepEqual(pipe.added,[1]);
+    assert.deepEqual(pipe.delta,[1,0,0]);
+    assert.deepEqual((await sample([22,32])).near,[1],"a change two CSS pixels from the support counts");
+    assert.equal((await sample([46])).delta[0],0,"the endpoint alone cannot stand in for the pipe");
+    assert.deepEqual((await sample([32,46])).added,[0],"the endpoint was already highlighted");
+    assert.deepEqual((await sample([32],50)).added,[0],"a change away from the endpoint does not count");
+    canvas.clientWidth=0;
+    await assert.rejects(sample([32]),/Invalid canvas scale/);
+  }
+});
 
 if (import.meta.main) test("an unknown ratio action cannot become a Space press", async () => {
   await assert.rejects(observeNavigation({id:"ratio-pick-other-0"},{},null,{}),/Unknown ratio action/);

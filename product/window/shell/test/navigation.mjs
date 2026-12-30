@@ -42,10 +42,10 @@ function checkPlace(mark,target) {
   assert.deepEqual(mark.layout,[[line,true]]);
   if (target.browser) assert.deepEqual(mark.browser,[[kind,id,true]]);
   assert.deepEqual(mark.labels.map(pair=>pair[0]),["Select "+kind+" "+id+" in drawing"]);
-  if (target.clear) assert.deepEqual(mark.near,target.clear.map(()=>0),"highlight reached another place");
+  if (target.clear) assert.deepEqual(mark.near,target.clear.map(()=>0),`${kind} ${id} highlight reached another place`);
   if (target.ends) assert.ok(Array.isArray(mark.added) && mark.added.length===target.ends.length &&
     target.ends.every((_,i)=>Number.isSafeInteger(mark.added[i]) && mark.added[i]>0),
-    "selecting the adjoining node added no highlight");
+    `For ${kind} ${id}, selecting the adjoining node added no highlight`);
   const [highlight,restored,other]=mark.delta;
   assert.ok(highlight>0 && restored===0 && other===0,
     `${kind} ${id} changed pixels at selection ${highlight}, after restore ${restored}, at unselected item ${other}`);
