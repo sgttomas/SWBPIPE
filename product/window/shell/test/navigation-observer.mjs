@@ -157,8 +157,7 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
     }
     return next.pixels;
   }
-  // Why: Keep the sample within three CSS pixels of the projected point at any canvas scale.
-  // Round the edges separately so a fractional scale cannot push the sample into a neighboring highlight.
+  // Why: Rounding the radius before the edges can include a neighboring highlight beyond three CSS pixels.
   const rx=3*canvas.width/canvas.clientWidth, ry=3*canvas.height/canvas.clientHeight;
   if (![rx,ry].every(r=>Number.isFinite(r) && r>=1)) throw Error("Invalid canvas scale at "+step.id);
   const probe=([x,y])=>[Math.round(x-rx),Math.round(y-ry),Math.round(x+rx),Math.round(y+ry)];
