@@ -129,9 +129,12 @@ mode. Match the sparse package comparison to the actual typed product
 publications.
 
 The product and comparison build use separate release directories.
-`product_source.ProductBuild` checks the build root and program hashes
-and checks the producer named on each solved or refused reply. The
-application host checks the programs it starts before each request.
+`product_source.ProductBuild` checks the build root and the producer
+named on each solved or refused reply. It binds the runner, value, typed,
+weight, units and documents programs and checks the release libraries
+before linking probes. Each probe it invokes must come from that build.
+Only a measurement explicitly requests the build with switches enabled.
+The application host checks the programs it starts before each request.
 
 The warning on a gap support that stays unresolved states a few figures.
 It used to print every equation. `restated.py` derives the short text from

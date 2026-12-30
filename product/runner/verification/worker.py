@@ -22,7 +22,7 @@ from .expected import live, physics
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
 from .expected.runtime import Build
-from .product_source import binary_digest
+from .product_source import ProductBuild, binary_digest
 
 
 # Why: This bound request has several pages, signed zeros and both nonlinear support states.
@@ -358,7 +358,8 @@ def recorded_sessions(tool, workers):
     projects = tool.root.name != "base" or (tool.root / "product/app/src/native_replay_tests/project.rs").is_file()
     for host in workers.regular:
         host.project = projects
-    recorded = replay.recorded(Recorded(tool.root, tool.bin, False, workers), live.present_metadata(), jobs=2)
+    build = ProductBuild(Recorded(tool.root, tool.bin, False, workers))
+    recorded = replay.recorded(build, live.present_metadata(), jobs=2)
     bound = sum((host.routes for host in workers.regular), Counter())
     if projects:
         project_population(workers.regular, recorded["requests"], replay.bound_ids(inventory()))

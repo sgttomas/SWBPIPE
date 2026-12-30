@@ -13,7 +13,7 @@ PRODUCER = re.compile(rb'"producer":\{"component_name":"[^"]*","component_versio
                       rb'"semantic_contract_id":"([^"]*)"\}')
 
 
-ENTRIES = ("value", "typed", "openpipestress-runner")
+ENTRIES = ("value", "typed", "openpipestress-runner", "weight", "units", "documents")
 
 
 def exact(envelope, label):
@@ -36,23 +36,27 @@ def binary_digest(path):
 
 
 def build_files(profile):
-    return {name: binary_digest(profile / name) for name in ENTRIES}
+    profile = Path(profile).resolve()
+    files = [profile / name for name in ENTRIES]
+    files.extend(sorted((profile / "deps").glob("lib*.rlib")))
+    require(all(p.is_file() and p.resolve() == p for p in files), "missing or redirected solver artifact")
+    return {p.relative_to(profile).as_posix(): binary_digest(p) for p in files}
 
 
 def bind(root, target, *, measurement=False):
-    profile = target / "release"
+    profile = target.resolve() / "release"
     with (target / "solver-build.json").open("x") as f:
         json.dump(dict(root=str(root.resolve()), files=build_files(profile), measurement=measurement), f)
 
 
-def verify(root, profile, *, measurement=None):
+def verify(root, profile, *, measurement=False):
     profile = Path(profile).resolve()
     record = json.loads((profile.parent / "solver-build.json").read_bytes())
     require(record["root"] == str(Path(root).resolve()) and profile.name == "release"
-            and (measurement is None or record["measurement"] is measurement)
+            and record["measurement"] is measurement
             and all((profile / name).resolve().parent == profile for name in ENTRIES)
             and record["files"] == build_files(profile), "solver programs differ from their build")
-    return tuple((profile / name, record["files"][name]) for name in ENTRIES)
+    return tuple((profile / name, record["files"][name]) for name in record["files"])
 
 
 def identities(model):
@@ -83,17 +87,50 @@ def check_reply(entry, data, reply):
 
 
 class ProductBuild:
-    """Forward to an ordinary build and check each solver reply before a comparison can read it."""
+    """Bind a comparison to the ordinary build unless measuring switches explicitly."""
 
-    def __init__(self, build):
+    def __init__(self, build, *, measurement=False):
         self.build = build.build if isinstance(build, ProductBuild) else build
         # Why: The reply cannot show its source on inputs where both builds name the same producer.
-        self.built = verify(self.build.root, getattr(self.build, "bin", None) or self.build.profile)
+        profile = getattr(self.build, "bin", None) or self.build.profile
+        self.measurement = measurement
+        self.built = dict(verify(self.build.root, profile, measurement=measurement))
+        self.profile = profile.resolve()
+        self.probes = {}
 
     def check(self, entry):
-        for path, digest in self.built:
-            if path.name == entry:
-                require(binary_digest(path) == digest, f"changed solver program {path}")
+        name = str(entry)
+        if name in ENTRIES:
+            path = self.profile / name
+            digest = self.built.get(path)
+        else:
+            path = Path(entry)
+            digest = self.probes.get(path)
+        require(digest is not None, f"unbound solver program {entry}")
+        require(path.is_file() and path.resolve() == path and binary_digest(path) == digest,
+                f"changed solver program {path}")
+        return name if name in ENTRIES else path
+
+    def probe(self, source, crates, target, *args, **kwargs):
+        # The compiler picks libraries by glob. Check both the membership and bytes before linking.
+        require(dict(verify(self.build.root, self.profile, measurement=self.measurement)) == self.built,
+                "changed solver libraries")
+        output = self.build.probe(source, crates, target, *args, **kwargs)
+        require(output == target and output.is_file() and output.resolve() == output, "wrong probe output")
+        self.probes[output] = binary_digest(output)
+        return output
+
+    def suite(self, *args, **kwargs):
+        self.check("openpipestress-runner")
+        return self.build.suite(*args, **kwargs)
+
+    def command(self, *args, **kwargs):
+        self.check("openpipestress-runner")
+        return self.build.command(*args, **kwargs)
+
+    def generate(self, *args, **kwargs):
+        self.check("weight")
+        return self.build.generate(*args, **kwargs)
 
     def __getattr__(self, name):
         if name == "build":
@@ -101,14 +138,14 @@ class ProductBuild:
         return getattr(self.build, name)
 
     def invoke(self, command, *args, data=None, **options):
-        self.check(command)
+        command = self.check(command)
         reply = self.build.invoke(command, *args, data=data, **options)
         if command in ("value", "typed"):
             check_reply(command, data, reply)
         return reply
 
     def call(self, entry, data, *args):
-        self.check(entry)
+        entry = self.check(entry)
         reply = self.build.call(entry, data, *args)
         if entry in ("value", "typed"):
             check_reply(entry, data, reply)

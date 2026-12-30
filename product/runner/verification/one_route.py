@@ -16,7 +16,7 @@ from .expected import annular, dry_sections, generate, live, plane_factors, sour
 from .expected.__main__ import FAMILIES, run
 from .expected.current import CurrentReport
 from .expected.population import freeze, require
-from .product_source import exact
+from .product_source import ProductBuild, exact
 
 
 class Observations(CurrentReport):
@@ -157,7 +157,7 @@ def compare(root, folder, old, new, output):
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1) as pool:
         reports = [pool.submit(observe, t, prepared) for t in tools]
-        rows["recorded"] = dict(replay.recorded(builds[1], live.present_metadata(), jobs=1))
+        rows["recorded"] = dict(replay.recorded(ProductBuild(builds[1]), live.present_metadata(), jobs=1))
         dry(candidate, rows)
         rows["annular_fit"] = plane_factors.check(candidate)
         rows["dry_sections"] = dry_sections.check(candidate)

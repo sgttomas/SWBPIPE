@@ -19,6 +19,7 @@ from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
 from .expected.runtime import Build
 from .preservation import assess, observation
+from .product_source import ProductBuild
 
 # Why: Fix the expected input identities independently, so an omission on both sides fails.
 CENSUS = "8ccc5b50b06dabe07674e61f745a908ff42ef696feb68729b8c2c031e155c8a0"
@@ -49,7 +50,7 @@ def observe(tool, head, prepared):
     os.chdir(tool.root)
     quantities = None
     if head:
-        quantities = replay.recorded(replay.Build(tool.root, tool.bin, False), live.present_metadata(), jobs=2)
+        quantities = replay.recorded(ProductBuild(replay.Build(tool.root, tool.bin, False)), live.present_metadata(), jobs=2)
     return run(freeze(), (tool,), FAMILIES, prepared=prepared), quantities
 
 
@@ -72,7 +73,7 @@ def check_publications(before, after):
 
 def observe_reader(tool, trace, prepared=None):
     os.chdir(tool.root)
-    bound = replay.recorded(replay.Build(tool.root, tool.bin, False), live.present_metadata(), jobs=2)
+    bound = replay.recorded(ProductBuild(replay.Build(tool.root, tool.bin, False)), live.present_metadata(), jobs=2)
     recorded = result_reader.readings(trace, bound["requests"])
     require(recorded["solves"] == bound["requests"], "one reader observation per recorded request required")
     trace.rename(trace.with_name("recorded-reads"))

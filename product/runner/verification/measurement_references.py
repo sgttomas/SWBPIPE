@@ -72,7 +72,7 @@ def main():
     os.environ["SWBPIPE_OFF"] = args.off
     product_source.verify(Path.cwd(), args.profile, measurement=True)
     inputs = freeze()
-    build = Build(Path.cwd(), args.profile, False)
+    build = product_source.ProductBuild(Build(Path.cwd(), args.profile.resolve(), False), measurement=True)
     with ThreadPoolExecutor(max_workers=2) as pool:
         result = run(inputs, (build,), FAMILIES, prepared=args.prepared, reader_pool=pool,
                      reader=disabled if "c" in args.off else dispatch)

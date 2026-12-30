@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from product.reference.archive import encode
-from . import four_entries, four_kinds, product_source
+from . import four_entries, four_kinds, numerical, product_source, replay, worker
 from .product_source import EARLIER, EXACT, ProductBuild
 
 PRESSURE = "openpipestress.result_semantics/0.3.0/pressure-3"
@@ -34,8 +34,25 @@ class BuildIdentity(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differ from their build"):
             product_source.verify(target.parent, profile)
         build = Mock(root=target, bin=profile)
+        with self.assertRaisesRegex(ValueError, "differ from their build"):
+            ProductBuild(build)
+        ProductBuild(build, measurement=True)
+        target = Path(self.enterContext(TemporaryDirectory())).resolve()
+        profile = target / "release"
+        profile.mkdir()
+        for name in product_source.ENTRIES:
+            (profile / name).write_bytes(name.encode())
+        product_source.bind(target, target)
+        build = Mock(root=target, bin=profile)
         tool = ProductBuild(build)
         for name, attempt in [
+            ("weight", lambda: tool.invoke("weight", data=b"{}")),
+            ("units", lambda: tool.call("units", b"{}")),
+            ("documents", lambda: tool.invoke("documents", data=b"{}")),
+            ("weight", lambda: tool.generate({}, {})),
+            ("openpipestress-runner", lambda: tool.suite("nonlinear", {})),
+            ("openpipestress-runner", lambda: tool.command("solve", {})),
+            ("value", lambda: tool.invoke(Path("value"), data=b"{}")),
             ("typed", lambda: tool.call("typed", b"{}")),
             ("value", lambda: tool.invoke("value", data=b"{}")),
             ("openpipestress-runner", lambda: tool.runner_solve(request(), "dense_scrutiny", {})),
@@ -49,21 +66,71 @@ class BuildIdentity(unittest.TestCase):
             file.write_bytes(name.encode())
         self.assertFalse(build.mock_calls)
 
+    def test_linked_libraries_and_probe_must_belong_to_this_build(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        profile = root / "release"
+        deps = profile / "deps"
+        deps.mkdir(parents=True)
+        for name in product_source.ENTRIES:
+            (profile / name).write_bytes(name.encode())
+        lib = deps / "libtest-a.rlib"
+        lib.write_bytes(b"one")
+        product_source.bind(root, root)
+        build = Mock(root=root, bin=profile)
+        tool = ProductBuild(build)
+        exe = root / "probe"
+        exe.write_bytes(b"observed")
+        build.probe.return_value = exe
+        for file in (lib, deps / "libextra-b.rlib"):
+            file.write_bytes(b"two")
+            with self.assertRaisesRegex(ValueError, "differ from their build"):
+                tool.probe(Path("src"), ["test"], exe)
+            file.unlink()
+            lib.write_bytes(b"one")
+        build.probe.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "unbound solver program"):
+            tool.invoke(exe)
+        tool.invoke(tool.probe(Path("src"), ["test"], exe))
+        exe.write_bytes(b"altered")
+        with self.assertRaisesRegex(ValueError, "changed solver program"):
+            tool.invoke(exe)
+        build.invoke.assert_called_once()
+
+    def test_recorded_calls_cannot_use_a_measurement_runner(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        profile = root / "release"
+        profile.mkdir()
+        for name in product_source.ENTRIES:
+            (profile / name).write_bytes(name.encode())
+        product_source.bind(root, root, measurement=True)
+        tool = Mock(root=root, bin=profile)
+        with patch.object(replay, "recorded") as record, patch.object(numerical.os, "chdir"):
+            for call in (lambda: numerical.observe(tool, True, None), lambda: numerical.observe_reader(tool, None),
+                         lambda: worker.recorded_sessions(tool, Mock(regular=[]))):
+                with self.assertRaisesRegex(ValueError, "differ from their build"):
+                    call()
+            record.assert_not_called()
+
 
 class ProductSource(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.object(product_source, "verify", return_value=()))
+        self.profile = Path(self.enterContext(TemporaryDirectory())).resolve()
+        for name in product_source.ENTRIES:
+            (self.profile / name).write_bytes(name.encode())
+        files = tuple((self.profile / name, product_source.binary_digest(self.profile / name))
+                      for name in product_source.ENTRIES)
+        self.enterContext(patch.object(product_source, "verify", return_value=files))
 
     def replies(self, body, env):
         """The same envelope through every way a comparison reads the solver."""
         data = encode(body)
         for entry, reply in (("typed", env), ("value", [dict(Ok=[[], []]), dict(Ok=env)])):
-            build = Mock()
+            build = Mock(bin=self.profile)
             build.invoke.return_value = build.call.return_value = encode(reply)
             tool = ProductBuild(build)
             yield entry + " invoke", lambda t=tool, e=entry: t.invoke(e, "dense_scrutiny", data=data)
             yield entry + " call", lambda t=tool, e=entry: t.call(e, data, "dense_scrutiny")
-        build = Mock()
+        build = Mock(bin=self.profile)
         build.runner_solve.return_value = env
         yield "runner", lambda: ProductBuild(build).runner_solve(body, "dense_scrutiny", {})
 
@@ -90,7 +157,7 @@ class ProductSource(unittest.TestCase):
                     read()
 
     def test_a_missing_or_second_producer_fails_and_an_input_error_does_not(self):
-        build, data = Mock(), encode(request())
+        build, data = Mock(bin=self.profile), encode(request())
         tool = ProductBuild(ProductBuild(build))
         self.assertIs(tool.build, build)
         error = encode([dict(Err="CHECKED-JSON"), dict(Err="CHECKED-JSON")])
@@ -103,8 +170,9 @@ class ProductSource(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 tool.invoke(entry, "dense_scrutiny", data=data)
         # Why: Probes and the unit reader answer in their own forms.
-        for command in ("units", Path("probe")):
-            tool.invoke(command, data=b"")
+        tool.invoke("units", data=b"")
+        with self.assertRaisesRegex(ValueError, "unbound solver program"):
+            tool.invoke(Path("probe"), data=b"")
 
     def test_each_restored_reader_takes_the_checked_build(self):
         seen = []
@@ -116,7 +184,7 @@ class ProductSource(unittest.TestCase):
         patches = [patch.object(owner, name, side_effect=trial) for owner, name in (
             (four_kinds.condition_trials, "check"), (four_kinds.refusal_trials, "check"),
             (four_kinds.restored_controls, "verify"), (four_kinds.four_direct, "check"))]
-        build = Mock()
+        build = Mock(bin=self.profile)
         for change in patches:
             change.start()
             self.addCleanup(change.stop)

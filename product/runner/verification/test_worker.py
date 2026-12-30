@@ -434,6 +434,7 @@ class NativeComparison(unittest.TestCase):
 
             with (patch.object(worker.subprocess, "Popen") as start,
                   patch.object(worker, "inventory", return_value=[control, second]),
+                  patch.object(product_source, "verify", return_value=()),
                   patch.object(replay, "recorded", side_effect=play)):
                 proc = start.return_value
                 proc.stdin = BytesIO()
@@ -574,6 +575,7 @@ sys.exit(2)
             build.workers.solve(b"{}", "sparse_interactive")
 
         with (patch.object(worker.subprocess, "Popen", side_effect=launch),
+              patch.object(product_source, "verify", return_value=()),
               patch.object(worker.os, "chdir"), patch.object(replay, "recorded", side_effect=start),
               TextIOWrapper(BytesIO()) as diagnostics, redirect_stderr(diagnostics)):
             with self.assertRaisesRegex(ValueError, "no worker answer for revision 1") as caught:
@@ -807,6 +809,7 @@ sys.exit(2)
               patch.object(worker, "freeze", return_value={"requests": [], "affiliations": {}}),
               patch.object(worker, "inventory", side_effect=[models, []]),
               patch.object(worker.structure, "read", return_value=({"MOD-14": SimpleNamespace(planned=False)}, set())),
+              patch.object(product_source, "verify", return_value=()),
               patch.object(replay, "recorded", return_value=dict(requests=2, cases=5)),
               patch.dict(os.environ, GITHUB_STEP_SUMMARY=""),
               patch.object(Build, "invoke", side_effect=lambda verb, *, data, timeout: data)):
