@@ -10,6 +10,8 @@ mod opened_records;
 pub mod beam;
 #[path = "history/load_splits.rs"]
 mod load_splits;
+#[path = "history/open.rs"]
+mod open;
 #[path = "history/pressure.rs"]
 mod pressure;
 #[path = "history/split.rs"]

@@ -324,6 +324,62 @@ fn equivalent(
 }
 
 impl<'a, D: Document> History<'a, D> {
+    fn checked_steps<'s>(
+        &'s self,
+        live: &'s [bool],
+    ) -> impl Iterator<Item = Result<(usize, &'s super::Transaction<D>), Fault>> {
+        let mut writers = BTreeMap::new();
+        self.steps
+            .iter()
+            .enumerate()
+            .filter(move |(i, _)| live[*i])
+            .map(move |(i, step)| {
+                let tx = &step.transaction;
+                for (key, dependency) in &tx.dependencies {
+                    let previous = if dependency.written {
+                        writers.insert(key, i)
+                    } else {
+                        writers.get(key).copied()
+                    };
+                    if previous.filter(|i| Some(*i) >= dependency.since) != dependency.previous {
+                        let reason =
+                            format!("Step {} depends on {}", super::number(i), dependency.input);
+                        return Err(Fault {
+                            step: i,
+                            reason,
+                            turns: Vec::new(),
+                        });
+                    }
+                }
+                Ok((i, tx.as_ref()))
+            })
+    }
+
+    pub(super) fn restore(
+        &mut self,
+        live: &[bool],
+        selected: &[usize],
+        redo: bool,
+    ) -> Result<(), String> {
+        // Why: A history of opens alone never changed the model or populated its state cache.
+        if self.steps.iter().all(|s| s.transaction.opened.is_some()) {
+            let mut other = &self.opening.other;
+            for item in self.checked_steps(live) {
+                let (_, tx) = item.map_err(|fault| fault.reason)?;
+                other = &tx.opened.as_ref().unwrap().document;
+            }
+            self.current.other = other.clone();
+        } else {
+            let mut states = self.states.clone();
+            let restored = self.replay(live, Some(&mut states));
+            let (restored, _) = restored.map_err(|fault| self.resolve(fault, selected, redo))?;
+            restored.model.stored();
+            self.states = states;
+            self.current = restored;
+        }
+        Ok(())
+    }
+
     // Why: The second result counts the steps that ran again, so a test can bound the work without a clock.
     pub(super) fn replay(
         &self,
@@ -339,32 +395,16 @@ impl<'a, D: Document> History<'a, D> {
         }
         let (start, mut result) = self.start(first, &now);
         let mut replayed = 0;
-        let mut writers = BTreeMap::new();
-        for (i, step) in self.steps.iter().enumerate() {
-            if !live[i] {
-                continue;
-            }
-            let tx = &step.transaction;
-            for (key, dependency) in &tx.dependencies {
-                let previous = if dependency.written {
-                    writers.insert(key, i)
-                } else {
-                    writers.get(key).copied()
-                };
-                if previous.filter(|i| Some(*i) >= dependency.since) != dependency.previous {
-                    let reason =
-                        format!("Step {} depends on {}", super::number(i), dependency.input);
-                    return Err(Fault {
-                        step: i,
-                        reason,
-                        turns: Vec::new(),
-                    });
-                }
-            }
+        for item in self.checked_steps(live) {
+            let (i, tx) = item?;
             if i < start {
                 continue;
             }
             replayed += 1;
+            if let Some(opened) = &tx.opened {
+                result.other = opened.document.clone();
+                continue;
+            }
             let moved = (0..i)
                 .filter(|&j| live[j] != tx.ties.applied(j))
                 .map(|j| &self.steps[j].transaction);
@@ -403,7 +443,7 @@ impl<'a, D: Document> History<'a, D> {
                 })?;
             }
             if let Some(states) = &mut states {
-                states.add(i, &result, self.documents(&[i]).pack);
+                states.add(i, &result);
             }
         }
         Ok((result, replayed))

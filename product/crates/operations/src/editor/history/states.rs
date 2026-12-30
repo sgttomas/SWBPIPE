@@ -9,7 +9,7 @@ use std::sync::Arc;
 // Why: One thirty-second of the 8 GiB that PRD/REQ-033 allows for the whole product.
 const CEILING: usize = 256 << 20;
 // Why: A second document does not say how large it is, so limit how many copies stay.
-const COPIES: usize = 32;
+pub(super) const COPIES: usize = 32;
 
 // Why: A step changes few records, so a state shares every other one with the state before it.
 pub(super) struct State<D> {
@@ -61,7 +61,7 @@ impl<D: Document> States<D> {
             schema: data.schema_version.clone(),
             project: Row::new(&data.project),
             records: data.records.iter().map(Row::new).collect(),
-            other: Arc::new(editor.other.clone()),
+            other: Arc::clone(&editor.other),
         };
         Self {
             opening: Arc::new(opening),
@@ -80,11 +80,9 @@ impl<D: Document> States<D> {
         Some((*step, &kept.state))
     }
 
-    pub(super) fn add(&mut self, step: usize, editor: &Editor<'_, D>, copied: bool) {
-        // Why: With nothing kept, the state before this step is unknown, and only the opening is left to share with.
-        let copied = copied || self.after.is_empty();
+    pub(super) fn add(&mut self, step: usize, editor: &Editor<'_, D>) {
         let last = self.before(step).map_or(&*self.opening, |(_, state)| state);
-        let state = last.next(&editor.model, &editor.other, copied);
+        let state = last.next(&editor.model, &editor.other);
         let charge = state.charge(last);
         let state = Arc::new(state);
         self.after.insert(step, Kept { state, charge });
@@ -130,7 +128,7 @@ impl<D: Document> States<D> {
 }
 
 impl<D: Document> State<D> {
-    fn next(&self, model: &Model, other: &D, copied: bool) -> Self {
+    fn next(&self, model: &Model, other: &Arc<D>) -> Self {
         let data = model.records();
         let share = |old: Option<&Arc<Row>>, row: &Record| match old {
             Some(old) if same(&old.record, row) => Arc::clone(old),
@@ -154,12 +152,7 @@ impl<D: Document> State<D> {
             schema: data.schema_version.clone(),
             project: share(Some(&self.project), &data.project),
             records: records.collect(),
-            // Why: Only a step that wrote the second document can have changed it.
-            other: if copied {
-                Arc::new(other.clone())
-            } else {
-                Arc::clone(&self.other)
-            },
+            other: Arc::clone(other),
         }
     }
 
@@ -187,7 +180,7 @@ impl<D: Document> State<D> {
             operations: editor.operations,
             // Why: These records passed the same validation when this state was made.
             model: Model::from_records(data).unwrap(),
-            other: (*self.other).clone(),
+            other: Arc::clone(&self.other),
             sources: Arc::clone(&editor.sources),
         }
     }
