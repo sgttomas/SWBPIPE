@@ -69,6 +69,9 @@ function adapter() {
         const progress = () => events.slice(before.start).find(e => e.event === "progress");
         await until(progress, 15000, "the solve to start");
         const {solve:job, revision} = progress();
+        if (!Number.isSafeInteger(revision) || revision < 1 || revision !== before.revision) {
+          throw Error("Solve progress disagrees with the revision before the click");
+        }
         running.set(step, job);
         return {job, revision};
       },
