@@ -275,6 +275,7 @@ fn detached_root_includes_all_marks_and_spare_capacity() {
     crate::allocation_trial::run(
         "working_pack::tests::detached_root_includes_all_marks_and_spare_capacity",
         || {
+            #[track_caller]
             fn check(p: &WorkingPack, exact: bool) {
                 let (cost, pricing) = measure(|| History::opening_cost(p).unwrap());
                 assert_eq!(pricing.allocations, 0);
@@ -309,10 +310,17 @@ fn detached_root_includes_all_marks_and_spare_capacity() {
             let mut p = WorkingPack::default();
             assert_eq!(p.retained_bytes(), 0);
             check(&p, true);
-            let file = decode("one.json", &encode(&document()).unwrap()).unwrap();
+            // Why: Moving the file frees source metadata before allocating the shared value.
+            let bytes = encode(&document()).unwrap();
+            let control = decode("one.json", &bytes).unwrap();
+            let (_, moved_only) = measure(|| control.into_saved().unwrap());
+            assert_eq!(moved_only.allocations, 0);
+            let file = decode("one.json", &bytes).unwrap();
             let (prepared, used) = measure(|| PackOpening::prepare(file).unwrap());
             assert_eq!(used.allocations, 1);
-            assert!(used.peak_priced as usize <= PackOpening::preparation_bytes());
+            let gross = used.live_priced - moved_only.live_priced;
+            assert!(gross > 0);
+            assert_eq!(gross as usize, PackOpening::preparation_bytes());
             drop(prepared);
             // Why: Cloning compacts the reader's spare array capacity, so measure both allocations.
             let original = Arc::new(opened());
@@ -371,25 +379,67 @@ fn detached_root_includes_all_marks_and_spare_capacity() {
             Arc::make_mut(p.content.as_mut().unwrap())["extra"] = Value::Array(items);
             assert_eq!(p.retained_bytes() - old, 65536 + 16);
             check(&p, false);
+            let mixed = [
+                Origin::Carried {
+                    record: "r".repeat(17),
+                    field: "n".repeat(33),
+                },
+                Origin::Imported {
+                    file: "f".repeat(513),
+                    record: "a".repeat(257),
+                },
+                Origin::Library {
+                    record: "m".repeat(65),
+                    file: "f".repeat(513),
+                    version: "v".repeat(2049),
+                    content_sha256: "0".repeat(64),
+                },
+                Origin::EnteredByAssistant {},
+            ];
+            let bare = |origin| Attribution {
+                origin,
+                author: Author::Person,
+                pending: false,
+                note: None,
+                confirmation: None,
+            };
+            // Why: An unrelated reservation must never cover an omitted origin or tree node.
+            for origin in mixed.iter().cloned().chain([
+                Origin::Entered {},
+                Origin::Proposed {
+                    proposal: "p".repeat(129),
+                },
+            ]) {
+                let mark = bare(origin);
+                let text = WorkingPack {
+                    text: Some(mark.clone()),
+                    ..Default::default()
+                };
+                check(&text, true);
+                let slot = WorkingPack {
+                    limits: Some(Arc::new(BTreeMap::from([("x".into(), mark)]))),
+                    ..Default::default()
+                };
+                check(&slot, true);
+            }
+            for n in [11, 12, 128] {
+                let keys = (0..n).map(|i| i.to_string());
+                let object = keys.clone().map(|key| (key, Value::Null)).collect();
+                let content = WorkingPack {
+                    content: Some(Arc::new(Value::Object(object))),
+                    ..Default::default()
+                };
+                check(&content, false);
+                let marks = keys.map(|key| (key, bare(Origin::Entered {}))).collect();
+                let limits = WorkingPack {
+                    limits: Some(Arc::new(marks)),
+                    ..Default::default()
+                };
+                check(&limits, false);
+            }
             for i in 0..128 {
                 let mut mark = p.text.clone().unwrap();
-                mark.origin = match i % 4 {
-                    0 => Origin::Carried {
-                        record: "r".repeat(17),
-                        field: "n".repeat(33),
-                    },
-                    1 => Origin::Imported {
-                        file: "f".repeat(513),
-                        record: "a".repeat(257),
-                    },
-                    2 => Origin::Library {
-                        record: "m".repeat(65),
-                        file: "f".repeat(513),
-                        version: "v".repeat(2049),
-                        content_sha256: "0".repeat(64),
-                    },
-                    _ => Origin::EnteredByAssistant {},
-                };
+                mark.origin = mixed[i % mixed.len()].clone();
                 Arc::make_mut(p.limits.as_mut().unwrap()).insert(format!("slot {i}"), mark);
                 if [0, 4, 9, 10, 11, 31, 127].contains(&i) {
                     check(&p, false);
