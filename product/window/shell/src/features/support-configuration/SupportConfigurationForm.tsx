@@ -95,7 +95,7 @@ export function SupportConfigurationForm(props: EntryProps) {
         <RecordOptions ids={supports.map(row => row.id)} prompt="Create a new support"/>
       </select>
     </label>
-    <Current row={support} recordPrompt="Create a new support" referenceFields={["node","normal_support"]}/>
+    <Current row={support} recordPrompt="Create a new support"/>
     {perCase.length > 0 && <section aria-label="Support choices by case">
       <h4>Per-case participation</h4>
       {perCase.map(row => <Current key={row.id} row={row}/>)}

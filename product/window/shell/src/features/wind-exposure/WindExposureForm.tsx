@@ -28,11 +28,8 @@ export function WindExposureForm(props: EntryProps) {
 }
 
 function spanDisplay(row: TableRow) {
-  const cell = row.fields.element;
-  const entry = cell?.entered;
-  const element = entry && typeof entry.value === "string"
-    ? {...cell,entered:{...entry,value:identityLabel(entry.value)}} : cell;
-  return {...row,id:identityLabel(row.id),fields:{...row.fields,element}};
+  // Why: Keep the absent element visible as a field with no entry.
+  return {...row,id:identityLabel(row.id),fields:{...row.fields,element:row.fields.element}};
 }
 
 export function exposureChanges(wind: TableRow, records: readonly TableRow[], data: FormData, keys: readonly number[]): Change[] {

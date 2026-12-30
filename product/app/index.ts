@@ -1,3 +1,10 @@
+import { references } from "./generated/model/references.ts";
+
+export function referenceShape(kind: string, field: string, side: "entered" | "offered") {
+  const match = references.find(([record, key]) => record === kind && key === field);
+  if (match && (side === "entered" || (side === "offered" && match[3]))) return match[2];
+}
+
 // Why: Ambient declarations invalidate the client on additions and removals in incremental builds.
 type Capabilities = SWBPIPE.WindowCapabilities;
 
