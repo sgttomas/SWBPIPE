@@ -25,7 +25,7 @@ test("reconnect shows both exact endpoints and commits the unchanged checked req
   choose("Geometry tool","reconnect");
   choose("Source pipe run","run");
   choose("Reconnect end","to");
-  choose("Target node",'"old\\rpoint"');
+  choose("Target node",JSON.stringify('"old\\rpoint"'));
   await click("Reconnect pipe");
   assert.deepEqual(calls.map(c=>c.name),["check_changes"]);
   assert.deepEqual(calls[0].changes[0].arguments.connection,{end:"to",previous:"old\rpoint",node:'"old\\rpoint"'});
