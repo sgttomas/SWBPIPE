@@ -25,6 +25,7 @@ MODES = {
     "rss": ("srss", "explicit_user_srss",
             "unsigned value: the square root of the sum of squares of factor × source result over explicit user terms; not an equilibrium state"),
 }
+MODES["nested"] = MODES["rss"]
 SUPPORT_SIGN = "support-on-pipe; positive global force and right-hand couple about attached node; force and moment norms remain separate"
 
 
@@ -51,7 +52,8 @@ def model():
         rows.append(entered("support_choice", support + "-east", dict(case="east", support=support, behaviour=behaviour)))
     for name, (method, _, _) in MODES.items():
         rows.append(entered("combination", name, dict(method=method)))
-        for case, factor in (("east", 2), ("west", -1)):
+        terms = (("sum", -.5), ("abs", 1.25)) if name == "nested" else (("east", 2), ("west", -1))
+        for case, factor in terms:
             rows.append(entered("term", name + "-" + case,
                                 dict(combination=name, operand=case, factor=amount(factor, "1"))))
     rows.append(entered("envelope", "peak", dict(operands=list(TIP))))
@@ -88,6 +90,8 @@ def readings():
         yield component("sum", place, key, 2*east - west, TIP)
         yield component("abs", place, key, 2*abs(east) + abs(west), TIP)
         yield component("rss", place, key, hypot(2*east, west), TIP)
+        # Why: At n15 the Y operands are -7 and +7 mm. Swapping them leaves the SRSS unchanged.
+        yield component("nested", place, key, hypot(-.5*(2*east-west), 1.25*(2*abs(east)+abs(west))), ["sum", "abs"])
         source = "east" if abs(east) >= abs(west) else "west"
         yield component("peak", place, key, east if source == "east" else west, [source])
 

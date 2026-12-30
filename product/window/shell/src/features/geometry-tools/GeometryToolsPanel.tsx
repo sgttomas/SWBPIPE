@@ -105,7 +105,7 @@ export function GeometryToolsPanel(props: EntryProps) {
         <button disabled={!selected || !offered.includes(selected.kind)} type="button"
           onClick={() => selected && selectPipes([selected.id])}>{offered.length > 1 ? "Use selected pipe or bend" : "Use selected pipe"}</button>
         {draft.pipeRefs.map(id => <Current key={id} row={sources.find(row => row.id === id)}
-          recordPrompt="Choose…" referenceFields={["from_node","to_node","material","section","line"]}/>)}
+          recordPrompt="Choose…"/>)}
       </fieldset>
       {draft.action === "reconnect" ? <>
         <p data-testid="reconnect-current-ends">{reconnectSource

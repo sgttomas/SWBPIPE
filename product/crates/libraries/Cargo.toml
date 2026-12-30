@@ -8,3 +8,5 @@ publish.workspace = true
 swbpipe-units = { package = "open_pipe_stress_units", path = "../units" }
 swbpipe-model-records = { package = "open_pipe_stress_canonical_json", path = "../model-records" }
 swbpipe-operations = { path = "../operations" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }

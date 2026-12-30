@@ -14,6 +14,7 @@ from product.checks import generation, model_projections as views, selection, wo
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = {kind: Path(folder) / name for kind, (folder, name) in views.OUTPUTS.items()}
+PROJECTIONS = [*FILES.values(), Path(views.REFERENCES)]
 
 
 def example():
@@ -55,7 +56,7 @@ def example():
 
 @pytest.fixture
 def copied(tmp_path):
-    for item in [*FILES.values(), Path(views.DECLARATION), Path(views.DEFINITION), Path(views.PRODUCER)]:
+    for item in [*PROJECTIONS, Path(views.DECLARATION), Path(views.DEFINITION), Path(views.PRODUCER)]:
         target = tmp_path / item
         target.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(ROOT / item, target)
@@ -68,14 +69,14 @@ def test_real_model_views_are_checked_for_every_shared_and_direct_input():
     for path in [views.DECLARATION, views.DEFINITION, views.PRODUCER,
                  "product/Cargo.toml", "product/Cargo.lock", "product/crates/units/src/lib.rs"]:
         assert expected <= {r.id for r in readers if r.matches(path)}
-    for kind, path in FILES.items():
+    for kind, path in [*FILES.items(), ("model-types", Path(views.REFERENCES))]:
         plan = selection.select({"app": set(), "crates/assistant-tools": {"app"},
                                  "crates/model-records": set()}, readers, tracked, {path.as_posix()})
         assert "product/checks/test_model_projections.py" in plan.register_targets
         assert kind in {reader.id for reader in plan.checks}
         assert kind in {r.id for r in readers if r.matches(path.as_posix())}
         assert path.as_posix() in tracked
-        assert views.planned(ROOT, ROOT / path)
+        assert views.planned(ROOT, ROOT / path) == (path in FILES.values())
 
 
 @pytest.mark.parametrize("kind", FILES)
@@ -85,14 +86,14 @@ def test_missing_extra_or_disguised_generator_cannot_be_selected(copied, kind):
     entries = selection.parse(views.DECLARATION, file.read_text())
     readers = {r.id: r for r in entries}
     valid = readers.pop(kind)
-    tracked = {views.DEFINITION, views.PRODUCER, views.DECLARATION, *(str(f) for f in FILES.values())}
+    tracked = {views.DEFINITION, views.PRODUCER, views.DECLARATION, *(str(f) for f in PROJECTIONS)}
     for trial in [[], [replace(valid, inputs=(views.PRODUCER,))], [replace(valid, output="product/other")],
                   [replace(valid, declaration="product/checks/extra.json")],
                   [replace(valid, argv=("python3", "other.py", "{output}"))],
                   [replace(valid, requirements="product/addition.txt")]]:
         with pytest.raises(ValueError, match="generator declaration"):
             views.validate([*readers.values(), *trial], tracked)
-    for missing in [views.PRODUCER, views.DEFINITION, views.DECLARATION, str(FILES[kind])]:
+    for missing in [views.PRODUCER, views.DEFINITION, views.DECLARATION, str(FILES[kind]), views.REFERENCES]:
         with pytest.raises(ValueError):
             views.validate(entries, tracked - {missing})
     with pytest.raises(ValueError, match="extra"):
@@ -106,9 +107,33 @@ def test_missing_extra_or_disguised_generator_cannot_be_selected(copied, kind):
 def test_a_generator_cannot_read_either_checked_in_projection(copied, kind, tmp_path_factory):
     source = tmp_path_factory.mktemp("fresh")
     output = FILES[kind].parent
-    generation._stage(copied, source, output, {FILES[kind].name: copied / FILES[kind]})
+    generation._stage(copied, source, output, {p.name: copied / p for p in PROJECTIONS if p.parent == output})
     assert (source / views.PRODUCER).is_file() and (source / views.DEFINITION).is_file()
-    assert all(not (source / path).exists() for path in FILES.values())
+    assert all(not (source / path).exists() for path in PROJECTIONS)
+
+
+def test_copied_model_views_require_the_runtime_file_and_no_extras(copied):
+    file = copied / views.REFERENCES
+    other = copied / "saved.ts"
+    file.rename(other)
+    with pytest.raises(ValueError, match="Incomplete"):
+        views.audit(copied)
+    file.symlink_to(other)
+    with pytest.raises(ValueError, match="Incomplete"):
+        views.audit(copied)
+    file.unlink()
+    other.rename(file)
+    views.audit(copied)
+    folder = file.parent
+    folder.rename(copied / "elsewhere")
+    folder.symlink_to(copied / "elsewhere", target_is_directory=True)
+    with pytest.raises(ValueError, match="Linked"):
+        views.audit(copied)
+    folder.unlink()
+    (copied / "elsewhere").rename(folder)
+    (folder / "unexpected.ts").touch()
+    with pytest.raises(ValueError, match="Unexpected"):
+        views.audit(copied)
 
 
 def test_data_only_allowance_does_not_admit_source(copied):

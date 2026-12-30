@@ -315,6 +315,51 @@ fn offers_attribution_and_import_custody_are_explicit() {
     assert!(types.contains("readonly confirmation: Confirmation"));
 }
 
+fn reference_shape(value: &Value) -> Option<&'static str> {
+    if value.get("x-record-kinds").is_some() {
+        Some("scalar")
+    } else if value["items"].get("x-record-kinds").is_some() {
+        Some("list")
+    } else {
+        None
+    }
+}
+
+// Why: Repeating the catalogue traversal could miss the same error on the offered side.
+fn check_references(source: &str) {
+    let (_, data) = source
+        .trim_end()
+        .strip_suffix(';')
+        .unwrap()
+        .split_once(" = ")
+        .unwrap();
+    let actual: Value = serde_json::from_str(data).unwrap();
+    let schema = tool_schema();
+    let defs = &schema["$defs"];
+    let mut expected = Vec::new();
+    for (record, node) in defs.as_object().unwrap() {
+        let Some(kind) = record.strip_prefix("Record_") else {
+            continue;
+        };
+        let fields = &node["properties"]["fields"]["properties"];
+        for (field, link) in fields.as_object().unwrap() {
+            let path = link["$ref"].as_str().unwrap().strip_prefix('#').unwrap();
+            let domain = schema.pointer(path).unwrap();
+            let entry = domain.pointer("/oneOf/0").unwrap_or(domain);
+            let properties = &entry["properties"];
+            let value = &properties["entered"]["properties"]["value"];
+            let shape = reference_shape(value);
+            if let Some(offer) = properties.get("offered") {
+                assert_eq!(reference_shape(offer), shape, "{kind}.{field}");
+            }
+            if let Some(shape) = shape {
+                expected.push(json!([kind, field, shape, properties.get("offered").is_some()]));
+            }
+        }
+    }
+    assert_eq!(actual, Value::Array(expected));
+}
+
 #[test]
 fn command_reproduces_each_view_from_its_own_empty_directory() {
     let output = std::env::temp_dir().join(format!("model-projection-test-{}", std::process::id()));
@@ -344,6 +389,9 @@ fn command_reproduces_each_view_from_its_own_empty_directory() {
         let contents = std::fs::read_to_string(output.join(file)).unwrap();
         if kind == "model-types" {
             assert_eq!(contents, window_types(&tool_schema()));
+            let references = output.join("references.ts");
+            check_references(&std::fs::read_to_string(&references).unwrap());
+            std::fs::remove_file(references).unwrap();
         } else {
             assert_eq!(
                 contents,

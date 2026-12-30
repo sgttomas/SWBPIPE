@@ -3318,6 +3318,8 @@ version = "0.0.0"
 dependencies = [
  "open_pipe_stress_canonical_json",
  "open_pipe_stress_units",
+ "serde",
+ "serde_json",
  "swbpipe-operations",
 ]
 
