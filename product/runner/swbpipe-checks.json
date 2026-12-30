@@ -58,6 +58,7 @@
         "product.runner.verification.test_extraction",
         "product.runner.verification.test_numbers",
         "product.runner.verification.test_measurement",
+        "product.runner.verification.test_d4_removal",
         "product.runner.verification.test_support_states",
         "product.runner.verification.test_straight",
         "product.runner.verification.test_worker",

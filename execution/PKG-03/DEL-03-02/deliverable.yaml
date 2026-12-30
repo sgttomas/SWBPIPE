@@ -47,6 +47,7 @@ checks:
   - product/runner/verification/d4_compare.py
   - product/runner/verification/support_states.py
   - product/runner/verification/test_measurement.py
+  - product/runner/verification/test_d4_removal.py
   - product/runner/verification/test_support_states.py
   - product/runner/verification/expected/current.py
   - product/runner/verification/expected/test_current.py

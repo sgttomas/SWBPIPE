@@ -244,7 +244,7 @@ only named items before the measurement and kept every whole file.
 `d4_compare` exports and builds each revision itself and compares every
 reply of the value and typed entries byte for byte.
 
-After removal merges, retire `d4_removal.py`, `d4_compare.py` and
+After removal merges, retire `d4_removal.py`, `test_d4_removal.py`, `d4_compare.py` and
 the D-4 correction in `product/checks/departures.py`.
 
 ## Comparing the ordinary solver
