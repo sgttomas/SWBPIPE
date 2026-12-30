@@ -12,6 +12,7 @@
       "inputs": [
         "product/app/**",
         "product/crates/assistant-tools/**",
+        "product/crates/operations/declarations/*",
         "product/crates/project-store/src/results_write.rs",
         "product/window/shell/**",
         "product/crates/results/**",
@@ -66,6 +67,7 @@
         "product/reference/translator/weight.py",
         "product/runner/verification/admission/cases.py",
         "product/runner/verification/admission/probes.py",
+        "product/runner/verification/admission/witnesses.json",
         "product/runner/verification/expected/__init__.py",
         "product/runner/verification/expected/accounting.py",
         "product/runner/verification/expected/binding.py",
@@ -80,6 +82,7 @@
         "product/runner/verification/expected/systems/t3.py",
         "product/runner/verification/held.py",
         "product/runner/verification/prepare.py",
+        "product/runner/verification/programs.py",
         "product/runner/verification/recovery.py",
         "product/runner/verification/replay.py",
         "product/runner/verification/schema_vocabulary.py",

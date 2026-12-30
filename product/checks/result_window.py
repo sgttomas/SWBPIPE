@@ -277,6 +277,30 @@ class ResultWindow(unittest.TestCase):
                 self.assertFalse(plan.fallback)
                 self.assertEqual(plan.checks, (expected,))
 
+        # Why: The engine launch reads every immediate entry before it chooses an operation.
+        directory = "product/crates/operations/declarations"
+        entries = {item.relative_to(ROOT).as_posix() for item in (ROOT / directory).iterdir()}
+        self.assertTrue(entries)
+        inputs = entries | {
+            f"{directory}/future.txt",
+            "product/runner/verification/programs.py",
+            "product/runner/verification/admission/witnesses.json",
+        }
+        unrelated = {
+            f"{directory}/nested/other.json",
+            "product/crates/operations/src/lib.rs",
+            "product/runner/verification/other.py",
+            "product/runner/verification/admission/other.json",
+        }
+        graph = {"crates/operations": set(), "runner": set()}
+        for source in sorted(inputs | unrelated):
+            with self.subTest(direct=source):
+                self.assertEqual(presentation.matches(source), source in inputs)
+            with self.subTest(selected=source):
+                plan = selection.select(graph, [presentation], {source}, {source}, locations=set())
+                self.assertFalse(plan.fallback)
+                self.assertEqual(plan.checks, (presentation,) if source in inputs else ())
+
     def engine(self, report):
         identity = report["identity"]
         revision = identity["revision"]
