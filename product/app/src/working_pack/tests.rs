@@ -314,8 +314,7 @@ fn detached_root_includes_all_marks_and_spare_capacity() {
             assert_eq!(used.allocations, 1);
             assert!(used.peak_priced as usize <= PackOpening::preparation_bytes());
             drop(prepared);
-            // Why: The reader moves arrays with spare capacity. A detached clone
-            // compacts them. Price each against its own measured live allocations.
+            // Why: Cloning compacts the reader's spare array capacity, so measure both allocations.
             let original = Arc::new(opened());
             let moved = History::opening_cost(original.as_ref()).unwrap();
             check(&original, false);
