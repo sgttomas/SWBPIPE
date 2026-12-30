@@ -479,6 +479,16 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
         project.record_solve(next, pool)
     });
     let edited = changed(&model, 44.0);
+    let new_state = edited.state_id();
+    let revised = table("revised", &new_state, &all, true);
+    prepared("a solve and its new state", fresh, |project, pool| {
+        let revised = NewSolve {
+            state: &new_state,
+            model: &edited,
+            ..solve(&revised)
+        };
+        project.record_solved_state(revised, pool)
+    });
     prepared("recording a state", fresh, |project, pool| {
         project.record_state(&edited, pool)
     });
@@ -862,6 +872,37 @@ fn retained(path: &Path, solves: usize, plant: Plant) -> (u64, u64) {
 fn middle(mut runs: Vec<u64>) -> (u64, u64) {
     runs.sort_unstable();
     (runs[runs.len() / 2], runs[runs.len() - 1] - runs[0])
+}
+
+#[test]
+fn opening_a_project_does_not_scan_the_solve_name_index() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let mut made = 0;
+    let pages = [1, 16, 256, 1024].map(|count| {
+        for n in made..count {
+            // Why: Short names can hide a scan of the entire index in a few pages.
+            record(&project, &model, &format!("run {n:0209}"), &[]);
+        }
+        made = count;
+        let path = folder.file(&format!("{count}.swbpipe"));
+        project.save(&path, &model, &free()).unwrap();
+        let reads = (0..5).map(|_| {
+            forget_connections();
+            let opened = Project::open(&path, &free()).unwrap();
+            assert_eq!(opened.solves, count);
+            let pages = pages_fetched(1);
+            drop(opened);
+            pages
+        });
+        middle(reads.collect())
+    });
+    println!("Open pages (median, spread) for 1, 16, 256, 1024 solves: {pages:?}");
+    assert!(pages[2].0 <= pages[1].0 + 12, "{pages:?}");
+    assert!(pages[3].0 <= pages[2].0 + 12, "{pages:?}");
 }
 
 #[test]
@@ -1688,6 +1729,80 @@ fn sign_order_stays_within_the_stored_grant_for_long_combination_statements() {
 }
 
 #[test]
+fn warning_codes_and_shared_references_are_covered_even_without_result_rows() {
+    let _alone = alone();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let state = project.record_state(&model, &free()).unwrap();
+    let kinds = kinds();
+    let bases = [Basis::new("load_case", "SUS:1")];
+    let mut all = rows(1.);
+    for row in &mut all {
+        row.id = "shared".into();
+    }
+    let messages: Vec<_> = (0..5000)
+        .map(|i| {
+            serde_json::json!({
+                "code":format!("WARNING_{i}"),"severity":"warning",
+                "affected_refs":[format!("node-{i}"),"shared"]
+            })
+        })
+        .collect();
+    let shared = serde_json::json!({"diagnostics":messages}).to_string();
+    // Why: A single warning can need more string slots than the fixed allowance covers.
+    let crowded = serde_json::json!({"diagnostics":[{
+        "code":"MANY_REFS","severity":"warning","affected_refs":vec![""; 262_145]
+    }]})
+    .to_string();
+    for (name, data, context, count) in [
+        ("zero", &[][..], &shared, 5000),
+        ("many", all.as_slice(), &shared, 0),
+        ("crowded", &[][..], &crowded, 1),
+    ] {
+        let table = telling(context, name, &state, data, false);
+        project
+            .record_solve(
+                NewSolve {
+                    state: &state,
+                    model: &model,
+                    table: &table,
+                    mode: "sparse_interactive",
+                    solver: Solver::Person,
+                    build: "trial",
+                    cases: cases(),
+                },
+                &free(),
+            )
+            .unwrap();
+        let stored = project.table(name).unwrap();
+        let ordinary = stored.price(&Need::Rows(1)).unwrap();
+        let price = stored.price(&Need::Warnings).unwrap();
+        assert!(price > ordinary);
+        project.verify(name, &free()).unwrap();
+        metered(name, |pool| {
+            stored.read(kinds.clone(), 3, Need::Warnings, pool, |reader| {
+                let codes = reader.warnings_of_no_case(&bases)?;
+                assert_eq!(codes.len(), count);
+                Ok(serde_json::json!({"identity":reader.identity(),"warnings_of_no_case":codes}))
+            })
+        });
+        let asked = Pool::of(price - 1);
+        assert!(matches!(
+            stored.read(
+                kinds.clone(),
+                3,
+                Need::Warnings,
+                &asked,
+                |_| -> Result<(), String> { panic!("read warnings without their grant") }
+            ),
+            Err(ProjectError::Memory { .. })
+        ));
+        assert_eq!(asked.now(), 0);
+        assert_eq!(stored.price(&Need::Rows(1)).unwrap(), ordinary);
+    }
+}
+
+#[test]
 fn warning_classification_fits_the_messages_and_evaluation_grants() {
     use serde_json::json;
 
@@ -1963,6 +2078,78 @@ fn recording_repeated_blockers_stays_inside_its_grant() {
     record_blocked(&Pool::of(taken), true);
     record_blocked(&Pool::of(taken - 1), false);
     record_blocked(&Pool::of(0), false);
+}
+
+#[test]
+fn borrowed_history_and_page_keep_their_grants_and_typed_refusals() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &rows(1.0));
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let project = Project::open(&path, &free()).unwrap().project;
+    let table = project.table("one").unwrap();
+    let kinds = kinds();
+    let expected = project.history(&free()).unwrap();
+    cells();
+
+    // Why: Account separately for the first integrity check of every stored result.
+    table
+        .read(kinds.clone(), 0, Need::Rows(0), &free(), |_| Ok(()))
+        .unwrap();
+    assert_eq!(cells().len(), table.len());
+
+    metered("borrowed history", |pool| {
+        let result = project.with_history(pool, |states| {
+            assert!(pool.now() > 0);
+            assert_eq!(states, expected);
+            assert_eq!(project.table("one").unwrap().len(), table.len());
+        });
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        result
+    });
+    metered("page with its model", |pool| {
+        let result =
+            table.read_with_model(kinds.clone(), 0, Need::Rows(3), pool, |held, source| {
+                assert!(pool.now() > table.price(&Need::Rows(3)).unwrap());
+                assert_eq!(source.state_id(), state);
+                assert_eq!(held.page(&query(None, 3))?.rows.len(), 3);
+                Ok(())
+            });
+        assert_eq!(cells().len(), if result.is_ok() { 3 } else { 0 });
+        assert_eq!(pool.now(), 0);
+        result
+    });
+
+    let pool = free();
+    let refused = project.with_history(&pool, |_| Err::<(), _>("cancelled"));
+    assert!(matches!(refused, Ok(Err("cancelled"))));
+    assert_eq!(pool.now(), 0);
+    let refused = table.read_with_model(kinds.clone(), 0, Need::Rows(3), &pool, |_, _| {
+        Err::<(), _>("cancelled".into())
+    });
+    assert!(matches!(refused, Err(ProjectError::Refused(reason)) if reason == "cancelled"));
+    assert_eq!(pool.now(), 0);
+    assert!(cells().is_empty());
+
+    // Why: A solve checked earlier must still reject a changed backing file.
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("INSERT INTO annotation VALUES ('solve:one', 'theirs', '[]', '', '')")
+        .unwrap();
+    let history = project.with_history(&pool, |_| panic!("lent stale history"));
+    assert!(matches!(history, Err(ProjectError::Rewritten)));
+    let page: Result<(), _> = table.read_with_model(kinds, 0, Need::Rows(3), &pool, |_, _| {
+        panic!("lent a stale page")
+    });
+    assert!(matches!(page, Err(ProjectError::Rewritten)));
+    assert!(cells().is_empty());
+    assert_eq!(pool.now(), 0);
 }
 
 fn check_history_grant(project: &Project, check: impl Fn(&swbpipe_project_store::StateHead)) {

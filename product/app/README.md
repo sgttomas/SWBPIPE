@@ -90,9 +90,70 @@ model revision unchanged.
 
 The host can resume a private in-memory `Checkpoint` with a fresh job
 registry and bindings. It retains acknowledged edits, undo and redo
-groups, revisions and unsaved-work markers. A resumed session has no
+groups, revisions, recorded solves and unsaved-work markers. The checkpoint
+copies unsaved pages and opens the saved file independently. If the copy
+or its memory reservation fails, `Session::resume` reports the refusal.
+This also happens if the saved file has already moved when the checkpoint
+is taken. The original session can still read its history and save to a
+new file. Moving or replacing the file after the checkpoint leaves that
+checkpoint attached to the original file. A resumed session has no
 active request, pending close prompt or live solve. This interface
 does not write a project file or provide recovery after process loss.
+
+## Save a project and read an earlier solve
+
+The person chooses a file with `save_project` or `open_project`. Each command
+takes empty arguments and the expected model revision. Saving the project
+includes all project records and leaves unsaved pack edits alone.
+`save_model` writes only the model and refuses the open project's file,
+including another name for the same file. Unsaved project records still need
+a project save. A save during a solve does not wait for it.
+
+Opening another project or model asks first when it would lose unsaved
+model changes, project history changes, imports, export records, recorded
+solves or a running solve. The question names the loss. `close_guard::Loss` owns
+its words. Keeping the open work leaves a running solve to finish. The
+open rule pack stays in either case. A change to the project records, a
+model edit or a solve starting or finishing during the choice stops the
+replacement. Every refused open leaves the open work unchanged.
+
+The window shows the file name, a cancelled choice and an unconfirmed
+folder sync for all four file commands. After opening a project it says
+how many solves the file lists and warns if the last records are missing.
+**Project**, **History** and the **Results** notice use the history read,
+which checks that count before displaying it. Open **History** to inspect
+a solve in its original model state. The app keeps no backup of a file it replaces
+until DEL-06-02 adds one. An open rule pack is not part of a project.
+
+Each completed solve enters the project with its original model before
+the session announces the outcome. This includes a completed worker
+that reports incomplete mechanics. A refused recording publishes no
+result. Discarding the live preview preserves the project record.
+
+Both callers can use `read_project_history` with empty arguments to see
+states, saves and solves. For `read_project_page`, take `solve`, `state` and
+`revision` from a recorded solve and supply a `query` as for
+`read_result_page`. Use the current model revision in `expected.model`
+for both calls. The historical page carries the recorded identity,
+the names from the solved model, `current: false` and the open session's
+model revision in `project_revision`. Omit `query.units` for the raw page.
+Set it to `stored` or `si` for IF-04 table rows with native rounding, sign
+and sources. This form also gives `places` by entity ID for the page’s
+nodes and supports. Each place gives the solved node ID, raw coordinates
+in `metres` and IF-04’s six-significant-digit strings in `shown_metres`.
+Both arrays give X, Y and Z in order, with null for an absent coordinate.
+It creates no export selection. Opening a file advances that
+revision even when the model is unchanged.
+
+History calls `read_project_warnings` when a person inspects one solve,
+including a solve with no result rows. Both callers supply `solve`, `state`
+and the solved `revision` from history, with the open model revision in
+`expected.model`. The reply gives `identity`, `current: false`,
+`project_revision` and `warnings_of_no_case`. These are distinct recorded
+warning codes that name no case, combination or result of either
+in the solved model. An empty list says only that no such warnings
+were recorded. Case outcomes stay in `read_project_history`. A failed
+warning read can be retried independently of result pages.
 
 ## Follow a change or solve
 
@@ -154,9 +215,35 @@ uses it. Full model views already include the records and case membership
 in `document`. The names do not alter the stored result or CSV cells.
 
 The close guard records outstanding work by kind and version. A save
-acknowledgement clears only the matching version. Window close and quit
-hold the original request before asking about unsaved work. A reply to
-an obsolete prompt cannot discard a later edit.
+acknowledgement clears only the matching version. Closing the window
+or quitting asks one question that names what would be lost. With
+nothing to lose the application closes.
+
+macOS asks an application before it ends it for the Quit menu item, its
+key, the Dock, a log out, a restart or a shut down. The window library
+does not answer, and macOS takes that for consent. `quit_request` answers
+for every one of these. Startup fails if a later library answers first,
+because the question about unsaved work would then be bypassed.
+
+- Keep working leaves everything as it was.
+- A second request while the question is open cannot add work to the
+  answer. If Quit arrives during a window close, Keep working cancels
+  both. Discard asks about quitting if there is still work to lose.
+- If the work changes while the question is open, Discard asks again with
+  the present loss.
+- A quit during a save, or while a finished solve is being recorded, waits
+  for that write and then asks about what is still unsaved.
+- If the session cannot say what would be lost, the application asks and
+  does not close by itself.
+- A quit while the question about opening a file is on the screen asks its
+  own question. Each answer stands alone.
+- While a file panel is open macOS passes no quit on and nothing closes.
+  After the panel closes a quit asks as usual.
+
+Apple's archived guide says that a log out, restart or shut down waits 45
+seconds for an application and is then cancelled, which leaves the work
+open. That limit has not been tried here. A forced quit, a kill or a loss
+of power gives no chance to ask.
 
 ## Add and check a capability
 
@@ -212,20 +299,26 @@ session lock is released before the returned function asks the person
 for a destination. Only the native window supplies the chooser.
 
 A document service uses `Implementation::Document`. Pair
-`replace_document` with `DocumentFile::Replace` or
-`persist_document` with `DocumentFile::Persist`. Both declarations
-take empty arguments and serve only the window. Supply the dialog
+`replace_document` with `DocumentFile::Replace`. Pair `persist_document`
+with `DocumentFile::Persist` for a model or `DocumentFile::SaveProject`
+for a project. Both declarations take empty arguments and serve
+only the window. Supply the dialog
 settings and a function that reads a snapshot or writes one. The
 session supplies the chosen path, checks the requested revision and
 returns the revision with the receipt. The window never supplies a
 file path. A document choice and a table export cannot overlap.
 
 When opening a replacement, the session asks about unsaved model
-changes before choosing a source. It waits for a valid replacement
-before ending the active request, retiring old jobs and clearing
+and project work and running solves before choosing a source. It waits for a valid
+replacement before ending the active request, retiring old jobs and clearing
 history and service state. The working pack keeps its own revision
-and unsaved edits. A save writes a snapshot outside the session lock.
-A later edit stays unsaved even when the earlier write succeeds.
+and unsaved edits. A model save writes a snapshot outside the session
+lock. A later edit stays unsaved even when the earlier write succeeds.
+A project save takes a model snapshot and serializes the write with
+recording completed solves. The session and close guard stay available
+during the write. A later edit or solve remains unsaved. Project reads
+wait off the window thread and check the project, revision and active
+request again before returning.
 
 From the repository root, with the workspace toolchain installed, run
 

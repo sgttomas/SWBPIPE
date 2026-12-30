@@ -328,7 +328,7 @@ class Product(unittest.TestCase):
 
         def read(text=csv, table=doc, solve=("job-2",7,state), digest=None, plan=step):
             data = text.encode()
-            receipt = dict(kind="csv", name=name, remaining=0, csv=b64encode(data).decode(),
+            receipt = dict(kind="csv", name=name, remaining=0, question=None, csv=b64encode(data).decode(),
                            sha256=digest or sha256(data).hexdigest())
             reader.check_choice(plan, dict(choice=receipt, table=table), Path(), {}, solved=solve)
 
@@ -361,7 +361,7 @@ class Product(unittest.TestCase):
         name = "Earlier.csv"
         table = dict(revision=2, solve="job-1", range="1–1 of 1", columns=["Value"], rows=[["-3.0"]])
         data = ('\ufeffSolve,job-1\r\nState,' + "a"*64 + '\r\nRevision,2\r\nValue\r\n-3.0\r\n').encode()
-        csv = dict(kind="csv", name=name, remaining=0, csv=b64encode(data).decode(), sha256=sha256(data).hexdigest())
+        csv = dict(kind="csv", name=name, remaining=0, question=None, csv=b64encode(data).decode(), sha256=sha256(data).hexdigest())
         save = dict(id="save", choice=csv, table=table)
         plan = dict(click="Save CSV", read="CSV save", choose={"csv":name}, expect="Saved 1 row to Earlier.csv")
 
@@ -421,7 +421,7 @@ class Product(unittest.TestCase):
             source.write_bytes(b"original")
             name = "beam.json"
             plan = dict(click="Open", choose={"fixture": name})
-            receipt = dict(kind="fixture", name=name, remaining=0, sha256=sha256(b"original").hexdigest())
+            receipt = dict(kind="fixture", name=name, remaining=0, question=None, sha256=sha256(b"original").hexdigest())
             with self.subTest(name=name), self.assertRaises(ValueError):
                 reader.check_choice(plan, dict(choice=receipt), fixtures, {})
             source.write_bytes(b"")
@@ -429,13 +429,47 @@ class Product(unittest.TestCase):
             for kind in ("fixture", "save", "reopen"):
                 known = {"beam.json": (source.name, empty)} if kind == "reopen" else {}
                 plan = dict(click="Choose", choose={kind: source.name})
-                receipt = dict(kind=kind, name=source.name, remaining=0, sha256=empty)
+                receipt = dict(kind=kind, name=source.name, remaining=0, question=None, sha256=empty)
                 with self.subTest(kind=kind), self.assertRaises(ValueError):
                     reader.check_choice(plan, dict(choice=receipt), fixtures, known)
 
+    def test_a_declined_choice_carries_only_the_question_it_answered(self):
+        lost = "Opening another project will discard unsaved model changes."
+        def check(kind, question, **step):
+            receipt = dict(kind=kind, name=None, remaining=0, question=question)
+            reader.check_choice(dict(click="Open project", choose={kind: True}, **step), dict(choice=receipt), Path(), {})
+        check("cancel", None)
+        check("cancel", lost, asks=lost)
+        check("keep", lost, asks=lost)
+        for kind, question, step in (("keep", None, {}), ("keep", lost, dict(asks=None)), ("cancel", None, dict(asks=lost)),
+                                     ("cancel", "", {}), ("cancel", 1, {}), ("keep", lost + "?", dict(asks=lost))):
+            with self.subTest(kind=kind, question=question, step=step), self.assertRaises(ValueError):
+                check(kind, question, **step)
+        for changes in (dict(remaining=1), dict(name="Beam.json"), dict(sha256="a"*64)):
+            receipt = dict(dict(kind="cancel", name=None, remaining=0, question=None), **changes)
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                reader.check_choice(dict(click="Save project", choose={"cancel": True}), dict(choice=receipt), Path(), {})
+
+    def test_a_followed_solve_must_end_as_itself(self):
+        begin, end = dict(click="Solve", starts=True), dict(ended="start")
+        complete = dict(job="J", state="completed", available=True, current=True)
+        def check(first, last, steps=(begin, end)):
+            expected = {("example", "start"): steps[0], ("example", "end"): steps[1]}
+            actions = [dict(first, id="start"), dict(last, id="end")]
+            reader.check_actions(dict(file="example", pid=3, actions=actions), expected, False, Path(), {})
+        started = dict(started=dict(job="J", revision=2))
+        check(started, dict(ended=complete))
+        for first, last in (({}, dict(ended=complete)), (started, {}), (dict(started=dict(job="")), dict(ended=complete)),
+                            *((started, dict(ended=dict(complete, **change))) for change in (
+                                dict(job="K"), dict(state="cancelled"), dict(available=False), dict(current=False)))):
+            with self.subTest(first=first, last=last), self.assertRaises(ValueError):
+                check(first, last)
+        with self.assertRaises(ValueError):
+            check(started, dict(ended=complete), steps=({}, {}))
+
     def test_file_choice_requires_a_single_named_click(self):
         plan = dict(click="Save", choose={"save": "Beam.json"})
-        receipt = dict(kind="save", name="Beam.json", remaining=0, sha256="a"*64)
+        receipt = dict(kind="save", name="Beam.json", remaining=0, question=None, sha256="a"*64)
         for extra in (dict(click=True), dict(click=" "), dict(call=None), dict(enter={}), dict(select={}),
                       dict(solve={}), dict(scroll="Result")):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
@@ -462,7 +496,7 @@ class Product(unittest.TestCase):
             stamp = sha256(source.read_bytes()).hexdigest()
             def check(kind, known, **changes):
                 planned = dict(click="Choose", choose={kind:name})
-                actual = dict(kind=kind, name=name, remaining=0, sha256=stamp)
+                actual = dict(kind=kind, name=name, remaining=0, question=None, sha256=stamp)
                 reader.check_choice(planned, dict(choice={**actual, **changes}), fixtures, known)
             check("fixture", {})
             for change in (dict(name="Elsewhere.json"), dict(remaining=1), dict(remaining=False),
@@ -498,7 +532,7 @@ class Product(unittest.TestCase):
                 plan = []
                 for kind in ("save", "reopen"):
                     index = len(data["launches"]) + 1
-                    choice = dict(kind=kind, name="File.json", remaining=0, sha256=stamp)
+                    choice = dict(kind=kind, name="File.json", remaining=0, question=None, sha256=stamp)
                     plan.append(dict(id=kind, click="Choose", choose={kind: "File.json"}, requirements=[],
                                      items=[], read="Name", expect="File.json"))
                     if kind == "save":

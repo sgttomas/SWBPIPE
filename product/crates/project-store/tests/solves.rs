@@ -3,7 +3,8 @@ pub mod support;
 use rusqlite::{Connection, types::Value};
 use std::path::Path;
 use support::history::{
-    CONTEXT, Folder, cases, changed, every_row, free, groups, kinds, record, rows, table, telling,
+    CONTEXT, Folder, cases, changed, damage, every_row, free, groups, kinds, record, rows, table,
+    telling,
 };
 use support::{
     exchange::filled,
@@ -257,6 +258,59 @@ fn a_solve_needs_a_known_state_and_a_table_of_the_model_it_names() {
         Err(ProjectError::Mismatch { .. })
     ));
     assert!(solves(&project).is_empty());
+}
+
+#[test]
+fn a_refused_solve_leaves_neither_its_state_nor_its_rows_in_the_next_save() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "kept", &[]);
+    record(&project, &model, "damaged", &rows(1.0));
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+
+    // Why: The store discovers the damage only when writing a solve that reuses these names.
+    damage(
+        &path,
+        "UPDATE label SET text = 'wrong node' WHERE text = 'node:0'",
+    );
+    let project = Project::open(&path, &free()).unwrap().project;
+    let before = history(&project);
+    let prior = every_row(&project.table("kept").unwrap());
+    assert!(!prior.is_empty());
+    let edited = changed(&model, 7.0);
+    let state = edited.state_id();
+    let offered = table("next", &state, &rows(2.0), true);
+    let solve = NewSolve {
+        state: &state,
+        model: &edited,
+        table: &offered,
+        mode: "sparse_interactive",
+        solver: Solver::Person,
+        build: "trial",
+        cases: cases(),
+    };
+    let pool = free();
+    let refused = project.record_solved_state(solve, &pool);
+    assert!(
+        matches!(refused, Err(ProjectError::Damaged(_))),
+        "{refused:?}"
+    );
+    assert_eq!(pool.now(), 0);
+    assert_eq!(history(&project), before);
+    assert!(project.model(&state, &free()).is_err());
+    assert!(project.table("next").is_err());
+
+    let copy = folder.file("copy.swbpipe");
+    project.save(&copy, &model, &free()).unwrap();
+    for table in ["state", "solve", "result", "span"] {
+        assert_eq!(raw(&copy, table), raw(&path, table), "{table}");
+    }
+    let reopened = Project::open(&copy, &free()).unwrap();
+    assert_eq!(reopened.model.stored(), model.stored());
+    assert_eq!(every_row(&reopened.project.table("kept").unwrap()), prior);
 }
 
 #[test]

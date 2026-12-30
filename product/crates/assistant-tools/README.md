@@ -27,10 +27,13 @@ catalogue limit. A large answer starts with `swbpipe_page`. Collect its
 `text` fragments by sending only `{"next":"…"}` to the same tool until
 `next` is null. Parse the joined text once. Starting another ordinary
 call discards an unfinished answer. Continuing a reply never repeats
-the underlying action. Each continuation of a solved reply checks that
-the session still holds that solve and revision. Discarding the preview
-invalidates the cursor. An older preview that remains open can still be
-read. Record reads, result pages, arrays and prepared tables include
+the underlying action. A live preview reply checks that the session still
+holds that solve and revision on every continuation. Discarding the preview
+invalidates its cursor. Recorded readings from `read_project_page` and
+`read_project_warnings` remain readable after preview disposal.
+Ending the request or opening another
+project revokes both kinds of cursor.
+Record reads, result pages, arrays and prepared tables include
 `names` keyed by the original record IDs. Each entry gives the kind,
 the name (null if unnamed) and the number when present. A solved
 reading uses the names at its own revision, even after a rename.

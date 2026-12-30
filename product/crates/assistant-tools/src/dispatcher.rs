@@ -4,23 +4,28 @@ use super::numeric;
 use super::protocol::{Continue, Replies};
 use chirality_engine_core::api::ToolOutput;
 use chirality_engine_mcp::RawToolCall;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use swbpipe_app::{Assistant, WorkingPack};
 
 pub struct Dispatcher<F> {
     actor: Arc<Assistant<'static, WorkingPack>>,
     held: F,
-    replies: Mutex<Replies>,
+    replies: Weak<Mutex<Replies>>,
 }
 
 impl<F: Fn(&str, u64) -> bool> Dispatcher<F> {
-    pub fn new(actor: Arc<Assistant<'static, WorkingPack>>, held: F) -> Self {
+    pub fn new(
+        actor: Arc<Assistant<'static, WorkingPack>>,
+        held: F,
+        replies: &Arc<Mutex<Replies>>,
+    ) -> Self {
         Self {
             actor,
             held,
-            replies: Mutex::new(Replies::default()),
+            replies: Arc::downgrade(replies),
         }
     }
+
     pub fn call(&self, call: RawToolCall) -> ToolOutput {
         let key = self.actor.key();
         if call.namespace != NAMESPACE
@@ -30,12 +35,15 @@ impl<F: Fn(&str, u64) -> bool> Dispatcher<F> {
         {
             return ToolOutput::failure("The tool call belongs to another request.");
         }
-        let Ok(mut replies) = self.replies.lock() else {
+        let Some(pending) = self.replies.upgrade() else {
+            return ToolOutput::failure("The request has ended.");
+        };
+        let Ok(mut replies) = pending.lock() else {
             return ToolOutput::failure("This tool request is unavailable.");
         };
         // Why: Recognize only the cursor object. The application checks the original bytes of every ordinary call.
         if let Ok(cursor) = serde_json::from_str::<Continue>(call.arguments.get()) {
-            if self.actor.tools().is_err() {
+            if !self.actor.is_active() {
                 *replies = Replies::default();
                 return ToolOutput::failure("The request has ended.");
             }
@@ -50,7 +58,12 @@ impl<F: Fn(&str, u64) -> bool> Dispatcher<F> {
         }
         *replies = Replies::default();
         match numeric::invoke(&self.actor, &call.tool, &call.arguments) {
-            Ok(answer) => replies.start(&call.tool, &call.item.0, answer),
+            Ok(answer) => replies.start(
+                &call.tool,
+                &call.item.0,
+                answer,
+                self.actor.reads_project(&call.tool),
+            ),
             Err(error) => ToolOutput::failure(error),
         }
     }
@@ -88,9 +101,11 @@ mod tests {
     #[test]
     fn only_the_active_session_and_request_may_obtain_an_answer_or_its_remaining_pages() {
         let held = crate::example();
+        let pending = Arc::default();
         let service = Dispatcher::new(
             Arc::new(held.begin("room", "inspect").unwrap()),
             |_, _| unreachable!(),
+            &pending,
         );
         assert!(service.call(read()).success);
         for wrong in [
@@ -142,12 +157,14 @@ mod tests {
     #[test]
     fn a_poisoned_reply_store_cannot_serve_a_partial_call() {
         let held = crate::example();
+        let pending = Arc::default();
         let service = Dispatcher::new(
             Arc::new(held.begin("room", "inspect").unwrap()),
             |_, _| unreachable!(),
+            &pending,
         );
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _guard = service.replies.lock().unwrap();
+            let _guard = pending.lock().unwrap();
             panic!("interrupted reply");
         }));
         refused(service.call(read()), "This tool request is unavailable.");

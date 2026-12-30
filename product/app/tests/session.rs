@@ -1218,6 +1218,14 @@ fn changing_only_the_pack_keeps_the_solved_model_current_and_undo_never_saves_a_
     let done = event();
     assert_eq!(done["report"]["job_id"], job);
     assert_eq!(done["report"]["state"], "completed", "{done}");
+    let recorded = Work::Solve(job.to_owned());
+    let solve_stamp = s.unsaved()[&recorded];
+    let dirty = |keys: &[&Work]| {
+        let actual = s.unsaved();
+        assert_eq!(actual.keys().collect::<Vec<_>>(), keys);
+        assert_eq!(actual[&recorded], solve_stamp);
+    };
+    dirty(&[&recorded]);
     let result = s.solved(job, 2).unwrap();
     let check = |current: bool| {
         let read = request(json!({"solve":job,"revision":2}), s.current().0).to_string();
@@ -1244,6 +1252,7 @@ fn changing_only_the_pack_keeps_the_solved_model_current_and_undo_never_saves_a_
     assert_eq!(event()["event"], "change");
     assert_eq!(event()["event"], "pack");
     check(true);
+    dirty(&[&Work::Pack, &recorded]);
     let first_stamp = s.unsaved()[&Work::Pack];
     for (action, revision) in [("undo", 2), ("redo", 3)] {
         let moved = s.window(action, &previous(revision, json!({}))).unwrap();
@@ -1252,7 +1261,7 @@ fn changing_only_the_pack_keeps_the_solved_model_current_and_undo_never_saves_a_
         assert_eq!(event(), moved);
         assert_eq!(event()["event"], "pack");
         assert!(events.try_recv().is_err());
-        assert_eq!(s.unsaved().keys().collect::<Vec<_>>(), [&Work::Pack]);
+        dirty(&[&Work::Pack, &recorded]);
         assert!(!s.saved(&Work::Pack, first_stamp));
         check(true);
     }
@@ -1263,6 +1272,7 @@ fn changing_only_the_pack_keeps_the_solved_model_current_and_undo_never_saves_a_
     let applied = host.call("apply_changes", &packet.to_string()).unwrap();
     assert_eq!(applied["model"], 3);
     assert_eq!(applied["pack"], 5);
+    dirty(&[&Work::Model, &Work::Pack, &recorded]);
     check(false);
     let committed = state_of_both(&s);
     let stale = previous(5, json!({}));
@@ -1279,7 +1289,7 @@ fn changing_only_the_pack_keeps_the_solved_model_current_and_undo_never_saves_a_
     assert_eq!(undone["model"], 4);
     assert_eq!(undone["pack"], 6);
     assert_eq!(s.current().1.stored(), model.stored());
-    assert_eq!(s.unsaved().len(), 2);
+    dirty(&[&Work::Model, &Work::Pack, &recorded]);
     check(false);
 }
 

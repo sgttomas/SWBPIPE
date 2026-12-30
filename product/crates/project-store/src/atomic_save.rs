@@ -46,11 +46,24 @@ pub struct AtomicSaveError {
 
 impl fmt::Display for AtomicSaveError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            out,
-            "Could not save the file at {:?}. {}",
-            self.stage, self.cause
-        )?;
+        out.write_str("Could not save the file. ")?;
+        match self.cause.kind() {
+            // Why: Only macOS gives a code. Our own refusals already say what to do.
+            _ if self.cause.raw_os_error().is_none() => write!(out, "{}", self.cause),
+            io::ErrorKind::PermissionDenied => {
+                write!(out, "macOS does not allow writing here. Choose another folder.")
+            }
+            io::ErrorKind::ReadOnlyFilesystem => {
+                write!(out, "This disk is read-only. Choose another disk.")
+            }
+            io::ErrorKind::NotFound => {
+                write!(out, "This folder is no longer there. Choose another folder.")
+            }
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => {
+                write!(out, "The disk is full. Free some space or choose another disk.")
+            }
+            _ => write!(out, "The file could not be written. {}", self.cause),
+        }?;
         if let Some(problem) = &self.cleanup {
             write!(out, " Temporary file cleanup failed. {problem}")?;
         }
@@ -304,11 +317,21 @@ pub(crate) fn write(
     operations: &mut impl AtomicSaveIo,
     log: &mut impl Write,
 ) -> Result<(bool, Durability), AtomicSaveError> {
+    write_checked(destination, bytes, operations, |_| Ok(()), log)
+        .map(|(replaced, durability, ())| (replaced, durability))
+}
+
+pub(crate) fn write_checked<T>(
+    destination: &Path,
+    bytes: &[u8],
+    operations: &mut impl AtomicSaveIo,
+    confirm: impl FnOnce(&Path) -> io::Result<T>,
+    log: &mut impl Write,
+) -> Result<(bool, Durability, T), AtomicSaveError> {
     let fill = |operations: &mut _, file: &mut File, _: &Path| {
         AtomicSaveIo::write_all(operations, file, bytes)
     };
-    place(destination, operations, fill, |_| Ok(()), log)
-        .map(|(replaced, durability, ())| (replaced, durability))
+    place(destination, operations, fill, confirm, log)
 }
 
 pub(crate) fn place<I: AtomicSaveIo, T>(

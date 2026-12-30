@@ -164,6 +164,19 @@ test("selection reads each drawn surface independently and rejects a covered tar
   assert.equal((await get()).completed,false);
 });
 
+test("Results messages include any unexpected notice after opening an empty project", async () => {
+  const panel = element({ text: "Run Solve" });
+  const trial = page();
+  trial.document.querySelectorAll = selector => selector === 'aside[aria-label="Results"] .panel-body' ? [panel] : [];
+  const script = plan([{ id: "empty", read: { list: "results messages" } }]);
+  const observed = async () => (await drive(script, trial)).report.steps[0].observed;
+  assert.deepEqual(await observed(), [{ label: "Window results messages", value: '["Run Solve"]' }]);
+  panel.textContent = "Recorded solves\n\nRun Solve";
+  assert.deepEqual(await observed(), [{ label: "Window results messages", value: '["Recorded solves","Run Solve"]' }]);
+  panel.hidden = true;
+  assert.equal((await drive(script, trial)).report.completed, false);
+});
+
 test("the layout inventory reads the displayed endpoints and signed offsets in row order", async () => {
   const table = element({ tag: "table" });
   const rows = [
@@ -594,8 +607,21 @@ test("check the queue before the click and after its asynchronous file work sett
     });
     assert.equal(report.completed, mode === "consumed");
     assert.deepEqual(events, mode === "stale" ? ["check"] : ["check", choice.path, "click", "settled", "check"]);
-    if (mode === "consumed") assert.deepEqual(report.steps[0].choice, {kind:choice.kind, name:choice.name, remaining:0});
+    if (mode === "consumed") assert.deepEqual(report.steps[0].choice, {kind:choice.kind, name:choice.name, remaining:0, question:null});
     else assert.match(report.steps[0].error, mode === "stale" ? /previous file choice/ : /did not use/);
+  }
+});
+
+test("a declined file choice sends no path, and the question asked is reported word for word", async () => {
+  const lost = "Opening another project will discard a solve that is still running.";
+  for (const [kind, sent] of [["cancel", {keep:false}], ["keep", {keep:true}]]) {
+    const choice = {kind, name:null};
+    const { report, calls } = await drive(plan([{id:"open", click:"Add one", choice, read:"Count"}]), page(), command =>
+      command === "native_smoke_question" ? lost : 0);
+    assert.equal(report.completed, true, report.steps[0].error);
+    const chosen = calls.filter(([name]) => name === "native_smoke_choose").map(([, args]) => args);
+    assert.equal(JSON.stringify(chosen), JSON.stringify([sent]));
+    assert.deepEqual(report.steps[0].choice, {kind, name:null, remaining:0, question:lost});
   }
 });
 

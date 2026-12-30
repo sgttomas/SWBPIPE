@@ -1,0 +1,6 @@
+{
+  "id": "project",
+  "title": "Project",
+  "example": "Check which model is open and which solves still need a project save.",
+  "entry": "ProjectPage.tsx"
+}

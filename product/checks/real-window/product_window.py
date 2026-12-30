@@ -91,12 +91,21 @@ def check_choice(step, action, fixtures, known, *, solved=None):
             or {"call", "solve", "enter", "select", "scroll"}.intersection(step)):
         raise ValueError("Invalid chooser request")
     (kind, name), = selection.items()
-    extension = "csv" if kind == "csv" else "json"
+    receipt = action["choice"]
+    question = receipt.get("question") if isinstance(receipt, dict) else 0
+    if (question is not None and (not isinstance(question, str) or not question)
+            or "asks" in step and question != step["asks"] or question and kind in {"save", "csv"}):
+        raise ValueError("Wrong question before the file choice")
+    if kind in {"cancel", "keep"}:
+        if (name is not True or kind == "keep" and not question
+                or receipt != {"kind": kind, "name": None, "remaining": 0, "question": question}):
+            raise ValueError("Wrong receipt for a declined file choice")
+        return
+    extension = "csv" if kind == "csv" else "(json|swbpipe)"
     if kind not in {"fixture", "save", "reopen", "csv"} or not isinstance(name, str) or not re.fullmatch(
             r"[A-Za-z0-9][A-Za-z0-9 _-]*\." + extension, name):
         raise ValueError("Invalid chooser file name or operation")
-    receipt = action["choice"]
-    keys = {"kind","name","remaining","sha256"}
+    keys = {"kind","name","remaining","question","sha256"}
     if kind == "csv":
         keys.add("csv")
     if (not isinstance(receipt, dict) or set(receipt) != keys
@@ -163,6 +172,7 @@ def check_actions(launch, expected, setup, fixtures, known):
     last, sequence = None, 0
     solves = {}
     jobs = set()
+    running = {}
     latest = held = None
     for action in launch["actions"]:
         step = expected.get((launch["file"], action["id"]))
@@ -192,6 +202,18 @@ def check_actions(launch, expected, setup, fixtures, known):
                 changed = action["tool"]["after"]["revision"]
         elif "toolCheck" in step:
             raise ValueError("Unexpected Engine verification")
+        if ("starts" in step) != ("started" in action) or ("ended" in step) != ("ended" in action):
+            raise ValueError("Missing or unexpected running solve")
+        if "started" in action:
+            job = action["started"]["job"]
+            if step["starts"] is not True or step.get("click") != "Solve" or not job or job in running or job in jobs:
+                raise ValueError("Missing or repeated running solve")
+            running[job] = action["id"]
+        if "ended" in action:
+            end = action["ended"]
+            if (running.get(end["job"]) != step["ended"] or end["state"] != "completed"
+                    or end["available"] is not True or end["current"] is not True):
+                raise ValueError("The running solve did not finish")
         if ("holdOutcome" in step) != ("held" in action):
             raise ValueError("Missing or unexpected held solve")
         if "held" in action:

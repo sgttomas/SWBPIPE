@@ -1,22 +1,56 @@
-//! A native confirmation guards a dirty close even when the page is unavailable.
-use crate::{CloseDecision, CloseKind, Desktop};
+//! One native question guards every way of closing, even when the page is unavailable.
+use crate::session::{CloseAnswer, CloseAttempt};
+use crate::{CloseKind, Desktop};
+use std::sync::{Mutex, TryLockError};
 use tauri::Manager;
-use tauri_plugin_dialog::{
-    DialogExt, MessageDialogBuilder, MessageDialogButtons, MessageDialogKind,
-};
+use tauri_plugin_dialog::{DialogExt, MessageDialogBuilder, MessageDialogButtons, MessageDialogKind};
 
 pub(crate) type Answer = Box<dyn FnOnce(bool) + Send>;
 pub(crate) type Display<R> = fn(MessageDialogBuilder<R>, Answer);
 
-fn warning(kind: CloseKind) -> (&'static str, &'static str) {
-    let title = match kind {
-        CloseKind::Window => "Close without saving?",
-        CloseKind::Quit => "Quit without saving?",
-    };
-    (
-        title,
-        "Discarding will lose all unsaved work, including changes to rule packs.",
-    )
+// Why: A duplicate may upgrade the action but must never replace the displayed attempt.
+#[derive(Default)]
+pub(crate) struct Closing(Mutex<Option<Pending>>);
+
+struct Pending {
+    kind: CloseKind,
+    reply: Option<fn(bool)>,
+}
+
+#[derive(Clone, Copy)]
+struct Shown {
+    attempt: Option<CloseAttempt>,
+    kind: CloseKind,
+}
+
+enum Event {
+    Request(Pending),
+    Check,
+    Answer(Shown, bool),
+}
+
+enum Decision {
+    Wait,
+    Ask(Shown, String),
+    Keep,
+    Close(CloseKind),
+}
+
+const UNKNOWN: &str = "SWBPIPE cannot tell whether any work would be lost.";
+
+fn wording(kind: CloseKind) -> (&'static str, &'static str) {
+    match kind {
+        CloseKind::Window => ("Close the window?", "Discard and close"),
+        CloseKind::Quit => ("Quit SWBPIPE?", "Discard and quit"),
+    }
+}
+
+fn display<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Display<R> {
+    let show: Display<R> = MessageDialogBuilder::show;
+    #[cfg(feature = "native-smoke")]
+    let show = crate::native_smoke::close_display(app, show);
+    let _ = app;
+    show
 }
 
 pub(crate) fn request_close<R: tauri::Runtime>(
@@ -24,49 +58,164 @@ pub(crate) fn request_close<R: tauri::Runtime>(
     kind: CloseKind,
     prevent: impl FnOnce(),
 ) {
-    let show: Display<R> = MessageDialogBuilder::show;
-    #[cfg(feature = "native-smoke")]
-    let show = crate::native_smoke::close_display(show);
-    decide(app, kind, prevent, show);
+    if !may_close(app, kind, display(app)) {
+        prevent();
+    }
 }
 
-fn decide<R: tauri::Runtime>(
+// Why: While this is false macOS keeps the application open and waits for our reply.
+#[cfg(target_os = "macos")]
+pub(crate) fn request_termination<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    begin(
+        app,
+        CloseKind::Quit,
+        display(app),
+        Some(crate::quit_request::reply),
+    )
+}
+
+fn may_close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, kind: CloseKind, show: Display<R>) -> bool {
+    begin(app, kind, show, None)
+}
+
+fn begin<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     kind: CloseKind,
-    prevent: impl FnOnce(),
-    show: impl FnOnce(MessageDialogBuilder<R>, Answer),
-) {
-    if let CloseDecision::Ask {
-        request_id,
-        attempt,
-        kind: requested,
-    } = app.state::<Desktop>().request_close(kind)
-    {
-        // Why: The dialog can answer synchronously, so hold the original request first.
-        prevent();
-        let (title, message) = warning(requested);
-        let handle = app.clone();
-        let dialog = app
-            .dialog()
-            .message(message)
-            .title(title)
-            .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(
-                "Discard".into(),
-                "Keep working".into(),
-            ));
-        show(
-            dialog,
-            Box::new(move |discard| {
-                if let Some(decision) = handle
-                    .state::<Desktop>()
-                    .resolve_close(request_id, attempt, discard)
-                {
-                    finish_close(&handle, decision);
-                }
-            }),
-        );
+    show: Display<R>,
+    reply: Option<fn(bool)>,
+) -> bool {
+    advance(app, show, Event::Request(Pending { kind, reply }))
+}
+
+fn decide(session: &Desktop, kind: CloseKind, event: &Event) -> Decision {
+    if let Event::Answer(shown, false) = event {
+        if let Some(attempt) = shown.attempt {
+            session.answer_close(attempt, false);
+        }
+        return Decision::Keep;
     }
+    if session.closed() {
+        return Decision::Close(kind);
+    }
+    let _writer = match session.try_writer() {
+        Ok(writer) => writer,
+        Err(TryLockError::WouldBlock) => return Decision::Wait,
+        Err(TryLockError::Poisoned(_)) => return unavailable(kind, event),
+    };
+    if let Event::Answer(shown, true) = event {
+        // Why: "Discard and close" is not permission to quit the application.
+        if shown.kind == kind {
+            let Some(attempt) = shown.attempt else {
+                return Decision::Close(kind);
+            };
+            if let CloseAnswer::Close(action) = session.answer_close(attempt, true) {
+                return Decision::Close(action);
+            }
+        }
+    }
+    match session.close_question(kind) {
+        Some(q) => Decision::Ask(
+            Shown {
+                attempt: Some(q.attempt),
+                kind: q.kind,
+            },
+            q.text,
+        ),
+        None => Decision::Close(kind),
+    }
+}
+
+fn unavailable(kind: CloseKind, event: &Event) -> Decision {
+    match event {
+        Event::Answer(_, false) => Decision::Keep,
+        Event::Answer(
+            Shown {
+                attempt: None,
+                kind: shown,
+            },
+            true,
+        ) if *shown == kind => Decision::Close(kind),
+        _ => Decision::Ask(Shown { attempt: None, kind }, UNKNOWN.into()),
+    }
+}
+
+fn advance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, show: Display<R>, mut event: Event) -> bool {
+    let closing = app.state::<Closing>();
+    let mut pending = closing.0.lock().unwrap();
+    let immediate = matches!(event, Event::Request(_));
+    if let Event::Request(request) = event {
+        if let Some(current) = pending.as_mut() {
+            if request.kind == CloseKind::Quit {
+                current.kind = CloseKind::Quit;
+            }
+            current.reply = current.reply.or(request.reply);
+            return false;
+        }
+        *pending = Some(request);
+        event = Event::Check;
+    }
+    let current = pending.as_mut().expect("one owner of the close request");
+    let decision = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        decide(&app.state::<Desktop>(), current.kind, &event)
+    }))
+    .unwrap_or_else(|_| unavailable(current.kind, &event));
+    if let Decision::Ask(shown, _) = &decision {
+        current.kind = shown.kind;
+    }
+    let reply = current.reply;
+    if matches!(decision, Decision::Close(_) | Decision::Keep) {
+        *pending = None;
+    }
+    // Why: Showing a dialog or replying to the system can immediately call back into this code.
+    drop(pending);
+    match decision {
+        Decision::Wait => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                app.state::<Desktop>().finish_writing();
+                advance(&app, show, event);
+            });
+        }
+        Decision::Ask(shown, text) => ask(app, shown, text, show),
+        Decision::Keep => {
+            if let Some(reply) = reply {
+                reply(false);
+            }
+        }
+        Decision::Close(kind) => {
+            if immediate {
+                return true;
+            }
+            if let Some(reply) = reply {
+                reply(true);
+            } else {
+                finish_close(app, kind);
+            }
+        }
+    }
+    false
+}
+
+fn ask<R: tauri::Runtime>(app: &tauri::AppHandle<R>, shown: Shown, text: String, show: Display<R>) {
+    #[cfg(feature = "native-smoke")]
+    crate::native_smoke::asked(app, &text);
+    let (title, discard) = wording(shown.kind);
+    let handle = app.clone();
+    let dialog = app
+        .dialog()
+        .message(text)
+        .title(title)
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            discard.into(),
+            "Keep working".into(),
+        ));
+    show(
+        dialog,
+        Box::new(move |discard| {
+            advance(&handle, show, Event::Answer(shown, discard));
+        }),
+    );
 }
 
 fn finish_close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, kind: CloseKind) {
@@ -96,15 +245,31 @@ fn finish<W, E>(
 }
 
 #[cfg(feature = "native-smoke")]
-pub(crate) fn request_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+pub(crate) fn request_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     finish_close(app, CloseKind::Quit);
 }
 
-#[test]
-fn the_window_and_quit_handlers_hold_dirty_work_before_asking_and_let_clean_work_close() {
-    use std::cell::Cell;
-    use tauri::test::{mock_builder, mock_context, noop_assets};
-    for kind in [CloseKind::Window, CloseKind::Quit] {
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
+
+    static WAITING: Mutex<Vec<Answer>> = Mutex::new(Vec::new());
+    static REPLIES: Mutex<Vec<bool>> = Mutex::new(Vec::new());
+    static ALONE: Mutex<()> = Mutex::new(());
+
+    fn hold(_: MessageDialogBuilder<MockRuntime>, answer: Answer) {
+        WAITING.lock().unwrap().push(answer);
+    }
+
+    fn application() -> (tauri::App<MockRuntime>, Desktop) {
+        with_jobs(crate::SolveJobRegistry::native().unwrap())
+    }
+
+    fn with_jobs(jobs: crate::SolveJobRegistry) -> (tauri::App<MockRuntime>, Desktop) {
+        WAITING.lock().unwrap().clear();
+        REPLIES.lock().unwrap().clear();
         let app = mock_builder()
             .plugin(tauri_plugin_dialog::init())
             .build(mock_context(noop_assets()))
@@ -112,34 +277,247 @@ fn the_window_and_quit_handlers_hold_dirty_work_before_asking_and_let_clean_work
         let session = crate::desktop(
             Box::leak(Box::new(std::sync::OnceLock::new())),
             crate::Capabilities::installed(),
-            crate::SolveJobRegistry::native(),
+            Ok(jobs),
             crate::Bindings::new(),
         )
         .unwrap();
         app.manage(session.clone());
-        let version = session.acknowledged(crate::Work::Pack).unwrap();
-        let held = Cell::new(false);
-        let asked = Cell::new(false);
-        decide(
-            app.handle(),
-            kind,
-            || held.set(true),
-            |_, answer| {
-                assert!(held.get());
-                asked.set(true);
-                answer(false);
-            },
+        app.manage(Closing::default());
+        #[cfg(feature = "native-smoke")]
+        app.manage(crate::native_smoke::SmokeState::default());
+        (app, session)
+    }
+
+    fn questions() -> usize {
+        WAITING.lock().unwrap().len()
+    }
+
+    fn reply(discard: bool) {
+        let answer = WAITING.lock().unwrap().remove(0);
+        answer(discard);
+    }
+
+    fn request(app: &tauri::App<MockRuntime>, kind: CloseKind) -> bool {
+        fn record(quit: bool) {
+            REPLIES.lock().unwrap().push(quit);
+        }
+        if kind == CloseKind::Quit {
+            begin(app.handle(), kind, hold, Some(record))
+        } else {
+            may_close(app.handle(), kind, hold)
+        }
+    }
+
+    fn shown(app: &tauri::App<MockRuntime>, kind: CloseKind, _text: &str) {
+        assert_eq!(questions(), 1);
+        assert_eq!(
+            app.state::<Closing>().0.lock().unwrap().as_ref().unwrap().kind,
+            kind
         );
-        assert!(held.get() && asked.get());
-        assert_eq!(session.unsaved()[&crate::Work::Pack], version);
-        assert!(session.saved(&crate::Work::Pack, version));
-        decide(
-            app.handle(),
-            kind,
-            || panic!("held clean close"),
-            |_, _| panic!("asked on clean close"),
+        #[cfg(feature = "native-smoke")]
+        assert_eq!(
+            app.state::<crate::native_smoke::SmokeState>()
+                .asked
+                .lock()
+                .unwrap()
+                .take()
+                .as_deref(),
+            Some(_text)
         );
-        assert_eq!(session.request_close(kind), CloseDecision::Proceed);
+    }
+
+    #[test]
+    fn a_quit_during_a_deferred_discard_still_needs_its_own_consent() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let (app, session) = application();
+        session.acknowledged(crate::Work::Pack).unwrap();
+        assert!(!request(&app, CloseKind::Window));
+        session.while_writing(|| {
+            reply(true);
+            assert!(!request(&app, CloseKind::Quit));
+            assert!(!request(&app, CloseKind::Quit));
+            assert_eq!(questions(), 0);
+            assert!(!session.closed());
+        });
+        wait_for_decision();
+        shown(
+            &app,
+            CloseKind::Quit,
+            "Quitting will discard unsaved rule pack changes.",
+        );
+        reply(false);
+        assert_eq!(*REPLIES.lock().unwrap(), [false]);
+        assert!(!session.closed());
+    }
+
+    #[test]
+    fn the_answer_cannot_use_an_attempt_that_was_never_displayed() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let (app, session) = application();
+        session.acknowledged(crate::Work::Pack).unwrap();
+        assert!(!request(&app, CloseKind::Quit));
+        let later = session.request_close(CloseKind::Quit);
+        assert!(matches!(later, crate::CloseDecision::Ask { attempt: 2, .. }));
+        reply(true);
+        assert!(!session.closed());
+        assert!(REPLIES.lock().unwrap().is_empty());
+        shown(
+            &app,
+            CloseKind::Quit,
+            "Quitting will discard unsaved rule pack changes.",
+        );
+        reply(true);
+        assert!(session.closed());
+        assert_eq!(*REPLIES.lock().unwrap(), [true]);
+    }
+
+    #[test]
+    fn upgrading_a_window_close_requires_consent_to_quit_even_with_the_same_loss() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let (app, session) = application();
+        session.acknowledged(crate::Work::Pack).unwrap();
+        assert!(!request(&app, CloseKind::Window));
+        assert!(!request(&app, CloseKind::Quit));
+        reply(true);
+        shown(
+            &app,
+            CloseKind::Quit,
+            "Quitting will discard unsaved rule pack changes.",
+        );
+        assert!(!session.closed());
+        reply(false);
+        assert_eq!(*REPLIES.lock().unwrap(), [false]);
+    }
+
+    #[test]
+    fn every_close_holds_unsaved_work_and_asks_again_after_keep_working() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        for kind in [CloseKind::Window, CloseKind::Quit] {
+            let (app, session) = application();
+            let version = session.acknowledged(crate::Work::Pack).unwrap();
+            for _ in 0..2 {
+                assert!(!may_close(app.handle(), kind, hold));
+                assert_eq!(questions(), 1);
+                // Why: A second request while the question is open must not raise another one.
+                assert!(!may_close(app.handle(), CloseKind::Quit, hold));
+                assert_eq!(questions(), 1);
+                reply(false);
+                assert!(!session.closed());
+                assert_eq!(session.unsaved()[&crate::Work::Pack], version);
+            }
+            assert!(session.saved(&crate::Work::Pack, version));
+            assert!(may_close(app.handle(), kind, hold));
+            assert!(session.closed());
+            assert_eq!(questions(), 0);
+        }
+    }
+
+    #[test]
+    fn consent_to_an_outdated_question_asks_again_with_the_present_loss() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let (app, session) = application();
+        session.acknowledged(crate::Work::Pack).unwrap();
+        assert!(!request(&app, CloseKind::Quit));
+        session.acknowledged(crate::Work::Model).unwrap();
+        reply(true);
+        assert!(!session.closed(), "the edit was discarded without being named");
+        assert_eq!(questions(), 1);
+        shown(
+            &app,
+            CloseKind::Quit,
+            "Quitting will discard unsaved model changes and unsaved rule pack changes.",
+        );
+        reply(true);
+        assert_eq!(*REPLIES.lock().unwrap(), [true]);
+        assert!(session.closed());
+    }
+
+    fn wait_for_decision() {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while REPLIES.lock().unwrap().is_empty() && questions() == 0 {
+            assert!(std::time::Instant::now() < end, "the quit was forgotten");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_quit_waits_for_a_save_being_written_before_it_asks_or_leaves() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        for dirty in [true, false] {
+            let (app, session) = application();
+            if dirty {
+                session.acknowledged(crate::Work::Pack).unwrap();
+            }
+            let (written, finish) = std::sync::mpsc::channel::<()>();
+            let (started, begun) = std::sync::mpsc::channel();
+            let writer = session.clone();
+            let save = std::thread::spawn(move || {
+                writer.while_writing(|| {
+                    started.send(()).unwrap();
+                    finish.recv().unwrap();
+                });
+            });
+            begun.recv().unwrap();
+            assert!(!request(&app, CloseKind::Window));
+            assert!(!request(&app, CloseKind::Quit));
+            assert!(!request(&app, CloseKind::Window));
+            assert!(!session.closed() && questions() == 0);
+            written.send(()).unwrap();
+            save.join().unwrap();
+            wait_for_decision();
+            assert_eq!((session.closed(), questions()), (!dirty, usize::from(dirty)));
+            if dirty {
+                shown(
+                    &app,
+                    CloseKind::Quit,
+                    "Quitting will discard unsaved rule pack changes.",
+                );
+                reply(false);
+                assert!(!session.closed());
+            }
+            assert_eq!(*REPLIES.lock().unwrap(), [!dirty]);
+        }
+    }
+
+    #[test]
+    fn quit_holds_an_unsaved_recording_until_it_is_saved_or_discarded() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        for save in [true, false] {
+            let (app, session) = application();
+            let solve = crate::Work::Solve("recorded".into());
+            let version = session.acknowledged(solve.clone()).unwrap();
+            assert!(!request(&app, CloseKind::Quit));
+            shown(&app, CloseKind::Quit, "Quitting will discard a recorded solve that is not saved.");
+            reply(false);
+            assert_eq!(*REPLIES.lock().unwrap(), [false]);
+            assert!(!session.closed());
+            assert_eq!(session.unsaved()[&solve], version);
+            if save {
+                assert!(session.saved(&solve, version));
+                assert!(request(&app, CloseKind::Quit));
+                assert_eq!(questions(), 0);
+                assert_eq!(*REPLIES.lock().unwrap(), [false]);
+            } else {
+                assert!(!request(&app, CloseKind::Quit));
+                reply(true);
+                assert_eq!(*REPLIES.lock().unwrap(), [false, true]);
+            }
+            assert!(session.closed());
+        }
+    }
+
+    #[test]
+    fn a_session_that_cannot_answer_is_asked_about_and_never_closed_by_itself() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let (app, session) = application();
+        let broken = session.clone();
+        let _ = std::thread::spawn(move || broken.fail_while_locked()).join();
+        for _ in 0..2 {
+            assert!(!request(&app, CloseKind::Quit));
+            shown(&app, CloseKind::Quit, UNKNOWN);
+            reply(false);
+        }
+        assert_eq!(*REPLIES.lock().unwrap(), [false, false]);
     }
 }
 
@@ -167,14 +545,10 @@ fn a_confirmed_close_falls_back_to_quit_when_the_native_window_is_unavailable() 
 }
 
 #[test]
-fn the_native_prompt_names_the_action_and_covers_changes_outside_the_model() {
-    for (kind, expected) in [
-        (CloseKind::Window, "Close without saving?"),
-        (CloseKind::Quit, "Quit without saving?"),
-    ] {
-        let (title, message) = warning(kind);
-        assert_eq!(title, expected);
-        assert!(message.contains("all unsaved work"));
-        assert!(message.contains("rule packs"));
-    }
+fn the_buttons_name_the_action() {
+    assert_eq!(
+        wording(CloseKind::Window),
+        ("Close the window?", "Discard and close")
+    );
+    assert_eq!(wording(CloseKind::Quit), ("Quit SWBPIPE?", "Discard and quit"));
 }

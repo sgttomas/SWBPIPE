@@ -113,6 +113,58 @@ impl PartialEq for Warnings {
 }
 
 impl Held {
+    /// Retain only codes with at least one occurrence unrelated to the supplied cases.
+    pub fn warnings_of_no_case(&self, cases: &[Basis]) -> Result<BTreeSet<String>, String> {
+        let mut context: Context =
+            serde_json::from_str(&self.context()?).map_err(|error| error.to_string())?;
+        context.diagnostics.retain(|one| one.severity == "warning");
+        let given = context.diagnostics;
+        let mut unmatched: BTreeSet<&str> = given
+            .iter()
+            .flat_map(|one| one.affected_refs.iter().map(Box::as_ref))
+            .collect();
+        let has_names = !unmatched.is_empty();
+        let mut asked = BTreeSet::new();
+        for case in cases {
+            asked.insert((case.ref_type.as_str(), case.ref_id.as_str()));
+            unmatched.remove(case.ref_id.as_str());
+        }
+        // Why: Once any requested case owns the name, no other links to that name are needed.
+        if has_names {
+            self.visit_bases(|id, kind, case| {
+                if asked.contains(&(kind, case)) {
+                    unmatched.remove(id);
+                }
+            })?;
+        }
+        Ok(given
+            .iter()
+            .filter(|one| one.affected_refs.iter().all(|id| unmatched.contains(id.as_ref())))
+            .map(|one| one.code.clone())
+            .collect())
+    }
+
+    fn visit_bases(&self, mut see: impl FnMut(&str, &str, &str)) -> Result<(), String> {
+        match &self.table {
+            Table::Frame(frame) => frame.visit_bases(see),
+            Table::Stored(rows) => rows.visit(
+                Wanted {
+                    id: true,
+                    value: false,
+                    sources: false,
+                },
+                &mut |_, row| {
+                    if let Some(basis) = &row.basis_ref {
+                        see(&row.id, &basis.ref_type, &basis.ref_id);
+                    }
+                    Ok(())
+                },
+            ),
+        }
+    }
+}
+
+impl Held {
     /// Read the codes of the warnings the solve gave about these cases and combinations.
     ///
     /// A warning is about a case that it names, or whose result it names. One that names an
@@ -185,6 +237,7 @@ impl Warnings {
         };
         match &held.table {
             Table::Frame(frame) => {
+                frame.checked_directory()?;
                 for i in 0..frame.count {
                     let id = frame.text(i, Field::Id)?;
                     if let Some(slot) = self.slot(id) {

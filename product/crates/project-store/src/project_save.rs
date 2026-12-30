@@ -5,6 +5,7 @@ use crate::{
     changed_file::{self, Seen},
     format,
     memory::{self, Memory},
+    model_document_shape::FileModel,
     project_open::{COUNTED, total_digest},
     states,
 };
@@ -65,9 +66,9 @@ fn hash(path: &Path) -> io::Result<(String, u64)> {
     }
 }
 
-struct Request<'a> {
+struct Request<'a, M> {
     destination: &'a Path,
-    model: &'a Model,
+    model: &'a M,
     state: i64,
     found: Option<Seen>,
     memory: &'a dyn Memory,
@@ -271,7 +272,7 @@ impl Store {
     fn save(
         &mut self,
         destination: &Path,
-        model: &Model,
+        model: &impl FileModel,
         memory: &dyn Memory,
         operations: &mut impl AtomicSaveIo,
         log: &mut impl Write,
@@ -306,9 +307,9 @@ impl Store {
         outcome
     }
 
-    fn replace(
+    fn replace<M: FileModel>(
         &mut self,
-        request: &Request<'_>,
+        request: &Request<'_, M>,
         operations: &mut impl AtomicSaveIo,
         log: &mut impl Write,
     ) -> Result<SavedProject, ProjectError> {
@@ -334,7 +335,7 @@ impl Store {
             self.fill(temporary, state).map_err(failed)
         };
         let reopen = |temporary: &Path| {
-            let (reopened, held, _) = Store::attached(temporary, memory).map_err(failed)?;
+            let (reopened, held, _) = Store::attached::<M>(temporary, memory).map_err(failed)?;
             if held.stored() != model.stored() {
                 return Err(io::Error::other("The new file holds another model."));
             }
@@ -369,6 +370,15 @@ impl Project {
         model: &Model,
         memory: &dyn Memory,
     ) -> Result<SavedProject, ProjectError> {
+        self.save_input(destination, model, memory)
+    }
+
+    pub(crate) fn save_input(
+        &self,
+        destination: &Path,
+        model: &impl FileModel,
+        memory: &dyn Memory,
+    ) -> Result<SavedProject, ProjectError> {
         self.save_with(
             destination,
             model,
@@ -381,7 +391,7 @@ impl Project {
     pub(crate) fn save_with(
         &self,
         destination: &Path,
-        model: &Model,
+        model: &impl FileModel,
         memory: &dyn Memory,
         operations: &mut impl AtomicSaveIo,
         log: &mut impl Write,
