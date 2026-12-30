@@ -538,6 +538,33 @@ class Product(unittest.TestCase):
                 self.assertTrue(trial.matches(path))
         self.assertFalse(trial.matches("product/crates/assistant-host/src/lib.rs"))
 
+    def test_mechanics_declarations_select_the_window_without_an_app_dependency(self):
+        root = Path(__file__).resolve().parents[3]
+        declaration = "product/checks/real-window/swbpipe-checks.json"
+        checks = selection.parse(declaration, (root / declaration).read_text())
+        window, = (check for check in checks if check.id == "real-window")
+        graph = {"app": set(), "crates/operations": set()}
+        # Why: Another tracked declaration in the same unit could select the reader by itself.
+        for path in ("product/crates/operations/declarations/connect_pipe_run.json",
+                     "product/crates/operations/declarations/create_load_case.json",
+                     "product/crates/operations/declarations/create_material.json",
+                     "product/crates/operations/declarations/create_node.json",
+                     "product/crates/operations/declarations/create_primitive_load.json",
+                     "product/crates/operations/declarations/create_section.json",
+                     "product/crates/operations/declarations/create_support.json",
+                     "product/crates/operations/declarations/set_model_setting.json"):
+            with self.subTest(path=path):
+                self.assertTrue((root / path).is_file())
+                selected = selection.select(graph, checks, {path}, {path})
+                self.assertFalse(selected.fallback)
+                self.assertEqual((window.matches(path), window in selected.checks), (True, True))
+
+        unrelated = "product/crates/operations/src/lib.rs"
+        selected = selection.select(graph, checks, {unrelated}, {unrelated})
+        self.assertFalse(selected.fallback)
+        self.assertFalse(window.matches(unrelated))
+        self.assertFalse(selected.checks)
+
     def test_reader_selection_and_window_routing(self):
         declaration = Path(__file__).with_name("swbpipe-checks.json")
         checks = selection.parse("product/checks/real-window/swbpipe-checks.json", declaration.read_text())

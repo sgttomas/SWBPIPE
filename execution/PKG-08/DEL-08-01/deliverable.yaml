@@ -25,6 +25,9 @@ checks:
   - product/crates/assistant-tools/tests/support/services.rs
   - product/crates/assistant-tools/tests/rule_outcomes.rs
   - product/checks/real-window/steps/DEL-08-01/stress-ratio.json
+  - product/checks/real-window/steps/DEL-08-01/mechanics-without-pack.json
+  - product/checks/real-window/mechanics-without-pack.test.mjs
+  - product/checks/real-window/pack_free.py
   - product/window/shell/src/features/stress-ratio/StressRatioTablePanel.test.tsx
   - product/window/shell/src/features/stress-ratio/stressRatioTable.test.ts
   - product/checks/native_history.py
