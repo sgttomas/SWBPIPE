@@ -4,14 +4,12 @@ Exact expected values for the ordinary solve of nonlinear supports, moving
 supports and inclined supports. `motion.json` holds 31 models with 94 load
 cases. `skew.json` holds 25 cases, 22 with inclined supports and three with
 the matching supports along an axis. Every solved result takes PRD CON-02.
-A third file, `skew_bounds.json`, gives five cases for checking the bounds
-on individual results at the original dimensions. No file states a tolerance.
-The files also give the entered movements,
+Neither file states a tolerance. The files also give the entered movements,
 the section properties, and two deliberately wrong friction forces for `a3`
 that a test must tell from the right one.
 
-Run `python3 -I -B product/reference/supports/generate.py` to reproduce all
-three files. Add `--write` to write them. `support-references` in
+Run `python3 -I -B product/reference/supports/generate.py` to reproduce both
+files. Add `--write` to write them. `support-references` in
 [swbpipe-checks.json](swbpipe-checks.json) runs the generator alone in an
 empty folder and shows that each safeguard below can fail.
 
@@ -25,9 +23,9 @@ and read no product code or product result.
 | --- | --- |
 | [w16_nl_reference.py](../validation/references/w16_nonlinear_motion/generators/w16_nl_reference.py) | the 31 models of `motion.json`, solved in exact fractions in every combination of support states |
 | [w16_nl_preload_reference.py](../validation/references/w16_nonlinear_motion_preload/generators/w16_nl_preload_reference.py) | the cold load of the hanger in `c1_hanger` |
-| [skew_reference.py](../validation/references/skew_restraints/generators/skew_reference.py) | the 25 cases of `skew.json` and five cases of `skew_bounds.json` |
+| [skew_reference.py](../validation/references/skew_restraints/generators/skew_reference.py) | the 25 cases of `skew.json` |
 
-For `motion.json` and `skew.json` the pipe section changes from 0.206 m by 0.011 m to 0.213 m by
+Only the pipe section changes, from 0.206 m by 0.011 m to 0.213 m by
 0.0287 m. Loads that a model derives from the section follow it. The area,
 second moment and torsion constant come from pi and the two dimensions in
 exact fractions. Each is rounded once to binary64.
@@ -36,33 +34,15 @@ The motion and preload generators also work each benchmark by hand formula,
 such as `R = P - 3EI d / L^3` for a cantilever whose rest drops by d. All 157
 of these checks must agree each time the script runs, or it writes nothing.
 
-## Bounds at the original dimensions
-
-The five cases in `skew_bounds.json` keep the original loads and the
-0.206 m diameter and 0.011 m wall. The generator rounds each binary64
-operation for the area `π t (D − t)`, second moment `A (ro² + ri²) / 4`
-and torsion constant `2 I`. It hands those three values to the frozen
-rational solver. The exact fractions for the translations at B and the
-global and along-direction forces of the six inclined supports let
-`the_products_k_d5_bounds_contain_the_exact_references` test whether each
-value lies within its own published or recovery bound in each mode.
-
-The separate `s_k1_product_cases_match_references_in_both_modes` still
-checks the product against the original independent values in
-[references.json](../validation/references/skew_restraints/references.json)
-at the original CON-02 limits. The bound check on the 0.213 m section
-uses `skew.json` and the single rounding of each property described above.
-
 ## Why a second section
 
 The frozen sets are calculated from rounded section properties that the
 earlier pressure-free route forms. The ordinary route rounds them
-differently. On the original section the ordinary second moment and torsion
-constant each differ by one unit in the last place. The area agrees with
-the original value when each operation is rounded, and differs by one
-unit in the last place when rounded once.
+differently. On the frozen section each of the three properties differs by
+one unit in the last place, so the ordinary route cannot match those sets to
+the last digit.
 
-The motion cases need a second section to preserve their exact ties. Fifteen cases put a
+Recalculating them on the same section does not work. Fifteen cases put a
 support exactly on its boundary, and their loads are small multiples of the
 second moment. For the frozen section that value fills all 53 bits, so a tie
 load needs more digits than binary64 has and the case is no longer a tie.

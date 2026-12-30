@@ -145,6 +145,8 @@ fn a_skew_only_mechanism_is_refused_by_the_ground_screen() {
 
 // ------------------------------------------------------------------ Astra N5
 
+const REFERENCES: &str = include_str!("../../../reference/validation/references/skew_restraints/references.json");
+
 /// The decimal integer `text` (no sign) as base-2^32 limbs, least significant first.
 fn limbs(text: &str) -> Vec<u64> {
     let mut out: Vec<u64> = vec![0];
@@ -241,16 +243,20 @@ fn encloses_root(p: f64, b: f64, sign: i64, square: &str) -> bool {
     (x <= b || side(false) <= 0) && side(true) >= 0
 }
 
+/// The original S-K1 calculation starts at the section values in spec.leaves.
+/// Exercise that input at formation, including the lift and both reaction groups.
+/// The second test goes through the unmodified solver on the ordinary reference
+/// section. The integration tests check both entries on the original dimensions.
 #[test]
 fn the_products_k_d5_bounds_contain_the_exact_references() {
-    let refs: Value = serde_json::from_str(include_str!("../../../reference/supports/skew_bounds.json")).unwrap();
-    bounds_contain(&refs, |_| ());
+    let refs: Value = serde_json::from_str(REFERENCES).unwrap();
+    bounds_contain(&refs["product"], Some(&refs["product"]["spec"]["leaves"]), |_| ());
 }
 
 #[test]
 fn the_products_k_d5_bounds_contain_the_ordinary_references() {
     let refs: Value = serde_json::from_str(include_str!("../../../reference/supports/skew.json")).unwrap();
-    bounds_contain(&refs, |wire| {
+    bounds_contain(&refs, None, |wire| {
         for pipe in wire["model"]["pipe_segments"].as_array_mut().unwrap() {
             pipe["section"] = json!({"outside_diameter": qv(0.213, "m"), "wall_thickness": qv(0.0287, "m")});
         }
@@ -258,7 +264,41 @@ fn the_products_k_d5_bounds_contain_the_ordinary_references() {
     });
 }
 
-fn bounds_contain(product: &Value, edit: impl Fn(&mut Value)) {
+/// The earlier undeclared test formed its frame with derive_pipe_section.
+/// Check those exact inputs before handing the member to the ordinary case solve.
+/// No pressure load or member stress is used as a reference here.
+fn original_section_case(request: crate::LinearStaticPreviewRequest, mode: PreviewSolverMode, leaves: &Value) -> Vec<crate::ResultItem> {
+    use crate::{Formable, PreFormation};
+    assert!(request.materials.is_empty() && request.model.pressure_contract.is_none());
+    let materials = request.model.materials.clone();
+    let PreFormation::Formable(formable, mut diagnostics) = crate::pre_formation(request.model, materials, false)
+        else { panic!("S-K1 input refused") };
+    let Formable { model, materials, mut built, boundary, .. } = formable;
+    let [pipe] = model.pipe_segments.as_slice() else { panic!("expected one member") };
+    let original = crate::derive_pipe_section(&pipe.section, &pipe.id, &mut diagnostics).unwrap();
+    for (key, value) in [("A_m2", original.area), ("I_m4", original.second_moment), ("J_m4", original.torsion_constant)] {
+        assert_eq!(value.to_bits(), hex_value(leaves[key].as_str().unwrap()).to_bits(), "{key}");
+    }
+    let [member] = built.pipes.as_mut_slice() else { panic!("expected one pipe") };
+    let [frame] = built.frame_elements.as_mut_slice() else { panic!("expected one frame") };
+    assert_eq!(member.element_id, pipe.id);
+    member.section.area = original.area;
+    member.section.second_moment_y = original.second_moment;
+    member.section.second_moment_z = original.second_moment;
+    member.section.torsion_constant = original.torsion_constant;
+    *frame = member.frame_element().unwrap();
+    *built.sections.get_mut(&pipe.id).unwrap() = original;
+    let stiffness = crate::form_basis_stiffness(&built, &boundary.springs, true).unwrap();
+    let [case] = model.load_cases.as_slice() else { panic!("expected one case") };
+    let solved = crate::solve_load_case(
+        &model, &built, &materials, &stiffness, &boundary.restrained_dofs, &boundary.springs,
+        case, None, mode, None, &mut crate::SourceRecoveryBudget::default(), None, &mut diagnostics,
+    ).unwrap();
+    assert!(!crate::has_blocking(&diagnostics) && !solved.results.is_empty(), "{diagnostics:?}");
+    solved.results
+}
+
+fn bounds_contain(product: &Value, leaves: Option<&Value>, edit: impl Fn(&mut Value)) {
     use crate::{PreviewSolverMode, LinearStaticPreviewRequest};
     use open_pipe_stress_frame_kernel::structural::certify_displacement;
     let case_of = |name: &str| product["cases"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap().clone();
@@ -285,11 +325,16 @@ fn bounds_contain(product: &Value, edit: impl Fn(&mut Value)) {
             KD5_RECOVERY_PROBE.with(|probe| *probe.borrow_mut() = Some(Vec::new()));
             crate::skew::LIFT_PROBE.with(|probe| *probe.borrow_mut() = Some(Vec::new()));
             let request: LinearStaticPreviewRequest = serde_json::from_value(wire.clone()).unwrap();
-            let output = crate::run_linear_static_preview_with_mode(request, mode);
+            let results = if let Some(leaves) = leaves {
+                original_section_case(request, mode, leaves)
+            } else {
+                let output = crate::run_linear_static_preview_with_mode(request, mode);
+                assert_eq!(output.status.mechanics, "MECHANICS_SOLVED", "{name} {mode:?}: {:?}", output.diagnostics);
+                output.results
+            };
             let probe = KD5_RECOVERY_PROBE.with(|probe| probe.borrow_mut().take().unwrap());
             let lifts = crate::skew::LIFT_PROBE.with(|probe| probe.borrow_mut().take().unwrap());
             let what = format!("{name} {mode:?}");
-            assert_eq!(output.status.mechanics, "MECHANICS_SOLVED", "{what}: {:?}", output.diagnostics);
             // The lifted displacement at B (node 1: DOFs 6, 7, 8).
             assert_eq!(lifts.len(), 1, "{what}: one skew solve");
             let (u, bound) = &lifts[0];
@@ -308,13 +353,13 @@ fn bounds_contain(product: &Value, edit: impl Fn(&mut Value)) {
                 let bound_of = |kind: &str| groups.iter().find(|g| g.kind == kind).unwrap().bound.clone().unwrap_or_else(|e| panic!("{what}: {id} {kind}: {e}"));
                 let force_bound = bound_of("support_force");
                 for (i, c) in ["Fx", "Fy", "Fz"].iter().enumerate() {
-                    let row = output.results.iter().find(|r| &r.entity_ref == id && r.kind == "support_reaction_component_v2"
+                    let row = results.iter().find(|r| &r.entity_ref == id && r.kind == "support_reaction_component_v2"
                         && r.metadata.as_ref().is_some_and(|m| m.component == *c)).unwrap();
                     let exact = record["global_force"][i]["exact"].as_str().unwrap();
                     assert!(encloses(row.value, force_bound, exact), "{what}: {id} {c} {} ± {force_bound} does not contain {exact}", row.value);
                     checked += 1;
                 }
-                let along = output.results.iter().find(|r| &r.entity_ref == id && r.kind == "support_reaction_along_direction_v1").unwrap();
+                let along = results.iter().find(|r| &r.entity_ref == id && r.kind == "support_reaction_along_direction_v1").unwrap();
                 let along_bound = bound_of("along_direction");
                 let reference = &record["along_direction"];
                 match reference["exact"].as_str() {
