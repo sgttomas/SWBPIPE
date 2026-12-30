@@ -1,5 +1,5 @@
 import {assert, click, enter, entered, row, screen, test, trial} from "../condition-sets/trial.js";
-import {fireEvent} from "@testing-library/react";
+import {fireEvent, within} from "@testing-library/react";
 import {catalogue} from "../entry/catalogue.js";
 import lines from "./LinesSection.js";
 
@@ -58,4 +58,57 @@ test("the prompt, project and literal annotation labels stay separate through no
   enter("Notes","Node note");
   await click("Apply notes");
   assert.deepEqual(calls[1].changes[0].arguments,{target:"\ufeff",record:"node",values:{notes:"Node note"}});
+});
+
+test("pipe annotation references identify the actual records without rewriting equal text or source data",async () => {
+  const pipe = row("pipe","p  1",{
+    from_node:entered("n  1",true),to_node:entered("n 1"),material:entered(prompt),section:entered("\ufeff"),
+    line:entered(spaced),ends:entered(["end, A","end\rB"]),
+    name:entered("n  1"),notes:entered(spaced),tags:entered(["n  1",prompt]),offset_x:entered({value:12,unit:"mm"})
+  });
+  const rows = [pipe,row("pipe","p 1"),row("node","n 1"),row("node","n  1"),row("material",prompt),
+    row("section","\ufeff"),row("line",spaced),row("end","end, A"),row("end","end\rB")];
+  const original = structuredClone(rows);
+  const {calls,publish} = trial(lines,rows,{offered:catalogue});
+  const title = '"p\\u0020\\u00201"';
+  choose("Annotation target",title,pipe.id);
+  const display = (field:string) => screen.getByLabelText(title+" · "+field).textContent;
+  assert.equal(display("From node"),spaced);
+  assert.equal(display("To node"),"n 1");
+  assert.equal(display("From node source"),"Pending · Entered · assistant");
+  assert.equal(display("Material"),JSON.stringify(prompt));
+  assert.equal(display("Section"),invisible);
+  assert.equal(display("Line"),JSON.stringify(spaced));
+  assert.equal(display("Ends"),'"end, A", "end\\rB"');
+  assert.equal(display("Name"),"n  1");
+  assert.equal(display("Notes"),spaced);
+  assert.equal(display("Tags"),"n  1, "+prompt);
+  assert.equal(display("Offset X"),"12 mm");
+  choose("Source field","from_node","from_node");
+  enter("Source note","Node review");
+  await click("Save source note");
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].changes[0].arguments,{target:"p  1",field:"from_node",note:"Node review"});
+  assert.deepEqual(rows,original);
+  publish(rows.slice(1));
+  assert.equal(screen.queryByLabelText("Source field"),null);
+});
+
+test("the annotation view keeps a line's comma-bearing element distinct from two elements",() => {
+  const ids = ["p, q","p","q","p  1"];
+  trial(lines,[row("line","L",{elements:entered(ids)}),...ids.map(id=>row("pipe",id))]);
+  choose("Annotation target","L","L");
+  const group = within(screen.getByRole("group",{name:"L"}));
+  assert.equal(group.getByLabelText("L · Elements").textContent,'"p, q", p, q, "p\\u0020\\u00201"');
+});
+
+test("case annotation distinguishes offered and entered load references in their own order",() => {
+  const ids = ["n 1","n  1"];
+  trial(lines,[row("case","C",{loads:entered(ids),resisted_loads:{...entered([...ids].reverse(),true),offered:ids}}),
+    ...ids.map(id=>row("occasional_load",id))]);
+  choose("Annotation target","C","C");
+  assert.ok(screen.getByText("Offered · n 1, "+spaced));
+  assert.equal(screen.getByLabelText("C · Loads").textContent,"n 1, "+spaced);
+  assert.equal(screen.getByLabelText("C · Resisted loads").textContent,spaced+", n 1");
+  assert.equal(screen.getByLabelText("C · Resisted loads source").textContent,"Pending · Entered · assistant");
 });
