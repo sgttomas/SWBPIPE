@@ -264,6 +264,23 @@ def check_incremental_declaration(product, cache):
 
 
 class InstalledClient(unittest.TestCase):
+    def check_reference_reload(self, product, compiler):
+        # A change to reference metadata can leave both index files byte-identical.
+        module = product / "app/generated/model/references.ts"
+        original = module.read_text()
+        probe = original.replace('["case","loads","list",false]', '["case","loads","scalar",true]')
+        self.assertNotEqual(original, probe)
+        for body, entered, offered in [(probe, "scalar", "scalar"), (original, "list", None)]:
+            module.write_text(body)
+            workspace.build_step(product, compiler)
+            script = f"""
+                import assert from "node:assert/strict";
+                import {{referenceShape}} from "@swbpipe/app";
+                assert.equal(referenceShape("case", "loads", "entered"), {json.dumps(entered)});
+                assert.equal(referenceShape("case", "loads", "offered"), {json.dumps(offered)} ?? undefined);
+            """
+            workspace.build_step(product, ["node", "--input-type=module", "-e", script])
+
     def check_examples(self, reports, declarations):
         self.assertEqual(set(reports), set(declarations), "Stale result kinds")
         for name, expected in declarations.items():
@@ -345,6 +362,7 @@ class InstalledClient(unittest.TestCase):
             return check in {item.id for item in plan.checks}
 
         trial = "extensions.native-session"
+        self.assertTrue(includes("product/app/generated/model/references.ts", trial))
         for unit in graph:
             with self.subTest(unit=unit):
                 self.assertEqual(includes(f"product/{unit}/src/lib.rs", trial),
@@ -416,10 +434,12 @@ class InstalledClient(unittest.TestCase):
                     if incremental:
                         output.rename(previous)
                     else:
-                        for entry in ("index.js", "index.d.ts"):
+                        for entry in ("index.js", "index.d.ts", "generated/model/references.js"):
                             self.assertEqual((output / entry).read_bytes(), (previous / entry).read_bytes(), stage)
                         shutil.rmtree(output)
             self.assertEqual(declarations(source / OUTPUT), initial)
+            previous.rename(output)
+            self.check_reference_reload(product, compiler)
             self.exercise_result_kinds(product, work, kept)
             check_incremental_declaration(product, kept)
             check_host_boundary(product, kept)
