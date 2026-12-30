@@ -15,9 +15,7 @@ fn document() -> Value {
 
 fn opened() -> WorkingPack {
     let p = decode("one.json", &encode(&document()).unwrap()).unwrap();
-    let (prepared, used) = measure(|| PackOpening::prepare(p).unwrap());
-    assert_eq!(used.allocations, 1);
-    assert!(used.peak_priced as usize <= PackOpening::preparation_bytes());
+    let prepared = PackOpening::prepare(p).unwrap();
     let list = Capabilities::installed().unwrap();
     let mut history =
         History::new(Editor::new(&list.operations, blank(), WorkingPack::default()).unwrap());
@@ -311,7 +309,23 @@ fn detached_root_includes_all_marks_and_spare_capacity() {
             let mut p = WorkingPack::default();
             assert_eq!(p.retained_bytes(), 0);
             check(&p, true);
-            p = opened();
+            let file = decode("one.json", &encode(&document()).unwrap()).unwrap();
+            let (prepared, used) = measure(|| PackOpening::prepare(file).unwrap());
+            assert_eq!(used.allocations, 1);
+            assert!(used.peak_priced as usize <= PackOpening::preparation_bytes());
+            drop(prepared);
+            // Why: The reader moves arrays with spare capacity. A detached clone
+            // compacts them. Price each against its own measured live allocations.
+            let original = Arc::new(opened());
+            let moved = History::opening_cost(original.as_ref()).unwrap();
+            check(&original, false);
+            p = (*original).clone();
+            Arc::make_mut(p.content.as_mut().unwrap());
+            assert_eq!(json!(p), json!(*original));
+            assert!(p.retained_bytes() < original.retained_bytes());
+            let (_, freed) = measure(|| drop(original));
+            assert_eq!(freed.allocations, 0);
+            assert_eq!(moved.retained_open_bytes as i64, -freed.live_priced);
             check(&p, true);
             let mut a = Attribution {
                 origin: Origin::Proposed {
