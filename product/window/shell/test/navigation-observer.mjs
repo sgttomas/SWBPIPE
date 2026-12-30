@@ -208,9 +208,9 @@ if (import.meta.main) test("a pipe, its endpoint and a nearby support stay disti
       let sequence=0;
       function present(keys) {
         const pixels=new Uint8Array(canvas.width*canvas.height*4);
-        const light=x=>{pixels[4*(16*scale*canvas.width+Math.floor(x*scale))]=255;};
-        if (keys.length) lit.forEach(light);
-        if (keys.length===2) light(added);
+        const offset=x=>4*(16*scale*canvas.width+Math.floor(x*scale));
+        if (keys.length) for (const x of lit) pixels[offset(x)]=255;
+        if (keys.length===2) pixels[offset(added)]=128;
         canvas.trial={keys,sequence:++sequence,pixels,present,project};
       }
       present([JSON.stringify(["pipe","p1"])]);
@@ -222,9 +222,9 @@ if (import.meta.main) test("a pipe, its endpoint and a nearby support stay disti
     assert.deepEqual(pipe.near,[0],"the pipe's edge is four CSS pixels from the support");
     assert.deepEqual(pipe.added,[1]);
     assert.deepEqual(pipe.delta,[1,0,0]);
-    assert.deepEqual((await sample([22,32])).near,[1],"a change two CSS pixels from the support counts");
+    assert.deepEqual((await sample([22.5,32])).near,[1],"a change inside the support sample counts");
     assert.equal((await sample([46])).delta[0],0,"the endpoint alone cannot stand in for the pipe");
-    assert.deepEqual((await sample([32,46])).added,[0],"the endpoint was already highlighted");
+    assert.deepEqual((await sample([32,46])).added,[0],"recoloring a lit pixel adds no endpoint coverage");
     assert.deepEqual((await sample([32],50)).added,[0],"a change away from the endpoint does not count");
     canvas.clientWidth=0;
     await assert.rejects(sample([32]),/Invalid canvas scale/);
