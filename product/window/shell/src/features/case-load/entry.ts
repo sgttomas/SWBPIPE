@@ -1,4 +1,5 @@
 import type { Session, Snapshot } from "../../session.js";
+import {identityLabel, identityValue, listIdentityLabel} from "../entry/recordOptions.js";
 
 export const components = ["X", "Y", "Z"];
 export const units = new Map([
@@ -27,6 +28,14 @@ export type Inventory = {
   nodes: string[];
 };
 
+// Why: A single name can look like a list, an empty case or another "Select … in …" action.
+export function loadLabel(id: string) {
+  const label = listIdentityLabel(id);
+  if (label !== id) return label;
+  return id === "No loads" || id === "Loads not entered" ||
+    / in(?: |$)|^load case(?: |$)/.test(id) ? JSON.stringify(id) : id;
+}
+
 function pointLoads(session: Session, rows: Row[]) {
   const points = new Map<string, Point>();
   const modifiers = [...session.offered].flatMap(([name, info]) => {
@@ -49,11 +58,11 @@ function pointLoads(session: Session, rows: Row[]) {
       const {value, unit} = current.value as {value: number; unit: string};
       const number = Object.is(value, -0) ? "-0" : String(value);
       const matches = modifiers.filter(m => m.keys.includes(key));
-      readings.push({load: row.id, label: row.id + " · " + action + " " + axis, key, choices,
+      readings.push({load: row.id, label: loadLabel(row.id) + " · " + action + " " + axis, key, choices,
         shown: number + " " + unit, pending: current.source.pending,
         command: matches.length === 1 ? matches[0].name : undefined});
     }
-    if (readings.length) points.set(row.id, {id: row.id, place: "Node " + node + " · Model axes", readings});
+    if (readings.length) points.set(row.id, {id: row.id, place: "Node " + identityLabel(node) + " · Model axes", readings});
   }
   return points;
 }
@@ -110,10 +119,16 @@ function decimal(input: string, axis: string) {
   return (match[1] === "-" ? "-" : "") + mantissa + (match[3] || "");
 }
 
+function selection(read: Read, name: string) {
+  const id = read(name);
+  if (!id) throw Error("Complete " + name + ".");
+  return identityValue(id);
+}
+
 function point(read: Read, position: number) {
   const target = required(read, "Load ID");
-  const chosen = required(read, "Load case");
-  const node = required(read, "Target node");
+  const chosen = selection(read, "Load case");
+  const node = selection(read, "Target node");
   const action = required(read, "Action");
   const axes = required(read, "Axes").toLowerCase();
   const allowed = units.get(action);

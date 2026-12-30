@@ -210,7 +210,7 @@ fn observe(
     open.solved.insert(job.clone(), revision);
     let snapshot = open.document.snapshot();
     let session: Session<'_, ()> =
-        Session::resume(Checkpoint { list, state: open }, jobs, Bindings::new()).unwrap();
+        Session::resume(Checkpoint::initial(list, open), jobs, Bindings::new()).unwrap();
     session
         .0
         .events

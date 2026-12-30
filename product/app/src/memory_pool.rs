@@ -860,7 +860,7 @@ impl MemoryPool {
 pub struct MemoryGrant(Arc<MemoryPool>);
 
 /// Bytes the assistant host holds on the shared pool until this is dropped.
-pub struct Reservation(Lease);
+pub struct Reservation(pub(crate) Lease);
 
 impl MemoryGrant {
     pub(crate) fn new(pool: &Arc<MemoryPool>) -> Self {
@@ -1131,6 +1131,8 @@ impl Lease {
 
 impl Drop for Lease {
     fn drop(&mut self) {
+        #[cfg(test)]
+        ledger_probe::LIVE_AT_DROP.set(Some(swbpipe_solve_process::counting::live_priced()));
         self.pool.release(self.purpose, self.bytes, self.worker_id.map(|id| (id, None)));
     }
 }
@@ -1415,6 +1417,7 @@ pub(crate) mod ledger_probe {
 
     thread_local! {
         static HOOK: RefCell<Option<Hook>> = RefCell::new(None);
+        pub(crate) static LIVE_AT_DROP: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
     }
 
     pub(crate) fn set(hook: impl FnMut(&std::sync::Arc<CommandLedger>, u64) + 'static) {

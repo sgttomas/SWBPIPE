@@ -10,9 +10,22 @@ use std::{
 };
 use tauri::{webview::PageLoadEvent, AppHandle, Builder, Manager, Runtime};
 
+/// What a scripted person does with one file command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answer {
+    File(PathBuf),
+    /// Close the file panel without choosing.
+    Cancel,
+    /// Answer the question about lost work with Keep working.
+    Keep,
+}
+
 #[derive(Default)]
 pub struct SmokeState {
-    chosen: Mutex<VecDeque<PathBuf>>,
+    chosen: Mutex<VecDeque<Answer>>,
+    pub(crate) asked: Mutex<Option<String>>,
+    keep: std::sync::atomic::AtomicBool,
+    pressing: std::sync::atomic::AtomicBool,
     driver_started: Mutex<bool>,
     delivery: Mutex<Delivery>,
 }
@@ -125,7 +138,7 @@ fn strict_stop(answer_queued: bool, mode: Option<&str>) -> bool {
 /// The path the next chooser returns, if the driver named one: the one decision every chooser of the app makes
 /// before its native dialog (model document open and save, handoff and report package, the report's canonical HTML,
 /// MBF import and export, and the backup folder), through [`chooser_answer`]. `chooser` names the chooser in the strict stop's log line.
-pub fn take_chosen_path<R: Runtime>(app: &AppHandle<R>, chooser: &str) -> Option<PathBuf> {
+pub fn take_chosen_path<R: Runtime>(app: &AppHandle<R>, chooser: &str) -> Option<Answer> {
     let state = app.try_state::<SmokeState>();
     chooser_answer(state.as_deref(), chooser)
 }
@@ -143,7 +156,7 @@ pub fn take_chosen_path<R: Runtime>(app: &AppHandle<R>, chooser: &str) -> Option
 ///
 /// Ending the app logs which chooser was reached and why, never the answer's path, and exits STRICT_CHOOSER_EXIT.
 /// With strict chooser mode off, a queued answer is taken wherever it points.
-fn chooser_answer(state: Option<&SmokeState>, chooser: &str) -> Option<PathBuf> {
+fn chooser_answer(state: Option<&SmokeState>, chooser: &str) -> Option<Answer> {
     let mut taken = None;
     if let Some(state) = state {
         if let Ok(mut chosen) = state.chosen.lock() {
@@ -154,7 +167,7 @@ fn chooser_answer(state: Option<&SmokeState>, chooser: &str) -> Option<PathBuf> 
     if strict_stop(taken.is_some(), mode.as_deref()) {
         strict_end(chooser, "was asked with no answer queued");
     }
-    if let Some(answer) = &taken {
+    if let Some(Answer::File(answer)) = &taken {
         if mode.as_deref() == Some(STRICT_CHOOSER_VALUE)
             && !inside_home(answer, std::env::var_os("HOME").as_deref(), std::env::var_os("CFFIXED_USER_HOME").as_deref())
         {
@@ -162,6 +175,34 @@ fn chooser_answer(state: Option<&SmokeState>, chooser: &str) -> Option<PathBuf> 
         }
     }
     taken
+}
+
+/// Follow one scripted answer through the question, when there is one, and the file panel.
+pub fn scripted_choice<R: Runtime>(
+    app: &AppHandle<R>,
+    answer: Answer,
+    question: Option<String>,
+) -> Result<Option<PathBuf>, String> {
+    let asked = question.is_some();
+    *app.state::<SmokeState>().asked.lock().unwrap() = question;
+    match (answer, asked) {
+        (Answer::Keep, true) => Ok(None),
+        (Answer::Keep, false) => Err("Nothing was asked before the file panel".into()),
+        (_, true) if native_smoke_plan()?["discard"] != true => Ok(None),
+        (Answer::Cancel, _) => Ok(None),
+        (Answer::File(path), _) => Ok(Some(path)),
+    }
+}
+
+/// The question the last scripted file command or quit asked, taken once.
+#[tauri::command]
+pub fn native_smoke_question(app: AppHandle) -> Option<String> {
+    let state = app.state::<SmokeState>();
+    // Why: macOS ignores a new quit until it has finished with the one that was just answered.
+    if state.pressing.load(std::sync::atomic::Ordering::SeqCst) {
+        return None;
+    }
+    state.asked.lock().unwrap().take()
 }
 
 /// Ends the app in strict chooser mode, naming the chooser and the reason (never a path).
@@ -425,10 +466,11 @@ mod strict_chooser_tests {
         }
         let state = SmokeState::default();
         if let Some(answer) = std::env::var_os(ANSWER_ENV) {
-            state.chosen.lock().unwrap().push_back(answer.into());
+            state.chosen.lock().unwrap().push_back(super::Answer::File(answer.into()));
         }
         match chooser_answer(Some(&state), "test-chooser") {
-            Some(path) => println!("taken {}", path.display()),
+            Some(super::Answer::File(path)) => println!("taken {}", path.display()),
+            Some(other) => println!("{other:?}"),
             None => println!("dialog"),
         }
     }
@@ -438,7 +480,7 @@ fn a_queued_result_destination_is_taken_once_before_the_dialog() {
     use tauri::test::{mock_builder, mock_context, noop_assets};
     let state = SmokeState::default();
     let destination = PathBuf::from(std::env::var_os("HOME").unwrap()).join("selected.csv");
-    state.chosen.lock().unwrap().push_back(destination.clone());
+    state.chosen.lock().unwrap().push_back(Answer::File(destination.clone()));
     let app = mock_builder()
         .manage(state)
         .build(mock_context(noop_assets()))
@@ -452,12 +494,18 @@ fn a_queued_result_destination_is_taken_once_before_the_dialog() {
 }
 
 #[tauri::command]
-pub fn native_smoke_choose(app: AppHandle, path: String) -> Result<(), String> {
+pub fn native_smoke_choose(app: AppHandle, path: Option<String>, keep: Option<bool>) -> Result<(), String> {
+    let answer = match (path, keep) {
+        (Some(path), None) => Answer::File(path.into()),
+        (None, Some(true)) => Answer::Keep,
+        (None, Some(false)) => Answer::Cancel,
+        _ => return Err("Expected a path, or whether to keep the open work".into()),
+    };
     app.state::<SmokeState>()
         .chosen
         .lock()
         .map_err(|_| "native smoke state poisoned".to_string())?
-        .push_back(PathBuf::from(path));
+        .push_back(answer);
     Ok(())
 }
 
@@ -477,7 +525,7 @@ pub fn native_smoke_clear_choices(app: AppHandle) -> Result<usize, String> {
 pub fn native_smoke_request_close(app: AppHandle, kind: String) -> Result<(), String> {
     match kind.as_str() {
         "quit" => {
-            crate::close_command::request_quit(&app);
+            crate::close_command::request_exit(&app);
             Ok(())
         }
         "window" => {
@@ -762,9 +810,118 @@ pub fn native_smoke_tool(
     session.scripted_turn(calls)
 }
 
+pub(crate) fn asked<R: Runtime>(app: &AppHandle<R>, question: &str) {
+    eprintln!("[native-smoke] asked before closing: {question}");
+    *app.state::<SmokeState>().asked.lock().unwrap() = Some(question.into());
+}
+
+/// Ask this application to quit exactly as macOS does, never through our own exit call.
+/// `keep` answers the next question with Keep working, whatever the plan says.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn native_smoke_press_quit(app: AppHandle, how: String, keep: bool) -> Result<(), String> {
+    if !["menu", "key", "dock", "logout", "restart", "shutdown"].contains(&how.as_str()) {
+        return Err(format!("Unknown way to quit: {how}"));
+    }
+    use std::sync::atomic::Ordering::SeqCst;
+    app.state::<SmokeState>().keep.store(keep, SeqCst);
+    app.state::<SmokeState>().pressing.store(true, SeqCst);
+    // Why: macOS sends each of these from outside every callback of the window library.
+    crate::quit_request::on_main_loop(move || {
+        unsafe { press::quit(&how) };
+        app.state::<SmokeState>().pressing.store(false, SeqCst);
+    });
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+mod press {
+    use objc2::{Encode, Encoding, class, msg_send, rc::autoreleasepool, runtime::AnyObject, sel};
+    use std::ptr::null_mut;
+
+    #[repr(C)]
+    struct Point(f64, f64);
+    unsafe impl Encode for Point {
+        const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
+    }
+
+    fn code(name: &[u8; 4]) -> u32 {
+        u32::from_be_bytes(*name)
+    }
+
+    unsafe fn text(value: &std::ffi::CStr) -> *mut AnyObject {
+        unsafe { msg_send![class!(NSString), stringWithUTF8String: value.as_ptr()] }
+    }
+
+    pub(super) unsafe fn quit(how: &str) {
+        autoreleasepool(|_| unsafe {
+            let shared: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let main: *mut AnyObject = msg_send![shared, mainMenu];
+            match how {
+                "menu" => {
+                    let first: *mut AnyObject = msg_send![main, itemAtIndex: 0isize];
+                    let menu: *mut AnyObject = msg_send![first, submenu];
+                    let _: () = msg_send![menu, update];
+                    let none = null_mut::<AnyObject>();
+                    let at: isize = msg_send![menu, indexOfItemWithTarget: none, andAction: sel!(terminate:)];
+                    assert!(at >= 0, "the application menu has no Quit item");
+                    let _: () = msg_send![menu, performActionForItemAtIndex: at];
+                }
+                "key" => {
+                    let letter = text(c"q");
+                    let window: *mut AnyObject = msg_send![shared, mainWindow];
+                    let number: isize = if window.is_null() { 0 } else { msg_send![window, windowNumber] };
+                    let (down, command, q) = (10usize, 1usize << 20, 12u16);
+                    let event: *mut AnyObject = msg_send![class!(NSEvent),
+                        keyEventWithType: down, location: Point(0.0, 0.0), modifierFlags: command,
+                        timestamp: 0.0f64, windowNumber: number, context: null_mut::<AnyObject>(),
+                        characters: letter, charactersIgnoringModifiers: letter,
+                        isARepeat: false, keyCode: q];
+                    // Why: A hidden window passes no key on, so there the menu matches the key itself.
+                    let shown: bool = !window.is_null() && msg_send![window, isVisible];
+                    if !shown {
+                        let matched: bool = msg_send![main, performKeyEquivalent: event];
+                        assert!(matched, "no menu item answers Command-Q");
+                    } else {
+                        let _: () = msg_send![shared, sendEvent: event];
+                    }
+                }
+                _ => {
+                    let target: *mut AnyObject = msg_send![class!(NSAppleEventDescriptor), currentProcessDescriptor];
+                    let (any, transaction) = (-1i16, 0i32);
+                    let event: *mut AnyObject = msg_send![class!(NSAppleEventDescriptor),
+                        appleEventWithEventClass: code(b"aevt"), eventID: code(b"quit"),
+                        targetDescriptor: target, returnID: any, transactionID: transaction];
+                    // Why: The Dock sends the bare event. A log out names its reason.
+                    let reason = match how {
+                        "logout" => Some(b"rlgo"),
+                        "restart" => Some(b"rest"),
+                        "shutdown" => Some(b"shut"),
+                        _ => None,
+                    };
+                    if let Some(reason) = reason {
+                        let value: *mut AnyObject = msg_send![class!(NSAppleEventDescriptor),
+                            descriptorWithEnumCode: code(reason)];
+                        let _: () = msg_send![event, setAttributeDescriptor: value, forKeyword: code(b"why?")];
+                    }
+                    let (no_reply, seconds) = (1usize, 5.0f64);
+                    let mut problem: *mut AnyObject = null_mut();
+                    let _: *mut AnyObject = msg_send![event, sendEventWithOptions: no_reply,
+                        timeout: seconds, error: &mut problem];
+                    assert!(problem.is_null(), "the quit event was not sent");
+                }
+            }
+        });
+    }
+}
+
 pub(crate) fn close_display<R: Runtime>(
+    app: &AppHandle<R>,
     native: crate::close_command::Display<R>,
 ) -> crate::close_command::Display<R> {
+    if app.state::<SmokeState>().keep.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return choose_display(native, Some(false));
+    }
     let reply = native_smoke_plan().ok().and_then(|plan| plan["discard"].as_bool());
     choose_display(native, reply)
 }
@@ -798,11 +955,12 @@ fn queued_model_files_respect_the_discard_answer() {
     if let Some(expected) = std::env::var_os(MARKER) {
         let app = mock_builder().manage(SmokeState::default()).build(mock_context(noop_assets())).unwrap();
         let list = crate::Capabilities::installed().unwrap();
-        let choose = |unsaved: Option<bool>| {
+        let choose = |unsaved: Option<usize>| {
             let name = if unsaved.is_some() { "open_model" } else { "save_model" };
             match list.implementations[name].implementation {
                 Implementation::Document(DocumentFile::Replace(dialog, _)) =>
-                    crate::command_webview::source(app.handle(), dialog, unsaved.unwrap()),
+                    crate::command_webview::source(app.handle(), dialog,
+                        crate::close_guard::Loss::of(&Default::default(), unsaved.unwrap())),
                 Implementation::Document(DocumentFile::Persist(dialog, _)) =>
                     crate::command_webview::choose(app.handle(), dialog, |_| panic!("unplanned destination")),
                 _ => panic!("missing document handler"),
@@ -814,10 +972,10 @@ fn queued_model_files_respect_the_discard_answer() {
         }
         let state = app.state::<SmokeState>();
         let path = std::env::temp_dir().join("queued model.json");
-        for choice in [None, Some(false), Some(true)] {
-            state.chosen.lock().unwrap().push_back(path.clone());
+        for choice in [None, Some(0), Some(1)] {
+            state.chosen.lock().unwrap().push_back(Answer::File(path.clone()));
             let chosen=choose(choice);
-            if choice == Some(true) {
+            if choice == Some(1) {
                 if expected == "missing" {
                     assert_eq!(chosen.unwrap_err(),"SWBPIPE_NATIVE_SMOKE_PLAN unset");
                 } else {
@@ -827,6 +985,14 @@ fn queued_model_files_respect_the_discard_answer() {
                 assert_eq!(chosen.unwrap(),Some(path.clone()));
             }
             assert!(state.chosen.lock().unwrap().is_empty());
+            let asked = state.asked.lock().unwrap().take();
+            assert_eq!(asked.as_deref(), (choice == Some(1))
+                .then_some("Opening another model will discard a solve that is still running."));
+        }
+        for (answer, running, expected) in [(Answer::Cancel, 0, Ok(None)), (Answer::Keep, 1, Ok(None)),
+            (Answer::Keep, 0, Err("Nothing was asked before the file panel".to_string()))] {
+            state.chosen.lock().unwrap().push_back(answer);
+            assert_eq!(choose(Some(running)), expected);
         }
         println!("Confirmed queued model choices");
         return;

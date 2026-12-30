@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { deliverables, ledger, registers, report, requirements } from "./report.mjs";
+import { discover, falsify, judgeRead } from "./run.mjs";
 
 const window = "purpose-built";
 const empty = { window, unproved: [], missingAssignments: [], coverageProblems: [] };
@@ -296,6 +297,97 @@ test("malformed register text is refused, not read as empty", () => {
   assert.throws(() => deliverables("DeliverableID,Name\nDEL-01-01\n"), /Invalid CSV row/);
 });
 
+// Why: The window examples exercise only part of each commitment.
+for (const [req, item, readings] of [
+  ["REQ-002", "SOW-012", [
+    ["records-and-notes", ["person-X"], "person", "X source note", "Sample east datum"],
+    ["records-and-notes", ["person-Y"], "person", "Y source note", "Sample north datum"],
+    ["records-and-notes", ["person-Z"], "person", "Z origin", "Entered · person"],
+    ["records-and-notes", ["assistant-X", "saved-datum"], "assistant", "X source note", "Reference point A"],
+    ["records-and-notes", ["assistant-Y", "saved-datum-y"], "assistant", "Y source note", "Reference point B"],
+    ["records-and-notes", ["assistant-Z"], "assistant", "Z origin", "Entered · person"],
+  ]],
+  ["REQ-003", "SOW-014", [
+    ["loads-direct", ["blank-target"], "blank", "Target node", "Choose…"],
+    ["loads-direct", ["blank-magnitude"], "blank", "Magnitude", ""],
+    ["loads-direct", ["missing-target"], "missing target", "Revision", "5"],
+    ["loads-direct", ["missing-magnitude"], "missing magnitude", "Revision", "5"],
+    ["loads-direct", ["reopened-target"], "reopened", "Target node", "Choose…"],
+    ["loads-direct", ["reopened-magnitude"], "reopened", "Magnitude", ""],
+    ["settings", ["observe-7"], "offered", "Offered default", "5 mm"],
+    ["settings", ["observe-8"], "offered", "study · Near node distance", "Not entered"],
+    ["settings", ["observe-10"], "chosen", "study · Near node distance", "5 mm"],
+    ["settings", ["observe-12"], "undone", "study · Near node distance", "Not entered"],
+    ["settings", ["observe-14"], "redone", "study · Near node distance", "5 mm"],
+  ]],
+  ["REQ-007", "SOW-022", [
+    ["records-and-notes", ["original-name"], "person undo", "Name", "Bypass"],
+    ["records-and-notes", ["new-name"], "person redo", "Name", "Sample return"],
+    ["records-and-notes", ["prior-name"], "assistant undo", "Name", "Sample return"],
+    ["records-and-notes", ["tool-title"], "assistant redo", "Name", "Sample branch"],
+  ]],
+  ["REQ-071", "SOW-147", [
+    ["records-and-notes", ["mark", "proposal-mark"], "pending", "Name review", "Pending"],
+    ["records-and-notes", ["cleared"], "personal change", "Name origin", "Entered · person"],
+    ["records-and-notes", ["undo-change-mark", "proposal-restored", "saved-pending"], "restored", "Name review",
+      "Pending"],
+    ["records-and-notes", ["decision", "saved-confirmation"], "personal confirmation", "Name review",
+      "Confirmed by person"],
+    ["records-and-notes", ["kept-origin", "saved-origin"], "personal confirmation", "Name origin",
+      "Proposed · assistant · Review tag · Confirmed by person"],
+  ]],
+]) {
+  test(`${item} stays open with only the original DEL-10-08 readings`, () => {
+    const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+    const plans = discover(fileURLToPath(new URL("./steps", import.meta.url)));
+    const parts = {};
+    const groups = readings.map(([scenario, ids, part, label, value]) => {
+      const file = `steps/DEL-10-08/${scenario}.json`;
+      const plan = plans.find(row => row.file === file);
+      assert.equal(plan?.target, "product", file);
+      (parts[part] ??= []).push(label);
+      const witnesses = ids.map(id => {
+        const reading = plan.steps.find(row => row.id === id);
+        assert.ok(reading?.requirements.includes(req), id);
+        assert.ok(reading.items.some(ref => ref.item === item && ref.part === part), id);
+        const judged = judgeRead(reading, { observed: [{ label, value }] }, undefined, []);
+        assert.ok(judged.passed, id);
+        return { ...reading, file, piece: plan.piece, status: "passed", ...judged };
+      });
+      return { part, witnesses };
+    });
+    const samples = groups.flatMap(group => group.witnesses);
+    const gap = (steps, coverage, requirement = req) => {
+      const result = report({ ...real, coverage, results: { ...results(steps), window: "product" } });
+      assert.deepEqual(result.coverageProblems, []);
+      return result.unproved.find(row => row.id === requirement)?.missing.find(row => row.item === item);
+    };
+
+    // Why: Isolate each witness so another reading of the same field cannot conceal a failed comparison.
+    const examples = { [item]: { parts } };
+    assert.equal(gap(samples, examples), undefined);
+    for (const { part, witnesses } of groups) {
+      const missing = { item, reason: "missing clauses", missingParts: [part] };
+      const rest = samples.filter(row => !witnesses.includes(row));
+      assert.deepEqual(gap(rest, examples), missing, part);
+      for (const sample of witnesses) {
+        assert.equal(gap([...rest, sample], examples), undefined, sample.id);
+        const [reading] = sample.observed;
+        for (const changed of [{ falsified: "passed" }, { value: falsify(reading.value) }]) {
+          const invalid = { ...sample, observed: [{ ...reading, ...changed }] };
+          assert.deepEqual(gap([...rest, invalid], examples), missing, sample.id);
+        }
+        if (witnesses.length > 1) {
+          assert.equal(gap(samples.filter(row => row !== sample), examples), undefined, sample.id);
+        }
+      }
+    }
+    for (const requirement of realRows.find(row => row.item === item).requirements) {
+      assert.ok(gap(samples, items, requirement), `${requirement} credited ${item} for partial evidence`);
+    }
+  });
+}
+
 test("a plain claim of an item whose clauses are declared earns nothing until every clause is shown", () => {
   const coverage = { "SOW-001": { parts: { "first end": ["Count"], "second end": ["Count"] } } };
   assert.deepEqual(check([witness], { coverage }), { ...empty, unproved: [{ ...count, missing: [{ item: "SOW-001", reason: "missing clauses", missingParts: ["first end", "second end"] }] }] });
@@ -531,4 +623,74 @@ test("the recorded number and offsets, the traced field and the stored carries n
     if (part.includes(" · Hot ")) assert.deepEqual(traces[part.replace(" · Hot ", " · Cold ")], labels);
   }
   assert.ok(traces["Material across the expansion joint"] && carried["Across the expansion joint"]);
+});
+
+function projectCoverage(item, req) {
+  const coverage = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url))).items;
+  const evidence = file => {
+    const {steps} = JSON.parse(readFileSync(new URL("./steps/" + file, import.meta.url)));
+    return steps.filter(s => s.requirements?.includes(req)).flatMap(s =>
+      s.items.filter(clause => clause.item === item).map(clause => {
+        const label = typeof s.read === "string" ? s.read : "Window " + s.read.list;
+        const value = typeof s.expect === "string" ? s.expect : JSON.stringify(s.expect);
+        return {...step(req, clause, file.split("/")[0], observation(label, value)), id:s.id, file};
+      }));
+  };
+  const gap = rows => report({...real, coverage, results:{...results(rows), window:"product"}})
+    .unproved.find(r => r.id === req)?.missing.find(g => g.item === item);
+  return { evidence, gap, coverage };
+}
+
+function requireProjectObservations(all, declaredParts, gap) {
+  assert.equal(gap(all), undefined);
+  const population = {};
+  for (const s of all) {
+    const part = s.items[0].part;
+    const label = s.observed[0].label;
+    (population[part] ??= new Set()).add(label);
+  }
+  const declared = Object.fromEntries(Object.entries(declaredParts).map(([k,v]) => [k,new Set(v)]));
+  assert.deepEqual(declared, population);
+  for (const [part, labels] of Object.entries(population)) {
+    for (const label of labels) {
+      const failed = all.map(s => s.items[0].part === part && s.observed[0].label === label
+        ? {...s, observed:[{...s.observed[0], falsified:"passed"}]} : s);
+      assert.deepEqual(gap(failed)?.missingParts, [part], part + " / " + label);
+    }
+  }
+  return population;
+}
+
+test("the chosen file needs every model-file and project clause, including reopened contents", () => {
+  const { evidence, gap, coverage } = projectCoverage("SOW-163", "REQ-080");
+  const model = evidence("DEL-06-04/properties.json");
+  const project = evidence("DEL-06-01/project-history.json");
+  const all = [...model, ...project];
+  const parts = rows => new Set(rows.map(s => s.items[0].part));
+  assert.equal(parts(model).size, 27);
+  assert.equal(parts(project).size, 3);
+  assert.equal(parts(all).size, 30);
+  assert.equal(gap(all), undefined);
+  assert.deepEqual(new Set(gap(project).missingParts), parts(model));
+  assert.deepEqual(new Set(gap(model).missingParts), parts(project));
+  assert.deepEqual(new Set(gap([...project, ...model.map(s => ({...s,status:"failed"}))]).missingParts), parts(model));
+  const population = requireProjectObservations(all, coverage["SOW-163"].parts, gap);
+  assert.ok(population["Reopen the chosen file"].has("Window layout rows"));
+  assert.ok(population["Open after restart"].has("Window drawing symbols"));
+});
+
+test("history needs both unfiltered pages, solved names and positions, and the unchanged drawing", () => {
+  const { evidence, gap, coverage } = projectCoverage("SOW-103", "REQ-035");
+  const rows = evidence("DEL-06-01/project-history.json");
+  const population = requireProjectObservations(rows, coverage["SOW-103"].parts, gap);
+  for (const side of ["first","second"]) {
+    assert.ok(population["Unfiltered " + side + " solve"].has("Recorded rows"));
+    const start = rows.findIndex(s => s.id === side + "-unfiltered");
+    const search = rows.findIndex(s => s.id === (side === "first" ? "reaction" : "tip"));
+    assert.ok(start >= 0 && start < search);
+  }
+  assert.ok(population["Person’s solve"].has("Solved position"));
+  assert.ok(population["Person’s solve"].has("Solved state name"));
+  assert.ok(population["Assistant’s solve"].has("Solved state name"));
+  assert.ok(population["Open model after inspection"].has("Window drawing symbols"));
 });

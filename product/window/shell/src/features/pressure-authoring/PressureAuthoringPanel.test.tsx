@@ -1,4 +1,4 @@
-import {assert,test,formTrial,enter,screen,click,row,waitFor} from "../support-configuration/formTrial.js";
+import {assert,test,formTrial,enter,screen,click,row,waitFor,fireEvent,within} from "../support-configuration/formTrial.js";
 import pressure, {pressureProfileLine, pressureRegionsCountLine, pressureRegionsFact} from "./PressureAuthoringPanel.js";
 import {PRESSURE_V3} from "./pressureContract.js";
 
@@ -63,4 +63,30 @@ test("one submission even when the profile button is pressed twice before the re
   finish({});
   await waitFor(() => assert.equal(screen.getByText("Apply pressure profile").matches(":disabled"),false));
   assert.equal(edits().length,1);
+});
+
+test("open pressure items distinguish fallback IDs and keep entered labels",async () => {
+  const escaped = '"c\\u0020\\u00201"';
+  const records = [
+    row("case","c 1"),row("case","c  1"),row("case",escaped),row("case","Choose…"),
+    row("section","s 1"),row("section","s  1"),row("section","s\r1"),
+    row("section","rated",{corrosion_allowance:{value:0,unit:"mm"}}),
+    row("section","None",{name:"None"}),row("section","numbered",{number:"N  1",name:"Supply"}),
+    row("case","\ufeff"),row("case","case-name",{name:"Cold  side"}),none,
+  ];
+  const {edits} = await formTrial(pressure,["set_field"],records,project);
+  const panel = within(screen.getByRole("region",{name:"Pressure profile"}));
+  assert.deepEqual(panel.getAllByRole("listitem").map(item=>item.textContent),[
+    ...["s 1",'"s\\u0020\\u00201"','"s\\r1"',"None","N  1 · Supply"].map(label=>label+" has not been given a corrosion allowance"),
+    ...["c 1",escaped,JSON.stringify(escaped),'"Choose…"','"\\ufeff"',"Cold  side"].map(label=>label+" has not been given pressure regions"),
+  ]);
+  const field = panel.getByRole("combobox",{name:"Pressure case"}) as HTMLSelectElement;
+  const matches = [...field.options].filter(option=>option.label===escaped);
+  assert.equal(matches.length,1);
+  field.selectedIndex = matches[0].index;
+  fireEvent.change(field);
+  fireEvent.click(panel.getByRole("button",{name:"Set no pressure regions"}));
+  await waitFor(()=>assert.equal(edits().length,1));
+  assert.deepEqual(JSON.parse(edits()[0].source).arguments.changes[0].arguments,
+    {target:"c  1",record:"case",values:{pressure_regions:[]}});
 });

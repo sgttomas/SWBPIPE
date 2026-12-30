@@ -1,6 +1,7 @@
 // Why: Each node must match one split at k/N on the original pipe, even after intermediate rounding.
 import {exactInteger, type TableRow} from "@swbpipe/tables";
 import type {Change} from "../entry/types.js";
+import {identityLabel} from "../entry/recordOptions.js";
 import {describeIdentity, field, type Records} from "./batchFormSupport.js";
 import {AXES, normalizeZero, type Axis, type Convert, type Vec3} from "./directionArithmetic.js";
 
@@ -40,7 +41,7 @@ export type SplitPartsPlan =
 function coordinate(node: TableRow, key: Axis) {
   const quantity = node.fields[key]?.entered?.value;
   if (typeof quantity !== "object" || !("unit" in quantity) || !Number.isFinite(quantity.value)) {
-    throw Error(`Enter ${node.id} ${key.toUpperCase()} with its unit.`);
+    throw Error(`Enter ${identityLabel(node.id)} ${key.toUpperCase()} with its unit.`);
   }
   return quantity;
 }
@@ -101,10 +102,10 @@ export async function planSplitIntoParts(model: Records, request: SplitPartsRequ
 async function plan(model: Records, request: SplitPartsRequest, convert: Convert): Promise<SplitPartsPlan> {
   const { parts, first, step } = requestIssue(request);
   const source = model.find(row => row.kind === "pipe" && row.id === request.pipeId);
-  if (!source) throw Error(`Pipe ${request.pipeId} does not resolve to a pipe.`);
+  if (!source) throw Error(`Pipe ${identityLabel(request.pipeId)} does not resolve to a pipe.`);
   const endpoint = (id: string) => {
     const node = model.find(row => row.kind === "node" && row.id === id);
-    if (!node) throw Error(`Unknown endpoint ${id}.`);
+    if (!node) throw Error(`Unknown endpoint ${identityLabel(id)}.`);
     return node;
   };
   const fromId = field(source,"from_node");
@@ -128,7 +129,7 @@ async function plan(model: Records, request: SplitPartsRequest, convert: Convert
     const pipe = identity(request.pipeIdPattern, request.pipeLabelPattern, k);
     for (const id of [node.id, pipe.id]) {
       if (!id || id.trim() !== id) throw Error("Supply unpadded IDs.");
-      if (taken.has(id)) throw new Error(`${id} is already used in the model or in this split.`);
+      if (taken.has(id)) throw new Error(`${identityLabel(id)} is already used in the model or in this split.`);
       taken.add(id);
     }
     identities.push({ node, pipe });

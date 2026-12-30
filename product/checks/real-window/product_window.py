@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 from product.checks import assurance_run, verdict, window_assets
-from . import engine_action, scene, supplied
+from . import engine_action, pack_free, scene, supplied
 
 
 def executable(output: str, target: Path, *, engine=False) -> Path:
@@ -91,12 +91,21 @@ def check_choice(step, action, fixtures, known, *, solved=None):
             or {"call", "solve", "enter", "select", "scroll"}.intersection(step)):
         raise ValueError("Invalid chooser request")
     (kind, name), = selection.items()
-    extension = "csv" if kind == "csv" else "json"
+    receipt = action["choice"]
+    question = receipt.get("question") if isinstance(receipt, dict) else 0
+    if (question is not None and (not isinstance(question, str) or not question)
+            or "asks" in step and question != step["asks"] or question and kind in {"save", "csv"}):
+        raise ValueError("Wrong question before the file choice")
+    if kind in {"cancel", "keep"}:
+        if (name is not True or kind == "keep" and not question
+                or receipt != {"kind": kind, "name": None, "remaining": 0, "question": question}):
+            raise ValueError("Wrong receipt for a declined file choice")
+        return
+    extension = "csv" if kind == "csv" else "(json|swbpipe)"
     if kind not in {"fixture", "save", "reopen", "csv"} or not isinstance(name, str) or not re.fullmatch(
             r"[A-Za-z0-9][A-Za-z0-9 _-]*\." + extension, name):
         raise ValueError("Invalid chooser file name or operation")
-    receipt = action["choice"]
-    keys = {"kind","name","remaining","sha256"}
+    keys = {"kind","name","remaining","question","sha256"}
     if kind == "csv":
         keys.add("csv")
     if (not isinstance(receipt, dict) or set(receipt) != keys
@@ -163,7 +172,14 @@ def check_actions(launch, expected, setup, fixtures, known):
     last, sequence = None, 0
     solves = {}
     jobs = set()
+    running = {}
     latest = held = None
+
+    def claim(job):
+        if not isinstance(job, str) or not job.strip() or job in jobs:
+            raise ValueError("Invalid or repeated solve identity")
+        jobs.add(job)
+
     for action in launch["actions"]:
         step = expected.get((launch["file"], action["id"]))
         if step is None or ("call" in step) != ("tool" in action) or ("solve" in step) != ("solve" in action):
@@ -192,14 +208,44 @@ def check_actions(launch, expected, setup, fixtures, known):
                 changed = action["tool"]["after"]["revision"]
         elif "toolCheck" in step:
             raise ValueError("Unexpected Engine verification")
+        if ("quit" in step) != ("quit" in action):
+            raise ValueError("Missing or wrong question for a quit")
+        if "quit" in step:
+            asks = step.get("asks")
+            if (step["quit"] not in ("menu", "key", "dock", "logout") or not isinstance(asks, str)
+                    or not asks.strip() or action["quit"] != dict(how=step["quit"], question=asks)
+                    or {"call", "solve", "click", "enter", "select", "scroll", "choose", "starts", "ended",
+                        "holdOutcome"}.intersection(step)):
+                raise ValueError("Missing or wrong question for a quit")
+        if ("starts" in step) != ("started" in action) or ("ended" in step) != ("ended" in action):
+            raise ValueError("Missing or unexpected running solve")
+        if "started" in action:
+            start = action["started"]
+            if step["starts"] is not True or step.get("click") != "Solve" or not isinstance(start, dict):
+                raise ValueError("Missing running solve")
+            job, revision = start.get("job"), start.get("revision")
+            claim(job)
+            # Why: verify checks the displayed text independently against this same expectation.
+            if (type(revision) is not int or not 0 < revision < 2**53
+                    or (step.get("read") == "Revision" and step.get("expect") != str(revision))):
+                raise ValueError("Missing or wrong running solve revision")
+            running[job] = action["id"]
+        if "ended" in action:
+            end = action["ended"]
+            if (not isinstance(end, dict) or not isinstance(end.get("job"), str)
+                    or running.pop(end["job"], None) != step["ended"] or end["state"] != "completed"
+                    or end["available"] is not True or end["current"] is not True):
+                raise ValueError("The running solve did not finish")
         if ("holdOutcome" in step) != ("held" in action):
             raise ValueError("Missing or unexpected held solve")
         if "held" in action:
             pending = action["held"]
             if (held or step["holdOutcome"] is not True or step.get("click") != "Solve" or not latest
-                    or pending["job"] in jobs or not engine_action.same(pending["revision"], solves[latest][1])
+                    or not isinstance(pending, dict)
+                    or not engine_action.same(pending["revision"], solves[latest][1])
                     or pending["modelState"] != solves[latest][2]):
                 raise ValueError("Expected a distinct solve on the same revision")
+            claim(pending.get("job"))
             held = dict(pending, start=step["id"])
         if "solve" in step:
             solve = action["solve"]
@@ -220,9 +266,8 @@ def check_actions(launch, expected, setup, fixtures, known):
                     or native["phase"] != "completed" or not native["id"] or native["id"] != solve["job"]
                     or solve["revision"] != str(revision) or solve["outcome"] != "Completed"):
                 raise ValueError("Wrong native or displayed outcome")
-            if not isinstance(solve["job"], str) or solve["job"] in jobs:
-                raise ValueError("Invalid or repeated solve identity")
-            jobs.add(solve["job"])
+            if not delayed:
+                claim(solve["job"])
             panel = solve.get("panel")
             if (not isinstance(panel, str) or solve["job"] not in panel or solve["outcome"] not in panel
                     or re.search(r"\b(standing|numerical health|not assessed|sensitive|quality unresolved|solve failed|"
@@ -306,6 +351,8 @@ def verify(result, built, steps: Path) -> int:
             raise ValueError("This trial requires a session without supplied results")
         check_actions(launch, expected, file in setups and not observed_files[file],
                       steps.resolve().parents[2] / "app/tests/fixtures", choices[file])
+        if file == "steps/DEL-08-01/mechanics-without-pack.json":
+            pack_free.verify(launch, result["steps"])
         action_ids = [row["id"] for row in launch["actions"]]
         observed_files[file].append((action_ids, launch["ending"]))
         for row in launch["actions"]:

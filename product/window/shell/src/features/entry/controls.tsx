@@ -1,3 +1,4 @@
+import {RecordOptions, identityLabel, listIdentityLabel, recordLabel} from "./recordOptions.js";
 import {createContext, useContext, useId, useRef, useState, type ReactNode} from "react";
 import {fieldLabel, label as describe, shown, sourceText, type TableRow} from "@swbpipe/tables";
 import type {Session} from "../../session.js";
@@ -19,16 +20,18 @@ export function quantity(data: FormData, name: string) {
   return {value:numeric(text(data,name)), unit:text(data,name+"Unit")};
 }
 
-export function Input({name, label = describe(name), required, options, units, draft, onChoice}: {
+export function Input({name, label = describe(name), required, options, units, draft, onChoice, recordIds}: {
   name: string; label?: string; required?: boolean;
-  options?: readonly string[]; units?: readonly string[];
+  recordIds?: boolean; options?: readonly string[]; units?: readonly string[];
   draft?: string; onChoice?: (name:string, value:string) => void;
 }) {
   function select(key: string, title: string, choices: readonly string[]) {
     return <select name={key} aria-label={title} required={required} defaultValue={draft ?? ""}
       onChange={event=>onChoice?.(key,event.currentTarget.value)}>
-      <option value="">Choose…</option>
-      {choices.map(item => <option key={item} value={item}>{item}</option>)}
+      {recordIds && key === name ? <RecordOptions ids={choices}/> : <>
+        <option value="">Choose…</option>
+        {choices.map(item => <option key={item} value={item}>{item}</option>)}
+      </>}
     </select>;
   }
   return <div className="entry-field">
@@ -40,19 +43,25 @@ export function Input({name, label = describe(name), required, options, units, d
   </div>;
 }
 
-export function Current({row, fields, prefix=""}: {row?: TableRow; fields?: readonly string[]; prefix?:string}) {
+export function Current({row, fields, prefix="", recordPrompt, referenceFields}: {
+  row?: TableRow; fields?: readonly string[]; prefix?:string; recordPrompt?: string;
+  referenceFields?: readonly string[];
+}) {
   const id = useId();
   if (!row) return null;
+  const title = recordPrompt ? recordLabel(row.id,recordPrompt) : row.id;
   return <dl className="entry-values">
     {(fields ?? Object.keys(row.fields)).map(field => {
       const cell = row.fields[field];
       const entered = cell?.entered;
+      const value = entered?.value;
+      const display = referenceFields?.includes(field) && typeof value === "string" ? identityLabel(value) : value;
       return <div key={field}>
-        <dt id={id+field}>{prefix}{row.id} · {fieldLabel(row.kind,field)}</dt>
+        <dt id={id+field}>{prefix}{title} · {fieldLabel(row.kind,field)}</dt>
         <dd>
-          <output aria-labelledby={id+field}>{entered ? shown(entered.value) : "Not entered"}</output>
+          <output aria-labelledby={id+field}>{display === undefined ? "Not entered" : shown(display)}</output>
           {entered && <small>
-            <span className="entry-caption" id={id+field+"-source"}>{prefix}{row.id} · {fieldLabel(row.kind,field)} source</span>
+            <span className="entry-caption" id={id+field+"-source"}>{prefix}{title} · {fieldLabel(row.kind,field)} source</span>
             <output aria-labelledby={id+field+"-source"}>{entered.source.pending && <strong>Pending · </strong>}{sourceText(entered.source)}</output>
           </small>}
           {cell?.offered !== undefined && <small>Offered · {shown(cell.offered)}</small>}
@@ -62,23 +71,34 @@ export function Current({row, fields, prefix=""}: {row?: TableRow; fields?: read
   </dl>;
 }
 
+function previewValue(key: string, value: Parameters<typeof shown>[0] | undefined) {
+  if (value === undefined) return "—";
+  if (typeof value === "string" && ["from_node","to_node","line","section","material"].includes(key)) {
+    return recordLabel(value,"—");
+  }
+  if (key === "elements" && Array.isArray(value)) {
+    return shown(value.map(id => listIdentityLabel(id)));
+  }
+  return shown(value);
+}
+
 export function PreviewDetails({preview}: {preview: Preview}) {
   const id = useId();
   return <section className="entry-preview" aria-label="Geometry preview">
     <h3><span id={id}>Preview revision</span>{" "}
       <output aria-labelledby={id}>{preview.basisRevision}</output></h3>
     {preview.changes.map((change,index) => <div key={index}>
-      <strong>{describe(change.operation)} · {change.target}</strong>
+      <strong>{describe(change.operation)} · {identityLabel(change.target)}</strong>
       {change.records.map(({before,after},position) => {
         const old = before?.record, next = after?.record;
         const kind = (next ?? old)?.kind ?? "";
         const fields = [...new Set([...Object.keys(old?.fields ?? {}),...Object.keys(next?.fields ?? {})])]
           .filter(key => JSON.stringify(old?.fields[key]) !== JSON.stringify(next?.fields[key]));
         return <div key={position}>
-          <b>{!next ? "Remove" : !old ? "Create" : "Change"} · {next?.id ?? old?.id}</b>
+          <b>{!next ? "Remove" : !old ? "Create" : "Change"} · {identityLabel(next?.id ?? old?.id ?? "")}</b>
           {fields.map(key => {
             const prior = old?.fields[key]?.entered, value = next?.fields[key]?.entered;
-            return <div key={key}>{fieldLabel(kind,key)} · {prior ? shown(prior.value) : "—"} → {value ? shown(value.value) : "—"}</div>;
+            return <div key={key}>{fieldLabel(kind,key)} · {previewValue(key,prior?.value)} → {previewValue(key,value?.value)}</div>;
           })}
         </div>;
       })}

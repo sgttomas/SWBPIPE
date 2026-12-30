@@ -55,14 +55,14 @@ impl<D: Document> Held<History<'_, D>> {
         }
     }
 
-    pub(super) fn snapshot(&self) -> Held<Model> {
-        match self {
+    pub(super) fn snapshot(&self) -> Arc<Held<Model>> {
+        Arc::new(match self {
             Self::Records(editor) => Held::Records(editor.model().clone()),
             #[cfg(test)]
             Self::Translated(input) => Held::Translated(Arc::clone(input)),
             #[cfg(test)]
             Self::Archived(state) => Held::Archived(state.clone()),
-        }
+        })
     }
 }
 
@@ -159,6 +159,6 @@ impl<'a> Session<'a, ()> {
             state,
         };
         let state = Open::new(Held::Translated(Arc::new(model)), revision);
-        Self::resume(Checkpoint { list, state }, jobs, Bindings::new())
+        Self::resume(Checkpoint::initial(list, state), jobs, Bindings::new())
     }
 }

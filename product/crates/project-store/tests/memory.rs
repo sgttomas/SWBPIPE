@@ -36,11 +36,16 @@ unsafe impl GlobalAlloc for Counted {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let now = NOW.fetch_add(layout.size(), Ordering::SeqCst) + layout.size();
         MOST.fetch_max(now, Ordering::SeqCst);
-        unsafe { System.alloc(layout) }
+        let result = unsafe { System.alloc(layout) };
+        if !result.is_null() {
+            support::below::live_change(layout.size(), 0);
+        }
+        result
     }
     unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
         NOW.fetch_sub(layout.size(), Ordering::SeqCst);
         unsafe { System.dealloc(at, layout) }
+        support::below::live_change(0, layout.size());
     }
 }
 
@@ -143,6 +148,189 @@ fn sqlite_is_measured_by_what_it_asks_for() {
         added
     };
     assert_eq!(added, 8_100_000);
+}
+
+#[test]
+fn an_older_solve_never_copies_an_oversized_state_hash() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("healthy.swbpipe");
+    let broken = folder.file("broken.swbpipe");
+    let first = Model::from_records(support::complete()).unwrap();
+    let latest = changed(&first, 44.0);
+    {
+        let project = Project::new().unwrap();
+        record(&project, &first, "older", &rows(1.0)[..1]);
+        project.save(&path, &first, &free()).unwrap();
+        project.save(&path, &latest, &free()).unwrap();
+    }
+    std::fs::copy(&path, &broken).unwrap();
+    damage(
+        &broken,
+        "UPDATE state SET hash = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1",
+    );
+    let open = |path: &Path| {
+        cells();
+        let opened = Project::open(path, &free()).unwrap();
+        assert_eq!(opened.model.stored(), latest.stored());
+        assert!(cells().is_empty());
+        opened.project
+    };
+    let pool = free();
+    open(&path).verify("older", &pool).unwrap();
+    let price = pool.most();
+    assert_eq!(cells().len(), 2);
+    assert!(price > FIXED);
+    let old_time = folder.file("old-time.swbpipe");
+    std::fs::copy(&path, &old_time).unwrap();
+    // Why: The time belongs to the history. A solve with its original model is still verifiable.
+    damage(
+        &old_time,
+        "UPDATE state SET recorded = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1",
+    );
+    for file in [&path, &broken, &old_time] {
+        let bad_history = file != &path;
+        let bad_hash = file == &broken;
+        for visited in [false, true] {
+            let ready = || {
+                let project = open(file);
+                if visited {
+                    let history = project.history(&free());
+                    if bad_history {
+                        assert!(matches!(history, Err(ProjectError::Damaged(_))));
+                    } else {
+                        assert_eq!(history.unwrap().len(), 2);
+                    }
+                    assert!(cells().is_empty());
+                }
+                project
+            };
+            let project = ready();
+            // Why: Looking up the table has no grant and must not copy unbounded state text.
+            let (table, held) = support::below::live_peak(|| project.table("older"));
+            println!("Table {file:?}, visited {visited}, held {held}");
+            assert!(cells().is_empty());
+            assert!(held < 512 * 1024, "table held {held}");
+            if bad_hash {
+                assert!(
+                    matches!(table, Err(ProjectError::Damaged(reason)) if reason.contains("older"))
+                );
+            } else {
+                assert_eq!(table.unwrap().len(), 2);
+            }
+            for limit in [price, price - 1, FIXED, FIXED - 1, 0] {
+                let project = ready();
+                let pool = Pool::of(limit);
+                let (result, held) = support::below::live_peak(|| project.verify("older", &pool));
+                let taken = pool.most();
+                println!("Verify limit {limit}, took {taken}, held {held}");
+                assert_eq!(pool.now(), 0);
+                if taken == 0 {
+                    assert!(held < 512 * 1024, "verify held {held} before the grant");
+                } else {
+                    assert!(held <= taken, "verify held {held} of {taken}");
+                }
+                if limit < price {
+                    assert!(matches!(result, Err(ProjectError::Memory { .. })));
+                    assert_eq!(
+                        taken,
+                        if bad_history && limit >= FIXED {
+                            FIXED
+                        } else {
+                            0
+                        }
+                    );
+                } else {
+                    assert_eq!(taken, price);
+                    if !bad_hash {
+                        result.unwrap();
+                        assert_eq!(cells().len(), 2);
+                        continue;
+                    }
+                    assert!(
+                        matches!(result, Err(ProjectError::Damaged(reason)) if reason.contains("older"))
+                    );
+                }
+                assert!(cells().is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn reading_an_older_model_takes_the_cache_before_measuring_the_row() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("models.swbpipe");
+    let earlier = Model::from_records(support::complete()).unwrap();
+    let latest = changed(&earlier, 44.0);
+    let state = earlier.state_id();
+    {
+        let project = Project::new().unwrap();
+        project.save(&path, &earlier, &free()).unwrap();
+        project.save(&path, &latest, &free()).unwrap();
+    }
+    let sound = folder.file("sound.swbpipe");
+    std::fs::copy(&path, &sound).unwrap();
+    let read = |limit| {
+        let opened = Project::open(&path, &free()).unwrap();
+        assert_eq!(opened.model.stored(), latest.stored());
+        let pool = Pool::of(limit);
+        cells();
+        let (answer, held) = support::below::live_peak(|| opened.project.model(&state, &pool));
+        let taken = pool.most();
+        println!("Earlier model limit {limit}, took {taken}, held {held}");
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        if taken == 0 {
+            assert!(held < 512 * 1024, "model held {held} before its grant");
+        } else {
+            assert!(held <= taken, "model held {held} of {taken}");
+        }
+        (answer, taken)
+    };
+    let (model, price) = read(u64::MAX);
+    assert_eq!(model.unwrap().stored(), earlier.stored());
+    assert!(price > FIXED);
+    // Why: A damaged history time leaves the earlier model intact.
+    for fields in [
+        &["recorded"][..],
+        &["bytes"],
+        &["weight"],
+        &["recorded", "bytes"],
+    ] {
+        std::fs::copy(&sound, &path).unwrap();
+        for field in fields {
+            damage(
+                &path,
+                &format!(
+                    "UPDATE state SET {field} = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1"
+                ),
+            );
+        }
+        for limit in [0, FIXED - 1] {
+            let (refused, taken) = read(limit);
+            assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+            assert_eq!(taken, 0);
+        }
+        if fields == ["recorded"] {
+            assert!(matches!(
+                read(price - 1).0,
+                Err(ProjectError::Memory { .. })
+            ));
+            let (valid, taken) = read(price);
+            assert_eq!(valid.unwrap().stored(), earlier.stored());
+            assert_eq!(taken, price);
+        } else {
+            for limit in [FIXED, u64::MAX] {
+                let (refused, taken) = read(limit);
+                assert!(matches!(refused, Err(ProjectError::Database(_))));
+                assert_eq!(taken, FIXED);
+            }
+        }
+    }
 }
 
 #[test]
@@ -291,6 +479,16 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
         project.record_solve(next, pool)
     });
     let edited = changed(&model, 44.0);
+    let new_state = edited.state_id();
+    let revised = table("revised", &new_state, &all, true);
+    prepared("a solve and its new state", fresh, |project, pool| {
+        let revised = NewSolve {
+            state: &new_state,
+            model: &edited,
+            ..solve(&revised)
+        };
+        project.record_solved_state(revised, pool)
+    });
     prepared("recording a state", fresh, |project, pool| {
         project.record_state(&edited, pool)
     });
@@ -674,6 +872,37 @@ fn retained(path: &Path, solves: usize, plant: Plant) -> (u64, u64) {
 fn middle(mut runs: Vec<u64>) -> (u64, u64) {
     runs.sort_unstable();
     (runs[runs.len() / 2], runs[runs.len() - 1] - runs[0])
+}
+
+#[test]
+fn opening_a_project_does_not_scan_the_solve_name_index() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let mut made = 0;
+    let pages = [1, 16, 256, 1024].map(|count| {
+        for n in made..count {
+            // Why: Short names can hide a scan of the entire index in a few pages.
+            record(&project, &model, &format!("run {n:0209}"), &[]);
+        }
+        made = count;
+        let path = folder.file(&format!("{count}.swbpipe"));
+        project.save(&path, &model, &free()).unwrap();
+        let reads = (0..5).map(|_| {
+            forget_connections();
+            let opened = Project::open(&path, &free()).unwrap();
+            assert_eq!(opened.solves, count);
+            let pages = pages_fetched(1);
+            drop(opened);
+            pages
+        });
+        middle(reads.collect())
+    });
+    println!("Open pages (median, spread) for 1, 16, 256, 1024 solves: {pages:?}");
+    assert!(pages[2].0 <= pages[1].0 + 12, "{pages:?}");
+    assert!(pages[3].0 <= pages[2].0 + 12, "{pages:?}");
 }
 
 #[test]
@@ -1497,4 +1726,834 @@ fn sign_order_stays_within_the_stored_grant_for_long_combination_statements() {
         assert!(measured <= price, "{name} held {measured} of {price}");
         assert_eq!(pool.now(), 0);
     }
+}
+
+#[test]
+fn warning_codes_and_shared_references_are_covered_even_without_result_rows() {
+    let _alone = alone();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let state = project.record_state(&model, &free()).unwrap();
+    let kinds = kinds();
+    let bases = [Basis::new("load_case", "SUS:1")];
+    let mut all = rows(1.);
+    for row in &mut all {
+        row.id = "shared".into();
+    }
+    let messages: Vec<_> = (0..5000)
+        .map(|i| {
+            serde_json::json!({
+                "code":format!("WARNING_{i}"),"severity":"warning",
+                "affected_refs":[format!("node-{i}"),"shared"]
+            })
+        })
+        .collect();
+    let shared = serde_json::json!({"diagnostics":messages}).to_string();
+    // Why: A single warning can need more string slots than the fixed allowance covers.
+    let crowded = serde_json::json!({"diagnostics":[{
+        "code":"MANY_REFS","severity":"warning","affected_refs":vec![""; 262_145]
+    }]})
+    .to_string();
+    for (name, data, context, count) in [
+        ("zero", &[][..], &shared, 5000),
+        ("many", all.as_slice(), &shared, 0),
+        ("crowded", &[][..], &crowded, 1),
+    ] {
+        let table = telling(context, name, &state, data, false);
+        project
+            .record_solve(
+                NewSolve {
+                    state: &state,
+                    model: &model,
+                    table: &table,
+                    mode: "sparse_interactive",
+                    solver: Solver::Person,
+                    build: "trial",
+                    cases: cases(),
+                },
+                &free(),
+            )
+            .unwrap();
+        let stored = project.table(name).unwrap();
+        let ordinary = stored.price(&Need::Rows(1)).unwrap();
+        let price = stored.price(&Need::Warnings).unwrap();
+        assert!(price > ordinary);
+        project.verify(name, &free()).unwrap();
+        metered(name, |pool| {
+            stored.read(kinds.clone(), 3, Need::Warnings, pool, |reader| {
+                let codes = reader.warnings_of_no_case(&bases)?;
+                assert_eq!(codes.len(), count);
+                Ok(serde_json::json!({"identity":reader.identity(),"warnings_of_no_case":codes}))
+            })
+        });
+        let asked = Pool::of(price - 1);
+        assert!(matches!(
+            stored.read(
+                kinds.clone(),
+                3,
+                Need::Warnings,
+                &asked,
+                |_| -> Result<(), String> { panic!("read warnings without their grant") }
+            ),
+            Err(ProjectError::Memory { .. })
+        ));
+        assert_eq!(asked.now(), 0);
+        assert_eq!(stored.price(&Need::Rows(1)).unwrap(), ordinary);
+    }
+}
+
+#[test]
+fn warning_classification_fits_the_messages_and_evaluation_grants() {
+    use serde_json::json;
+
+    let _alone = alone();
+    watch();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let folder = Folder::new();
+    let kinds = kinds();
+    let example = &kinds.get("displacement_magnitude").unwrap().example;
+    let mut excess = Vec::new();
+    let mut check = |name: &str, rows: &[Row], cases: &[Basis], context: String, count: usize| {
+        let fresh = telling(&context, name, &state, rows, false);
+        let before = NOW.load(Ordering::SeqCst);
+        let (expected, high) = peak(|| fresh.warnings(cases).unwrap());
+        let retained = NOW.load(Ordering::SeqCst) - before;
+        println!("{name} frame retained {retained}, peak {high}");
+        if let Some(first) = rows.first() {
+            // Why: Raising the grant cannot fix a reader that still builds the product of cases and codes.
+            let bytes: usize = expected
+                .of(first.basis_ref.as_ref().unwrap())
+                .map(str::len)
+                .sum();
+            assert!(
+                high < (rows.len() * bytes) as u64,
+                "{name} expanded all codes"
+            );
+        }
+        let path = folder.file(name);
+        let project = Project::new().unwrap();
+        project.record_state(&model, &free()).unwrap();
+        project
+            .record_solve(
+                NewSolve {
+                    state: &state,
+                    model: &model,
+                    table: &fresh,
+                    mode: "",
+                    solver: Solver::Person,
+                    build: "trial",
+                    cases: vec![],
+                },
+                &free(),
+            )
+            .unwrap();
+        project.save(&path, &model, &free()).unwrap();
+        drop(project);
+        let opened = Project::open(&path, &free()).unwrap();
+        let stored = opened.project.table(name).unwrap();
+        // Why: The integrity check is a separate act, paid for once before either reading.
+        cells();
+        stored
+            .read(kinds.clone(), 3, Need::Rows(0), &free(), |_| Ok(()))
+            .unwrap();
+        assert_eq!(cells().len(), rows.len());
+        let groups = rows
+            .iter()
+            .map(|row| (row.basis_ref.clone(), row.kind.clone()))
+            .collect();
+        for need in [Need::Messages, Need::Evaluation(groups)] {
+            let what = if need == Need::Messages {
+                "messages"
+            } else {
+                "evaluation"
+            };
+            let price = stored.price(&need).unwrap();
+            let short = Pool::of(price - 1);
+            assert!(matches!(
+                stored.read(
+                    kinds.clone(),
+                    3,
+                    need.clone(),
+                    &short,
+                    |_| -> Result<(), String> { panic!("read warnings without their grant") }
+                ),
+                Err(ProjectError::Memory { .. })
+            ));
+            assert_eq!(short.now(), 0);
+            let pool = Pool::of(price);
+            let (answer, measured) = peak(|| {
+                stored.read(kinds.clone(), 3, need, &pool, |held| {
+                    assert_eq!(held.identity(), fresh.identity());
+                    held.warnings(cases)
+                })
+            });
+            let warnings = answer.unwrap();
+            assert_eq!(warnings, expected);
+            assert!(cells().is_empty(), "classification fetched result values");
+            assert_eq!(pool.most(), price);
+            assert_eq!(pool.now(), 0);
+            println!("{name} {what} took {price}, held {measured}");
+            if measured > price {
+                excess.push((name.to_owned(), what, measured - price));
+            }
+            assert_eq!(warnings.of_no_case.len(), usize::from(count == 0));
+            if rows.is_empty() {
+                for case in cases {
+                    assert_eq!(warnings.of(case).count(), count);
+                }
+            } else {
+                for row in rows {
+                    assert_eq!(warnings.of(row.basis_ref.as_ref().unwrap()).count(), count);
+                }
+            }
+        }
+    };
+
+    let shared = |n: usize, width: usize, codes: usize, padding: usize| {
+        let id = format!("result{}", "y".repeat(padding));
+        let cases: Vec<_> = (0..n)
+            .map(|i| {
+                let kind = if i % 2 == 0 {
+                    "load_case"
+                } else {
+                    "combination"
+                };
+                Basis::new(kind, format!("{}{:04}", "x".repeat(padding), i))
+            })
+            .collect();
+        let rows: Vec<_> = cases
+            .iter()
+            .map(|case| Row {
+                id: id.clone(),
+                basis_ref: Some(case.clone()),
+                ..example.clone()
+            })
+            .collect();
+        let diagnostics: Vec<_> = (0..codes)
+            .map(|i| {
+                json!({
+                    "code": format!("{i:04}{}", "W".repeat(width-4)),
+                    "severity": "warning", "affected_refs": [&id]
+                })
+            })
+            .collect();
+        (rows, cases, json!({"diagnostics":diagnostics}).to_string())
+    };
+    for (name, n, width, codes, padding) in [
+        ("shared", 256, 16384, 1, 0),
+        ("long-code", 256, 40960, 1, 0),
+        ("many-codes", 256, 12, 768, 0),
+        ("long-names", 64, 8192, 2, 1024),
+    ] {
+        let (rows, cases, context) = shared(n, width, codes, padding);
+        check(name, &rows, &cases, context, codes);
+    }
+
+    let one_warning = |refs: Vec<String>| {
+        json!({"diagnostics":[{
+            "severity":"warning", "code":"MODEL", "affected_refs":refs
+        }]})
+        .to_string()
+    };
+    check(
+        "repeated",
+        &[],
+        &[],
+        one_warning(vec![String::new(); 262_145]),
+        0,
+    );
+    check(
+        "distinct",
+        &[],
+        &[],
+        one_warning((0..262_145).map(|i| format!("{i:x}")).collect()),
+        0,
+    );
+    let named: Vec<_> = (0..8192).map(|i| format!("{i:x}")).collect();
+    let both: Vec<_> = named
+        .iter()
+        .flat_map(|id| ["load_case", "combination"].map(|ty| Basis::new(ty, id)))
+        .collect();
+    check("direct", &[], &both, one_warning(named), 1);
+    let absent: Vec<_> = (0..4096)
+        .map(|i| Basis::new("load_case", format!("{i}{}", "x".repeat(3072))))
+        .collect();
+    check(
+        "unrelated",
+        &[],
+        &absent,
+        one_warning(vec!["unknown".into()]),
+        0,
+    );
+    let (rows, mut cases, context) = shared(16, 16_384, 1, 0);
+    cases.extend(absent);
+    cases.extend((0..4096).map(|_| Basis::new("load_case", "0000")));
+    check("excess", &rows, &cases, context, 1);
+    assert!(excess.is_empty(), "exceeded warning grants by {excess:?}");
+}
+
+#[test]
+fn recording_repeated_blockers_stays_inside_its_grant() {
+    use swbpipe_project_store::{CaseEnd, CaseOutcome};
+
+    let _alone = alone();
+    watch();
+    let mut data = support::complete();
+    let reason = "a\\b\"\n".repeat(16_384);
+    let places = vec!["some".to_string(); 8193];
+    let mut outcomes = Vec::new();
+    for (kind, basis) in [("case", "load_case"), ("combination", "combination")] {
+        let mut matching = data.records.iter().filter(|row| row.kind == kind);
+        let template = matching.next().unwrap().clone();
+        for i in 1 + matching.count()..24 {
+            let mut row = template.clone();
+            row.id = format!("{kind}-{i}");
+            data.records.push(row);
+        }
+        for row in data.records.iter().filter(|row| row.kind == kind) {
+            outcomes.push(CaseOutcome {
+                basis: basis.into(),
+                id: row.id.clone(),
+                result: CaseEnd::NotSolved {
+                    reason: reason.clone(),
+                    places: places.clone(),
+                },
+            });
+        }
+    }
+    let model = Model::from_records(data).unwrap();
+    let state = model.state_id();
+    let context = serde_json::json!({"diagnostics": [{
+        "code":"BLOCK", "severity":"blocking", "message":reason, "affected_refs":places
+    }]})
+    .to_string();
+    let blocked = telling(&context, "blocked", &state, &[], false);
+    let record_blocked = |pool: &Pool, allowed: bool| {
+        let project = Project::new().unwrap();
+        record(&project, &model, "prior", &rows(1.0)[..1]);
+        let prior = project.table("prior").unwrap();
+        let before = project.history(&free()).unwrap();
+        prior
+            .read(kinds(), 3, Need::Rows(1), &free(), |reader| {
+                let page = reader.page(&query(None, 1))?;
+                // Why: The caller already holds the outcomes before the store starts using its grant.
+                let solve = NewSolve {
+                    state: &state,
+                    model: &model,
+                    table: &blocked,
+                    mode: "sparse_interactive",
+                    solver: Solver::Person,
+                    build: "trial",
+                    cases: outcomes.clone(),
+                };
+                cells();
+                let (answer, live) =
+                    support::below::live_peak(|| project.record_solve(solve, pool));
+                assert!(cells().is_empty());
+                if allowed {
+                    answer.unwrap();
+                    println!("Repeated blocker took {}, held {live}", pool.most());
+                    assert!(live <= pool.most());
+                    let history = project.history(&free()).unwrap();
+                    assert_eq!(history[0].solves[1].cases, outcomes);
+                    assert_eq!(history[0].solves[1].rows, 0);
+                    assert_eq!(project.context("blocked", &free()).unwrap(), context);
+                } else {
+                    assert!(matches!(answer, Err(ProjectError::Memory { .. })));
+                    assert!(live < 512 * 1024, "loaded {live} bytes before the grant");
+                    assert_eq!(pool.now(), 0);
+                    assert_eq!(project.history(&free()).unwrap(), before);
+                    assert!(project.table("blocked").is_err());
+                }
+                assert_eq!(page.rows[0].row, reader.page(&query(None, 1))?.rows[0].row);
+                Ok(())
+            })
+            .unwrap();
+    };
+    let measured = free();
+    record_blocked(&measured, true);
+    let taken = measured.most();
+    assert_eq!(measured.now(), 0);
+    record_blocked(&Pool::of(taken), true);
+    record_blocked(&Pool::of(taken - 1), false);
+    record_blocked(&Pool::of(0), false);
+}
+
+#[test]
+fn borrowed_history_and_page_keep_their_grants_and_typed_refusals() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "one", &rows(1.0));
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let project = Project::open(&path, &free()).unwrap().project;
+    let table = project.table("one").unwrap();
+    let kinds = kinds();
+    let expected = project.history(&free()).unwrap();
+    cells();
+
+    // Why: Account separately for the first integrity check of every stored result.
+    table
+        .read(kinds.clone(), 0, Need::Rows(0), &free(), |_| Ok(()))
+        .unwrap();
+    assert_eq!(cells().len(), table.len());
+
+    metered("borrowed history", |pool| {
+        let result = project.with_history(pool, |states| {
+            assert!(pool.now() > 0);
+            assert_eq!(states, expected);
+            assert_eq!(project.table("one").unwrap().len(), table.len());
+        });
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        result
+    });
+    metered("page with its model", |pool| {
+        let result =
+            table.read_with_model(kinds.clone(), 0, Need::Rows(3), pool, |held, source| {
+                assert!(pool.now() > table.price(&Need::Rows(3)).unwrap());
+                assert_eq!(source.state_id(), state);
+                assert_eq!(held.page(&query(None, 3))?.rows.len(), 3);
+                Ok(())
+            });
+        assert_eq!(cells().len(), if result.is_ok() { 3 } else { 0 });
+        assert_eq!(pool.now(), 0);
+        result
+    });
+
+    let pool = free();
+    let refused = project.with_history(&pool, |_| Err::<(), _>("cancelled"));
+    assert!(matches!(refused, Ok(Err("cancelled"))));
+    assert_eq!(pool.now(), 0);
+    let refused = table.read_with_model(kinds.clone(), 0, Need::Rows(3), &pool, |_, _| {
+        Err::<(), _>("cancelled".into())
+    });
+    assert!(matches!(refused, Err(ProjectError::Refused(reason)) if reason == "cancelled"));
+    assert_eq!(pool.now(), 0);
+    assert!(cells().is_empty());
+
+    // Why: A solve checked earlier must still reject a changed backing file.
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("INSERT INTO annotation VALUES ('solve:one', 'theirs', '[]', '', '')")
+        .unwrap();
+    let history = project.with_history(&pool, |_| panic!("lent stale history"));
+    assert!(matches!(history, Err(ProjectError::Rewritten)));
+    let page: Result<(), _> = table.read_with_model(kinds, 0, Need::Rows(3), &pool, |_, _| {
+        panic!("lent a stale page")
+    });
+    assert!(matches!(page, Err(ProjectError::Rewritten)));
+    assert!(cells().is_empty());
+    assert_eq!(pool.now(), 0);
+}
+
+fn check_history_grant(project: &Project, check: impl Fn(&swbpipe_project_store::StateHead)) {
+    let read = |pool: &Pool| {
+        cells();
+        let (answer, held) = peak(|| project.history(pool));
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        (answer, held)
+    };
+    let measured = free();
+    let (history, held) = read(&measured);
+    let taken = measured.most();
+    println!("History took {taken}, held {held}");
+    assert!(held <= taken, "history held {held} of {taken}");
+    let history = history.unwrap();
+    assert_eq!(history.len(), 1);
+    check(&history[0]);
+    for limit in [taken - 1, 0] {
+        let (refused, held) = read(&Pool::of(limit));
+        assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+        assert!(held < 512 * 1024, "loaded {held} bytes before the grant");
+    }
+    let (exact, held) = read(&Pool::of(taken));
+    assert!(held <= taken);
+    assert_eq!(exact.unwrap(), history);
+}
+
+#[test]
+fn history_holds_the_places_and_warnings_of_each_case_inside_its_grant() {
+    use swbpipe_project_store::{CaseEnd, CaseOutcome};
+    let _alone = alone();
+    watch();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "prior", &rows(1.0)[..1]);
+    let prior = project.context("prior", &free()).unwrap();
+    // Why: The growing list briefly holds both allocations alongside the input text.
+    let mut places = vec![String::new(); 174_761];
+    let outcomes: Vec<_> = model
+        .records()
+        .records
+        .iter()
+        .filter_map(|row| {
+            let (basis, result) = match row.kind.as_str() {
+                "case" => (
+                    "load_case",
+                    CaseEnd::NotSolved {
+                        reason: "blocked".into(),
+                        places: std::mem::take(&mut places),
+                    },
+                ),
+                "combination" => (
+                    "combination",
+                    CaseEnd::SolvedWithWarning {
+                        warnings: vec!["w".into(); 43_691],
+                    },
+                ),
+                _ => return None,
+            };
+            Some(CaseOutcome {
+                basis: basis.into(),
+                id: row.id.clone(),
+                result,
+            })
+        })
+        .collect();
+    let mut row = rows(1.0).remove(0);
+    row.basis_ref = Some(Basis::new("combination", "combination"));
+    let solved = table("next", &state, &[row], false);
+    project
+        .record_solve(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &solved,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "trial",
+                cases: outcomes.clone(),
+            },
+            &free(),
+        )
+        .unwrap();
+    project.verify("next", &free()).unwrap();
+    let check = |project: &Project, saved| {
+        check_history_grant(project, |head| {
+            assert_eq!(head.state, state);
+            assert_eq!(head.solves.len(), 2);
+            assert_eq!(head.solves[0].cases, cases());
+            assert_eq!(head.solves[1].cases, outcomes);
+            assert_eq!(head.solves[1].rows, 1);
+            assert_eq!(head.solves[1].saved, saved);
+        });
+    };
+    check(&project, false);
+    assert_eq!(project.context("prior", &free()).unwrap(), prior);
+    assert!(cells().is_empty());
+    let folder = Folder::new();
+    let path = folder.file("cases.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    check(&opened, true);
+    assert_eq!(opened.context("prior", &free()).unwrap(), prior);
+    assert!(!cells().is_empty());
+}
+
+#[test]
+fn history_holds_the_growing_list_of_tags_inside_its_grant() {
+    let _alone = alone();
+    watch();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "prior", &rows(1.0)[..1]);
+    let mut label = Annotation {
+        name: "operating".into(),
+        tags: vec![String::new(); 262_144],
+        notes: "first run".into(),
+    };
+    label.tags.push("a".into());
+    project.label_solve("prior", &label, &free()).unwrap();
+    let check = |head: &swbpipe_project_store::StateHead| assert_eq!(head.solves[0].label, label);
+    check_history_grant(&project, check);
+    let folder = Folder::new();
+    let path = folder.file("labels.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    check_history_grant(&opened, check);
+}
+
+#[test]
+fn history_holds_one_case_full_of_places_inside_its_grant() {
+    use swbpipe_project_store::{CaseEnd, CaseOutcome};
+
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("places.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let state = project.record_state(&model, &free()).unwrap();
+    // Why: Growing one list just past a power of two leaves no other list's allowance to borrow.
+    let outcomes = vec![CaseOutcome {
+        basis: "load_case".into(),
+        id: "case".into(),
+        result: CaseEnd::NotSolved {
+            reason: "blocked".into(),
+            places: vec![String::new(); 131_073],
+        },
+    }];
+    let blocked = table("blocked", &state, &[], false);
+    project
+        .record_solve(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &blocked,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "trial",
+                cases: outcomes.clone(),
+            },
+            &free(),
+        )
+        .unwrap();
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    check_history_grant(&opened, |head| {
+        assert_eq!(head.solves.len(), 1);
+        assert_eq!(head.solves[0].cases, outcomes);
+    });
+}
+
+#[test]
+fn history_rejects_malformed_case_lists_inside_its_grant() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("history.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "earlier", &rows(1.0)[..1]);
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+
+    // Why: The record is readable as JSON, but each place must be a string.
+    let item = format!("{}0{}", "[".repeat(110), "]".repeat(110));
+    let places = vec![item.as_str(); 4500].join(",");
+    damage(
+        &path,
+        &format!(
+            "UPDATE solve SET head = json_set(head, '$.cases[2].result.places', json('[{places}]'))"
+        ),
+    );
+    let read = |limit| {
+        let project = Project::open(&path, &free()).unwrap().project;
+        let pool = Pool::of(limit);
+        cells();
+        let (answer, held) = support::below::live_peak(|| project.history(&pool));
+        let taken = pool.most();
+        println!("Case list limit {limit}, took {taken}, held {held}");
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        if taken == 0 {
+            assert!(held < 512 * 1024, "loaded {held} before the grant");
+        } else {
+            assert!(held <= taken, "history held {held} of {taken}");
+        }
+        (answer, taken)
+    };
+    let (answer, taken) = read(u64::MAX);
+    assert!(matches!(answer, Err(ProjectError::Damaged(reason)) if reason.contains("earlier")));
+    let (exact, reserved) = read(taken);
+    assert_eq!(reserved, taken);
+    assert!(matches!(exact, Err(ProjectError::Damaged(reason)) if reason.contains("earlier")));
+    for limit in [taken - 1, 0] {
+        assert!(matches!(read(limit).0, Err(ProjectError::Memory { .. })));
+    }
+}
+
+#[test]
+fn history_checks_damaged_fields_inside_its_grant() {
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("sound.swbpipe");
+    let broken = folder.file("broken.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let rows = rows(1.0);
+    // Why: Each solve retains a copy of the same hash. Only the latest save is checked on open.
+    for n in 0..16 {
+        record(&project, &model, &format!("run{n}"), &rows[..1]);
+    }
+    let name = "s".repeat(swbpipe_project_store::NAME_BYTES);
+    record(&project, &model, &name, &rows[..1]);
+    let label = Annotation {
+        name: "Δ".repeat(4096),
+        tags: vec!["t".repeat(4096)],
+        notes: "note".repeat(4096),
+    };
+    project.label_solve(&name, &label, &free()).unwrap();
+    project.save(&path, &model, &free()).unwrap();
+    project
+        .save(&path, &changed(&model, 44.0), &free())
+        .unwrap();
+    let sound = Project::open(&path, &free()).unwrap().project;
+    metered("healthy history", |pool| sound.history(pool));
+    let healthy = free();
+    let history = sound.history(&healthy).unwrap();
+    assert_eq!(history[0].solves.last().unwrap().label, label);
+
+    for (table, column) in [
+        ("state", "recorded"),
+        ("state", "hash"),
+        ("state", "digest"),
+        ("save", "digest"),
+        ("save", "recorded"),
+        ("annotation", "digest"),
+        ("annotation", "target"),
+        ("save", "state"),
+        ("solve", "state"),
+        ("solve", "layout"),
+        ("layout", "rows"),
+    ] {
+        std::fs::copy(&path, &broken).unwrap();
+        let filter = if table == "annotation" {
+            ""
+        } else {
+            "WHERE id = 1"
+        };
+        // Why: Embedded zeros distinguish the byte size from SQLite's text length.
+        damage(
+            &broken,
+            &format!("UPDATE {table} SET {column} = CAST(zeroblob(10000000) AS TEXT) {filter}"),
+        );
+        let project = Project::open(&broken, &free()).unwrap().project;
+        let read = |limit| {
+            let pool = Pool::of(limit);
+            cells();
+            let (answer, held) = peak(|| project.history(&pool));
+            let taken = pool.most();
+            println!("{table}.{column} limit {limit}, took {taken}, held {held}");
+            assert!(cells().is_empty());
+            assert_eq!(pool.now(), 0);
+            (answer, taken, held)
+        };
+        let (answer, taken, held) = read(healthy.most());
+        assert!(
+            matches!(answer, Err(ProjectError::Damaged(_))),
+            "{table}.{column}"
+        );
+        assert!(held <= taken, "{table}.{column} held {held} of {taken}");
+        let (exact, _, held) = read(taken);
+        assert!(matches!(exact, Err(ProjectError::Damaged(_))));
+        assert!(held <= taken);
+        for limit in [taken - 1, 0] {
+            let (refused, _, held) = read(limit);
+            assert!(matches!(refused, Err(ProjectError::Memory { .. })));
+            assert!(held < 512 * 1024, "loaded {held} bytes before the grant");
+        }
+    }
+}
+
+#[test]
+fn opening_checks_only_the_latest_save_inside_its_grant() {
+    use rusqlite::types::Type;
+
+    let _alone = alone();
+    watch();
+    let folder = Folder::new();
+    let path = folder.file("sound.swbpipe");
+    let broken = folder.file("broken.swbpipe");
+    let first = Model::from_records(support::complete()).unwrap();
+    let last = changed(&first, 44.0);
+    {
+        let project = Project::new().unwrap();
+        project.save(&path, &first, &free()).unwrap();
+        project.save(&path, &last, &free()).unwrap();
+    }
+    let open = |path: &Path, limit| {
+        let pool = Pool::of(limit);
+        cells();
+        let (answer, held) = support::below::live_peak(|| Project::open(path, &pool));
+        let taken = pool.most();
+        println!("Open limit {limit}, took {taken}, held {held}");
+        assert!(cells().is_empty());
+        assert_eq!(pool.now(), 0);
+        if taken == 0 {
+            assert!(held < 512 * 1024, "loaded {held} before the grant");
+        } else {
+            assert!(held <= taken, "opening held {held} of {taken}");
+        }
+        (answer, taken)
+    };
+    let (opened, full) = open(&path, u64::MAX);
+    assert_eq!(opened.unwrap().model.stored(), last.stored());
+    assert_eq!(open(&path, full).0.unwrap().model.stored(), last.stored());
+    for limit in [full - 1, 0] {
+        assert!(matches!(
+            open(&path, limit).0,
+            Err(ProjectError::Memory { .. })
+        ));
+    }
+    for (table, column, wrong_type) in [
+        ("save", "recorded", None),
+        ("save", "digest", None),
+        ("state", "hash", None),
+        ("save", "state", Some(Type::Text)),
+        ("save", "state", Some(Type::Blob)),
+        ("state", "bytes", Some(Type::Text)),
+        ("state", "bytes", Some(Type::Blob)),
+        ("state", "bytes", Some(Type::Real)),
+        ("state", "weight", Some(Type::Text)),
+        ("state", "weight", Some(Type::Blob)),
+        ("state", "weight", Some(Type::Real)),
+    ] {
+        println!("Damaged {table}.{column} {wrong_type:?}");
+        std::fs::copy(&path, &broken).unwrap();
+        let value = match wrong_type {
+            Some(Type::Blob) => "zeroblob(10000000)",
+            Some(Type::Real) => "1.5",
+            _ => "CAST(zeroblob(10000000) AS TEXT)",
+        };
+        damage(
+            &broken,
+            &format!("UPDATE {table} SET {column} = {value} WHERE id = 2"),
+        );
+        let check = |limit| {
+            let (answer, taken) = open(&broken, limit);
+            let refusal = answer.err().expect("opened a damaged latest save");
+            if let Some(expected) = wrong_type {
+                assert!(matches!(
+                    refusal,
+                    ProjectError::Database(rusqlite::Error::InvalidColumnType(_, name, kind))
+                        if name == column && kind == expected
+                ));
+            } else {
+                assert!(matches!(refusal, ProjectError::Damaged(_)));
+                assert!(refusal.to_string().contains("save 2"));
+            }
+            taken
+        };
+        let fixed = check(full);
+        assert!(fixed < full);
+        assert_eq!(check(fixed), fixed);
+        for limit in [fixed - 1, 0] {
+            assert!(matches!(
+                open(&broken, limit).0,
+                Err(ProjectError::Memory { .. })
+            ));
+        }
+    }
+    // Why: The earlier save belongs to history. It must not prevent opening the latest model.
+    std::fs::copy(&path, &broken).unwrap();
+    damage(
+        &broken,
+        "UPDATE save SET recorded = CAST(zeroblob(10000000) AS TEXT) WHERE id = 1",
+    );
+    let opened = open(&broken, full).0.unwrap();
+    assert_eq!(opened.model.stored(), last.stored());
+    assert!(matches!(
+        opened.project.history(&free()),
+        Err(ProjectError::Damaged(_))
+    ));
 }

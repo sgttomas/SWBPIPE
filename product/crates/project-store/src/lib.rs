@@ -33,7 +33,7 @@ pub use model_document_file::{Opened, open};
 pub use model_document_save::{Saved, save};
 pub use model_document_shape::FileError;
 pub use model_document_version::FileIdentity;
-pub use project_open::{OpenedProject, Project, ProjectError, ProjectFile};
+pub use project_open::{OpenedProject, Project, ProjectError, ProjectFile, ProjectSnapshot};
 pub use project_save::SavedProject;
 pub use results_read::{Need, SolveTable};
 pub use runs::{

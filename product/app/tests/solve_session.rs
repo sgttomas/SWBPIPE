@@ -286,10 +286,11 @@ fn exercise_service<D: open_pipe_stress_operation_applier::editor::Document + se
             refuses(absent);
         }
     }
-    if matches!(name, "open_model" | "save_model") {
+    if matches!(name, "open_model" | "save_model" | "open_project" | "save_project") {
         assert!(actor.is_none());
         let refusal = command(session, None, name, &valid).unwrap_err();
-        assert_eq!(refusal, "Use the window to choose a model file");
+        let kind = if name.ends_with("_project") { "project" } else { "model" };
+        assert_eq!(refusal, format!("Use the window to choose a {kind} file"));
         assert!(exercised.insert(name.to_owned()));
         #[cfg(feature = "native-smoke")]
         return session.native_smoke_document(name, &valid.to_string(), &|_| Ok(None)).unwrap();
@@ -575,13 +576,29 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(s.current().0, 8);
         assert_eq!(discarded["current"], false);
         assert!(s.solved(id, 2).is_err());
+        let history = call("read_project_history", json!({}));
+        assert_eq!(history["states"][0]["solves"][0]["solve"], id);
+        let warnings = call("read_project_warnings", page["identity"].clone());
+        assert_eq!(warnings["identity"], page["identity"]);
+        assert_eq!(warnings["current"], false);
+        assert_eq!(warnings["project_revision"], 8);
+        assert!(warnings["warnings_of_no_case"].is_array());
+        let kept = call("read_project_page", json!({"solve":id,"revision":2,
+            "state":snapshot.state_id(),
+            "query":{"offset":0,"limit":1,"filter":{"kinds":[kind],"entities":["tip"]}}}));
+        assert_eq!(kept["identity"], page["identity"]);
+        assert_eq!(kept["rows"], page["rows"]);
+        assert_eq!(kept["current"], false);
         if !automated {
-            for action in ["open_model", "save_model"] {
+            for action in ["open_model", "save_model", "open_project", "save_project"] {
                 let answer = call(action, json!({}));
                 #[cfg(feature = "native-smoke")]
                 assert_eq!(answer, Value::Null);
                 #[cfg(not(feature = "native-smoke"))]
-                assert_eq!(answer, "Use the window to choose a model file");
+                {
+                    let kind = if action.ends_with("_project") { "project" } else { "model" };
+                    assert_eq!(answer, format!("Use the window to choose a {kind} file"));
+                }
             }
             assert_eq!(call("stop_request", json!(host.key()))["event"], "ended");
         }
@@ -1209,7 +1226,12 @@ fn a_fifth_solve_needs_an_explicit_discard_of_one_completed_preview() {
         }
         signed(&read(&still_reading), 1.);
         drop(still_reading);
+        assert_eq!(s.unsaved(), dirty);
         let fifth = solved(3);
+        let mut after_fifth = s.unsaved();
+        assert!(after_fifth.remove(&Work::Solve(fifth.clone())).is_some());
+        assert_eq!(after_fifth, dirty);
+        let after_fifth = s.unsaved();
         for (id, at, sign) in [
             (&first, 2, 1.),
             (&current, 3, -1.),
@@ -1219,10 +1241,11 @@ fn a_fifth_solve_needs_an_explicit_discard_of_one_completed_preview() {
             signed(&read(&s.solved(id, at).unwrap()), sign);
         }
         assert!(solve(3).unwrap_err().contains("RetentionFull"));
+        assert_eq!(s.unsaved(), after_fifth);
         assert_eq!(discard(&current, 3).unwrap()["current"], true);
         assert_eq!(s.current().0, revision);
         assert_eq!(s.current().1.stored(), model.stored());
-        assert_eq!(s.unsaved(), dirty);
+        assert_eq!(s.unsaved(), after_fifth);
     }
 }
 

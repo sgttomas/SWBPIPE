@@ -1,3 +1,5 @@
+import {PressureCurrent, PressureList, pressureIds, regionPrompt} from "./PressureList.js";
+import {RecordOptions, identityLabel} from "../entry/recordOptions.js";
 import { useEffect, useId, useState } from "react";
 import { rowName, type TableRow } from "@swbpipe/tables";
 import { Commit, Current, Input, quantity, text } from "../entry/controls.js";
@@ -77,7 +79,7 @@ function MaterialInputs({read,material}:Pick<EntryProps,"read"> & {material?:Tab
 
 export function MaterialConstitutiveForm({material,read}:Pick<EntryProps,"read"> & {material:TableRow}) {
   return <section aria-label="Exact material constitutive inputs">
-    <Current row={material} fields={MATERIAL_KEYS}/>
+    <Current row={material} recordPrompt="Choose…" fields={MATERIAL_KEYS}/>
     <Commit label="Apply constitutive properties" build={data => ({
       operation:"set_field",arguments:{target:material.id,record:"material",values:checkedMaterial(data,material)},
     })}>
@@ -115,11 +117,13 @@ export function pressureProfileLine(project:TableRow):string | null {
 export type PressureOpenItem = Readonly<{ kind: "allowance" | "regions" | "shear"; id?: string; text: string }>;
 export function pressureOpenItems(project:TableRow, records:readonly TableRow[]): PressureOpenItem[] {
   if (!isPressureV3(project)) return [];
+  // Why: An entered name or number can equal the ID. Format only the fallback supplied to rowName.
+  const title = (row:TableRow) => rowName({...row,id:identityLabel(row.id)});
   return [
     ...records.filter(row => row.kind === "section" && !row.fields.corrosion_allowance?.entered)
-      .map(row => ({ kind: "allowance" as const, id: row.id, text: `${rowName(row)} has not been given a corrosion allowance` })),
+      .map(row => ({ kind: "allowance" as const, id: row.id, text: `${title(row)} has not been given a corrosion allowance` })),
     ...records.filter(row => row.kind === "case" && !row.fields.pressure_regions?.entered)
-      .map(row => ({ kind: "regions" as const, id: row.id, text: `${rowName(row)} has not been given pressure regions` })),
+      .map(row => ({ kind: "regions" as const, id: row.id, text: `${title(row)} has not been given pressure regions` })),
     ...(documentShearModel(project) ? [] : [{ kind: "shear" as const, text: "Choose whether shear deformation is included." }])
   ];
 }
@@ -176,8 +180,7 @@ export function PressureAuthoringPanel(props:EntryProps) {
     <JointPressureModelEditor {...props}/>
     <label>Pressure case
       <select aria-label="Pressure case" value={caseId} onChange={event => setCase(event.target.value)}>
-        <option value="">Choose…</option>
-        {cases.map(row => <option key={row.id}>{row.id}</option>)}
+        <RecordOptions ids={cases.map(row => row.id)}/>
       </select>
     </label>
     {loadCase && <PressureRegionsEditor key={loadCase.id} loadCase={loadCase} records={records}/>}
@@ -189,24 +192,24 @@ export function caseRegions(loadCase:TableRow, pressure_regions:readonly string[
 }
 
 export function PressureRegionsEditor({loadCase,records}:{loadCase:TableRow;records:readonly TableRow[]}) {
+  const title = rowName(loadCase);
   const current = loadCase.fields.pressure_regions?.entered?.value;
   const ids:string[] = Array.isArray(current) ? current : [];
   const regions = records.filter(row => row.kind === "pressure_region");
+  const regionIds = regions.map(row => row.id);
   const [edit,setEdit] = useState("");
   const region = regions.find(row => row.id === edit);
-  return <section aria-label="Case pressure regions"><h4>Pressure regions — {rowName(loadCase)}</h4>
+  return <section aria-label="Case pressure regions"><h4>Pressure regions — {title === loadCase.id ? identityLabel(loadCase.id) : title}</h4>
     <p data-testid="pressure-regions-fact">{pressureRegionsFact(loadCase)}</p>
     <p>{PRESSURE_REGION_DEFINITION}</p>
-    <Current row={loadCase} fields={["pressure_regions","pressure_condition"]}/>
-    {ids.filter(id => id !== edit).map(id => <Current key={id} row={regions.find(row => row.id === id)}/>)}
+    <PressureCurrent row={loadCase}/>
+    {ids.filter(id => id !== edit).map(id => <PressureCurrent key={id} row={regions.find(row => row.id === id)}/>)}
     <Commit label="Use existing pressure regions" build={data => {
-      const next = text(data,"pressure_regions").split("\n").map(id => id.trim());
-      if (next.some(id => !regions.some(row => row.id === id))) throw Error("Choose an existing region for each line.");
+      const next = pressureIds(data,"pressure_regions",regionIds);
+      if (!next || next.some(id => !regionIds.includes(id))) throw Error("Choose an existing region for each line.");
       return caseRegions(loadCase,next);
     }}>
-      <label>Pressure region IDs in order, one per line
-        <textarea aria-label="Pressure region IDs" name="pressure_regions" required/>
-      </label>
+      <PressureList field="pressure_regions" options={regionIds}/>
     </Commit>
     <Commit label="Set no pressure regions" build={() => caseRegions(loadCase,[])}/>
     {Array.isArray(current) && <Commit label="Remove pressure region choice" build={() => ({
@@ -214,8 +217,7 @@ export function PressureRegionsEditor({loadCase,records}:{loadCase:TableRow;reco
     })}/>}
     <label>Pressure region to edit
       <select aria-label="Pressure region to edit" value={edit} onChange={event => setEdit(event.target.value)}>
-        <option value="">Add a pressure region to this case</option>
-        {regions.map(row => <option key={row.id}>{row.id}</option>)}
+        <RecordOptions ids={regionIds} prompt={regionPrompt}/>
       </select>
     </label>
     <RegionForm key={edit} records={records} region={region} attach={id => caseRegions(loadCase,[...ids,id])}/>

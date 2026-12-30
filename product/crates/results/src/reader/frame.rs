@@ -53,7 +53,7 @@ fn read_word(data: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes(field(data, offset))
 }
 
-fn finite(value: f64) -> Result<f64, String> {
+pub(super) fn finite(value: f64) -> Result<f64, String> {
     value
         .is_finite()
         .then_some(value)
@@ -145,14 +145,8 @@ impl Builder {
         if self.written >= self.count {
             return Err("Too many published results".into());
         }
-        let number = row
-            .value
-            .map(finite)
-            .transpose()?
-            .map_or(ABSENT, f64::to_bits);
-        if let Some(body) = &row.component_body {
-            finite(body.stiffness_scale)?;
-        }
+        let number = row.amount()?.map_or(ABSENT, f64::to_bits);
+        row.check_scale()?;
         let at = HEADER + self.written * WIDTH;
         self.data[at..at + 8].copy_from_slice(&number.to_le_bytes());
         self.label(Id, row.id)?;
@@ -452,11 +446,15 @@ impl Frame {
         })
     }
 
+    pub(super) fn checked_directory(&self) -> Result<(), String> {
+        self.directory.clone()
+    }
+
     fn visit_groups<'a>(
         &'a self,
         mut visit: impl FnMut(Group<'a>, &'a [u8]) -> Result<(), String>,
     ) -> Result<(), String> {
-        self.directory.clone()?;
+        self.checked_directory()?;
         let mut remaining = &self.data[self.index..];
         // Why: The complete directory was checked on these immutable bytes before any lookup.
         while !remaining.is_empty() {
@@ -472,7 +470,20 @@ impl Frame {
         Ok(())
     }
 
-    pub(super) fn counts(&self) -> Result<Counts<'_>, String> {
+    /// Visit only the result IDs and basis names in the checked case directory.
+    /// This does not decode values or validate the contents of individual rows.
+    pub fn visit_bases(&self, mut see: impl FnMut(&str, &str, &str)) -> Result<(), String> {
+        // Why: The checked directory already binds each case row to its basis. Only its id is needed.
+        self.visit_groups(|(ty, case, _), words| {
+            for word in words.chunks_exact(WORD) {
+                let ordinal = read_word(word, 0) as usize;
+                see(self.text(ordinal, Id)?, ty, case);
+            }
+            Ok(())
+        })
+    }
+
+    pub(super) fn counts(&self, include_model: bool) -> Result<Counts<'_>, String> {
         let mut groups = BTreeMap::new();
         let mut indexed = 0;
         self.visit_groups(|(ty, id, kind), words| {
@@ -484,7 +495,7 @@ impl Frame {
             Ok(())
         })?;
         // Why: Model-level readings have no basis and are absent from the array directory.
-        if indexed < self.count {
+        if include_model && indexed < self.count {
             for i in self.model_rows() {
                 *groups.entry((None, self.text(i, Kind)?)).or_default() += 1;
             }
@@ -497,7 +508,7 @@ impl Frame {
     }
 
     pub(super) fn model_group(&self, kind: &str) -> Result<Vec<usize>, String> {
-        self.directory.clone()?;
+        self.checked_directory()?;
         let mut ordinals = Vec::new();
         for i in self.model_rows() {
             if self.text(i, Kind)? == kind {
@@ -676,6 +687,10 @@ mod tests {
         );
         assert_eq!(groups[0].count, 3);
         assert!(groups[0].basis.is_none());
+        assert_eq!(
+            serde_json::json!(table.case_quantities().unwrap()),
+            serde_json::json!(&groups[1..])
+        );
         let model = table.model_view_array(groups[0].kind).unwrap();
         let entries = model
             .entries
@@ -764,9 +779,20 @@ mod tests {
         bytes[index + 12..index + 16].copy_from_slice(&0u32.to_le_bytes());
         let invalid = held(bytes, registry.clone());
         assert!(invalid.quantities().is_err());
+        assert!(invalid.case_quantities().is_err());
         assert!(invalid
             .model_view_array("global_nodal_displacement_x")
             .is_err());
+
+        // Why: Distinct directory offsets can still spell the same case and kind.
+        let (mut duplicate, _) = frame();
+        let start = read_word(&duplicate, slot(1, Kind)) as usize * WORD + WORD;
+        let axis = start + "global_nodal_displacement_".len();
+        assert_eq!(duplicate[axis], b'y');
+        duplicate[axis] = b'x';
+        let ambiguous = held(duplicate, registry.clone());
+        assert!(ambiguous.quantities().is_err());
+        assert!(ambiguous.case_quantities().is_err());
 
         let mut unknown = registry
             .get("global_nodal_displacement_x")
@@ -774,6 +800,9 @@ mod tests {
             .example
             .clone();
         unknown.kind = "unlisted".into();
+        assert!(held(single(unknown.clone()), registry.clone())
+            .case_quantities()
+            .is_err());
         assert!(held(single(unknown.clone()), registry.clone())
             .quantities()
             .is_err());
@@ -928,6 +957,29 @@ mod tests {
         let mut frame = Builder::new(1).unwrap();
         frame.push(row).unwrap();
         frame.finish().unwrap()
+    }
+
+    #[test]
+    fn a_warning_follows_the_indexed_result_only_in_a_checked_group() {
+        let context = serde_json::json!({"diagnostics": [
+            {"severity": "warning", "code": "LINKED", "affected_refs": ["row"]}
+        ]});
+        let mut builder = Builder::with_context(2, usize::MAX, context.to_string()).unwrap();
+        let mut model = full_row();
+        model.basis_ref = None;
+        model.id = "model".into();
+        builder.push(model).unwrap();
+        builder.push(full_row()).unwrap();
+        let mut bytes = builder.finish().unwrap();
+        let cases = [Basis::new("load_case", "weight")];
+        let table = held(bytes.clone(), declarations());
+        let warnings = table.warnings(&cases).unwrap();
+        assert_eq!(warnings.of(&cases[0]).collect::<Vec<_>>(), ["LINKED"]);
+
+        // Why: A directory pointing at the model row must not silently lose the case warning.
+        let index = read_word(&bytes, 12) as usize * WORD;
+        bytes[index + 16..index + 20].copy_from_slice(&0u32.to_le_bytes());
+        assert!(held(bytes, declarations()).warnings(&cases).is_err());
     }
 
     #[test]

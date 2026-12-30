@@ -1,15 +1,18 @@
+import {RecordOptions} from "../entry/recordOptions.js";
 import { useId, useState } from "react";
 import type { Entry, EntryProps } from "../entry/types.js";
 import { Commit, Current } from "../entry/controls.js";
 import { boundaryMembers, buildBoundaryBatch, DOFS, emptyBoundaryDraft, memberNotes, type BoundaryDraft } from "./boundaryDraft.js";
 
-function TextField({label,value,choices,onChange}:{
-  label:string; value:string; choices?:string[]; onChange:(value:string)=>void;
+function TextField({label,value,choices,identities,onChange}:{
+  label:string; value:string; choices?:string[]; identities?:boolean; onChange:(value:string)=>void;
 }) {
   return <label>{label}{choices ?
     <select aria-label={label} value={value} onChange={event => onChange(event.target.value)}>
-      <option value="">Choose…</option>
-      {choices.map(choice => <option key={choice}>{choice}</option>)}
+      {identities ? <RecordOptions ids={choices}/> : <>
+        <option value="">Choose…</option>
+        {choices.map(choice => <option key={choice}>{choice}</option>)}
+      </>}
     </select> :
     <input aria-label={label} value={value} onChange={event => onChange(event.target.value)}/>}</label>;
 }
@@ -41,8 +44,8 @@ export function BoundaryAuthoringPanel({records}: EntryProps) {
       <TextField label="Boundary kind" value={draft.kind} choices={["equipment", "equipment_nozzle"]} onChange={value => set("kind", value as BoundaryDraft["kind"])} />
       <TextField label="Equipment reference" value={draft.equipmentReference} onChange={value => set("equipmentReference", value)} />
       {draft.kind === "equipment_nozzle" && <TextField label="Nozzle reference" value={draft.nozzleReference} onChange={value => set("nozzleReference", value)} />}
-      <TextField label="Boundary node" value={draft.node} choices={nodes.map(row => row.id)} onChange={value => set("node",value)}/>
-      <Current row={node} fields={["x","y","z"]}/>
+      <TextField identities label="Boundary node" value={draft.node} choices={nodes.map(row => row.id)} onChange={value => set("node",value)}/>
+      <Current recordPrompt="Choose…" row={node} fields={["x","y","z"]}/>
       <TextField label="Boundary provenance" value={draft.provenance} onChange={value => set("provenance", value)} />
       <TextField label="Boundary coordinate system" value={draft.coordinateSystem} choices={["global"]} onChange={value => set("coordinateSystem", value)} />
       {DOFS.map(dof => {

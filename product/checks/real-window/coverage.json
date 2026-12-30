@@ -112,24 +112,6 @@
         ]
       }
     },
-    "SOW-012": {
-      "parts": {
-        "person": ["X source note", "Y source note", "Z origin"],
-        "assistant": ["X source note", "Y source note", "Z origin"]
-      }
-    },
-    "SOW-014": {
-      "parts": {
-        "blank": ["Target node", "Magnitude"],
-        "missing target": ["Revision"],
-        "missing magnitude": ["Revision"],
-        "reopened": ["Target node", "Magnitude"],
-        "offered": ["Offered default", "study · Near node distance"],
-        "chosen": ["study · Near node distance"],
-        "undone": ["study · Near node distance"],
-        "redone": ["study · Near node distance"]
-      }
-    },
     "SOW-018": {
       "parts": {
         "Straight pipe": [
@@ -254,14 +236,6 @@
         "another-case": ["Window model selection"],
         "load-from-case": ["Window model selection"],
         "load-at-drawing": ["Window model selection"]
-      }
-    },
-    "SOW-022": {
-      "parts": {
-        "person undo": ["Name"],
-        "person redo": ["Name"],
-        "assistant undo": ["Name"],
-        "assistant redo": ["Name"]
       }
     },
     "SOW-025": {
@@ -630,6 +604,22 @@
         "west Mz": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"]
       }
     },
+    "SOW-103": {
+      "parts": {
+        "Solve recorded after saving": ["Solves not saved"],
+        "Save both solves": ["Solves not saved"],
+        "Reopen the history": ["Project states", "Project saves", "Project solves", "Project history"],
+        "State 1": ["State 1", "State 1 model", "State 1 history"],
+        "State 2": ["State 2", "State 2 model", "State 2 history"],
+        "State 3": ["State 3", "State 3 model", "State 3 history"],
+        "Unfiltered first solve": ["Recorded rows"],
+        "Unfiltered second solve": ["Recorded rows"],
+        "Person’s solve": ["Solve 1.1", "Recorded result", "Solved state name", "Model comparison", "Recorded rows", "Recorded value", "Solved entity", "Solved position", "Result case", "Result axes", "Result location", "Result component", "Recorded sign", "Result ID"],
+        "Assistant’s solve": ["Solve 1.2", "Recorded result", "Solved state name", "Recorded rows", "Recorded value"],
+        "Convert the recorded reading": ["Recorded units", "Recorded value"],
+        "Open model after inspection": ["Selected", "Window drawing nodes", "Window drawing symbols"]
+      }
+    },
     "SOW-109": {
       "parts": {
         "bend input": ["Case", "Display units", "Drawing entity", "Drawing member", "Drawing value", "Result rows", "Selected", "Shown value", "Table reading"],
@@ -677,17 +667,11 @@
         "Save in stored units": ["Shown value", "CSV save"]
       }
     },
-    "SOW-147": {
+    "SOW-122": {
       "parts": {
-        "pending": ["Name review"],
-        "personal change": ["Name origin"],
-        "personal confirmation": ["Name review", "Name origin"],
-        "restored": ["Name review"]
-      }
-    },
-    "SOW-121": {
-      "parts": {
-        "a rule without its limit": ["Rows shown", "Outcome", "Ratio", "Rule"]
+        "solve": ["Preview"],
+        "signed tip displacement": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Shown value", "Sign convention"],
+        "no rule pack": ["Rule outcomes"]
       }
     },
     "SOW-123": {
@@ -701,6 +685,46 @@
         "Model records",
         "Revision"
       ]
+    },
+    "SOW-163": {
+      "parts": {
+        "empty session": ["Revision"],
+        "no supplied records in a new session": ["Model records"],
+        "no automatic up direction": ["Up axis"],
+        "open the supplied properties": ["File name"],
+        "supplied file action": ["File action"],
+        "supplied model records": ["Model records"],
+        "supplied up axis": ["Up axis"],
+        "supplied pressure treatment": ["Pressure treatment"],
+        "supplied shear model": ["Shear model"],
+        "supplied constitutive basis": ["Constitutive basis"],
+        "supplied elastic modulus": ["Elastic modulus"],
+        "supplied poisson ratio": ["Poisson ratio"],
+        "supplied outside diameter": ["Outside diameter"],
+        "supplied wall thickness": ["Wall thickness"],
+        "supplied corrosion allowance": ["Corrosion allowance"],
+        "save the current model": ["File action"],
+        "save at the chosen name": ["File name"],
+        "change the open model after saving": ["Up axis"],
+        "file identity after editing": ["File comparison"],
+        "read the saved change back in place": ["Up axis"],
+        "new revision after readback": ["File action"],
+        "reopen unchanged bytes with a draft in the same window": ["File action"],
+        "choose the saved model in a new process": ["File name"],
+        "reopened material": ["Elastic modulus"],
+        "reopened wall thickness": ["Wall thickness"],
+        "reopened signed axis": ["Up axis"],
+        "labelled layout row through the chosen file": [
+          "Elements", "Start node ID", "Start unit", "Start X", "Start Y", "Start Z",
+          "Offset unit", "Offset X", "Offset Y", "Offset Z", "Element kind", "Local Y",
+          "End number source", "End number", "End node ID", "Element ID", "Element label",
+          "Material", "Section", "Window layout rows", "Revision", "File comparison", "File action",
+          "File name", "Inspected element", "Row label", "Row section"
+        ],
+        "Save to a chosen file": ["Commands", "Project file"],
+        "Reopen the chosen file": ["Commands", "Project file", "Window layout rows"],
+        "Open after restart": ["Commands", "Window drawing nodes", "Window drawing symbols"]
+      }
     }
   }
 }

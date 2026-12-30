@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use stored::Cells;
 
 pub use frame::{Builder, Frame};
 pub use kinds::{Combination, Declaration, Kinds, Negative, Place, Section, StationSign, Unit};
@@ -48,6 +49,15 @@ pub struct Row {
     pub metadata: Option<Metadata>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub component_body: Option<ComponentBody>,
+}
+
+impl Row {
+    fn check_scale(&self) -> Result<(), String> {
+        if let Some(body) = &self.component_body {
+            frame::finite(body.stiffness_scale)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -169,6 +179,7 @@ impl Held {
                     sources: true,
                 };
                 rows.visit(everything, &mut |_, row| {
+                    row.check_scale()?;
                     let body = row.component_body.as_ref();
                     let body = body.map(|b| b.component_ref.len() + b.section_role.len());
                     size.add(row, body)
@@ -198,9 +209,18 @@ impl Held {
 
     /// List actual case and quantity choices without decoding or copying any result values.
     pub fn quantities(&self) -> Result<Vec<ViewQuantity<'_>>, String> {
+        self.list_quantities(true)
+    }
+
+    /// List just the cases and combinations with their quantities, without scanning model inputs.
+    pub fn case_quantities(&self) -> Result<Vec<ViewQuantity<'_>>, String> {
+        self.list_quantities(false)
+    }
+
+    fn list_quantities(&self, include_model: bool) -> Result<Vec<ViewQuantity<'_>>, String> {
         match &self.table {
             Table::Frame(frame) => {
-                let counts = frame.counts()?.into_iter();
+                let counts = frame.counts(include_model)?.into_iter();
                 counts
                     .map(|((basis, kind), count)| self.quantity(basis, kind, count))
                     .collect()
@@ -208,6 +228,7 @@ impl Held {
             Table::Stored(rows) => {
                 let counts = rows.counts()?.iter();
                 counts
+                    .filter(|((basis, _), _)| include_model || basis.is_some())
                     .map(|((basis, kind), count)| {
                         let basis = basis.as_ref().map(|(ty, id)| (ty.as_str(), id.as_str()));
                         self.quantity(basis, kind, *count)
@@ -269,7 +290,12 @@ impl Held {
     fn checked_row(&self, ordinal: usize) -> Result<(Row, &Declaration, &Unit), String> {
         let row = match &self.table {
             Table::Frame(frame) => frame.row(ordinal)?,
-            Table::Stored(rows) => rows.row(ordinal)?,
+            Table::Stored(rows) => {
+                let row = rows.row(ordinal)?;
+                row.amount()?;
+                row.check_scale()?;
+                row
+            }
         };
         let declaration = self.kinds.get(&row.kind)?;
         let unit = declaration.unit(&row.unit)?;

@@ -5,6 +5,7 @@ use crate::{
     changed_file::{self, Seen},
     format,
     memory::{self, Memory},
+    model_document_shape::FileModel,
     project_open::{COUNTED, total_digest},
     states,
 };
@@ -21,6 +22,7 @@ use swbpipe_model_records::model::Model;
 
 const TARGET: &str = "target";
 const PAGES_AT_ONCE: i32 = 1024;
+const BATCH_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Serialize)]
 pub struct SavedProject {
@@ -64,9 +66,9 @@ fn hash(path: &Path) -> io::Result<(String, u64)> {
     }
 }
 
-struct Request<'a> {
+struct Request<'a, M> {
     destination: &'a Path,
-    model: &'a Model,
+    model: &'a M,
     state: i64,
     found: Option<Seen>,
     memory: &'a dyn Memory,
@@ -91,22 +93,120 @@ impl Store {
         Ok(())
     }
 
+    // Why: INSERT SELECT into a table with triggers can stage all rows in memory.
+    fn append(&self, table: &str, insert: &str, batch: usize) -> Result<(), ProjectError> {
+        let mut read = self.link.prepare(&format!("SELECT * FROM main.{table}"))?;
+        let columns = read.column_count();
+        let marks = vec!["?"; columns].join(",");
+        let mut write = self
+            .link
+            .prepare(&format!("{insert} INTO {TARGET}.{table} VALUES ({marks})"))?;
+        let mut rows = read.query([])?;
+        loop {
+            let act = self.link.unchecked_transaction()?;
+            let mut bytes = 0;
+            for _ in 0..batch {
+                let Some(row) = rows.next()? else {
+                    act.commit()?;
+                    return Ok(());
+                };
+                for i in 0..columns {
+                    let value = row.get_ref(i)?;
+                    if let Ok(data) = value.as_bytes() {
+                        bytes += data.len();
+                    }
+                    write.raw_bind_parameter(i + 1, value)?;
+                }
+                write.raw_execute()?;
+                write.clear_bindings();
+                // Why: Reusing free overflow pages also puts their old contents in the journal.
+                if bytes >= BATCH_BYTES {
+                    break;
+                }
+            }
+            act.commit()?;
+        }
+    }
+
+    // Why: octet_length gets the widths from record headers without reading the overflow text.
+    fn copy_bytes(&self) -> Result<u64, ProjectError> {
+        let labels = |database: &str| {
+            let sql = format!(
+                "SELECT ifnull(max(octet_length(target) + octet_length(name) +
+                        octet_length(tags) + octet_length(notes)), 0) FROM {database}.annotation"
+            );
+            self.link.query_row(&sql, [], |row| row.get::<_, u64>(0))
+        };
+        let notes = labels("main")?;
+        let Some(base) = &self.base else {
+            // Why: A new WITHOUT ROWID index can hold both an incoming record and one being compared.
+            return Ok(memory::text(notes));
+        };
+        // Why: A label search can copy an entire old label, and replacement can journal its pages.
+        let old = if notes == 0 {
+            0
+        } else {
+            labels(base.database)?
+        };
+        let mut widest = 0u64;
+        for (table, fields) in [
+            ("state", "model"),
+            ("label", "text"),
+            (
+                "shape",
+                "kind unit basis component axes station method sign",
+            ),
+            ("solve", "head context"),
+            ("entry", "body"),
+            (
+                "imported",
+                "unit quantity component axes load_case item place",
+            ),
+            ("reason", "code subject message"),
+            ("entered", "input unit"),
+        ] {
+            let width = fields
+                .split_whitespace()
+                .map(|name| format!("ifnull(octet_length({name}),0)"))
+                .collect::<Vec<_>>()
+                .join("+");
+            let sql = format!("SELECT ifnull(max({width}),0) FROM main.{table}");
+            widest = widest.max(self.link.query_row(&sql, [], |row| row.get(0))?);
+        }
+        // Why: Allow for source, bindings, trigger, encoded record and reused pages in the private journal.
+        let rows = widest.saturating_mul(5);
+        let labels = notes
+            .saturating_mul(4)
+            .saturating_add(old.max(notes).saturating_mul(2));
+        Ok(rows.max(labels))
+    }
+
     fn add_new(&self, state: i64) -> Result<(), ProjectError> {
         let fresh = self.base.is_none();
+        if !fresh {
+            // Why: A partially filled temporary copy must not open as a project after an interrupted batch.
+            self.link.pragma_update(Some(TARGET), "application_id", 0)?;
+            // Why: Bound journalled index pages even when every new label hits a different leaf.
+            let page: usize = self
+                .link
+                .pragma_query_value(Some(TARGET), "page_size", |r| r.get(0))?;
+            let batch = (BATCH_BYTES / page).clamp(1, 64);
+            for table in format::TABLES {
+                self.append(table, "INSERT", batch)?;
+            }
+            // Why: Even one small replacement can release an old label's entire chain of overflow pages.
+            self.append("annotation", "INSERT OR REPLACE", 1)?;
+        }
         let act = self.link.unchecked_transaction()?;
         if fresh {
             format::create(&self.link, TARGET)?;
+            for table in format::TABLES.into_iter().chain(["annotation"]) {
+                self.link.execute(
+                    &format!("INSERT INTO {TARGET}.{table} SELECT * FROM main.{table}"),
+                    [],
+                )?;
+            }
         }
-        for table in format::TABLES {
-            self.link.execute(
-                &format!("INSERT INTO {TARGET}.{table} SELECT * FROM main.{table}"),
-                [],
-            )?;
-        }
-        self.link.execute(
-            &format!("INSERT OR REPLACE INTO {TARGET}.annotation SELECT * FROM main.annotation"),
-            [],
-        )?;
         let id = self.link.query_row(
             &format!("SELECT ifnull(max(id), 0) + 1 FROM {TARGET}.save"),
             [],
@@ -129,7 +229,6 @@ impl Store {
         if fresh {
             format::seal(&self.link, TARGET)?;
         }
-        act.commit()?;
         // Why: A loss from before this save is said on opening. It must not keep new work from the file.
         for table in ["save", "solve", "piece", "entry"] {
             let mut check = self
@@ -142,6 +241,11 @@ impl Store {
                     "A new {table} record names one the project does not have."
                 )));
             }
+        }
+        act.commit()?;
+        if !fresh {
+            self.link
+                .pragma_update(Some(TARGET), "application_id", format::APPLICATION)?;
         }
         Ok(())
     }
@@ -168,7 +272,7 @@ impl Store {
     fn save(
         &mut self,
         destination: &Path,
-        model: &Model,
+        model: &impl FileModel,
         memory: &dyn Memory,
         operations: &mut impl AtomicSaveIo,
         log: &mut impl Write,
@@ -203,9 +307,9 @@ impl Store {
         outcome
     }
 
-    fn replace(
+    fn replace<M: FileModel>(
         &mut self,
-        request: &Request<'_>,
+        request: &Request<'_, M>,
         operations: &mut impl AtomicSaveIo,
         log: &mut impl Write,
     ) -> Result<SavedProject, ProjectError> {
@@ -216,10 +320,22 @@ impl Store {
             ref found,
             memory,
         } = *request;
-        let fill =
-            |_: &mut _, _: &mut File, temporary: &Path| self.fill(temporary, state).map_err(failed);
+        let bytes = self.copy_bytes()?;
+        let copy = if bytes == 0 {
+            None
+        } else {
+            Some(memory::take(
+                memory,
+                "copying the new project records",
+                bytes,
+            )?)
+        };
+        let fill = |_: &mut _, _: &mut File, temporary: &Path| {
+            let _copy = copy;
+            self.fill(temporary, state).map_err(failed)
+        };
         let reopen = |temporary: &Path| {
-            let (reopened, held, _) = Store::attached(temporary, memory).map_err(failed)?;
+            let (reopened, held, _) = Store::attached::<M>(temporary, memory).map_err(failed)?;
             if held.stored() != model.stored() {
                 return Err(io::Error::other("The new file holds another model."));
             }
@@ -254,6 +370,15 @@ impl Project {
         model: &Model,
         memory: &dyn Memory,
     ) -> Result<SavedProject, ProjectError> {
+        self.save_input(destination, model, memory)
+    }
+
+    pub(crate) fn save_input(
+        &self,
+        destination: &Path,
+        model: &impl FileModel,
+        memory: &dyn Memory,
+    ) -> Result<SavedProject, ProjectError> {
         self.save_with(
             destination,
             model,
@@ -266,7 +391,7 @@ impl Project {
     pub(crate) fn save_with(
         &self,
         destination: &Path,
-        model: &Model,
+        model: &impl FileModel,
         memory: &dyn Memory,
         operations: &mut impl AtomicSaveIo,
         log: &mut impl Write,

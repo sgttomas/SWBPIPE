@@ -1,4 +1,5 @@
 """Exercise the panel and surface inputs in the real product window."""
+from copy import deepcopy
 from hashlib import sha256
 from importlib import import_module
 from itertools import batched
@@ -98,6 +99,9 @@ class WindowTrial(unittest.TestCase):
             scenario = self.original / "DEL-10-06/solve.json"
             shutil.copyfile(scenario, solve_file)
             requested.extend(json.loads(scenario.read_bytes())["steps"])
+        return self.drive_steps(target, requested)
+
+    def drive_steps(self, target, requested):
         length = sum("restart" not in step for step in requested)
         invocation = secrets.token_hex(16)
         program = RUNNER.build(self.product, target, engine=RUNNER.needs_engine(requested))
@@ -258,14 +262,17 @@ inventory::submit! {
         self.assertIn(window, names)
         direct = {path.stem for path in services.glob("*.json") if not json.loads(path.read_bytes())["arguments"]}
         actions = []
-        groups = list(batched(sorted(names - {"solve"}), 3))
+        # Why: A saved project can be opened only after the step that saves it.
+        groups = list(batched(sorted(names - {"solve"}, key=lambda name: (name == "open_project", name)), 3))
         for group in groups:
             if actions:
                 actions.append({"restart": "quit"})
             for name in group:
                 actions.append(read("expand-" + name, {"list": "regions"}, OPEN, click="Commands"))
                 choice = {"open_model": {"fixture": "cantilever-properties.json"},
-                          "save_model": {"save": "Command trial.json"}}.get(name)
+                          "save_model": {"save": "Command trial.json"},
+                          "save_project": {"save": "Command trial.swbpipe"},
+                          "open_project": {"reopen": "Command trial.swbpipe"}}.get(name)
                 actions.append(read("choose-" + name, {"list": "regions"}, OPEN, click=caption(name),
                                     **({"choose": choice} if choice else {})))
                 if name in {"undo", "redo", "preview_conditions"}:
@@ -294,7 +301,7 @@ inventory::submit! {
                 invoked.append(name)
                 if name == "read_model":
                     reads.append(revision)
-                if name == "open_model":
+                if name in {"open_model", "open_project"}:
                     revision += 1
                     invoked.extend(surfaces)
                     reads.extend([revision, revision])
@@ -359,6 +366,61 @@ inventory::submit! {
         self.assertEqual(restored["launches"][0]["identity"]["native_calls"],
                          ["read_capabilities", "read_model", "read_capabilities", window])
         self.assertEqual(self.base, shell_inputs(self.product))
+
+
+class RunningSolve(WindowTrial):
+    """A solve long enough to be running while the person answers the question about it."""
+
+    def setup_chain(self, pipes):
+        document = json.loads((self.original / "DEL-06-01/project-file.json").read_bytes())
+        changes = document["setup"]
+        node, = (row for row in changes if row["id"] == "b")
+        element, = (row for row in changes if row["id"] == "element")
+        for i in range(pipes):
+            place = deepcopy(node)
+            place["id"] = place["arguments"]["target"] = f"n{i}"
+            place["arguments"]["values"]["x"]["value"] = 2 + (i + 1) * 0.5
+            pipe = deepcopy(element)
+            pipe["id"] = pipe["arguments"]["target"] = f"e{i}"
+            pipe["arguments"]["values"].update(from_node=f"n{i - 1}" if i else "b", to_node=f"n{i}")
+            changes.extend([place, pipe])
+        return changes
+
+    def test_opening_asks_before_a_running_solve_is_lost(self):
+        def lost(kind, *names):
+            return f"Opening another {kind} will discard {' and '.join(names)}."
+
+        def command(name, label, expect, **choice):
+            return [read("menu-" + name, "Revision", "2", click="Commands"),
+                    read(name, "Commands", expect, click=label, **choice)]
+
+        running = "a solve that is still running"
+        declared = "The file lists 1 recorded solve. Open History to inspect the results."
+        kept = "1 recorded solve is kept in this project. Open History to inspect the results."
+        actions = [
+            *command("save", "Save project", "Saved project, revision 2 ·\nBefore.swbpipe", choose={"save": "Before.swbpipe"}),
+            read("first", "Revision", "2", click="Solve", starts=True),
+            *command("keep-project", "Open project", "Open cancelled", choose={"keep": True}, asks=lost("project", running)),
+            *command("keep-model", "Open model", "Open cancelled", choose={"keep": True}, asks=lost("model", running)),
+            *(read("quit-" + way, "Revision", "2", quit=way, asks="Quitting will discard " + running + ".")
+              for way in ("menu", "key", "dock", "logout")),
+            read("finished", "Revision", "2", ended="first"),
+            read("quit-finished", "Revision", "2", quit="menu",
+                 asks="Quitting will discard a recorded solve that is not saved."),
+            read("panels", "Revision", "2", click="Panels"),
+            read("results", "Table status", "Current revision", click="Results"),
+            *command("save-result", "Save project", "Saved project, revision 2 ·\nAfter.swbpipe",
+                     choose={"save": "After.swbpipe"}),
+            read("second", "Revision", "2", click="Solve", starts=True),
+            read("menu-discard", "Revision", "2", click="Commands"),
+            read("discard", "Commands", "Opened project, revision 3 ·\nAfter.swbpipe\n" + declared, click="Open project",
+                 choose={"reopen": "After.swbpipe"}, asks=lost("project", running)),
+            read("panels-after", "Revision", "3", click="Panels"),
+            read("no-live-result", "Recorded solves", kept, click="Results"),
+        ]
+        data = self.drive(self.target, actions, setup=self.setup_chain(500))
+        end, = (row["ended"] for row in data["launches"][0]["actions"] if row.get("ended"))
+        self.assertEqual((end["state"], end["available"], end["current"]), ("completed", True, True))
 
 
 class Surfaces(WindowTrial):
@@ -442,3 +504,129 @@ class RealSurfaces(WindowTrial):
                                              chosen=dict(kind="node", id=first), afterView=selection(last, previous),
                                              table=command("pipe", current), afterTable=selection(last, current),
                                              picked=dict(kind="node", id=last), selected=dict(kind="pipe", id=current)))
+
+
+def labelled_history(product, document):
+    # Why: The store accepts labels but the window does not edit them. Label both earlier states in this disposable build.
+    insert(product / "app/src/services/save_project.rs", "    let saved = project", """
+    if path.file_name().and_then(|name| name.to_str()) == Some("History.swbpipe") {
+        let states = project.history(memory).unwrap();
+        assert_eq!(states.len(), 2);
+        let label = |name: &str| swbpipe_project_store::Annotation {
+            name: name.into(), tags: vec![format!("Tag {name}")], notes: format!("Note {name}"),
+        };
+        project.label_state(&states[0].state, &label("Original"), memory).unwrap();
+        project.label_state(&states[1].state, &label("Moved"), memory).unwrap();
+        for (run, name) in states[0].solves.iter().zip(["First", "Second"]) {
+            project.label_solve(&run.solve, &label(name), memory).unwrap();
+        }
+    }
+    let saved = project""")
+    # Why: Compare the displayed identities with the actual job IDs and model hashes, which vary between runs.
+    insert(product / "checks/real-window/driver.js", "report.steps.push(outcome);", """
+        report.steps.push(outcome);
+        if (["compare-history","first-basis","second-basis"].includes(step.id)) {
+          report.identity[step.id] = elements(".model-history-panel .history-id").map(text);
+        }
+        if (step.id === "compare-history") {
+          report.identity.labels = elements(".history-tags li, .history-notes").map(text);
+        }
+    """)
+    # Why: Three feet converts to 0.9144000000000001 m. Preserve that position but display the native rounded text.
+    nodes = [row for row in document["setup"] if row["id"] in ("a", "b")]
+    if sorted(row["id"] for row in nodes) != ["a", "b"]:
+        raise ValueError("Expected both ends of the history example")
+    for row in nodes:
+        if row["arguments"]["target"] != row["id"] or set(row["arguments"]["values"]) != {"x", "y", "z"}:
+            raise ValueError("Expected the original coordinates of " + row["id"])
+        x = {"value": 3, "unit": "ft"} if row["id"] == "a" else {"value": 2.9144, "unit": "m"}
+        row["arguments"]["values"] = {"x": x, "y": {"value": 7, "unit": "ft"}, "z": {"value": 11, "unit": "in"}}
+    for step in document["steps"]:
+        name = step.get("id")
+        if name in ("fresh-nodes", "live-model"):
+            step["expect"] = [["revision", "2"], ["a", "0.9144000000000001", "2.1336", "0.2794"],
+                              ["b", "2.9144", "2.1336", "0.2794"]]
+        if name == "position":
+            step["expect"] = "Node a · (0.914400, 2.13360, 0.279400) m"
+        if name in ("compare-history", "unchanged"):
+            step["toolCheck"]["fields"].update({
+                "states.0.label.name": "Original", "states.1.label.name": "Moved",
+                "states.0.solves.0.label.name": "First", "states.0.solves.1.label.name": "Second",
+            })
+        if name in ("first-name", "second-name"):
+            step["expect"] = "Original"
+        if name in ("label-1", "label-2"):
+            step["expect"] = "Original" if name == "label-1" else "Moved"
+
+
+class ProjectWindow(WindowTrial):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Why: Both project scenarios read the submitted node positions just as the full product runner does.
+        RUNNER.scene.capture(cls.product, pictures=False)
+
+
+class ProjectHistory(ProjectWindow):
+    def test_recorded_identities_and_labels_after_reopen(self):
+        document = json.loads((self.original / "DEL-06-01/project-history.json").read_bytes())
+        labelled_history(self.product, document)
+        data = self.drive(self.target, document["steps"], setup=document["setup"])
+        created, reopened = data["launches"]
+        actions = {step["id"]: step for launch in data["launches"] for step in launch["actions"]}
+        first, second = (actions[name]["solve"] for name in ("first", "second"))
+        original = first["native"]["modelState"]
+        self.assertEqual(second["native"]["modelState"], original)
+        moved = actions["rename"]["tool"]["after"]["state"]
+        deleted = actions["remove"]["tool"]["after"]["state"]
+        self.assertEqual(len({original, moved, deleted}), 3)
+        jobs = [first["job"], second["job"]]
+        self.assertNotEqual(*jobs)
+        self.assertEqual(created["identity"]["capabilities"].count("read_project_history"), 1)
+        self.assertEqual(reopened["identity"]["capabilities"].count("read_project_history"), 1)
+        observed = reopened["identity"]
+        self.assertEqual(observed["compare-history"], [original, *jobs, moved, deleted])
+        self.assertEqual(observed["first-basis"], [original, jobs[0]])
+        self.assertEqual(observed["second-basis"], [original, jobs[1]])
+        self.assertEqual(observed["labels"], [word + name for name in ("Original", "First", "Second", "Moved")
+                                             for word in ("Tag ", "Note ")])
+        before, after = (actions[name]["tool"] for name in ("compare-history", "unchanged"))
+        self.assertEqual(before["before"], {"state": deleted, "revision": 2})
+        self.assertEqual(before["before"], after["after"])
+        self.assertEqual(before["result"], after["result"])
+        states = before["result"]["states"]
+        self.assertEqual([item["state"] for item in states], [original, moved, deleted])
+        self.assertEqual([[run["solve"], run["state"]] for run in states[0]["solves"]],
+                         [[job, original] for job in jobs])
+
+
+class ProjectFiles(ProjectWindow):
+    # Why: The full runner already exercises these files. This focused entry uses them unchanged during development.
+    def exercise_project_steps(self):
+        requested = []
+        for name in ("DEL-10-06/opening.json", "DEL-06-04/properties.json",
+                     "DEL-06-01/project-file.json", "DEL-06-01/project-history.json"):
+            target = self.steps / name
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(self.original / name, target)
+            requested.extend(json.loads(target.read_bytes())["steps"])
+        data = self.drive_steps(self.target, requested)
+        history = [row for row in data["launches"] if row["file"] == "steps/DEL-06-01/project-history.json"]
+        created, restarted = history
+        actions = {row["id"]: row for launch in history for row in launch["actions"]}
+        saved = actions["save-history"]["choice"]
+        self.assertEqual(saved["name"], "History.swbpipe")
+        for step in ("same-window", "fresh"):
+            self.assertEqual(actions[step]["choice"]["sha256"], saved["sha256"])
+        self.assertNotEqual(created["pid"], restarted["pid"])
+        self.assertEqual(actions["remove"]["tool"]["after"]["state"],
+                         actions["compare-history"]["tool"]["before"]["state"])
+        reader = ROOT / "product/checks/real-window/report.mjs"
+        report = subprocess.run(["node", str(reader), "--results", "-"], cwd=ROOT, text=True,
+                                input=json.dumps(data), capture_output=True)
+        self.assertIn(report.returncode, (0, 1), report.stderr)
+        coverage = json.loads(report.stdout)
+        self.assertEqual(coverage["coverageProblems"], [])
+        missing = [gap for row in coverage["unproved"] for gap in row["missing"]
+                   if gap["item"] in {"SOW-103", "SOW-163"}]
+        self.assertEqual(missing, [])

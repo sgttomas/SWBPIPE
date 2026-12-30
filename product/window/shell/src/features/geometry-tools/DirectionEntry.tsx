@@ -3,6 +3,7 @@
 // "1 in n" slope, shows the exact coordinates, and on "Use these coordinates" hands exactly those
 // numbers to the form that emits the existing operation. It writes nothing itself.
 import { useEffect, useId, useState } from "react";
+import { identityLabel } from "../entry/recordOptions.js";
 import {
   AXES,
   DIRECTION_MODE_LABELS,
@@ -62,7 +63,7 @@ export function DirectionEntry({ context, projectLengthUnit, start, startReason,
 
   return <fieldset className="direction-entry" disabled={disabled} aria-describedby={reason ? reasonId : undefined}>
     <legend>{context}: end point from a length and direction</legend>
-    <p>Entry aid only. The direction, angle or slope is not saved: the model stores the node coordinates computed below{start ? `, from ${start.id}` : ""}.</p>
+    <p>Entry aid only. The direction, angle or slope is not saved: the model stores the node coordinates computed below{start ? `, from ${identityLabel(start.id)}` : ""}.</p>
     <label>{label("Entry method")}
       <select aria-label={label("Entry method")} value={draft.mode} onChange={(event) => set("mode", event.target.value as DirectionMode)}>
         <option value="">Choose a method</option>

@@ -1,9 +1,10 @@
 """Read IF-06 responses from the application after a real grant, handshake and child exit."""
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from functools import partial
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,10 @@ from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
 from .expected.runtime import Build
 from .programs import check, record
+
+
+# Why: This bound request has several pages, signed zeros and both nonlinear support states.
+PROJECT_CONTROL = "54bc1f91e3c59f9e7f61f151d5c9ddf6dc565180e153f4a49efc96f692a61527"
 
 
 @dataclass(frozen=True)
@@ -86,6 +91,8 @@ class Host:
         self.awaiting_reply = False
         self.observed = set()
         self.typed = typed
+        self.project = False
+        self.s6 = Counter()
         self.routes = Counter()
         self.reader = Thread(target=self.receive, daemon=True)
         self.reader.start()
@@ -104,13 +111,19 @@ class Host:
         finally:
             self.replies.put(None)
 
-    def solve(self, raw, mode):
+    def solve(self, raw, mode, *, s6=False):
         require(not self.awaiting_reply, f"worker stopped at revision {self.revision}")
         # Why: The host starts one of them again for each solve.
         self.check_started()
         self.revision += 1
         token = str(self.revision).encode()
         message = b"[" + token + b"," + encode(mode) + b"," + raw + b"]\n"
+        key = identity(json.loads(raw))
+        if self.project or s6:
+            require(not self.typed and mode == "sparse_interactive" and not (self.project and s6),
+                    "unexpected project entry")
+            expected = b"s6-value" if s6 else b"project-check" if key == PROJECT_CONTROL else b"project"
+            message = expected + b"\t" + message
         self.awaiting_reply = True
         self.proc.stdin.write(message)
         self.proc.stdin.flush()
@@ -122,7 +135,14 @@ class Host:
         require(answer and answer.startswith(token + b" "), f"no worker answer for revision {self.revision} in {mode}")
         reply = answer.partition(b" ")[2]
         route, separator, payload = reply.partition(b"\t")
-        if separator:
+        if self.project or s6:
+            require(separator and route == expected and payload.strip(), "missing project readback")
+            if s6:
+                self.s6[key, sha256(payload).hexdigest()] += 1
+            else:
+                self.routes["project"] += 1
+            reply = payload
+        elif separator:
             require(route in ((b"typed",) if self.typed else (b"session", b"reopened", b"refusal")) and payload.strip(),
                     f"invalid worker route at revision {self.revision}")
             self.routes[route.decode("ascii")] += 1
@@ -130,7 +150,7 @@ class Host:
         else:
             # Why: The base before native session replay had no route tag.
             self.routes["legacy"] += 1
-        self.observed.add((identity(json.loads(raw)), mode))
+        self.observed.add((key, mode))
         return reply
 
     def close(self):
@@ -201,19 +221,19 @@ class Workers:
         self.typed = start("typed", True)
         self.direct = stack.enter_context(ThreadPoolExecutor(max_workers=len(self.regular)))
 
-    def solve(self, raw, mode):
+    def solve(self, raw, mode, *, s6=False):
         host = self.available.get()
         try:
-            return host.solve(raw, mode)
+            return host.solve(raw, mode, s6=True) if s6 else host.solve(raw, mode)
         finally:
             self.available.put(host)
 
-    def pair(self, raw, mode, direct, *, typed=False):
+    def pair(self, raw, mode, direct, *, typed=False, s6=False):
         """Join the independent direct observation even if the native call fails."""
         reference = self.direct.submit(direct)
         try:
             handler = self.typed if typed else self
-            observed = handler.solve(raw, mode)
+            observed = handler.solve(raw, mode, s6=True) if s6 else handler.solve(raw, mode)
         except BaseException as failure:
             try:
                 reference.result()
@@ -248,6 +268,7 @@ class Recorded(replay.Build):
 @dataclass(frozen=True)
 class Native(Build):
     workers: Workers
+    s6: frozenset = frozenset()
 
     def invoke(self, command, *args, data=None, timeout=600):
         invoke = partial(super().invoke, command, *args, data=data, timeout=timeout)
@@ -255,8 +276,12 @@ class Native(Build):
             return invoke()
         require(data and len(args) <= 1, f"unexpected {command} input")
         mode = args[0] if args else "sparse_interactive"
-        observed, direct = self.workers.pair(data, mode, invoke, typed=command == "typed")
-        replay.same(observed, direct, f"worker and {command} entry for {identity(json.loads(data))} in {mode}")
+        key = identity(json.loads(data))
+        if command == "value" and mode == "sparse_interactive" and key in self.s6:
+            observed, direct = self.workers.pair(data, mode, invoke, s6=True)
+        else:
+            observed, direct = self.workers.pair(data, mode, invoke, typed=command == "typed")
+        replay.same(observed, direct, f"worker and {command} entry for {key} in {mode}")
         return observed
 
     def runner_solve(self, request, mode, metadata):
@@ -280,9 +305,27 @@ def check_entries(rows, regular, typed):
                 require((key, mode) in typed, f"missing typed physics request {key} in {mode}")
 
 
-def session_report(side, recorded, bound, total, *, reopens):
+def project_population(hosts, count, expected):
+    observed = set.union(*(host.observed for host in hosts))
+    require(PROJECT_CONTROL in expected, "missing bound project control")
+    require(sum(host.routes["project"] for host in hosts) == count == len(observed)
+            and observed == {(key, "sparse_interactive") for key in expected},
+            "missing or unexpected bound project request")
+
+
+def session_report(side, recorded, bound, total, *, reopens, projects=False):
     """Count routes at the end of the bound replay, before including supplemental probes."""
     count = recorded["requests"]
+    if projects:
+        require(reopens and count > 0 and bound == {"project": count} and total["project"] == count,
+                f"{side}: missing project route evidence")
+        require(set(total) <= {"project", "reopened", "refusal", "typed"}, "unexpected supplemental route")
+        text = (f"The {side} application saved and reopened each input, then recorded all {count:,} solves "
+                f"({recorded['cases']:,} load cases) and read their rows from reopened projects. "
+                f"Additional calls included {total['reopened']:,} reopened inputs, "
+                f"{total['refusal']:,} direct input refusals and {total['typed']:,} at the typed entry.")
+        announce(text)
+        return
     if side == "base" and not reopens and bound == {"legacy": count}:
         require(set(total) == {"legacy"}, "mixed earlier and session worker responses")
         return
@@ -295,22 +338,58 @@ def session_report(side, recorded, bound, total, *, reopens):
             f"sessions {method}. No recorded request used the direct route. Additional calls included "
             f"{total[route] - count:,} in sessions {method}, {total['refusal']:,} direct input refusals and "
             f"{total['typed']:,} at the typed entry.")
+    announce(text)
+
+
+def announce(text):
     print(text, flush=True)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as out:
             print(text, end="\n\n", file=out)
 
 
+def recorded_sessions(tool, workers):
+    """Keep the bound solve population separate from all supplemental calls."""
+    # Why: Only an earlier base may lack the project observer and reopen just the input.
+    projects = tool.root.name != "base" or (tool.root / "product/app/src/native_replay_tests/project.rs").is_file()
+    for host in workers.regular:
+        host.project = projects
+    recorded = replay.recorded(Recorded(tool.root, tool.bin, False, workers), live.present_metadata(), jobs=2)
+    bound = sum((host.routes for host in workers.regular), Counter())
+    if projects:
+        project_population(workers.regular, recorded["requests"], replay.bound_ids(inventory()))
+        for host in workers.regular:
+            host.project = False
+    return recorded, bound, projects
+
+
+@contextmanager
+def independent_sessions(tool, workers, inputs):
+    # Why: A bound replay of the same request cannot stand in for the independent value call.
+    s6 = frozenset(r["id"] for r in inputs["requests"]
+                   if tool.root.name != "base" and r.get("group") and "rt_a3_s6" in r["packages"])
+    if tool.root.name != "base":
+        require(len(s6) == inputs["affiliations"].get("rt_a3_s6", 0), "missing S6 project inputs")
+    yield Native(tool.root, tool.bin, False, workers, s6)
+    if s6:
+        receipts = sum((host.s6 for host in workers.regular), Counter())
+        require(len(s6) == 64 and s6 <= live.observed.keys()
+                and receipts == Counter((key, live.observed[key]) for key in s6),
+                "missing, repeated or changed S6 project value reply")
+        announce(f"The {tool.root.name} application answered the {len(s6)} S6 value calls from reopened projects. "
+                 "The fitting comparison reports their values and states.")
+
+
 def observe(tool, programs, prepared=None):
     os.chdir(tool.root)
     with ExitStack() as stack:
         workers = Workers(programs, stack, tool.root.name)
-        recorded = replay.recorded(Recorded(tool.root, tool.bin, False, workers), live.present_metadata(), jobs=2)
-        bound = sum((host.routes for host in workers.regular), Counter())
+        recorded, bound, projects = recorded_sessions(tool, workers)
+        inputs = freeze()
         # Why: Both recorded hosts can serve independent inputs. Their direct calls have a separate pool.
-        with ThreadPoolExecutor(max_workers=len(workers.regular)) as requests:
-            report = run(freeze(), (Native(tool.root, tool.bin, False, workers),), FAMILIES,
-                         prepared=prepared, reader_pool=requests)
+        with independent_sessions(tool, workers, inputs) as native:
+            with ThreadPoolExecutor(max_workers=len(workers.regular)) as requests:
+                report = run(inputs, (native,), FAMILIES, prepared=prepared, reader_pool=requests)
         regular = set.union(*(host.observed for host in workers.regular))
         check_entries(inventory(), regular, workers.typed.observed)
         print("Distinct application worker inputs by mode", len(regular),
@@ -318,5 +397,5 @@ def observe(tool, programs, prepared=None):
         total = sum((host.routes for host in workers.regular), workers.typed.routes)
     # Why: Bind each side to its own exported project structure, independently of what its worker claims.
     parts, _ = structure.read(tool.root)
-    session_report(tool.root.name, recorded, bound, total, reopens=not parts["MOD-14"].planned)
+    session_report(tool.root.name, recorded, bound, total, reopens=not parts["MOD-14"].planned, projects=projects)
     return report, recorded

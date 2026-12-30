@@ -635,29 +635,27 @@ export function pickPointPrimitive(
     tFar,
     Math.max(0.5, farTolerance, largestActualOdRadius)
   );
-  const candidates: Array<{ primitive: PointPickPrimitive; entry: number; miss: number }> = [];
+  const direct: Array<{ primitive: PointPickPrimitive; entry: number; miss: number }> = [];
+  const nearby: typeof direct = [];
   for (const primitive of primitives) {
     if (!broadPhaseKeys.has(primitive.key)) continue;
     if (options.hiddenKeys?.has(primitive.key)) continue;
     const depth = primitiveDepth(primitive, raycaster.ray, options.camera);
     if (!(depth > 0) || !Number.isFinite(depth)) continue;
     const pixelRadius = cssPixelsInWorld(6, depth, options.camera, height);
-    const requestedRadius = primitive.kind === "pipe"
-      ? Math.max(primitive.radius, options.actualOdRadiusByPipe?.get(primitive.key) ?? 0, pixelRadius)
-      : Math.max(primitive.radius, pixelRadius);
-    if (!primitiveBoundsIntersectRay(primitive, requestedRadius, raycaster.ray, tNear, tFar)) continue;
-    const hit = primitive.shape === "capsule" && primitive.start && primitive.end
-      ? intersectCapsule(raycaster.ray, primitive.start, primitive.end, requestedRadius)
-      : primitive.shape === "cone"
-        ? intersectVerticalCone(raycaster.ray, primitive.center, requestedRadius, primitive.height, options.index.up)
-        : intersectSphere(raycaster.ray, primitive.center, requestedRadius);
-    if (!hit || hit.exit < tNear || hit.entry > tFar) continue;
-    const clippedEntry = Math.max(hit.entry, tNear);
-    const miss = primitive.shape === "cone"
-      ? coneNormalizedMissAt(raycaster.ray, primitive.center, requestedRadius, clippedEntry, options.index.up)
-      : hit.miss;
-    candidates.push({ primitive, entry: clippedEntry, miss });
+    const radius = primitive.kind === "pipe"
+      ? Math.max(primitive.radius, options.actualOdRadiusByPipe?.get(primitive.key) ?? 0)
+      : primitive.radius;
+    if (!primitiveBoundsIntersectRay(primitive, Math.max(radius, pixelRadius), raycaster.ray, tNear, tFar)) continue;
+    const hit = pickHit(primitive, radius, raycaster.ray, tNear, tFar, options.index.up);
+    if (hit) direct.push(hit);
+    else if (!direct.length && pixelRadius > radius) {
+      const expanded = pickHit(primitive, pixelRadius, raycaster.ray, tNear, tFar, options.index.up);
+      if (expanded) nearby.push(expanded);
+    }
   }
+  // Why: At low zoom, a pipe's six-pixel tolerance can cover a support the ray hits directly.
+  const candidates = direct.length ? direct : nearby;
   if (candidates.length === 0) return null;
   const tMin = Math.min(...candidates.map((candidate) => candidate.entry));
   const front = candidates.filter((candidate) =>
@@ -667,6 +665,20 @@ export function pickPointPrimitive(
   const missGroup = front.filter((candidate) => Math.abs(candidate.miss - mMin) <= 1e-12);
   missGroup.sort(compareStablePointHit);
   return missGroup[0]?.primitive.ref ?? null;
+}
+
+function pickHit(primitive: PointPickPrimitive, radius: number, ray: THREE.Ray, near: number, far: number, up: Vec3) {
+  const hit = primitive.shape === "capsule" && primitive.start && primitive.end
+    ? intersectCapsule(ray, primitive.start, primitive.end, radius)
+    : primitive.shape === "cone"
+      ? intersectVerticalCone(ray, primitive.center, radius, primitive.height, up)
+      : intersectSphere(ray, primitive.center, radius);
+  if (!hit || hit.exit < near || hit.entry > far) return null;
+  const entry = Math.max(hit.entry, near);
+  const miss = primitive.shape === "cone"
+    ? coneNormalizedMissAt(ray, primitive.center, radius, entry, up)
+    : hit.miss;
+  return { primitive, entry, miss };
 }
 
 export function prioritizedLabelKeys(index: GeometryIndex, input: LabelPriorityInput): readonly EntityKey[] {

@@ -27,6 +27,16 @@ async function observe(probe) {
     }
     throw new Error("Expected refusal " + text);
   };
+  const pressQuit = async (how, keep) => {
+    await invoke("native_smoke_press_quit", { how, keep });
+    const limit = Date.now() + 10000;
+    let question;
+    while (!(question = await invoke("native_smoke_question"))) {
+      check(Date.now() < limit, "no question after " + how);
+      await invoke("native_smoke_pause");
+    }
+    return { question, kept: await invoke("read_model", bytes(input)) };
+  };
   const input = { id: "change", request: "visit", arguments: {}, expected: { model: 1 } };
   const bytes = (value) => new TextEncoder().encode(JSON.stringify(value));
   const windowCall = (name, value) => invoke(name, bytes(value));
@@ -254,10 +264,34 @@ async function observe(probe) {
     }
     window.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener(event, eventId);
     await invoke("plugin:event|unlisten", { event, eventId });
+    if (plan.running) {
+      const setup = await windowCall("apply_changes", packet(1, { changes: plan.changes }));
+      check(setup.model === 2 && setup.changes.length === plan.changes.length, "incomplete cantilever");
+      await invoke("native_smoke_choose", { path: plan.destination });
+      const saved = await windowCall("save_project", packet(2));
+      check(saved.revision === 2 && !saved.replaced && await invoke("native_smoke_clear_choices") === 0,
+        "expected a new project with no unsaved work");
+      const start = await windowCall("solve", packet(2, { mode: "sparse_interactive" }));
+      check(start.revision === 2 && start.job_id, "no job for the saved revision");
+      const until = Date.now() + 10000;
+      let status;
+      do {
+        status = await windowCall("solve_status", packet(2, { solve: start.job_id }));
+        if (status.report.state === "running" && status.report.resource.worker_pid) break;
+        check(Date.now() < until && ["queued", "running"].includes(status.report.state), "missed the running worker");
+        await invoke("native_smoke_pause");
+      } while (true);
+      report.running = { job: start.job_id, status, saved: saved.file };
+    }
     if (plan.discard === false) {
-      await invoke("native_smoke_request_close", { kind: "quit" });
-      const kept = await invoke("read_model", bytes(input));
-      check(kept.revision === 2 && kept.document.records[0].id === report.node, "discarded despite cancel");
+      report.asked = {};
+      // Why: Each way is pressed twice, so an answer cannot settle the next request.
+      for (const how of [...plan.ways, ...plan.ways]) {
+        const { question, kept } = await pressQuit(how, true);
+        check(kept.revision === 2 && kept.document.records[0].id === report.node, "discarded despite cancel");
+        check(!Object.hasOwn(report.asked, how) || report.asked[how] === question, "the question changed");
+        report.asked[how] = question;
+      }
     }
     if (plan.observeNetwork) {
       report.closingRevision = await displayedRevision(views.at(-1).revision);
@@ -267,8 +301,9 @@ async function observe(probe) {
   } catch (error) {
     report.error = String(error);
   }
-  await invoke("native_smoke_finish", { report, hold: plan.ending === "kill" || !!plan.action });
-  if (plan.action) await invoke("native_smoke_request_close", { kind: plan.action });
+  await invoke("native_smoke_finish", { report, hold: plan.ending === "kill" || !!plan.action || !!plan.quit });
+  if (plan.quit) await invoke("native_smoke_press_quit", { how: plan.quit, keep: false });
+  else if (plan.action) await invoke("native_smoke_request_close", { kind: plan.action });
 }
 
 /** Prepare the isolated application and the same sequence of native calls for both observers. */

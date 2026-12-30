@@ -56,11 +56,20 @@ export function productFailures(plan, report, pid) {
   let changed;
   let latest, previous, held;
   let sequence = 0;
+  const started = new Map();
+  const jobs = new Set();
+  function claim(job) {
+    if (typeof job !== "string" || !job.trim() || jobs.has(job)) return false;
+    jobs.add(job);
+    return true;
+  }
   for (const [index, step] of plan.steps.entries()) {
     const reply = report?.steps?.[index];
     const choice = step.choice;
     const wanted = choice && {kind: choice.kind, name: choice.name, remaining: 0};
-    if (!isDeepStrictEqual(reply?.choice, wanted)) reasons.push("PRODUCT-CHOICE: missing or wrong choice for " + step.id);
+    const {question, ...taken} = reply?.choice ?? {};
+    if (!isDeepStrictEqual(reply?.choice && taken, wanted) || (choice && question !== null && typeof question !== "string")
+        || (choice && step.asks !== undefined && question !== step.asks)) reasons.push("PRODUCT-CHOICE: missing or wrong choice for " + step.id);
     if (choice?.kind === "csv" ? !reply?.table?.rows?.length || !reply.table.columns?.length : reply?.table !== undefined) {
       reasons.push("PRODUCT-TABLE: missing or unexpected displayed results for " + step.id);
     }
@@ -73,9 +82,24 @@ export function productFailures(plan, report, pid) {
         if (reply.tool.events.length) changed = reply.tool.after.revision;
       }
     }
+    if (!isDeepStrictEqual(reply?.quit, step.quit && {how: step.quit, question: step.asks})) {
+      reasons.push("PRODUCT-QUIT: missing or wrong question for " + step.id);
+    }
+    if (step.starts) {
+      const {job, revision} = reply?.started ?? {};
+      const shown = Array.isArray(reply?.observed) ? reply.observed.filter(row => row?.label === "Revision") : [];
+      if (!claim(job) || !Number.isSafeInteger(revision) || revision < 1 ||
+          (step.read === "Revision" && (shown.length !== 1 || shown[0].value !== String(revision)))) {
+        reasons.push("PRODUCT-SOLVE: missing or wrong start for " + step.id);
+      } else started.set(job, step.id);
+    } else if (reply?.started !== undefined) reasons.push("PRODUCT-SOLVE: unexpected start for " + step.id);
+    if (step.ended ? started.get(reply?.ended?.job) !== step.ended || reply.ended.state !== "completed"
+        || reply.ended.available !== true || reply.ended.current !== true : reply?.ended !== undefined) {
+      reasons.push("PRODUCT-SOLVE: the running solve did not finish for " + step.id);
+    } else if (step.ended) started.delete(reply.ended.job);
     if (step.holdOutcome) {
       const pending = reply?.held;
-      if (held || !previous || !pending?.job || pending.job === latest || pending.revision !== previous.revision
+      if (held || !previous || !claim(pending?.job) || pending.revision !== previous.revision
           || pending.modelState !== previous.modelState) reasons.push("PRODUCT-SOLVE: missing distinct held solve");
       held = {...pending, start:step.id};
     } else if (reply?.held !== undefined) reasons.push("PRODUCT-SOLVE: unexpected held job");
@@ -87,7 +111,8 @@ export function productFailures(plan, report, pid) {
       held = undefined;
       previous = solve?.native;
       latest = solve?.native?.id;
-      if (!solve || !solutionMatches(solve, pid, !delayed) || (changed !== undefined && !followsEdit(solve.native, changed))
+      if (!solve || (!delayed && !claim(solve.job)) || !solutionMatches(solve, pid, !delayed)
+        || (changed !== undefined && !followsEdit(solve.native, changed))
         || (plan.setup && changed !== undefined && !(changed > report.opened))) {
         reasons.push("PRODUCT-SOLVE: the displayed solve and native records disagree for " + step.id);
       } else if (!observedPanel(solve)) {
@@ -154,11 +179,32 @@ export function challenge(plan, report, pid) {
       if (!productFailures(plan, trial, pid).length) throw Error("Falsified evidence passed for " + step.id);
     };
     if (step.holdOutcome) reject(entry => { delete entry.held; });
+    if (step.quit) {
+      reject(entry => { delete entry.quit; });
+      reject(entry => { entry.quit.question += " Or not."; });
+      reject(entry => { entry.quit.how += "-other"; });
+    }
+    if (step.starts) {
+      reject(entry => { delete entry.started; });
+      reject(entry => { delete entry.started.revision; });
+      reject(entry => { entry.started.job = " "; });
+      if (step.read === "Revision") reject(entry => { entry.started.revision += 1; });
+    }
+    if (step.ended) {
+      reject(entry => { entry.ended.job += "-other"; });
+      reject(entry => { entry.ended.state = "cancelled"; });
+      reject(entry => { entry.ended.available = false; });
+      reject(entry => { entry.ended.current = false; });
+    }
     if (step.choice) {
       if (step.choice.kind === "csv") reject(entry => { delete entry.table; });
       reject(entry => { delete entry.choice; });
       reject(entry => { entry.choice.remaining = 1; });
       reject(entry => { entry.choice.name += ".other"; });
+      if (step.asks !== undefined) {
+        reject(entry => { entry.choice.question = step.asks === null ? "Lose it?" : null; });
+        reject(entry => { entry.choice.question += " Or not."; });
+      }
       reject(entry => { entry.choice.kind = step.choice.kind === "save" ? "reopen" : "save"; });
     }
     if (step.call) {

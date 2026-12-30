@@ -8,6 +8,8 @@ mod solve_jobs;
 
 mod names;
 mod publication;
+mod reply;
+pub use reply::Reply;
 pub use swbpipe_solve_process::WORKER_FLAG as SOLVE_WORKER_FLAG;
 
 pub fn run_solve_worker() -> i32 {
@@ -38,6 +40,8 @@ mod working_pack;
 pub use working_pack::WorkingPack;
 
 mod close_command;
+#[cfg(target_os = "macos")]
+mod quit_request;
 mod command_webview;
 #[cfg(feature = "native-smoke")]
 mod native_smoke;
@@ -119,6 +123,7 @@ fn attach<R: tauri::Runtime>(
         };
         let _ = handle.emit_to(command_webview::COMMAND_WEBVIEW, "session-change", event);
     });
+    app.manage(close_command::Closing::default());
     app.manage(session.clone());
     host(session);
 }
@@ -130,6 +135,8 @@ use register as install_commands;
 fn install_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     let driver: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = ::tauri::generate_handler![
         native_smoke::native_smoke_choose,
+        native_smoke::native_smoke_question,
+        native_smoke::native_smoke_press_quit,
         native_smoke::native_smoke_delivery,
         native_smoke::native_smoke_clear_choices,
         native_smoke::native_smoke_plan,
@@ -187,8 +194,10 @@ pub fn run_with_host(
             let jobs = SolveJobRegistry::native()?;
             let memory = MemoryGrant::new(jobs.pool());
             desktop(&CATALOGUE, installed, Ok(jobs), bindings)
-                .map(|session| attach(app.handle(), session, |session| host(session, memory)))
-                .map_err(Into::into)
+                .map(|session| attach(app.handle(), session, |session| host(session, memory)))?;
+            #[cfg(target_os = "macos")]
+            quit_request::install(app.handle())?;
+            Ok(())
         });
     let builder = install_commands(builder);
     #[cfg(feature = "native-smoke")]
