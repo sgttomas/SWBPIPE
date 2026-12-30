@@ -140,9 +140,11 @@ def assess(before, after, census, *, transfer):
         for key, row in current.items():
             require(row.get("answers") and row["answers"] == groups[key].get("answers"),
                     f"{key}: changed publication or SI value during transfer")
+    withheld = int(deferred.HELD in missing)
     return dict(
         requests=after["observed_requests"], groups=len(current), measured=sum(after["measurements"].values()),
         unchanged_misses=len(failures), resolved_misses=len(misses) - len(failures),
-        unformed_inputs=len(missing), unavailable=sum(len(r["expected"]) for r in missing.values()),
+        unformed_inputs=len(missing) - withheld, withheld_combinations=withheld,
+        unavailable=sum(len(r["expected"]) for r in missing.values()),
         numerical_objective_met=after["passed"],
     )

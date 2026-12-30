@@ -21,6 +21,7 @@ def selected(root, base, head):
         "product/runner/verification/expected/__main__.py",
         "product/runner/verification/expected/live.py",
         "product/runner/verification/numerical.py",
+        "product/runner/verification/product_source.py",
         "product/runner/verification/replay.py",
         "product/runner/verification/result_reader.py",
         "product/runner/verification/result_reader.rs",

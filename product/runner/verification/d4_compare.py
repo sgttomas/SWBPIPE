@@ -20,6 +20,7 @@ from product.reference.raw.sources import MODES
 from product.reference.translator import translate, typed_only
 from . import contact_bytes, contact_change, numerical, overhang, prepare, replay
 from .expected.population import require
+from .product_source import ProductBuild
 
 POPULATION = dict(value=9220, typed=9220, nonfinite=12, raw=195)
 ENTRIES = ("value", "typed", "openpipestress-runner")
@@ -108,8 +109,10 @@ def check(row, models, builds, calls=None):
 
 
 def compare(builds, jobs=3, *, historical=False):
-    base, head = builds
-    require(not any((base.profile / e).samefile(head.profile / e) for e in ENTRIES), "one build compared with itself")
+    base, head = builds = tuple(ProductBuild(b) for b in builds)
+    require(base.root != head.root, "one export compared with itself")
+    for entry in (*ENTRIES, "weight"):
+        require(not (base.profile / entry).samefile(head.profile / entry), "one build compared with itself")
     require(MODES == dict(SparseInteractive="sparse_interactive", DenseScrutiny="dense_scrutiny"),
             "changed capture modes")
     rows = list(replay.population(base.root))

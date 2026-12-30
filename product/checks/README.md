@@ -686,8 +686,8 @@ indirection or macro generation. The entire file still triggers review.
 D-1 closed when the model inputs moved to model records. The
 [numerical job](../runner/verification/README.md) also checks the
 original definitions by their fields and types and compares both
-solver entries during extraction. D-4 still names the readers that
-replay the historical pressure-free inputs. D-9 names each detached
+solver entries during extraction. D-4 closed with the removal of the
+pressure-free test route. The P-35a readers remain. D-9 names each detached
 test separately. The workspace rejects a detached file in a declared
 target or source module even when the feature is off. It checks the
 compiler input lists as well. Before feature-enabled tests run, the

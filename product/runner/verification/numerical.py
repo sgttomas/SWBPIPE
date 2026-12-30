@@ -302,6 +302,7 @@ def main():
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as out:
             extra = result["additional_trials"]
+            held = " and one withheld combination" if result["withheld_combinations"] else ""
             print(f"### Numerical change at `{new}`\n\nCompared with `{old}`. "
                   f"{result['recorded']['cases']:,} recorded cases checked. "
                   f"{result['measured']:,} independent measurements. "
@@ -312,7 +313,8 @@ def main():
                   f"With snubbers installed, {extra['snubber']['refusals']} runs still refused. "
                   f"The {extra['snubber']['controls']} stripped controls give no static snubber credit.\n\n"
                   f"**Still unmet** — {result['unchanged_misses']} identical numerical misses, "
-                  f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
+                  f"{result['unavailable']:,} quantities unavailable across {result['unformed_inputs']} "
+                  f"unformed direct inputs{held}. "
                   "This checks the change only.", file=out)
             if "engineering" in result:
                 print(f"Additional reference checks found {result['engineering']['unmet']} unmet measurements "

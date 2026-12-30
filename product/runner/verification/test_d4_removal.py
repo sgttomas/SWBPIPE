@@ -276,3 +276,40 @@ class CallIdentities(unittest.TestCase):
         solved = Build(None, encode(dict(status=dict(mechanics="MECHANICS_SOLVED"), results=[{}], diagnostics=[])))
         with self.assertRaisesRegex(ValueError, "lost nonfinite refusal"):
             d4_compare.check(rows[0], {}, (solved, solved))
+
+
+class DirectBuilds(unittest.TestCase):
+    def test_d4_binds_both_builds_before_generation_and_raw_calls(self):
+        from . import product_source, replay
+
+        builds = []
+        for _ in range(2):
+            root = Path(self.enterContext(TemporaryDirectory())).resolve()
+            profile = root / "release"
+            profile.mkdir()
+            for name in product_source.ENTRIES:
+                (profile / name).write_bytes(name.encode())
+            product_source.bind(root, root)
+            builds.append(replay.Build(root, profile, False))
+        request = dict(model=dict(schema_version="0.9.0"))
+        key = identity(request)
+        row = dict(id=key, request=request, packages=["example"])
+        producer = dict(component_name="solver", component_version="1", semantic_contract_id=product_source.EARLIER)
+        earlier = dict(producer=producer, status=dict(mechanics="MODEL_INCOMPLETE"), results=[], diagnostics=[])
+        replies = dict(value=encode([dict(Ok=[[], []]), dict(Ok=earlier)]), typed=encode(earlier))
+        with (patch.object(replay, "population", return_value=[row]),
+              patch.object(replay, "models", return_value={key: request}) as models,
+              patch.object(replay, "raw_refusals", return_value=0) as raw,
+              patch.object(replay.Build, "call", side_effect=lambda entry, *_: replies[entry])):
+            with self.assertRaisesRegex(ValueError, "value reply is not the product's"):
+                d4_compare.compare(builds, jobs=1)
+            bound, = raw.call_args.args
+            self.assertEqual([call.args[2] for call in models.call_args_list], list(bound))
+            self.assertEqual([b.build for b in bound], builds)
+            for build in builds:
+                weight = build.profile / "weight"
+                weight.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "differ from their build"):
+                    d4_compare.compare(builds, jobs=1)
+                weight.write_bytes(b"weight")
+            self.assertEqual(models.call_count, 2)

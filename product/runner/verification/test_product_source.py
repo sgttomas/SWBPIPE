@@ -174,6 +174,31 @@ class ProductSource(unittest.TestCase):
         build = Mock(bin=self.profile)
         build.runner_solve.return_value = env
         yield "runner", lambda: ProductBuild(build).runner_solve(body, "dense_scrutiny", {})
+        code = 0 if env["status"]["mechanics"] == "MECHANICS_SOLVED" else 1
+        build.command.return_value = (code, dict(mechanics_envelope=env))
+        payload = dict(solve=dict(preview_model=body))
+        for data in (payload, encode(payload)):
+            yield "solve " + type(data).__name__, lambda d=data: ProductBuild(build).command(
+                "solve", d, "--solver-mode", "dense_scrutiny")
+
+    def test_command_distinguishes_a_blocked_input_from_a_missing_reply(self):
+        build = Mock(bin=self.profile)
+        tool = ProductBuild(build)
+        blocked = [dict(severity="blocking", code="HEADLESS_RUNNER_CLI_INPUT_JSON_INVALID")]
+        error = dict(mechanics_envelope=None, runner_result=None, diagnostics=blocked)
+        for code, body, reply in ((2, b"not json", error),
+                                  (1, {}, dict(error, diagnostics=[], request_validation=dict(diagnostics=blocked)))):
+            build.command.return_value = (code, reply)
+            self.assertEqual(tool.command("solve", body), (code, reply))
+        for code, reply in ((0, error), (1, dict(error, diagnostics=[])), (1, dict(error, runner_result={}))):
+            build.command.return_value = (code, reply)
+            with self.assertRaisesRegex(ValueError, "no envelope"):
+                tool.command("solve", {})
+        build.command.return_value = (1, dict(mechanics_envelope={}))
+        with self.assertRaisesRegex(ValueError, "no producer"):
+            tool.command("solve", dict(solve=dict(preview_model=request())))
+        build.command.return_value = (0, dict(suite_run={}))
+        self.assertEqual(tool.command("run-benchmark", {}), build.command.return_value)
 
     def test_replay_is_rejected_on_every_entry_whether_it_solved_or_refused(self):
         for solved in (True, False):
@@ -206,7 +231,9 @@ class ProductSource(unittest.TestCase):
         self.assertEqual(tool.invoke("value", "dense_scrutiny", data=b"not json"), error)
         env = envelope(PRESSURE, False)
         for entry, reply, message in (("typed", dict(status={}), "no producer"), ("typed", dict(a=env, b=env), "2 producers"),
-                                      ("value", [dict(Ok=[]), dict(Ok={})], "no producer")):
+                                      ("value", [dict(Ok=[]), dict(Ok={})], "no producer"),
+                                      ("value", [dict(Ok=[]), dict(Err="invalid")], "no producer"),
+                                      ("value", [dict(Err="one"), dict(Err="two")], "no producer")):
             build.invoke.return_value = encode(reply)
             with self.assertRaisesRegex(ValueError, message):
                 tool.invoke(entry, "dense_scrutiny", data=data)

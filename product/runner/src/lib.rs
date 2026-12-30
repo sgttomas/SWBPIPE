@@ -15,6 +15,7 @@ pub mod benchmark_binding;
 pub mod result_envelope_binding;
 #[cfg(test)]
 mod load_reference_route_tests;
+#[cfg(test)]
 mod native_tests;
 
 use open_pipe_stress_canonical_json::canonical_json;

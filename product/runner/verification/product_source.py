@@ -72,7 +72,9 @@ def check_producer(model, found, label):
 
 
 def product_refusal(model, envelope, label):
-    check_producer(model, envelope["producer"]["semantic_contract_id"], label)
+    producer = envelope.get("producer")
+    require(isinstance(producer, dict), f"{label} names no producer")
+    check_producer(model, producer.get("semantic_contract_id"), label)
 
 
 def check_reply(entry, data, reply):
@@ -80,7 +82,9 @@ def check_reply(entry, data, reply):
     found = PRODUCER.findall(reply)
     if not found:
         error = json.loads(reply)
-        require(entry == "value" and "Err" in error[1], f"{entry} reply names no producer")
+        require(entry == "value" and isinstance(error, list) and len(error) == 2 and error[0] == error[1]
+                and isinstance(error[0], dict) and error[0].keys() == {"Err"}
+                and isinstance(error[0]["Err"], str) and error[0]["Err"], f"{entry} reply names no producer")
         return
     require(len(found) == 1, f"{entry} reply names {len(found)} producers")
     check_producer(json.loads(data)["model"], found[0].decode(), entry + " reply")
@@ -131,9 +135,20 @@ class ProductBuild:
         self.check("openpipestress-runner")
         return self.build.suite(*args, **kwargs)
 
-    def command(self, *args, **kwargs):
+    def command(self, verb, body, *options):
         self.check("openpipestress-runner")
-        return self.build.command(*args, **kwargs)
+        code, reply = self.build.command(verb, body, *options)
+        if verb == "solve":
+            envelope = reply["mechanics_envelope"]
+            if envelope is None:
+                validation = reply.get("request_validation") or {}
+                diagnostics = reply["diagnostics"] + validation.get("diagnostics", [])
+                require(code in (1, 2) and reply["runner_result"] is None
+                        and any(d["severity"] == "blocking" for d in diagnostics), "runner solve has no envelope")
+            else:
+                request = json.loads(body) if isinstance(body, bytes) else body
+                product_refusal(request["solve"]["preview_model"]["model"], envelope, "runner reply")
+        return code, reply
 
     def generate(self, *args, **kwargs):
         self.check("weight")

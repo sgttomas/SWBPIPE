@@ -138,6 +138,7 @@ class PreservationTests(unittest.TestCase):
         census = population(a["cases"], a["unpublished"])
         result = assess(a, deepcopy(a), census, transfer=True)
         self.assertEqual(result["unavailable"], 12)
+        self.assertEqual((result["unformed_inputs"], result["withheld_combinations"]), (1, 0))
         self.assertEqual(result["unchanged_misses"], 0)
         self.assertFalse(result["numerical_objective_met"])
         for change in (dict(current={"Err": "other"}), dict(case="unassigned"),
@@ -147,6 +148,14 @@ class PreservationTests(unittest.TestCase):
             invalid = dict(a, unpublished=[dict(a["unpublished"][0], **change)])
             with self.assertRaises(ValueError):
                 assess(a, invalid, census, transfer=False)
+
+        reference, request, case = deferred.HELD
+        a["unpublished"].append(dict(reference=reference, request=request, case=case, expected=deferred.held_targets(),
+                                     current=dict(reason=deferred.WITHHELD, affected_refs=[case])))
+        census = population(a["cases"], a["unpublished"])
+        result = assess(a, deepcopy(a), census, transfer=False)
+        self.assertEqual(result["unavailable"], 15)
+        self.assertEqual((result["unformed_inputs"], result["withheld_combinations"]), (1, 1))
 
     def test_direct_assignment_preserves_each_distinct_obligation(self):
         for group in (deferred.LENGTHS, deferred.SCALES, deferred.LARGE):

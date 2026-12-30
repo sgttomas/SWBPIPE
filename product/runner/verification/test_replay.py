@@ -319,7 +319,7 @@ class ResultReaderTests(unittest.TestCase):
                     "product/app/src/native_replay_tests/project.rs", "product/app/src/session/project.rs",
                     "product/crates/project-store/src", "product/crates/project-store/Cargo.toml",
                     "product/app/src/session/recorded_pages.rs", "product/checks/result_selection.py",
-                    "product/runner/verification/worker.py",
+                    "product/runner/verification/worker.py", "product/runner/verification/product_source.py",
                     "product/crates/results/Cargo.toml", "product/runner/verification/numerical.py",
                     "product/runner/verification/replay.py",
                     "product/runner/verification/expected/live.py", "product/runner/verification/expected/__main__.py")
