@@ -87,7 +87,7 @@ def check_reply(entry, data, reply):
 
 
 def probe_path(path):
-    # macOS can give the temporary directory an alias. Never follow a link at the executable itself.
+    # Why: On macOS the temporary directory can have an alias even when the executable is a regular file.
     return path.parent.resolve(strict=True) / path.name
 
 
@@ -117,7 +117,7 @@ class ProductBuild:
         return name if name in ENTRIES else path
 
     def probe(self, source, crates, target, *args, **kwargs):
-        # The compiler picks libraries by glob. Check both the membership and bytes before linking.
+        # Why: A new library can change which file the compiler picks even when the old files are intact.
         require(dict(verify(self.build.root, self.profile, measurement=self.measurement)) == self.built,
                 "changed solver libraries")
         target = probe_path(target)

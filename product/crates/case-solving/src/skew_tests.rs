@@ -243,10 +243,7 @@ fn encloses_root(p: f64, b: f64, sign: i64, square: &str) -> bool {
     (x <= b || side(false) <= 0) && side(true) >= 0
 }
 
-/// The original S-K1 calculation starts at the section values in spec.leaves.
-/// Exercise that input at formation, including the lift and both reaction groups.
-/// The second test goes through the unmodified solver on the ordinary reference
-/// section. The integration tests check both entries on the original dimensions.
+// Why: S-K1 specifies the earlier frame inputs, while the ordinary annulus rounds differently.
 #[test]
 fn the_products_k_d5_bounds_contain_the_exact_references() {
     let refs: Value = serde_json::from_str(REFERENCES).unwrap();
@@ -264,9 +261,6 @@ fn the_products_k_d5_bounds_contain_the_ordinary_references() {
     });
 }
 
-/// The earlier undeclared test formed its frame with derive_pipe_section.
-/// Check those exact inputs before handing the member to the ordinary case solve.
-/// No pressure load or member stress is used as a reference here.
 fn original_section_case(request: crate::LinearStaticPreviewRequest, mode: PreviewSolverMode, leaves: &Value) -> Vec<crate::ResultItem> {
     use crate::{Formable, PreFormation};
     assert!(request.materials.is_empty() && request.model.pressure_contract.is_none());
