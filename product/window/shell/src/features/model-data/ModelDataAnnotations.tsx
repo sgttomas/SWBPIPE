@@ -8,7 +8,6 @@ import {annotationIntent, parseTags} from "./modelDataIntents.js";
 const prompt = "Choose a record…";
 
 // Why: IF-02 projects references and ordinary text to the same string type.
-// Only format the reference cells for display, never the source-note target.
 const references = new Map([
   ["pipe", ["from_node","to_node","line","material","section","ends"]],
   ["line", ["elements"]],
