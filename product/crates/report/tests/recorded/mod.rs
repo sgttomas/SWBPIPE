@@ -886,7 +886,7 @@ mod cell_memory {
         let context =
             r#"{"diagnostics":[{"code":"HOT_NOTE","severity":"warning","affected_refs":["d1"]}]}"#;
         let id = record(&p, &model(1.), "long", 3, rows, context, vec![]);
-        // Three model cases and one reader key. Refuse before allocating the directory.
+        // Why: The model has three cases. The rows share one more typed key.
         let bytes = 4 * size_of::<Basis>();
         let warnings = check_index(&p, &id, Warnings, "PDF warning index", bytes).unwrap();
         assert_eq!(report(&p, &id, Warnings), warnings);

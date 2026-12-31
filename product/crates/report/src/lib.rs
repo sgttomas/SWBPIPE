@@ -82,10 +82,7 @@ fn add_results(
                 .kinds()
                 .get(&row.kind)
                 .map_err(ProjectError::Refused)?;
-            // Why: IF-04 publishes a checked sign in its table. Read one immutable
-            // row per group so long declarations aren't copied for every reading.
-            // In addition to the stored row allowance, cover a label and two sign
-            // strings, including replacement during spreadsheet quoting.
+            // Why: IF-04 may grow a label and a sign cell during quoting, alongside the raw sign.
             let bytes = (kind.label.len() as u64)
                 .saturating_mul(3)
                 .saturating_add((kind.sign.len() as u64).saturating_mul(4));
@@ -96,6 +93,7 @@ fn add_results(
                     reason,
                 }
             })?;
+            // Why: One immutable row per group avoids repeating long sign descriptions in memory.
             let shown = results
                 .table(&request(source.ordinal, 1), DisplayUnits::Stored)
                 .map_err(ProjectError::Refused)?;
