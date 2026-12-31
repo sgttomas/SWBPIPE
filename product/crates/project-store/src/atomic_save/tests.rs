@@ -56,16 +56,14 @@ fn a_comparison_reopens_the_actual_file_and_cannot_store_results_or_replace_an_i
         "nodes": [{"id":"point","position":{"x":-0.0,"y":1.0,"z":0.0}}],
         "supports": [], "pipe_segments": [], "load_cases": []
     });
-    for (n, input) in [
-        json!({"model":model}),
-        json!({"model":model,"materials":[]}),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let file = folder.0.join(format!("input-{n}.json"));
+    let with_materials = json!({"model":model,"materials":[]});
+    for (file, input) in [
+        (folder.path(), json!({"model":model})),
+        (folder.0.join("Materials.json"), with_materials.clone()),
+    ] {
         let bytes = Canonical::parse(&input.to_string()).unwrap();
         let receipt = comparison::save(&file, &input).unwrap();
+        assert!(!receipt.replaced);
         let (identity, read) = comparison::open(&file).unwrap();
         assert_eq!(identity, receipt.file);
         assert_eq!(identity.schema_version, "0.9.0");
@@ -89,8 +87,20 @@ fn a_comparison_reopens_the_actual_file_and_cannot_store_results_or_replace_an_i
             assert_eq!(fs::read(&file).unwrap(), bytes.text().as_bytes());
         }
     }
-    let file = folder.path();
-    for damaged in ["{", r#"{"model":{},"model":{}}"#, MODEL] {
+    let previous = fs::read(folder.path()).unwrap();
+    let error = comparison::save(&folder.path(), &with_materials).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Use Save As and choose a new name"),
+        "{error}"
+    );
+    assert_eq!(fs::read(folder.path()).unwrap(), previous);
+    for (i, damaged) in ["{", r#"{"model":{},"model":{}}"#, MODEL]
+        .into_iter()
+        .enumerate()
+    {
+        let file = folder.0.join(format!("Damaged-{i}.json"));
         fs::write(&file, damaged).unwrap();
         assert!(comparison::open(&file).is_err());
     }

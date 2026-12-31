@@ -411,16 +411,23 @@ fn a_model_save_cannot_erase_the_open_project_or_follow_an_alias_to_it() {
     let again = start(&list, properties());
     file(&again, OPEN, &path).unwrap();
     assert_eq!(history(&again), saved);
-    file(&s, SAVE, &path).unwrap();
+    let refusal = file(&s, SAVE, &path).unwrap_err();
+    assert!(refusal.contains("Use Save As and choose a new name"), "{refusal}");
+    assert_eq!(s.unsaved(), remaining);
+    assert_eq!(history(&s), pending);
+    let both = folder.0.join("Both.swbpipe");
+    assert_eq!(file(&s, SAVE, &both).unwrap()["replaced"], false);
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(fs::read(&alias).unwrap(), original);
     let complete = history(&s);
-    file(&again, OPEN, &path).unwrap();
+    file(&again, OPEN, &both).unwrap();
     assert_eq!(history(&again), complete);
     assert_eq!(complete[0]["solves"][0]["solve"], first);
     assert_eq!(complete[1]["solves"][0]["solve"], second);
 }
 
 #[test]
-fn model_saves_refuse_an_external_change_to_the_source_and_track_our_own_replacements() {
+fn model_saves_refuse_an_external_change_to_the_source_after_saving_copies() {
     let list = catalogue();
     let s = start(&list, properties());
     let folder = Folder::new();
@@ -430,8 +437,16 @@ fn model_saves_refuse_an_external_change_to_the_source_and_track_our_own_replace
     let mut steps = construction();
     steps["expected"]["model"] = json!(2);
     command(&s, None, "apply_changes", &steps).unwrap();
-    for _ in 0..2 {
-        file(&s, "save_model", &model).unwrap();
+    let original = fs::read(&model).unwrap();
+    let pending = s.unsaved();
+    let refusal = file(&s, "save_model", &model).unwrap_err();
+    assert!(refusal.contains("Use Save As and choose a new name"), "{refusal}");
+    assert_eq!(s.unsaved(), pending);
+    for name in ["First.json", "Second.json"] {
+        let next = folder.0.join(name);
+        assert_eq!(file(&s, "save_model", &next).unwrap()["replaced"], false);
+        assert_eq!(fs::read(next).unwrap(), s.current().1.stored().as_bytes());
+        assert_eq!(fs::read(&model).unwrap(), original);
     }
     apply(&s, None, change_force(-850.), 3).unwrap();
     let dirty = s.unsaved();
@@ -618,7 +633,10 @@ fn a_folder_that_cannot_be_synced_gives_a_saved_project_marked_uncertain() {
     allow(0o700);
     assert_eq!(saved.unwrap()["durability"], "uncertain");
     assert_eq!(file(&s, OPEN, &path).unwrap()["file"]["state"], s.current().1.state_id());
-    assert_eq!(file(&s, SAVE, &path).unwrap()["durability"], "synced");
+    let original = fs::read(&path).unwrap();
+    let next = folder.0.join("Synced.swbpipe");
+    assert_eq!(file(&s, SAVE, &next).unwrap()["durability"], "synced");
+    assert_eq!(fs::read(&path).unwrap(), original);
 }
 
 #[test]
@@ -645,7 +663,8 @@ fn saved_pages_keep_the_solved_support_after_it_moves_and_is_deleted() {
     let recorded = history(&s);
     assert_eq!(recorded[0]["solves"][0]["saved"], true);
     assert_eq!(recorded[0]["solves"][1]["saved"], false);
-    file(&s, SAVE, &path).unwrap();
+    let earlier = fs::read(&path).unwrap();
+    file(&s, SAVE, &folder.0.join("Both.swbpipe")).unwrap();
     let support = json!({"entities":["fixed"],"kinds":["support_reaction_component_v2"],"case":"load_case:tip-load"});
     let tip = json!({"entities":["b"],"kinds":["global_nodal_displacement_y"]});
     let live = |filter: &Value, units| {
@@ -686,7 +705,7 @@ fn saved_pages_keep_the_solved_support_after_it_moves_and_is_deleted() {
     )
     .unwrap();
     let moved = s.current().1.state_id();
-    file(&s, SAVE, &path).unwrap();
+    file(&s, SAVE, &folder.0.join("Moved.swbpipe")).unwrap();
     command(
         &s,
         None,
@@ -695,12 +714,14 @@ fn saved_pages_keep_the_solved_support_after_it_moves_and_is_deleted() {
     )
     .unwrap();
     let deleted = s.current().1.state_id();
-    file(&s, SAVE, &path).unwrap();
+    let latest = folder.0.join("History.swbpipe");
+    file(&s, SAVE, &latest).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), earlier);
     drop(s);
 
     // Why: There is no label editor in the window. Use the store's own label operation.
     let memory = jobs();
-    let opened = Project::open(&path, &memory).unwrap();
+    let opened = Project::open(&latest, &memory).unwrap();
     let labelled = folder.0.join("Labelled.swbpipe");
     let labels = |tag: &str| Annotation {
         name: "Rack".into(),
