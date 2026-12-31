@@ -80,11 +80,14 @@ fn discovery_follows_the_effect_when_a_declaration_is_renamed_or_removed() {
     let mut list = Capabilities::installed().unwrap();
     let original = read(&open(&list));
     let mut files: Files = serde_json::from_slice(OPERATIONS).unwrap();
+    let mut visited = BTreeSet::new();
     for (path, text) in files.clone() {
         let mut op: Definition = serde_json::from_str(&text).unwrap();
-        if !matches!(op.effect, Action::Setting {} | Action::DisplayUnit {}) {
-            continue;
-        }
+        visited.insert(match op.effect {
+            Action::Setting {} => "setting",
+            Action::DisplayUnit {} => "display_unit",
+            _ => continue,
+        });
         let old = std::mem::replace(&mut op.name, "renamed_choice".into());
         files.insert(path.clone(), serde_json::to_string(&op).unwrap());
         list.operations = Catalogue::from_resources(files.clone()).unwrap();
@@ -99,6 +102,7 @@ fn discovery_follows_the_effect_when_a_declaration_is_renamed_or_removed() {
         let absent = read(&open(&list));
         assert!(absent.get(&old).is_none() && absent.get(&op.name).is_none());
     }
+    assert_eq!(visited, BTreeSet::from(["setting", "display_unit"]));
 }
 
 #[test]
@@ -131,6 +135,15 @@ fn every_advertised_choice_applies_to_its_owner_for_both_callers() {
                 assistant
             );
         };
+
+        let before = session.current();
+        let refusal = edit(settings, "hot", json!({"pressure_elongation":true})).unwrap_err();
+        assert!(
+            refusal.contains("requires a pressure treatment"),
+            "{refusal}"
+        );
+        assert_eq!(session.current().0, before.0);
+        assert_eq!(session.current().1.stored(), before.1.stored());
 
         let fields = &tools[settings]["choice_fields"];
         assert_eq!(fields.as_object().unwrap().len(), 2);
@@ -202,6 +215,22 @@ fn every_advertised_choice_applies_to_its_owner_for_both_callers() {
             (units, "study", json!({"display_length":"kN"})),
             (units, "study", json!({"display_unknown":"mm"})),
             (units, "hot", json!({"display_force":"kN"})),
+            (
+                settings,
+                "study",
+                json!({"gravity":{"value":0,"unit":"m/s^2"}}),
+            ),
+            (
+                settings,
+                "study",
+                json!({"near_node_distance":{"value":-1,"unit":"mm"}}),
+            ),
+            (
+                settings,
+                "study",
+                json!({"short_element_length":{"value":f64::from_bits(1),"unit":"mm"}}),
+            ),
+            (settings, "study", json!({"moment_reference":"a"})),
             (settings, "study", json!({"unknown":true})),
             (settings, "study", json!({"pressure_elongation":true})),
             (settings, "hot", json!({"up":"+X"})),

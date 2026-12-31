@@ -38,12 +38,16 @@ pub(crate) fn symbols(symbol: &str) -> Vec<UnitDefinition> {
 }
 
 pub(crate) fn display_fields() -> Value {
+    display_fields_from(catalog_definitions)
+}
+
+fn display_fields_from<I: Iterator<Item = UnitDefinition>>(catalog: impl Fn() -> I) -> Value {
     let mut fields = json!({});
     for key in KEYS {
         let name = format!("display_{key}");
         let domain = &MODEL.types[&MODEL.records["project"].fields[&name]];
         // Why: A model can store legacy aliases that are not catalog display symbols.
-        let choices: BTreeSet<_> = catalog_definitions()
+        let choices: BTreeSet<_> = catalog()
             .filter(accepted_status)
             .filter(|entry| serves_key(key, entry.dimension.as_str()))
             .map(|entry| entry.symbol)
@@ -61,7 +65,12 @@ mod catalog_tests {
     #[test]
     fn only_the_exact_accepted_display_symbol_is_available() {
         let mut entry = symbols("mm").pop().unwrap();
+        let listed = |item| {
+            display_fields_from(|| std::iter::once(item))["project"]["display_length"]["enum"]
+                .clone()
+        };
         assert!(accepted(&entry, "mm"));
+        assert_eq!(listed(entry), json!(["mm"]));
         assert!(!accepted(&entry, "m"));
         for state in [
             ReviewStatus::Pending,
@@ -71,6 +80,7 @@ mod catalog_tests {
         ] {
             entry.review_status = state;
             assert!(!accepted(&entry, "mm"));
+            assert_eq!(listed(entry), json!([]));
         }
     }
 }

@@ -37,7 +37,9 @@ fn setting_fields() -> Value {
                     .find(|f| f["properties"].get("entered").is_some())
             })
             .unwrap_or(field);
-        fields[kind][key] = entered["properties"]["entered"]["properties"]["value"].clone();
+        let value = &entered["properties"]["entered"]["properties"]["value"];
+        assert!(value.is_object(), "Missing entered schema for {kind}.{key}");
+        fields[kind][key] = value.clone();
     }
     fields
 }

@@ -11,6 +11,39 @@ const program = process.argv[2];
 const required = JSON.parse(process.argv[3]);
 const { connect } = await import(pathToFileURL(resolve("app/dist/index.js")));
 const types = readFileSync("app/dist/index.d.ts", "utf8");
+
+// Why: The installed reader must agree with the record definitions and the exact display symbols.
+const model = JSON.parse(readFileSync("crates/model-records/schemas/records.json", "utf8"));
+const pressure = ["GPa", "MPa", "Pa", "bar", "kPa", "ksi", "psi"];
+const symbols = {
+  length: ["ft", "in", "m", "mm"], acceleration: ["m/s^2"], force: ["N", "kN", "lbf"],
+  moment: ["N*m", "kN*m", "lbf*ft", "lbf*in"], pressure, stress: pressure,
+  temperature: ["K", "degC", "degF", "degR"], angle: ["deg", "rad"],
+};
+function expectedField(kind, key) {
+  const { form, of } = model.types[model.records[kind].fields[key]];
+  if (form === "choice") return { enum: of };
+  if (form === "flag") return { type: "boolean" };
+  if (form === "reference") return { type: "string", pattern: String.raw`^\S(?:[\s\S]*\S)?(?![\s\S])`, "x-record-kinds": of };
+  assert.equal(of.length, 1);
+  const unit = { enum: symbols[of[0]] };
+  assert.ok(unit.enum, key);
+  if (form === "unit") return unit;
+  assert.equal(form, "quantity");
+  return {
+    type: "object", additionalProperties: false, required: ["value", "unit"], "x-dimensions": of,
+    properties: { value: { type: "number" }, unit },
+  };
+}
+const fields = (kind, keys) => Object.fromEntries(keys.map(key => [key, expectedField(kind, key)]));
+const choices = {
+  setting: {
+    project: fields("project", ["up", "gravity", "near_node_distance", "short_element_length",
+      "shear_model", "pressure_treatment", "moment_reference"]),
+    case: fields("case", ["pressure_elongation"]),
+  },
+  display_unit: { project: fields("project", Object.keys(model.records.project.fields).filter(key => key.startsWith("display_"))) },
+};
 const descriptions = {};
 for (const folder of ["app/services", "crates/operations/declarations"]) {
   for (const file of readdirSync(folder)) {
@@ -20,6 +53,7 @@ for (const folder of ["app/services", "crates/operations/declarations"]) {
     descriptions[name] = effect
       ? { name, description, operation: effect, example, layers: ["window", "assistant"] }
       : entry;
+    if (effect && Object.hasOwn(choices, effect.action)) descriptions[name].choice_fields = choices[effect.action];
   }
 }
 const folder = mkdtempSync(join(tmpdir(), "native-save-"));
