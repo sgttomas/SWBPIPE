@@ -397,9 +397,11 @@ fn recorded_drawing_releases_the_model_group_and_reply_on_success_and_refusal() 
         let raw = packet(args.clone());
         let expected = session.window(name, &raw).unwrap();
         assert_eq!(pool.reserved_total(), before);
-        // Why: The opening, model and group fit. Refuse the overlapping output buffer.
+        // Why: The model now shares two 2 MiB caches with the reader. Give that room to another operation.
         pool.configure(15 << 20, 15 << 20, false).unwrap();
+        let other = pool.acquire_interactive(4 << 20).unwrap();
         let reason = actor.call(name, &raw).unwrap_err();
+        drop(other);
         assert!(reason.contains("drawing buffer") && reason.contains("PoolExhausted"), "{reason}");
         assert_eq!(pool.reserved_total(), before);
         pool.configure(settings.0, settings.1, false).unwrap();
@@ -732,9 +734,7 @@ fn drawing_peak(session: &Session<'_, ()>, raw: &str, projection: &str) {
     };
     // Why: Successive refusals expose the actual overlapping leases without summing disjoint grants.
     let mut limit = before + 1;
-    let mut refused_projection = false;
     while let Err(reason) = read(limit) {
-        refused_projection |= reason.contains(projection);
         let next = match jobs.pool_status().last_refusal {
             Some(ResourceRefusal::PoolExhausted {
                 requested_bytes,
@@ -747,7 +747,37 @@ fn drawing_peak(session: &Session<'_, ()>, raw: &str, projection: &str) {
         assert!(next > limit && next <= settings.0, "{reason}");
         limit = next;
     }
-    assert!(refused_projection, "No refusal for {projection}");
+    // Why: The model can release more cache space than the projection needs. Cut the pool at the actual request.
+    struct Short<'a>(&'a SolveJobRegistry, &'a str);
+    impl swbpipe_project_store::Memory for Short<'_> {
+        fn reserve(&self, what: &str, bytes: u64) -> Result<Box<dyn swbpipe_project_store::Lease>, String> {
+            if what == self.1 {
+                let pool = self.0.pool();
+                let limit = pool.reserved_total() + bytes - 1;
+                pool.configure(limit, limit, false).unwrap();
+            }
+            self.0.reserve(what, bytes)
+        }
+    }
+    {
+        let catalogue = session.0.list;
+        let name = "read_project_drawing";
+        let binding = catalogue.implementations.get(name).unwrap();
+        let services::Implementation::ReadProject(draw) = binding.implementation else { panic!() };
+        let capability = catalogue.resolve(Layer::Window, name).unwrap();
+        let request = Request::parse_with_integers(&capability, raw, binding.integers).unwrap();
+        let mut reply = admit_raw(jobs, raw.as_bytes()).unwrap();
+        let project = session.state().project().unwrap();
+        let reason = draw(services::ProjectRead {
+            reply: &mut reply,
+            project: Some(&project),
+            memory: &Short(jobs, projection),
+            catalogue,
+            revision: session.current().0,
+        }, &request).unwrap_err();
+        assert!(reason.contains(projection) && reason.contains("PoolExhausted"), "{reason}");
+    }
+    assert_eq!(pool.reserved_total(), before);
     let short = read(limit - 1).unwrap_err();
     assert!(
         short.contains("drawing reply") && short.contains("PoolExhausted"),
