@@ -1,4 +1,4 @@
-//! A memory callback can change the open file after the store's initial check.
+//! The open file can change during a query or in a caller's callback.
 pub mod support;
 
 use When::{Caller, Deny, Release, Reserve, Shrink};
@@ -559,4 +559,165 @@ fn exchange_and_rule_records_stop_at_the_request_that_changed_the_file() {
             }
         }
     }
+}
+
+#[test]
+fn a_rewrite_inside_a_query_blocks_the_page_and_its_total() {
+    use std::os::unix::fs::MetadataExt;
+    use swbpipe_results::reader::{Column, Direction, DisplayUnits, Sort};
+
+    let folder = Folder::new();
+    let seed = folder.file("original.swbpipe");
+    let path = folder.file("active.swbpipe");
+    let other = folder.file("other.swbpipe");
+    // Why: A search should stop between blocks even if it would return no rows.
+    let mut data = vec![rows(1.)[30].clone(); 8192];
+    for (i, row) in data.iter_mut().enumerate() {
+        row.id = format!("result:{i:06}");
+        row.value = Some(1234567.25);
+    }
+    let (original, model) = project(&data);
+    original.save(&seed, &model, &free()).unwrap();
+    for row in &mut data {
+        row.value = Some(7654321.25);
+    }
+    project(&data).0.save(&other, &model, &free()).unwrap();
+    let replacement = fs::read(other).unwrap();
+    assert!(fs::read(&seed).unwrap() != replacement);
+    let slot = "FROM saved.slot WHERE block = ?1 AND place = ?2";
+    let value = "SELECT value FROM saved.result ";
+    let last = data.len() + 1; // record adds the member field.
+    for (sql, nth, sorted, search) in [
+        (slot, 2, true, false),
+        (value, 2, false, false),
+        (value, 1, false, true),
+        (value, last, false, true),
+    ] {
+        fs::copy(&seed, &path).unwrap();
+        let before = fs::metadata(&path).unwrap();
+        let project = Project::open(&path, &free()).unwrap().project;
+        let table = project.table("one").unwrap();
+        let query = Query {
+            filter: Filter {
+                text: if search {
+                    "7654321.25".into()
+                } else {
+                    String::new()
+                },
+                ..Default::default()
+            },
+            sort: sorted.then_some(Sort {
+                column: Column::Id,
+                direction: Direction::Ascending,
+            }),
+            // Why: No later row lookup can catch a mixed search total past the end.
+            offset: if search { last } else { 0 },
+            limit: 2,
+            locate: Some(0),
+        };
+        let need = if sorted || search {
+            Need::Search(2)
+        } else {
+            Need::Rows(2)
+        };
+        table
+            .read(kinds(), 3, need.clone(), &free(), |held| {
+                let page = held.table(&query, DisplayUnits::Stored)?;
+                assert_eq!(page.total, if search { 0 } else { last });
+                Ok(())
+            })
+            .unwrap();
+        cells();
+        let pool = free();
+        let mut observed = None;
+        let answer = table.read_with_model(kinds(), 3, need, &pool, |held, _| {
+            let file = path.clone();
+            let bytes = replacement.clone();
+            support::below::after_row(sql, nth, move || {
+                // Check the actual bytes outside the SQLite callback.
+                let _ = fs::write(file, bytes);
+            });
+            observed = Some(
+                held.table(&query, DisplayUnits::Stored)
+                    .map(|page| page.total),
+            );
+            Ok(())
+        });
+        assert_eq!(fs::metadata(&path).unwrap().ino(), before.ino());
+        assert!(fs::read(&path).unwrap() == replacement);
+        assert_eq!(observed, Some(Err(ProjectError::Rewritten.to_string())));
+        assert!(matches!(answer, Err(ProjectError::Rewritten)));
+        assert_eq!(pool.now(), 0);
+        if search && nth == 1 {
+            assert!(cells().len() < last);
+        }
+        saved_reads();
+        assert!(matches!(
+            table.recorded_identity(&free()),
+            Err(ProjectError::Rewritten)
+        ));
+        assert_eq!(saved_reads(), 0);
+    }
+}
+
+#[test]
+fn a_rewrite_while_finding_a_solve_withholds_the_table() {
+    let folder = Folder::new();
+    let path = folder.file("active.swbpipe");
+    saved(&path);
+    let opened = Project::open(&path, &free()).unwrap();
+    let file = path.clone();
+    support::below::after_row("FROM saved.state WHERE id = ?1", 1, move || {
+        let _ = fs::write(file, b"overwritten");
+    });
+    let answer = opened.project.table("one");
+    assert_eq!(fs::read(path).unwrap(), b"overwritten");
+    assert!(matches!(answer, Err(ProjectError::Rewritten)));
+}
+
+#[test]
+fn a_rewrite_on_return_overrides_success_and_reader_errors() {
+    let folder = Folder::new();
+    let path = folder.file("active.swbpipe");
+    for (what, visit) in [
+        ("the solve's identity", 1),
+        ("a member's field", 1),
+        ("the solve's messages", 1),
+        ("a model", 1),
+        ("the quantities of a solve", 1),
+        ("the quantities of a solve", 2),
+        ("reading results", 2),
+    ] {
+        let (project, _) = saved(&path);
+        let table = project.table("one").unwrap();
+        let grant = Grant::new(&path, what, visit, Release);
+        match what {
+            "the solve's identity" => grant.check(table.recorded_identity(&grant)),
+            "a member's field" => grant.check(table.spans(rows(1.).len(), &grant)),
+            "the solve's messages" => grant.check(project.context("one", &grant)),
+            "a model" => {
+                grant.check(table.read_with_model(kinds(), 3, Need::Rows(1), &grant, |_, _| Ok(())))
+            }
+            _ => grant.check(table.read(kinds(), 3, Need::Quantities, &grant, |held| {
+                assert!(!held.quantities()?.is_empty());
+                Err::<(), _>("reader stopped".into())
+            })),
+        }
+    }
+}
+
+#[test]
+fn a_rewrite_during_a_failed_identity_read_takes_precedence() {
+    let folder = Folder::new();
+    let path = folder.file("active.swbpipe");
+    saved(&path);
+    damage(&path, "UPDATE solve SET head = '{}'");
+    let opened = Project::open(&path, &free()).unwrap();
+    let table = opened.project.table("one").unwrap();
+    assert!(matches!(
+        table.recorded_identity(&free()),
+        Err(ProjectError::Damaged(_))
+    ));
+    let grant = Grant::new(&path, "the solve's identity", 1, Release);
+    grant.check(table.recorded_identity(&grant));
 }

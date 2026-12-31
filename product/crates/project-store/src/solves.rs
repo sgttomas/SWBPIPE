@@ -558,11 +558,14 @@ impl Project {
         let store = self.ready()?;
         let (solve, _) = store.solve_row(solve)?;
         store.sound(solve, memory)?;
-        let _held = store.grant(
+        let held = store.grant(
             memory,
             "the solve's messages",
             store.context_bytes(solve, false)?,
         )?;
-        store.context(solve)
+        let answer = store.context(solve);
+        drop(held);
+        store.trusted()?;
+        answer
     }
 }

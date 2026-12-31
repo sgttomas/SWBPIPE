@@ -18,7 +18,24 @@ pub struct Cell {
 pub const REAL: c_int = ffi::SQLITE_FLOAT;
 pub const NULL: c_int = ffi::SQLITE_NULL;
 
+struct AfterRow {
+    sql: &'static str,
+    left: usize,
+    act: Box<dyn FnOnce()>,
+}
+
+/// Run once while SQLite is returning the specified row. The action must not panic or call SQLite.
+pub fn after_row(sql: &'static str, nth: usize, act: impl FnOnce() + 'static) {
+    assert!(nth > 0);
+    AFTER.replace(Some(AfterRow {
+        sql,
+        left: nth,
+        act: Box::new(act),
+    }));
+}
+
 thread_local! {
+    static AFTER: RefCell<Option<AfterRow>> = const { RefCell::new(None) };
     static SAVED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
     static CELLS: RefCell<Vec<Cell>> = const { RefCell::new(Vec::new()) };
     static OPENED: RefCell<Vec<*mut ffi::sqlite3>> = const { RefCell::new(Vec::new()) };
@@ -48,6 +65,16 @@ unsafe extern "C" fn row(
         if event != ffi::SQLITE_TRACE_ROW as c_uint {
             return 0;
         }
+        AFTER.with_borrow_mut(|after| {
+            if let Some(trigger) = after
+                && sql.contains(trigger.sql)
+            {
+                trigger.left -= 1;
+                if trigger.left == 0 {
+                    (after.take().unwrap().act)();
+                }
+            }
+        });
         let kept = [".result ", ".evaluation", ".entered"];
         if !kept.iter().any(|table| sql.contains(table)) || !sql.starts_with("SELECT") {
             return 0;
