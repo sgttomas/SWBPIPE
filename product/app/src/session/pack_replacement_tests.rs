@@ -172,3 +172,114 @@ fn typed_open_and_group_redo_keep_their_scope_across_two_replacements() {
     );
     assert_eq!(state(&s)[3], opening[3]);
 }
+
+#[test]
+fn an_edit_during_the_picker_is_retained_and_must_be_confirmed_by_the_person() {
+    let list = Capabilities::installed().unwrap();
+    let s = open(&list, WorkingPack::default());
+    assert_eq!(
+        s.state().document.records().unwrap().replacement_bytes().unwrap(),
+        0
+    );
+    s.window(write_pack(&list), &wire(&s, &whole(2))).unwrap();
+    let actor = s.begin("draft", "R").unwrap();
+    let set = set_limit(&list);
+    let initial = state(&s);
+    s.window_with_dialog("open_model", &wire(&s, &json!({})), &|_| {
+        actor.call(set, &wire(&s, &limit("tight", 80.)))?;
+        Ok(Some(properties_file()))
+    })
+    .unwrap();
+    let after = state(&s);
+    assert!(!actor.is_active());
+    assert_eq!(after[1], 3);
+    assert_eq!(after[3]["limits"]["tight"]["pending"], true);
+    let confirm = json!({"target":"tight","values":{"confirm":true}});
+    let mark = s.window(set, &wire(&s, &confirm)).unwrap();
+    let confirmed = state(&s);
+    assert_eq!(confirmed[3]["limits"]["tight"]["author"], "assistant");
+    assert_eq!(confirmed[3]["limits"]["tight"]["pending"], false);
+    assert!(s.window("undo_change", &wire(&s, &json!({"step":3}))).is_err());
+    assert_eq!(state(&s), confirmed);
+    travel(&s, "undo_change", &mark["step"]);
+    assert_eq!(state(&s)[3], after[3]);
+    travel(&s, "undo_change", &json!(3));
+    assert_eq!(state(&s)[3], initial[3]);
+    assert_eq!(state(&s)[2], after[2]);
+}
+
+#[test]
+fn replacing_a_project_retains_only_the_pack_part_of_an_undone_request() {
+    let list = Capabilities::installed().unwrap();
+    let s = open(&list, WorkingPack::default());
+    let (_grant, origin) = install_open(&s);
+    let set = set_limit(&list);
+    let update = load_edit(&list);
+    let first = s.begin("draft", "R").unwrap();
+    let mixed = json!({"changes":[load(update),step("rule",set,limit("tight",80.))]});
+    first.call("apply_changes", &wire(&s, &mixed)).unwrap();
+    s.window(set, &wire(&s, &limit("generous", 61.))).unwrap();
+    first.call(set, &wire(&s, &limit("spare-2", 82.))).unwrap();
+    first.end("done").unwrap();
+    let second = s.begin("draft", "R").unwrap();
+    second.call(set, &wire(&s, &limit("spare-3", 83.))).unwrap();
+    second.end("done").unwrap();
+    s.window(
+        set,
+        &wire(&s, &json!({"target":"spare-3","values":{"confirm":true}})),
+    )
+    .unwrap();
+    s.window(set, &wire(&s, &limit("spare-4", 84.))).unwrap();
+    let all = state(&s);
+    s.window("undo", &wire(&s, &json!({}))).unwrap();
+    let group = state(&s);
+    travel(&s, "undo_request", &json!(5));
+    let before = state(&s);
+    let donor = open(&list, WorkingPack::default());
+    let force = json!({"target":"pull","values":{"force_y":examples::q(321.,"N")}});
+    donor.window(update, &wire(&donor, &force)).unwrap();
+    let mut nonce = [0; 16];
+    getrandom::fill(&mut nonce).unwrap();
+    let path = std::env::temp_dir().join(format!(
+        "pack-project-{:032x}.swbpipe",
+        u128::from_ne_bytes(nonce)
+    ));
+    donor
+        .window_with_dialog("save_project", &wire(&donor, &json!({})), &|_| {
+            Ok(Some(path.clone()))
+        })
+        .unwrap();
+    let raw = wire(&s, &json!({}));
+    assert!(
+        s.window_with_dialog("open_project", &raw, &|_| Ok(None))
+            .unwrap()
+            .is_null()
+    );
+    assert_eq!(state(&s), before);
+    let result = s.window_with_dialog("open_project", &raw, &|_| Ok(Some(path.clone())));
+    std::fs::remove_file(path).unwrap();
+    result.unwrap();
+    let after = state(&s);
+    assert_eq!(after[3], before[3]);
+    assert_eq!(after[1], before[1]);
+    assert_eq!(after[2], state(&donor)[2]);
+    let mut stale: Value = serde_json::from_str(&raw).unwrap();
+    stale["expected"]["pack"] = json!(9);
+    assert!(s.window("redo", &stale.to_string()).is_err());
+    assert_eq!(state(&s), after);
+    // Why: The model revision in this request is stale. Only the pack is still affected.
+    let redone = s.window("redo", &raw).unwrap();
+    assert_eq!(redone["movement"]["steps"], json!([3, 5]));
+    assert_eq!(redone["movement"]["changes"].as_array().unwrap().len(), 2);
+    assert_eq!(state(&s)[3], group[3]);
+    let personal = s.window("redo", &wire(&s, &json!({}))).unwrap();
+    assert_eq!(personal["movement"]["steps"], json!([8]));
+    assert_eq!(state(&s)[3], all[3]);
+    assert_eq!(state(&s)[2], after[2]);
+    assert_eq!(state(&s)[0], after[0]);
+    assert!(
+        origin
+            .opened_from(s.state().document.records().unwrap())
+            .is_some()
+    );
+}

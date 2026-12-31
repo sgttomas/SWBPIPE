@@ -18,8 +18,7 @@ impl io::Write for Length {
 
 impl<D> Transaction<D> {
     fn mixed(&self) -> bool {
-        self.changes.iter().any(|c| c.records.is_empty())
-            && self.changes.iter().any(|c| !c.records.is_empty())
+        self.changes.iter().any(|c| c.records.is_empty()) && self.changes.iter().any(|c| !c.records.is_empty())
     }
 
     fn surviving(self: &Arc<Self>) -> Option<Arc<Self>> {
@@ -49,9 +48,19 @@ impl<D> Transaction<D> {
 }
 
 impl<'a, D: Document> History<'a, D> {
+    fn has_pack_steps(&self) -> bool {
+        self.steps.iter().any(|step| {
+            let tx = &step.transaction;
+            tx.opened.is_some() || tx.changes.iter().any(|change| change.records.is_empty())
+        })
+    }
+
     /// Price the extra history while both models are present. Model storage,
     /// the retained pack, its opens and the incoming file are priced separately.
     pub fn replacement_bytes(&self) -> Result<u64, String> {
+        if !self.has_pack_steps() {
+            return Ok(0);
+        }
         let mut bytes = 0u128;
         for step in &self.steps {
             let tx = &step.transaction;
@@ -70,15 +79,11 @@ impl<'a, D: Document> History<'a, D> {
                 .filter(|(c, _)| c.records.is_empty())
             {
                 let mut size = Length::default();
-                serde_json::to_writer(&mut size, &(change, &input.call))
-                    .map_err(|e| e.to_string())?;
+                serde_json::to_writer(&mut size, &(change, &input.call)).map_err(|e| e.to_string())?;
                 bytes += 8192 + 32 * size.0;
             }
             for ((key, target), dependency) in &tx.dependencies {
-                bytes += 4096
-                    + 2 * (key.len() as u128
-                        + target.len() as u128
-                        + dependency.input.len() as u128);
+                bytes += 4096 + 2 * (key.len() as u128 + target.len() as u128 + dependency.input.len() as u128);
             }
         }
         // Why: Old to new positions, live and undone step lists and the prior selection for each undo group.
@@ -104,6 +109,9 @@ impl<'a, D: Document> History<'a, D> {
             last: self.last,
             open_cost: self.open_cost,
         };
+        if !self.has_pack_steps() {
+            return Ok(next);
+        }
         let mut positions = Vec::with_capacity(self.steps.len());
         for old in &self.steps {
             let position = old.transaction.surviving().map(|transaction| {
@@ -117,9 +125,7 @@ impl<'a, D: Document> History<'a, D> {
             });
             positions.push(position);
         }
-        let kept = |indices: &[usize]| -> Vec<_> {
-            indices.iter().filter_map(|&i| positions[i]).collect()
-        };
+        let kept = |indices: &[usize]| -> Vec<_> { indices.iter().filter_map(|&i| positions[i]).collect() };
         for group in &self.redo {
             let steps = kept(&group.steps);
             if !steps.is_empty() {
