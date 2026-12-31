@@ -131,3 +131,102 @@ fn new_name_retained_stage_reports_both_failures_and_keeps_an_unrelated_entry() 
     assert_eq!(fs::read(&extra).unwrap(), b"unrelated");
     assert_eq!(fs::read_dir(extra.parent().unwrap()).unwrap().count(), 1);
 }
+
+#[test]
+fn a_late_claim_survives_each_forced_failure_and_the_work_reopens_elsewhere() {
+    use super::projects::Free;
+    use crate::Project;
+    use Point::*;
+    let _serial = SYSTEM_SAVE.lock().unwrap();
+    let model = Model::open(MODEL).unwrap();
+    for project_file in [false, true] {
+        for point in [
+            Inspect,
+            Entropy,
+            Create,
+            Write,
+            Flush,
+            Permissions,
+            Sync,
+            Close,
+            Rename,
+        ] {
+            for claim in [false, true] {
+                let files = Folder::new();
+                let target = files.path();
+                let project = Project::new().unwrap();
+                let before = project.history(&Free).unwrap();
+                let mut trial = Trial {
+                    fail: Some(point),
+                    claim: claim.then(|| target.clone()),
+                    ..Trial::default()
+                };
+                let result = if project_file {
+                    project
+                        .save_with(&target, &model, &Free, &mut trial, &mut Vec::new())
+                        .map(drop)
+                } else {
+                    project
+                        .save_model_with(&target, &model, &mut trial)
+                        .map(drop)
+                };
+                assert!(result.is_err(), "{point:?}");
+                assert_eq!(trial.events.last(), Some(&point));
+                assert!(trial.claim.is_none());
+                assert_eq!(project.history(&Free).unwrap(), before);
+                assert_eq!(files.entries(), usize::from(claim));
+                let retry = files.0.join("retry");
+                if project_file {
+                    project.save(&retry, &model, &Free).unwrap();
+                } else {
+                    project.save_model(&retry, &model).unwrap();
+                }
+                assert_eq!(
+                    Project::open(&retry, &Free).unwrap().model.stored(),
+                    model.stored()
+                );
+                assert_eq!(
+                    fs::read(&target).ok(),
+                    claim.then(|| b"other writer".to_vec())
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_late_claim_survives_a_forced_project_reopen_failure() {
+    use super::projects::Free;
+    use crate::{Project, ProjectError};
+    let _serial = SYSTEM_SAVE.lock().unwrap();
+    let files = Folder::new();
+    let project = Project::new().unwrap();
+    let model = Model::open(MODEL).unwrap();
+    let target = files.0.join("taken");
+    let mut trial = Trial {
+        damage: Some(|temp| {
+            File::create_new(temp.with_file_name("taken"))
+                .unwrap()
+                .write_all(b"theirs")
+                .unwrap();
+            let file = OpenOptions::new().write(true).open(temp).unwrap();
+            file.set_len(file.metadata().unwrap().len() / 2).unwrap();
+        }),
+        ..Trial::default()
+    };
+    let before = project.history(&Free).unwrap();
+    let err = project
+        .save_with(&target, &model, &Free, &mut trial, &mut Vec::new())
+        .unwrap_err();
+    assert!(matches!(err, ProjectError::Damaged(_)), "{err}");
+    assert_eq!(trial.events.last(), Some(&Point::Sync));
+    assert_eq!(project.history(&Free).unwrap(), before);
+    assert_eq!(files.entries(), 1);
+    let retry = files.path();
+    project.save(&retry, &model, &Free).unwrap();
+    assert_eq!(
+        Project::open(&retry, &Free).unwrap().model.stored(),
+        model.stored()
+    );
+    assert_eq!(fs::read(target).unwrap(), b"theirs");
+}

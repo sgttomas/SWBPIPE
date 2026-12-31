@@ -9,8 +9,12 @@ use support::history::{Folder, changed, free};
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{Durability, NewFile, Project};
 
+// Why: Only one user-directory sync is admitted at once. A busy sync is tested separately.
+static DIRECTORY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn new_name_checked_stream_and_late_arrival() {
+    let _serial = DIRECTORY.lock().unwrap();
     let files = Folder::new();
     let path = files.file("answer.csv");
     let selected = NewFile::choose(&path).unwrap();
@@ -91,6 +95,7 @@ fn new_name_on_limit_or_refusal_leaves_no_public_file() {
 
 #[test]
 fn new_name_project_and_model_keep_their_state() {
+    let _serial = DIRECTORY.lock().unwrap();
     let files = Folder::new();
     let original = Model::from_records(support::complete()).unwrap();
     let next = changed(&original, 4.);
@@ -196,6 +201,7 @@ fn new_name_moved_parent_is_not_a_new_choice() {
 
 #[test]
 fn new_name_pending_project_remains_available_when_the_name_is_claimed() {
+    let _serial = DIRECTORY.lock().unwrap();
     struct Claim<'a>(&'a std::path::Path, std::cell::Cell<Option<u64>>);
     impl swbpipe_project_store::Memory for Claim<'_> {
         fn reserve(
@@ -235,6 +241,7 @@ fn new_name_pending_project_remains_available_when_the_name_is_claimed() {
 }
 #[test]
 fn new_name_search_only_parent_keeps_the_save_but_cannot_confirm_sync() {
+    let _serial = DIRECTORY.lock().unwrap();
     use std::os::unix::fs::DirBuilderExt;
     let files = Folder::new();
     let dir = files.file("drop-box");
@@ -256,6 +263,7 @@ fn new_name_search_only_parent_keeps_the_save_but_cannot_confirm_sync() {
 
 #[test]
 fn new_name_real_parent_below_an_alias_still_rejects_a_link_as_the_parent() {
+    let _serial = DIRECTORY.lock().unwrap();
     use std::os::unix::fs::symlink;
     let files = Folder::new();
     let root = files.file("real");
@@ -276,6 +284,7 @@ fn new_name_real_parent_below_an_alias_still_rejects_a_link_as_the_parent() {
 
 #[test]
 fn new_name_digest_covers_every_chunk_before_final_admission() {
+    let _serial = DIRECTORY.lock().unwrap();
     use sha2::{Digest, Sha256};
     let files = Folder::new();
     let path = files.file("answer");

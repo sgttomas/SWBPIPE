@@ -105,6 +105,7 @@ enum Point {
     Flush,
     Permissions,
     Sync,
+    Close,
     Rename,
     Directory,
 }
@@ -114,6 +115,7 @@ struct Trial {
     events: Vec<Point>,
     fail: Option<Point>,
     cleanup_failure: bool,
+    claim: Option<PathBuf>,
     damage: Option<fn(&Path)>,
     folder_sync: Option<fn() -> io::Result<()>>,
 }
@@ -122,6 +124,12 @@ impl Trial {
     fn at(&mut self, point: Point) -> io::Result<()> {
         self.events.push(point);
         if self.fail == Some(point) {
+            if let Some(path) = self.claim.take() {
+                File::create_new(path)
+                    .unwrap()
+                    .write_all(b"other writer")
+                    .unwrap();
+            }
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         Ok(())
@@ -155,6 +163,9 @@ impl AtomicSaveIo for Trial {
         SystemAtomicSaveIo.write_all(target, end)
     }
     fn filled(&mut self, path: &Path) -> io::Result<()> {
+        if !self.events.contains(&Point::Write) {
+            self.at(Point::Write)?;
+        }
         if let Some(damage) = self.damage {
             damage(path);
         }
@@ -171,6 +182,13 @@ impl AtomicSaveIo for Trial {
     fn sync_temp(&mut self, target: &File) -> io::Result<()> {
         self.at(Point::Sync)?;
         SystemAtomicSaveIo.sync_temp(target)
+    }
+    fn close(&mut self, file: File) -> io::Result<()> {
+        drop(file);
+        if self.fail == Some(Point::Close) {
+            self.at(Point::Close)?;
+        }
+        Ok(())
     }
     fn rename(&mut self, source: &Path, destination: &Path, replace: bool) -> io::Result<()> {
         assert_eq!(source.parent(), destination.parent());
@@ -664,7 +682,7 @@ mod projects {
     use sha2::{Digest, Sha256};
 
     #[derive(Debug)]
-    struct Free;
+    pub(super) struct Free;
     impl Lease for Free {
         fn shrink_to(&mut self, _: u64) {}
     }

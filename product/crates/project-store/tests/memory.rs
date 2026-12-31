@@ -496,7 +496,7 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     prepared("recording a state", fresh, |project, pool| {
         project.record_state(&edited, pool)
     });
-    // Each loan trial must reach memory admission at a fresh destination.
+    // Why: Each loan trial must reach memory admission at a fresh destination.
     let attempt = std::cell::Cell::new(0);
     let next_file = || {
         let n = attempt.get();

@@ -568,3 +568,62 @@ fn a_checkpoint_owns_its_unsaved_pages_and_the_file_it_opened() {
     assert_eq!(solves(&later), ["one", "two", "three"]);
     assert_eq!(solves(&other), ["one", "different", "two"]);
 }
+
+// Why: An earlier file may come from another program or from any one of our previous saves.
+fn keep_each_previous_file(parent: &Path) {
+    let project = Project::new().unwrap();
+    let initial = Model::from_records(support::complete()).unwrap();
+    for whole in [true, false] {
+        let mut previous = parent.join(format!("foreign-{whole}"));
+        fs::File::create_new(&previous)
+            .unwrap()
+            .write_all(b"existing foreign content")
+            .unwrap();
+        let mut expected = b"existing foreign content".to_vec();
+        let mut saved = Vec::new();
+        for n in 1..=3 {
+            let model = changed(&initial, 100. + n as f64);
+            let save = |path: &Path| {
+                if whole {
+                    project.save(path, &model, &free()).map(|s| s.replaced)
+                } else {
+                    project.save_model(path, &model).map(|s| s.replaced)
+                }
+            };
+            let inode = previous.metadata().unwrap().ino();
+            let before = project.history(&free()).unwrap();
+            let err = save(&previous).unwrap_err();
+            assert!(err.to_string().contains("Use Save As"), "{err}");
+            assert_eq!(project.history(&free()).unwrap(), before);
+            let fresh = parent.join(format!("new-{whole}-{n}"));
+            assert!(!save(&fresh).unwrap());
+            assert_eq!(previous.metadata().unwrap().ino(), inode);
+            assert_eq!(fs::read(&previous).unwrap(), expected);
+            let opened = Project::open(&fresh, &free()).unwrap();
+            assert_eq!(opened.model.stored(), model.stored());
+            saved.push(model);
+            if whole {
+                for prior in &saved {
+                    assert_eq!(
+                        opened
+                            .project
+                            .model(&prior.state_id(), &free())
+                            .unwrap()
+                            .stored(),
+                        prior.stored()
+                    );
+                }
+            }
+            expected = fs::read(&fresh).unwrap();
+            previous = fresh;
+        }
+    }
+}
+
+#[test]
+fn successive_save_as_keeps_the_previous_bytes_on_both_volumes() {
+    let disk = Disk::new();
+    let folder = disk.folder.as_ref().unwrap();
+    keep_each_previous_file(&folder.0);
+    keep_each_previous_file(&disk.mount);
+}
