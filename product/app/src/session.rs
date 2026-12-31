@@ -671,7 +671,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 services::Implementation::Read(read) => read(context, &call),
                 services::Implementation::ReadProject(_) => unreachable!(),
                 services::Implementation::Document(action) => {
-                    let answer = self.document_file(open, action, call.expected.model, choose);
+                    let answer = self.document_file_with_lease(open, action, call.expected.model, choose, &mut lease);
                     Events::deliver(&self.0.events);
                     answer
                 }

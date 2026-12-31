@@ -446,7 +446,7 @@ fn evicted_edits_and_checkpoint_replay_stay_bounded() {
 }
 
 #[test]
-fn replacing_history_keeps_the_seed_and_forgets_only_the_old_peak() {
+fn replacement_retains_prior_pack_steps_but_prices_the_current_draft() {
     let list = Capabilities::installed().unwrap();
     let write = write_pack(&list);
     let set = set_limit(&list);
@@ -515,10 +515,17 @@ fn replacing_history_keeps_the_seed_and_forgets_only_the_old_peak() {
     assert_eq!(state(&s), before);
     replace("new.json").unwrap();
     assert_eq!(state(&s)[3], before[3]);
-    assert_eq!(s.state().document.records().unwrap().steps().count(), 0);
+    assert_eq!(state(&s)[4], json!([before[4][1], before[4][2]]));
     s.0.jobs.pool().configure(POOL, small, false).unwrap();
-    s.window(set, &wire(&s, &edit)).unwrap();
-    assert_eq!(s.state().document.records().unwrap().steps().count(), 1);
+    let added = s.window(set, &wire(&s, &edit)).unwrap();
+    assert_eq!(added["step"], 5);
+    assert_eq!(s.state().document.records().unwrap().steps().count(), 3);
+    s.0.jobs.pool().configure(POOL, POOL, false).unwrap();
+    s.window("undo", &wire(&s, &json!({}))).unwrap();
+    s.window("undo", &wire(&s, &json!({}))).unwrap();
+    assert_eq!(state(&s)[3], json!(seeded.state().document.records().unwrap().other()));
+    s.window("redo", &wire(&s, &json!({}))).unwrap();
+    assert_eq!(state(&s)[3], before[3]);
     assert_eq!(s.0.jobs.pool().reserved_total(), 0);
 }
 
@@ -1085,3 +1092,6 @@ fn a_model_only_turn_can_be_redone_beside_an_untouched_open() {
     );
     assert_eq!(pool.reserved_total(), held.bytes());
 }
+
+#[path = "pack_replacement_tests.rs"]
+mod replacement;

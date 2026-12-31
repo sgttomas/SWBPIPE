@@ -1,5 +1,5 @@
 //! Keep a turn of a pipe or component and an edit of what lies on it in the order they were made.
-use super::{number, replay::Fault, Change, Document, History};
+use super::{replay::Fault, Change, Document, History};
 use crate::editor::transform::Reliance;
 use open_pipe_stress_canonical_json::model::Author;
 use std::collections::{BTreeSet, VecDeque};
@@ -10,22 +10,30 @@ pub(super) struct Ties {
     turned: BTreeSet<String>,
     weighed: Vec<Reliance>,
     // Why: An entry on a pipe also relies on each earlier turn that was undone at the time.
-    applied: Vec<bool>,
+    applied: Option<Vec<bool>>,
 }
 
 impl Ties {
     pub(super) fn new(changes: &[Change], applied: Vec<bool>) -> Self {
+        // Why: Pack dependencies use stable step numbers and never depend on a model turn or weight.
+        if changes.iter().all(|c| c.records.is_empty()) {
+            return Self::independent();
+        }
         let turned = changes.iter().flat_map(|c| c.turned.iter().cloned());
         let weighed = changes.iter().flat_map(|c| c.relied.iter().cloned());
         Self {
             turned: turned.collect(),
             weighed: weighed.collect(),
-            applied,
+            applied: Some(applied),
         }
     }
 
+    pub(super) fn independent() -> Self {
+        Self { turned: BTreeSet::new(), weighed: Vec::new(), applied: None }
+    }
+
     pub(super) fn applied(&self, earlier: usize) -> bool {
-        self.applied[earlier]
+        self.applied.as_ref().is_some_and(|mask| mask[earlier])
     }
 
     pub(super) fn turns(&self, rests: &BTreeSet<String>) -> bool {
@@ -87,8 +95,8 @@ impl<D: Document> History<'_, D> {
         let (step, other, Reliance { weight, pipe, .. }) = pair;
         Err(format!(
             "Step {} and step {} depend on each other through weight {weight} on {pipe}. {way}",
-            number(step),
-            number(other),
+            self.steps[step].number,
+            self.steps[other].number,
         ))
     }
 
@@ -107,7 +115,7 @@ impl<D: Document> History<'_, D> {
                 Author::Person => "person",
                 Author::Assistant => "assistant",
             };
-            format!("step {} by the {actor}", number(step))
+            format!("step {} by the {actor}", self.steps[step].number)
         };
         format!(
             "{}. It was entered in {} and depends on the turn in {}. {way}",
@@ -128,7 +136,7 @@ impl<D: Document> History<'_, D> {
         };
         let moves = moves.iter().map(|&(i, state)| {
             let way = if state { "redo" } else { "undo" };
-            format!("{way} step {}", number(i))
+            format!("{way} step {}", self.steps[i].number)
         });
         let moves = moves.collect::<Vec<_>>().join(", then ");
         Ok(format!("First {moves}"))
@@ -157,11 +165,11 @@ impl<D: Document> History<'_, D> {
         let again = wanted
             .into_iter()
             .filter(|&i| !applied(i) || back.is_some_and(|b| i >= b));
-        let again = format!("redo {} in order", spans(&again.collect::<Vec<_>>()));
+        let again = format!("redo {} in order", spans(again.map(|i| self.steps[i].number)));
         let back = back.map_or(String::new(), |b| {
             format!(
                 "undo each step from the newest back to step {}, then ",
-                number(b)
+                self.steps[b].number
             )
         });
         format!("To be sure, {back}{again}")
@@ -260,21 +268,21 @@ impl<D: Document> History<'_, D> {
     }
 }
 
-fn spans(steps: &[usize]) -> String {
-    let mut runs: Vec<[usize; 2]> = Vec::new();
-    for &i in steps {
+fn spans(steps: impl Iterator<Item = u64>) -> String {
+    let mut runs: Vec<[u64; 2]> = Vec::new();
+    for i in steps {
         match runs.last_mut() {
             Some(run) if run[1] + 1 == i => run[1] = i,
             _ => runs.push([i, i]),
         }
     }
     let named = runs.iter().flat_map(|&[a, b]| match b - a {
-        0 => vec![number(a).to_string()],
-        1 => vec![number(a).to_string(), number(b).to_string()],
-        _ => vec![format!("{} to {}", number(a), number(b))],
+        0 => vec![a.to_string()],
+        1 => vec![a.to_string(), b.to_string()],
+        _ => vec![format!("{} to {}", a, b)],
     });
     let named: Vec<_> = named.collect();
-    let noun = if steps.len() == 1 { "step" } else { "steps" };
+    let noun = if matches!(runs.as_slice(), [[a, b]] if a == b) { "step" } else { "steps" };
     match named.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{noun} {} and {last}", rest.join(", ")),
         _ => format!("{noun} {}", named.concat()),

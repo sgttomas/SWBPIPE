@@ -2,6 +2,7 @@
 mod confirmations;
 mod open;
 mod replay;
+mod replacement;
 mod states;
 mod ties;
 pub(super) use confirmations::Entries;
@@ -110,10 +111,11 @@ struct Transaction<D> {
     ties: Ties,
 }
 
+#[derive(Clone)]
 struct Dependency {
     written: bool,
-    since: Option<usize>,
-    previous: Option<usize>,
+    since: Option<u64>,
+    previous: Option<u64>,
     input: String,
 }
 
@@ -143,6 +145,7 @@ impl<D> Transaction<D> {
 
 #[derive(Clone)]
 struct Step<D> {
+    number: u64,
     applied: bool,
     transaction: Arc<Transaction<D>>,
 }
@@ -160,6 +163,7 @@ pub struct History<'a, D> {
     opening: Arc<Editor<'a, D>>,
     current: Editor<'a, D>,
     steps: Vec<Step<D>>,
+    last: u64,
     open_cost: Option<OpenCost>,
     redo: Vec<Undone>,
     states: States<D>,
@@ -244,6 +248,7 @@ impl<'a, D: Document> History<'a, D> {
             opening: Arc::new(editor.clone()),
             current: editor,
             steps: Vec::new(),
+            last: 0,
             redo: Vec::new(),
         }
     }
@@ -257,13 +262,13 @@ impl<'a, D: Document> History<'a, D> {
     }
 
     pub fn steps(&self) -> impl DoubleEndedIterator<Item = StepInfo<'_>> {
-        self.steps.iter().enumerate().map(|(i, entry)| {
+        self.steps.iter().map(|entry| {
             let original = &entry.transaction;
             let mut documents = Documents::default();
             documents.include(original);
             let (author, request) = original.actor();
             StepInfo {
-                step: number(i),
+                step: entry.number,
                 applied: entry.applied,
                 opened: original.opened.is_some(),
                 author,
@@ -319,7 +324,13 @@ impl<'a, D: Document> History<'a, D> {
         let (next, changes) =
             self.current
                 .prepare(author, request, text, |model, call, captured| {
-                    inputs.push(Input::new(model, call, captured, None));
+                    // Why: A slot may share a name with a model record. Only model inputs capture its placement.
+                    let effect = &self.current.operations.operation(&call.operation).unwrap().effect;
+                    inputs.push(if matches!(effect, super::Action::Other { .. }) {
+                        Input::pack(call)
+                    } else {
+                        Input::new(model, call, captured, None)
+                    });
                 })?;
         // Why: A confirmation and an assignment can address the same stored value through different arguments.
         let mut dependencies = BTreeMap::new();
@@ -336,7 +347,7 @@ impl<'a, D: Document> History<'a, D> {
                         previous,
                         input: input(),
                     });
-                    if seen.written { Some(self.steps.len()) } else { previous }
+                    if seen.written { Some(self.last + 1) } else { previous }
                 });
                 // Why: A replacement starts a new chain even when both documents use the same name.
                 let previous = self.last_writer(&key).filter(|i| Some(*i) >= since);
@@ -386,14 +397,16 @@ impl<'a, D: Document> History<'a, D> {
         Ok(change)
     }
 
-    fn last_writer(&self, key: &(String, String)) -> Option<usize> {
-        self.steps.iter().rposition(|step| {
+    fn last_writer(&self, key: &(String, String)) -> Option<u64> {
+        self.steps.iter().rev().find(|step| {
             step.applied && step.transaction.dependencies.get(key).is_some_and(|d| d.written)
-        })
+        }).map(|step| step.number)
     }
 
     fn push(&mut self, record: Transaction<D>) {
+        self.last += 1;
         self.steps.push(Step {
+            number: self.last,
             applied: true,
             transaction: Arc::new(record),
         });
@@ -409,9 +422,8 @@ impl<'a, D: Document> History<'a, D> {
     }
 
     fn index(&self, step: u64) -> Result<usize, String> {
-        (0..self.steps.len())
-            .find(|&i| number(i) == step)
-            .ok_or_else(|| format!("Unknown history step {step}"))
+        self.steps.binary_search_by_key(&step, |entry| entry.number)
+            .map_err(|_| format!("Unknown history step {step}"))
     }
 
     fn select(&self, action: Travel) -> Result<Vec<usize>, String> {
@@ -450,7 +462,7 @@ impl<'a, D: Document> History<'a, D> {
         }
         for &i in &selected {
             if self.steps[i].applied == action.redo() {
-                return Err(format!("Step {} is already in that state", number(i)));
+                return Err(format!("Step {} is already in that state", self.steps[i].number));
             }
         }
         Ok(selected)
@@ -489,7 +501,7 @@ impl<'a, D: Document> History<'a, D> {
             author,
             request: request.to_owned(),
             redo: action.redo(),
-            steps: selected.iter().map(|&i| number(i)).collect(),
+            steps: selected.iter().map(|&i| self.steps[i].number).collect(),
             documents: self.documents(&selected),
             changes: selected
                 .iter()
@@ -529,8 +541,4 @@ impl Travel {
             _ => false,
         }
     }
-}
-
-fn number(index: usize) -> u64 {
-    index as u64 + 1
 }
