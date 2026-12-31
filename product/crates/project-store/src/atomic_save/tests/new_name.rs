@@ -230,3 +230,29 @@ fn a_late_claim_survives_a_forced_project_reopen_failure() {
     );
     assert_eq!(fs::read(target).unwrap(), b"theirs");
 }
+
+#[test]
+fn public_claims_on_either_side_of_stage_creation_are_destination_errors() {
+    let mut observed = Vec::new();
+    for check in [1, 2] {
+        let files = Folder::new();
+        let path = files.path();
+        let choice = NewFile::choose(&path).unwrap();
+        // Why: Skip the initial pin, then claim just before or just after stage creation.
+        ON_CHOICE_CHECK.set(Some(check));
+        let error = choice
+            .publish(
+                3,
+                |_| -> io::Result<()> { panic!("wrote after a claim") },
+                |_, _, _| Ok(()),
+            )
+            .unwrap_err();
+        assert_eq!(error.cause.kind(), io::ErrorKind::AlreadyExists);
+        assert!(error.to_string().contains("Use Save As"));
+        assert!(error.cleanup.is_none());
+        assert_eq!(fs::read(path).unwrap(), b"claimed");
+        assert_eq!(files.entries(), 1);
+        observed.push(error.stage);
+    }
+    assert_eq!(observed, [Stage::Destination; 2]);
+}

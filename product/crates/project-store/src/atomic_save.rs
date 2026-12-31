@@ -359,12 +359,12 @@ fn create_temp(
     parent: &Path,
     destination: &Path,
     operations: &mut impl AtomicSaveIo,
-) -> io::Result<(PathBuf, File)> {
+) -> Result<(PathBuf, File), AtomicSaveError> {
     for _ in 0..128 {
         let mut token_bytes = <[u8; 16]>::default();
         operations
             .nonce(&mut token_bytes)
-            .map_err(|e| io::Error::other(e.to_string()))?;
+            .map_err(|e| failure(Stage::Create, io::Error::other(e.to_string())))?;
         let token = u128::from_be_bytes(token_bytes);
         let path = parent.join(format!(".swbpipe-{token:032x}.tmp"));
         if path
@@ -373,14 +373,22 @@ fn create_temp(
         {
             continue;
         }
-        operations.pin(destination)?;
+        operations
+            .pin(destination)
+            .map_err(|e| failure(Stage::Destination, e))?;
         match operations.create_stage(&path) {
             Ok(stage) => return Ok(stage),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
+            Err(cause) => {
+                return Err(AtomicSaveError {
+                    stage: Stage::Create,
+                    cause,
+                    cleanup: operations.remove_folder().err(),
+                });
+            }
         }
     }
-    Err(io::ErrorKind::AlreadyExists.into())
+    Err(failure(Stage::Create, io::ErrorKind::AlreadyExists.into()))
 }
 
 pub(crate) fn write(
@@ -440,12 +448,7 @@ fn place_admitting<I: AtomicSaveIo, T>(
             io::Error::new(io::ErrorKind::AlreadyExists, crate::ProjectError::Changed),
         ));
     }
-    let (path, mut file) =
-        create_temp(parent, destination, operations).map_err(|cause| AtomicSaveError {
-            stage: Stage::Create,
-            cause,
-            cleanup: operations.remove_folder().err(),
-        })?;
+    let (path, mut file) = create_temp(parent, destination, operations)?;
     // Why: A folder can grant access to a newly created file even with mode 0600.
     #[cfg(target_os = "macos")]
     let private = check_access_list(&file).map_err(|error| failure(Stage::Permissions, error));
@@ -455,6 +458,12 @@ fn place_admitting<I: AtomicSaveIo, T>(
         .created(&file)
         .map_err(|e| failure(Stage::Create, e))
         .and(private)
+        // Why: A claim on the public name is distinct from a collision in private staging.
+        .and_then(|_| {
+            operations
+                .pin(destination)
+                .map_err(|e| failure(Stage::Destination, e))
+        })
         .and_then(|_| {
             fill(operations, &mut file, &path)
                 .and_then(|_| operations.filled(&path))

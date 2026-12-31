@@ -252,6 +252,14 @@ mod mac {
         }
 
         fn check(&self) -> io::Result<()> {
+            #[cfg(test)]
+            if let Some(remaining) = tests::ON_CHOICE_CHECK.take() {
+                if remaining == 0 {
+                    File::create_new(&self.destination)?.write_all(b"claimed")?;
+                } else {
+                    tests::ON_CHOICE_CHECK.set(Some(remaining - 1));
+                }
+            }
             if !same(
                 &self.parent.metadata()?,
                 &directory(&self.destination)?.metadata()?,
@@ -412,7 +420,6 @@ mod mac {
         fn created(&mut self, file: &File) -> io::Result<()> {
             self.stage = Some(file.try_clone()?);
             self.verify_folder()?;
-            self.choice()?.check()?;
             let path = self.folder()?.0.join("data");
             if !same(&file.metadata()?, &fs::symlink_metadata(path)?) {
                 return Err(changed());

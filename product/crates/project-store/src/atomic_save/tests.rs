@@ -11,6 +11,7 @@ use swbpipe_model_records::model::Model;
 // Why: The comparison and the held save both use the process-wide directory worker.
 static SYSTEM_SAVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 thread_local! {
+    pub(super) static ON_CHOICE_CHECK: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
     pub(super) static BEFORE_PLACE: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
     pub(super) static HOLD_NEXT_SYNC: std::cell::Cell<Option<mpsc::Sender<Job>>> = const { std::cell::Cell::new(None) };
 }
