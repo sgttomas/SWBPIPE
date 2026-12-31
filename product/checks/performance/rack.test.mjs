@@ -160,6 +160,10 @@ test("the recording trial requires the fresh rack job and all its rows in projec
   check(report);
   for (const damage of [
     r => {delete r.history;}, r => {r.history.revision++;}, r => {r.history.states[0].state += "other";},
+    ...[undefined, [], [""], ["  "], ["Check input", null], "Check input"].map(warnings =>
+      (_, rows) => {rows[0].cases[0].result.warnings = warnings;}),
+    (_, rows) => {delete rows[0].cases[0].result.warnings;},
+    (_, rows) => {rows[0].cases[0].result.end = "solved";},
     (_, rows) => rows.pop(), (_, rows) => rows.push(run), (_, rows) => {rows[0].solve += "old";},
     (_, rows) => {rows[0].state += "other";}, (_, rows) => {rows[0].revision--;}, (_, rows) => {rows[0].rows--;},
     (_, rows) => rows[0].cases.shift(), (_, rows) => {rows[0].cases[1].id = rows[0].cases[0].id;},

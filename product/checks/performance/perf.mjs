@@ -67,11 +67,16 @@ function checkRecording({history, total}, request, job) {
   const run = state?.solves?.[0];
   // Why: Project history lists combinations alongside the requested load cases.
   const cases = run?.cases?.filter(c => c.basis === "load_case");
+  function solved(result) {
+    if (result?.end === "solved") return Object.keys(result).length === 1;
+    return result?.end === "solved_with_warning" && Object.keys(result).length === 2 &&
+      Array.isArray(result.warnings) && result.warnings.length > 0 &&
+      result.warnings.every(code => typeof code === "string" && code.trim());
+  }
   if (history?.revision !== job.revision || history.states?.length !== 1 || state?.state !== request.state ||
       state.solves?.length !== 1 || run?.solve !== job.job_id || run.revision !== job.revision ||
       run.state !== request.state || run.rows !== total || cases?.length !== request.cases.length ||
-      !request.cases.every(({id}) => cases.some(c => c.id === id &&
-        ["solved","solved_with_warning"].includes(c.result?.end)))) {
+      !request.cases.every(({id}) => cases.some(c => c.id === id && solved(c.result)))) {
     throw Error("Missing or inconsistent recorded rack solve");
   }
 }

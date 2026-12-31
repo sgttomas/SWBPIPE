@@ -197,10 +197,13 @@ def main():
     if not __debug__:
         raise RuntimeError('controls require assertions')
     summary_controls()
+    completed = []
     with tempfile.TemporaryDirectory() as directory:
         binary = build(Path(directory))
         for mode in ('child', 'grandchild', 'mapped', 'service', 'brief', 'short', 'request', 'overlap'):
             trial(Path(directory), binary, mode)
+            completed.append(mode)
+    print('Memory controls passed', *completed)
 
 
 if __name__ == '__main__':

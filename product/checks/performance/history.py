@@ -6,7 +6,7 @@ import re
 import sys
 from tempfile import TemporaryDirectory
 
-from product.checks import changeset, safeguards
+from product.checks import changeset, safeguards, selection
 from product.checks.lineage import BASELINE
 from product.runner.verification.history import tree
 from . import build
@@ -106,6 +106,18 @@ def inspect():
             pending.update(references(name, inputs[name]))
     if f'const instrument = "{HERE}perf.mjs"' not in inputs[HERE + "perf.mjs"]:
         raise ValueError("Wrong instrument")
+
+    if any(OLD + name in current for name in CARRIED):
+        raise ValueError("A moved instrument source is still at its old path")
+    # Why: A new input can work in this run but silently miss its next change.
+    path = HERE + selection.DECLARATION
+    reader, = (entry for entry in selection.parse(path, inputs[path]) if entry.id == "p56-controls")
+    if reader.argv != ("node", HERE + "controls.mjs") or reader.output or reader.requirements:
+        raise ValueError("Expected the offline instrument controls")
+    sources = {name for name in current if name.startswith("product/checks/protected_content_linter/")}
+    sources.update(OLD + name for name in CARRIED)
+    if missing := sorted(name for name in sources.union(inputs) if not reader.matches(name)):
+        raise ValueError("Unregistered instrument input " + missing[0])
 
     moves, origins = trace(ROOT, BASELINE, head, earlier, inputs)
     with TemporaryDirectory() as scratch:
