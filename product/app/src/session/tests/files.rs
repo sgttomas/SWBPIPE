@@ -335,16 +335,11 @@ fn a_document_refusal_reserves_each_copy_and_keeps_case_diagnostics_separate() {
     run(false, true, true);
 }
 
-#[test]
-fn a_historical_page_needs_room_for_its_rows_and_the_model_lending_their_names() {
+fn record_original(list: &Capabilities, session: &Session<'_, ()>) {
     use swbpipe_case_solving::{PreviewSolverMode, solve_straight_model};
-    use swbpipe_project_store::{Need, NewSolve, Solver};
+    use swbpipe_project_store::{NewSolve, Solver};
     use swbpipe_results::reader::{Frame, Held as Results, Identity};
 
-    let list = Capabilities::installed().unwrap();
-    let pool = MemoryPool::new(ScriptedHost::normal());
-    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
-    let session = build(&list, jobs.clone());
     let (revision, model) = session.current();
     let state = model.state_id();
     let result = solve_straight_model(&model, PreviewSolverMode::SparseInteractive).unwrap();
@@ -367,10 +362,66 @@ fn a_historical_page_needs_room_for_its_rows_and_the_model_lending_their_names()
                 build: env!("CARGO_PKG_VERSION"),
                 cases: vec![],
             },
-            &jobs,
+            &session.0.jobs,
         )
         .unwrap();
+}
 
+#[test]
+fn recorded_drawing_releases_the_model_group_and_reply_on_success_and_refusal() {
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
+    let session = build(&list, jobs.clone());
+    record_original(&list, &session);
+    let state = session.current().1.state_id();
+    let source = json!({"solve":"original","state":state,"revision":2});
+    let mut page = source.clone();
+    page["query"] = json!({"offset":0,"limit":1,"filter":{"ids":["result:disp:tip:uy"]}});
+    let page = session.window("read_project_page", &packet(page)).unwrap();
+    let row = &page["rows"][0];
+    assert_eq!(row["row"]["entity_ref"], "tip");
+    let mut args = source;
+    args["ordinal"] = row["ordinal"].clone();
+    args["id"] = row["row"]["id"].clone();
+    let before = pool.reserved_total();
+    let settings = pool.settings();
+    let actor = session.begin("drawing", "R").unwrap();
+    let name = "read_project_drawing";
+    assert!(actor.reads_project(name) && session.blocking_command(name));
+    for query in [
+        json!({"view":"geometry"}),
+        json!({"view":"group","basis":row["row"]["basis_ref"],"kind":row["row"]["kind"]}),
+    ] {
+        args["query"] = query;
+        let raw = packet(args.clone());
+        let expected = session.window(name, &raw).unwrap();
+        assert_eq!(pool.reserved_total(), before);
+        // Why: The opening, model and group fit. Refuse the overlapping output buffer.
+        pool.configure(15 << 20, 15 << 20, false).unwrap();
+        let reason = actor.call(name, &raw).unwrap_err();
+        assert!(reason.contains("drawing buffer") && reason.contains("PoolExhausted"), "{reason}");
+        assert_eq!(pool.reserved_total(), before);
+        pool.configure(settings.0, settings.1, false).unwrap();
+        assert_eq!(actor.call(name, &raw).unwrap(), expected);
+        assert_eq!(pool.reserved_total(), before);
+    }
+    actor.end("Stop inspecting").unwrap();
+    assert!(actor.call(name, &packet(args)).is_err());
+    assert_eq!(pool.reserved_total(), before);
+}
+
+#[test]
+fn a_historical_page_needs_room_for_its_rows_and_the_model_lending_their_names() {
+    use swbpipe_project_store::Need;
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
+    let session = build(&list, jobs.clone());
+    let (revision, model) = session.current();
+    let state = model.state_id();
+    record_original(&list, &session);
+    let project = session.state().project().unwrap();
     let args = packet(json!({"solve":"original","state":state,"revision":revision,
         "query":{"offset":0,"limit":64}}));
     let page = || session.window("read_project_page", &args);
@@ -658,5 +709,241 @@ fn a_running_solve_is_named_before_it_is_lost_and_keeping_the_work_lets_it_finis
         }
         keep(None);
         assert!(events.try_iter().all(|event| event["event"] != "preview_discarded"));
+    }
+}
+
+// Why: SQLite's memory high water belongs to the process. Run this only in an isolated allocator trial.
+fn drawing_peak(session: &Session<'_, ()>, raw: &str, projection: &str) {
+    use crate::memory_pool::ResourceRefusal;
+    unsafe extern "C" {
+        fn sqlite3_memory_used() -> i64;
+        fn sqlite3_memory_highwater(reset: i32) -> i64;
+    }
+
+    let jobs = &session.0.jobs;
+    let pool = jobs.pool();
+    let before = pool.reserved_total();
+    let settings = pool.settings();
+    let read = |limit| {
+        pool.configure(limit, limit, false).unwrap();
+        let result = session.window("read_project_drawing", raw);
+        assert_eq!(pool.reserved_total(), before);
+        result
+    };
+    // Why: Successive refusals expose the actual overlapping leases without summing disjoint grants.
+    let mut limit = before + 1;
+    let mut refused_projection = false;
+    while let Err(reason) = read(limit) {
+        refused_projection |= reason.contains(projection);
+        let next = match jobs.pool_status().last_refusal {
+            Some(ResourceRefusal::PoolExhausted {
+                requested_bytes,
+                reserved_bytes,
+                ..
+            }) => reserved_bytes + requested_bytes,
+            Some(ResourceRefusal::IngressExceedsBudget { required_bytes, .. }) => required_bytes,
+            _ => panic!("{reason}"),
+        };
+        assert!(next > limit && next <= settings.0, "{reason}");
+        limit = next;
+    }
+    assert!(refused_projection, "No refusal for {projection}");
+    let short = read(limit - 1).unwrap_err();
+    assert!(
+        short.contains("drawing reply") && short.contains("PoolExhausted"),
+        "{short}"
+    );
+
+    assert!(matches!(
+        jobs.pool_status().last_refusal,
+        Some(ResourceRefusal::PoolExhausted { requested_bytes, reserved_bytes, .. })
+            if requested_bytes + reserved_bytes == limit
+    ));
+
+    // SAFETY: These calls only sample and reset SQLite's own counters in this isolated process.
+    let sqlite = unsafe {
+        sqlite3_memory_highwater(1);
+        sqlite3_memory_used()
+    };
+    pool.configure(limit, limit, false).unwrap();
+    let (reply, heap) = crate::ingress::counting::measure(|| {
+        session.window_with_reply("read_project_drawing", raw, &|_| unreachable!())
+    });
+    // SAFETY: This call only reads the high water of the same SQLite library.
+    let high = unsafe { sqlite3_memory_highwater(0) };
+    let sqlite = high.saturating_sub(sqlite).max(0) as u64;
+    let grant = limit - before;
+    println!(
+        "{projection}: {grant} granted, {} Rust, {sqlite} SQLite, {} live at return",
+        heap.peak_requested, heap.live_requested
+    );
+    assert!(heap.live_requested > 0 && heap.peak_requested + sqlite <= grant);
+    let reply = reply.unwrap();
+    assert_eq!(reply.value()["current"], false);
+    assert!(heap.live_priced as u64 <= pool.reserved_total() - before);
+    let (text, reservation) = reply.into_text(|_| 0).unwrap();
+    assert_eq!(
+        pool.reserved_total() - before,
+        crate::ingress::allocation_envelope(text.len() as u64).unwrap()
+    );
+    drop((text, reservation));
+    pool.configure(settings.0, settings.1, false).unwrap();
+    assert_eq!(pool.reserved_total(), before);
+}
+
+#[test]
+fn recorded_drawing_pages_cover_a_group_larger_than_one_reply_for_both_callers() {
+    crate::allocation_trial::run(
+        "session::tests::files::recorded_drawing_pages_cover_a_group_larger_than_one_reply_for_both_callers",
+        trial_drawing_pages,
+    );
+}
+
+fn trial_drawing_pages() {
+    use swbpipe_project_store::{NewSolve, Solver};
+    use swbpipe_results::reader::{Basis, Builder, Frame, Held as Results, Identity, Metadata};
+
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone()).unwrap();
+    let session = build(&list, jobs.clone());
+    let (revision, model) = session.current();
+    let state = model.state_id();
+    let kind = "element_local_normal_stress_extreme";
+    let basis = Basis::new("load_case", "case");
+    let mut row = list.kinds.get(kind).unwrap().example.clone();
+    row.entity_ref = "pipe".into();
+    row.basis_ref = Some(basis.clone());
+    // Why: The frame interns shared text, but each projected entry carries its own basis.
+    row.metadata = Some(Metadata {
+        component: "normal".into(),
+        coordinate_system: "member".into(),
+        location: "end_i".into(),
+        basis: "section ".repeat(1024),
+        sign_convention: "positive tension".into(),
+    });
+    let count = 1003;
+    let mut frame = Builder::with_context(count + 1, usize::MAX, "{}".into()).unwrap();
+    for i in 0..count {
+        row.id = format!("stress:{i}");
+        row.value = Some(i as f64 + 0.25);
+        frame.push(row.clone()).unwrap();
+    }
+    row.id = "model-stress".into();
+    row.basis_ref = None;
+    row.component_body = Some(swbpipe_results::reader::ComponentBody {
+        component_ref: "pipe".into(),
+        stiffness_scale: 1.,
+        section_role: "reference_pipe_section".into(),
+    });
+    frame.push(row).unwrap();
+    let source = Identity {
+        solve: "stress".into(),
+        state: state.clone(),
+        revision,
+    };
+    let table = Results::new(
+        source.clone(),
+        Frame::open(frame.finish().unwrap()).unwrap(),
+        list.kinds.clone(),
+    )
+    .unwrap();
+    session
+        .state()
+        .project()
+        .unwrap()
+        .record_solved_state(
+            NewSolve {
+                state: &state,
+                model: &model,
+                table: &table,
+                mode: MODE,
+                solver: Solver::Person,
+                build: env!("CARGO_PKG_VERSION"),
+                cases: vec![],
+            },
+            &jobs,
+        )
+        .unwrap();
+    let actor = session.begin("drawing", "R").unwrap();
+    let before = pool.reserved_total();
+    let mut args = json!({"solve":"stress","revision":revision,"state":state,"ordinal":1002,"id":"stress:1002",
+        "query":{"view":"group","kind":kind,"basis":basis}});
+    let read = |args: &Value, automated: bool| {
+        let raw = packet(args.clone());
+        let command = "read_project_drawing";
+        let result = if automated {
+            actor.call_with_reply(command, &raw).map(|reply| {
+                assert!(reply.reserved());
+                reply.into_value()
+            })
+        } else {
+            session.window(command, &raw)
+        };
+        assert_eq!(pool.reserved_total(), before);
+        result
+    };
+    assert!(read(&args, false).unwrap_err().contains("size limit"));
+    let mut selected = args.clone();
+    selected["query"]["page"] = json!({"offset":500,"limit":500});
+    drawing_peak(&session, &packet(selected.clone()), "drawing labels");
+    selected["query"] = json!({"view":"geometry"});
+    drawing_peak(&session, &packet(selected), "drawing geometry");
+    for automated in [false, true] {
+        let mut model = args.clone();
+        model["query"] = json!({"view":"group","kind":kind,"basis":{"model":true}});
+        let whole = read(&model, automated).unwrap();
+        assert_eq!(whole["entries"][0]["row"]["id"], "model-stress");
+        assert_eq!(
+            whole["entries"][0]["row"]["component_body"]["component_ref"],
+            "pipe"
+        );
+        model["query"]["page"] = json!({"offset":0,"limit":1});
+        let part = read(&model, automated).unwrap();
+        assert_eq!(part["page"]["basis"], json!({"model":true}));
+        assert_eq!(part["page"]["array"]["entries"], whole["entries"]);
+        let mut offset = 0;
+        loop {
+            args["query"]["page"] = json!({"offset":offset,"limit":500});
+            let reply = read(&args, automated).unwrap();
+            assert!(reply.get("entries").is_none());
+            assert_eq!(reply["identity"], json!(source));
+            assert_eq!(reply["current"], false);
+            assert_eq!(reply["project_revision"], revision);
+            assert_eq!(reply["ordinal"], 1002);
+            assert_eq!(reply["id"], "stress:1002");
+            let page = &reply["page"];
+            assert_eq!(page["kind"], kind);
+            assert_eq!(page["basis"], json!(basis));
+            assert_eq!(page["total"], count);
+            assert_eq!(page["offset"], offset);
+            assert_eq!(page["limit"], 500);
+            assert_eq!(page["names"]["pipe"]["kind"], "pipe");
+            assert_eq!(page["array"]["identity"], json!(source));
+            let entries = page["array"]["entries"].as_array().unwrap();
+            assert_eq!(entries.len(), 500.min(count - offset));
+            for entry in entries {
+                assert_eq!(entry["ordinal"], offset);
+                assert_eq!(entry["row"]["id"], format!("stress:{offset}"));
+                assert_eq!(entry["si_value"], (offset as f64 + 0.25) * 1e6);
+                offset += 1;
+            }
+            if offset == count {
+                assert!(page["next"].is_null());
+                break;
+            }
+            assert_eq!(page["next"], offset);
+        }
+        for invalid in [
+            Value::Null,
+            json!([]),
+            json!({"offset":0,"limit":0}),
+            json!({"offset":0,"limit":1001}),
+            json!({"offset":1003,"limit":1}),
+            json!({"offset":0,"limit":1,"path":"unopened"}),
+        ] {
+            args["query"]["page"] = invalid;
+            assert!(read(&args, automated).is_err());
+        }
     }
 }

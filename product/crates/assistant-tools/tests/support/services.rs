@@ -170,6 +170,68 @@ pub fn discard(client: &mut Client, session: &Desktop, job: &str) {
     assert_eq!(page["identity"]["solve"], job);
     assert_eq!(page["current"], false);
     assert!(page.to_string().len() > 64 * 1024 / 3);
+
+    let entry = page["rows"].as_array().unwrap().iter()
+        .find(|entry| entry["row"]["id"] == "result:disp:b:uy").unwrap();
+    let row = &entry["row"];
+    let mut args = page["identity"].clone();
+    args["ordinal"] = entry["ordinal"].clone();
+    args["id"] = row["id"].clone();
+    args["query"] = json!({"view":"group","kind":row["kind"],"basis":row["basis_ref"]});
+    let group = compare(client, session, "read_project_drawing", args.clone());
+    assert_eq!(group["identity"], page["identity"]);
+    assert_eq!(group["current"], false);
+    let shown = group["entries"].as_array().unwrap().iter()
+        .find(|item| item["ordinal"] == entry["ordinal"]).unwrap();
+    assert_eq!(shown["row"], *row);
+    assert_eq!(shown["si_unit"], "m");
+    assert_eq!(shown["si_shown"], "0.000493647 m");
+
+    for offset in 0..2 {
+        args["query"]["page"] = json!({"offset":offset,"limit":1});
+        let part = compare(client, session, "read_project_drawing", args.clone());
+        assert!(part.get("entries").is_none());
+        assert_eq!(part["identity"], page["identity"]);
+        assert_eq!(part["page"]["total"], 2);
+        assert_eq!(
+            part["page"]["array"]["entries"],
+            json!([group["entries"][offset]])
+        );
+        assert_eq!(part["page"]["next"], json!((offset == 0).then_some(1)));
+    }
+    args["query"] = json!({"view":"geometry"});
+    let view = compare(client, session, "read_project_drawing", args);
+    assert_eq!(view["identity"], page["identity"]);
+    assert_eq!(view["current"], false);
+    assert_eq!(view["document"], json!(session.current().1.records()));
+}
+
+// Why: The small two-node solve fits in one answer. Add loads until its model needs a continuation.
+pub fn drawing_cursor(client: &mut Client, session: &Desktop) -> Value {
+    let loads: Vec<_> = (0..48).map(|i| {
+        let id = format!("extra-{i}");
+        json!({"id":id,"operation":"create_primitive_load","arguments":{
+            "target":id,"position":8+i,"case":"tip-load",
+            "values":{"node":"b","axes":"model","force_y":quantity(1.,"N")}}})
+    }).collect();
+    person(session, "apply_changes", session.current().0, json!({"changes":loads}));
+    let revision = session.current().0;
+    let (job, _) = super::solve(session, client);
+    person(session, "discard_solve_preview", revision, json!({"solve":job,"revision":revision}));
+    let mut args = json!({"solve":job,"state":session.current().1.state_id(),"revision":revision,
+        "query":{"offset":0,"limit":1}});
+    let page = person(session, "read_project_page", revision, args.clone());
+    args["ordinal"] = page["rows"][0]["ordinal"].clone();
+    args["id"] = page["rows"][0]["row"]["id"].clone();
+    args["query"] = json!({"view":"geometry"});
+    let name = "read_project_drawing";
+    let view = compare(client, session, name, args.clone());
+    assert_eq!(view["identity"], page["identity"]);
+    assert_eq!(view["document"], json!(session.current().1.records()));
+    let raw = packet("start", revision, args).to_string();
+    let first = client.send(json!({"name":name,"raw":raw,"first":true}));
+    let part: Value = serde_json::from_str(first["ok"].as_str().unwrap()).unwrap();
+    json!({"next":part["swbpipe_page"]["next"].as_str().unwrap()})
 }
 
 pub fn historical_cursor(client: &mut Client, revision: u64, original: &Value) -> Value {

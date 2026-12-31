@@ -233,7 +233,9 @@ async fn cantilever(folder: Option<&Path>) {
             assert_eq!(page[key], before[key], "{key}");
         }
         assert_eq!(page["project_revision"], 10);
+        let next = services::drawing_cursor(&mut reader, &session);
         fresh.close("Read recorded page").await.unwrap();
+        reader.refused("read_project_drawing", next);
         println!("{printed}");
         return;
     }
