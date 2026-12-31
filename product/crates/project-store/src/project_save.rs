@@ -348,8 +348,15 @@ impl Store {
             }
             Ok((reopened, sha256, bytes))
         };
-        let (replaced, durability, (mut reopened, sha256, bytes)) =
-            atomic_save::place(destination, operations, fill, reopen, log).map_err(reason)?;
+        let (replaced, durability, (mut reopened, sha256, bytes)) = atomic_save::place_for_choice(
+            destination,
+            found.is_some(),
+            operations,
+            fill,
+            reopen,
+            log,
+        )
+        .map_err(reason)?;
         if let Some(origin) = &mut reopened.origin {
             origin.path = destination.to_owned();
         }

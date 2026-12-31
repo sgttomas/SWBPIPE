@@ -355,21 +355,20 @@ pub(crate) fn write(
     operations: &mut impl AtomicSaveIo,
     log: &mut impl Write,
 ) -> Result<(bool, Durability), AtomicSaveError> {
-    write_checked(destination, bytes, operations, |_, _| Ok(()), log)
-        .map(|(replaced, durability, ())| (replaced, durability))
+    place(
+        destination,
+        operations,
+        write_bytes(bytes),
+        |_, _| Ok(()),
+        log,
+    )
+    .map(|(replaced, durability, ())| (replaced, durability))
 }
 
-pub(crate) fn write_checked<T>(
-    destination: &Path,
+pub(crate) fn write_bytes<I: AtomicSaveIo>(
     bytes: &[u8],
-    operations: &mut impl AtomicSaveIo,
-    confirm: impl FnOnce(&Path, Option<&fs::Metadata>) -> io::Result<T>,
-    log: &mut impl Write,
-) -> Result<(bool, Durability, T), AtomicSaveError> {
-    let fill = |operations: &mut _, file: &mut File, _: &Path| {
-        AtomicSaveIo::write_all(operations, file, bytes)
-    };
-    place(destination, operations, fill, confirm, log)
+) -> impl FnOnce(&mut I, &mut File, &Path) -> io::Result<()> {
+    move |operations, file, _| operations.write_all(file, bytes)
 }
 
 pub(crate) fn place<I: AtomicSaveIo, T>(
@@ -379,8 +378,26 @@ pub(crate) fn place<I: AtomicSaveIo, T>(
     reopen: impl FnOnce(&Path, Option<&fs::Metadata>) -> io::Result<T>,
     log: &mut impl Write,
 ) -> Result<(bool, Durability, T), AtomicSaveError> {
+    place_for_choice(destination, true, operations, fill, reopen, log)
+}
+
+pub(crate) fn place_for_choice<I: AtomicSaveIo, T>(
+    destination: &Path,
+    replacement_allowed: bool,
+    operations: &mut I,
+    fill: impl FnOnce(&mut I, &mut File, &Path) -> io::Result<()>,
+    reopen: impl FnOnce(&Path, Option<&fs::Metadata>) -> io::Result<T>,
+    log: &mut impl Write,
+) -> Result<(bool, Durability, T), AtomicSaveError> {
     let (parent, prior) = validate_destination(destination, operations)
         .map_err(|error| failure(Stage::Destination, error))?;
+    // Why: A file that appeared after choosing a new name must never supply permissions for our temporary file.
+    if !replacement_allowed && prior.is_some() {
+        return Err(failure(
+            Stage::Destination,
+            io::Error::other(crate::ProjectError::Changed),
+        ));
+    }
     let (path, mut file) = create_temp(parent, destination, operations)
         .map_err(|error| failure(Stage::Create, error))?;
     // Why: A folder can grant access to a newly created file even with mode 0600.

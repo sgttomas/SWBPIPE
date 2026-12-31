@@ -657,12 +657,18 @@ mod projects {
         #[derive(Default)]
         struct Arrive(Option<u64>);
         impl AtomicSaveIo for Arrive {
+            fn sync_temp(&mut self, file: &File) -> io::Result<()> {
+                assert_eq!(file.metadata()?.mode() & 0o777, 0o600);
+                SystemAtomicSaveIo.sync_temp(file)
+            }
             fn rename(
                 &mut self,
                 source: &Path,
                 destination: &Path,
                 replace: bool,
             ) -> io::Result<()> {
+                assert!(!replace);
+                assert_eq!(source.metadata()?.mode() & 0o777, 0o600);
                 let mut other = File::create_new(destination)?;
                 other.write_all(b"another complete document")?;
                 self.0 = Some(other.metadata()?.ino());
@@ -703,25 +709,47 @@ mod projects {
 
     #[test]
     fn an_occupied_name_during_permission_checks_cannot_turn_save_as_into_replace() {
-        struct BrieflyOccupied(PathBuf);
+        struct BrieflyOccupied {
+            path: PathBuf,
+            occupant: Option<u64>,
+            created: Option<u32>,
+            synced: Option<u32>,
+        }
         impl AtomicSaveIo for BrieflyOccupied {
             fn inspect(&mut self, path: &Path) -> io::Result<fs::Metadata> {
-                if path == self.0 {
-                    File::create_new(path)?;
+                if path == self.path {
+                    let file = File::create_new(path)?;
+                    file.set_permissions(fs::Permissions::from_mode(0o644))?;
+                    self.occupant = Some(file.metadata()?.ino());
                 }
                 SystemAtomicSaveIo.inspect(path)
             }
+            fn create(&mut self, path: &Path) -> io::Result<File> {
+                let temp = SystemAtomicSaveIo.create(path)?;
+                self.created = Some(temp.metadata()?.mode() & 0o777);
+                Ok(temp)
+            }
             fn filled(&mut self, _: &Path) -> io::Result<()> {
-                fs::remove_file(&self.0)
+                fs::remove_file(&self.path)
+            }
+            fn sync_temp(&mut self, file: &File) -> io::Result<()> {
+                self.synced = Some(file.metadata()?.mode() & 0o777);
+                SystemAtomicSaveIo.sync_temp(file)
             }
         }
 
         let model = Model::open(MODEL).unwrap();
+        let mut observed = Vec::new();
         for whole_project in [true, false] {
             let dir = Folder::new();
             let path = dir.path();
             let project = Project::new().unwrap();
-            let mut trial = BrieflyOccupied(path.clone());
+            let mut trial = BrieflyOccupied {
+                path: path.clone(),
+                occupant: None,
+                created: None,
+                synced: None,
+            };
             let result = if whole_project {
                 project
                     .save_with(&path, &model, &Free, &mut trial, &mut Vec::new())
@@ -730,9 +758,23 @@ mod projects {
                 project.save_model_with(&path, &model, &mut trial).map(drop)
             };
             assert!(result.unwrap_err().to_string().contains("changed"));
+            let occupant = trial.occupant.unwrap();
+            observed.push((trial.created, trial.synced));
+            if trial.created.is_none() {
+                let before = path.metadata().unwrap();
+                assert_eq!(before.ino(), occupant);
+                assert_eq!(before.mode() & 0o777, 0o644);
+                assert_eq!(dir.entries(), 1);
+                fs::remove_file(&path).unwrap();
+            }
             assert_eq!(dir.entries(), 0);
             assert!(states(&project).is_empty());
         }
+        assert_eq!(
+            observed,
+            [(None, None); 2],
+            "temporary modes at creation and sync for project and model"
+        );
     }
 
     #[test]
