@@ -152,9 +152,16 @@ impl<'a> Detail<'a> {
             }
         };
         let mut cursor = Wrapped::new(prefix, body);
-        cursor.next_line(DETAIL_WIDTH, &mut table.detail.line);
+        // Why: A line holding only ID or Source can make PDF readers separate the labels from their values.
+        let more = wrap_after_prefix(
+            &mut cursor,
+            Wrapped::next_char,
+            DETAIL_WIDTH,
+            &mut table.detail.line,
+            prefix.len(),
+        );
         debug_assert!(cursor.prefix.is_empty());
-        (!cursor.done).then(|| &body[body.len() - cursor.tail.len()..])
+        more.then(|| &body[body.len() - cursor.tail.len()..])
     }
 
     fn measure(self, table: &mut Table, limit: usize) -> usize {
@@ -432,6 +439,16 @@ fn wrap<C: Copy>(
     width: usize,
     line: &mut impl LineText,
 ) -> bool {
+    wrap_after_prefix(cursor, next, width, line, 0)
+}
+
+fn wrap_after_prefix<C: Copy>(
+    cursor: &mut C,
+    next: impl Fn(&mut C) -> Option<char>,
+    width: usize,
+    line: &mut impl LineText,
+    prefix: usize,
+) -> bool {
     assert!(
         width >= 11,
         "Allow one six-digit Unicode escape and a join marker"
@@ -448,7 +465,7 @@ fn wrap<C: Copy>(
             line.write_str("~{0020}").unwrap();
             used += 7;
         } else {
-            if c == ' ' {
+            if c == ' ' && used >= prefix {
                 space = Some((line.len(), *cursor));
             }
             used += append_glyph(line, c);

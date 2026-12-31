@@ -401,3 +401,80 @@ fn component_body_keeps_quoted_fields_and_exact_scale_before_sources() {
     );
     assert_eq!(pieces.join(" ").replace("~+ ", ""), expected);
 }
+
+#[test]
+fn nested_result_ids_and_sources_stay_with_their_station_in_reading_order() {
+    let (model, id) = identity("nested", "early");
+    let kinds = Arc::new(
+        Kinds::from_resources([include_str!(
+            "../../../results/kinds/element_local_torsional_moment.json"
+        )
+        .to_owned()])
+        .unwrap(),
+    );
+    let template = &kinds.get("element_local_torsional_moment").unwrap().example;
+    let mut rows = Vec::new();
+    for (station, local) in [
+        ("end_j", "torsion:end-j"),
+        ("quarter_1", "quarter-1:torsion"),
+        ("midspan", "midspan:torsion"),
+        ("quarter_3", "quarter-3:torsion"),
+    ] {
+        let key = |name: &str| {
+            format!(
+                "result:combination:{}:{name}30:element_local_torsional_moment3:N*m7:pipe:AB{}:{station}16:torsional_moment13:element_local0:",
+                name.len(),
+                station.len()
+            )
+        };
+        let mut row = template.clone();
+        row.id = key("add-C_ENV");
+        row.basis_ref = Some(Basis::new("combination", "add-C_ENV"));
+        row.value = Some(0.);
+        row.entity_ref = "pipe:AB".into();
+        row.metadata = Some(Metadata {
+            component: "torsional_moment".into(),
+            coordinate_system: "element_local".into(),
+            location: station.into(),
+            basis: "explicit_user_linear_combination".into(),
+            sign_convention: "positive value follows explicit user linear combination of matching source result sign conventions".into(),
+        });
+        row.source_result_refs = vec![format!("result:moment:pipe-AB:{local}"), key("C_ENV")];
+        rows.push(row);
+    }
+    let mut frame =
+        Builder::with_context(rows.len(), usize::MAX, r#"{"diagnostics":[]}"#.into()).unwrap();
+    for row in &rows {
+        frame.push(row.clone()).unwrap();
+    }
+    let reader = Held::new(
+        id.clone(),
+        Frame::open(frame.finish().unwrap()).unwrap(),
+        kinds.clone(),
+    )
+    .unwrap();
+    for (units, unit) in [(Units::Si, "N*m"), (Units::UsCustomary, "lbf*in")] {
+        let pdf = with_declarations(&model, &id, &reader, units, kinds.clone()).unwrap();
+        let check = |bytes: &[u8]| {
+            let text = extracted(bytes, &id).join(" ").replace("~+ ", "");
+            text.matches(" ID ").count() == rows.len()
+                && text.matches(" Source ").count() == 2 * rows.len()
+                && rows.iter().enumerate().all(|(at, row)| {
+                    let station = &row.metadata.as_ref().unwrap().location;
+                    let line = format!(
+                        "{at} Member pipe:AB torsional_moment {station} 0.00000 {unit} ID {} Source 0 {} Source 1 {} ",
+                        row.id, row.source_result_refs[0], row.source_result_refs[1]
+                    );
+                    text.matches(&line).count() == 1
+                })
+        };
+        assert!(check(&pdf), "{:?}", extracted(&pdf, &id));
+        for (from, to) in [
+            ("quarter-1:torsion", "quarter-3:torsion"),
+            ("Source 1", "Source 0"),
+            ("9:add-C_ENV", "9:add-C_ABS"),
+        ] {
+            assert!(!check(&changed(&pdf, from, to)));
+        }
+    }
+}
