@@ -567,6 +567,20 @@
         "Included at 400 N inner radial stress": ["Result rows", "Quantity", "Entity", "Case", "Shown value"]
       }
     },
+    "SOW-057": {
+      "parts": {
+        "Hot run": [
+          "hot-outlet · Condition", "hot-outlet · Element", "hot-outlet · Temperature", "hot-outlet · Gauge pressure",
+          "hot-outlet · Contents name", "hot-outlet · Contents density",
+          "circulate · Temperature condition", "circulate · Pressure condition", "circulate · Contents condition"
+        ],
+        "Cold run": [
+          "cold-outlet · Condition", "cold-outlet · Element", "cold-outlet · Temperature", "cold-outlet · Gauge pressure",
+          "cold-outlet · Contents name", "cold-outlet · Contents density",
+          "flush · Temperature condition", "flush · Pressure condition", "flush · Contents condition"
+        ]
+      }
+    },
     "SOW-052": {
       "parts": {
         "east case": ["Case ID", "Category", "Initial loads", "Pressure regions", "Case east"],
