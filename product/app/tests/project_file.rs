@@ -88,8 +88,37 @@ fn held(list: &Capabilities) -> (Session<'_, ()>, mpsc::Receiver<u64>, mpsc::Sen
     (s, wait, resume)
 }
 
+// Why: A parallel save can occupy the process's only directory sync worker even in another folder.
+// Give just the checks that require a particular sync outcome their own worker.
+fn with_own_sync_worker(name: &str, check: fn()) {
+    const CHILD: &str = "SWBPIPE_PROJECT_SYNC_TEST";
+    if let Some(selected) = std::env::var_os(CHILD) {
+        assert_eq!(selected, name);
+        check();
+        println!("checked {name}");
+        return;
+    }
+
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--nocapture"])
+        .env(CHILD, name)
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    // Why: An exact filter matching zero tests also exits successfully.
+    assert!(output.status.success() && text.contains(&format!("checked {name}")), "{text}");
+}
+
 #[test]
 fn a_solve_before_the_first_save_keeps_its_actor_rows_and_labels_after_an_edit_and_move() {
+    with_own_sync_worker(
+        "a_solve_before_the_first_save_keeps_its_actor_rows_and_labels_after_an_edit_and_move",
+        first_save_after_edit,
+    );
+}
+
+fn first_save_after_edit() {
     let folder = Folder::new();
     let path = folder.0.join("First.swbpipe");
     let list = catalogue();
@@ -606,6 +635,14 @@ fn every_refused_open_says_what_is_wrong_and_that_the_open_work_is_unchanged() {
 #[test]
 #[cfg(unix)]
 fn a_folder_that_cannot_be_synced_gives_a_saved_project_marked_uncertain() {
+    with_own_sync_worker(
+        "a_folder_that_cannot_be_synced_gives_a_saved_project_marked_uncertain",
+        save_without_folder_read_access,
+    );
+}
+
+#[cfg(unix)]
+fn save_without_folder_read_access() {
     use std::os::unix::fs::PermissionsExt;
     let list = catalogue();
     let folder = Folder::new();
