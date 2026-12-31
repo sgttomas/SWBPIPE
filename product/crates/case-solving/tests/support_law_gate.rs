@@ -85,10 +85,6 @@ const COMMITTED: &[&str] = &[
     "fixtures/results/rt_a3_s6_c1_correction_unavailable.json",
 ];
 
-/// A committed request that main refuses in one mode for a reason of its own (the
-/// sparse loop does not converge): the gate is not reached there and adds nothing.
-const REFUSED_BEFORE_THE_GATE: &[(&str, PreviewSolverMode)] = &[("product/reference/validation/references/rt_a3_s6/requests/ls1_a1.json", PreviewSolverMode::SparseInteractive)];
-
 #[test]
 fn committed_nonlinear_documents_publish_untouched() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -111,10 +107,6 @@ fn committed_nonlinear_documents_publish_untouched() {
         for mode in MODES {
             let envelope = solve(&document, mode);
             assert!(law_codes(&envelope).is_empty(), "{file} [{mode:?}]: {:?}", law_codes(&envelope));
-            if REFUSED_BEFORE_THE_GATE.contains(&(*file, mode)) {
-                assert!(envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "NONLINEAR_SUPPORT_NONCONVERGENCE"), "{file} [{mode:?}]");
-                continue;
-            }
             assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{file} [{mode:?}]");
             let states = envelope["results"].as_array().unwrap().iter().filter(|r| r["kind"] == "nonlinear_support_active_set_state_code").count();
             assert!(states > 0, "{file} [{mode:?}]: the gate judged no support");
@@ -123,7 +115,7 @@ fn committed_nonlinear_documents_publish_untouched() {
     }
     assert_eq!(exact, 13);
     assert_eq!(moving, 22);
-    assert_eq!(published, 2 * COMMITTED.len() - REFUSED_BEFORE_THE_GATE.len());
+    assert_eq!(published, 2 * COMMITTED.len());
 }
 
 /// A frictionless or all but frictionless slider with a bearing normal is the

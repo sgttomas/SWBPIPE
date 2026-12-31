@@ -36,6 +36,7 @@ checks:
   - product/crates/case-solving/src/support_law_gate_tests.rs
   - product/crates/case-solving/tests/model_document_0_9_0_s2.rs
   - product/crates/case-solving/tests/seismic_component_weight.rs
+  - product/crates/case-solving/tests/support_law_gate.rs
   - product/crates/case-solving/tests/support_law_probe.rs
   - product/crates/case-solving/tests/common/original_support_inputs.rs
   - product/crates/case-solving/tests/common/support_law_faults.rs

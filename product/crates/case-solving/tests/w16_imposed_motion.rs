@@ -971,17 +971,463 @@ mod moving_contact {
         }
     }
 
+    fn boundary_motion(mut wire: Value) -> Value {
+        let model = &mut wire["model"];
+        let material = &mut model["materials"][0];
+        let e = material["elastic_modulus"]["value"].as_f64().unwrap();
+        let g = material["shear_modulus"]["value"].as_f64().unwrap();
+        material["poisson_ratio"] = qv(e / (2.0 * g) - 1.0, "1");
+        material["constitutive_basis"] = json!("homogeneous_isotropic_E_nu_v1");
+        model["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
+        let pipe = &mut model["pipe_segments"][0];
+        pipe["section"]["corrosion_allowance"] = qv(0.0, "m");
+        let members = json!([{"pipe_ref": pipe["id"], "basis": {"kind": "direct_strain_reference"},
+            "fit": {"kind": "none"}, "provenance": PROV}]);
+        let elements = json!([{"pipe_ref": pipe["id"], "material_selection": {"kind": "explicit_base_properties",
+            "material_ref": pipe["material"], "applicability_reference": PROV},
+            "thermal_state": {"kind": "unchanged_reference", "provenance": PROV}}]);
+        model["reference_configurations"] = json!([{"id": REFERENCE, "label": "Installed reference",
+            "geometry_ref": {"kind": "authored_model_geometry"}, "member_references": members, "provenance": PROV}]);
+        let case = &mut model["load_cases"][0];
+        let loads = case["primitive_loads"].as_array_mut().unwrap();
+        let seat = loads.pop().unwrap();
+        assert_eq!(seat["category"], "imposed_displacement");
+        assert_eq!(seat["target"]["support"], "support:LIFT");
+        assert_eq!(loads.len(), 1);
+        let sources = json!([{"source_ref": loads[0]["id"], "factor": 1.0}]);
+        case["pressure_regions"] = json!([]);
+        case["analysis_state"] = json!({"contract": STATE_CONTRACT, "reference_configuration_ref": REFERENCE,
+            "element_states": elements, "load_sources": sources, "history": {"kind": "independent_equilibrium"},
+            "provenance": PROV, "support_states": [
+                {"support_ref": "support:ANCHOR", "participation": {"kind": "active_model_device"}},
+                {"support_ref": "support:LIFT", "participation": {"kind": "active_model_device"},
+                 "boundary_motion": [{"dof": seat["target"]["dof"], "value": seat["magnitude"],
+                    "meaning": "absolute_reference_displacement"}]}
+            ]});
+        wire
+    }
+
     #[test]
-    fn a_persisting_contact_cycle_still_blocks_the_whole_solve() {
+    fn only_the_primitive_enters_the_dense_repeated_boundary_correction() {
+        let primitive = request(B1, "load:BOUNDARY", 1.0);
+        let resolved = boundary_motion(primitive.clone());
+        let lift = "support:LIFT";
+        for mode in MODES {
+            let a = run(&primitive, mode);
+            let b = run(&resolved, mode);
+            let count = |out: &Value| value(out, "nonlinear_support_active_set_iteration_count", "nonlinear_supports", "count");
+            settled(&a, lift, false);
+            if mode == PreviewSolverMode::DenseScrutiny {
+                assert_eq!(count(&a), 4.0);
+                settled(&b, lift, false);
+                assert_eq!(count(&b), 2.0);
+            } else {
+                settled(&b, lift, false);
+                assert_eq!((count(&a), count(&b)), (2.0, 2.0));
+            }
+        }
+    }
+
+    #[test]
+    fn adjacent_tip_forces_straddle_the_exact_moving_rest_load() {
+        let reference: Value = serde_json::from_str(include_str!("../../../reference/supports/motion.json")).unwrap();
+        let b1 = &reference["requests"]["b1"];
+        let mut original = b1["document"].clone();
+        let boundary = original["model"]["load_cases"].as_array().unwrap().iter()
+            .find(|case| case["id"] == "load:BOUNDARY").unwrap().clone();
+        original["model"]["schema_version"] = json!(open_pipe_stress_product_physics::MODEL_SCHEMA_VERSION);
+        original["model"]["load_cases"] = json!([boundary]);
+        // Why: this section represents 3EI / L³ and the tie load exactly, including the imposed drop.
+        let e = reference["elastic_modulus_pa"].as_f64().unwrap();
+        let i = reference["normalized_section"]["I_m4"].as_f64().unwrap();
+        let drop = 1.0 / 1024.0;
+        let k = 3.0 * e * i / 64.0;
+        let tie = k * drop;
+        let loads = &original["model"]["load_cases"][0]["primitive_loads"];
+        assert_eq!(loads[0]["magnitude"]["value"].as_f64(), Some(-tie));
+        assert_eq!(loads[1]["magnitude"]["value"].as_f64(), Some(-drop));
+        let mut wrong = Vec::new();
+        for steps in [0, 40, 50, 58] {
+            // Why: the rounded product can lie on either side of contact. Retain its exact remainder.
+            let seat = f64::from_bits(drop.to_bits() + steps);
+            let nearest = k * seat;
+            let remainder = k.mul_add(seat, -nearest);
+            assert_eq!(remainder == 0.0, steps == 0);
+            let forces = match remainder.total_cmp(&0.0) {
+                std::cmp::Ordering::Less => vec![nearest.next_down(), nearest],
+                std::cmp::Ordering::Greater => vec![nearest, nearest.next_up()],
+                std::cmp::Ordering::Equal => vec![nearest.next_down(), nearest, nearest.next_up()],
+            };
+            for &load in &forces {
+                let bearing = (load - nearest) - remainder;
+                for (sense, translated) in [(1.0, false), (-1.0, false), (1.0, true), (-1.0, true)] {
+                    let mut wire = original.clone();
+                    let model = &mut wire["model"];
+                    let loads = &mut model["load_cases"][0]["primitive_loads"];
+                    loads[0]["magnitude"]["value"] = json!(-sense * load);
+                    loads[1]["magnitude"]["value"] = json!(-sense * seat);
+                    if sense < 0.0 {
+                        model["supports"][1]["nonlinear"]["contact_when"] = json!("negative_reaction");
+                    }
+                    if translated {
+                        for node in model["nodes"].as_array_mut().unwrap() {
+                            for (axis, shift) in [("x", 8.0), ("y", -16.0), ("z", 32.0)] {
+                                let x = &mut node["position"][axis];
+                                *x = json!(x.as_f64().unwrap() + shift);
+                            }
+                        }
+                    }
+                    let mut origins = vec![wire];
+                    if sense > 0.0 && !translated {
+                        origins.push(boundary_motion(origins[0].clone()));
+                    }
+                    for (origin, wire) in origins.iter().enumerate() {
+                        for mode in MODES {
+                            let out = run(wire, mode);
+                            if out["status"]["mechanics"] != "MECHANICS_SOLVED" {
+                                assert!(rows(&out).is_empty());
+                                assert!(codes(&out).contains(&"NONLINEAR_SUPPORT_NONCONVERGENCE".to_owned()));
+                                assert!(codes(&out).contains(&"SOLVER_SYSTEM_BLOCKED".to_owned()));
+                                if bearing != 0.0 || mode != PreviewSolverMode::DenseScrutiny {
+                                    wrong.push((origin, mode, sense, translated, steps, bearing, "stopped"));
+                                }
+                                continue;
+                            }
+                            let lift = "support:LIFT";
+                            let active = value(&out, "nonlinear_support_active_set_state_code", lift, "state_code") == 1.0;
+                            settled(&out, lift, active);
+                            let gap = value(&out, "nonlinear_support_final_relative_displacement", lift, "mm");
+                            let force = value(&out, "nonlinear_support_final_reaction", lift, "N");
+                            if (bearing > 0.0 && !active) || (bearing < 0.0 && active) {
+                                wrong.push((origin, mode, sense, translated, steps, bearing, "wrong state"));
+                                continue;
+                            }
+                            let fz = rows(&out).iter().find(|r| r["kind"] == "support_reaction_component_v2"
+                                && r["entity_ref"] == lift && r["metadata"]["component"] == "Fz").unwrap();
+                            assert_eq!(fz["value"].as_f64(), Some(force));
+                            assert_eq!(force, sense * bearing.max(0.0));
+                            let vertical = sense * load - force;
+                            for (direction, unit, expected) in [("Fz", "N", vertical), ("My", "N*m", -4.0 * vertical)] {
+                                let anchor = rows(&out).iter().find(|r| r["kind"] == "support_reaction_component_v2"
+                                    && r["entity_ref"] == "support:ANCHOR" && r["metadata"]["component"] == direction).unwrap();
+                                assert_eq!(anchor["unit"], unit);
+                                assert_eq!(anchor["value"].as_f64(), Some(expected));
+                            }
+                            let rotation = value(&out, "global_nodal_rotation_y", "node:T", "rad");
+                            let tip = if active { seat } else { load / k };
+                            let expected = sense * 3.0 * tip / 8.0;
+                            assert!((rotation - expected).abs() <= RELATIVE * expected.abs());
+                            if bearing != 0.0 {
+                                assert!(codes(&out).contains(&"NUMERICAL_INTEGRITY_CHECKS_PASSED".to_owned()));
+                            }
+                            if bearing < 0.0 {
+                                assert!(sense * gap >= 0.0);
+                                if steps == 0 {
+                                    assert!(sense * gap > 0.0);
+                                }
+                            } else {
+                                assert_eq!(gap, 0.0);
+                                assert_eq!(value(&out, "nonlinear_support_final_displacement", lift, "mm"), -sense * seat * 1000.0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "moving rest load neighbors: {wrong:?}");
+    }
+
+    fn normalized(name: &str, id: &str) -> Value {
+        let reference: Value = serde_json::from_str(include_str!("../../../reference/supports/motion.json")).unwrap();
+        let mut wire = reference["requests"][name]["document"].clone();
+        let m = &mut wire["model"];
+        m["schema_version"] = json!(open_pipe_stress_product_physics::MODEL_SCHEMA_VERSION);
+        m["load_cases"].as_array_mut().unwrap().retain(|c| c["id"] == id);
+        assert_eq!(m["load_cases"].as_array().unwrap().len(), 1);
+        wire
+    }
+
+    fn split_span(m: &mut Value, location: f64) {
+        let mut middle = m["nodes"][0].clone();
+        middle["id"] = json!("node:M");
+        middle["position"]["x"] = json!(location);
+        m["nodes"].as_array_mut().unwrap().insert(1, middle);
+        let mut a = m["pipe_segments"][0].clone();
+        let mut b = a.clone();
+        a["to"] = json!("node:M");
+        a["id"] = json!("pipe:AM");
+        b["from"] = json!("node:M");
+        b["id"] = json!("pipe:MT");
+        m["pipe_segments"] = json!([a, b]);
+    }
+
+    fn strict_bearing(wire: &Value, support: &str, active: bool, reaction: f64, moment: bool) {
+        let (unit, component) = if moment { ("N*m", "My") } else { ("N", "Fz") };
+        for mode in MODES {
+            let out = run(wire, mode);
+            settled(&out, support, active);
+            let expected = if active { reaction } else { 0.0 };
+            assert_eq!(value(&out, "nonlinear_support_final_reaction", support, unit), expected);
+            let row = rows(&out).iter().find(|r| r["kind"] == "support_reaction_component_v2"
+                && r["entity_ref"] == support && r["metadata"]["component"] == component).unwrap();
+            assert_eq!(row["value"].as_f64(), Some(expected));
+            assert_eq!(row["unit"], unit);
+        }
+    }
+
+    #[test]
+    fn motion_and_signed_load_decide_contact_with_either_seed() {
+        let mut original = normalized("b1", "load:BOUNDARY");
+        let force = original["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"].as_f64().unwrap();
+        let k = -force * 1024.0;
+        let drop = 1.0_f64 / 1024.0;
+        for offset in [-1, 1, 3, 5, 39, 41, 49, 50, 51, 57, 59] {
+            let seat = f64::from_bits(drop.to_bits().checked_add_signed(offset).unwrap());
+            let nearest = k * seat;
+            let remainder = k.mul_add(seat, -nearest);
+            assert_ne!(remainder, 0.0);
+            let lower = if remainder < 0.0 { nearest.next_down() } else { nearest };
+            for p in [lower, lower.next_up()] {
+                let bearing = (p - nearest) - remainder;
+                let case = &mut original["model"]["load_cases"][0]["primitive_loads"];
+                case[0]["magnitude"]["value"] = json!(-p);
+                case[1]["magnitude"]["value"] = json!(-seat);
+                for seed in ["inactive", "active"] {
+                    original["model"]["supports"][1]["nonlinear"]["initial_state"] = json!(seed);
+                    strict_bearing(&original, "support:LIFT", bearing > 0.0, bearing, false);
+                    if offset == 50 {
+                        strict_bearing(&boundary_motion(original.clone()), "support:LIFT", bearing > 0.0, bearing, false);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn subdividing_the_run_or_loading_an_orthogonal_direction_preserves_bearing() {
+        let wire = normalized("b1", "load:BOUNDARY");
+        let tie = -wire["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"].as_f64().unwrap();
+        for load in [tie.next_down(), tie.next_up()] {
+            for axial in [None, Some(1.0), Some(100.0)] {
+                let mut wire = wire.clone();
+                let m = &mut wire["model"];
+                m["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"] = json!(-load);
+                if let Some(p) = axial {
+                    m["load_cases"][0]["primitive_loads"].as_array_mut().unwrap()
+                        .push(force_load("load:X", "node:T", "global_x", p));
+                } else {
+                    split_span(m, 2.0);
+                }
+                for seed in ["active", "inactive"] {
+                    wire["model"]["supports"][1]["nonlinear"]["initial_state"] = json!(seed);
+                    strict_bearing(&wire, "support:LIFT", load > tie, load - tie, false);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_formed_section_and_span_determine_the_load_at_lift_off() {
+        // Why: the rounded stiffness coefficients give the opposite sign on the lower loads.
+        let e = 171798691840.0_f64;
+        for (wire, length, inertia, lower) in [
+            (request(B1, "load:BOUNDARY", 1.0), 4.0, 3.2131883720678586e-5, 252.695415782207_f64),
+            (normalized("b1", "load:BOUNDARY"), 5.0, 7.226429887239975e-5, 290.9745003049937),
+        ] {
+            for p in [lower, lower.next_up()] {
+                let action = if length == 4.0 {
+                    (-3.0*e/65536.0).mul_add(inertia, p)
+                } else {
+                    p.mul_add(125.0, -(3.0*e*inertia/1024.0)) / 125.0
+                };
+                assert_eq!(action > 0.0, p > lower);
+                for sense in [-1.0, 1.0] {
+                    let mut wire = wire.clone();
+                    let m = &mut wire["model"];
+                    m["nodes"][1]["position"]["x"] = json!(length);
+                    let loads = &mut m["load_cases"][0]["primitive_loads"];
+                    loads[0]["magnitude"]["value"] = json!(-sense * p);
+                    loads[1]["magnitude"]["value"] = json!(-sense / 1024.0);
+                    if sense < 0.0 {
+                        m["supports"][1]["nonlinear"]["contact_when"] = json!("negative_reaction");
+                    }
+                    for seed in ["active", "inactive"] {
+                        wire["model"]["supports"][1]["nonlinear"]["initial_state"] = json!(seed);
+                        strict_bearing(&wire, "support:LIFT", action > 0.0, sense * action, false);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_separate_load_can_reverse_contact_without_changing_the_rounded_total() {
+        let mut wire = normalized("b1", "load:BOUNDARY");
+        let loads = &mut wire["model"]["load_cases"][0]["primitive_loads"];
+        let lower = 568.3095709081971_f64;
+        let extra = 2.0_f64.powi(-44).next_down();
+        assert_eq!(lower + extra, lower);
+        let drop = 0.0009765625000000108;
+        let k = 624862981389945.0_f64 / 1073741824.0;
+        let bearing = extra - k.mul_add(drop, -lower);
+        assert!(bearing > 0.0);
+        loads[0]["magnitude"]["value"] = json!(-lower);
+        loads[1]["magnitude"]["value"] = json!(-drop);
+        strict_bearing(&wire, "support:LIFT", false, 0.0, false);
+        wire["model"]["load_cases"][0]["primitive_loads"].as_array_mut().unwrap()
+            .push(force_load("load:tail", "node:T", "global_z", -extra));
+        strict_bearing(&wire, "support:LIFT", true, bearing, false);
+        wire["model"]["load_cases"][0]["primitive_loads"].as_array_mut().unwrap().reverse();
+        strict_bearing(&wire, "support:LIFT", true, bearing, false);
+    }
+
+    #[test]
+    fn rounding_a_member_length_or_station_can_reverse_first_contact() {
+        // Why: these independent rational projections retain both words of the coordinate differences.
+        for (root, middle, tip, load, reaction) in [
+            (-f64::EPSILON, None, 4.0, 568.3095709081971, 3.7914922928285144e-14),
+            (0.0, None, 4.0_f64.next_up(), 568.3095709081967, -1.9217923404857525e-14),
+            (-2.0, Some(f64::EPSILON), 2.0, 1818.5906269062307, 5.684343405039885e-14),
+        ] {
+            let mut wire = normalized("b1", "load:BOUNDARY");
+            let m = &mut wire["model"];
+            m["nodes"][0]["position"]["x"] = json!(root);
+            m["nodes"][1]["position"]["x"] = json!(tip);
+            if let Some(x) = middle {
+                split_span(m, x);
+                m["load_cases"][0]["primitive_loads"][0]["target"]["node"] = json!("node:M");
+            }
+            let loads = &mut m["load_cases"][0]["primitive_loads"];
+            loads[0]["magnitude"]["value"] = json!(-load);
+            loads[1]["magnitude"]["value"] = json!(-0.0009765625000000108);
+            strict_bearing(&wire, "support:LIFT", reaction > 0.0, reaction, false);
+        }
+    }
+
+    #[test]
+    fn midpoint_forces_and_a_rotating_seat_retain_their_signed_work() {
+        // Why: each multiplier is the loaded station's translation per unit of the restrained tip motion.
+        let ei = 208287660463315.0_f64 / 16777216.0;
+        for (name, case, support, tie, multiplier) in [
+            ("a1", "load:BOUNDARY", "support:PROP", 3.0*ei/20480.0, 5.0/16.0),
+            ("a1", "load:ROT-BOUNDARY", "support:PROP", 3.0*ei/20480.0, 5.0/16.0),
+            ("b1_rot", "load:ACTIVE", "support:LIFT", ei/16384.0, -2.0),
+            ("b1_rot", "load:LIFTED", "support:LIFT", ei/4096.0, -2.0),
+            ("d1", "load:BOUNDARY", "support:TIP", 3.0*ei/4096.0, 0.5),
+            ("d1_translated", "load:BOUNDARY", "support:TIP", 3.0*ei/4096.0, 0.5),
+            ("d3", "load:ACTIVE", "support:TIP", 3.0*ei/8192.0, 0.5),
+        ] {
+            let mut wire = normalized(name, case);
+            for load in [tie.next_down(), tie.next_up()] {
+                wire["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"] = json!(-load);
+                for seed in ["active", "inactive"] {
+                    wire["model"]["supports"][1]["nonlinear"]["initial_state"] = json!(seed);
+                    strict_bearing(&wire, support, load > tie, (load - tie) * multiplier, name != "a1");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_strict_tip_moment_survives_cancellation_against_imposed_translation() {
         let mut wire = request(D1, "load:BOUNDARY", 1.0);
         let force = &mut wire["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"];
         *force = json!(force.as_f64().unwrap().next_down().next_down());
-        let out = run(&wire, PreviewSolverMode::DenseScrutiny);
+        let p = -force.as_f64().unwrap();
+        // Why: the opposing fixed-end actions differ only in the low word of the product.
+        let e = 171798691840.0_f64;
+        let inertia = f64::from_bits(0x3f00_d8ab_1e2f_9481);
+        let drop = 1.0 / 1024.0;
+        let moment = (-3.0 * e * drop / 8.0).mul_add(inertia, p / 2.0);
+        assert_eq!(moment, 2.0_f64.powi(-45));
+        let tip = p / 2.0 - 12.0 * e * inertia * drop / 64.0;
+        let mid = -drop / 2.0 - p * 64.0 / (192.0 * e * inertia);
+        for mode in MODES {
+            let out = run(&wire, mode);
+            settled(&out, "support:TIP", true);
+            let action = |support: &str, component: &str, unit: &str| observed(&out, ("load_case", "load:BOUNDARY"),
+                &json!({"quantity":"support_reaction", "entity":support, "component":component, "unit":unit}));
+            assert_eq!(value(&out, "nonlinear_support_final_reaction", "support:TIP", "N*m"), moment);
+            assert_eq!(action("support:TIP", "My", "N*m"), moment);
+            assert!((action("support:TIP", "Fz", "N") - tip).abs() < 1e-8);
+            assert!((action("support:ANCHOR", "Fz", "N") - (p - tip)).abs() < 1e-8);
+            assert!((action("support:ANCHOR", "My", "N*m") - (4.0 * tip - 2.0 * p - moment)).abs() < 1e-8);
+            assert_eq!(value(&out, "global_nodal_displacement_z", "node:T", "mm"), -1000.0 * drop);
+            assert_eq!(value(&out, "global_nodal_rotation_y", "node:T", "rad"), 0.0);
+            assert!((value(&out, "global_nodal_displacement_z", "node:M", "mm") - mid * 1000.0).abs() < 1e-12);
+            assert!((value(&out, "global_nodal_rotation_y", "node:M", "rad") - 3.0 * drop / 8.0).abs() < 1e-15);
+        }
+    }
+
+    fn assert_cycling(wire: &Value, support: &str) {
+        let out = run(wire, PreviewSolverMode::DenseScrutiny);
         assert_eq!(out["status"]["mechanics"], "MODEL_INCOMPLETE");
         assert!(rows(&out).is_empty());
-        let failures = out["diagnostics"].as_array().unwrap().iter()
-            .filter(|d| d["severity"] == "blocking")
-            .map(|d| d["code"].as_str().unwrap()).collect::<Vec<_>>();
-        assert_eq!(failures, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]);
+        let diagnostics = out["diagnostics"].as_array().unwrap();
+        let blocking = diagnostics.iter().filter(|d| d["severity"] == "blocking").collect::<Vec<_>>();
+        assert_eq!(blocking.iter().map(|d| d["code"].as_str().unwrap()).collect::<Vec<_>>(),
+            ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]);
+        let detail = blocking[0]["message"].as_str().unwrap();
+        assert!(detail.contains("did not converge after 12 iterations; residual 1 exceeds tolerance 0"));
+        assert!(detail.contains(&format!("active-set changed supports: {support}")));
+        let summary = diagnostics.iter().find(|d| d["code"] == "NONLINEAR_SUPPORT_LOOP_NOT_CONVERGED").unwrap();
+        assert!(summary["message"].as_str().unwrap().contains("completed 12 iteration(s); final residual count 1"));
+    }
+
+    #[test]
+    fn both_unresolved_cycles_withhold_every_row() {
+        assert_cycling(&normalized("b1", "load:BOUNDARY"), "support:LIFT");
+        assert_cycling(&normalized("d1", "load:BOUNDARY"), "support:TIP");
+    }
+
+    #[test]
+    fn translated_tip_rounding_alone_cannot_clear_the_warning() {
+        let source = include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b1_translated.json");
+        let original = request(source, "load:BOUNDARY", 1.0);
+        let magnitude = -original["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"].as_f64().unwrap();
+        for mode in MODES {
+            let tied = run(&normalized("b1_translated", "load:BOUNDARY"), mode);
+            settled(&tied, "support:LIFT", false);
+            assert_eq!(tied["numerical_quality"]["status"], "sensitive");
+            assert!(codes(&tied).contains(&"NUMERICAL_INTEGRITY_SENSITIVE".to_owned()));
+            // Why: unconfirmed motion still reports the iteration's rounded displacement.
+            let published = value(&tied, "global_nodal_displacement_z", "node:T", "mm") / 1000.0;
+            let observed = value(&tied, "nonlinear_support_final_relative_displacement", "support:LIFT", "mm");
+            assert_eq!(observed, (published - 3.0 / 1024.0) * 1000.0);
+            assert!(observed > 0.0);
+            assert!(tied["diagnostics"].as_array().unwrap().iter().any(|d|
+                d["message"].as_str().unwrap().contains("separation not established")));
+            for (load, units) in [(magnitude.next_down(), -23.0), (magnitude, -15.0),
+                (magnitude.next_up(), -7.0), (magnitude.next_up().next_up(), 1.0)] {
+                let mut wire = original.clone();
+                wire["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"] = json!(-load);
+                let out = run(&wire, mode);
+                // Why: the held reaction advances by eight units of 2^-48 N per load step.
+                let force = units * 2.0_f64.powi(-48);
+                settled(&out, "support:LIFT", force > 0.0);
+                assert_eq!(value(&out, "nonlinear_support_final_reaction", "support:LIFT", "N"), force.max(0.0));
+                assert_eq!(out["numerical_quality"]["status"], "checks_passed");
+                let evidence = out["diagnostics"].as_array().unwrap().iter()
+                    .find(|d| d["code"] == "NUMERICAL_INTEGRITY_CHECKS_PASSED").unwrap();
+                assert!(evidence["message"].as_str().unwrap().contains("established at 128-bit precision"));
+                if load == magnitude {
+                    assert_eq!(value(&out, "nonlinear_support_final_relative_displacement", "support:LIFT", "mm"), 0.0);
+                    assert_eq!(value(&out, "nonlinear_support_active_set_iteration_count", "nonlinear_supports", "count"), 2.0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn signed_d1_force_steps_cross_the_tip_moment_boundary() {
+        let original = request(D1, "load:BOUNDARY", 1.0);
+        let value = original["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"].as_f64().unwrap();
+        let force = value.next_down().next_down();
+        assert_eq!(force, -4043.1266525153123);
+        for (f, units) in [(force.next_up(), -7.0), (force, 1.0), (force.next_down(), 9.0)] {
+            let mut wire = original.clone();
+            wire["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"] = json!(f);
+            strict_bearing(&wire, "support:TIP", units > 0.0, units * 2.0_f64.powi(-45), true);
+        }
     }
 }

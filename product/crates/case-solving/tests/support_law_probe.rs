@@ -136,3 +136,35 @@ fn a_cancelling_free_row_on_both_sides_of_its_bound() {
         assert_eq!(envelope["status"]["mechanics"] == "MODEL_INCOMPLETE", refused);
     }
 }
+
+#[test]
+fn every_case_reaches_the_law_and_each_released_boundary_rejects_a_force() {
+    let mut doc: Value = serde_json::from_str(include_str!("../../../reference/validation/references/rt_a3_s6/requests/ls1_a1.json")).unwrap();
+    doc["model"]["schema_version"] = json!(open_pipe_stress_product_physics::MODEL_SCHEMA_VERSION);
+    let tip = doc["model"]["nodes"].as_array().unwrap().iter().position(|n| n["id"] == "node:T").unwrap();
+    for mode in [PreviewSolverMode::DenseScrutiny, PreviewSolverMode::SparseInteractive] {
+        let solve = || serde_json::to_value(run_linear_static_preview_value_with_mode(doc.clone(), mode).unwrap()).unwrap();
+        let (answer, calls) = support_law_probe::recorded(solve);
+        assert_eq!(answer["status"]["mechanics"], "MECHANICS_SOLVED");
+        assert_eq!(answer["results"].as_array().unwrap().len(), 1666);
+        let names = ["load:ACTIVE", "load:LIFTED", "load:BOUNDARY", "load:ROT-ACTIVE", "load:ROT-LIFTED", "load:ROT-BOUNDARY"];
+        assert_eq!(calls.iter().map(|c| c.case.as_str()).collect::<Vec<_>>(), names);
+        assert!(calls.iter().all(|c| !c.held && c.laws.is_empty() && c.facts.is_empty()));
+        for target in ["load:BOUNDARY", "load:ROT-BOUNDARY"] {
+            let (bad, observed) = support_law_probe::with_alteration(move |case, held, rows, reactions| {
+                if case == target {
+                    assert!(!held);
+                    set_force(rows, "support:PROP", "Fz", 1.0);
+                    reactions[6 * tip + 2] = 1.0;
+                }
+            }, solve);
+            assert_eq!(bad["status"]["mechanics"], "MODEL_INCOMPLETE");
+            assert!(bad["results"].as_array().unwrap().is_empty());
+            assert!(bad["diagnostics"].as_array().unwrap().iter().any(|d|
+                d["code"] == "NONLINEAR_SUPPORT_LAW_UNMET" && d["severity"] == "blocking"));
+            let fault = observed.iter().find(|c| c.case == target).unwrap();
+            assert!(fault.laws.contains(&support_law_probe::Law::ReleasedCarriesForce));
+            assert!(!fault.laws.contains(&support_law_probe::Law::ForceRowsDisagree));
+        }
+    }
+}
