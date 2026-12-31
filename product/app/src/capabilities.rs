@@ -9,6 +9,9 @@ use std::sync::Arc;
 use swbpipe_model_records::binary64::engineering::Canonical;
 use swbpipe_results::reader::Kinds;
 
+#[cfg(test)]
+mod choice_fields;
+
 pub(crate) static OPERATIONS: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/operations.json"));
 
@@ -198,6 +201,8 @@ struct OperationInfo<'a> {
     layers: [Layer; 2],
     operation: &'a Action,
     example: &'a Arguments,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    choice_fields: Option<&'a Value>,
 }
 
 impl Capability<'_> {
@@ -218,6 +223,7 @@ impl Capability<'_> {
                 layers: [Layer::Window, Layer::Assistant],
                 operation: &op.effect,
                 example: &op.example,
+                choice_fields: op.effect.choice_fields(),
             }),
             Self::Service(service) => serde_json::to_value(service).unwrap(),
         }

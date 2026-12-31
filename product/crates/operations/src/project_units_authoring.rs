@@ -1,9 +1,20 @@
 //! Resolve only accepted display symbols for the selected quantity.
+use open_pipe_stress_canonical_json::model::definition::MODEL;
 use open_pipe_stress_units::{catalog_definitions, ReviewStatus, UnitDefinition};
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 /// The seven keys a project carries. Each key's catalog
 /// dimension has the key's name.
-pub(crate) const KEYS: [&str; 7] = ["length", "force", "moment", "pressure", "stress", "temperature", "angle"];
+pub(crate) const KEYS: [&str; 7] = [
+    "length",
+    "force",
+    "moment",
+    "pressure",
+    "stress",
+    "temperature",
+    "angle",
+];
 
 /// Whether a catalog entry of dimension `entry_dimension` serves `key`, as the
 /// desktop's `unitEntryMatchesDimension` matches it: the same dimension, or for
@@ -12,12 +23,35 @@ pub(crate) fn serves_key(key: &str, entry_dimension: &str) -> bool {
     entry_dimension == key || (key == "stress" && entry_dimension == "pressure")
 }
 
+fn accepted_status(entry: &UnitDefinition) -> bool {
+    entry.review_status == ReviewStatus::Accepted
+}
+
 fn accepted(entry: &UnitDefinition, symbol: &str) -> bool {
-    entry.review_status == ReviewStatus::Accepted && entry.symbol == symbol
+    accepted_status(entry) && entry.symbol == symbol
 }
 
 pub(crate) fn symbols(symbol: &str) -> Vec<UnitDefinition> {
-    catalog_definitions().filter(|entry| accepted(entry, symbol)).collect()
+    catalog_definitions()
+        .filter(|entry| accepted(entry, symbol))
+        .collect()
+}
+
+pub(crate) fn display_fields() -> Value {
+    let mut fields = json!({});
+    for key in KEYS {
+        let name = format!("display_{key}");
+        let domain = &MODEL.types[&MODEL.records["project"].fields[&name]];
+        // Why: A model can store legacy aliases that are not catalog display symbols.
+        let choices: BTreeSet<_> = catalog_definitions()
+            .filter(accepted_status)
+            .filter(|entry| serves_key(key, entry.dimension.as_str()))
+            .map(|entry| entry.symbol)
+            .filter(|symbol| domain.accepts_unit(symbol))
+            .collect();
+        fields[&name] = json!({"enum": choices});
+    }
+    json!({"project": fields})
 }
 
 #[cfg(test)]
