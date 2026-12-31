@@ -295,6 +295,43 @@ function openCommand() {
   fireEvent.click(screen.getByRole("menuitem", {name:"Open library"}));
 }
 
+test("a menu conflict with the panel picker disappears on replacement outside Commands",async()=>{
+  let cancel!: () => void;
+  const {session,emit,calls}=await trial(capabilities,()=>new Promise(resolve=>{cancel=()=>resolve(null);}));
+  render(<Window session={session} additions={[panel]}/>);
+  openPanel();
+  choose();
+  openCommand();
+  assert.match(screen.getByRole("alert").textContent!,/A library choice is in progress/);
+  assert.equal(calls.filter(c=>c.name==="open_library").length,1);
+  await act(async()=>cancel());
+  screen.getByText("Open cancelled.");
+  assert.match(screen.getByRole("alert").textContent!,/A library choice is in progress/);
+  await act(async()=>emit({event:"view",view:view(2),opened_at:2}));
+  assert.equal(screen.queryAllByText(/A library choice is in progress/).length,0);
+});
+
+test("a repeated record name with controls or a literal escape marker stays distinct in Commands and Library",async()=>{
+  let reason="";
+  const {session}=await trial(capabilities,()=>{throw reason;});
+  const commands=render(<Commands session={session} directCommands={registerPanels([panel]).directCommands}/>);
+  const library=render(<LibraryInspection session={session} snapshot={session.snapshot()} close={()=>{}}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Commands"}));
+  const repeated=(name:string)=>diagnostics.error.replace("\0",name);
+  const literal='(escaped) "Fi\\u0007nch"';
+  for (const [message,expected] of [
+    ...["0007","001b","007F","009F"].map(code=>[
+      repeated(String.fromCharCode(parseInt(code,16))), '(escaped) "'+repeated("\\u"+code)+'"',
+    ]),
+    [literal,"(escaped) "+JSON.stringify(literal)],
+  ]) {
+    reason=message;
+    await act(async()=>fireEvent.click(screen.getByRole("menuitem",{name:"Open library"})));
+    assert.equal(commands.container.querySelector('[role="alert"]')?.firstChild?.textContent,expected);
+    assert.equal(library.container.querySelector('[role="alert"]')?.textContent,expected);
+  }
+});
+
 test("a replacement clears the inspection and its command notice even when the panel is closed", async () => {
   const {session,emit} = await trial(capabilities, () => sample());
   render(<Window session={session} additions={[panel]}/>);
