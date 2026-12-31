@@ -301,7 +301,7 @@ fn example(op: &Definition, solved: &Model, draft: &Model) -> (Model, Value, Opt
             matches!(
                 row.kind.as_str(),
                 "condition" | "bend" | "intensification" | "joint_axes" | "wind_span"
-            ),
+            ) || (row.kind == "wind_profile" && id == "spare-wind"),
             "Supply the missing pre-edit record for {}",
             op.name
         );
