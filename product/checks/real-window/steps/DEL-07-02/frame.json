@@ -1,0 +1,41 @@
+{
+  "window": "product",
+  "setup": [
+    {"id": "up", "operation": "set_model_setting", "arguments": {"target": "project", "values": {"up": "+Z"}}},
+    {"id": "pressure", "operation": "set_model_setting", "arguments": {"target": "project", "values": {"pressure_treatment": "exact_pressure_v3"}}},
+    {"id": "shear", "operation": "set_model_setting", "arguments": {"target": "project", "values": {"shear_model": "euler_bernoulli"}}},
+    {"id": "material", "operation": "create_material", "arguments": {"target": "material", "position": 0, "values": {"constitutive_basis": "homogeneous_isotropic_E_nu_v1", "elastic_modulus": {"value": 200, "unit": "GPa"}, "poisson_ratio": {"value": 0.3, "unit": "1"}}}},
+    {"id": "section", "operation": "create_section", "arguments": {"target": "section", "position": 0, "values": {"outside_diameter": {"value": 200, "unit": "mm"}, "wall_thickness": {"value": 10, "unit": "mm"}, "corrosion_allowance": {"value": 0, "unit": "mm"}}}},
+    {"id": "a", "operation": "create_node", "arguments": {"target": "a", "position": 0, "values": {"x": {"value": 0, "unit": "m"}, "y": {"value": 0, "unit": "m"}, "z": {"value": 0, "unit": "m"}}}},
+    {"id": "b", "operation": "create_node", "arguments": {"target": "b", "position": 0, "values": {"x": {"value": 2, "unit": "m"}, "y": {"value": 0, "unit": "m"}, "z": {"value": 0, "unit": "m"}}}},
+    {"id": "element", "operation": "connect_pipe_run", "arguments": {"target": "span", "position": 0, "values": {"from_node": "a", "to_node": "b", "local_y_x": {"value": 0, "unit": "1"}, "local_y_y": {"value": 1, "unit": "1"}, "local_y_z": {"value": 0, "unit": "1"}, "material": "material", "section": "section"}}},
+    {"id": "support", "operation": "create_support", "arguments": {"target": "fixed", "position": 0, "values": {"node": "a", "family": "anchor", "restraints": ["UX", "UY", "UZ", "RX", "RY", "RZ"]}}},
+    {"id": "case", "operation": "create_load_case", "arguments": {"target": "tip-load", "position": 0, "values": {"category": "Invented static check", "loads": [], "pressure_regions": []}}},
+    {"id": "load", "operation": "create_primitive_load", "arguments": {"target": "pull", "case": "tip-load", "position": 0, "values": {"node": "b", "axes": "model", "force_y": {"value": -1000, "unit": "N"}, "force_z": {"value": -400, "unit": "N"}}}}
+  ],
+  "steps": [
+    {"id": "solve-reference", "requirements": [], "items": [{"item": "SOW-208", "part": "solve the two-metre cantilever"}], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+    {"id": "panels", "requirements": [], "items": [{"item": "SOW-104", "part": "retain the solved revision"}], "read": "Preview", "expect": "Current revision", "click": "Panels"},
+    {"id": "results", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "open the result table"}], "read": "Table status", "expect": "Current revision", "click": "Results"},
+    {"id": "motions", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "two magnitudes and twelve components"}], "enter": {"label": "Search results", "text": "  ReSuLt:DiSp:  "}, "read": "Result rows", "expect": "1–8 of 14"},
+    {"id": "second", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "reach the second node"}], "click": "Next", "read": "Result rows", "expect": "9–14 of 14"},
+    {"id": "axes", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "read the component frame"}], "read": "Frame", "expect": "global"},
+    {"id": "global", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "omit the two magnitudes without coordinates and return to page one"}], "click": "This frame", "read": "Result rows", "expect": "1–8 of 12"},
+    {"id": "next-global", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "retain the filter across pages"}], "click": "Next", "read": "Result rows", "expect": "9–12 of 12"},
+    {"id": "descending", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "find the greatest displacement on either page"}], "click": "Sort by Value", "read": "Shown value", "expect": "-0.493647 mm"},
+    {"id": "last", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "show the tail in the second unit"}], "click": "Next", "read": "Shown value", "expect": "0.00000 rad"},
+    {"id": "ascending", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "find the least displacement from the last page"}], "click": "Sort by Value", "read": "Shown value", "expect": "0.00000 mm"},
+    {"id": "reverse", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "restore greatest magnitude first"}], "click": "Sort by Value", "read": "Shown value", "expect": "-0.493647 mm"},
+    {"id": "translations", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "intersect frame, family and search"}], "select": {"label": "Result family", "text": "Displacements"}, "read": "Result rows", "expect": "1–6 of 6"},
+    {"id": "direction", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "read the signed first component"}], "scroll": "Sign convention", "read": "Sign convention", "expect": "Positive along model Y."},
+    {"id": "stored", "requirements": ["REQ-043", "REQ-076"], "items": [{"item": "SOW-112", "part": "check the six sorted components against the stored CSV"}], "click": "Save CSV", "choose": {"csv": "Global stored.csv"}, "read": "CSV save", "expect": "Saved 6 rows to Global stored.csv"},
+    {"id": "convert", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "keep the signed first component in SI"}], "select": {"label": "Display units", "text": "SI"}, "read": "Shown value", "expect": "-0.000493647 m"},
+    {"id": "si", "requirements": ["REQ-043", "REQ-076"], "items": [{"item": "SOW-112", "part": "check displayed units, signs and order against the SI CSV"}], "click": "Save CSV", "choose": {"csv": "Global SI.csv"}, "read": "CSV save", "expect": "Saved 6 rows to Global SI.csv"},
+    {"id": "reset", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "return to stored units"}], "click": "Reset", "read": "Display units", "expect": "Stored"},
+    {"id": "unfiltered", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "recover both magnitudes and every component"}], "enter": {"label": "Search results", "text": "  ReSuLt:DiSp:  "}, "read": "Result rows", "expect": "1–8 of 14"},
+    {"id": "original", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "restore publication order"}], "read": "Frame", "expect": "unstated"},
+    {"id": "missing", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "isolate magnitudes without axes"}], "click": "This frame", "read": "Result rows", "expect": "1–2 of 2"},
+    {"id": "exclude", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "exclude a member reading from a different frame"}], "enter": {"label": "Search results", "text": "result:force:span:shear-y"}, "read": "Result rows", "expect": "No matching rows"},
+    {"id": "clear", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "retain the member search when clearing the frame"}], "click": "Clear frame filter", "read": "Frame", "expect": "element_local"}
+  ]
+}

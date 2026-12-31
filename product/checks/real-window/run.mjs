@@ -25,6 +25,39 @@ const PRODUCT_INVENTORIES = new Set(["results messages", "layout rows", "drawing
 const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select", "scroll"]);
 const nonempty = value => typeof value === "string" && value.trim() !== "";
 
+const families = ["all", "displacement", "rotation", "force", "moment", "stress", "reaction", "other"];
+const object = x => x !== null && typeof x === "object" && !Array.isArray(x);
+const kind = x => nonempty(x) && /^[a-z][a-z0-9_]*$/.test(x);
+const caseName = x => x === "unstated" || (nonempty(x) && /^(load_case|combination|envelope):\S/.test(x));
+
+function csvView(view) {
+  if (!object(view) || Object.keys(view).length !== 5 || !families.includes(view.family)
+      || !["si", "stored"].includes(view.units) || typeof view.text !== "string" || !object(view.filters)) return false;
+  const filters = { "Entity filter": nonempty, "Case filter": caseName, "Frame filter": nonempty, "Quantity filter": kind };
+  if (!Object.entries(view.filters).every(([label, value]) => Object.hasOwn(filters, label) && filters[label](value))) return false;
+  const keys = ["quantity", "entity", "case", "station", "frame", "component", "value",
+    view.units === "si" ? "si_unit" : "unit", "source_value", "kind", "id", "sign_convention"];
+  return view.sort === null || (Array.isArray(view.sort) && view.sort.length === 2
+    && keys.includes(view.sort[0]) && ["ascending", "descending"].includes(view.sort[1]));
+}
+
+function csvRows(step, turns, references, solve) {
+  const {csvRows: rows, csvView: view} = step;
+  const selection = { ...view, sort: null, solve };
+  if (object(rows)) {
+    const original = references.get(rows.from);
+    return Object.keys(rows).length === 2 && !!original && isDeepStrictEqual(original.selection, selection)
+      && Array.isArray(rows.order) && rows.order.length === original.size && turns === original.turns
+      && rows.order.every(i => Number.isSafeInteger(i) && i >= 0 && i < original.size)
+      && new Set(rows.order).size === original.size;
+  }
+  if (Array.isArray(rows)) references.set(step.id, {selection, size:rows.length, turns});
+  return Array.isArray(rows) && rows.length > 8 * turns && rows.length <= 8 * (turns + 1)
+    && rows.every(row => Array.isArray(row) && row.length === 12 && row.every(cell => typeof cell === "string")
+      && [0, 1, 4, 7, 10, 11].every(i => nonempty(row[i])) && caseName(row[2]) && kind(row[9]))
+    && new Set(rows.map(row => row[10])).size === rows.length;
+}
+
 /** Every step file under `stepsDir`, found by walking it: one folder per piece, named for that piece. */
 export function discover(stepsDir) {
   const files = [];
@@ -102,15 +135,21 @@ function validSteps(file, document) {
   let pending;
   if (!Array.isArray(steps) || !steps.length) throw new Error(`${file}: expected a nonempty "steps" list`);
   const ids = new Set();
+  let turns = 0;
+  const references = new Map();
   let afterRestart = false;
   let observedSince = false;
   for (const step of steps) {
+    if (turns && !Object.hasOwn(step, "csvPage") && !Object.hasOwn(step, "csvView")) {
+      throw Error(file + ": interrupted CSV walk");
+    }
     if (Object.hasOwn(step, "restart")) {
       if (!ENDINGS.has(step.restart) || Object.keys(step).length !== 1) throw new Error(`${file}: a restart is {"restart": "quit" | "kill"}`);
       if (!observedSince) throw new Error(`${file}: each launch must read the window before it ends`);
       afterRestart = true;
       if (pending) throw Error(file + ": unreleased outcome before restart");
       solves.clear();
+      references.clear();
       running.clear();
       observedSince = false;
       continue;
@@ -119,7 +158,7 @@ function validSteps(file, document) {
     ids.add(step.id);
     const product = document.window === "product";
     for (const key of Object.keys(step)) {
-      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "asks", "quit", "starts", "ended", "toolCheck", "csvFrom", "holdOutcome"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
+      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "asks", "quit", "starts", "ended", "toolCheck", "csvFrom", "csvPage", "csvView", "csvRows", "holdOutcome"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
     }
     for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
     if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
@@ -152,6 +191,18 @@ function validSteps(file, document) {
     }
     if (Object.hasOwn(step, "ended") && !running.delete(step.ended)) {
       throw Error(`${file} ${step.id}: no earlier step in this launch started that solve`);
+    }
+    if (Object.hasOwn(step, "csvPage")) {
+      if (step.csvPage !== true || step.click !== "Next" || !solves.size || turns >= 31
+          || ["choose", "solve", "ended", "csvView", "csvRows"].some(key => Object.hasOwn(step, key))) {
+        throw Error(file + ": expected a forward CSV page in this solve");
+      }
+      turns++;
+    } else if (Object.hasOwn(step, "csvView") || Object.hasOwn(step, "csvRows")) {
+      if (!turns || !step.choose?.csv || !csvView(step.csvView) || !csvRows(step, turns, references, step.csvFrom ?? [...solves].at(-1))) {
+        throw Error(file + ": expected a complete CSV walk, view and reference rows");
+      }
+      turns = 0;
     }
     if (Object.hasOwn(step, "csvFrom") && (!step.choose?.csv || !solves.has(step.csvFrom))) {
       throw Error(`${file} ${step.id}: CSV source must name a previous solve in this launch`);
@@ -187,6 +238,7 @@ function validSteps(file, document) {
       observedSince = true;
     }
   }
+  if (turns) throw Error(file + ": unfinished CSV walk");
   if (pending) throw Error(file + ": unreleased solve outcome");
   if (afterRestart && !observedSince) throw new Error(`${file}: each launch must read the window before it ends`);
   return steps;
@@ -223,8 +275,9 @@ export function falsify(expect, pid) {
 }
 
 /** The webview's instruction. Expected values stay in the parent process. */
-export function actionOf({ id, click, enter, select, scroll, read, call, solve, holdOutcome, starts, ended, quit }) {
-  return { id, click, enter, select, scroll, read, call, solve, holdOutcome, starts, ended, quit };
+export function actionOf({ csvPage, csvView, id, click, enter, select, scroll, read, call, solve, holdOutcome, starts, ended, quit }) {
+  return { id, click, enter, select, scroll, read, call, solve, holdOutcome, starts, ended, quit,
+    ...(csvPage || csvView ? { capturePage: true } : {}) };
 }
 
 export function judgeRead(step, done, pid, failures) {

@@ -405,6 +405,43 @@
     return { solve, revision, columns, rows: rows.map(row => row.map(text)), range: read("Result rows").value };
   }
 
+  function displayedPage(id) {
+    const table = displayedTable();
+    const grid = single(elements('table[aria-label="Solved results"]'), "results table");
+    const panel = grid.closest(".result-detail");
+    const headers = elements("thead th", grid);
+    const keys = [...grid.tBodies[0].rows[0].cells].map(cell => cell.dataset.column);
+    if (headers.length !== 12 || keys.length !== 12 || headers.some((header, i) => {
+      const button = single(elements("button", header), "column button");
+      return nameOf(button) !== "Sort by " + table.columns[i] || text(button).replace(/\s*[↑↓↕]$/, "") !== table.columns[i];
+    })) {
+      throw Error("Missing or mislabelled result header");
+    }
+    const sorted = headers.filter(header => header.hasAttribute("aria-sort"));
+    const key = sorted.length ? single(sorted, "sorted column") : null;
+    const filters = [...panel.querySelectorAll(".result-filters output")].map(output => {
+      if (!drawn(output)) throw Error("Hidden result filter");
+      return [labelOf(output), output.textContent];
+    });
+    if (new Set(filters.map(([label]) => label)).size !== filters.length) throw Error("Repeated result filter");
+    const field = name => single(fields(name, panel), name).value;
+    const view = { text: field("Search results"), family: field("Result family"), filters: Object.fromEntries(filters),
+      units: field("Display units"), sort: key ? [keys[key.cellIndex], key.getAttribute("aria-sort")] : null };
+    const details = single(elements(".result-selection details", panel), "source and identity");
+    const summary = single(elements("summary", details), "identity control");
+    if (text(summary) !== "Source and identity") throw Error("Missing identity label");
+    const closed = !details.open;
+    if (closed) summary.click();
+    try {
+      const term = single(elements("dt", details).filter(label => text(label) === "State"), "state label");
+      const state = term.nextElementSibling;
+      if (!state?.matches("dd") || !drawn(state)) throw Error("Missing result state");
+      return { ...table, id, state: text(state), view, keys };
+    } finally {
+      if (closed) summary.click();
+    }
+  }
+
   function tableJob() {
     const job = single(elements(".result-state span[title]"), "job above the table");
     exposed(job, "the job above the table");
@@ -506,14 +543,25 @@
     return reached;
   }
 
+  const previousPages = [];
   async function perform(step, session) {
     const outcome = { id: step.id, observed: [] };
     try {
+      if (!step.capturePage) previousPages.length = 0;
+      else if (!step.choice) {
+        if (step.click !== "Next" || previousPages.length >= 31) throw Error("Invalid CSV walk");
+        const page = displayedPage(step.id);
+        if (page.rows.length !== 8) throw Error("Incomplete intermediate page");
+        previousPages.push(page);
+      }
       const before = step.starts || (step.solve && !step.solve.delayed) ? await session.before() : null;
       if (step.holdOutcome) await session.hold(step.id);
       if (step.call) outcome.tool = await session.tool(step.call);
       if (step.choice) {
-        if (step.choice.kind === "csv") outcome.table = displayedTable();
+        if (step.choice.kind === "csv") {
+          outcome.table = step.capturePage
+            ? { ...displayedPage(step.id), previous: previousPages.splice(0) } : displayedTable();
+        }
         if (await call("native_smoke_clear_choices") !== 0) throw Error("A previous file choice was not used");
         const declined = ["cancel", "keep"].includes(step.choice.kind);
         await call("native_smoke_choose", declined ? {keep: step.choice.kind === "keep"} : {path: step.choice.path});

@@ -65,6 +65,56 @@ test("only a CSV choice can name an earlier solve in its own launch", t => {
   }
 });
 
+test("a CSV walk has a reviewed view and unique original rows, neither sent to the app", t => {
+  const solve = read("solve", "Preview", "Current revision", { click: "Solve",
+    solve: {job: "Job", revision: "Model revision", progress: "Progress", outcome: "Outcome for "} });
+  const turn = read("turn", "Result rows", "9–9 of 9", {click:"Next", csvPage:true});
+  const csvView = {text:"  MoVe  ", family:"displacement", units:"si",
+    filters:{"Case filter":"load_case:B"}, sort:["si_unit", "ascending"]};
+  const row = i => ["Nodal displacement Y","b","load_case:B","node","global","Y","-0.00200000","m",
+    "-2 mm","global_nodal_displacement_y","original-" + i,"Positive along model Y."];
+  const csvRows = Array.from({length:9}, (_,i) => row(i));
+  const save = read("save", "CSV save", "Saved 9 rows to Tip.csv", {click:"Save CSV",
+    choose:{csv:"Tip.csv"}, csvFrom:"solve", csvView, csvRows});
+  const files = (...plan) => discover(steps(t, {"DEL-07-02/walk.json": {window:"product", steps:plan}}));
+  const [result] = files(solve, turn, save);
+  assert.deepEqual(result.steps, [solve, turn, save]);
+  assert.deepEqual(JSON.parse(JSON.stringify(actionOf(save))),
+    {id:"save", click:"Save CSV", read:"CSV save", capturePage:true});
+  assert.deepEqual(JSON.parse(JSON.stringify(actionOf(turn))),
+    {id:"turn", click:"Next", read:"Result rows", capturePage:true});
+  const order = csvRows.map((_, i) => i).reverse();
+  const again = {...save, id:"again", expect:"Saved 9 rows to Other.csv", choose:{csv:"Other.csv"},
+    csvView:{...csvView, sort:["si_unit","descending"]}, csvRows:{from:"save", order}};
+  const repeat = patch => files(solve, turn, save, {...turn, id:"more"}, {...again,...patch});
+  assert.deepEqual(repeat({})[0].steps.at(-1), again);
+  for (const change of [{from:"absent"}, {order:order.slice(1)}, {order:order.with(1,true)},
+    {order:order.with(1,0)}, {order:order.with(1,9)}, {order:order.with(1,-1)}, {extra:1}]) {
+    assert.throws(() => repeat({csvRows:{...again.csvRows,...change}}));
+  }
+  assert.throws(() => repeat({csvView:{...csvView,text:"different"}}));
+  assert.throws(() => files(solve, turn, save, {restart:"quit"}, {...solve,id:"other"},
+    {...turn,id:"more"}, {...again,csvFrom:"other"}));
+  const bad = patch => assert.throws(() => files(solve, turn, {...save, ...patch}));
+  for (const view of [null, [], {}, {solve:"other"}, {family:"N"}, {units:"SI"}, {text:5},
+    {filters:[]}, {filters:{"Case filter":"B"}}, {filters:{"Quantity filter":"bad kind"}},
+    {filters:{unknown:"other"}}, {sort:["unit","ascending"]}, {sort:["value","up"]},
+    {sort:["value","descending",1]}, {sort:["unknown","ascending"]}]) {
+    bad({csvView:!view || Array.isArray(view) || !Object.keys(view).length ? view : {...csvView,...view}});
+  }
+  for (const rows of [null, [], csvRows.slice(1), [...csvRows, ...csvRows], csvRows.with(2,row(1)),
+    csvRows.with(1,row(1).slice(1)), ...[[2,""], [9,"other kind"], [10," "], [6,22]].map(([i,v]) =>
+      csvRows.with(1,row(1).with(i,v)))]) bad({csvRows:rows});
+  for (const patch of [{csvFrom:"outside"}, {csvPage:true}, {choose:{save:"Test.json"}},
+    {csvRows:undefined}, {csvView:undefined}, {identity:{}}]) bad(patch);
+  for (const plan of [[turn,save], [solve,turn], [solve,save], [solve,{...turn,csvPage:1},save],
+    [solve,{...turn,click:"Previous"},save], [solve,turn,{restart:"quit"},save],
+    [solve,turn,read("reset","Result family","All results",{click:"Reset"}),save],
+    [solve,...Array.from({length:32}, (_,i) => ({...turn,id:"turn-"+i})),save]]) {
+    assert.throws(() => files(...plan));
+  }
+});
+
 test("only a plain Solve click can start a solve to follow, and only its own launch can see it end", t => {
   const start = read("start", "Revision", "2", { click: "Solve", starts: true });
   const end = read("end", "Revision", "2", { ended: "start" });

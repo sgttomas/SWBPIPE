@@ -139,6 +139,12 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
     }
   }
   const filter = (patch: Filter) => request({ ...view, offset: 0, filter: { ...view.filter, ...patch } });
+  const rowFilters = [
+    ["Entity", "entities", view.filter.entities?.[0]],
+    ["Case", "case", view.filter.case],
+    ["Frame", "frame", view.filter.frame],
+    ["Quantity", "kinds", view.filter.kinds?.[0]],
+  ] as const;
   const units = view.units;
 
   return <div className="result-detail" aria-busy={!answer || locating}>
@@ -178,6 +184,12 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
       </label>
       <button type="button" onClick={() => { select(undefined); request(firstView()); }}>Reset</button>
     </div>
+    {rowFilters.some(([, , value]) => value !== undefined) && <div className="result-filters">
+      {rowFilters.map(([label, key, value]) => value !== undefined && <div key={key} className="result-filters">
+        <Reading label={label + " filter"} value={value} />
+        <button type="button" onClick={() => filter({ [key]: undefined })}>Clear {label.toLowerCase()} filter</button>
+      </div>)}
+    </div>}
     {answer?.failure && <p className="issue" role="alert">{answer.failure}</p>}
     {page && <>
       <div className="result-count">
@@ -242,9 +254,10 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
         </div>}
         <div className="result-filters">
           {canLocate && row.value !== null && <button type="button" onClick={() => void choose(row)}>Show in model</button>}
-          <button type="button" onClick={() => filter({ entities: [filterKey(page, row, "entity")] })}>This entity</button>
-          <button type="button" onClick={() => filter({ case: filterKey(page, row, "case") })}>This case</button>
-          <button type="button" onClick={() => filter({ kinds: [filterKey(page, row, "kind")] })}>This quantity</button>
+          {!view.filter.entities && <button type="button" onClick={() => filter({ entities: [filterKey(page, row, "entity")] })}>This entity</button>}
+          {!view.filter.case && <button type="button" onClick={() => filter({ case: filterKey(page, row, "case") })}>This case</button>}
+          {!view.filter.frame && <button type="button" onClick={() => filter({ frame: filterKey(page, row, "frame") })}>This frame</button>}
+          {!view.filter.kinds && <button type="button" onClick={() => filter({ kinds: [filterKey(page, row, "kind")] })}>This quantity</button>}
         </div>
         <details>
           <summary>Source and identity</summary>
