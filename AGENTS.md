@@ -204,10 +204,10 @@ exclude other writers. Silence and elapsed time grant no disposal right.
 
 ## Verification
 
-SWBPIPE retains its own review and main protection rules. It does not
-adopt the Library project entry's fresh recheck provision or replace
-the local interruption procedure with the generic Protecting main
-passage. Continue the original reviewers under [Independent review](#independent-review).
+SWBPIPE's review, integration and interruption rules replace the Library
+project entry's fresh recheck and overlap provisions and its generic
+Protecting main passage. Continue the original reviewers under
+[Independent review](#independent-review).
 Use the [standing Git grant](#standing-git-grant) for the same-commit
 retry and the assessment of unaffected work. Exposed changes stay blocked.
 If the owner overrides a standing rule, record the exception in the PR
@@ -276,7 +276,8 @@ Agent 0 merges the reviewed, green head directly, subject to the holds
 and protections here. Do not wait for another PR, bring `main` into the
 branch or repeat a comparison solely because `main` advanced or the
 changes overlap. This applies even in the same numerical, storage or
-permission module. If a conflict or defect requires a new commit, disarm
+permission module. A queued or running check on `main` alone does not
+delay a merge. If a conflict or defect requires a new commit, disarm
 first. Review and check the new head before merging it.
 
 A failing `main` comes first. Before merging or arming, Agent 0 reads
@@ -286,8 +287,8 @@ merges and arming except its repair or revert. Treat a failed test,
 reported violation or unexplained crash the same way while investigating.
 Disarm every armed pull request. If a merge breaks `main`, Agent 0 leads
 the repair or revert through a reviewed pull request with a green
-`harness` on its exact head. Verify recovery on `main` before resuming
-other merges.
+`harness` on its exact head. Before resuming other merges, verify that
+the check that failed now passes on the repaired `main`.
 
 If required evidence is missing, immediately block and disarm affected
 pull requests and those that depend on them. Block and disarm all when
