@@ -519,6 +519,9 @@ impl Model {
                         if mill { &["mill_tolerance"] } else { &[] },
                     )?;
                 }
+                // Why: A stored profile cannot affect a static case until a level or load names it.
+                "wind_profile"
+                    if solving && !related.referenced_wind_profiles.contains(row.id.as_str()) => {}
                 "combination" | "term" | "envelope" => {}
                 "point_load" | "spectrum" | "spectrum_point" | "intended_finding"
                 | "import_frame" | "line" | "rule_pack_ref" => {}
