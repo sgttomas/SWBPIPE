@@ -1430,6 +1430,8 @@ pub(super) fn sparse_contribution_sums(
 #[derive(Debug)]
 pub struct SparsePreparedSystem<'s> {
     pub(crate) contact: Option<super::ContactFrame<'s>>,
+    pub(crate) moving_contacts: &'s [usize],
+    pub(crate) end_balance: Option<super::EndBalance>,
     source: &'s SparseStructuralSystem<'s>,
     force_binding: ForceBinding<'s>,
     formation: Option<&'s FormationSource<'s>>,
@@ -1690,6 +1692,8 @@ fn prepare_sparse_bound<'s>(
     }
     let mut prepared = SparsePreparedSystem {
         contact: None,
+        moving_contacts: &[],
+        end_balance: None,
         source: system,
         force_binding,
         formation: None,
@@ -1918,6 +1922,8 @@ impl ConditionMatrix for SparsePreparedSystem<'_> {
 }
 
 impl PreparedGate for SparsePreparedSystem<'_> {
+    fn moving_contacts(&self) -> &[usize] { self.moving_contacts }
+    fn end_balance(&self) -> Option<super::EndBalance> { self.end_balance }
     fn contact(&self) -> Option<super::ContactFrame<'_>> { self.contact }
     fn gate_shape_matches(&self, n: usize) -> bool {
         self.row_starts.len() == n + 1 && self.rhs.len() == n && self.scale_exponents.len() == n

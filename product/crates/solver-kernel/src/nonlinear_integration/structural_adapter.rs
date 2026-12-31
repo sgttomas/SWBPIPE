@@ -30,6 +30,8 @@ pub struct AssemblyEvidence {
     pub(super) balances: Option<Vec<structural::TranslationBalance>>,
     pub(super) repeated_contact: bool,
     pub(super) refine_on_repeat: bool,
+    pub(super) moving_contacts: Vec<usize>,
+    pub(super) end_balance: Option<structural::EndBalance>,
     pub contributions: Vec<StiffnessContribution>,
     /// Each element's exclusive end offset in `contributions`, from the
     /// element walk (frames, connectors, rods, curved, then one per ground
@@ -124,6 +126,8 @@ impl AssemblyEvidence {
         )?;
         Ok(Self {
             refine_on_repeat: false,
+            moving_contacts: Vec::new(),
+            end_balance: None,
             balances: None,
             repeated_contact: false,
             contributions: parts.contributions,
@@ -449,6 +453,8 @@ impl AssemblyEvidence {
         };
         let mut prepared = structural::prepare_structural_binary64(&system)?;
         prepared.refine_once = self.refine_on_repeat;
+        prepared.moving_contacts = &self.moving_contacts;
+        prepared.end_balance = self.end_balance;
         prepared.contact = self.balances.as_deref().map(|balances| structural::ContactFrame {
             only_if_stalled: false,
             repeated_contact: self.repeated_contact,
@@ -676,6 +682,8 @@ pub struct SparseAssemblyEvidence {
     refine_translations: bool,
     pub(super) balances: Option<Vec<structural::TranslationBalance>>,
     pub(super) repeated_contact: bool,
+    pub(super) moving_contacts: Vec<usize>,
+    pub(super) end_balance: Option<structural::EndBalance>,
     contributions: Vec<StiffnessContribution>,
     /// As `AssemblyEvidence::contribution_groups`.
     contribution_groups: Vec<usize>,
@@ -753,6 +761,8 @@ impl SparseAssemblyEvidence {
             refine_translations: false,
             balances: None,
             repeated_contact: false,
+            moving_contacts: Vec::new(),
+            end_balance: None,
             contributions: parts.contributions,
             contribution_groups: parts.groups,
             pattern: parts.store.pattern,
@@ -963,7 +973,10 @@ impl SparseAssemblyEvidence {
                         basis: &symmetry_basis,
                     }),
                 };
-                solve_prepared(structural::prepare_structural_binary64(&system)?, mode)
+                let mut prepared = structural::prepare_structural_binary64(&system)?;
+                prepared.moving_contacts = &self.moving_contacts;
+                prepared.end_balance = self.end_balance;
+                solve_prepared(prepared, mode)
             }
             LinearSolveMode::SparseInteractive => {
                 let system = SparseStructuralSystem::new(
@@ -975,7 +988,10 @@ impl SparseAssemblyEvidence {
                     Some(self.sparse_symmetry(&symmetry_basis)),
                 )
                 .with_contribution_groups(&self.contribution_groups);
-                solve_sparse_prepared(structural::prepare_sparse_structural_binary64(&system)?)
+                let mut prepared = structural::prepare_sparse_structural_binary64(&system)?;
+                prepared.moving_contacts = &self.moving_contacts;
+                prepared.end_balance = self.end_balance;
+                solve_sparse_prepared(prepared)
             }
         }
     }
@@ -1009,6 +1025,8 @@ impl SparseAssemblyEvidence {
         )
         .with_contribution_groups(&self.contribution_groups);
         let mut prepared = structural::prepare_sparse_structural_binary64(&system)?;
+        prepared.moving_contacts = &self.moving_contacts;
+        prepared.end_balance = self.end_balance;
         prepared.contact = self.balances.as_deref().map(|balances| structural::ContactFrame {
             only_if_stalled: false,
             repeated_contact: self.repeated_contact,

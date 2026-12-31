@@ -15,7 +15,7 @@ pub mod retained_api {
 }
 mod sparse;
 mod contact;
-pub(crate) use contact::ContactFrame;
+pub(crate) use contact::{ContactFrame, EndBalance};
 
 use crate::measurement::{off, Step};
 
@@ -372,7 +372,7 @@ pub struct StructuralReport {
 pub struct StructuralSolution {
     /// Global member displacements after removal of the rigid motion of each first end.
     pub relative_motions: Option<Vec<[f64; crate::ELEMENT_DOF]>>,
-    /// Reactions from those same movements and the original applied loads.
+    /// Reactions evaluated from relative member motion, balanced pivots or the work of the original load terms.
     pub relative_reactions: Option<Vec<f64>>,
     pub displacements: Vec<f64>,
     pub report: StructuralReport,
@@ -400,6 +400,8 @@ pub(crate) struct TranslationBalance {
 #[derive(Debug)]
 pub struct PreparedSystem<'s> {
     pub(crate) refine_once: bool,
+    pub(crate) moving_contacts: &'s [usize],
+    pub(crate) end_balance: Option<EndBalance>,
     pub(crate) contact: Option<ContactFrame<'s>>,
     source: &'s StructuralSystem<'s>,
     force_binding: ForceBinding<'s>,
@@ -541,6 +543,8 @@ impl Represented for StructuralSystem<'_> {
 }
 /// K1: what the completion reads from a prepared system, dense or sparse.
 trait PreparedGate {
+    fn moving_contacts(&self) -> &[usize];
+    fn end_balance(&self) -> Option<EndBalance>;
     fn contact(&self) -> Option<ContactFrame<'_>>;
     fn refine_once(&self) -> bool { false }
     /// The right-hand side and the scale exponents both have `n` entries (and,
@@ -562,6 +566,8 @@ trait PreparedGate {
     fn gate_symmetry(&self) -> (bool, f64, Option<String>);
 }
 impl PreparedGate for PreparedSystem<'_> {
+    fn moving_contacts(&self) -> &[usize] { self.moving_contacts }
+    fn end_balance(&self) -> Option<EndBalance> { self.end_balance }
     fn contact(&self) -> Option<ContactFrame<'_>> { self.contact }
     fn refine_once(&self) -> bool { self.refine_once }
     fn gate_shape_matches(&self, n: usize) -> bool {
@@ -1551,6 +1557,8 @@ fn prepare_bound<'s>(
         audit_contributions(system, &exponents, &rhs)?;
     Ok(PreparedSystem {
         refine_once: false,
+        moving_contacts: &[],
+        end_balance: None,
         contact: None,
         source: system,
         force_binding,
@@ -1847,6 +1855,69 @@ impl ConditionMatrix for [Vec<f64>] {
         self.iter().map(move |row| row[j])
     }
 }
+// Why: rounded free motion or subtraction can erase a held reaction's sign even when the residual passes.
+fn resolve_held_pivots<R: Represented + ?Sized>(
+    equations: &R,
+    contacts: &[usize],
+    u: &mut [f64],
+) -> Option<Vec<f64>> {
+    let system = equations.view();
+    let mut free = vec![false; u.len()];
+    for &i in system.free_dofs {
+        free[i] = true;
+    }
+    if contacts.iter().all(|&i| free[i]) {
+        return None;
+    }
+    let balance = |i: usize, motion: &[f64]| {
+        let mut sum = ExactAccumulator::new();
+        sum.add(-system.force[i])?;
+        for (j, k) in equations.row(i) {
+            sum.add_product(k, motion[j])?;
+        }
+        Ok::<_, SumError>(sum)
+    };
+    let mut motion = u.to_vec();
+    for &i in system.free_dofs {
+        let mut diagonal = 0.0;
+        for (j, k) in equations.row(i) {
+            if i == j {
+                diagonal = k;
+            } else if free[j] && k != 0.0 {
+                diagonal = 0.0;
+                break;
+            }
+        }
+        if diagonal != 0.0 {
+            let residual = balance(i, u).ok()?.round().ok()?;
+            motion[i] = checked_value(u[i] - checked_quotient(residual, diagonal).ok()?).ok()?;
+        }
+    }
+    let mut reactions = Vec::with_capacity(u.len());
+    for (i, &mobile) in free.iter().enumerate() {
+        let sum = balance(i, &motion).ok()?;
+        if mobile && !sum.is_zero() {
+            return None;
+        }
+        let reaction = checked_value(sum.round().ok()?).ok()?;
+        if reaction == 0.0 && !sum.is_zero() {
+            return None;
+        }
+        reactions.push(reaction);
+    }
+    for &i in contacts {
+        if free[i] || reactions[i] == 0.0 {
+            continue;
+        }
+        let prior = equations.row(i).map(|(j, k)| k * u[j]).sum::<f64>() - system.force[i];
+        if prior.is_finite() && (prior == 0.0 || prior.is_sign_positive() != reactions[i].is_sign_positive()) {
+            u.copy_from_slice(&motion);
+            return Some(reactions);
+        }
+    }
+    None
+}
+
 /// Common completion for EVERY structural backend; no finite-LU bypass.
 /// K1: written once over the representation (`Represented` for the source
 /// equations, `PreparedGate` for the prepared system), so the dense and the
@@ -1915,6 +1986,40 @@ where
         }
         for (r, &i) in system.free_dofs.iter().enumerate() {
             u[i] = radix_scale(y[r], scale_exponents[r])?;
+        }
+        let mut trial_reactions = if attempts == 0 && !prepared.moving_contacts().is_empty()
+            && equations.contributions_supplied()
+            && !prepared.refine_once() && prepared.contact().is_none()
+            && prepared.gate_contribution_rounding().is_empty() && !prepared.gate_symmetry().0
+        {
+            resolve_held_pivots(equations, prepared.moving_contacts(), &mut u)
+        } else {
+            None
+        };
+        let mut restored = false;
+        if let Some(end) = prepared.end_balance().filter(|_| equations.contributions_supplied()
+            && !prepared.gate_symmetry().0 && prepared.contact().is_none())
+        {
+            let d = end.dof;
+            // Why: zero already releases the rest. Preserve that motion when the work also predicts release.
+            let lost = |v: f64, exact: f64| {
+                if v == 0.0 { end.bearing } else { v.is_sign_positive() != exact.is_sign_positive() }
+            };
+            if system.free_dofs.contains(&d) {
+                if (!end.defer_opening || (prepared.refine_once() && attempts > 0))
+                    && lost(u[d] - end.ground, end.opening)
+                {
+                    u[d] = end.released;
+                    restored = true;
+                }
+            } else if u[d] == end.ground {
+                let reaction = |i: usize| equations.row(i).map(|(j, k)| k * u[j]).sum::<f64>() - system.force[i];
+                let actual = trial_reactions.as_ref().map_or_else(|| reaction(d), |r| r[d]);
+                if actual.is_finite() && lost(actual, end.reaction) {
+                    let reactions = trial_reactions.get_or_insert_with(|| (0..u.len()).map(reaction).collect());
+                    reactions[d] = end.reaction;
+                }
+            }
         }
         let mut low = Vec::new();
         let mut held = Vec::new();
@@ -2065,7 +2170,7 @@ where
                 _ => None,
             };
             return Ok(StructuralSolution {
-                relative_reactions,
+                relative_reactions: trial_reactions.or(relative_reactions),
                 relative_motions,
                 displacements: u,
                 load_fidelity: load_fidelity.clone(),
@@ -2120,7 +2225,7 @@ where
         } else {
             for (i, row) in residual.iter().enumerate() {
                 // Why: A stalled preliminary solve can have recovered a station since the last factor solve.
-                if relative_motions.is_some() {
+                if relative_motions.is_some() || trial_reactions.is_some() || restored {
                     y[i] = radix_scale(u[row.global_dof], -scale_exponents[i])?;
                 }
                 correction.push(radix_scale(
@@ -3179,6 +3284,45 @@ mod tests {
             contribution_groups: None,
             symmetry: None,
         }
+    }
+    #[test]
+    fn held_reaction_needs_a_strict_lost_sign_and_exact_free_balance() {
+        let k = [vec![2.0, 1.0], vec![1.0, 1.0]];
+        let bc = [(0, 1.0)];
+        let mut u = [1.0, -1.0_f64.next_up()];
+        let f = [1.0_f64.next_down(), 0.0];
+        let equations = system(&k, &f, &[1], &bc);
+        let r = resolve_held_pivots(&equations, &[0], &mut u).unwrap();
+        assert_eq!(u, [1.0, -1.0]);
+        assert_eq!(r, [1.0 - f[0], 0.0]);
+        assert!(resolve_held_pivots(&equations, &[0], &mut u).is_none());
+
+        let mut original = [1.0, -1.0_f64.next_up()];
+        let before = original;
+        assert!(resolve_held_pivots(&equations, &[1], &mut original).is_none());
+        let tie = system(&k, &[1.0, 0.0], &[1], &bc);
+        assert!(resolve_held_pivots(&tie, &[0], &mut original).is_none());
+        // Why: no binary64 displacement can equilibrate the free row at -1/3.
+        let third = [vec![2.0, 1.0], vec![1.0, 3.0]];
+        let inexact = system(&third, &[1.5, 0.0], &[1], &bc);
+        assert!(resolve_held_pivots(&inexact, &[0], &mut original).is_none());
+        assert_eq!(original, before);
+    }
+    #[test]
+    fn dense_and_sparse_retain_a_reaction_when_the_prior_row_rounds_to_zero() {
+        let k = [vec![2.0, 1.0], vec![1.0, 1.0]];
+        let sparse = SparseStiffness::from_dense(&k).unwrap();
+        let boundary = [(0, 1.0)];
+        let f = [1.0_f64.next_down().next_down(), 0.0];
+        let dense = system(&k, &f, &[1], &boundary);
+        let packed = SparseStructuralSystem::new(&sparse, &f, &[1], &boundary, None, None);
+        let mut u = [1.0, -1.0_f64.next_up()];
+        let mut v = u;
+        let exact = 1.0 - f[0];
+        assert_eq!(2.0 + u[1] - f[0], 0.0);
+        assert_eq!(resolve_held_pivots(&dense, &[0], &mut u), Some(vec![exact, 0.0]));
+        assert_eq!(resolve_held_pivots(&packed, &[0], &mut v), Some(vec![exact, 0.0]));
+        assert_eq!(u, v);
     }
     #[test]
     fn soft_diagonal_and_unit_congruence_are_not_mechanisms() {

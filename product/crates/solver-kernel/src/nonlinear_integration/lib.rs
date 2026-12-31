@@ -739,7 +739,7 @@ pub fn solve_dense_moving_contact_assembled(
     springs: &[(usize, f64)],
 ) -> Result<NonlinearFrameSolveResult, NonlinearIntegrationError> {
     require_assembled_force(input, force)?;
-    solve_active_set_loop(input, LinearSolveMode::DenseScrutiny, springs, ContactCorrection::RepeatedMotion)
+    solve_active_set_loop(input, LinearSolveMode::DenseScrutiny, springs, ContactCorrection::RepeatedMotion(force))
 }
 
 /// Use the ordinary contact iteration with the independent translational
@@ -751,7 +751,7 @@ pub fn solve_contact_assembled(
     springs: &[(usize, f64)],
 ) -> Result<NonlinearFrameSolveResult, NonlinearIntegrationError> {
     require_assembled_force(input, force)?;
-    solve_active_set_loop(input, mode, springs, ContactCorrection::Translation)
+    solve_active_set_loop(input, mode, springs, ContactCorrection::Translation(force))
 }
 
 fn require_assembled_force(
@@ -832,10 +832,48 @@ thread_local! {
     static SHADOW_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-enum ContactCorrection {
+enum ContactCorrection<'a> {
     None,
-    RepeatedMotion,
-    Translation,
+    RepeatedMotion(&'a AssembledForce),
+    Translation(&'a AssembledForce),
+}
+
+// Why: with friction, gaps or shared directions the boundary alone does not identify an iteration.
+fn independent_motion(input: &NonlinearFrameSolveInput) -> bool {
+    (input.base_prescribed.iter().any(|(_, v)| *v != 0.0)
+        || input.ground_motion.iter().any(|(_, v)| *v != 0.0))
+        && input.nonlinear_supports.iter().all(|s| matches!(s.behavior,
+            NonlinearSupportBehavior::OneWay { .. } | NonlinearSupportBehavior::LiftOff { .. }))
+}
+
+// Why: the pivot check uses the stored force and requires that no term was lost on assembly.
+fn force_is_exact(force: &AssembledForce) -> bool {
+    force.values().iter().enumerate().all(|(i, &value)| {
+        let mut sum = crate::exact_sum::ExactAccumulator::new();
+        force.accumulate_dof(i, &mut sum, false).is_ok() && sum.add(-value).is_ok() && sum.is_zero()
+    })
+}
+
+fn bending_balance(
+    input: &NonlinearFrameSolveInput,
+    springs: &[(usize, f64)],
+    force: &AssembledForce,
+    repeated_motion: bool,
+) -> Option<crate::structural::EndBalance> {
+    let [s] = input.nonlinear_supports.as_slice() else { return None };
+    if !input.connectors.is_empty() || !input.curved_bend_elements.is_empty() || !springs.is_empty() {
+        return None;
+    }
+    let sense = match s.behavior {
+        NonlinearSupportBehavior::OneWay { active_when } => active_when,
+        NonlinearSupportBehavior::LiftOff { contact_when } => contact_when,
+        _ => return None,
+    };
+    crate::structural::EndBalance::bending(
+        &input.elements, &input.base_restrained_dofs, &input.base_prescribed, force,
+        node_dof_index(s.node_index, s.dof), ground_offset(&input.ground_motion, &s.support_id).unwrap_or(0.0),
+        sense == ActivationSense::PositiveReaction, repeated_motion,
+    )
 }
 
 // Why: Summing the stiffness terms before multiplying by motion cancels internal forces without losing a small load.
@@ -898,7 +936,7 @@ fn solve_active_set_loop(
     input: &NonlinearFrameSolveInput,
     linear_solve_mode: LinearSolveMode,
     springs: &[(usize, f64)],
-    correction: ContactCorrection,
+    correction: ContactCorrection<'_>,
 ) -> Result<NonlinearFrameSolveResult, NonlinearIntegrationError> {
     // §8.30 correction 2: in both modes, before the first n^2 allocation and
     // ahead of `validate_input`, whose DOF count is unchecked arithmetic: an
@@ -912,7 +950,7 @@ fn solve_active_set_loop(
     validate_input(input)?;
 
     let mut system = LoopSystem::assemble(input, springs, loop_representation(linear_solve_mode))?;
-    if matches!(correction, ContactCorrection::Translation) {
+    if matches!(correction, ContactCorrection::Translation(_)) {
         match &mut system {
             LoopSystem::Dense { assembly, .. } => assembly.balances = contact_balances(input, &assembly.contributions, springs),
             LoopSystem::Pattern { assembly, .. } => assembly.balances = contact_balances(input, assembly.contributions(), springs),
@@ -947,13 +985,30 @@ fn solve_active_set_loop(
         clause_acted: false,
     };
 
-    // Why: With friction, gaps or shared DOFs, the boundary alone does not identify an iteration.
-    let mut correction_available = matches!(correction, ContactCorrection::RepeatedMotion)
-        && loop_state.groups.is_empty()
-        && (input.base_prescribed.iter().any(|(_, v)| *v != 0.0)
-            || input.ground_motion.iter().any(|(_, v)| *v != 0.0))
-        && input.nonlinear_supports.iter().all(|s| matches!(s.behavior,
-            NonlinearSupportBehavior::OneWay { .. } | NonlinearSupportBehavior::LiftOff { .. }));
+    let moving = loop_state.groups.is_empty() && independent_motion(input);
+    let mut correction_available = moving && matches!(correction, ContactCorrection::RepeatedMotion(_));
+    if moving {
+        if let ContactCorrection::RepeatedMotion(force) | ContactCorrection::Translation(force) = correction {
+            let end = bending_balance(input, springs, force, correction_available);
+            let contacts = if force_is_exact(force) {
+                input.nonlinear_supports.iter()
+                    .filter(|s| ground_offset(&input.ground_motion, &s.support_id).is_some_and(|v| v != 0.0))
+                    .map(|s| node_dof_index(s.node_index, s.dof)).collect()
+            } else {
+                Vec::new()
+            };
+            match &mut system {
+                LoopSystem::Dense { assembly, .. } => {
+                    assembly.moving_contacts = contacts;
+                    assembly.end_balance = end;
+                }
+                LoopSystem::Pattern { assembly, .. } => {
+                    assembly.moving_contacts = contacts;
+                    assembly.end_balance = end;
+                }
+            }
+        }
+    }
 
     // The fallback (DEL-04-04 REQ-015) begins within the cap and ends within its bound.
     let last_pass = loop_pass_limit(input);
@@ -989,7 +1044,7 @@ fn solve_active_set_loop(
             }
         }
         // Why: A recurring independent boundary can contain roundoff in a physically undriven direction.
-        let repeat = matches!(correction, ContactCorrection::Translation)
+        let repeat = matches!(correction, ContactCorrection::Translation(_))
             && loop_state.groups.is_empty()
             && input.nonlinear_supports.iter().all(|s| matches!(s.behavior,
                 NonlinearSupportBehavior::OneWay { .. } | NonlinearSupportBehavior::LiftOff { .. }))
@@ -1500,6 +1555,7 @@ fn complete_iteration(
         ctx.derived_friction_normals,
         &source_own,
     )?;
+    let trial_states = ctx.system.with_relative_opening(ctx.boundary, trial_states);
     let resolved_friction = resolve_sliding_friction_states(
         &lone,
         &lone_prior,
@@ -3618,6 +3674,22 @@ enum LoopSystem {
 }
 
 impl LoopSystem {
+    fn with_relative_opening(&self, boundary: &BoundaryState, mut trial_states: Vec<TrialSupportState>) -> Vec<TrialSupportState> {
+        let end = match self {
+            LoopSystem::Dense { assembly, .. } => assembly.end_balance,
+            LoopSystem::Pattern { assembly, .. } => assembly.end_balance,
+        };
+        // Why: even the nearest absolute motion can round to the seat under a strict signed load.
+        if let (Some(end), [trial]) = (end, trial_states.as_mut_slice()) {
+            if !boundary.dofs.contains(&end.dof) && trial.displacement == 0.0
+                && end.released == end.ground
+            {
+                trial.displacement = end.opening;
+            }
+        }
+        trial_states
+    }
+
     /// The loop's assembly. `Dense` is today's sequence; `Pattern` gives the
     /// same values (K6 D1, K1) and the same errors in the same order: the
     /// frame and connector formation first, then the springs' checks, then
@@ -4390,9 +4462,7 @@ fn build_trial_states(
     let mut trial_states = Vec::with_capacity(supports.len());
     for support in supports {
         let global_dof = node_dof_index(support.node_index, support.dof);
-        // W-16 stage 2 (R-b): the trial is measured on fl(u_d - g_s) only when
-        // the case moves the support's ground, so the no-motion path is
-        // unchanged. A finite difference has the exact sign of u_d - g_s.
+        // Why: the classifier uses motion relative to the seat. A rounded coincidence can still hide penetration.
         let displacement = match ground_offset(ground_motion, &support.support_id) {
             Some(ground) => displacements[global_dof] - ground,
             None => displacements[global_dof],

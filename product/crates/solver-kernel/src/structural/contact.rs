@@ -9,6 +9,257 @@ use super::{
 use crate::load_ledger::AssembledForce;
 use crate::{element_dof_map, FrameElement, FrameNode, DOF_PER_NODE, ELEMENT_DOF};
 
+// Why: a point load can move one bit across lift-off while the rounded tip still coincides with the seat.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct EndBalance {
+    pub(crate) dof: usize,
+    pub(crate) ground: f64,
+    pub(crate) reaction: f64,
+    pub(crate) opening: f64,
+    pub(crate) released: f64,
+    pub(crate) bearing: bool,
+    pub(crate) defer_opening: bool,
+}
+
+fn work_product(factors: &[f64], lengths: &[&super::Expansion]) -> Option<super::Expansion> {
+    let mut value = super::Expansion::default();
+    value.add(1.0).ok()?;
+    for parts in factors
+        .iter()
+        .map(std::slice::from_ref)
+        .chain(lengths.iter().map(|x| x.terms.as_slice()))
+    {
+        let mut next = super::Expansion::default();
+        for term in value.terms {
+            for &x in parts {
+                next.add_product(term, x, 0).ok()?;
+            }
+        }
+        value = next;
+    }
+    Some(value)
+}
+
+fn add_work(sum: &mut ExactAccumulator, factors: &[f64], lengths: &[&super::Expansion]) -> Option<()> {
+    for term in work_product(factors, lengths)?.terms {
+        sum.add(term).ok()?;
+    }
+    Some(())
+}
+
+// Why: projecting a force to binary64 before dividing can put a displacement on the wrong side of a midpoint.
+fn work_quotient(load: &ExactAccumulator, stiffness: &super::Expansion) -> Option<f64> {
+    let k = checked_value(stiffness.round().ok()?).ok()?;
+    if k <= 0.0 {
+        return None;
+    }
+    if load.is_zero() {
+        return Some(0.0);
+    }
+    let seed = checked_value(load.round().ok()?).ok()?;
+    if seed == 0.0 {
+        return None;
+    }
+    let mut x = super::checked_quotient(seed, k).ok()?;
+    for _ in 0..2 {
+        let mut residual = load.clone();
+        for &term in &stiffness.terms {
+            residual.add_product(-term, x).ok()?;
+        }
+        let side = residual.signum();
+        if side == 0 {
+            return Some(x);
+        }
+        let y = checked_value(if side > 0 { x.next_up() } else { x.next_down() }).ok()?;
+        for &term in &stiffness.terms {
+            residual
+                .add_product(super::checked_quotient(term, 2.0).ok()?, x - y)
+                .ok()?;
+        }
+        if residual.signum() == -side || (residual.is_zero() && x.to_bits() & 1 == 0) {
+            return Some(x);
+        }
+        x = y;
+    }
+    None
+}
+
+impl EndBalance {
+    // Why: a cubic virtual displacement cancels unknown forces at every interior station of a uniform run.
+    pub(crate) fn bending(
+        frames: &[FrameElement],
+        restraints: &[usize],
+        prescribed: &[(usize, f64)],
+        load: &AssembledForce,
+        dof: usize,
+        ground: f64,
+        positive: bool,
+        repeated_motion: bool,
+    ) -> Option<Self> {
+        let tip = dof / DOF_PER_NODE;
+        let first = frames.first()?;
+        let section = first.section;
+        if section.beam_theory != crate::BeamTheory::EulerBernoulli
+            || section.second_moment_y != section.second_moment_z
+        {
+            return None;
+        }
+        let axis = (0..3).find(|&i| first.node_i.coordinates[i] != first.node_j.coordinates[i])?;
+        let component = dof % 3;
+        if axis == component {
+            return None;
+        }
+        let rotate = dof % DOF_PER_NODE >= 3;
+        let transverse = if rotate { 3 - axis - component } else { component };
+        let rotation = 3 - axis - transverse;
+        let z = |n: usize| n * DOF_PER_NODE + transverse;
+        let r = |n: usize| n * DOF_PER_NODE + 3 + rotation;
+        let mut nodes = vec![None; load.len() / DOF_PER_NODE];
+        let mut degree = vec![0; nodes.len()];
+        let mut fixed = vec![false; load.len()];
+        for &d in restraints {
+            *fixed.get_mut(d)? = true;
+        }
+        for frame in frames {
+            if frame.section != section {
+                return None;
+            }
+            for node in [frame.node_i, frame.node_j] {
+                if (0..3).any(|i| i != axis && node.coordinates[i] != first.node_i.coordinates[i]) {
+                    return None;
+                }
+                let x = node.coordinates[axis];
+                let slot = nodes.get_mut(node.index)?;
+                if slot.replace(x).is_some_and(|v| v != x) {
+                    return None;
+                }
+                degree[node.index] += 1;
+            }
+        }
+        if *degree.get(tip)? != 1 || fixed[dof] {
+            return None;
+        }
+        let root = degree.iter().enumerate().find(|&(n, &d)| d == 1 && n != tip)?.0;
+        if !fixed[z(root)] || !fixed[r(root)] {
+            return None;
+        }
+        let x0 = nodes[root]?;
+        let direction = if nodes[tip]? > x0 { 1.0 } else { -1.0 };
+        let s = if (axis + 1) % 3 == rotation {
+            -direction
+        } else {
+            direction
+        };
+        // Why: a lost low word in any station can outweigh the remaining load at a moving rest.
+        let distance = |x: f64| {
+            let mut dx = super::Expansion::default();
+            dx.add(direction * x).ok()?;
+            dx.add(-direction * x0).ok()?;
+            Some(dx)
+        };
+        let length = &distance(nodes[tip]?)?;
+        let mut stations = Vec::new();
+        for (n, v) in nodes.iter().copied().enumerate() {
+            let Some(x) = v else { continue };
+            if n != tip && n != root && (degree[n] != 2 || fixed[z(n)] || fixed[r(n)]) {
+                return None;
+            }
+            stations.push((direction * x, n));
+        }
+        stations.sort_by(|a, b| a.0.total_cmp(&b.0));
+        if stations.first()?.1 != root || stations.last()?.1 != tip {
+            return None;
+        }
+        let mut ordered = vec![0; degree.len()];
+        for (i, &(_, n)) in stations.iter().enumerate() {
+            ordered[n] = i;
+        }
+        if frames
+            .iter()
+            .any(|f| ordered[f.node_i.index].abs_diff(ordered[f.node_j.index]) != 1)
+            || stations.windows(2).any(|pair| pair[0].0 == pair[1].0)
+        {
+            return None;
+        }
+        let fixed = fixed[if rotate { z(tip) } else { r(tip) }];
+        let e = section.elastic_modulus;
+        let i = section.second_moment_y;
+        let motion = |d| prescribed.iter().find(|&&(j, _)| j == d).map_or(0.0, |&(_, x)| x);
+        // Why: v=a*x²+b*x³ and its signed slope have zero virtual motion at the clamp.
+        let (a, b, tip_action, tip_motion) = match (rotate, fixed) {
+            (false, false) => (
+                work_product(&[3.0], &[length])?,
+                -1.0,
+                work_product(&[6.0, e, i], &[])?,
+                work_product(&[2.0], &[length, length, length])?,
+            ),
+            (false, true) => (
+                work_product(&[3.0], &[length])?,
+                -2.0,
+                work_product(&[12.0, e, i], &[])?,
+                work_product(&[], &[length, length, length])?,
+            ),
+            (true, false) => (
+                work_product(&[s], &[])?,
+                0.0,
+                work_product(&[2.0, e, i], &[])?,
+                work_product(&[2.0], &[length])?,
+            ),
+            (true, true) => (
+                work_product(&[-s], &[length])?,
+                s,
+                work_product(&[4.0, e, i], &[length])?,
+                work_product(&[], &[length, length])?,
+            ),
+        };
+        // Why: the end shear and moment are −EI v‴ and s EI v″. Opposite face signs apply at the root.
+        let mut applied_work = ExactAccumulator::new();
+        for (_, n) in stations {
+            let x = &distance(nodes[n]?)?;
+            // Why: two applied forces with the same rounded total can lie on opposite sides of contact.
+            let factors = |term: &crate::load_ledger::ForceTerm| match term.kind {
+                crate::load_ledger::ForceTermKind::Term(x) => (x, 1.0),
+                crate::load_ledger::ForceTermKind::Product(x, y) => (x, y),
+            };
+            for (f, factor) in load.terms_for(z(n)).map(factors) {
+                add_work(&mut applied_work, &[f, factor], &[&a, x, x])?;
+                add_work(&mut applied_work, &[b, f, factor], &[x, x, x])?;
+            }
+            for (m, factor) in load.terms_for(r(n)).map(factors) {
+                add_work(&mut applied_work, &[2.0, s, m, factor], &[&a, x])?;
+                add_work(&mut applied_work, &[3.0, s, b, m, factor], &[x, x])?;
+            }
+        }
+        add_work(&mut applied_work, &[-6.0, e, i, b, motion(z(root))], &[])?;
+        add_work(&mut applied_work, &[2.0, e, i, s, motion(r(root))], &[&a])?;
+        if fixed && rotate {
+            add_work(&mut applied_work, &[6.0, e, i, b, motion(z(tip))], &[])?;
+        } else if fixed {
+            add_work(&mut applied_work, &[-2.0, e, i, s, motion(r(tip))], &[&a])?;
+            add_work(&mut applied_work, &[-6.0, e, i, s, b, motion(r(tip))], &[length])?;
+        }
+        // Why: subtract the prescribed work before rounding, even if the absolute tip motion rounds to the seat.
+        let mut gap = applied_work.clone();
+        for &term in &tip_action.terms {
+            gap.add_product(-term, ground).ok()?;
+        }
+        if gap.is_zero() {
+            return None;
+        }
+        // Why: the same imbalance divided by virtual motion gives the reaction, or by virtual action gives the gap.
+        let reaction = -work_quotient(&gap, &tip_motion)?;
+        Some(Self {
+            dof,
+            ground,
+            reaction,
+            opening: work_quotient(&gap, &tip_action)?,
+            released: work_quotient(&applied_work, &tip_action)?,
+            bearing: positive == (reaction > 0.0),
+            defer_opening: repeated_motion && positive != (reaction > 0.0),
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ContactFrame<'a> {
     pub repeated_contact: bool,
@@ -1405,6 +1656,44 @@ mod tests {
     use super::*;
     use crate::open_pipe_stress_nonlinear_integration::structural_adapter::AssemblyEvidence;
     use crate::{FrameNode, FrameSection, UX};
+
+    #[test]
+    fn end_work_uses_the_original_terms_and_an_unbroken_bending_plane() {
+        let section = FrameSection::new(16.0, 8.0, 1.0, 1.0, 1.0, 2.0).unwrap();
+        let node = |n, x| FrameNode::new(n, [x, 0.0, 0.0]).unwrap();
+        let element = |a, b| FrameElement::new(a, b, section, [0.0, 0.0, 1.0]).unwrap();
+        let (root, mid, tip) = (node(0, 0.0), node(1, 1.0), node(2, 2.0));
+        let mut ledger = crate::load_ledger::LoadLedger::new();
+        ledger.push("tip", 14, -6.0);
+        ledger.push_product("extra", 14, -0.5, 2.0_f64.powi(-52));
+        let ledger = ledger.finish(18).unwrap();
+        assert_eq!(ledger.values()[14], -6.0);
+        let action = |frames: &[FrameElement], fixed: &[usize]| {
+            EndBalance::bending(frames, fixed, &[], &ledger, 14, -1.0, true, false)
+        };
+        let fixed = [2, 4];
+        let frames = [element(mid, root), element(tip, mid)];
+        let trial = action(&frames, &fixed).unwrap();
+        assert_eq!(trial.reaction, 2.0_f64.powi(-53));
+        assert_eq!(trial.released, trial.ground);
+        assert!(trial.opening < 0.0);
+        assert_eq!(action(&[element(root, tip)], &fixed).unwrap().reaction, trial.reaction);
+        assert_eq!(action(&frames, &[2, 4, 16]).unwrap().reaction, -18.0);
+        assert!(action(&frames, &[2]).is_none());
+        assert!(action(&frames, &[2, 4, 8]).is_none());
+        assert!(action(&[frames[0], frames[1], frames[0]], &fixed).is_none());
+        let mut changed = frames.clone();
+        changed[0].section.elastic_modulus = 17.0;
+        assert!(action(&changed, &fixed).is_none());
+        let mut changed = frames.clone();
+        changed[0].node_i.coordinates[1] = 0.125;
+        assert!(action(&changed, &fixed).is_none());
+        let mut changed = frames.clone();
+        for member in &mut changed {
+            member.section.beam_theory = crate::BeamTheory::Timoshenko { shear_area: 0.5 };
+        }
+        assert!(action(&changed, &fixed).is_none());
+    }
 
     #[test]
     fn trial_work_must_outweigh_the_loads_before_changing_refinement() {

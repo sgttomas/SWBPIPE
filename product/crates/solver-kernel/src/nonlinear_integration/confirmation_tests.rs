@@ -844,6 +844,13 @@ fn a_repeated_released_boundary_gets_one_dense_correction_inside_the_cap() {
     input.ground_motion = vec![("lift".into(), -1.0 / 1024.0)];
     for cap in [3, 4, 12] {
         input.convergence.max_iterations = cap;
+        let resolved = crate::open_pipe_stress_nonlinear_integration::solve_contact_assembled(
+            &input, &force, LinearSolveMode::DenseScrutiny, &[],
+        ).unwrap();
+        assert!(resolved.converged);
+        assert_eq!(resolved.iterations.len(), 2);
+        assert_eq!(resolved.final_states[0].state, ActiveSetState::Inactive);
+        assert!(resolved.iterations.iter().all(|p| p.structural_report.refinement_attempts == 0));
         let result = solve_dense_moving_contact_assembled(&input, &force, &[]).unwrap();
         let passes = &result.iterations;
         assert_eq!(passes.len(), cap.min(4));
@@ -860,4 +867,35 @@ fn a_repeated_released_boundary_gets_one_dense_correction_inside_the_cap() {
             assert_eq!(result.final_states[0].state, ActiveSetState::Inactive);
         }
     }
+}
+
+#[test]
+fn moving_contact_preserves_other_laws_and_needs_the_original_force() {
+    use crate::open_pipe_stress_nonlinear_integration::{bending_balance, force_is_exact, independent_motion};
+    let (mut input, force) = moved_ground(Some(-1.0 / 1024.0));
+    assert!(force_is_exact(&force));
+    assert!(independent_motion(&input));
+    assert!(bending_balance(&input, &[], &force, false).is_some());
+    assert!(bending_balance(&input, &[(8, 1.0)], &force, false).is_none());
+    let mut ledger = LoadLedger::new();
+    ledger.push("nodal", 8, -100.0);
+    ledger.push("small", 8, -1e-20);
+    let rounded = ledger.finish(12).unwrap();
+    assert_eq!(rounded.values(), force.values());
+    assert!(!force_is_exact(&rounded));
+
+    let support = input.nonlinear_supports[0].clone();
+    input.nonlinear_supports.push(support.clone());
+    assert!(bending_balance(&input, &[], &force, false).is_none());
+    for other in [
+        NonlinearSupport::gap("LIFT", 1, FrameDof::Uz, 0.0, GapDirection::PositiveDisplacement).unwrap(),
+        NonlinearSupport::friction("LIFT", 1, FrameDof::Uz, 0.25).unwrap(),
+    ] {
+        input.nonlinear_supports = vec![other];
+        assert!(!independent_motion(&input));
+        assert!(bending_balance(&input, &[], &force, false).is_none());
+    }
+    input.nonlinear_supports = vec![support];
+    input.ground_motion[0].1 = 0.0;
+    assert!(!independent_motion(&input));
 }
