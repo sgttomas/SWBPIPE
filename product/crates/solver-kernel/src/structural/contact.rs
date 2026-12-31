@@ -61,7 +61,12 @@ fn work_quotient(load: &ExactAccumulator, stiffness: &super::Expansion) -> Optio
         return None;
     }
     let mut x = super::checked_quotient(seed, k).ok()?;
-    for _ in 0..2 {
+    // Why: For each checked normal rounding, the exact input differs by at most u = 2^-53
+    // times the rounded magnitude. Rounding both operands and dividing puts the exact
+    // quotient divided by x in [a, b] = [(1-u)²/(1+u), (1+u)²/(1-u)]. Adjacent spacings
+    // toward the quotient are at least u*a*|x|. Since max(b-1, 1-a) < 3.5*u*a, rounding
+    // to a fourth neighbour is impossible. Test the seed and up to three neighbours.
+    for _ in 0..4 {
         let mut residual = load.clone();
         for &term in &stiffness.terms {
             residual.add_product(-term, x).ok()?;
