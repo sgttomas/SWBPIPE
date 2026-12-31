@@ -6,6 +6,12 @@ code_paths:
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-06-02/**
 needs:
+  - from: DEL-06-04
+    condition: >-
+      The original MOD-14 model writer supplies private staging, flush,
+      sync, close, verification, refusal of occupied names and exclusive
+      Save As with bounded folder sync (DEL-06-04/REQ-003). Verify the
+      model route under the shared guard (REQ-006, AC-007, VER-012).
   - from: DEL-06-01
     condition: >-
       The project store (MOD-14) as DEL-06-01 leaves it: the project file,
@@ -16,8 +22,9 @@ needs:
       and results, and holding no crash-recovery data and no backup
       (DEL-06-01: AC-001, AC-008, AC-010, AC-023). This piece is next in
       MOD-14's order (DEL-06-04 > DEL-06-01 > DEL-06-02); it keeps recovery
-      data in SWBPIPE's own folder and requires Save As to a new name
-      unless the prior backup is guaranteed through replacement (REQ-003,
+      data in SWBPIPE's own folder and requires exclusive Save As to a
+      new name. Future replacement needs the prior backup guaranteed
+      through placement (REQ-003,
       REQ-005, AC-003, AC-005, AC-010). Include all acknowledged records
       and comparison bindings under the native guard (DEL-06-01/AC-026,
       AC-018 here).
@@ -83,7 +90,9 @@ needs:
       or deletes recovery data or a backup is declared for the person only,
       and the check reads them from the list itself (REQ-007, AC-008,
       VER-004). MOD-19 file acts from DEL-10-01 precede this change to
-      route every overwrite through MOD-14 (AC-007, VER-012).
+      protect every save and export through MOD-14, including refusal and
+      exclusive Save As, and the exact prior backup for any future safe
+      replacement (AC-007, VER-012).
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window: a panel added in files of its own
@@ -164,8 +173,9 @@ needs:
       own (DEL-02-02: AC-005, AC-006), each carried set read for the
       criterion it states for solved results (DEL-02-02: AC-012). Those whose
       results can reach the project store and that are solvable at this
-      piece's base commit are solved, recorded in a project, written over an
-      existing project file, read from the reopened file and held to their
+      piece's base commit are solved, recorded in a project, saved under
+      a new name and through each supported replacement, read from the
+      reopened file and held to their
       expected values through DEL-02-01's comparison (REQ-011, AC-012,
       VER-010).
   - from: DEL-03-01
@@ -216,6 +226,14 @@ needs:
       An open pack edited by either actor through IF-08 and IF-29, with
       independent revision, marks and cross-document IF-09 history, for
       AC-018 and AC-019. Use the IF-09 stand-in before real packs.
+  - from: DEL-08-01
+    gating: false
+    when: At first availability of the recorded rule outcomes CSV writer.
+    condition: >-
+      The person saves the recorded stress and ratio table. Check the
+      actual writer's refusal, late claimant and exclusive Save As.
+      Verify prior and blocked backup for any future safe replacement
+      (AC-007, VER-012).
   - from: DEL-11-04
     gating: false
     when: Repeat on the actual Stop path at first availability.
@@ -226,49 +244,54 @@ needs:
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
-      Both actors prepare filtered sorted CSV. The person saves it. Exercise
-      the actual route, including Save As after refusal and the checks for
-      prior and blocked backup (AC-007, VER-012) and recovery for acknowledged
-      work (AC-018).
+      Both actors prepare filtered sorted results and support summary CSV. The
+      person saves it. Exercise the actual writer's refusal, late claimant and
+      exclusive Save As. Check prior and blocked backup on any future safe
+      replacement (AC-007, VER-012) and recovery for acknowledged work
+      (AC-018).
   - from: DEL-03-10
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
       Hanger schedule prepared as a table and saved by the person. Exercise
-      the actual route, including Save As after refusal and the checks for
-      prior and blocked backup (AC-007, VER-012) and recovery for acknowledged
-      work (AC-018).
+      the actual writer's refusal, late claimant and exclusive Save As. Check
+      prior and blocked backup on any future safe replacement (AC-007,
+      VER-012) and recovery for acknowledged work (AC-018).
   - from: DEL-07-03
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
-      Actual report PDF written by the person. Exercise the actual route,
-      including Save As after refusal and the checks for prior and blocked
-      backup (AC-007, VER-012) and recovery for acknowledged work (AC-018).
+      Actual report PDF written by the person. Exercise the actual writer's
+      refusal, late claimant and exclusive Save As. Check prior and blocked
+      backup on any future safe replacement (AC-007, VER-012) and recovery for
+      acknowledged work (AC-018).
   - from: DEL-08-02
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
       IF-13 pack save by the person and distinct saved and draft identities.
-      Exercise the actual route, including Save As after refusal and the
-      checks for prior and blocked backup (AC-007, VER-012) and recovery for
-      acknowledged work (AC-018).
+      Exercise the actual writer's refusal, late claimant and exclusive Save
+      As. Check prior and blocked backup on any future safe replacement
+      (AC-007, VER-012) and recovery for acknowledged work (AC-018).
   - from: DEL-09-01
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
-      Actual export and project record, with state and mapping. Exercise the
-      actual route, including Save As after refusal and the checks for prior
-      and blocked backup (AC-007, VER-012) and recovery for acknowledged work
+      MBF export and accompanying files with state, mapping and project
+      record. Verify late conflict after an earlier placement and no false
+      success. Exercise the actual writer's refusal, late claimant and
+      exclusive Save As. Check prior and blocked backup on any future safe
+      replacement (AC-007, VER-012) and recovery for acknowledged work
       (AC-018).
   - from: DEL-09-03
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
       Imported results bound to exports, solves and states with choice
-      recorded. Exercise the actual route, including Save As after refusal and
-      the checks for prior and blocked backup (AC-007, VER-012) and recovery
-      for acknowledged work (AC-018).
+      recorded. On the side-by-side CSV check the actual writer's
+      refusal, late claimant and exclusive Save As. Check prior and blocked
+      backup on any future safe replacement (AC-007, VER-012) and recovery for
+      acknowledged work (AC-018).
   - from: DEL-04-03
     gating: false
     when: Repeat as each origin becomes available.

@@ -10,8 +10,9 @@ needs:
   - from: DEL-06-02
     condition: >-
       MOD-14 and MOD-19 guard and recover all acknowledged work even when the
-      model is clean. Require the prior backup for each overwrite and new
-      names whenever replacement is unsafe (section 15, REQ-005). Extend
+      model is clean. Refuse occupied names, require exclusive Save As
+      and preserve late claimants. Apply the exact prior backup guard to
+      any future safe replacement (section 15, DEL-06-02/REQ-005). Extend
       the store after this change. Check the guard and recovery on each export
       record with its exact state and mapping, separately from blocked-backup
       and read-back failures (AC-008, AC-011).
@@ -217,11 +218,12 @@ needs:
       Backups kept on the person's machine in SWBPIPE's own folder, each a
       file of its own, and none written outside that folder or into the
       project file or sent over any connection (DEL-06-02: REQ-005, AC-004,
-      AC-005). This scope takes from it where the export's backups go (its
-      REQ-009 cites DEL-06-02/REQ-005 with section 12): each backup of a file
-      the export replaces is kept in that folder and not in the folder the
-      export writes to, which holds no file but those the export writes
-      (REQ-009, AC-011, VER-013).
+      AC-005). The export folder receives only the chosen output files.
+      Verify each exclusive placement and account for files already placed
+      if a later name is taken. Preserve all prior and competing files.
+      For any future safe replacement retain every verified prior copy in
+      SWBPIPE's own local folder, never beside the export. A blocked backup
+      prevents replacement (section 12, REQ-009, AC-011, VER-013).
   - from: DEL-03-01
     condition: >-
       IF-01 supplies quantities with units and SI and US customary conversions

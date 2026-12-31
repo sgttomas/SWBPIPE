@@ -157,10 +157,10 @@ needs:
   - from: DEL-06-02
     gating: false
     condition: >-
-      Apply the shared guard to each CSV writer. Require the prior backup
-      for any replacement and Save As to a new name if unsafe or blocked,
-      with the target unchanged (VER-009).
-    when: When the overwrite guard lands.
+      Repeat refusal, late-claimant and exclusive Save As checks for each
+      CSV writer through the shared guard. Verify prior and blocked backup
+      for each future safe replacement (VER-009).
+    when: When the shared file guard lands.
   - from: DEL-09-03
     gating: false
     condition: >-
