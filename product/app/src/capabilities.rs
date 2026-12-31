@@ -58,6 +58,7 @@ pub enum Handler {
     CheckDocument,
     PreviewConditionSource,
     SessionRead,
+    ChooseOpen,
     ChooseSave,
     ReplaceDocument,
     PersistDocument,
@@ -95,7 +96,7 @@ impl Handler {
     }
 
     pub(crate) fn chooser(self) -> bool {
-        self == Self::ChooseSave || self.document()
+        matches!(self, Self::ChooseOpen | Self::ChooseSave) || self.document()
     }
 
     fn personal(self) -> bool {
@@ -139,7 +140,7 @@ impl Service {
         {
             return Err(format!("Invalid layers for {}", self.name));
         }
-        if self.handler.document() && !self.arguments.is_empty() {
+        if (self.handler.document() || self.handler == Handler::ChooseOpen) && !self.arguments.is_empty() {
             return Err(format!("A document choice takes no arguments: {}", self.name));
         }
         for (key, kind) in &self.arguments {
@@ -339,7 +340,7 @@ impl Capabilities {
 
 #[test]
 fn document_bindings_require_a_person_and_accept_no_path_or_content_from_the_page() {
-    for handler in [Handler::ReplaceDocument, Handler::PersistDocument] {
+    for handler in [Handler::ReplaceDocument, Handler::PersistDocument, Handler::ChooseOpen] {
         assert!(!handler.extension());
         let mut service = Service {
             name: "document_trial".to_owned(),

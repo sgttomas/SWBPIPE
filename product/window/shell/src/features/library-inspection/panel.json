@@ -1,0 +1,6 @@
+{
+  "id": "library",
+  "title": "Library",
+  "example": "Open a library to inspect its records, units and sources without changing the model.",
+  "entry": "LibraryInspection.tsx"
+}

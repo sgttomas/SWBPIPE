@@ -1,0 +1,28 @@
+{
+  "version": "\uFEFF",
+  "records": {
+    "\uFEFF": {
+      "kind": "hanger",
+      "family": "variable_spring_hanger",
+      "values": {
+        "spring_stiffness": {"value": 100, "unit": "N/m", "source": "\uFEFF", "dof": "UZ"}
+      }
+    },
+    "Robin": {
+      "kind": "component",
+      "family": "expansion_joint",
+      "values": {
+        "end_i_offset_x": {"value": 5, "unit": "mm", "source": "Invented offset"}
+      }
+    },
+    "\u0085": null,
+    "\u0085Pine": null,
+    "Sora": {
+      "kind": "section",
+      "values": {
+        "wall_thickness": {"value": 7, "unit": "mm", "source": "\u0085"}
+      }
+    },
+    "\uFEFF\uFEFF": null
+  }
+}
