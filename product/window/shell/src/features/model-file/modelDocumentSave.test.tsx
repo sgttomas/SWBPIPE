@@ -243,3 +243,29 @@ example("a menu choice without an open view cannot dispatch a file command",asyn
   assert.match(screen.getByRole("alert").textContent!,/Waiting for the native model/);
   assert.deepEqual(calls,["read_capabilities"]);
 });
+
+example("Save As finds both new-name choices and keeps the refusal until the person retries",async()=>{
+  const {session,calls}=await client(name=>{
+    if(name==="read_model") return model();
+    if(name==="save_model") throw Error("That name is taken. Choose a new name.");
+    return null;
+  });
+  render(<Window session={session} additions={[panel]}/>);
+  press("Commands");
+  fireEvent.change(screen.getByRole("searchbox",{name:"Find a command"}),{target:{value:"save as"}});
+  assert.deepEqual(screen.getAllByRole("menuitem").map(item=>item.getAttribute("aria-label")).sort(),
+    ["Save model","Save project"]);
+  for(const name of ["Save model","Save project"]){
+    const item=screen.getByRole("menuitem",{name});
+    const hint=document.getElementById(item.getAttribute("aria-describedby")!);
+    assert.match(hint!.textContent!,/Choose a new name\. Existing files cannot be replaced\./);
+  }
+  await act(async()=>{fireEvent.click(screen.getByRole("menuitem",{name:"Save model"}));});
+  assert.match(screen.getByRole("alert").textContent!,/That name is taken\. Choose a new name\./);
+  assert.match(screen.getByRole("alert").textContent!,/choose Save model again/);
+  press("Dismiss");
+  assert.equal(screen.queryByRole("alert"),null);
+  await command("Save project");
+  assert.equal(within(screen.getByRole("banner")).getByRole("status").textContent,"Save cancelled");
+  assert.deepEqual(calls.filter(c=>c.name.startsWith("save_")).map(c=>c.name),["save_model","save_project"]);
+});
