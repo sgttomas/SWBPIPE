@@ -364,7 +364,7 @@ fn drawing_pages_cross_saved_and_new_blocks_without_reading_an_anchor_value() {
     let pool = Pool::of(table.price(&Need::Rows(1)).unwrap());
     assert!(
         table
-            .read_group_page(
+            .read_group_page::<()>(
                 kinds(),
                 3,
                 Some(&basis),
