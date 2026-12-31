@@ -1,12 +1,13 @@
 import {useId, useState} from "react";
 import {label, rowName, routes, type TableRow} from "@swbpipe/tables";
 import {Commit, Current, Input, quantity, text} from "../entry/controls.js";
+import {identityLabel, identityValue} from "../entry/recordOptions.js";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
 import {LoadReferenceStateInputs, CaseSupportChoices} from "./LoadReferenceStateInputs.js";
 import {HydrostaticTestControl, describeTestCondition} from "./HydrostaticTestControl.js";
 import {OPERATING_DIFFERENCE_SOLVE_NOTE, OPERATING_DIFFERENCE_TEMPLATE_LABEL, differenceTerms} from "./operatingDifferenceTemplate.js";
 import {
-  categories, primitiveField, primitiveLoadDefaultUnitChoice, primitiveLoadDirectionOptions,
+  categories, primitiveField, primitiveLoadAllowsStation, primitiveLoadDefaultUnitChoice, primitiveLoadDirectionOptions,
   primitiveLoadUnitOptions, primitiveLoadUsesPipeTarget, primitiveLoadUsesSupportTarget,
   primitiveUnitField, type PrimitiveLoadCategory
 } from "./primitiveLoadVocabulary.js";
@@ -58,16 +59,46 @@ function NewCase({records}: EntryProps) {
   </Commit>;
 }
 
+function loadLocation(data:FormData,category:PrimitiveLoadCategory) {
+  if (primitiveLoadAllowsStation(category) && data.has("member")) {
+    return {element:identityValue(data.get("member")), distance:quantity(data,"distance")};
+  }
+  const target = identityValue(data.get("target"));
+  return category==="thermal" ? {elements:[target]} : category==="distributed_force" ? {element:target}
+    : primitiveLoadUsesSupportTarget(category) ? {support:target} : {node:target};
+}
+
 export function buildCreatePrimitiveLoadIntent(data:FormData,position:number,category:PrimitiveLoadCategory,direction:string):Change {
   const {record,field} = primitiveField(category,direction);
-  const target = text(data,"target");
+  const location = loadLocation(data,category);
   const magnitude = quantity(data,"magnitude");
-  const location = category==="thermal" ? {elements:[target]} : category==="distributed_force" ? {element:target}
-    : primitiveLoadUsesSupportTarget(category) ? {support:target} : {node:target};
   return {operation:"create_primitive_load",arguments:{
-    target:text(data,"loadId"),position,case:text(data,"case"),record,
+    target:text(data,"loadId"),position,case:identityValue(data.get("case")),record,
     values:{...location,...(category==="thermal" ? {} : {axes:text(data,"axes")}),[field]:magnitude}
   }};
+}
+
+function PointTarget({records}:{records:Records}) {
+  const [along,setAlong] = useState(false);
+  const [member,setMember] = useState("");
+  const members = records.filter(row=>row.kind==="pipe" || row.kind==="bend");
+  const selected = members.find(row=>row.id===member);
+  const start = selected?.fields.from_node?.entered?.value;
+  const end = selected?.fields.to_node?.entered?.value;
+  return <>
+    <button type="button" onClick={()=>{setAlong(!along);setMember("");}}>
+      {along ? "Place at a node" : "Place along a member"}
+    </button>
+    {along ? <>
+      <Input name="member" label="Target member" recordIds options={members.map(row=>row.id)}
+        onChoice={(_,id)=>setMember(id)} required/>
+      {typeof start==="string" && typeof end==="string" &&
+        <small>Measure {selected?.kind==="bend" ? "along the bend" : "along the pipe"} from {identityLabel(start)} toward {identityLabel(end)}.</small>}
+      <Input key={member} name="distance" label="Distance from start"
+        units={primitiveUnitField({kind:"point_load",fields:{}},"distance")} required/>
+      <small>You can save this load. The solver cannot yet apply a load along a member.</small>
+    </> : <Input name="target" label="Target node" recordIds options={ids(records,"node")} required/>}
+  </>;
 }
 
 function NewLoad({records,project}:EntryProps) {
@@ -81,14 +112,15 @@ function NewLoad({records,project}:EntryProps) {
     if (!category) throw Error("Choose the load kind.");
     return buildCreatePrimitiveLoadIntent(data,records.length,category,direction);
   }}>
-    <Input name="case" label="Load case" options={ids(records,"case")} required/>
+    <Input name="case" label="Load case" recordIds options={ids(records,"case")} required/>
     <Input name="loadId" label="Load ID" required/>
     {choose("Load kind",category,categories,value=>{
       setCategory(categories.find(item=>item===value) ?? "");
       setDirection("");
     },categoryLabel)}
     <div key={category}>
-      <Input name="target" label={"Target "+kind} options={ids(records,kind)} required/>
+      {category && primitiveLoadAllowsStation(category) ? <PointTarget records={records}/> :
+        <Input name="target" label={"Target "+kind} recordIds options={ids(records,kind)} required/>}
       {category && category!=="thermal" && <>
         {choose("Direction",direction,primitiveLoadDirectionOptions(category),setDirection,directionLabel)}
         <Input name="axes" options={["model"]} required/>

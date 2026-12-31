@@ -87,7 +87,7 @@ function TemperatureEditor({records,material,bases}:{
         <RecordOptions ids={rows.map(point => point.id)} prompt="Add a temperature point"/>
       </select>
     </label>
-    <Current recordPrompt="Add a temperature point" row={row} referenceFields={["basis"]}/>
+    <Current recordPrompt="Add a temperature point" row={row}/>
     <Commit key={id} label={row ? "Apply temperature point" : "Add temperature point"}
       build={data => temperaturePoint(data,records,material,row)}>
       {!row && <Input name="id" label="Temperature point ID" required/>}

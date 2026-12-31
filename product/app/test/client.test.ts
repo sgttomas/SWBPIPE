@@ -1,6 +1,17 @@
 import { test } from "node:test";
 import { deepStrictEqual, equal, rejects } from "node:assert/strict";
-import { connect, observeSession } from "../index.js";
+import { connect, observeSession, referenceShape } from "../index.js";
+
+test("the client distinguishes references by record, field and side", () => {
+  equal(referenceShape("support", "node", "entered"), "scalar");
+  equal(referenceShape("support", "node", "offered"), undefined);
+  equal(referenceShape("node", "node", "entered"), undefined);
+  equal(referenceShape("case", "loads", "entered"), "list");
+  equal(referenceShape("case", "loads", "offered"), undefined);
+  equal(referenceShape("case", "resisted_loads", "offered"), "list");
+  equal(referenceShape("support", "tags", "entered"), undefined);
+  equal(referenceShape("node", "number", "offered"), undefined);
+});
 
 test("session notifications come from the main webview, in order, until detached", async () => {
   let listening = false;

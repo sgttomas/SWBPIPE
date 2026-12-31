@@ -1,7 +1,7 @@
 import {useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import {Commit, Current, Input, numeric, quantity, text} from "../entry/controls.js";
-import {RecordOptions, identityLabel, identityValue, listIdentityLabel} from "../entry/recordOptions.js";
+import {RecordOptions, identityLabel, identityValue} from "../entry/recordOptions.js";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
 import {field, type Records} from "../geometry-tools/batchFormSupport.js";
 
@@ -56,20 +56,6 @@ function FlexibilityFields({prefix}: {prefix:string}) {
   </>;
 }
 
-function MemberReadings({row}: {row:TableRow}) {
-  // Why: One end ID containing a comma can otherwise look like two ends.
-  const ends = row.fields.ends;
-  const entry = ends?.entered;
-  let display = row;
-  if (entry && Array.isArray(entry.value)) {
-    const value = entry.value.map(id => listIdentityLabel(id));
-    const fields = {...row.fields,ends:{...ends,entered:{...entry,value}}};
-    display = {...row,fields};
-  }
-  return <Current row={display} recordPrompt="Choose…"
-    referenceFields={["from_node","to_node","material","section","line","centre","tangent"]}/>;
-}
-
 export function BendRealizationForm({component,records}: {component:TableRow; records:Records}) {
   const intensifications = records.filter(row => row.kind === "intensification" && field(row,"element") === component.id);
   const [location,setLocation] = useState("");
@@ -92,8 +78,8 @@ export function BendRealizationForm({component,records}: {component:TableRow; re
   }
   return <section aria-label="Bend realization" data-testid="bend-realization-form">
     <h3>Bend realization</h3>
-    <MemberReadings row={component}/>
-    {intensifications.map(row => <Current key={row.id} row={row} recordPrompt="Choose…" referenceFields={["element"]}/>)}
+    <Current row={component} recordPrompt="Choose…"/>
+    {intensifications.map(row => <Current key={row.id} row={row} recordPrompt="Choose…"/>)}
     <Commit label={realized(component) ? "Update bend realization" : "Realize bend"} build={realize}>
       <FlexibilityFields prefix="Bend"/>
       <fieldset>
@@ -140,7 +126,7 @@ export function InsertBendAtCornerForm({records,node}: {records:Records;node:str
     <Current row={context.node} recordPrompt="Choose…"/>
     {context.pipes.map(pipe => <details key={pipe.id}>
       <summary>{identityLabel(pipe.id)} · {identityLabel(field(pipe,"from_node"))} → {identityLabel(field(pipe,"to_node"))}</summary>
-      <MemberReadings row={pipe}/>
+      <Current row={pipe} recordPrompt="Choose…"/>
     </details>)}
     {context.pipes.length === 2 ?
       <Commit label="Insert bend at corner" build={submit}>

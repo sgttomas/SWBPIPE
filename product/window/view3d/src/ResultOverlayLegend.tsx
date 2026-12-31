@@ -1,5 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { SelectionKey, ViewReading } from "@swbpipe/app";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { NativeRecord, SelectionKey, ViewReading } from "@swbpipe/app";
 import { caseName, displacementKinds, reactionKind, shown, type Preview, type Sources, type VectorComponent } from "./arraySource.js";
 import { DeflectedShapeControls, deflectionLabel } from "./DeflectedShapeControls.js";
 import { field, unitless, type Vec3 } from "./geometry.js";
@@ -17,6 +17,22 @@ export function Readout({label,children}: {label:string; children:ReactNode}) {
   </div>;
 }
 
+function SourceLinks({row}: Pick<ViewReading,"row">) {
+  const refs=row.source_result_refs ?? [];
+  const envelope=row.basis_ref?.ref_type==="envelope" || row.metadata?.basis==="explicit_user_range_envelope" ||
+    row.metadata?.sign_convention.includes(" mode-selected source result");
+  if (!refs.length) {
+    if (envelope) return <p>Governing source unavailable</p>;
+    return row.basis_ref?.ref_type==="combination" ? <p>Source rows unavailable</p> : null;
+  }
+  // Why: IF-04 can link every envelope candidate without identifying the winner.
+  return <>
+    {envelope ? (refs.length>1 ? "Candidate rows · Governing source unavailable" : "Reported envelope source") :
+      refs.length===1 ? "Reported source row" : "Reported source rows"}
+    {refs.map((ref,i)=><code key={i}>{ref}</code>)}
+  </>;
+}
+
 function Source({entry}: {entry:ViewReading}) {
   const { row } = entry;
   return <li>
@@ -25,7 +41,7 @@ function Source({entry}: {entry:ViewReading}) {
     <code>{row.id}</code>
     {row.metadata && <p>{row.metadata.location} · {row.metadata.coordinate_system} · {row.metadata.basis}
       <br/>{row.metadata.sign_convention}</p>}
-    {row.source_result_refs?.map((ref,i)=><code key={i}>{ref}</code>)}
+    <SourceLinks row={row}/>
   </li>;
 }
 
@@ -201,27 +217,57 @@ function methodName(method?:string) {
   }
 }
 
+function formation(records:readonly NativeRecord[], root:string) {
+  const byId=new Map(records.map(row=>[row.id,row]));
+  const terms=new Map<string,NativeRecord[]>();
+  for (const row of records) {
+    if (row.kind!=="term") continue;
+    const owner=field(row,"combination");
+    if (!owner) continue;
+    if (!terms.has(owner)) terms.set(owner,[]);
+    terms.get(owner)!.push(row);
+  }
+  // Why: Shared operands can have different factors at each use but need only one definition.
+  const pending=new Set([root]);
+  const groups=[];
+  for (const id of pending) {
+    const record=byId.get(id);
+    if (record?.kind!=="combination" && record?.kind!=="envelope") {
+      groups.push(<p key={id}>{id} · Definition unavailable</p>);
+      continue;
+    }
+    const envelope=record.kind==="envelope";
+    const operands=record.fields.operands?.entered?.value;
+    const inputs=envelope ? (Array.isArray(operands) ? operands : []).map(value=>({
+      operand:typeof value==="string" ? value : undefined, factor:undefined,
+    })) : (terms.get(id) ?? []).map(row=>({operand:field(row,"operand"),factor:unitless(row,"factor")}));
+    for (const {operand} of inputs) {
+      if (operand && byId.get(operand)?.kind!=="case") pending.add(operand);
+    }
+    const method=field(record,"method");
+    groups.push(<fieldset key={id}>
+      <legend>{id}</legend>
+      <strong>{envelope ? "Envelope" : methodName(method)}</strong>
+      {envelope && <p>Different cases can govern each component.</p>}
+      {method==="algebraic" && <p>Factors multiply signed components before addition.</p>}
+      {(method==="absolute" || method==="srss") && <p>Unsigned components have no direction.</p>}
+      {!inputs.length && <p>{envelope ? "No operands supplied" : "No terms supplied"}</p>}
+      {inputs.map(({operand,factor},i)=><p key={i}>
+        {!envelope && <>{factor ?? "Factor unavailable"} × </>}{operand || "Operand unavailable"}
+      </p>)}
+    </fieldset>);
+  }
+  return groups;
+}
+
 function BasisTerms({source}: {source:Sources}) {
   const {ref_type,ref_id}=source.basis;
-  switch (ref_type) {
-    case "envelope": return <>
-      <strong>Envelope</strong>
-      <p>Different cases can govern each component.</p>
-    </>;
-    case "combination": break;
-    default: return null;
-  }
-  // Why: Unsigned combinations have terms even when there is no vector to draw.
-  const rows=source.view.document.records;
-  const combination=rows.find(row=>row.kind==="combination" && row.id===ref_id);
-  const method=field(combination,"method");
-  const terms=rows.filter(row=>row.kind==="term" && field(row,"combination")===ref_id);
-  return <>
-    <strong>{methodName(method)}</strong>
-    {!terms.length && <p>No terms supplied</p>}
-    {terms.map(row=><p key={row.id}>
-      {unitless(row,"factor") ?? "Factor unavailable"} × {field(row,"operand") || "Operand unavailable"}
-    </p>)}
+  const records=source.view.document.records;
+  const groups=useMemo(()=>ref_type==="combination" || ref_type==="envelope" ? formation(records,ref_id) : null,
+    [records,ref_type,ref_id]);
+  return groups && <>
+    <p>Unsigned inputs or different governing sources do not establish a simultaneous load or displaced shape.</p>
+    {groups}
   </>;
 }
 

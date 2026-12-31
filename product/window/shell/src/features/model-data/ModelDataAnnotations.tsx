@@ -2,41 +2,10 @@ import {useState} from "react";
 import {routes, type TableRow} from "@swbpipe/tables";
 import type {EntryProps} from "../entry/types.js";
 import {Commit, Current, Input, text} from "../entry/controls.js";
-import {listIdentityLabel, RecordOptions, recordLabel} from "../entry/recordOptions.js";
+import {RecordOptions, recordLabel} from "../entry/recordOptions.js";
 import {annotationIntent, parseTags} from "./modelDataIntents.js";
 
 const prompt = "Choose a record…";
-
-// Why: IF-02 projects references and ordinary text to the same string type.
-const references = new Map([
-  ["pipe", ["from_node","to_node","line","material","section","ends"]],
-  ["line", ["elements"]],
-  ["case", ["loads","resisted_loads"]],
-  ["operating_values", ["condition","element"]],
-  ["test_values", ["case","element"]]
-]);
-
-function annotationDisplay(row: TableRow): TableRow {
-  const keys = references.get(row.kind);
-  if (!keys) return row;
-  const fields = {...row.fields};
-  for (const key of keys) {
-    const cell = fields[key];
-    if (!cell) continue;
-    const {entered,offered} = cell;
-    fields[key] = {
-      ...cell,
-      entered: entered && {...entered, value:referenceLabel(entered.value)},
-      offered: offered === undefined ? undefined : referenceLabel(offered)
-    };
-  }
-  return {...row,fields};
-}
-
-function referenceLabel(value: NonNullable<TableRow["fields"][string]["offered"]>) {
-  if (typeof value === "string") return recordLabel(value,prompt);
-  return Array.isArray(value) ? value.map(id => listIdentityLabel(id,prompt)) : value;
-}
 
 export function ModelDataAnnotations(props: EntryProps) {
   const {records, project, selected} = props;
@@ -61,7 +30,7 @@ function AnnotationEditor({target, offered}: EntryProps & {target: TableRow}) {
   return (
     <fieldset className="model-data-fieldset" data-testid={testId}>
       <legend>{recordLabel(target.id,prompt)}</legend>
-      <Current row={annotationDisplay(target)} recordPrompt={prompt}/>
+      <Current row={target} recordPrompt={prompt} referencePrompt={prompt}/>
       {fields.has("tags") && <Commit label="Apply tags"
         build={data => annotationIntent(offered, target, "tags", parseTags(text(data, "tags")))}>
         <label>Tags

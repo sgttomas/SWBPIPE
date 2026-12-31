@@ -16,6 +16,9 @@ OUTPUTS = {
     "tool-schemas": ("product/crates/assistant-tools/generated/model", "model.schema.json"),
 }
 FOLDERS = {Path(folder) for folder, _ in OUTPUTS.values()}
+REFERENCES = OUTPUTS["model-types"][0] + "/references.ts"
+FILES = {kind: {folder + "/" + name} for kind, (folder, name) in OUTPUTS.items()}
+FILES["model-types"].add(REFERENCES)
 
 
 def command(kind):
@@ -30,13 +33,13 @@ def validate(checks, tracked):
     if missing := {PRODUCER, DEFINITION, DECLARATION} - tracked:
         raise ValueError(f"Missing model projection inputs: {sorted(missing)}")
     by_name = {check.id: check for check in checks}
-    for kind, (output, name) in OUTPUTS.items():
+    for kind, (output, _) in OUTPUTS.items():
         check = by_name.get(kind)
         if (not check or check.output != output or check.argv != command(kind) or check.declaration != DECLARATION
                 or check.requirements or set(check.inputs) != INPUTS):
             raise ValueError(f"Invalid {kind} generator declaration")
         present = {file for file in tracked if file.startswith(output + "/")}
-        if present != {output + "/" + name}:
+        if present != FILES[kind]:
             raise ValueError(f"Missing or extra {kind} projection")
 
 
@@ -44,12 +47,19 @@ def audit(root: Path) -> None:
     """A copied workspace still needs both outputs and their producing declaration."""
     from .selection import parse
 
-    files = {PRODUCER, DEFINITION, DECLARATION, *(folder + "/" + name for folder, name in OUTPUTS.values())}
+    files = {PRODUCER, DEFINITION, DECLARATION, *set.union(*FILES.values())}
+    for folder in FOLDERS:
+        if any((root / path).is_symlink() for path in (folder, *folder.parents)):
+            raise ValueError(f"Linked model projection directory: {folder}")
     present = {path for path in files if (root / path).is_file()}
     if not present:
         return
     if present != files or any((root / file).is_symlink() for file in files):
         raise ValueError("Incomplete model projection inputs or outputs")
+    for folder in FOLDERS:
+        for child in (root / folder).iterdir():
+            if child.relative_to(root).as_posix() not in files:
+                raise ValueError(f"Unexpected model projection: {child}")
     validate(parse(DECLARATION, (root / DECLARATION).read_text()), present)
 
 

@@ -1,3 +1,4 @@
+import {referenceShape} from "@swbpipe/app";
 import {RecordOptions, identityLabel, listIdentityLabel, recordLabel} from "./recordOptions.js";
 import {createContext, useContext, useId, useRef, useState, type ReactNode} from "react";
 import {fieldLabel, label as describe, shown, sourceText, type TableRow} from "@swbpipe/tables";
@@ -43,9 +44,9 @@ export function Input({name, label = describe(name), required, options, units, d
   </div>;
 }
 
-export function Current({row, fields, prefix="", recordPrompt, referenceFields}: {
+export function Current({row, fields, prefix="", recordPrompt, referencePrompt, listSentinel}: {
   row?: TableRow; fields?: readonly string[]; prefix?:string; recordPrompt?: string;
-  referenceFields?: readonly string[];
+  referencePrompt?: string; listSentinel?: string;
 }) {
   const id = useId();
   if (!row) return null;
@@ -55,16 +56,25 @@ export function Current({row, fields, prefix="", recordPrompt, referenceFields}:
       const cell = row.fields[field];
       const entered = cell?.entered;
       const value = entered?.value;
-      const display = referenceFields?.includes(field) && typeof value === "string" ? identityLabel(value) : value;
+      const display = (data: Parameters<typeof shown>[0], side: "entered" | "offered") => {
+        const shape = referenceShape(row.kind, field, side);
+        if (shape === "scalar" && typeof data === "string") {
+          return referencePrompt ? recordLabel(data, referencePrompt) : identityLabel(data);
+        }
+        if (shape === "list" && Array.isArray(data)) {
+          return shown(data.map(item => listIdentityLabel(item, listSentinel ?? referencePrompt)));
+        }
+        return shown(data);
+      };
       return <div key={field}>
         <dt id={id+field}>{prefix}{title} · {fieldLabel(row.kind,field)}</dt>
         <dd>
-          <output aria-labelledby={id+field}>{display === undefined ? "Not entered" : shown(display)}</output>
+          <output aria-labelledby={id+field}>{value === undefined ? "Not entered" : display(value,"entered")}</output>
           {entered && <small>
             <span className="entry-caption" id={id+field+"-source"}>{prefix}{title} · {fieldLabel(row.kind,field)} source</span>
             <output aria-labelledby={id+field+"-source"}>{entered.source.pending && <strong>Pending · </strong>}{sourceText(entered.source)}</output>
           </small>}
-          {cell?.offered !== undefined && <small>Offered · {shown(cell.offered)}</small>}
+          {cell?.offered !== undefined && <small>Offered · {display(cell.offered,"offered")}</small>}
         </dd>
       </div>;
     })}

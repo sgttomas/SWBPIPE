@@ -2,8 +2,63 @@ import {test,enter,open,press,show} from "./drawingUI.test.js";
 import assert from "node:assert/strict";
 import {act,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {Viewport} from "./View.js";
-import {array,fixture,reading,readings,testHost} from "./fixture.test.js";
+import {array,cantilever,fixture,reading,readings,record,testHost} from "./fixture.test.js";
 import {rotationKinds} from "./arraySource.js";
+
+test("nested definitions keep repeated factors, even without a traceable result row",async()=>{
+  const term=(id:string,combination:string,operand:string,value:number)=>
+    record("term",id,{combination,operand,factor:{unit:"1",value}});
+  const data=readings(cantilever([
+    record("envelope","limits",{operands:["rss","tip-load"]}),
+    record("combination","rss",{method:"srss"}),
+    term("second","rss","delta",0),
+    term("first","rss","delta",-1.5),
+    record("combination","delta",{method:"algebraic"}),
+    term("nested","delta","tip-load",3),
+    term("missing","delta","unknown",2),
+    record("combination","unrelated",{method:"absolute"}),
+  ]));
+  const {host}=testHost(data);
+  await open({...host,async send(name,raw,expected){
+    if (name!=="read_view_array") return host.send(name,raw,expected);
+    const {kind,basis}=JSON.parse(raw);
+    const input=data.arrays.get(kind)!;
+    return {...input,entries:input.entries.map(entry=>({...entry,row:{...entry.row,basis_ref:basis,
+      metadata:{...entry.row.metadata!,basis:"explicit_user_range_envelope",sign_convention:"signed maximum"}}}))};
+  }});
+  await show();
+  const definitions=[...document.querySelectorAll(".view-legend details fieldset")];
+  assert.deepEqual(definitions.map(group=>group.querySelector("legend")?.textContent),["limits","rss","delta"]);
+  const group=definitions[1];
+  assert.deepEqual([...group.querySelectorAll("p")].map(p=>p.textContent).slice(-2),["0 × delta","-1.5 × delta"]);
+  assert.ok(screen.getByText("3 × tip-load"));
+  assert.ok(screen.getByText("unknown · Definition unavailable"));
+  assert.ok(!screen.queryByText("Absolute sum"));
+  assert.ok(screen.getAllByText("Governing source unavailable").length>0);
+  assert.ok(!screen.queryByText("Reported envelope source"));
+});
+
+test("a range published under a combination lists candidates without choosing a winner",async()=>{
+  const data=readings(cantilever([record("combination","range")]));
+  const {host}=testHost(data);
+  await open({...host,async send(name,raw,expected){
+    if (name!=="read_view_array") return host.send(name,raw,expected);
+    const {kind,basis}=JSON.parse(raw);
+    const input=data.arrays.get(kind)!;
+    return {...input,entries:input.entries.map(entry=>{
+      const {row}=entry;
+      const metadata={...row.metadata!,basis:"explicit_user_range_envelope",
+        sign_convention:"value is the max mode-selected source result across explicit user range-envelope operands and keeps that source result sign convention"};
+      return {...entry,row:{...row,basis_ref:basis,metadata,source_result_refs:["z/"+row.id,"a/"+row.id]}};
+    })};
+  }});
+  await show();
+  const source=screen.getByText("fixed-Fy").closest("li")!;
+  assert.match(source.textContent!,/Candidate rows · Governing source unavailable/);
+  assert.deepEqual([...source.querySelectorAll("code")].map(item=>item.textContent),["fixed-Fy","z/fixed-Fy","a/fixed-Fy"]);
+  assert.ok(screen.getByText(/Force has no complete signed vector/));
+  assert.ok(!screen.queryByText("Reported envelope source"));
+});
 
 test("the source, axis, sign and body for each arrow and the peak reference are visible together",async()=>{
   const data=readings();
