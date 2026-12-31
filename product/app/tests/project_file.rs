@@ -89,7 +89,6 @@ fn held(list: &Capabilities) -> (Session<'_, ()>, mpsc::Receiver<u64>, mpsc::Sen
 }
 
 // Why: A parallel save can occupy the process's only directory sync worker even in another folder.
-// Give just the checks that require a particular sync outcome their own worker.
 fn with_own_sync_worker(name: &str, check: fn()) {
     const CHILD: &str = "SWBPIPE_PROJECT_SYNC_TEST";
     if let Some(selected) = std::env::var_os(CHILD) {
