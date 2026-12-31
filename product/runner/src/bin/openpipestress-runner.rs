@@ -477,8 +477,7 @@ fn execute_solve(
                 let error = error.to_string();
                 let mut message =
                     format!("solve.preview_model must be a LinearStaticPreviewRequest: {error}");
-                // Why: Serde names the unknown key but omits its record. Keep the first
-                // parse error and add the same record names the admission check gives.
+                // Why: Serde names the unknown key but omits its record.
                 if error.starts_with("unknown field `") {
                     let refusal = LinearStaticPreviewRequest::pre_formation_checks_value(exact_solve_payload)
                         .err()
