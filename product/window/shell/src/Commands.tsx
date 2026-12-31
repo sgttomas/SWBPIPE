@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { escapedText } from "./escapedText.js";
 import type { CommandNotice, DirectCommand } from "./panels.js";
 import { revisions, type Revisions, type Session } from "./session.js";
 
@@ -33,6 +34,7 @@ export function Commands({ session, directCommands }: {
   const pending = useRef(false);
   const [preview,setPreview] = useState<Preview>();
   const generation = useRef(0);
+  const [feedbackProject, setFeedbackProject] = useState<number>();
   const [notice, setNotice] = useState<CommandNotice>();
   const [failure, setFailure] = useState("");
   useEffect(() => {
@@ -53,7 +55,9 @@ export function Commands({ session, directCommands }: {
   };
   const send = async (name: string, args: string, expected: Revisions, observe?: DirectCommand) => {
     if (pending.current) return;
+    const openedAt = session.snapshot().openedAt ?? 0;
     pending.current = true;
+    setFeedbackProject(undefined);
     setNotice(undefined);
     setFailure("");
     setBusy(true);
@@ -65,6 +69,7 @@ export function Commands({ session, directCommands }: {
           throw Error("Invalid response handler for " + caption(name));
         }
         action = handler;
+        if (handler.projectOnly) setFeedbackProject(openedAt);
       }
       const batch = guardedBatch(name,args);
       let reply: unknown;
@@ -96,14 +101,16 @@ export function Commands({ session, directCommands }: {
       setBusy(false);
     }
   };
-  const extra = notice?.update?.(session.snapshot());
+  const snapshot = session.snapshot();
+  const current = feedbackProject === undefined || feedbackProject === (snapshot.openedAt ?? 0);
+  const extra = current && notice?.update?.(snapshot);
   const choices = [...session.offered].filter(([name, info]) => name !== "solve"
     && (caption(name) + " " + info.description).toLowerCase().includes(filter.trim().toLowerCase()));
   return <div className="commands" aria-busy={busy} onKeyDown={event => {
     if (event.key === "Escape" && show) { event.preventDefault(); close(); }
   }}>
     <span className="notice" role="status" aria-labelledby="commands-label">
-      {notice && <span>{notice.message}
+      {current && notice && <span>{notice.message}
         {notice.detail && <> · <bdi title={notice.detail}>{notice.detail}</bdi></>}
       </span>}
       {extra && <span>{extra.note}{extra.warning && <span role="alert">{extra.warning}</span>}</span>}
@@ -150,6 +157,9 @@ export function Commands({ session, directCommands }: {
         {!choices.length && <p>No matching commands.</p>}
       </>}
     </div>}
-    {failure && <div className="command-error" role="alert">{failure}<button type="button" onClick={() => setFailure("")}>Dismiss</button></div>}
+    {current && failure && <div className="command-error" role="alert">
+      {/[\p{Default_Ignorable_Code_Point}\u0000\u0085]/u.test(failure) ? escapedText(failure) : failure}
+      <button type="button" onClick={() => setFailure("")}>Dismiss</button>
+    </div>}
   </div>;
 }

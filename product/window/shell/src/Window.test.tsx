@@ -686,3 +686,48 @@ windowTest("direct command and grouped geometry changes cannot bypass a fresh pr
   assert.equal(calls.at(-1)?.name,"check_changes");
   assert.match(screen.getByRole("alert").textContent!,/model changed/);
 });
+
+for (const late of [false, true]) for (const failed of [false, true]) {
+  windowTest(`project-only ${failed ? "failure" : "notice"} delivered ${late ? "after" : "before"} replacement`, async () => {
+    let finish!: () => void;
+    let updates = 0;
+    let ended = 0;
+    const { session, emit } = await trial({inspect:service("Inspect")}, () => new Promise((resolve, reject) => {
+      finish = () => failed ? reject("Bad\0choice") : resolve("Chosen");
+    }));
+    const scoped: Panel = {...panel, directCommands:new Map([["inspect", () => ({
+      projectOnly:true,
+      complete(reply) {
+        ended++;
+        return {message:String(reply),detail:"Old choice",update() {
+          updates++;
+          return {note:"Details", warning:"Warning"};
+        }};
+      },
+      fail() { ended++; },
+    })]])};
+    render(<Window session={session} additions={[scoped]}/>);
+    const menu = screen.getByRole("button",{name:"Commands"});
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole("menuitem",{name:"Inspect"}));
+    if (!late) {
+      await act(async () => finish());
+      act(() => emit({event:"view",view:view(2)}));
+      if (failed) assert.match(screen.getByRole("alert").textContent!, /Bad\\u0000choice/);
+      else {
+        assert.ok(screen.getByTitle("Old choice"));
+        assert.match(screen.getByRole("status",{name:"Commands"}).textContent!,/Chosen.*Details.*Warning/);
+        assert.ok(updates > 0);
+      }
+    }
+    const before = updates;
+    act(() => emit({event:"view",view:view(3),opened_at:3}));
+    if (late) await act(async () => finish());
+    assert.equal(ended,1);
+    assert.equal(updates,before);
+    assert.equal(menu.hasAttribute("disabled"),false);
+    assert.equal(screen.getByRole("status",{name:"Commands"}).textContent,"");
+    assert.equal(screen.queryAllByTitle("Old choice").length,0);
+    assert.equal(screen.queryAllByRole("alert").length,0);
+  });
+}

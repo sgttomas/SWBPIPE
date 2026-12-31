@@ -23,6 +23,8 @@ export type CommandNotice = Readonly<{
 
 // Why: The shell owns the send so a panel cannot redirect a menu item to another command.
 export type DirectCommand = (read: Session["snapshot"]) => {
+  // Why: Some replies belong only to the project that started the command. Opening a new project is different.
+  projectOnly?: boolean;
   complete(reply: unknown): CommandNotice;
   fail(reason: unknown): void;
 };
