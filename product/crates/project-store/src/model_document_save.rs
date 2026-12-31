@@ -85,10 +85,10 @@ impl Project {
         changed_file::settled(destination).map_err(ProjectError::Read)?;
         let bytes = model.stored().as_bytes();
         let file = checked::<Model>(destination, bytes).map_err(ProjectError::File)?;
-        let confirm = |temp: &Path| {
+        let confirm = |temp: &Path, prior: Option<&std::fs::Metadata>| {
             let next = remember.then(|| Origin::open(temp)).transpose()?;
             changed_file::settled(destination)?;
-            if Seen::at(destination)? != found {
+            if prior.map(Seen::of) != found || Seen::at(destination)? != found {
                 return Err(io::Error::other(ProjectError::Changed));
             }
             Ok(next)

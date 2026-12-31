@@ -334,7 +334,7 @@ impl Store {
             let _copy = copy;
             self.fill(temporary, state).map_err(failed)
         };
-        let reopen = |temporary: &Path| {
+        let reopen = |temporary: &Path, prior: Option<&std::fs::Metadata>| {
             let (reopened, held, _) = Store::attached::<M>(temporary, memory).map_err(failed)?;
             if held.stored() != model.stored() {
                 return Err(io::Error::other("The new file holds another model."));
@@ -342,8 +342,8 @@ impl Store {
             let (sha256, bytes) = hash(temporary)?;
             self.trusted().map_err(failed)?;
             changed_file::settled(destination)?;
-            // Why: The rename follows at once, so only the file recognised at the start is replaced.
-            if Seen::at(destination)? != *found {
+            // Why: The permission check and the last look must both agree with the original choice.
+            if prior.map(Seen::of) != *found || Seen::at(destination)? != *found {
                 return Err(failed(ProjectError::Changed));
             }
             Ok((reopened, sha256, bytes))

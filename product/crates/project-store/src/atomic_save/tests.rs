@@ -167,11 +167,11 @@ impl AtomicSaveIo for Trial {
         self.at(Point::Sync)?;
         SystemAtomicSaveIo.sync_temp(target)
     }
-    fn rename(&mut self, source: &Path, destination: &Path) -> io::Result<()> {
+    fn rename(&mut self, source: &Path, destination: &Path, replace: bool) -> io::Result<()> {
         assert_eq!(source.parent(), destination.parent());
         assert_ne!(source, destination);
         self.at(Point::Rename)?;
-        SystemAtomicSaveIo.rename(source, destination)
+        SystemAtomicSaveIo.rename(source, destination, replace)
     }
     fn cleanup_temp(&mut self, path: &Path) -> io::Result<()> {
         if self.cleanup_failure {
@@ -651,6 +651,89 @@ mod projects {
     }
 
     type Fault = (Option<Point>, Option<fn(&Path)>);
+
+    #[test]
+    fn save_as_keeps_a_file_that_arrives_after_the_last_check() {
+        #[derive(Default)]
+        struct Arrive(Option<u64>);
+        impl AtomicSaveIo for Arrive {
+            fn rename(
+                &mut self,
+                source: &Path,
+                destination: &Path,
+                replace: bool,
+            ) -> io::Result<()> {
+                let mut other = File::create_new(destination)?;
+                other.write_all(b"another complete document")?;
+                self.0 = Some(other.metadata()?.ino());
+                SystemAtomicSaveIo.rename(source, destination, replace)
+            }
+        }
+
+        let model = Model::open(MODEL).unwrap();
+        for whole_project in [true, false] {
+            let dir = Folder::new();
+            let path = dir.path();
+            let project = Project::new().unwrap();
+            let mut late = Arrive::default();
+            let result = if whole_project {
+                project
+                    .save_with(&path, &model, &Free, &mut late, &mut Vec::new())
+                    .map(drop)
+            } else {
+                project.save_model_with(&path, &model, &mut late).map(drop)
+            };
+            let Err(ProjectError::File(FileError::Write(error))) = result else {
+                panic!("expected a save conflict, got {result:?}");
+            };
+            assert_eq!(error.stage, Stage::Rename);
+            assert_eq!(error.cause.kind(), io::ErrorKind::AlreadyExists);
+            assert_eq!(path.metadata().unwrap().ino(), late.0.unwrap());
+            assert_eq!(fs::read(&path).unwrap(), b"another complete document");
+            assert_eq!(dir.entries(), 1);
+            assert!(states(&project).is_empty());
+            let retry = dir.0.join("another name");
+            project.save(&retry, &model, &Free).unwrap();
+            assert_eq!(
+                Project::open(&retry, &Free).unwrap().model.stored(),
+                model.stored()
+            );
+        }
+    }
+
+    #[test]
+    fn an_occupied_name_during_permission_checks_cannot_turn_save_as_into_replace() {
+        struct BrieflyOccupied(PathBuf);
+        impl AtomicSaveIo for BrieflyOccupied {
+            fn inspect(&mut self, path: &Path) -> io::Result<fs::Metadata> {
+                if path == self.0 {
+                    File::create_new(path)?;
+                }
+                SystemAtomicSaveIo.inspect(path)
+            }
+            fn filled(&mut self, _: &Path) -> io::Result<()> {
+                fs::remove_file(&self.0)
+            }
+        }
+
+        let model = Model::open(MODEL).unwrap();
+        for whole_project in [true, false] {
+            let dir = Folder::new();
+            let path = dir.path();
+            let project = Project::new().unwrap();
+            let mut trial = BrieflyOccupied(path.clone());
+            let result = if whole_project {
+                project
+                    .save_with(&path, &model, &Free, &mut trial, &mut Vec::new())
+                    .map(drop)
+            } else {
+                project.save_model_with(&path, &model, &mut trial).map(drop)
+            };
+            assert!(result.unwrap_err().to_string().contains("changed"));
+            assert_eq!(dir.entries(), 0);
+            assert!(states(&project).is_empty());
+        }
+    }
 
     #[test]
     fn a_model_save_never_overwrites_a_change_after_the_choice() {

@@ -122,8 +122,11 @@ and that surplus is not counted.
 ## Other programs
 
 The save refuses to replace a file that has changed since SWBPIPE last read
-or saved it, or that changes, appears or goes while the save runs. It looks
-again immediately before the rename. It also refuses a name with another
+or saved it. The permission check and the last check before rename must agree
+with the file or absence seen at the start. At a new name the rename itself
+also refuses to replace any file. At an existing name, another program can
+still replace the file between the last check and the rename.
+It also refuses a name with another
 program's `-journal` or `-wal` file beside it, because SQLite would apply
 that file to the new project.
 

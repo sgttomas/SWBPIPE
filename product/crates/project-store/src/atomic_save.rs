@@ -230,8 +230,12 @@ pub(crate) trait AtomicSaveIo {
     fn sync_temp(&mut self, temp: &File) -> io::Result<()> {
         temp.sync_all()
     }
-    fn rename(&mut self, source: &Path, destination: &Path) -> io::Result<()> {
-        fs::rename(source, destination)
+    fn rename(&mut self, source: &Path, destination: &Path, replace: bool) -> io::Result<()> {
+        if replace {
+            fs::rename(source, destination)
+        } else {
+            place_new(source, destination)
+        }
     }
     fn cleanup_temp(&mut self, temp_path: &Path) -> io::Result<()> {
         fs::remove_file(temp_path)
@@ -239,6 +243,40 @@ pub(crate) trait AtomicSaveIo {
     fn sync_parent(&mut self, parent: &Path) -> io::Result<()> {
         sync_parent_directory_bounded(parent)
     }
+}
+
+// Why: A new name can become occupied even after the final check.
+#[cfg(target_os = "macos")]
+pub(super) fn place_new(source: &Path, destination: &Path) -> io::Result<()> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let from = CString::new(source.as_os_str().as_bytes())?;
+    let to = CString::new(destination.as_os_str().as_bytes())?;
+    // Why: Both terminated paths stay live until the exclusive rename returns.
+    if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } == 0 {
+        return Ok(());
+    }
+    let error = io::Error::last_os_error();
+    if error.kind() == io::ErrorKind::AlreadyExists {
+        return Err(io::Error::new(
+            error.kind(),
+            "Another file appeared here. Choose another name.",
+        ));
+    }
+    Err(error)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn place_new(source: &Path, destination: &Path) -> io::Result<()> {
+    fs::hard_link(source, destination)?;
+    // Why: The new name is already committed even if the extra link cannot be removed.
+    if let Err(error) = fs::remove_file(source) {
+        let _ = writeln!(
+            io::stderr(),
+            "File saved. Temporary link cleanup failed ({:?}).",
+            error.kind()
+        );
+    }
+    Ok(())
 }
 
 pub(crate) struct SystemAtomicSaveIo;
@@ -317,7 +355,7 @@ pub(crate) fn write(
     operations: &mut impl AtomicSaveIo,
     log: &mut impl Write,
 ) -> Result<(bool, Durability), AtomicSaveError> {
-    write_checked(destination, bytes, operations, |_| Ok(()), log)
+    write_checked(destination, bytes, operations, |_, _| Ok(()), log)
         .map(|(replaced, durability, ())| (replaced, durability))
 }
 
@@ -325,7 +363,7 @@ pub(crate) fn write_checked<T>(
     destination: &Path,
     bytes: &[u8],
     operations: &mut impl AtomicSaveIo,
-    confirm: impl FnOnce(&Path) -> io::Result<T>,
+    confirm: impl FnOnce(&Path, Option<&fs::Metadata>) -> io::Result<T>,
     log: &mut impl Write,
 ) -> Result<(bool, Durability, T), AtomicSaveError> {
     let fill = |operations: &mut _, file: &mut File, _: &Path| {
@@ -338,7 +376,7 @@ pub(crate) fn place<I: AtomicSaveIo, T>(
     destination: &Path,
     operations: &mut I,
     fill: impl FnOnce(&mut I, &mut File, &Path) -> io::Result<()>,
-    reopen: impl FnOnce(&Path) -> io::Result<T>,
+    reopen: impl FnOnce(&Path, Option<&fs::Metadata>) -> io::Result<T>,
     log: &mut impl Write,
 ) -> Result<(bool, Durability, T), AtomicSaveError> {
     let (parent, prior) = validate_destination(destination, operations)
@@ -373,10 +411,10 @@ pub(crate) fn place<I: AtomicSaveIo, T>(
         });
     drop(file);
     let result = result
-        .and_then(|_| reopen(&path).map_err(|error| failure(Stage::Reopen, error)))
+        .and_then(|_| reopen(&path, prior.as_ref()).map_err(|error| failure(Stage::Reopen, error)))
         .and_then(|reopened| {
             operations
-                .rename(&path, destination)
+                .rename(&path, destination, prior.is_some())
                 .map_err(|error| failure(Stage::Rename, error))?;
             Ok(reopened)
         });
