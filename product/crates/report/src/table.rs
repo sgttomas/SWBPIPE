@@ -738,7 +738,11 @@ impl<'a> Table<'a> {
             .reserve(self.memory, "PDF detail", DETAIL_WIDTH)?;
         let id = Detail::Id(&row.id);
         let lines = id.measure(self, MAX_ID_LINES + 1);
-        let (owner, inline, long_id) = if lines <= MAX_ID_LINES {
+        // Why: Repeated IDs still allow one label line and seven lines of text, even when the first line holds both.
+        let repeat = lines < MAX_ID_LINES
+            || (lines == MAX_ID_LINES
+                && Detail::Text(&row.id).measure(self, MAX_ID_LINES) < MAX_ID_LINES);
+        let (owner, inline, long_id) = if repeat {
             let owner = Heading::Result(id, lines);
             (owner, owner, None)
         } else {
