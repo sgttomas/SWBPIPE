@@ -196,6 +196,10 @@ impl Store {
                     ))
                 })
                 .optional()?;
+            // Why: A later label can come from a different page of a rewritten project.
+            if database != "main" {
+                self.trusted()?;
+            }
             if let Some((texts, digest)) = found {
                 if label_digest(target, texts.each_ref().map(String::as_str)) != digest {
                     return Err(ProjectError::Damaged(format!(
@@ -353,6 +357,13 @@ impl Store {
         memory: &dyn Memory,
     ) -> Result<(Vec<StateHead>, Box<dyn memory::Lease>), ProjectError> {
         let held = self.measured(memory, "the history", || self.history_price())?;
+        let states = self.history_rows();
+        // Why: Both history accessors must check the source before the caller sees the assembled list.
+        self.trusted()?;
+        Ok((states?, held))
+    }
+
+    fn history_rows(&self) -> Result<Vec<StateHead>, ProjectError> {
         let (mut solves, mut saves) = (self.solves()?, self.saves()?);
         let mut states = Vec::new();
         for database in self.databases() {
@@ -378,7 +389,7 @@ impl Store {
                 });
             }
         }
-        Ok((states, held))
+        Ok(states)
     }
 
     fn annotate(
