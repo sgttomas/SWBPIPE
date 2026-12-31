@@ -245,9 +245,14 @@ example("a menu choice without an open view cannot dispatch a file command",asyn
 });
 
 example("Save As finds both new-name choices and keeps the refusal until the person retries",async()=>{
+  let taken=true;
   const {session,calls}=await client(name=>{
     if(name==="read_model") return model();
-    if(name==="save_model") throw Error("That name is taken. Choose a new name.");
+    if(name==="save_model" && taken){
+      taken=false;
+      throw Error("That name is taken. Choose a new name.");
+    }
+    if(name==="save_model")return saved;
     return null;
   });
   render(<Window session={session} additions={[panel]}/>);
@@ -265,7 +270,10 @@ example("Save As finds both new-name choices and keeps the refusal until the per
   assert.match(screen.getByRole("alert").textContent!,/choose Save model again/);
   press("Dismiss");
   assert.equal(screen.queryByRole("alert"),null);
+  assert.equal(screen.getByRole("searchbox").getAttribute("value"),"save as");
+  await act(async()=>{fireEvent.click(screen.getByRole("menuitem",{name:"Save model"}));});
+  assert.match(within(screen.getByRole("banner")).getByRole("status").textContent!,/Saved revision 1/);
   await command("Save project");
   assert.equal(within(screen.getByRole("banner")).getByRole("status").textContent,"Save cancelled");
-  assert.deepEqual(calls.filter(c=>c.name.startsWith("save_")).map(c=>c.name),["save_model","save_project"]);
+  assert.deepEqual(calls.filter(c=>c.name.startsWith("save_")).map(c=>c.name),["save_model","save_model","save_project"]);
 });
