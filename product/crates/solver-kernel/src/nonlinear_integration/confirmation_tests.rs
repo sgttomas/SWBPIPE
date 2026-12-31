@@ -936,10 +936,8 @@ fn two_span_rest_preserves_the_opening_lost_in_absolute_motion() {
     use crate::open_pipe_stress_nonlinear_integration::bending_balance;
     use open_pipe_stress_nonlinear_supports::ActivationSense::PositiveReaction;
 
-    // Why: evaluating R = (seat - root) * 72/L³ - F and gap = -R * L³/72
-    // as rationals on the four binary64 inputs gives these once-rounded words.
-    // The release rounds to the seat. Dividing rounded work by rounded 2L³
-    // starts two steps away from the nearest holding reaction.
+    // Why: Rational R = (seat - root) * 72/L³ - F and gap = -R * L³/72 give these once-rounded binary64 words.
+    // Why: The released tip rounds to the seat and the rounded work quotient starts two steps from the reaction.
     for sign in [1.0, -1.0] {
         let (input, force) = two_span_rest(sign, PositiveReaction, ActiveSetState::Active);
         let balance = bending_balance(&input, &[], &force, false).unwrap();
