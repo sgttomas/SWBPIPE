@@ -9,7 +9,10 @@ use crate::{
     project_open::{COUNTED, total_digest},
     states,
 };
-use rusqlite::{Connection, OpenFlags, backup::Backup};
+use rusqlite::{
+    Connection, OpenFlags,
+    backup::{Backup, StepResult},
+};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -74,6 +77,22 @@ struct Request<'a, M> {
     memory: &'a dyn Memory,
 }
 
+// Why: SQLite can read another batch after a retry or even finish a step with a changed source.
+fn copy_pages(
+    backup: &Backup<'_, '_>,
+    mut check: impl FnMut() -> Result<(), ProjectError>,
+) -> Result<(), ProjectError> {
+    loop {
+        check()?;
+        let result = backup.step(PAGES_AT_ONCE);
+        check()?;
+        if result? == StepResult::Done {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::ZERO);
+    }
+}
+
 impl Store {
     // Why: A page copy keeps every earlier record, and kinds a later version added, as written.
     fn copy_base(&self, temporary: &Path) -> Result<(), ProjectError> {
@@ -84,13 +103,12 @@ impl Store {
         let mut copy = Connection::open_with_flags(temporary, flags)?;
         copy.pragma_update(None, "journal_mode", "MEMORY")?;
         copy.pragma_update(None, "synchronous", "OFF")?;
-        Backup::new_with_names(&self.link, base.database, &mut copy, "main")?.run_to_completion(
-            PAGES_AT_ONCE,
-            Duration::ZERO,
-            None,
-        )?;
+        self.trusted()?;
+        let backup = Backup::new_with_names(&self.link, base.database, &mut copy, "main")?;
+        copy_pages(&backup, || self.trusted())?;
+        drop(backup);
         copy.close().map_err(|(_, error)| error)?;
-        Ok(())
+        self.trusted()
     }
 
     // Why: INSERT SELECT into a table with triggers can stage all rows in memory.
@@ -213,7 +231,11 @@ impl Store {
             |row| row.get(0),
         )?;
         let recorded = states::now()?;
-        let digest = states::save_digest(id, &self.state_hash(state)?, &recorded);
+        // Why: The save still looks up a saved state's hash on the original after filling the copy.
+        self.trusted()?;
+        let hash = self.state_hash(state);
+        self.trusted()?;
+        let digest = states::save_digest(id, &hash?, &recorded);
         self.link.execute(
             &format!("INSERT INTO {TARGET}.save VALUES (?1, ?2, ?3, ?4)"),
             rusqlite::params![id, state, recorded, digest],
@@ -401,5 +423,44 @@ impl Project {
     ) -> Result<SavedProject, ProjectError> {
         self.lock()
             .save(destination, model, memory, operations, log)
+    }
+}
+
+#[test]
+fn a_rewrite_stops_the_copy_on_either_side_of_each_step() {
+    let source = Connection::open_in_memory().unwrap();
+    source
+        .execute_batch("PRAGMA page_size=4096; CREATE TABLE rows(data BLOB);")
+        .unwrap();
+    source
+        .execute(
+            "INSERT INTO rows VALUES (zeroblob(?1))",
+            [4096 * PAGES_AT_ONCE],
+        )
+        .unwrap();
+    let pages: i32 = source
+        .pragma_query_value(None, "page_count", |r| r.get(0))
+        .unwrap();
+    let left = pages - PAGES_AT_ONCE;
+    assert!((1..PAGES_AT_ONCE).contains(&left));
+    let expected = [(0, 0), (pages, left), (pages, left), (pages, 0)];
+    for stop in 1..=expected.len() + 1 {
+        let mut target = Connection::open_in_memory().unwrap();
+        let backup = Backup::new(&source, &mut target).unwrap();
+        let mut observed = Vec::new();
+        let result = copy_pages(&backup, || {
+            let progress = backup.progress();
+            observed.push((progress.pagecount, progress.remaining));
+            if observed.len() == stop {
+                return Err(ProjectError::Rewritten);
+            }
+            Ok(())
+        });
+        assert_eq!(observed, expected[..stop.min(expected.len())]);
+        if stop <= expected.len() {
+            assert!(matches!(result, Err(ProjectError::Rewritten)));
+        } else {
+            result.unwrap();
+        }
     }
 }
