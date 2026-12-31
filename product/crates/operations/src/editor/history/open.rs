@@ -2,7 +2,7 @@
 use super::{
     number, states::COPIES, Dependency, Document, History, Opened, Step, Ties, Transaction, Undone,
 };
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 const OVERFLOW: &str = "The opened document history is too large to price";
 const PREVIOUS: &str = "the previous document";
@@ -49,10 +49,19 @@ fn shared<T>() -> Result<usize, String> {
 impl<D: Document> History<'_, D> {
     /// The latest applied open, regardless of subsequent edits or saves.
     pub fn last_open_step(&self) -> Option<u64> {
-        self.steps
+        self.last_open_identity().map(|(step, _)| step)
+    }
+
+    /// Distinguish equal step numbers in different histories. The weak handle
+    /// identifies the original transaction through edits and replay. Drop it
+    /// with the history to release the outer allocation.
+    pub fn last_open_identity(&self) -> Option<(u64, Weak<D>)> {
+        let i = self
+            .steps
             .iter()
-            .rposition(|step| step.applied && step.transaction.opened.is_some())
-            .map(number)
+            .rposition(|step| step.applied && step.transaction.opened.is_some())?;
+        let opened = self.steps[i].transaction.opened.as_ref()?;
+        Some((number(i), Arc::downgrade(&opened.document)))
     }
 }
 

@@ -37,7 +37,7 @@ mod wire;
 pub use session::{Assistant, Binding, Bindings, Checkpoint, RequestKey, Session};
 
 mod working_pack;
-pub use working_pack::WorkingPack;
+pub use working_pack::{OpenedPackFile, PackOpening, WorkingPack};
 
 mod close_command;
 #[cfg(target_os = "macos")]
