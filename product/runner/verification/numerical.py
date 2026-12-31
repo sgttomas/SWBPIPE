@@ -249,7 +249,7 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     independent = None
     if any((tool.root / engineering.REFERENCE).is_dir() for tool in tools):
         independent = engineering.verify(tools, folder)
-    counts = assess(before, after, census, transfer=transfer)
+    counts = assess(before, after, census, transfer=transfer, motion=extra["motion"] if extra else None)
     if extra:
         counts["four_kinds"] = four_kinds.finish(extra, old, new, before, after, recorded, four_report,
                                                 engineering=independent)

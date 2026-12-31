@@ -341,7 +341,7 @@ def direct_check(request, original, mode, env):
     return dict(input=identity(original), request=key, mode=mode, cases=measured.get("operands", [measured]))
 
 
-def verify(tool):
+def verify(tool, *, repaired=False):
     loads.initialize()
     results = {}
     for item in inventory():
@@ -351,9 +351,9 @@ def verify(tool):
             continue
         results[key] = {}
         for mode in MODES.values():
-            if name == "load:BOUNDARY" and mode == "sparse_interactive":
+            if not repaired and name == "load:BOUNDARY" and mode == "sparse_interactive":
                 continue
             env = solved(tool, translate(item["request"]), mode, key)
             results[key][mode] = trial(item, env, name)
-    require(len(results) == 8 and sum(map(len, results.values())) == 15, "missing lifted control")
+    require(len(results) == 8 and sum(map(len, results.values())) == 15 + repaired, "missing lifted control")
     return results

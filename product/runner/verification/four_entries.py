@@ -7,7 +7,7 @@ import json
 
 from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
-from . import contact_change, gap_arm, replay, restated, restored_controls
+from . import contact_change, gap_arm, moving_contact, replay, restated, restored_controls
 from . import route_inventory
 from .expected.live import present_metadata
 from .expected import accounting
@@ -166,7 +166,7 @@ def typed_controls(wire, base, head):
     return trials
 
 
-def examine(pair, calls, builds, entries, contact=None):
+def examine(pair, calls, builds, entries, contact=None, motion=None):
     row, request = pair
     key = row["id"]
     data = encode(request)
@@ -180,6 +180,8 @@ def examine(pair, calls, builds, entries, contact=None):
         if entry == "typed":
             label = f"{key} typed {original}"
             old, new = (tool.call(entry, data, MODES[original]) for tool in builds)
+            if motion and motion.crossing:
+                replay.same(old, new, label + " unrelated typed change")
             verify_bytes(label, request, old, new)
             if declared:
                 exact(json.loads(new), label)
@@ -200,12 +202,17 @@ def examine(pair, calls, builds, entries, contact=None):
             eligible, retained, observations = contact
             checked = contact_change.trial(row, request, mode, builds, before, after, eligible, retained)
             observations.update(checked)
+        witnessed = motion is not None and (key, mode) in motion.replies
+        if witnessed:
+            motion.check((key, mode), before, after)
+        elif motion and motion.crossing:
+            replay.same(before, after, label + " unrelated admission or solve change")
         if solved_before:
             exact(answer, label)
-            if contact is None or "correction" not in checked[key, mode, "value"]:
+            if not witnessed and (contact is None or "correction" not in checked[key, mode, "value"]):
                 verify_bytes(label, request, before, after)
             solved[mode] = sha256(before).hexdigest()
-        else:
+        elif not witnessed:
             verify_bytes(label, request, before, after)
         if selected:
             check, env = admission(after)
@@ -288,7 +295,7 @@ def inputs(base, head):
     return counts, wire, entries(base.root, rows)
 
 
-def compare(tools, population):
+def compare(tools, population, motion=None):
     base, head = builds = tuple(ProductBuild(replay.Build(t.root, t.bin, False)) for t in tools)
     counts, wire, calls = inputs(base, head)
     entries = {key: row for key, row in population["outside_con01"].items() if row["deferred"]}
@@ -301,7 +308,7 @@ def compare(tools, population):
     def compare_input(pair):
         results = {}
         contact = (set(), contacts, results) if pair[0]["id"] in contacts else None
-        return examine(pair, calls, builds, entries, contact), results
+        return examine(pair, calls, builds, entries, contact, motion), results
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         for (key, uses, solved, trial), results in pool.map(compare_input, wire):
@@ -323,7 +330,9 @@ def compare(tools, population):
             "missing contact statics")
     require(entries.keys() <= successful.keys(), "base lost a restored solve")
     roster = {(k, mode) for k, modes in successful.items() for mode in modes}
-    require(contact_change.ADDED in roster and identity(sorted(roster - {contact_change.ADDED})) == contact_change.ORIGINAL,
+    additions = moving_contact.ADDED if motion and motion.corrected[0] else set()
+    require(roster & moving_contact.ADDED == additions and contact_change.ADDED in roster
+            and identity(sorted(roster - {contact_change.ADDED} - additions)) == contact_change.ORIGINAL,
             "changed product solve population")
     return dict(requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
                 typed_controls=typed_controls(wire, base, head),

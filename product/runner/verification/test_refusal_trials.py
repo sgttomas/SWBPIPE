@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 from product.reference.archive import encode, identity
 from product.reference.direct.inventory import REFERENCE
 
+from . import moving_contact as motion
 from . import refusal_trials as trials
 
 
@@ -206,6 +207,39 @@ class CapturedControls(TestCase):
         with self.assertRaisesRegex(ValueError, "boundary"):
             trials.check_control(dense, dict(ok, warnings=["NONLINEAR_SUPPORT_LOOP_NOT_CONVERGED"]),
                                  "boundary", base=False)
+
+    def test_prop_reversal_requires_the_named_caller_and_a_complete_solve(self):
+        sparse = self.calls["fca85e73cdca", "SparseInteractive"]
+        valid = solved_model(sparse["input"]["model"])
+        self.assertEqual(trials.check_control(sparse, valid, "prop", base=False, repaired=True), "A-1")
+        for bad in (dict(valid, published=0), dict(valid, exact_cases=[]),
+                    dict(valid, warnings=["NONLINEAR_SUPPORT_LOOP_NOT_CONVERGED"]), response(motion.BLOCKS[0])):
+            with self.assertRaises(ValueError):
+                trials.check_control(sparse, bad, "prop", base=False, repaired=True)
+        for fake in (dict(sparse, entry="typed"), dict(sparse, request={}),
+                     dict(sparse, input=dict(sparse["input"], extra=True))):
+            with self.assertRaises(ValueError):
+                trials.check_control(fake, valid, "prop", base=False, repaired=True)
+
+    def test_contact_caller_wire_keeps_number_spelling_and_zero_signs(self):
+        original = b'{"value":-0.0,"reaction":0.0}'
+        expected = motion.wire.load(original, "control")
+        for raw in (original.replace(b"-0.0", b"0.0"), b'{"reaction":0.0,"value":-0.0}',
+                    original.replace(b"-0.0", b"-0e0"), original.replace(b":0.0", b":0.00")):
+            self.assertEqual(json.loads(raw), expected)
+            with self.assertRaises(ValueError):
+                motion.wire.exact(expected, motion.wire.load(raw, "control"), "control")
+
+    def test_only_the_two_named_boundary_states_can_change_across_the_repair(self):
+        held, released = ({"support:LIFT": s} for s in ("active", "inactive"))
+        for roles in ((False, False), (True, True), (False, True)):
+            pair = motion.Evidence(roles, {})
+            for key in motion.RAW:
+                self.assertEqual(pair.state(key, motion.BOUNDARY, held, released),
+                                 roles == (False, True) and key in (motion.SINGLE, motion.BOTH))
+                self.assertFalse(pair.state(key, "load:LIFTED", held, released))
+                self.assertFalse(pair.state(key, motion.BOUNDARY, released, held))
+                self.assertFalse(pair.state(key, motion.BOUNDARY, held, dict(released, other="active")))
 
     def test_injected_failure_is_distinct_from_the_intact_model(self):
         call = self.calls["a53df42c324a", "DenseScrutiny"]

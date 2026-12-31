@@ -9,6 +9,13 @@ code_paths:
 checks:
   - product/runner/swbpipe-checks.json
   - product/runner/verification/numerical.py
+  - product/runner/verification/preservation.py
+  - product/runner/verification/moving_contact/__init__.py
+  - product/runner/verification/moving_contact/beam.py
+  - product/runner/verification/moving_contact/challenge.py
+  - product/runner/verification/moving_contact/observe.py
+  - product/runner/verification/moving_contact/proof.py
+  - product/runner/verification/moving_contact/wire.py
   - product/runner/verification/four_kinds.py
   - product/runner/verification/test_one_route.py
   - product/runner/verification/expected/support/skew.py

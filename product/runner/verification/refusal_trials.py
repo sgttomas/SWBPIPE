@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import moving_contact
 from product.reference.archive import attempts, encode, identity, inventory
 from product.reference.raw.sources import MODES
 from product.reference.translator import translate
@@ -205,14 +206,22 @@ def error_code(error):
     return error if error.startswith("request:") else error.split(":")[0]
 
 
-def observe(tool, request, mode, entry="value", *, control_request=None):
+def observe(tool, request, mode, entry="value", *, control_request=None, replies=None):
+    def invoke(*args, data):
+        raw = tool.invoke(*args, data=data)
+        if replies is not None:
+            slot = (identity(request), entry, mode)
+            require(slot not in replies, "duplicate control reply")
+            replies[slot] = raw
+        return json.loads(raw)
+
     if entry == "typed":
         # Why: Only the original typed calls may supply nonfinite bit patterns.
         tag = marker(request)
-        env = json.loads(tool.invoke("typed", mode, *(tag[::-1] if tag else ()), data=encode(request)))
+        env = invoke("typed", mode, *(tag[::-1] if tag else ()), data=encode(request))
         admission = None
     else:
-        admission, result = json.loads(tool.invoke("value", mode, data=encode(request)))
+        admission, result = invoke("value", mode, data=encode(request))
         if "Err" in result:
             require(admission == result and result["Err"], "value entry error disagrees with admission")
             return dict(solved=False, codes=[error_code(result["Err"])], error=result["Err"])
@@ -400,7 +409,7 @@ def assigned(call, model, original):
     return "original blocking reason", original, None
 
 
-def check_control(call, result, label, *, base):
+def check_control(call, result, label, *, base, repaired=False):
     outcome = call["outcome"]
     if "error" in outcome:
         require(result.get("error") == outcome["error"] and not result["solved"],
@@ -421,6 +430,13 @@ def check_control(call, result, label, *, base):
             enforce(label, [STOPS, REDUNDANT], result, base=False)
             return "parallel rigid stops"
     reason, blockers, places = assigned(call, model, original)
+    if repaired and reason == "A-1 sparse nonconvergence":
+        require(identity(call["request"]) == moving_contact.A1 and
+                identity(call["input"]) == moving_contact.RAW[moving_contact.A1][0]
+                and call["entry"] == "value" and call["mode"] == "SparseInteractive",
+                label + " unrecognized prop reversal")
+        exact_solution(label, model, result)
+        return "A-1"
     if not blockers:
         exact_solution(label, model, result)
     else:
@@ -452,7 +468,7 @@ def check_fault_inputs(directory, primary):
     require(counts == expected, f"changed support-law fault inputs or modes: {counts}")
 
 
-def run_controls(tool, base):
+def run_controls(tool, base, *, repaired=False, replies=None):
     """Preserve the original entry, variant and mode, including refusals before typed capture."""
     entries = {}
     for call, selected in controls():
@@ -462,9 +478,10 @@ def run_controls(tool, base):
         expected = sorted({code for code, _ in outcome.get("blocking", [])} or {error_code(outcome["error"])})
         if key not in entries:
             reference = call["request"] if selected and not base else None
-            result = observe(tool, call["input"], MODES[mode], entry, control_request=reference)
+            result = observe(tool, call["input"], MODES[mode], entry, control_request=reference,
+                             replies=replies if selected else None)
             enforce(key[0], expected, result, base=base)
-            assignment = check_control(call, result, f"{key[0]} {entry} {mode}", base=base)
+            assignment = check_control(call, result, f"{key[0]} {entry} {mode}", base=base, repaired=repaired)
             entries[key] = dict(input=key[0], entry=entry, mode=mode, kinds=selected,
                                 request=identity(call["request"]) if call["request"] else None,
                                 packages=call["packages"], callers=[], expected=expected,
@@ -486,12 +503,12 @@ def run_controls(tool, base):
     check_fault_inputs(tool.root / "product/reference/validation/references/w16_nonlinear_motion/requests", primary)
     if not base:
         solved = Counter(row["assignment"] for row in primary.values() if row["solved"])
-        require(solved == {"lifted": 12, "A-1": 3, "intact input of injected law failure": 4},
+        require(solved == {"lifted": 12, "A-1": 3 + repaired, "intact input of injected law failure": 4},
                 f"unexpected solved control population {solved}")
     return list(primary.values()), outside
 
 
-def check(tool, *, base=False):
+def check(tool, *, base=False, repaired=False, replies=None):
     """Run once per product build. Independent numerical comparisons run separately."""
     def read(package):
         path = tool.root / "product/reference/validation/references" / package / "references.json"
@@ -527,6 +544,6 @@ def check(tool, *, base=False):
             "missing or unexpected refusal expectation")
     require(len(cases) == 55 and sum(name.startswith("refused_") for name in cases) == 8,
             "refusal case population changed")
-    controls, outside = run_controls(tool, base)
+    controls, outside = run_controls(tool, base, repaired=repaired, replies=replies)
     return dict(references=references, cases=cases, controls=controls, not_held=REMOVED,
                 outside_duplicates=outside)

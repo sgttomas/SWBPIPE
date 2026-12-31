@@ -213,7 +213,30 @@ zero-motion requests. Each code must agree with its published label and
 each checked case with its package. At a W16 contact boundary either
 complete reading may be admissible. Check `weak_contacts` and the exact
 prescribed motion in each mode. Preserve the established product choice
-between builds.
+between builds except for the two B1 releases in DEL-03-13 CLM-011.
+
+For the moving-contact repair, use the four-kinds command above with
+`BASE=cbb3134ff18e10c607ad338e150a5a6a584e3605`. Use the reviewed head
+and the same offline Rust toolchain for both builds. Also run both
+support-law commands above and the following checks.
+
+```sh
+cargo test --offline --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --test w16_imposed_motion --test support_law_gate --test ordinary_supports
+cargo test --offline --locked --manifest-path product/Cargo.toml -p open_pipe_stress_nonlinear_integration --lib -- held_reaction_needs dense_and_sparse_retain end_work_uses moving_contact_preserves a_repeated_released_boundary
+python3 -B -m unittest product.runner.verification.test_refusal_trials product.runner.verification.test_four_kinds product.runner.verification.test_preservation product.runner.verification.test_product_source
+```
+
+The verification binds the correction to the solver commit in Git history.
+It compares the five original inputs and translated value and typed calls
+in both modes. At the crossing, temporary observers repeat the two ordinary
+builds' calls and must reproduce the entire value reply before their
+iteration vectors and confirmation margins can be used. Check the B1
+release against the formed section and the earlier released control.
+Check the fourth A-1 solution against both midpoint calculations and keep
+all 318 other control replies intact. The separate six-case S6 solve must
+also pass in sparse mode. The support-law probe damages each S6 boundary
+reaction in both modes. The constructed D1 tie still has to withhold all
+results when its states continue alternating.
 
 A-1 controls that now solve also check convergence, the imposed displacement
 or rotation and the response of a cantilever loaded at midspan. Agreement
