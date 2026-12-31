@@ -1,4 +1,4 @@
-"""DEL-03-13 CLM-011. Identify the side by history and the inputs by original bytes."""
+"""Identify the side by history and the inputs by original bytes."""
 
 import json
 from dataclasses import dataclass
@@ -43,8 +43,7 @@ BLOCKS = ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]
 
 
 def sides(repo, old, new):
-    # A result cannot opt in to the change. A new comparison after this one
-    # must compare ordinary bytes again, including the repaired responses.
+    # Why: A comparison on the same side must preserve even the repaired replies byte for byte.
     def repaired(rev):
         return REPAIR.encode() in git(repo, "rev-list", rev).splitlines()
 

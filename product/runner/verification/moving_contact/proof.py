@@ -96,7 +96,7 @@ def signed_cuts(previous, current):
     for loc, distance in (("end_i", 0), ("quarter_1", 1), ("midspan", 2), ("quarter_3", 3), ("end_j", 4)):
         cuts = {k: -v for k, v in ends.items()}
         cuts[4] = -(ends[4] + ends[2] * distance)
-        # Positive section properties and the positive MPa divisor preserve the zero sign.
+        # Why: Positive section properties and the positive MPa divisor preserve the zero sign.
         items = {"axial_normal_stress": 0, "bending_normal_stress_y": 4, "torsional_shear_stress": 3}
         if 0 < distance < 4:
             items.update(slots)
@@ -162,7 +162,7 @@ def measures(seq):
 
 
 def equilibrium(out, cid, seq):
-    # The product reports the final equilibrium evaluation, not the factor reaction vector.
+    # Why: The product reports the final equilibrium evaluation, not the factor reaction vector.
     (msg,) = [x["message"] for x in out["diagnostics"] if x["id"] == "diagnostic:numerical-integrity:" + cid]
     report = msg.split("ProductEquilibriumReport {", 1)[1]
 
@@ -278,7 +278,7 @@ def lift(k, mode, doc, earlier, companion, observed, seq):
     require(len(changes) == 3, "missing decision evidence")
     expected["diagnostics"] = [changes.get(r["id"], r) for r in earlier["diagnostics"]]
     wire.exact(expected, observed, "change beyond independently derived release")
-    # A second calculation checks mechanics without using any release rows from the solver.
+    # Why: A second calculation checks mechanics without using any release rows from the solver.
     beam.compare_beam(doc, rows, inertia, mode)
     return flips
 
@@ -341,9 +341,7 @@ def prop(key, doc, prior, dense, out, history, control, after):
         beam.check(doc, key, mode, env, dense["results"])
     readings(doc, dense, DENSE, cases, control)
     governors = readings(doc, out, SPARSE, cases, after)
-    # Independent statics and the captured iteration reports have checked the
-    # values. Bind all identities, evidence, presentation and ordering to the
-    # already solved dense case, translating only the actual mode differences.
+    # Why: The dense control binds identities and ordering independently of the sparse measurements.
     template = deepcopy(dense)
     for a, b in zip(template["results"], out["results"], strict=True):
         if "basis" in a.get("metadata", {}):

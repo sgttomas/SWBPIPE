@@ -28,8 +28,7 @@ def challenge(data, left, right, earlier, current, flips):
         rows = {r["id"]: r for r in new["results"]}
         for name in names:
             row = rows[name]
-            # Exercise the parsed-envelope equality and the separate lexical check
-            # on each changed zero. A full-envelope mutation follows below.
+            # Why: Numeric equality alone misses negative zero and alternative number spellings.
             wrong = dict(row, value=-0.0)
             reject(wire.exact, row, wrong, name)
             mutated = dict(new, results=[wrong if r is row else r for r in new["results"]])
