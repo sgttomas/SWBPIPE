@@ -61,7 +61,7 @@ impl<D: Document> History<'_, D> {
             .iter()
             .rposition(|step| step.applied && step.transaction.opened.is_some())?;
         let opened = self.steps[i].transaction.opened.as_ref()?;
-        Some((self.steps[i].number, Arc::downgrade(&opened.document)))
+        Some((self.steps[i].transaction.number, Arc::downgrade(&opened.document)))
     }
 }
 
@@ -197,6 +197,7 @@ impl<D: OpenDocument> History<'_, D> {
         };
         let document = Arc::new(document);
         let record = Transaction {
+            number: self.last + 1,
             opened: Some(Opened {
                 request: request.into(),
                 document: Arc::clone(&document),

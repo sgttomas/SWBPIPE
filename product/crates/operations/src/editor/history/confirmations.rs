@@ -170,7 +170,7 @@ impl<D: Document> History<'_, D> {
                 let (id, field) = check.field;
                 let reason = format!(
                     "Step {} cannot confirm {id}.{field} because step {} changes which entry is present",
-                    self.steps[check.step].number, self.steps[step].number
+                    self.steps[check.step].transaction.number, self.steps[step].transaction.number
                 );
                 return Err(Fault {
                     step: check.step,

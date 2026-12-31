@@ -103,6 +103,7 @@ struct Opened<D> {
 }
 
 struct Transaction<D> {
+    number: u64,
     opened: Option<Opened<D>>,
     scope: Option<RequestScope>,
     changes: Vec<Change>,
@@ -145,7 +146,6 @@ impl<D> Transaction<D> {
 
 #[derive(Clone)]
 struct Step<D> {
-    number: u64,
     applied: bool,
     transaction: Arc<Transaction<D>>,
 }
@@ -268,7 +268,7 @@ impl<'a, D: Document> History<'a, D> {
             documents.include(original);
             let (author, request) = original.actor();
             StepInfo {
-                step: entry.number,
+                step: entry.transaction.number,
                 applied: entry.applied,
                 opened: original.opened.is_some(),
                 author,
@@ -361,6 +361,7 @@ impl<'a, D: Document> History<'a, D> {
             }
         }
         let record = Transaction {
+            number: self.last + 1,
             opened: None,
             ties: Ties::new(&changes, self.applied()),
             scope,
@@ -387,6 +388,7 @@ impl<'a, D: Document> History<'a, D> {
         let input = Input::new(next.model(), &call, Capture::default(), Some(origin));
         self.current = next;
         self.push(Transaction {
+            number: self.last + 1,
             opened: None,
             scope: None,
             ties: Ties::new(std::slice::from_ref(&change), self.applied()),
@@ -400,13 +402,12 @@ impl<'a, D: Document> History<'a, D> {
     fn last_writer(&self, key: &(String, String)) -> Option<u64> {
         self.steps.iter().rev().find(|step| {
             step.applied && step.transaction.dependencies.get(key).is_some_and(|d| d.written)
-        }).map(|step| step.number)
+        }).map(|step| step.transaction.number)
     }
 
     fn push(&mut self, record: Transaction<D>) {
-        self.last += 1;
+        self.last = record.number;
         self.steps.push(Step {
-            number: self.last,
             applied: true,
             transaction: Arc::new(record),
         });
@@ -422,7 +423,7 @@ impl<'a, D: Document> History<'a, D> {
     }
 
     fn index(&self, step: u64) -> Result<usize, String> {
-        self.steps.binary_search_by_key(&step, |entry| entry.number)
+        self.steps.binary_search_by_key(&step, |entry| entry.transaction.number)
             .map_err(|_| format!("Unknown history step {step}"))
     }
 
@@ -462,7 +463,7 @@ impl<'a, D: Document> History<'a, D> {
         }
         for &i in &selected {
             if self.steps[i].applied == action.redo() {
-                return Err(format!("Step {} is already in that state", self.steps[i].number));
+                return Err(format!("Step {} is already in that state", self.steps[i].transaction.number));
             }
         }
         Ok(selected)
@@ -501,7 +502,7 @@ impl<'a, D: Document> History<'a, D> {
             author,
             request: request.to_owned(),
             redo: action.redo(),
-            steps: selected.iter().map(|&i| self.steps[i].number).collect(),
+            steps: selected.iter().map(|&i| self.steps[i].transaction.number).collect(),
             documents: self.documents(&selected),
             changes: selected
                 .iter()

@@ -95,8 +95,8 @@ impl<D: Document> History<'_, D> {
         let (step, other, Reliance { weight, pipe, .. }) = pair;
         Err(format!(
             "Step {} and step {} depend on each other through weight {weight} on {pipe}. {way}",
-            self.steps[step].number,
-            self.steps[other].number,
+            self.steps[step].transaction.number,
+            self.steps[other].transaction.number,
         ))
     }
 
@@ -115,7 +115,7 @@ impl<D: Document> History<'_, D> {
                 Author::Person => "person",
                 Author::Assistant => "assistant",
             };
-            format!("step {} by the {actor}", self.steps[step].number)
+            format!("step {} by the {actor}", self.steps[step].transaction.number)
         };
         format!(
             "{}. It was entered in {} and depends on the turn in {}. {way}",
@@ -136,7 +136,7 @@ impl<D: Document> History<'_, D> {
         };
         let moves = moves.iter().map(|&(i, state)| {
             let way = if state { "redo" } else { "undo" };
-            format!("{way} step {}", self.steps[i].number)
+            format!("{way} step {}", self.steps[i].transaction.number)
         });
         let moves = moves.collect::<Vec<_>>().join(", then ");
         Ok(format!("First {moves}"))
@@ -165,11 +165,11 @@ impl<D: Document> History<'_, D> {
         let again = wanted
             .into_iter()
             .filter(|&i| !applied(i) || back.is_some_and(|b| i >= b));
-        let again = format!("redo {} in order", spans(again.map(|i| self.steps[i].number)));
+        let again = format!("redo {} in order", spans(again.map(|i| self.steps[i].transaction.number)));
         let back = back.map_or(String::new(), |b| {
             format!(
                 "undo each step from the newest back to step {}, then ",
-                self.steps[b].number
+                self.steps[b].transaction.number
             )
         });
         format!("To be sure, {back}{again}")

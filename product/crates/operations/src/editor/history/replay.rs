@@ -347,13 +347,13 @@ impl<'a, D: Document> History<'a, D> {
                 let tx = &step.transaction;
                 for (key, dependency) in &tx.dependencies {
                     let previous = if dependency.written {
-                        writers.insert(key, step.number)
+                        writers.insert(key, step.transaction.number)
                     } else {
                         writers.get(key).copied()
                     };
                     if previous.filter(|i| Some(*i) >= dependency.since) != dependency.previous {
                         let reason =
-                            format!("Step {} depends on {}", self.steps[i].number, dependency.input);
+                            format!("Step {} depends on {}", self.steps[i].transaction.number, dependency.input);
                         return Err(Fault {
                             step: i,
                             reason,
@@ -451,7 +451,7 @@ impl<'a, D: Document> History<'a, D> {
                     };
                     Fault {
                         step: i,
-                        reason: format!("Step {} cannot be preserved: {reason}", self.steps[i].number),
+                        reason: format!("Step {} cannot be preserved: {reason}", self.steps[i].transaction.number),
                         turns,
                     }
                 })?;

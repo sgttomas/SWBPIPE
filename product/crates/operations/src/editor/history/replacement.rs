@@ -37,6 +37,7 @@ impl<D> Transaction<D> {
             .map(|(change, input)| (change.clone(), super::Input::pack(&input.call)))
             .unzip();
         Some(Arc::new(Self {
+            number: self.number,
             opened: None,
             scope: self.scope.clone(),
             changes,
@@ -117,7 +118,6 @@ impl<'a, D: Document> History<'a, D> {
             let position = old.transaction.surviving().map(|transaction| {
                 let index = next.steps.len();
                 next.steps.push(Step {
-                    number: old.number,
                     applied: old.applied,
                     transaction,
                 });
