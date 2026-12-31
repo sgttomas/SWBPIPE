@@ -148,6 +148,11 @@ pub fn prepared() -> Desktop {
             json!({"name":"Example pack","version":"1","checksum":"a".repeat(64),
             "redistribution_status":"invented_non_engineering_example"}),
         ),
+        (
+            "wind_profile",
+            "spare-wind",
+            json!({"datum_elevation":q(5.,"ft")}),
+        ),
     ] {
         let mut fields = serde_json::Map::new();
         for (name, value) in values.as_object().unwrap() {
