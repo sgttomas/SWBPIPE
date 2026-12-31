@@ -204,10 +204,10 @@ exclude other writers. Silence and elapsed time grant no disposal right.
 
 ## Verification
 
-SWBPIPE retains its own review and main protection rules. It does not
-adopt the Library project entry's fresh recheck provision or replace
-the local interruption procedure with the generic Protecting main
-passage. Continue the original reviewers under [Independent review](#independent-review).
+SWBPIPE's review, integration and interruption rules replace the Library
+project entry's fresh recheck and overlap provisions and its generic
+Protecting main passage. Continue the original reviewers under
+[Independent review](#independent-review).
 Use the [standing Git grant](#standing-git-grant) for the same-commit
 retry and the assessment of unaffected work. Exposed changes stay blocked.
 If the owner overrides a standing rule, record the exception in the PR
@@ -272,12 +272,23 @@ merge commit unless the pull request chooses otherwise. Not granted: force
 pushes, history rewrites, protection bypasses, changes to settings or
 permissions, and releases.
 
+Agent 0 merges the reviewed, green head directly, subject to the holds
+and protections here. Do not wait for another PR, bring `main` into the
+branch or repeat a comparison solely because `main` advanced or the
+changes overlap. This applies even in the same numerical, storage or
+permission module. A queued or running check on `main` alone does not
+delay a merge. If a conflict or defect requires a new commit, disarm
+first. Review and check the new head before merging it.
+
 A failing `main` comes first. Before merging or arming, Agent 0 reads
 the open `nightly` issues and the latest runs of `main`. Preserve the
 outcome of every attempt. A confirmed regression anywhere stops all
 merges and arming except its repair or revert. Treat a failed test,
 reported violation or unexplained crash the same way while investigating.
-Disarm every armed pull request.
+Disarm every armed pull request. If a merge breaks `main`, Agent 0 leads
+the repair or revert through a reviewed pull request with a green
+`harness` on its exact head. Before resuming other merges, verify that
+the check that failed now passes on the repaired `main`.
 
 If required evidence is missing, immediately block and disarm affected
 pull requests and those that depend on them. Block and disarm all when
@@ -296,13 +307,6 @@ the incident. The live check verifies the same-commit retry and the
 repository owner account used to record the assessment. Use only
 existing authority. This neither requires personal sign-off from the
 owner nor authorizes a waiver, risk acceptance or release of a hold.
-
-Where a change merged to `main` since a pull request's base touched the same
-numerical, storage or permission module, the pull request takes `main`, and
-its independent reviewer runs the decisive comparison again on the new head
-before it merges. Open pull requests that overlap in this way merge in turn:
-the later one stays unarmed until the earlier has landed and that comparison
-has been repeated.
 
 ## The owner's
 
