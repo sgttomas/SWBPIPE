@@ -4,8 +4,7 @@
 //! composition, combination and negative-pressure refusals. B7b deleted that
 //! contract, so the checks that protected only its codes are gone; the live
 //! behaviours are kept on the current contract: marker admission alongside
-//! combinations and supports, the replay-only pressure-free connector refusal
-//! and the signed-zero pressure publication. Every input is a committed
+//! combinations and supports, and the signed-zero pressure publication. Every input is a committed
 //! invented fixture patched inline: X0 =
 //! `fixtures/exact_pressure_connected_request.json` (without the
 //! load/reference-state group), Y0 =
@@ -28,8 +27,6 @@ const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive,
     PreviewSolverMode::DenseScrutiny,
 ];
-#[cfg(swbpipe_replay)]
-const SOURCE: &str = "core/product_physics/src/pressure_runtime.rs";
 const FAMILY: &str = "EXACT_PRESSURE_FAMILY_NOT_ADMITTED";
 const NEGATIVE: &str = "PRESSURE_REGION_PRESSURE_NEGATIVE";
 /// The retired load/reference-state refusal of generation; never raised now.
@@ -120,11 +117,6 @@ fn gap(base: Base) -> Value {
         "provenance":PROVENANCE})
 }
 
-#[cfg(swbpipe_replay)]
-fn connector(base: Base, version: &str) -> Value {
-    json!({"id":"component:connector","kind":"expansion_joint","node":base.tip(),
-        "objective_connector":{"version":version},"provenance":PROVENANCE})
-}
 
 fn combination(base: Base) -> Value {
     let [first, second] = base.cases();
@@ -195,29 +187,6 @@ fn assert_blocked(envelope: &Value, base: Base) {
     assert_eq!(envelope["producer"]["semantic_contract_id"], PRESSURE_ID);
 }
 
-/// Index of the one diagnostic with `code` and exactly `refs`; checks its
-/// pressure-runtime id, severity and source.
-#[cfg(swbpipe_replay)]
-fn position(envelope: &Value, code: &str, refs: &[&str]) -> usize {
-    let diagnostics = envelope["diagnostics"].as_array().unwrap();
-    let matches = diagnostics
-        .iter()
-        .enumerate()
-        .filter(|(_, d)| d["code"] == code && d["affected_refs"] == json!(refs))
-        .collect::<Vec<_>>();
-    assert_eq!(matches.len(), 1, "{code} {refs:?} in {diagnostics:#?}");
-    let (index, finding) = matches[0];
-    assert_eq!(finding["severity"], "blocking");
-    assert_eq!(finding["source"], SOURCE);
-    assert_eq!(
-        finding["id"],
-        format!(
-            "diagnostic:pressure-runtime:{}:{code}",
-            refs.join(":").replace(':', "-")
-        )
-    );
-    index
-}
 
 fn index_of(envelope: &Value, code: &str) -> usize {
     envelope["diagnostics"]
@@ -236,33 +205,6 @@ fn has_code(envelope: &Value, code: &str) -> bool {
         .any(|d| d["code"] == code)
 }
 
-/// A1.9: on the pressure-free route (0.9.0, no pressure contract) the connector
-/// is refused as a contract-version mismatch, and no exact family code
-/// applies. The exact document's allowances leave with its contract.
-#[cfg(swbpipe_replay)]
-#[test]
-fn a1_objective_connector_outside_the_exact_route_is_a_version_mismatch() {
-    let mut document = Base::X0.document();
-    let model = &mut document["model"];
-    assert_eq!(model["schema_version"], "0.9.0");
-    model.as_object_mut().unwrap().remove("pressure_contract");
-    for case in model["load_cases"].as_array_mut().unwrap() {
-        case.as_object_mut().unwrap().remove("pressure_regions");
-    }
-    for pipe in model["pipe_segments"].as_array_mut().unwrap() {
-        pipe["section"].as_object_mut().unwrap().remove("corrosion_allowance");
-    }
-    push(&mut document, "components", connector(Base::X0, "1.0.0"));
-    let envelope = run_all(&document);
-    assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE");
-    assert_eq!(envelope["results"], json!([]));
-    position(
-        &envelope,
-        "PREVIEW_CONTRACT_VERSION_MISMATCH",
-        &["component:connector", "objective_connector"],
-    );
-    assert!(!has_code(&envelope, FAMILY));
-}
 
 #[test]
 fn a1_precedence_follows_emission_order() {

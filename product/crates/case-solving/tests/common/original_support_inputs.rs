@@ -33,12 +33,10 @@ fn intact(doc: &Value, mode: PreviewSolverMode) -> Vec<probe::GateCall> {
     let (reply, calls) = probe::recorded(|| solve(doc, mode));
     assert_eq!(reply["status"]["mechanics"], "MECHANICS_SOLVED");
     assert!(!reply["results"].as_array().unwrap().is_empty());
-    if !cfg!(swbpipe_replay) {
-        assert_eq!(
-            reply["producer"]["semantic_contract_id"],
-            "openpipestress.result_semantics/0.3.0/pressure-3"
-        );
-    }
+    assert_eq!(
+        reply["producer"]["semantic_contract_id"],
+        "openpipestress.result_semantics/0.3.0/pressure-3"
+    );
     assert_eq!(
         calls.len(),
         doc["model"]["load_cases"].as_array().unwrap().len()

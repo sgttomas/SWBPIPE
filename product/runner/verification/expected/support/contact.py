@@ -187,8 +187,6 @@ def inventory():
 
 
 def check():
-    from ...route_bindings import direct_entries
-
     summary = {}
     totals = Counter()
     targets = []
@@ -202,12 +200,8 @@ def check():
                 observations = {}
                 for case in fixture["cases"]:
                     body = request(name, fixture, case, exact)
-                    routes = [(live.builds, True)] if exact else direct_entries(live.builds)
-                    for builds, product in routes:
-                        rows = answers(body, mode, product, builds=builds)
-                        expected, actual = measurements(name, case, body, rows)
-                        if len(routes) > 1 and not product:
-                            require(compare_expected(expected, actual[0]).passed, "historical contact disagreement")
+                    rows = answers(body, mode, exact or not any(t.earlier for t in live.builds), builds=live.builds)
+                    expected, actual = measurements(name, case, body, rows)
                     if exact and mode == "sparse_interactive":
                         targets.append(expected)
                     result = live.compare(entry, expected, *actual)

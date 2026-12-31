@@ -18,7 +18,7 @@ use std::collections::HashSet;
 #[path = "common/iteration_cap_chain.rs"]
 mod iteration_cap_chain;
 
-const CONTRACT: &str = if cfg!(swbpipe_replay) { "openpipestress.result_semantics/0.3.0/preview-physics-2" } else { "openpipestress.result_semantics/0.3.0/pressure-3" };
+const CONTRACT: &str = "openpipestress.result_semantics/0.3.0/pressure-3";
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const SQRT1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
@@ -189,13 +189,6 @@ fn row_value(v: &Value, kind: &str, entity: &str, component: Option<&str>, locat
         .unwrap_or_else(|| panic!("missing {kind} {entity} {component:?} {location:?} {ref_type}:{ref_id}"));
     num(&row["value"])
 }
-fn intensified(v: &Value, component: &str, location: &str, case: &str) -> Vec<f64> {
-    results(v)
-        .iter()
-        .filter(|r| r["kind"] == "component_equal_factor_intensified_bending_stress_v1" && r["entity_ref"] == component && r["metadata"]["location"] == location && basis(r) == ("load_case", case))
-        .map(|r| num(&r["value"]))
-        .collect()
-}
 fn intensified_for(v: &Value, pipe: &str, location: &str, case: &str) -> Vec<f64> {
     let ids: HashSet<String> = evidence_cases(v)
         .iter()
@@ -206,17 +199,13 @@ fn intensified_for(v: &Value, pipe: &str, location: &str, case: &str) -> Vec<f64
         .collect();
     results(v).iter().filter(|r| ids.contains(r["id"].as_str().unwrap())).map(|r| num(&r["value"])).collect()
 }
-// Why: Each route files the same evidence under its own names.
 fn evidence_cases(v: &Value) -> &Vec<Value> {
-    v["contract_evidence"][if cfg!(swbpipe_replay) { "preview_cases" } else { "exact_cases" }].as_array().unwrap()
+    v["contract_evidence"]["exact_cases"].as_array().unwrap()
 }
 fn stress_headline(v: &Value) -> &Value {
-    &v["summary"][if cfg!(swbpipe_replay) { "max_open_formula_stress" } else { "max_open_formula_stress_nominal_section" }]
+    &v["summary"]["max_open_formula_stress_nominal_section"]
 }
 fn gates(v: &Value) -> Vec<Value> {
-    if cfg!(swbpipe_replay) {
-        return v["contract_evidence"]["combination_gates"].as_array().unwrap().clone();
-    }
     let records = v["contract_evidence"]["exact_combinations"].as_array().into_iter().flatten();
     records.map(|r| json!({"combination_id": r["combination_id"], "withheld": r["gate"]["withheld"], "reason": r["gate"]["reason"]})).collect()
 }
@@ -259,23 +248,9 @@ fn assert_contract(v: &Value) {
     // `combination_certificate`
     // accompanies every solved document's combinations, a member of its own.
     assert_eq!(evidence.get("combination_certificate").is_some(), !gates(v).is_empty());
-    if cfg!(swbpipe_replay) {
-        let keys: HashSet<&str> = evidence.as_object().unwrap().keys().map(String::as_str).filter(|k| *k != "combination_certificate").collect();
-        let nonlinear = results(v).iter().any(|r| r["kind"] == "nonlinear_support_active_set_state_code");
-        let admitted = evidence["combination_gates"].as_array().unwrap().iter().any(|g| g["withheld"] == false);
-        if nonlinear && admitted {
-            assert_eq!(keys, HashSet::from(["preview_cases", "combination_gates", "combination_operands"]));
-        } else {
-            assert_eq!(keys, HashSet::from(["preview_cases", "combination_gates"]));
-        }
-    }
     let cases = evidence_cases(v);
     let mut all_complete = true;
     for c in cases {
-        if cfg!(swbpipe_replay) {
-            let keys: HashSet<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
-            assert_eq!(keys, HashSet::from(["load_case_id", "pipe_stress_extrema", "stress_maximum_coverage", "support_attribution", "intensified_measures"]));
-        }
         let case = c["load_case_id"].as_str().unwrap();
         let members: HashSet<&str> = results(v)
             .iter()
@@ -300,7 +275,7 @@ fn assert_contract(v: &Value) {
         }
         let cov = c["stress_maximum_coverage"].as_array().map_or(&c["stress_maximum_coverage"], |all| all.iter().find(|entry| entry["section_basis"] == "nominal_section").unwrap());
         let left_out: Vec<&Value> = ["unavailable_pipe_ids", "outside_domain_pipe_ids"].iter().flat_map(|key| cov[key].as_array().into_iter().flatten()).collect();
-        assert!(cov["unavailable_pipe_ids"].is_array() && (!cfg!(swbpipe_replay) || cov["outside_domain_pipe_ids"].is_array()));
+        assert!(cov["unavailable_pipe_ids"].is_array() && (!cov["outside_domain_pipe_ids"].is_array()));
         for p in &left_out {
             assert!(covered.insert(p.as_str().unwrap()));
         }
@@ -310,32 +285,30 @@ fn assert_contract(v: &Value) {
         all_complete &= complete;
         let att = &c["support_attribution"];
         // Why: The ordinary route withholds no support, so every support with a row has its whole action.
-        let attributed: HashSet<&str> = if cfg!(swbpipe_replay) {
-            att["attributed_support_ids"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect()
-        } else {
-            results(v).iter().filter(|r| r["kind"] == "support_reaction_component_v2" && basis(r) == ("load_case", case)).map(|r| r["entity_ref"].as_str().unwrap()).collect()
-        };
+        let attributed: HashSet<&str> = results(v).iter().filter(|r| r["kind"] == "support_reaction_component_v2" && basis(r) == ("load_case", case)).map(|r| r["entity_ref"].as_str().unwrap()).collect();
         for s in attributed {
             let a = case_action(v, s, case);
             close(magnitude(v, s, "force", "load_case", case), a[0].hypot(a[1]).hypot(a[2]), 1e-300, "force magnitude");
             close(magnitude(v, s, "moment", "load_case", case), a[3].hypot(a[4]).hypot(a[5]), 1e-300, "moment magnitude");
         }
-        assert_eq!(att["withheld"].is_array(), cfg!(swbpipe_replay));
-        for w in att["withheld"].as_array().into_iter().flatten() {
-            let s = w["support_id"].as_str().unwrap();
-            assert!(!results(v).iter().any(|r| r["entity_ref"] == s && basis(r) == ("load_case", case) && r["kind"].as_str().unwrap().starts_with("support_reaction_")), "withheld {s} has rows");
-        }
+        assert!(!att["withheld"].is_array());
         for m in c["intensified_measures"].as_array().into_iter().flatten() {
             let row = results(v).iter().find(|r| r["id"] == m["result_id"]).expect("intensified row");
-            // Why: Only replay repeats the moments in its evidence. The references hold the values on both routes.
-            if !cfg!(swbpipe_replay) {
-                continue;
+            assert_eq!(row["entity_ref"], m["pipe_id"]);
+            assert_eq!(basis(row), ("load_case", case));
+            if let Some(sif) = m["sif"].as_f64() {
+                let local = |kind: &str| {
+                    let mut matching = results(v).iter().filter(|r| r["kind"] == kind && r["entity_ref"] == m["pipe_id"]
+                        && basis(r) == ("load_case", case) && r["metadata"]["location"] == m["location"]
+                        && r["metadata"]["basis"].as_str().unwrap().ends_with(m["section_basis"].as_str().unwrap()));
+                    let value = num(&matching.next().unwrap()["value"]);
+                    assert!(matching.next().is_none());
+                    value
+                };
+                let y = local("element_local_bending_normal_stress_y");
+                let z = local("element_local_bending_normal_stress_z");
+                close(num(&row["value"]), sif * norm2(y, z) * 1e6, 1e-300, "certified intensified measure");
             }
-            // Certified case stress is formed at p before publication. The
-            // independently supplied action identity stays within the existing
-            // 1e-9 criterion; it need not equal a binary64 recomputation.
-            let expected = num(&m["sif"]) * (norm2(num(&m["bending_moment_y_n_m"]), num(&m["bending_moment_z_n_m"])) / num(&m["section_modulus_m3"]));
-            close(num(&row["value"]),expected,1e-300,"certified intensified measure");
         }
     }
     let has_max = results(v).iter().any(|r| r["kind"] == "pipe_elastic_normal_stress_maximum_v2");
@@ -586,9 +559,8 @@ fn m05_springs_guides_and_gap_attribution() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
-fn m05_ambiguous_attribution_is_withheld_not_zero_filled() {
+fn m05_shared_guide_and_one_way_support_account_for_the_load() {
     let at = r2()["REF-ATTR"].clone();
     let mut one_way = at["one_way_support_json"].clone();
     one_way["id"] = json!("support:oneway");
@@ -600,20 +572,16 @@ fn m05_ambiguous_attribution_is_withheld_not_zero_filled() {
         if v["status"]["mechanics"] != "MECHANICS_SOLVED" {
             // A targeted refusal is acceptable (REF-ATTR); it must not publish results.
             assert!(results(&v).is_empty());
-            println!("REF-ATTR: refused before solving: {:?}", codes(&v));
+            assert!(v["diagnostics"].as_array().unwrap().iter().any(|d| d["severity"] == "blocking"), "{:?}",codes(&v));
             continue;
         }
         assert_contract(&v);
         let zs = num(&at["anchor_on_pipe"]["zero_scale"]);
         close6(case_action(&v, "support:a", "case:attr"), &[0.0; 6], zs, zs, "attr anchor");
-        let withheld = v["contract_evidence"]["preview_cases"][0]["support_attribution"]["withheld"].as_array().unwrap().clone();
-        let ids: HashSet<&str> = withheld.iter().map(|w| w["support_id"].as_str().unwrap()).collect();
-        assert_eq!(ids, HashSet::from(["support:guide", "support:oneway"]));
-        assert!(withheld.iter().all(|w| w["reason"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD"));
-        assert!(support_action(&v, "support:guide", "load_case", "case:attr").is_none());
-        assert!(support_action(&v, "support:oneway", "load_case", "case:attr").is_none());
-        assert!(!results(&v).iter().any(|r| r["kind"] == "nonlinear_support_final_reaction" && r["entity_ref"] == "support:oneway"));
-        assert_eq!(diag(&v, "SUPPORT_ACTION_ATTRIBUTION_WITHHELD").len(), 2);
+        assert!(diag(&v, "SUPPORT_ACTION_ATTRIBUTION_WITHHELD").is_empty());
+        let guide = case_action(&v, "support:guide", "case:attr");
+        let stop = case_action(&v, "support:oneway", "case:attr");
+        close(guide[1] + stop[1], 1000.0, 1000.0, "the two supports carry the tip load");
     }
 }
 
@@ -621,7 +589,6 @@ fn m05_ambiguous_attribution_is_withheld_not_zero_filled() {
 /// are neither withheld nor refused. Each publishes its own force: the gap with
 /// the smaller clearance is the one stop of that sense that can bear, so the
 /// other carries exactly zero, and the anchor and the two gaps balance the load.
-#[cfg(swbpipe_replay)]
 #[test]
 fn m05_two_nonlinear_devices_on_one_dof_publish_their_own_forces() {
     let gap = |id: &str, gap: f64| json!({"id":id,"node":"node:b","family":"nonlinear","restraints":[],"provenance":"t0r",
@@ -630,8 +597,6 @@ fn m05_two_nonlinear_devices_on_one_dof_publish_their_own_forces() {
     for mode in MODES {
         let v = solved(&wire, mode);
         assert_contract(&v);
-        let withheld = v["contract_evidence"]["preview_cases"][0]["support_attribution"]["withheld"].as_array().unwrap();
-        assert!(withheld.is_empty(), "{withheld:?}");
         assert!(diag(&v, "SUPPORT_ACTION_ATTRIBUTION_WITHHELD").is_empty());
         for id in ["support:g1", "support:g2"] {
             assert!(results(&v).iter().any(|r| r["kind"] == "nonlinear_support_final_reaction" && r["entity_ref"] == id), "{id} row");
@@ -642,7 +607,6 @@ fn m05_two_nonlinear_devices_on_one_dof_publish_their_own_forces() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn m05_combinations_recompute_magnitudes_and_envelope_components() {
     let refs = refs();
@@ -687,13 +651,12 @@ fn m05_combinations_recompute_magnitudes_and_envelope_components() {
         let pa = &c2["A1_plus_A2_anchor"];
         let e: Vec<f64> = vec3(&pa["F"]).into_iter().chain(vec3(&pa["M"])).collect();
         close6(support_action(&v, "support:a", "combination", "comb:plus").unwrap(), &e, NO_FROZEN_SCALE, NO_FROZEN_SCALE, "A1+A2 anchor");
-        assert_eq!(diag(&v, "PREVIEW_HEADLINE_SCOPE_LOAD_CASES").len(), 1);
+        assert_eq!(diag(&v, "EXACT_COMBINATION_DERIVED_FROM_CASE_RESULTS").len(), 6);
         assert_eq!(diag(&v, "COMBINATION_STRESS_MAXIMUM_UNAVAILABLE").len(), 6);
         assert!(v["summary"]["max_displacement"]["result_ref"].as_str().unwrap().contains("loadcase") || v["summary"]["max_displacement"]["result_ref"] == "result:disp:node-b");
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn constant_effort_counted_once_and_gated_when_factors_do_not_sum_to_one() {
     let ce = r2()["REF-CE"].clone();
@@ -721,11 +684,14 @@ fn constant_effort_counted_once_and_gated_when_factors_do_not_sum_to_one() {
         // Non-consuming variant.
         let v = solved(&cantilever(vec![ce_support(&[])], json!([case("case:W1", json!([force("w1", "node:b", "global_y", -1000.0)]))]), json!([])), mode);
         let nc = &ce["non_consuming_variant"];
-        assert!(support_action(&v, "support:ce", "load_case", "case:W1").is_none());
-        assert_eq!(v["contract_evidence"]["preview_cases"][0]["support_attribution"]["withheld"][0], json!({"support_id":"support:ce","reason":"CONSTANT_EFFORT_NOT_CONSUMED"}));
+        assert_eq!(case_action(&v, "support:ce", "case:W1"), [0.0; 6]);
+        for kind in ["force", "moment"] {
+            assert_eq!(magnitude(&v, "support:ce", kind, "load_case", "case:W1"), 0.0);
+        }
+        assert!(!results(&v).iter().any(|r| r["kind"] == "constant_effort_support_applied_load"));
         let e: Vec<f64> = vec3(&nc["anchor_F_W1"]).into_iter().chain(vec3(&nc["anchor_M_W1"])).collect();
         close6(case_action(&v, "support:a", "case:W1"), &e, NO_FROZEN_SCALE, NO_FROZEN_SCALE, "non-consuming anchor");
-        assert_eq!(diag(&v, "CONSTANT_EFFORT_NOT_CONSUMED").len(), 1);
+        assert_eq!(diag(&v, "SUPPORT_CONSTANT_EFFORT_NOT_CONSUMED").len(), 1);
     }
 }
 
@@ -733,7 +699,6 @@ fn constant_effort_counted_once_and_gated_when_factors_do_not_sum_to_one() {
 /// `factor_sum_within_unit_tolerance`): the exact dyadic sum of the binary64 factors,
 /// admitted iff |sum - 1| <= 64*epsilon = 2^-46, compared exactly, with no sum(|f|)
 /// scaling. "before" is main `b7cbcf411d`'s rounded, sum(|f|)-scaled test.
-#[cfg(swbpipe_replay)]
 #[test]
 fn constant_effort_gate_uses_the_exact_unit_factor_sum() {
     const P52: f64 = 4_503_599_627_370_496.0; // 2^52, inside the checked-JSON safe-integer domain
@@ -826,7 +791,6 @@ fn constant_effort_gate_uses_the_exact_unit_factor_sum() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn nonlinear_mechanics_combinations_are_withheld_subtraction_kept() {
     let nl = r2()["REF-NL-C3"].clone();
@@ -853,15 +817,20 @@ fn nonlinear_mechanics_combinations_are_withheld_subtraction_kept() {
         // Slice 1a §2.1: the admitted subtraction states its operands, each with its
         // case's own numerical-quality record; the withheld mechanics one has none.
         let quality = |case: &str| v["numerical_quality"]["cases"].as_array().unwrap().iter().find(|c| c["basis_ref"]["ref_id"] == case).unwrap().clone();
-        let operand = |case: &str| json!({"load_case_id": case, "modulus_basis_ref": null, "modulus_basis_temperature": null, "numerical_quality": quality(case)});
-        assert_eq!(v["contract_evidence"]["combination_operands"], json!([{"combination_id": "comb:diff", "basis": "result_state_subtraction",
-            "expression": {"minuend_id": "case:P1", "subtrahend_id": "case:P2"}, "operands": [operand("case:P1"), operand("case:P2")],
-            "standing": "derived_from_case_results"}]));
+        let records = v["contract_evidence"]["exact_combinations"].as_array().unwrap();
+        let diff = records.iter().find(|r| r["combination_id"] == "comb:diff").unwrap();
+        assert_eq!(diff["basis"], "result_state_subtraction");
+        assert_eq!(diff["expression"], json!({"minuend_id":"case:P1","subtrahend_id":"case:P2"}));
+        assert_eq!(diff["standing"], "derived_from_case_results");
+        assert_eq!(diff["operands"].as_array().unwrap().len(), 2);
+        for (i, case) in ["case:P1", "case:P2"].iter().enumerate() {
+            assert_eq!(diff["operands"][i]["load_case_id"], *case);
+            assert_eq!(diff["operands"][i]["numerical_quality"], quality(case));
+        }
         assert!(!combination_rows(&v, "comb:diff").iter().any(|r| r["kind"].as_str().unwrap().starts_with("nonlinear")));
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn mixed_modulus_mechanics_combination_is_withheld() {
     let mut cases = json!([case("case:cold", json!([force("c", "node:b", "global_y", 1000.0)])), case("case:hot", json!([force("h", "node:b", "global_y", 1000.0)]))]);
@@ -895,12 +864,41 @@ fn sif(k: Option<f64>) -> Value {
     m
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
-fn m08_marker_intensified_measure_matches_references_and_never_combines() {
-    let r = r2();
-    let il = &r["REF-I-L"];
-    let m08 = &refs()["REF-M08-L"];
+fn m08_chord_stresses_use_the_two_stresses_at_the_same_pipe_end() {
+    // Why: Checking only nonzero stresses would miss the chord end that carries torsion alone.
+    fn end(v: &Value, case: &str, pipe: &str, location: &str) -> f64 {
+        let at = |r: &Value| basis(r) == ("load_case", case) && r["metadata"]["location"] == location;
+        let mut measures = results(v).iter().filter(|r| r["kind"] == "component_equal_factor_intensified_bending_stress_v1"
+            && r["entity_ref"] == "component:bend" && at(r));
+        let row = measures.next().expect("chord stress");
+        assert!(measures.next().is_none());
+        assert_eq!(row["unit"], "Pa");
+        assert_eq!(row["metadata"]["component"], "equal_factor_intensified_bending_stress");
+        assert_eq!(row["metadata"]["coordinate_system"], "pipe_section");
+        assert!(row["metadata"]["basis"].as_str().unwrap().ends_with("; section_basis=nominal_section"));
+        let links = row["source_result_refs"].as_array().unwrap();
+        assert_eq!(links.len(), 2);
+        assert_ne!(links[0], links[1]);
+        let mut bending = [0.0; 2];
+        for (i, axis) in ["y", "z"].iter().enumerate() {
+            let kind = format!("element_local_bending_normal_stress_{axis}");
+            let mut sources = results(v).iter().filter(|s| s["entity_ref"] == pipe && s["kind"] == kind && at(s));
+            let source = sources.next().expect("local bending stress");
+            assert!(sources.next().is_none());
+            assert_eq!(links[i], source["id"]);
+            assert_eq!(source["unit"], "MPa");
+            assert!(source["metadata"]["basis"].as_str().unwrap().ends_with("; section_basis=nominal_section"));
+            bending[i] = num(&source["value"]);
+        }
+        let value = num(&row["value"]);
+        close(value, 1.15 * bending[0].hypot(bending[1]) * 1e6, NO_FROZEN_SCALE, "linked chord stresses");
+        value
+    }
+
+    let reference = r2();
+    let l1 = &reference["REF-I-L"]["L1_load_c_Fz_1000"];
+    let l2 = &reference["REF-I-L"]["L2_load_c_F_1000_0_1000"];
     let cases = json!([
         case("case:down", json!([force("down", "node:c", "global_z", -1000.0)])),
         case("case:up", json!([force("up", "node:c", "global_z", 1000.0)])),
@@ -908,51 +906,31 @@ fn m08_marker_intensified_measure_matches_references_and_never_combines() {
     ]);
     let combos = json!([mechanics("comb:updown", &[("case:up", 1.0), ("case:down", 1.0)])]);
     for mode in MODES {
-        let mut previous: Option<Vec<f64>> = None;
+        let mut previous = None;
         for k in [Some(1.08), Some(2.16), None] {
             let v = solved(&l_model(sif(k), cases.clone(), combos.clone()), mode);
-            let l1 = &il["L1_load_c_Fz_1000"];
-            let bc = intensified_for(&v, "pipe:b-c", "end_i", "case:up");
-            let ab = intensified_for(&v, "pipe:a-b", "end_j", "case:up");
-            assert_eq!((bc.len(), ab.len()), (1, 1));
-            close(bc[0], num(&l1["pipe_bc_end_i_Pa"]), 0.0, "L1 b-c");
-            close(ab[0], 0.0, num(&l1["pipe_ab_end_j_Pa"]["zero_scale"]), "L1 a-b torsion only");
-            let l2 = &il["L2_load_c_F_1000_0_1000"];
-            let bc2 = intensified_for(&v, "pipe:b-c", "end_i", "case:L2")[0];
-            let ab2 = intensified_for(&v, "pipe:a-b", "end_j", "case:L2")[0];
-            close(bc2, num(&l2["pipe_bc_end_i_Pa"]), 0.0, "L2 b-c");
-            close(ab2, num(&l2["pipe_ab_end_j_Pa"]), 0.0, "L2 a-b");
+            let pair = |case| [end(&v, case, "pipe:a-b", "end_j"), end(&v, case, "pipe:b-c", "end_i")];
+            let [up, down, both] = [pair("case:up"), pair("case:down"), pair("case:L2")];
+            for [ab, bc] in [up, down] {
+                close(ab, 0.0, num(&l1["pipe_ab_end_j_Pa"]["zero_scale"]), "L1 a-b torsion only");
+                close(bc, num(&l1["pipe_bc_end_i_Pa"]), 0.0, "L1 b-c");
+            }
+            close(both[0], num(&l2["pipe_ab_end_j_Pa"]), 0.0, "L2 a-b");
+            close(both[1], num(&l2["pipe_bc_end_i_Pa"]), 0.0, "L2 b-c");
             for control in ["negative_control_abs_sum_bc_Pa", "negative_control_with_k_bc_Pa"] {
-                assert!((bc2 - num(&l2[control])).abs() > 1.0, "{control}");
+                assert!((both[1] - num(&l2[control])).abs() > 1.0, "{control}");
             }
             for control in ["negative_control_axial_added_unintensified_ab_Pa", "negative_control_axial_added_intensified_ab_Pa"] {
-                assert!((ab2 - num(&l2[control])).abs() > 1.0, "{control}");
+                assert!((both[0] - num(&l2[control])).abs() > 1.0, "{control}");
             }
-            let values = vec![bc[0], ab[0], bc2, ab2];
-            if let Some(p) = &previous {
-                assert_eq!(p, &values, "k must not change the intensified measure");
-            }
-            previous = Some(values);
-            // Never combined; the up+down combination is zero everywhere.
             assert!(combination_rows(&v, "comb:updown").iter().all(|r| r["kind"] != "component_equal_factor_intensified_bending_stress_v1"));
-            assert_eq!(diag(&v, "COMBINATION_INTENSIFIED_STRESS_UNAVAILABLE").len(), 1);
-            let zs = &r["zero_scales_rev1"]["REF-M08-L.combination_zero_rows"];
-            for row in combination_rows(&v, "comb:updown") {
-                let scale = match row["unit"].as_str().unwrap() { "N" => num(&zs["force_N"]), "N*m" => num(&zs["moment_Nm"]), "MPa" => num(&zs["stress_Pa"]) / 1e6, _ => 1.0 };
-                close(num(&row["value"]), 0.0, scale, &format!("up+down {}", row["id"]));
+            if let Some(first) = previous.replace([up, down, both]) {
+                assert_eq!(first, [up, down, both], "flexibility must not change the chord stress");
             }
-            // Per-case maximum and headline under the tie rule.
-            close(maximum(&v, "pipe:a-b", "case:up").unwrap(), num(&m08["per_case_circular_normal_max_Pa"]), 0.0, "M08 a-b max");
-            assert_eq!(v["summary"]["component_stress_modifier_count"], json!(6));
-            assert_eq!(diag(&v, "COMPONENT_EQUAL_FACTOR_INTENSIFICATION_APPLIED").len(), 6);
         }
     }
-    // No SIF: no row and an info diagnostic, no default factor.
-    let v = solved(&l_model(json!({"flexibility_factor_user_value":{"value":1.08,"unit":"none"},"source_reference":"t0r"}), json!([case("case:up", json!([force("up", "node:c", "global_z", 1000.0)]))]), json!([])), PreviewSolverMode::SparseInteractive);
-    assert!(intensified(&v, "component:bend", "end_i", "case:up").is_empty() && intensified(&v, "component:bend", "end_j", "case:up").is_empty());
-    assert_eq!(diag(&v, "COMPONENT_INTENSIFICATION_SIF_NOT_SUPPLIED").len(), 1);
-    assert_eq!(v["summary"]["component_stress_modifier_count"], json!(0));
 }
+
 
 #[test]
 fn m08_headline_tie_rule() {
@@ -1023,7 +1001,6 @@ fn arc_model(k: f64, yref_bc: [f64; 3], sif_value: Option<f64>) -> Value {
     )
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn b1_arc_signed_rows_frames_and_arc_maximum() {
     let u4a: Value = serde_json::from_str(include_str!("../../../reference/validation/references/t4_u4a/oracle.json")).unwrap();
@@ -1061,7 +1038,7 @@ fn b1_arc_signed_rows_frames_and_arc_maximum() {
             let es = &b1["endpoint_stress_rows_tangent_frame"];
             let stress = |kind: &str, location: &str| {
                 let row = results(&v).iter().find(|r| r["kind"] == kind && r["entity_ref"] == "pipe:b-c" && r["metadata"]["location"] == location).unwrap();
-                assert_eq!(row["metadata"]["basis"], "nominal_straight_beam_formula_on_arc_resultants");
+                assert_eq!(row["metadata"]["basis"], "recovered_from_local_element_stiffness; section_basis=nominal_section");
                 num(&row["value"]) * 1e6
             };
             let zs = num(&es["zero_scale_Pa"]);
@@ -1073,9 +1050,10 @@ fn b1_arc_signed_rows_frames_and_arc_maximum() {
             assert!(maximum(&v, "pipe:b-c", "case:z").is_some(), "arc maximum");
             let row = results(&v).iter().find(|r| r["kind"] == "pipe_elastic_normal_stress_maximum_v2" && r["entity_ref"] == "pipe:b-c").unwrap();
             assert!(row["metadata"]["sign_convention"].as_str().unwrap().contains("along the arc"), "{row}");
-            assert!(!v["summary"]["max_open_formula_stress"].is_null(), "the headline covers the arc");
-            assert_eq!(v["contract_evidence"]["preview_cases"][0]["stress_maximum_coverage"]["outside_domain_pipe_ids"], json!([]));
-            assert!(diag(&v, "PREVIEW_STRESS_HEADLINE_WITHHELD").is_empty());
+            assert!(!stress_headline(&v).is_null(), "the headline covers the arc");
+            let coverage = evidence_cases(&v)[0]["stress_maximum_coverage"].as_array().unwrap();
+            assert!(coverage.iter().any(|r| r["section_basis"] == "nominal_section" && r["complete"] == true));
+            assert!(diag(&v, "EXACT_STRESS_GOVERNING_MAXIMUM_UNAVAILABLE").is_empty());
             assert!(!results(&v).iter().any(|r| r["kind"] == "component_equal_factor_intensified_bending_stress_v1"), "NOTE-1");
             assert_eq!(diag(&v, "COMPONENT_STRESS_INTENSIFICATION_NOT_APPLIED").len(), 1);
             assert!(diag(&v, "CURVED_BEND_TANGENT_DISCONTINUITY").is_empty(), "consistent arc has no warning");
@@ -1221,19 +1199,6 @@ fn imposed_displacement_on_a_support_solves_on_the_pressure_free_route() {
     }
 }
 
-#[cfg(swbpipe_replay)]
-#[test]
-fn blocked_envelope_carries_empty_preview_evidence() {
-    let mut wire = cantilever(vec![], json!([case("case:x", json!([force("f", "node:b", "global_y", 100.0)]))]), json!([]));
-    wire["model"]["supports"] = json!([]);
-    let v = solve(&wire, PreviewSolverMode::SparseInteractive);
-    assert_eq!(v["status"]["mechanics"], "MODEL_INCOMPLETE");
-    assert_eq!(v["contract_evidence"], json!({"preview_cases": [], "combination_gates": []}));
-    assert_eq!(v["formulation_basis"]["profile_id"], "product_preview_mechanics_v1");
-    let limitations=v["formulation_basis"]["limitations"].as_array().unwrap();
-    assert!(limitations.iter().any(|text|text.as_str().unwrap().contains("recovered at 128-bit precision")));
-    assert!(limitations.iter().any(|text|text.as_str().unwrap().contains("re-formed system")));
-}
 
 fn invented_demo_without_pressure() -> Value {
     let mut model: Value = serde_json::from_str(include_str!("../../../../fixtures/product_preview/invented_preview_model.json")).unwrap();
@@ -1248,7 +1213,6 @@ fn invented_demo_without_pressure() -> Value {
 /// both modes, neither solved nor converted. (Its old element was not in moment
 /// equilibrium: k*du*L = 900000 * 3.3254e-4 m * 2.2 m = 658.44 N*m about Y in
 /// L-100, by hand statics; the element is deleted, not repaired.)
-#[cfg(swbpipe_replay)]
 #[test]
 fn joint_element_without_moment_coupling_is_refused() {
     let model = invented_demo_without_pressure();
@@ -1260,7 +1224,7 @@ fn joint_element_without_moment_coupling_is_refused() {
         assert_eq!(d.len(), 1);
         assert_eq!(d[0]["severity"], "blocking");
         assert_eq!(d[0]["affected_refs"], json!(["component:C-150", "pipe:P-130"]));
-        assert_eq!(v["contract_evidence"], json!({"preview_cases": [], "combination_gates": []}));
+        assert_eq!(v["contract_evidence"], json!({"pressure": [], "connector": [], "exact_cases": []}));
     }
     // Every legacy shape is refused, in both modes: lateral, axial/rotational
     // only, zero lateral, zero length, any consumption other than the
@@ -1353,7 +1317,6 @@ fn joint_element_without_moment_coupling_is_refused() {
 /// diagnostics must still give a blocked envelope that satisfies S1 §9. The later
 /// case fails by non-convergence at the product's cap (`iteration_cap_chain`); it
 /// used to fail on two gaps sharing a DOF, which now solve (DEL-04-04 REQ-014).
-#[cfg(swbpipe_replay)]
 #[test]
 fn blocked_envelope_after_a_later_case_fails_keeps_its_reason_and_no_dangling_refs() {
     let mut wire = l_model(sif(Some(1.08)), json!([
@@ -1365,7 +1328,7 @@ fn blocked_envelope_after_a_later_case_fails_keeps_its_reason_and_no_dangling_re
         let v = solve(&wire, mode);
         assert_eq!(v["status"]["mechanics"], "MODEL_INCOMPLETE");
         assert!(results(&v).is_empty());
-        assert_eq!(v["contract_evidence"], json!({"preview_cases": [], "combination_gates": []}));
+        assert_eq!(v["contract_evidence"], json!({"pressure": [], "connector": [], "exact_cases": []}));
         let all = v["diagnostics"].as_array().unwrap();
         assert!(all.iter().any(|d| d["severity"] == "blocking"), "blocking reason kept");
         // The means: the later case fails by non-convergence at the cap, not by a refusal
@@ -1379,7 +1342,6 @@ fn blocked_envelope_after_a_later_case_fails_keeps_its_reason_and_no_dangling_re
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn invented_demo_model_renders_completely() {
     // The derived demo: legacy pressure removed and the refused joint C-150 removed.

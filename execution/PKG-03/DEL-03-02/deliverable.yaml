@@ -21,7 +21,6 @@ checks:
   - product/crates/case-solving/src/s11f_tests.rs
   - product/crates/case-solving/src/s11g_tests.rs
   - product/runner/src/benchmark_binding.rs
-  - product/runner/verification/route_bindings.py
   - product/runner/verification/test_one_route.py
   - product/runner/verification/engineering/__init__.py
   - product/runner/verification/expected/__main__.py

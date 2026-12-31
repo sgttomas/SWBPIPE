@@ -138,15 +138,10 @@ class ExtractionTests(unittest.TestCase):
               patch.object(replay, "bound_records", return_value=dict.fromkeys(range(1839))),
               patch.object(extraction.numbers, "compare", return_value={}),
               patch.object(replay, "conversions", side_effect=lambda _: Counter()),
-              patch.object(extraction, "ThreadPoolExecutor") as threads,
-              patch.object(extraction.held, "verify") as held):
+              patch.object(extraction, "ThreadPoolExecutor") as threads):
             pool = threads.return_value.__enter__.return_value
             pool.map.return_value = [counts]
             self.assertEqual(extraction.compare(builds)["values"], 1194056)
-            held.assert_called_once_with(rows, builds)
-            held.side_effect = ValueError("missing standing")
-            with self.assertRaisesRegex(ValueError, "missing standing"):
-                extraction.compare(builds)
             for name in counts:
                 lost = deepcopy(counts)
                 lost[name] -= 1

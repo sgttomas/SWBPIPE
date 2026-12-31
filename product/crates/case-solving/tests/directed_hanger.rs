@@ -406,8 +406,6 @@ fn directed_hanger_rows_are_accepted_by_the_model_bound_reader() {
         let case = case(&reference, id);
         for scale in [1.0, 1.0e-160, 1.0e-200] {
             for (route, reader) in [
-                #[cfg(swbpipe_replay)]
-                (Route::PressureFree, "preview-physics"),
                 (Route::Exact, "pressure"),
             ] {
                 let document = with_direction(&case, scaled_direction(&case, scale), route);

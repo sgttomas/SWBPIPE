@@ -2,10 +2,13 @@
 from copy import deepcopy
 import unittest
 
+from product.reference.archive import identity
 from product.reference.comparison import compare_expected
 from . import measurement
 from .measurement_readers import Arc, Reducer, MAXIMUM
 from .expected.current import CurrentReport
+from .expected.report import Report
+from .expected import accounting, deferred, hanger
 
 
 def reply(value=1.0, state=1.0, quality="checks_passed"):
@@ -17,6 +20,49 @@ def reply(value=1.0, state=1.0, quality="checks_passed"):
 
 
 class Measurement(unittest.TestCase):
+    def test_only_the_named_withholding_can_account_for_the_three_held_targets(self):
+        source, key, case = deferred.HELD
+        env = reply()["Ok"]
+        finding = dict(code=deferred.WITHHELD, affected_refs=[case], severity="warning")
+        env["diagnostics"] = [finding]
+        seen = hanger.withholding(env)
+        for change in (dict(diagnostics=[]), dict(diagnostics=[finding, finding]),
+                       dict(diagnostics=[dict(finding, affected_refs=["other"])]),
+                       dict(diagnostics=[dict(finding, severity="blocking")]),
+                       dict(contract_evidence=dict(held_status_derivation=[{}])),
+                       dict(contract_evidence=dict(held_status_derivation=[])),
+                       dict(results=[dict(id="result:held:replacement")]),
+                       dict(results=[dict(basis_ref=dict(ref_type="combination", ref_id="other"))]),
+                       dict(results=[dict(basis_ref=dict(ref_id=case))])):
+            with self.assertRaises(ValueError):
+                hanger.withholding(dict(env, **change))
+        expected = deferred.held_targets()
+        original = dict(reference=source, request=key, case=case, entry="hanger", combination=True,
+                        obligation=accounting.obligation(dict(values=expected)))
+        self.assertEqual(original["obligation"], "e76737f2ff6bba511d592fff781f8827b7d0c9a7be7d0991e4b940e2291d3a7a")
+        self.assertEqual(identity(expected), "c35a3870ef271c938392ed3c5ab529dda6f4c9a9bdaf1527d2335c643d22e0dd")
+        census = accounting.population([original], [])
+        for report, observations in ((CurrentReport(), [seen]), (Report(), [seen, seen])):
+            report.absent(source, key, case, expected, *observations)
+            row, = report.unpublished
+            self.assertEqual(report.result()["input_census"], census)
+            self.assertFalse(report.cases or report.counts)
+            for cases, absent in (([], []), ([], [row, row]), ([original], [row])):
+                self.assertNotEqual(accounting.population(cases, absent), census)
+            for field in ("id", "unit", "kind", "value"):
+                wrong = [dict(expected[0], **{field: "changed"}), *expected[1:]]
+                with self.assertRaises(ValueError):
+                    accounting.population([], [dict(row, expected=wrong)])
+            for side in ("current",) if len(observations) == 1 else ("earlier", "moved"):
+                with self.assertRaises(ValueError):
+                    accounting.population([], [{k: v for k, v in row.items() if k != side}])
+                with self.assertRaises(ValueError):
+                    accounting.population([], [dict(row, **{side: {}})])
+            for change in (dict(expected=expected[1:]), dict(expected=expected + expected[:1]),
+                           dict(request="other"), dict(case="other")):
+                with self.assertRaises(ValueError):
+                    accounting.population([], [dict(row, **change)])
+
     def test_a_lost_solve_retains_every_missing_result(self):
         before = reply()
         found = measurement.difference(before, dict(Err="refusal"), "m")

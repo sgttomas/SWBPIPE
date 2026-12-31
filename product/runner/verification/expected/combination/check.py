@@ -1085,7 +1085,7 @@ def arithmetic(env, ref):
 
 
 def refusal_cases(run):
-    """The two frozen weak A-1 cases are unsolved in the reference, unlike the 92 other cases."""
+    """Check the original A-1 controls at the sparse value entry, including the restored rotation."""
     matched = set()
     for r in inventory():
         if NL not in r["packages"] or r.get("group"):
@@ -1099,15 +1099,19 @@ def refusal_cases(run):
             continue
         expected = ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]
         for tool in live.builds:
-            data = getattr(tool, "replay", tool).invoke("value", data=encode(r["request"]), timeout=120)
+            data = tool.invoke("value", data=encode(r["request"]), timeout=120)
             outcome = json.loads(data)[1]["Ok"]
-            need(outcome["status"]["mechanics"] == "MODEL_INCOMPLETE" and not outcome["results"], key)
-            need([d["code"] for d in outcome["diagnostics"] if d["severity"] == "blocking"] == expected, key)
+            if key == "load:ROT-BOUNDARY" and not tool.earlier:
+                from ...restored_controls import boundary
+                boundary(r, outcome, key)
+            else:
+                need(outcome["status"]["mechanics"] == "MODEL_INCOMPLETE" and not outcome["results"], key)
+                need([d["code"] for d in outcome["diagnostics"] if d["severity"] == "blocking"] == expected, key)
         matched.add((name, key))
     need(
         matched == {("a1", "load:BOUNDARY"), ("a1", "load:ROT-BOUNDARY")}, "nonconvergent population", matched
     )
-    run.stats[NL]["nonconvergent"] = len(matched)
+    run.stats[NL]["boundary_controls"] = len(matched)
     return matched
 
 

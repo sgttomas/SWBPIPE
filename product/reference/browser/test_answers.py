@@ -130,10 +130,10 @@ class NativeAnswers(unittest.TestCase):
         work = Path(cls.directory.name).resolve()
         product = assurance_run.export(ROOT, changeset.commit(ROOT, "HEAD"), work / "tree", native_inputs=True)
         cls.binary = native_examples.compile_session(product, work / "target", False)
-        cls.observed, cls.historical = conditions.observer(product, work / "target")
+        cls.observed, cls.library_test = conditions.observer(product, work / "target")
 
     def test_independent_resolution_and_comparison(self):
-        counts = conditions.compare_all(self.observed, self.historical, self.binary)
+        counts = conditions.compare_all(self.observed, self.library_test, self.binary)
         self.assertEqual(counts["changed"], 6)
         self.assertEqual(counts["exercised"], 1179)
         self.assertEqual(counts["resolved"], 39)

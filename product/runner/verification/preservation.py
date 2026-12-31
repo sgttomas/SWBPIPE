@@ -1,5 +1,6 @@
 """Decide whether a change preserves independently checked results. Never grant product accuracy."""
 from collections import Counter
+from fractions import Fraction
 
 from .expected import accounting, deferred
 from .expected.population import require
@@ -35,6 +36,24 @@ def index(rows, key):
     return by_id
 
 
+def checked_misses(report):
+    """A failed case can still hide the loss of one of its individual measurements."""
+    misses = index(report["misses"], miss)
+    failures = {}
+    for key, row in index(report["above_tenth"], miss).items():
+        error, limit = Fraction(row["error"]), Fraction(row["limit"])
+        require(row["rule"] == "CON-02" and error * 10 > limit, f"invalid above-tenth use {key}")
+        if error > limit:
+            require(key in misses, f"unreported CON-02 failure {key}")
+            failures[key] = row
+    for key, row in misses.items():
+        if row["criterion"].startswith("CON-02 "):
+            use = failures.get(key)
+            require(use and use["error"] == row["error"] and use["limit"] == row["limit"]
+                    and identical(use["observed"], row["current"]), f"inconsistent CON-02 failure {key}")
+    return misses
+
+
 def attempts(report, unavailable):
     """Follow every unsuccessful retry, including distinct sparse and dense stops."""
     expected = {c["case"]: c for c in unavailable.values() if c["reference"] == deferred.RF}
@@ -66,7 +85,7 @@ def observation(report, census):
     for name in ("coverage_gaps", "issues", "omitted_fields"):
         require(not report[name], f"{name}: {report[name][:2]}")
     groups = index(report["cases"], group)
-    misses = index(report["misses"], miss)
+    misses = checked_misses(report)
     unavailable = index(report["unpublished"], lambda r: (r["reference"], r["request"], r["case"]))
     require(groups and accounting.population(report["cases"], report["unpublished"]) == census,
             "changed independent quantity population")
@@ -83,31 +102,14 @@ def observation(report, census):
     return groups, misses, unavailable
 
 
-def compare_states(previous, row, replayed):
-    """A newly admitted weak case has a first product state and an independently preserved replay state."""
-    key = group(row)
-    if previous["states"] == row["states"]:
-        return
-    proof = replayed.pop((row["request"], row["case"]), None)
-    require(proof and row["entry"] == "combinations" and row["reference"] == "w16_nonlinear_motion"
-            and not row["combination"] and previous["current_passed"] and row["current_passed"]
-            and previous["states"] == proof["replay"] and row["states"] == proof["product"]
-            and row["alternatives"] == proof["alternatives"], f"{key}: changed states")
-    states = [r["states"] for r in row["alternatives"] if not r["values"]]
-    require(len(states) == len(row["alternatives"]) == 2 and previous["states"] in states
-            and row["states"] in states, f"{key}: unrecognized weak reading")
-
-
-def assess(before, after, census, *, transfer, weak_boundaries=()):
+def assess(before, after, census, *, transfer):
     """For the initial move, even resolving an earlier discrepancy would change behaviour."""
     groups, misses, absent = observation(before, census)
     current, failures, missing = observation(after, census)
     require(groups.keys() == current.keys(), "comparison groups changed")
-    require(not (transfer and weak_boundaries), "no new input kinds during transfer")
-    replayed = index(weak_boundaries, lambda r: (r["request"], r["case"]))
     for key, row in current.items():
         previous = groups[key]
-        compare_states(previous, row, replayed)
+        require(previous["states"] == row["states"], f"{key}: changed states")
         for field in ("obligation", "current_count", "alternatives", "criteria", "retained_criteria"):
             require(previous[field] == row[field], f"{key}: changed {field}")
         require(previous.get("reference_assertion") == row.get("reference_assertion"), f"{key}: changed assertion")
@@ -118,11 +120,16 @@ def assess(before, after, census, *, transfer, weak_boundaries=()):
             require(previous["compared"] == row["compared"], f"{key}: changed criteria or expected values")
         if transfer and formed:
             require(previous["operands"] == row["operands"], f"{key}: changed signed operands at transfer")
-    require(not replayed, "unmatched replay state")
     require(absent == missing, "direct inputs, expectations or refusal reasons changed")
     require(attempts(before, absent) == attempts(after, missing), "different direct attempts")
     if transfer:
         require(failures.keys() == misses.keys(), "changed miss population during the move")
+    for key in misses.keys() - failures.keys():
+        address = group(misses[key])
+        old, new = groups[address], current[address]
+        require(old.get("answers") and new.get("answers") and old.get("compared") and new.get("compared")
+                and (old["answers"] != new["answers"] or old["compared"] != new["compared"]),
+                f"unsupported resolution {key}")
     for key, failure in failures.items():
         require(key in misses, f"new miss {key}")
         previous = misses[key]
@@ -133,9 +140,11 @@ def assess(before, after, census, *, transfer, weak_boundaries=()):
         for key, row in current.items():
             require(row.get("answers") and row["answers"] == groups[key].get("answers"),
                     f"{key}: changed publication or SI value during transfer")
+    withheld = int(deferred.HELD in missing)
     return dict(
         requests=after["observed_requests"], groups=len(current), measured=sum(after["measurements"].values()),
         unchanged_misses=len(failures), resolved_misses=len(misses) - len(failures),
-        unformed_inputs=len(missing), unavailable=sum(len(r["expected"]) for r in missing.values()),
+        unformed_inputs=len(missing) - withheld, withheld_combinations=withheld,
+        unavailable=sum(len(r["expected"]) for r in missing.values()),
         numerical_objective_met=after["passed"],
     )

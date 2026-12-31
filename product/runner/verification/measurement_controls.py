@@ -1,4 +1,4 @@
-"""Challenge the measurement through the value entry, including held replay and W8."""
+"""Challenge the measurement through the value entry, including W8."""
 from copy import deepcopy
 import json
 import os
@@ -49,17 +49,15 @@ def guard_trial(product, switched):
     require(item["packages"] == ["t3_r1"] and control_reason(item), "wrong soft-branch control")
     data = encode(item["request"])
     for mode in MODES.values():
-        for route in ("product", "replay"):
-            left, right = (p if route == "product" else p.parent / "historical/release" for p in (product, switched))
-            _, on = measurement.solve(left, data, mode)
-            _, certificate = measurement.solve(right, data, mode, "a")
-            _, guard = measurement.solve(right, data, mode, "g")
-            _, together = measurement.solve(right, data, mode, "ag")
-            require(measurement.exact_publication(on) == measurement.exact_publication(certificate),
-                    f"{key} {mode} {route} certificate changed values")
-            require(measurement.difference(on, guard, key).get("changed") and
-                    measurement.exact_publication(guard) == measurement.exact_publication(together),
-                    f"{key} {mode} {route} did not isolate the guard")
+        _, on = measurement.solve(product, data, mode)
+        _, certificate = measurement.solve(switched, data, mode, "a")
+        _, guard = measurement.solve(switched, data, mode, "g")
+        _, together = measurement.solve(switched, data, mode, "ag")
+        require(measurement.exact_publication(on) == measurement.exact_publication(certificate),
+                f"{key} {mode} certificate changed values")
+        require(measurement.difference(on, guard, key).get("changed") and
+                measurement.exact_publication(guard) == measurement.exact_publication(together),
+                f"{key} {mode} did not isolate the guard")
 
 
 def challenge_publication(reply):
@@ -157,32 +155,6 @@ def switches(product, switched):
     return {"/".join(key): value for key, value in controls.items()}
 
 
-def held_replay(row, model):
-    combinations = {c["id"]: c for c in model["combinations"]
-                    if c.get("subtrahend_support_state") == "minuend_final"}
-    required = bool(combinations) and row["route"] == "replay"
-    require(("held" in row) == required, f"{row['id']} missing or unexpected held replay")
-    if not required:
-        return None
-    trials = row["held"]
-    require(set(trials) == {"on", *measurement.TRIALS}, "incomplete held trials")
-    control = row["id"] == "3622c7eaf461afc523a4ec5e2282221e14e880a07159d2d0b97f9f3bb185422a"
-    for trial, records in trials.items():
-        if control:
-            require(records is None, "unexpected derivation on the held control")
-            continue
-        require(records and len(records) == len(combinations) and
-                {r["combination_id"] for r in records} == combinations.keys(), f"{trial} missing held derivation")
-        for record in records:
-            combo = combinations[record["combination_id"]]
-            require(record["source"]["load_case_id"] == combo["minuend_id"] and
-                    record["target"]["load_case_id"] == combo["subtrahend_id"] and
-                    record["source"]["solver_mode"] == row["mode"] and record["outcome"] and
-                    record["standing"]["kind"], f"{trial} wrong held operands or outcome")
-    return dict(request=row["id"], mode=row["mode"], trials=trials,
-                lost={t: x["lost"] for t, x in row["off"].items() if x.get("lost")})
-
-
 def unique_fields(pairs):
     result = dict(pairs)
     require(len(result) == len(pairs), "duplicate evidence field")
@@ -196,13 +168,11 @@ def census(paths):
     from .replay import bound_ids
 
     items = {row["id"]: row for row in requests() if row.get("reason") != "typed only"}
-    remaining = {(key, mode, route) for key, row in items.items() for mode in MODES.values()
-                 for route in (("product",) if "pressure_contract" in row["request"]["model"] else ("product", "replay"))}
+    remaining = {(key, mode, "product") for key in items for mode in MODES.values()}
     bound = bound_ids(items.values())
     counts = Counter()
     totals = {}
     builds = set()
-    held = []
     recorded_failures = {}
     for path in paths:
         with path.open() as source:
@@ -220,17 +190,6 @@ def census(paths):
                 require(("cases" in row) == record and ("values" in row) == record, "wrong recorded entry or mode")
                 if record:
                     counts.update(requests=1, cases=row["cases"], values=row["values"])
-                replay = held_replay(row, items[row["id"]]["request"]["model"])
-                if replay:
-                    if not held:
-                        for damaged in ({}, {"held": dict(list(row["held"].items())[1:])}):
-                            trial = {k: v for k, v in row.items() if k != "held"}
-                            try:
-                                held_replay(dict(trial, **damaged), items[row["id"]]["request"]["model"])
-                            except ValueError:
-                                continue
-                            raise ValueError("missing held evidence accepted")
-                    held.append(replay)
                 digest = row.pop("observation", None)
                 require(digest == identity(row), f"changed scan evidence {key}")
                 for trial, change in row["off"].items():
@@ -244,8 +203,7 @@ def census(paths):
                                  supports=len(change.get("states", [])), quality="quality" in change,
                                  recorded=len(change.get("recorded", {})))
     require(not remaining, f"missing {len(remaining)} replies")
-    require(len(held) == 14 and len({r["request"] for r in held}) == 7, "incomplete held replay population")
     require((counts["requests"], counts["cases"], counts["values"]) == (1839, 2155, 1194056), "recorded census")
     build, baseline = builds.pop()
     return dict(counts=counts, trials=totals, build=build, baseline=baseline,
-                held=held, recorded_failures=recorded_failures)
+                recorded_failures=recorded_failures)

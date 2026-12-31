@@ -295,7 +295,7 @@ fn solve(wire: &Value, route: Route, mode: PreviewSolverMode, label: &str, scale
     assert!(!out.diagnostics.iter().any(|d| d.code == "LOAD_CATEGORY_PREVIEW_MAPPED"), "{label}: {:?}",
         out.diagnostics.iter().filter(|d| d.code == "LOAD_CATEGORY_PREVIEW_MAPPED").collect::<Vec<_>>());
     // Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
-    if cfg!(swbpipe_replay) || route == Route::Exact {
+    if route == Route::Exact {
         let reader = if route == Route::Preview { "preview-physics" } else { "pressure" };
         let verdict = reader_verdict::validate(reader, &serde_json::to_value(&out).unwrap(), Some(&wire["model"]), None);
         assert_eq!(verdict["ok"], true, "{label}: {verdict}");

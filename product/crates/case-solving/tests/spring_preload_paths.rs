@@ -1,7 +1,5 @@
-//! DEL-04-11 REQ-014 and DEL-04-03 REQ-014: a variable spring hanger's cold
-//! load must be applied exactly once in the held-status solve (RT-A5
-//! `minuend_final`), which reuses the ordinary case force.
-//!
+//! The two ordinary cases apply each cold load once.
+
 //! The model is invented. A cantilever of length L along X is anchored at A;
 //! at its tip B it carries two one-way supports and two variable spring
 //! hangers, each spring a separate record beside its contact:
@@ -95,50 +93,41 @@ fn metres(row: &Value) -> f64 {
     let scale = match row["unit"].as_str().unwrap() { "mm" => 1e-3, "m" => 1.0, u => panic!("{u}") };
     row["value"].as_f64().unwrap() * scale
 }
-/// The one row of `kind` at `entity` under `basis`, held or not.
-fn row<'v>(v: &'v Value, kind: &str, entity: &str, basis: (&str, &str), held: bool) -> &'v Value {
-    let hits: Vec<&Value> = rows(v)
-        .iter()
-        .filter(|r| {
-            r["kind"] == kind && r["entity_ref"] == entity && r["basis_ref"]["ref_type"] == basis.0 && r["basis_ref"]["ref_id"] == basis.1
-                && r["id"].as_str().unwrap().contains(":held:") == held
-        })
-        .collect();
-    assert_eq!(hits.len(), 1, "{kind} {entity} {basis:?} held={held}: {hits:#?}");
+fn row<'v>(v: &'v Value, kind: &str, entity: &str, case: &str) -> &'v Value {
+    let hits: Vec<_> = rows(v).iter().filter(|r| {
+        r["kind"] == kind && r["entity_ref"] == entity && r["basis_ref"]["ref_type"] == "load_case"
+            && r["basis_ref"]["ref_id"] == case
+    }).collect();
+    assert_eq!(hits.len(), 1, "{kind} {entity} {case}: {hits:?}");
     hits[0]
 }
 
-/// The held-status solve: S solved at O's final status. O's own state is the
-/// once-counted one (NL-X bearing, NL-Z lifted), so the held system restrains
-/// UX and frees UZ, and S's held tip displacement is u_z = (-0.5 F_z + F_z)/(k_b + k_z)
-/// with the cold load counted once (it would be 1.5 F_z/(k_b + k_z) counted
-/// twice, and negative not counted). The held NL-X reaction is
-/// 1.5 F_x - F_x = 0.5 F_x, and O - S_held is EXTRA·F_z/(k_b + k_z).
-#[cfg(swbpipe_replay)]
 #[test]
-fn the_held_status_solve_applies_the_cold_load_once() {
+fn the_cases_apply_the_cold_load_once_and_withhold_the_held_difference() {
     let combination = json!([{"id": COMB, "basis": "result_state_subtraction", "minuend_id": "case:O", "subtrahend_id": "case:S",
         "difference_basis": "operating_minus_sustained", "subtrahend_support_state": "minuend_final", "provenance": PROV}]);
     let wire = document(combination, false);
     let stiffness = k_b() + K_Z;
-    let held_uz = 0.5 * F_Z / stiffness;
-    let source_uz = (0.5 + EXTRA) * F_Z / stiffness;
     for mode in MODES {
-        let what = format!("{mode:?}");
-        let v = serde_json::to_value(run_linear_static_preview_value_with_mode(wire.clone(), mode).expect("captured entry")).unwrap();
-        assert_eq!(v["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:#}", v["diagnostics"]);
-        let records = v["contract_evidence"]["held_status_derivation"].as_array().unwrap_or_else(|| panic!("{what}: {:#}", v["diagnostics"]));
-        assert_eq!(records.len(), 1, "{what}");
-        assert_eq!(records[0]["outcome"], "admitted", "{what}: {:#}", records[0]);
-        let held: Vec<(&str, &str)> = records[0]["held"].as_array().unwrap().iter()
-            .map(|h| (h["support_id"].as_str().unwrap(), h["held_state"].as_str().unwrap())).collect();
-        assert_eq!(held, [("support:NL-X", "active"), ("support:NL-Z", "inactive")], "{what}: O's once-counted state is held");
-        let comb = ("combination", COMB);
-        close(metres(row(&v, "global_nodal_displacement_z", "node:b", comb, true)), held_uz, &format!("{what}: held u_z"));
-        close(metres(row(&v, "global_nodal_displacement_z", "node:b", ("load_case", "case:O"), false)), source_uz, &format!("{what}: O's own u_z"));
-        close(metres(row(&v, "global_nodal_displacement_z", "node:b", comb, false)), source_uz - held_uz, &format!("{what}: O - S_held"));
-        let entry = records[0]["held"].as_array().unwrap().iter().find(|h| h["support_id"] == "support:NL-X").unwrap();
-        let reaction = f64::from_bits(u64::from_str_radix(entry["inputs"]["reaction_bits"].as_str().unwrap(), 16).unwrap());
-        close(reaction, 0.5 * F_X, &format!("{what}: held NL-X reaction"));
+        let solved = run_linear_static_preview_value_with_mode(wire.clone(), mode).unwrap();
+        let v = serde_json::to_value(solved).unwrap();
+        assert_eq!(v["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {}", v["diagnostics"]);
+        for (case, factor) in [("case:O", 0.5 + EXTRA), ("case:S", 0.5)] {
+            let uz = row(&v, "global_nodal_displacement_z", "node:b", case);
+            close(metres(uz), factor * F_Z / stiffness, case);
+            for (support, state, force) in [("support:NL-X", 1.0, 0.5 * F_X), ("support:NL-Z", 0.0, 0.0)] {
+                let code = row(&v, "nonlinear_support_active_set_state_code", support, case);
+                assert_eq!(code["value"], state);
+                let reaction = row(&v, "nonlinear_support_final_reaction", support, case);
+                assert_eq!(reaction["unit"], "N");
+                close(reaction["value"].as_f64().unwrap(), force, case);
+            }
+        }
+        let findings: Vec<_> = v["diagnostics"].as_array().unwrap().iter()
+            .filter(|d| d["code"] == "LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD").collect();
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0]["affected_refs"], json!([COMB]));
+        assert!(v["contract_evidence"].get("held_status_derivation").is_none());
+        assert!(rows(&v).iter().all(|r| r["basis_ref"]["ref_id"] != COMB));
     }
 }

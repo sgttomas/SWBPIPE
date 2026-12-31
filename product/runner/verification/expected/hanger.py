@@ -2,15 +2,14 @@
 
 import json
 import math
-import struct
 import sys
 from collections import Counter, defaultdict
 from copy import deepcopy
 from hashlib import sha256
 
-from product.reference.archive import DATA, encode, identity, inventory, lines
+from product.reference.archive import DATA, identity, inventory, lines
 
-from . import binding, live
+from . import binding, deferred, live
 
 PACKAGE = "hanger_sizing"
 REFERENCE = DATA.parent / "validation/references" / PACKAGE
@@ -495,6 +494,19 @@ def superposition(per_route, block):
             yield trial
 
 
+def withholding(env):
+    case = deferred.HELD[2]
+    require(env["status"]["mechanics"] == "MECHANICS_SOLVED"
+            and "held_status_derivation" not in (env.get("contract_evidence") or {})
+            and not any((r.get("basis_ref") or {}).get("ref_id") == case
+                        or (r.get("basis_ref") or {}).get("ref_type") == "combination"
+                        or ":held:" in r.get("id", "") for r in env["results"]),
+            "unexpected held result or derivation")
+    findings = [d for d in env["diagnostics"] if d["code"] == deferred.WITHHELD]
+    require(len(findings) == 1 and findings[0].get("severity") == "warning" and findings[0]["affected_refs"] == [case], "missing named withholding")
+    return dict(reason=findings[0]["code"], affected_refs=findings[0]["affected_refs"])
+
+
 def held(item, pair):
     key = item["id"]
     d = 0.12
@@ -510,44 +522,8 @@ def held(item, pair):
             "NL-Z.reaction", 0, lambda rows: find(rows, "nonlinear_support_final_reaction", "support:NL-Z")
         )
         yield trial
-    # Why: Only D-4 supplies the held derivation. The two case trials above must use the product.
-    if any(getattr(tool, "restored", False) for tool in live.builds):
-        pair = [json.loads(tool.replay.invoke("value", data=encode(item["request"])))[1]["Ok"]
-                if getattr(tool, "restored", False) else env
-                for tool, env in zip(live.builds, pair, strict=True)]
-    trial = Trial(key, "comb:o-s-held", "spring_preload_paths.rs", pair, combination=True)
-    for env, rows in zip(pair, trial.rows, strict=True):
-        (record,) = env["contract_evidence"]["held_status_derivation"]
-        entries = record["held"]
-        require(
-            record["outcome"] == "admitted"
-            and len(entries) == 2
-            and {h["support_id"]: h["held_state"] for h in entries} == expected_states,
-            "held states",
-        )
-        (entry,) = [h for h in entries if h["support_id"] == "support:NL-X"]
-        bits = bytes.fromhex(entry["inputs"]["reaction_bits"])
-        rows.append(
-            dict(
-                id="held.inputs.reaction_bits",
-                kind="held_x_reaction",
-                entity_ref="support:NL-X",
-                value=struct.unpack(">d", bits)[0],
-                unit="N",
-            )
-        )
-    for is_held, factor in ((True, 0.5), (False, 0.25)):
-
-        def value(rows):
-            return find(
-                [r for r in rows if "id" in r and (":held:" in r["id"]) == is_held], DISP + "z", "node:b"
-            )
-
-        trial.measure(
-            "held.uz" if is_held else "difference.uz", factor * 800 / stiffness, value, displacement=True
-        )
-    trial.measure("held.NL-X", 500, lambda rows: find(rows, "held_x_reaction", "support:NL-X"))
-    yield trial
+    require(key == deferred.HELD[1] and len(pair) == len(live.builds) in (1, 2), "missing held input or build")
+    live.report.absent(*deferred.HELD, deferred.held_targets(), *(withholding(env) for env in pair))
 
 
 def two_span(item, pair):
@@ -772,6 +748,10 @@ def expected_set(planned, rows):
     values = Counter()
     states_seen = Counter()
     selectors = set()
+    (held_row,) = [r for r in live.report.unpublished if r["reference"] == deferred.HELD[0]]
+    deferred.check_held(held_row)
+    members[stage(held_row["reference"])] += 1
+    values[stage(held_row["reference"])] += len(held_row["expected"])
     for t in planned:
         basic = t.basic
         key = (basic["request"], basic["case"], basic["reference"])
@@ -961,7 +941,8 @@ def check(source_pairs, *, adverse=False, details=False):
         "values_from_frozen_files": sum(
             count[k] for k in ("r125_derived_solves", "ex_sizing", "preload", "preload_directed")
         ),
-        "solver_readings": sum(v[0] for k, v in sizes.items() if k != "failure_signature"),
+        "solver_readings": sum(stage(t.basic["reference"]) != "failure_signature" for t in planned),
+        "withheld": deferred.HELD,
         "solver_values": sum(v for k, v in count.items() if k != "failure_signature"),
         "reference_families": sizes,
         "separate_ledger_omissions": sizes["failure_signature"],

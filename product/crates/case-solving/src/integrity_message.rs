@@ -3,10 +3,7 @@ use super::PreviewModel;
 use open_pipe_stress_frame_kernel::structural::StructuralReport;
 use open_pipe_stress_frame_kernel::open_pipe_stress_nonlinear_integration::product_equilibrium::ProductEquilibriumReport;
 
-#[cfg(not(swbpipe_replay))]
 use current as text;
-#[cfg(swbpipe_replay)]
-use historical as text;
 
 #[cfg(test)]
 thread_local! {
@@ -30,7 +27,6 @@ pub(crate) fn unproven_gap(
     text::unproven_gap(model, case, reason, report, equilibrium)
 }
 
-#[cfg(not(swbpipe_replay))]
 mod current {
     use super::*;
     use open_pipe_stress_frame_kernel::structural::ResidualRow;
@@ -84,19 +80,5 @@ mod current {
             "Load case {} has a gap support whose open or closed state could not be confirmed by an exact comparison ({reason}). The ordinary checks of equilibrium, support states, contact and sliding passed. Use the results of this case for inspection only. {} {}",
             clip(case), solve(model, report), balance(model, equilibrium)
         )
-    }
-}
-
-// Why: Replay must reproduce the earlier version's bytes, and that version printed both reports whole.
-#[cfg(swbpipe_replay)]
-mod historical {
-    use super::*;
-
-    pub(super) fn exact_gap(_: &PreviewModel, case: &str, report: &StructuralReport, equilibrium: &ProductEquilibriumReport) -> String {
-        format!("Load case {case} selected represented-exact-ratio global displacement and support reactions, while member fields are recovered from projected binary64 displacement. The ordinary structural report is a preprojection precondition, and selected-public-displacement equilibrium does not prove exact-ratio equilibrium or complete field recovery. Mixed recovery remains numerically unresolved and unavailable for Current reliance; computed loop and quantity rows remain inspection evidence only. Ordinary structural precondition: {report:?}; selected-public-displacement equilibrium: {equilibrium:?}")
-    }
-
-    pub(super) fn unproven_gap(_: &PreviewModel, case: &str, reason: &str, report: &StructuralReport, equilibrium: &ProductEquilibriumReport) -> String {
-        format!("Load case {case} retains source-bound ordinary binary64 mechanics for inspection only: strict-gap proof is unavailable ({reason}). Ordinary original-system equilibrium, returned-state classifier, separate zero count/cap/contact/sliding checks passed. Delta rows retain their scoped observation/policy metadata; no universal delta acceptance is asserted. Exact-gap and recovery qualification remain unresolved; these rows do not grant Current or downstream qualified use. Ordinary structural report: {report:?}; ordinary selected-state equilibrium: {equilibrium:?}")
     }
 }

@@ -65,7 +65,7 @@ def reconcile(before, after, transfer):
 
 def reactions(envelope, model, straight, mode, *, product_route=False):
     if product_route:
-        from ..route_replay import exact
+        from ..product_source import exact
 
         exact(envelope, "annular " + straight)
         return reaction_rows(envelope, model, mode)
@@ -128,11 +128,7 @@ def compare(body, case, reference, observed):
 
 
 def check(inputs, *, product_route=False):
-    from ..route_bindings import direct_entries
-
-    for builds, product in direct_entries(live.builds):
-        report = _check(inputs, builds, product or product_route)
-    return report
+    return _check(inputs, live.builds, product_route or not any(b.earlier for b in live.builds))
 
 
 def _check(inputs, builds, product_route):

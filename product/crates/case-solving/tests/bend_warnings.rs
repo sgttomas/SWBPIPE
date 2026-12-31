@@ -1,5 +1,4 @@
 //! A bend solves with a warning where it meets its pipe at a kink, and with a note when it has no stress factor.
-#![cfg(not(swbpipe_replay))]
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
 use std::f64::consts::FRAC_PI_2;

@@ -690,7 +690,7 @@ impl StraightPipeElement {
         uniform_loads: &[SpannedGlobalUniformLoad],
         point_forces: &[GlobalPointForce],
     ) -> Result<[f64; ELEMENT_DOF], StraightPipeError> {
-        if REPLAY_FULL_SPAN_ACTIONS || !uniform_loads.iter().any(|load| load.span == UniformLoadSpan::full()) {
+        if !uniform_loads.iter().any(|load| load.span == UniformLoadSpan::full()) {
             return self.projected_loads(uniform_loads, point_forces);
         }
         let frame = self.frame_element()?;
@@ -1544,8 +1544,6 @@ fn local_axial_effect_terms(
     Ok(terms)
 }
 
-// Why: D-4 must reproduce the original projected forces and end moments until the pre-removal measurement.
-const REPLAY_FULL_SPAN_ACTIONS: bool = cfg!(swbpipe_replay);
 
 /// One uniform load's own fixed-end terms (formation from one source).
 /// `phi` is the element's [phi_y, phi_z] when it is Timoshenko.
@@ -1565,7 +1563,7 @@ fn spanned_uniform_equivalent_terms(
         q * length * ((b - b.powi(3) + 0.5 * b.powi(4)) - (a - a.powi(3) + 0.5 * a.powi(4)));
     let transverse_j = q * length * ((b.powi(3) - 0.5 * b.powi(4)) - (a.powi(3) - 0.5 * a.powi(4)));
     // Why: Two rounded antiderivatives leave a fictitious joint couple under equal full-span loads.
-    let (rotation_i, rotation_j) = if a == 0.0 && b == 1.0 && !REPLAY_FULL_SPAN_ACTIONS {
+    let (rotation_i, rotation_j) = if a == 0.0 && b == 1.0 {
         let moment = q * length * length / 12.0;
         (moment, -moment)
     } else {

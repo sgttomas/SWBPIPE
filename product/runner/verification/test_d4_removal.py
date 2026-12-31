@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from product.checks import changeset, structure
 from product.reference.archive import DATA, encode, identity, inventory
-from . import contact_change, d4_compare, d4_removal as removal, held
+from . import contact_change, d4_compare, d4_removal as removal
 
 CASES, KERNEL = "product/crates/case-solving/src/", "product/crates/solver-kernel/src/"
 LIB, ROUTE, DRIVER = CASES + "lib.rs", CASES + "old/route.rs", "product/runner/verification/driver.py"
@@ -278,80 +278,38 @@ class CallIdentities(unittest.TestCase):
             d4_compare.check(rows[0], {}, (solved, solved))
 
 
-class Held(unittest.TestCase):
-    """The frozen replies that belong to original held requests, bound to them by their complete models."""
+class DirectBuilds(unittest.TestCase):
+    def test_d4_binds_both_builds_before_generation_and_raw_calls(self):
+        from . import product_source, replay
 
-    def setUp(self):
-        with gzip.open(DATA / "requests.jsonl.gz") as stream:
-            self.requests = held.inputs(json.loads(line) for line in stream)
-        self.documents = {}
-        for name in ("combination_certificate_corpus", "preview_physics_held_status_corpus"):
-            corpus = json.loads((Replies.fixtures / (name + ".json")).read_bytes())
-            self.documents.update({r["name"]: r for r in corpus["documents"]})
-
-    def reply(self, name, start):
-        """The corpora omit only empty lists. Every other field and value must be the original request's."""
-        case = self.documents[name]
-        key, = [k for k in self.requests if k.startswith(start)]
-        data, combo = self.requests[key]
-        model = json.loads(data)["model"]
-        for owner, fields in ((model, ("condition_sets", "sections", "spectra")),
-                              *((m, ["temperature_points"]) for m in model["materials"]),
-                              *((c, ["terms"]) for c in model["combinations"])):
-            for field in fields:
-                self.assertEqual(owner.pop(field), [])
-        self.assertEqual(encode(model), encode(case["model"]))
-        return key, combo, deepcopy(case["document"])
-
-    def judge(self, key, combo, document, steps, measured):
-        held.compare_reply(key, "sparse_interactive", combo, measured,
-                           encode([dict(Ok=[[], []]), dict(Ok=document)]), list(steps))
-
-    def test_every_stage_operand_and_measured_value_is_required(self):
-        for name, start in (("h15c_zero_limit", "8d42b4a93eb6"), ("h16a_input_decision", "fa6ab84fdd51")):
-            key, combo, document = self.reply(name, start)
-            records = document["contract_evidence"]["held_status_derivation"]
-            measured = deepcopy(records)
-            self.judge(key, combo, document, held.STEPS, measured)
-            for step in held.STEPS:
-                with self.subTest(name, missing=step), self.assertRaisesRegex(ValueError, "incomplete held route"):
-                    self.judge(key, combo, document, [s for s in held.STEPS if s != step], measured)
-            with self.assertRaisesRegex(ValueError, "measured derivation"):
-                self.judge(key, combo, document, held.STEPS, None)
-            for change, error in ((dict(source=dict(records[0]["source"], load_case_id="case:other")), "wrong source case"),
-                                  (dict(target=dict(records[0]["target"], load_case_id="case:other")), "wrong target case"),
-                                  (dict(source=dict(records[0]["source"], solver_mode="dense_scrutiny")), "wrong held combination"),
-                                  (dict(combination_id="comb:other"), "wrong held combination")):
-                changed = deepcopy(document)
-                record, = changed["contract_evidence"]["held_status_derivation"]
-                record.update(change)
-                # Why: The measured record has the same fault, so only the original request can show it.
-                with self.subTest(name, change=error), self.assertRaisesRegex(ValueError, error):
-                    self.judge(key, combo, changed, held.STEPS, [record])
-            document["contract_evidence"]["held_status_derivation"] = []
-            with self.assertRaisesRegex(ValueError, "missing held record"):
-                self.judge(key, combo, document, held.STEPS, measured)
-
-    def test_the_request_without_a_derivation_keeps_its_original_reason(self):
-        key, combo, document = self.reply("pf_held", held.NO_DERIVATION[:12])
-        self.judge(key, combo, document, ["dispatch"], None)
-        with self.assertRaisesRegex(ValueError, "unexpected held derivation"):
-            self.judge(key, combo, document, held.STEPS, None)
-        gates = document["contract_evidence"]["combination_gates"]
-        position = [g["combination_id"] for g in gates].index(combo["id"])
-        for change in (dict(reason="WRONG_REASON"), dict(withheld=False)):
-            damaged = deepcopy(document)
-            damaged["contract_evidence"]["combination_gates"][position].update(change)
-            with self.subTest(change), self.assertRaisesRegex(ValueError, "changed the reason"):
-                self.judge(key, combo, damaged, ["dispatch"], None)
-        document["diagnostics"] = [d for d in document["diagnostics"] if d.get("affected_refs") != [combo["id"]]]
-        with self.assertRaisesRegex(ValueError, "changed the reason"):
-            self.judge(key, combo, document, ["dispatch"], None)
-
-    def test_a_missing_or_repeated_original_request_fails(self):
-        with gzip.open(DATA / "requests.jsonl.gz") as stream:
-            rows = [r for r in map(json.loads, stream) if r["id"] in self.requests]
-        self.assertEqual(len(held.inputs(rows)), 7)
-        for changed in (rows[1:], [*rows, rows[0]]):
-            with self.assertRaisesRegex(ValueError, "held"):
-                held.inputs(changed)
+        builds = []
+        for _ in range(2):
+            root = Path(self.enterContext(TemporaryDirectory())).resolve()
+            profile = root / "release"
+            profile.mkdir()
+            for name in product_source.ENTRIES:
+                (profile / name).write_bytes(name.encode())
+            product_source.bind(root, root)
+            builds.append(replay.Build(root, profile, False))
+        request = dict(model=dict(schema_version="0.9.0"))
+        key = identity(request)
+        row = dict(id=key, request=request, packages=["example"])
+        producer = dict(component_name="solver", component_version="1", semantic_contract_id=product_source.EARLIER)
+        earlier = dict(producer=producer, status=dict(mechanics="MODEL_INCOMPLETE"), results=[], diagnostics=[])
+        replies = dict(value=encode([dict(Ok=[[], []]), dict(Ok=earlier)]), typed=encode(earlier))
+        with (patch.object(replay, "population", return_value=[row]),
+              patch.object(replay, "models", return_value={key: request}) as models,
+              patch.object(replay, "raw_refusals", return_value=0) as raw,
+              patch.object(replay.Build, "call", side_effect=lambda entry, *_: replies[entry])):
+            with self.assertRaisesRegex(ValueError, "value reply is not the product's"):
+                d4_compare.compare(builds, jobs=1)
+            bound, = raw.call_args.args
+            self.assertEqual([call.args[2] for call in models.call_args_list], list(bound))
+            self.assertEqual([b.build for b in bound], builds)
+            for build in builds:
+                weight = build.profile / "weight"
+                weight.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "differ from their build"):
+                    d4_compare.compare(builds, jobs=1)
+                weight.write_bytes(b"weight")
+            self.assertEqual(models.call_count, 2)

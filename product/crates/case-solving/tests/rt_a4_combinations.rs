@@ -88,7 +88,7 @@ fn read_solved(out: Value, wire: &Value, what: &str) -> Value {
     assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:?}", blocking(&out));
     let pressure = wire["model"].get("pressure_contract").is_some();
     // Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
-    if cfg!(swbpipe_replay) || pressure {
+    if pressure {
         let reader = if pressure { "pressure" } else { "preview-physics" };
         let verdict = reader_verdict::validate(reader, &out, Some(&wire["model"]), None);
         assert_eq!(verdict["ok"], true, "{what}: reader with the model {verdict}");
@@ -852,7 +852,6 @@ fn v7_sustained_plus_srss_pairs_every_row() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn v7_evaluation_order_is_topological_and_a_function_of_the_document() {
     let wire = pf_cantilever(true, pf_cases(), json!([
@@ -864,7 +863,7 @@ fn v7_evaluation_order_is_topological_and_a_function_of_the_document() {
     ]));
     for mode in MODES {
         let out = solved(&wire, mode, "order");
-        let gates: Vec<&str> = out["contract_evidence"]["combination_gates"].as_array().unwrap().iter().map(|g| g["combination_id"].as_str().unwrap()).collect();
+        let gates: Vec<&str> = out["contract_evidence"]["exact_combinations"].as_array().unwrap().iter().map(|g| g["combination_id"].as_str().unwrap()).collect();
         assert_eq!(gates, ["early", "late", "blocked", "dependant", "flat"]);
         assert_eq!(gate(&out, "late"), admitted());
         assert_eq!(gate(&out, "blocked"), withheld(CE_UNSIGNED));
@@ -996,7 +995,6 @@ fn gap_bar(combinations: Value) -> Value {
         "combinations": combinations}, "materials": []})
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn v9_decision_oq1_admits_a_solved_state_plus_increments() {
     let wire = gap_bar(json!([
@@ -1027,13 +1025,20 @@ fn v9_decision_oq1_admits_a_solved_state_plus_increments() {
                 // Every row states its derivation, the magnitudes included (review r1 P4).
                 let metadata = row["metadata"].as_object().unwrap_or_else(|| panic!("{id}: no metadata on {row}"));
                 assert_eq!(metadata["sign_convention"], OQ1_SIGN, "{id}");
-                assert_eq!(metadata["basis"], "explicit_user_linear_combination", "{id}");
+                let sources = row["source_result_refs"].as_array().unwrap();
+                let source = rows(&out).iter().find(|r| r["id"] == sources[0]).unwrap();
+                let expected = source["metadata"]["basis"].as_str().unwrap_or_default();
+                if expected.contains("section_basis=") {
+                    assert_eq!(metadata["basis"], expected, "{id}");
+                } else {
+                    assert_eq!(metadata["basis"], "explicit_user_linear_combination", "{id}");
+                }
             }
             assert!(!combination_rows(&out, id).is_empty());
         }
         // The operand standing records (slice 1a's shape), one per admitted combination.
-        let records = out["contract_evidence"]["combination_operands"].as_array().unwrap();
-        let ids: Vec<&str> = records.iter().map(|r| r["combination_id"].as_str().unwrap()).collect();
+        let records = out["contract_evidence"]["exact_combinations"].as_array().unwrap();
+        let ids: Vec<&str> = records.iter().filter(|r| r["gate"]["withheld"] == false).map(|r| r["combination_id"].as_str().unwrap()).collect();
         assert_eq!(ids, ["D", "E", "occ", "occ-minus", "R", "srss-case", "abs"]);
         let occ = records.iter().find(|r| r["combination_id"] == "occ").unwrap();
         assert_eq!(occ["basis"], "mechanics");
@@ -1041,371 +1046,6 @@ fn v9_decision_oq1_admits_a_solved_state_plus_increments() {
         assert_eq!(occ["operands"][1], json!({"combination_id": "E"}));
         assert_eq!(occ["operands"][0]["load_case_id"], "S");
         assert!(occ["operands"][0]["numerical_quality"].is_object());
-    }
-}
-
-// ------------------------------------------------------------------ reader tampers (review r1 P2)
-fn pf_verdict(out: &Value, model: Option<&Value>) -> Value {
-    reader_verdict::validate("preview-physics", out, model, None)
-}
-fn assert_refused(out: &Value, model: Option<&Value>, code: &str, what: &str) {
-    let verdict = pf_verdict(out, model);
-    assert_eq!(verdict["error"]["code"], code, "{what} (model given: {}): {verdict}", model.is_some());
-}
-fn set_gate(out: &mut Value, id: &str, reason: Option<&str>) {
-    let gates = out["contract_evidence"]["combination_gates"].as_array_mut().unwrap();
-    let gate = gates.iter_mut().find(|g| g["combination_id"] == id).unwrap();
-    gate["withheld"] = json!(reason.is_some());
-    gate["reason"] = json!(reason);
-}
-/// Sets the value of one combination row of `kind` on `entity` at `location`, which
-/// must be `from` before the tamper.
-fn set_row(out: &mut Value, id: &str, kind: &str, location: &str, from: f64, to: f64) {
-    let row = out["results"].as_array_mut().unwrap().iter_mut()
-        .find(|r| r["basis_ref"] == json!({"ref_type": "combination", "ref_id": id}) && r["kind"] == kind && r["metadata"]["location"] == location)
-        .unwrap_or_else(|| panic!("no {kind} row of {id}"));
-    assert_eq!(row["value"].as_f64().unwrap(), from, "{id} {kind}");
-    row["value"] = json!(to);
-}
-
-/// preview-physics-2's readers re-derive the gates and the unsigned rows: with the
-/// model, exactly; without it, from what the document states, refusing what it cannot
-/// verify. Before review r1 P2 both readers admitted every tamper below.
-#[cfg(swbpipe_replay)]
-#[test]
-fn pf_readers_refuse_tampered_gates_and_unsigned_rows() {
-    // Reason swap, in a nonlinear model: the flat mechanics combination is withheld
-    // NONLINEAR, restated as an unsigned-operand κ withholding.
-    let wire = gap_bar(json!([
-        sub("D", "O", "S"),
-        terms("E", "srss", &[("comb", "D", 1.0)]),
-        terms("occ", "mechanics", &[("case", "S", 1.0), ("comb", "E", 1.0)]),
-        terms("flat", "mechanics", &[("case", "S", 1.0), ("case", "O", 1.0)]),
-    ]));
-    let model = Some(&wire["model"]);
-    let out = solved(&wire, PreviewSolverMode::SparseInteractive, "tamper base (nonlinear)");
-    assert_eq!(pf_verdict(&out, None)["ok"], true, "the records state E's factors");
-    let mut swapped = out.clone();
-    set_gate(&mut swapped, "flat", Some(CE_UNSIGNED));
-    assert_refused(&swapped, None, "SOURCE_PREVIEW_PHYSICS_COMBINATION_GATE_UNVERIFIED", "reason swap");
-    assert_refused(&swapped, model, "SOURCE_PREVIEW_PHYSICS_COMBINATION_GATE_DERIVATION", "reason swap");
-    // Value change: E's SRSS of a bar's axial difference has a zero transverse shear
-    // row; restated as 123. The record states E's factor, so the model-free reader
-    // re-derives it too.
-    let mut changed = out.clone();
-    set_row(&mut changed, "E", "element_local_shear_force_y", "midspan", 0.0, 123.0);
-    assert_refused(&changed, None, "SOURCE_PREVIEW_PHYSICS_COMBINATION_UNSIGNED_VALUE", "value change (nonlinear)");
-    assert_refused(&changed, model, "SOURCE_PREVIEW_PHYSICS_COMBINATION_UNSIGNED_VALUE", "value change (nonlinear)");
-
-    // A linear model with a consuming constant-effort support: `combination_derivation`
-    // states every unsigned and nested combination's factors and κ inputs.
-    let wire = pf_cantilever(true, pf_cases(), json!([
-        terms("srss-cases", "srss", &[("case", "W1", 1.0), ("case", "W2", 1.0)]),
-        sub("d1", "W1", "W2"),
-        terms("abs-d", "absolute_sum", &[("comb", "d1", 1.0)]),
-        terms("srss-d", "srss", &[("comb", "d1", 1.0)]),
-    ]));
-    let model = Some(&wire["model"]);
-    let out = solved(&wire, PreviewSolverMode::SparseInteractive, "tamper base (constant effort)");
-    assert_eq!(gate(&out, "srss-cases"), withheld(CE_UNSIGNED));
-    assert_eq!(pf_verdict(&out, model)["ok"], true);
-    assert_eq!(pf_verdict(&out, None)["ok"], true);
-    // Value change: the axial normal stress under transverse loads is zero.
-    let mut changed = out.clone();
-    set_row(&mut changed, "srss-d", "element_local_axial_normal_stress", "midspan", 0.0, 123.0);
-    for given in [None, model] {
-        assert_refused(&changed, given, "SOURCE_PREVIEW_PHYSICS_COMBINATION_UNSIGNED_VALUE", "value change (linear)");
-    }
-    // κ-gate changes: the unsigned-operand withholding restated as the flat unit
-    // factor-sum code; withdrawn; and an admitted κ = 0 combination restated withheld.
-    for (id, reason) in [("srss-cases", Some(CE)), ("srss-cases", None), ("abs-d", Some(CE_UNSIGNED))] {
-        let mut gated = out.clone();
-        set_gate(&mut gated, id, reason);
-        gated["results"].as_array_mut().unwrap().retain(|r| !(reason.is_some() && r["basis_ref"] == json!({"ref_type": "combination", "ref_id": id})));
-        for given in [None, model] {
-            assert_refused(&gated, given, "SOURCE_PREVIEW_PHYSICS_COMBINATION_GATE_DERIVATION", &format!("κ gate {id} {reason:?}"));
-        }
-    }
-}
-
-// ------------------------------------------------------------------ model-free derivation
-const DERIVATION: &str = "combination_derivation";
-const EVIDENCE: &str = "SOURCE_PREVIEW_PHYSICS_COMBINATION_DERIVATION_EVIDENCE";
-fn derivation_record<'a>(out: &'a mut Value, id: &str) -> &'a mut Value {
-    out["contract_evidence"][DERIVATION]["combinations"].as_array_mut().unwrap().iter_mut().find(|r| r["combination_id"] == id).unwrap()
-}
-fn linear_combinations() -> Value {
-    json!([
-        terms("srss-w", "srss", &[("case", "W1", 1.0), ("case", "W3", -2.0)]),
-        sub("d1", "W1", "W2"),
-        terms("abs-d", "absolute_sum", &[("comb", "d1", 0.5), ("case", "W3", 1.0)]),
-        terms("sus+srss", "mechanics", &[("case", "W2", 1.0), ("comb", "srss-w", 1.0)]),
-    ])
-}
-
-/// §10.3: a linear-model document with an SRSS, an absolute sum and a nested
-/// combination reads without its model; a tampered factor, operand, row or model
-/// condition, an incomplete closure and a missing member are refused, with and
-/// without the model. Before §10.3 the model-free reader refused the untampered
-/// document (`..._UNSIGNED_UNVERIFIED`).
-#[cfg(swbpipe_replay)]
-#[test]
-fn pf_model_free_readers_verify_from_the_published_derivation() {
-    let wire = pf_cantilever(false, pf_cases(), linear_combinations());
-    let model = Some(&wire["model"]);
-    let out = solved(&wire, PreviewSolverMode::SparseInteractive, "linear derivation base");
-    let derivation = &out["contract_evidence"][DERIVATION];
-    assert_eq!(derivation["nonlinear_supports"], false);
-    assert_eq!(derivation["consuming_constant_effort"], false);
-    let ids: Vec<&str> = derivation["combinations"].as_array().unwrap().iter().map(|r| r["combination_id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["srss-w", "d1", "abs-d", "sus+srss"]);
-    assert_eq!(derivation["combinations"][2], json!({"combination_id": "abs-d", "basis": "absolute_sum", "expression": {
-        "terms": [{"combination_id": "d1", "factor": 0.5}, {"load_case_id": "W3", "factor": 1.0}]}}));
-    assert_eq!(derivation["combinations"][1]["expression"], json!({"minuend_id": "W1", "subtrahend_id": "W2"}));
-
-    let mut factor = out.clone();
-    derivation_record(&mut factor, "srss-w")["expression"]["terms"][1]["factor"] = json!(-3.0);
-    assert_refused(&factor, None, "SOURCE_PREVIEW_PHYSICS_COMBINATION_UNSIGNED_VALUE", "factor");
-    assert_refused(&factor, model, EVIDENCE, "factor");
-    let mut operand = out.clone();
-    derivation_record(&mut operand, "srss-w")["expression"]["terms"][0]["load_case_id"] = json!("W2");
-    assert_refused(&operand, None, "SOURCE_PREVIEW_PHYSICS_COMBINATION_UNSIGNED_SOURCES", "operand");
-    assert_refused(&operand, model, EVIDENCE, "operand");
-    let mut row = out.clone();
-    let target = row["results"].as_array_mut().unwrap().iter_mut()
-        .find(|r| r["basis_ref"] == json!({"ref_type": "combination", "ref_id": "srss-w"}) && r["kind"] == "element_local_shear_force_y" && r["value"] != 0.0)
-        .unwrap();
-    target["value"] = json!(target["value"].as_f64().unwrap() * 2.0);
-    for given in [None, model] {
-        assert_refused(&row, given, "SOURCE_PREVIEW_PHYSICS_COMBINATION_UNSIGNED_VALUE", "row");
-    }
-    // A consuming constant effort stated where there is none: srss-w over load cases
-    // would then be withheld.
-    let mut condition = out.clone();
-    condition["contract_evidence"][DERIVATION]["consuming_constant_effort"] = json!(true);
-    assert_refused(&condition, None, "SOURCE_PREVIEW_PHYSICS_COMBINATION_GATE_DERIVATION", "condition");
-    assert_refused(&condition, model, EVIDENCE, "condition");
-    let mut closure = out.clone();
-    closure["contract_evidence"][DERIVATION]["combinations"].as_array_mut().unwrap().retain(|r| r["combination_id"] != "d1");
-    for given in [None, model] {
-        assert_refused(&closure, given, EVIDENCE, "closure");
-    }
-    let mut missing = out.clone();
-    missing["contract_evidence"].as_object_mut().unwrap().remove(DERIVATION);
-    assert_refused(&missing, None, "SOURCE_PREVIEW_PHYSICS_COMBINATION_UNSIGNED_UNVERIFIED", "missing");
-    assert_refused(&missing, model, EVIDENCE, "missing");
-
-    // With a consuming constant effort, a κ withholding without its record is unverifiable.
-    let wire = pf_cantilever(true, pf_cases(), json!([terms("srss-cases", "srss", &[("case", "W1", 1.0), ("case", "W2", 1.0)])]));
-    let out = solved(&wire, PreviewSolverMode::SparseInteractive, "constant-effort derivation base");
-    assert_eq!(gate(&out, "srss-cases"), withheld(CE_UNSIGNED));
-    assert_eq!(out["contract_evidence"][DERIVATION]["consuming_constant_effort"], true);
-    let mut missing = out.clone();
-    missing["contract_evidence"].as_object_mut().unwrap().remove(DERIVATION);
-    assert_refused(&missing, None, "SOURCE_PREVIEW_PHYSICS_COMBINATION_GATE_UNVERIFIED", "missing (constant effort)");
-    assert_refused(&missing, Some(&wire["model"]), EVIDENCE, "missing (constant effort)");
-}
-
-// ------------------------------------------------------------------ nested rows (review r2 P2)
-const NESTED_ROW: &str = "SOURCE_PREVIEW_PHYSICS_COMBINATION_NESTED_ROW";
-const NESTED_WITHHELD: &str = "SOURCE_PREVIEW_PHYSICS_COMBINATION_NESTED_WITHHELD";
-fn is_of(row: &Value, id: &str) -> bool {
-    row["basis_ref"] == json!({"ref_type": "combination", "ref_id": id}) && row["kind"] != "combination_modulus_basis_record"
-}
-/// The first row of combination `id` of `kind` with a nonzero value.
-fn nonzero_row<'a>(out: &'a mut Value, id: &str, kind: &str) -> &'a mut Value {
-    out["results"].as_array_mut().unwrap().iter_mut().find(|r| is_of(r, id) && r["kind"] == kind && r["value"] != 0.0)
-        .unwrap_or_else(|| panic!("no nonzero {kind} row of {id}"))
-}
-/// One unit in the last place up: below the readers' former 64ε magnitude guard.
-fn ulp_up(row: &mut Value) {
-    let value = row["value"].as_f64().unwrap();
-    row["value"] = json!(f64::from_bits(value.to_bits() + 1));
-}
-
-/// Review r2 P2: both readers re-derive every row of a recorded combination with a
-/// combination operand (mechanics, subtraction, range envelope) from its operand rows,
-/// with the model's factors or the derivation record's, bit for bit, and refuse a row
-/// with no derivable counterpart and a derivable row missing without its withholding.
-/// Before the repair both readers admitted tampers (a)-(c) with and without the model
-/// and (b) without it.
-#[cfg(swbpipe_replay)]
-#[test]
-fn pf_readers_re_derive_nested_combination_rows() {
-    let mut combinations = linear_combinations().as_array().unwrap().clone();
-    combinations.push(sub("dn", "sus+srss", "W2"));
-    combinations.push(range("en", &["srss-w", "W1"]));
-    let wire = pf_cantilever(false, pf_cases(), Value::Array(combinations));
-    let model = Some(&wire["model"]);
-    let out = solved(&wire, PreviewSolverMode::SparseInteractive, "nested rows base");
-    for id in ["sus+srss", "dn", "en"] {
-        assert_eq!(gate(&out, id), admitted(), "{id}");
-        assert!(!combination_rows(&out, id).is_empty(), "{id}");
-    }
-    // (a) A mechanics row with a combination operand restated.
-    let mut a = out.clone();
-    set_row(&mut a, "sus+srss", "element_local_shear_force_y", "midspan", 500.0, 123456.0);
-    for given in [None, model] {
-        assert_refused(&a, given, NESTED_ROW, "(a) sus+srss value");
-    }
-    // (b) Its derivation record's factor on srss-w restated, the rows unchanged.
-    let mut b = out.clone();
-    derivation_record(&mut b, "sus+srss")["expression"]["terms"][1]["factor"] = json!(99.0);
-    assert_refused(&b, None, NESTED_ROW, "(b) sus+srss factor");
-    assert_refused(&b, model, EVIDENCE, "(b) sus+srss factor");
-    // (c) A subtraction and a range envelope with a combination operand, restated by one ulp.
-    for (id, kind) in [("dn", "element_local_bending_moment_z"), ("en", "element_local_bending_moment_z"), ("dn", "displacement_magnitude"),
-        ("sus+srss", "displacement_magnitude"), ("sus+srss", "support_reaction_force_magnitude_v2"), ("en", "support_reaction_component_v2")] {
-        let mut c = out.clone();
-        ulp_up(nonzero_row(&mut c, id, kind));
-        for given in [None, model] {
-            assert_refused(&c, given, NESTED_ROW, &format!("(c) {id} {kind} + 1 ulp"));
-        }
-    }
-    // (d) A row with no derivable counterpart; a derivable row, and a whole support
-    // group's magnitude, missing without a stated withholding; a source reference moved.
-    let mut extra = out.clone();
-    let mut copied = nonzero_row(&mut extra, "dn", "element_local_shear_force_y").clone();
-    copied["id"] = json!("result:combination:dn:invented");
-    extra["results"].as_array_mut().unwrap().push(copied);
-    let mut missing = out.clone();
-    let gone = nonzero_row(&mut missing, "en", "element_local_bending_moment_z")["id"].clone();
-    missing["results"].as_array_mut().unwrap().retain(|r| r["id"] != gone);
-    let mut group = out.clone();
-    group["results"].as_array_mut().unwrap().retain(|r| !(is_of(r, "dn") && r["kind"] == "support_reaction_moment_magnitude_v2"));
-    let mut moved = out.clone();
-    let row = nonzero_row(&mut moved, "sus+srss", "element_local_bending_moment_z");
-    let refs = row["source_result_refs"].as_array_mut().unwrap();
-    refs.swap(0, 1);
-    for (tampered, what) in [(&extra, "extra row"), (&missing, "missing row"), (&group, "partial support group"), (&moved, "source refs")] {
-        for given in [None, model] {
-            assert_refused(tampered, given, NESTED_ROW, what);
-        }
-    }
-    // (e) A withholding stated where every row is derivable.
-    let mut stated = out.clone();
-    stated["diagnostics"].as_array_mut().unwrap().push(json!({"id": "diagnostic:preview-physics:combination-row-withheld:2:dn", "code": "LOAD_COMBINATION_ROW_WITHHELD",
-        "severity": "warning", "message": "combination dn withholds 1 combined row(s) that could not be formed: invented", "source": "core/product_physics", "affected_refs": ["dn"]}));
-    for given in [None, model] {
-        assert_refused(&stated, given, NESTED_WITHHELD, "(e) stated withholding");
-    }
-
-    // Positive control with withholdings: an operand's support group withheld whole
-    // withholds the dependant's group by name; an operand row missing omits the
-    // dependant's row with its LOAD_COMBINATION_SOURCE_RESULT_MISSING. Both readers
-    // admit it; either withholding removed is refused.
-    let probe = solved_typed(&overflow_model(false, json!([])), PreviewSolverMode::SparseInteractive, "overflow probe");
-    let tip = |kind: &str| case_rows(&probe, "B").iter().find(|r| r["kind"] == kind && r["entity_ref"] == "node:tip").unwrap()["value"].as_f64().unwrap().abs();
-    let f = f64::MAX / tip("global_nodal_displacement_x").max(tip("global_nodal_displacement_y")).max(tip("global_nodal_displacement_z")) / (1.0 + 2f64.powi(-8));
-    let wire = overflow_model(false, json!([
-        terms("support", "absolute_sum", &[("case", "A", 1.4e308)]),
-        terms("tip", "absolute_sum", &[("case", "B", f)]),
-        terms("sup-n", "mechanics", &[("case", "A", 1.0), ("comb", "support", 1.0)]),
-        range("env-n", &["tip", "B"]),
-    ]));
-    let model = Some(&wire["model"]);
-    let out = solved_typed(&wire, PreviewSolverMode::SparseInteractive, "nested withholdings");
-    let named = |code: &str, id: &str| with_code(&out, code).into_iter().filter(|d| d["affected_refs"][0] == id).count();
-    assert_eq!(named("LOAD_COMBINATION_ROW_WITHHELD", "sup-n"), 1);
-    assert!(!combination_rows(&out, "sup-n").iter().any(|r| r["entity_ref"] == "support:root"));
-    assert!(named("LOAD_COMBINATION_SOURCE_RESULT_MISSING", "env-n") >= 1);
-    assert!(!combination_rows(&out, "env-n").iter().any(|r| r["kind"] == "displacement_magnitude" && r["entity_ref"] == "node:tip"));
-    for (code, id) in [("LOAD_COMBINATION_ROW_WITHHELD", "sup-n"), ("LOAD_COMBINATION_SOURCE_RESULT_MISSING", "env-n")] {
-        let mut unstated = out.clone();
-        let first = with_code(&out, code).into_iter().find(|d| d["affected_refs"][0] == id).unwrap()["id"].clone();
-        unstated["diagnostics"].as_array_mut().unwrap().retain(|d| d["id"] != first);
-        for given in [None, model] {
-            assert_refused(&unstated, given, NESTED_WITHHELD, &format!("{id} without its {code}"));
-        }
-    }
-}
-
-/// Review r2 P2 follow-up: both readers read every row of a flat and a nested unsigned
-/// combination whole (bit-exact values and magnitudes, completeness, support groups,
-/// withholdings), flat operands paired by the flat rules. Before the extension a value
-/// changed by one ulp was already refused (`..._UNSIGNED_VALUE`); every other tamper
-/// below was admitted with and without the model.
-#[cfg(swbpipe_replay)]
-#[test]
-fn pf_readers_re_derive_unsigned_combination_rows() {
-    // linear_combinations() without sus+srss, so no row of the two is cited by a dependant.
-    let mut combinations = linear_combinations().as_array().unwrap().clone();
-    combinations.retain(|c| c["id"] != "sus+srss");
-    let wire = pf_cantilever(false, pf_cases(), Value::Array(combinations));
-    let model = Some(&wire["model"]);
-    let out = solved(&wire, PreviewSolverMode::SparseInteractive, "unsigned rows base");
-    for id in ["srss-w", "abs-d"] {
-        let mut value = out.clone();
-        ulp_up(nonzero_row(&mut value, id, "element_local_bending_moment_z"));
-        for given in [None, model] {
-            assert_refused(&value, given, "SOURCE_PREVIEW_PHYSICS_COMBINATION_UNSIGNED_VALUE", &format!("{id} value + 1 ulp"));
-        }
-        for kind in ["displacement_magnitude", "support_reaction_force_magnitude_v2"] {
-            let mut magnitude = out.clone();
-            ulp_up(nonzero_row(&mut magnitude, id, kind));
-            for given in [None, model] {
-                assert_refused(&magnitude, given, NESTED_ROW, &format!("{id} {kind} + 1 ulp"));
-            }
-        }
-        let mut extra = out.clone();
-        let mut copied = nonzero_row(&mut extra, id, "element_local_shear_force_y").clone();
-        copied["id"] = json!(format!("result:combination:{id}:invented"));
-        extra["results"].as_array_mut().unwrap().push(copied);
-        let mut missing = out.clone();
-        let gone = nonzero_row(&mut missing, id, "element_local_bending_moment_z")["id"].clone();
-        missing["results"].as_array_mut().unwrap().retain(|r| r["id"] != gone);
-        for (tampered, what) in [(&extra, "extra row"), (&missing, "missing row")] {
-            for given in [None, model] {
-                assert_refused(tampered, given, NESTED_ROW, &format!("{id} {what}"));
-            }
-        }
-    }
-
-    // Withholdings: a flat absolute sum with a large factor withholds its overflowing
-    // rows and the anchor's group; a nested SRSS over it and a load case omits the
-    // matching rows and withholds the group. Either withholding removed is refused.
-    let wire = pf_cantilever(false, pf_cases(), json!([
-        terms("huge", "absolute_sum", &[("case", "W1", 1.0e306)]),
-        terms("srss-huge", "srss", &[("case", "W2", 1.0), ("comb", "huge", 1.0)]),
-    ]));
-    let model = Some(&wire["model"]);
-    let out = solved_typed(&wire, PreviewSolverMode::SparseInteractive, "unsigned withholdings");
-    let named = |code: &str, id: &str| with_code(&out, code).into_iter().filter(|d| d["affected_refs"][0] == id).map(|d| d["id"].clone()).collect::<Vec<_>>();
-    assert_eq!(named("LOAD_COMBINATION_ROW_WITHHELD", "huge").len(), 1);
-    assert!(!combination_rows(&out, "huge").iter().any(|r| r["entity_ref"] == "support:a"));
-    assert_eq!(named("LOAD_COMBINATION_ROW_WITHHELD", "srss-huge").len(), 1);
-    assert!(!named("LOAD_COMBINATION_SOURCE_RESULT_MISSING", "srss-huge").is_empty());
-    for (code, id) in [("LOAD_COMBINATION_ROW_WITHHELD", "huge"), ("LOAD_COMBINATION_ROW_WITHHELD", "srss-huge"), ("LOAD_COMBINATION_SOURCE_RESULT_MISSING", "srss-huge")] {
-        let first = named(code, id)[0].clone();
-        let mut unstated = out.clone();
-        unstated["diagnostics"].as_array_mut().unwrap().retain(|d| d["id"] != first);
-        for given in [None, model] {
-            assert_refused(&unstated, given, NESTED_WITHHELD, &format!("{id} without its {code}"));
-        }
-    }
-}
-
-/// §10.3, V-8: a document with flat combinations only publishes no derivation, and
-/// one stated on it is refused.
-#[cfg(swbpipe_replay)]
-#[test]
-fn pf_flat_documents_publish_no_derivation() {
-    let wire = pf_cantilever(true, pf_cases(), json!([
-        terms("flat", "mechanics", &[("case", "W1", 1.0), ("case", "W2", 0.5)]),
-        sub("d1", "W1", "W2"),
-        range("env", &["W1", "W2"]),
-    ]));
-    let out = solved(&wire, PreviewSolverMode::SparseInteractive, "flat");
-    // the certificate accompanies the combinations.
-    let mut members: Vec<&String> = out["contract_evidence"].as_object().unwrap().keys().filter(|k| *k != "combination_certificate").collect();
-    members.sort();
-    assert!(out["contract_evidence"].get("combination_certificate").is_some());
-    assert_eq!(members, ["combination_gates", "preview_cases"]);
-    let mut stated = out.clone();
-    stated["contract_evidence"][DERIVATION] = json!({"nonlinear_supports": false, "consuming_constant_effort": true, "combinations": [
-        {"combination_id": "d1", "basis": "result_state_subtraction", "expression": {"minuend_id": "W1", "subtrahend_id": "W2"}}]});
-    for given in [None, Some(&wire["model"])] {
-        assert_refused(&stated, given, EVIDENCE, "stated on a flat document");
     }
 }
 
@@ -1443,6 +1083,29 @@ fn v10_the_fixed_load_count_chain_through_the_product() {
                     assert_eq!(gate(&out, id), admitted(), "{id}");
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn a_combination_of_a_withheld_result_withholds_what_needs_it() {
+    for mode in MODES {
+        let probe = solved_typed(&overflow_model(true, json!([])), mode, "overflow probe");
+        let tip = |kind: &str| case_rows(&probe, "B").iter().find(|r| r["kind"] == kind && r["entity_ref"] == "node:tip").unwrap()["value"].as_f64().unwrap().abs();
+        let largest = tip("global_nodal_displacement_x").max(tip("global_nodal_displacement_y")).max(tip("global_nodal_displacement_z"));
+        let wire = overflow_model(true, json!([
+            terms("support", "absolute_sum", &[("case", "A", 1.4e308)]),
+            terms("tip", "absolute_sum", &[("case", "B", f64::MAX / largest / (1.0 + 2f64.powi(-8)))]),
+            terms("sup-n", "mechanics", &[("case", "A", 1.0), ("comb", "support", 1.0)]),
+            range("env-n", &["tip", "B"]),
+        ]));
+        let out = solved_typed(&wire, mode, "nested withholdings");
+        let named = |code: &str, id: &str| with_code(&out, code).into_iter().filter(|d| d["affected_refs"][0] == id).count();
+        for (id, entity, kind) in [("sup-n", "support:root", None), ("env-n", "node:tip", Some("displacement_magnitude"))] {
+            let rows = combination_rows(&out, id);
+            assert!(!rows.is_empty(), "{mode:?} {id}: the rest is published");
+            assert!(!rows.iter().any(|r| r["entity_ref"] == entity && kind.is_none_or(|k| r["kind"] == k)), "{mode:?} {id}");
+            assert!(named("LOAD_COMBINATION_ROW_WITHHELD", id) + named("LOAD_COMBINATION_SOURCE_RESULT_MISSING", id) >= 1, "{mode:?} {id}: said by name");
         }
     }
 }

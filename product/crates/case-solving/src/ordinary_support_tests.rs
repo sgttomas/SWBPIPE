@@ -1,6 +1,7 @@
 //! The ordinary route against `product/reference/supports`: every case of `motion.json`, in both
 //! solver modes. The bound test of `skew.json` is in `skew_tests.rs`.
 use super::*;
+use crate::w16_nonlinear_motion_tests::Expect::LoopNotConverged;
 use crate::w16_nonlinear_motion_tests::{
     a3_kills, bound_pair, displacements_match, leaves_match, run_case, single_case, spring_actions_match, spring_ids, Request, R_A, R_B, R_C, R_D,
 };
@@ -137,8 +138,12 @@ fn every_motion_case_matches_its_exact_reference() {
                     if !tie_solves(&wire, exact, case, mode, &at) {
                         assert!(listed, "{at} stopped without a result, and it solved before");
                         stopped += 1;
-                    } else if listed {
-                        now_solved.push(at);
+                    } else {
+                        let expect = if matches!(expect, LoopNotConverged) { crate::w16_nonlinear_motion_tests::Expect::NotEstablished("") } else { expect };
+                        run_case(request, &wire, row, case, expect, mode);
+                        if listed {
+                            now_solved.push(at);
+                        }
                     }
                     continue;
                 }
@@ -160,7 +165,7 @@ fn every_motion_case_matches_its_exact_reference() {
 }
 
 // Why: A total for the node would hide a wrong share between two supports that hold the same direction.
-fn each_support_matches(output: &MechanicsEnvelope, state: &Value, at: &str) {
+pub(crate) fn each_support_matches(output: &MechanicsEnvelope, state: &Value, at: &str) {
     for (support, signed) in state["signed"].as_object().unwrap() {
         let exact: Vec<f64> = signed["components"].as_array().unwrap().iter().map(|pair| { let (lo, hi) = bound_pair(pair); 0.5 * lo + 0.5 * hi }).collect();
         for (index, name) in ["Fx", "Fy", "Fz", "Mx", "My", "Mz"].iter().enumerate() {

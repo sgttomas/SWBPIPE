@@ -386,7 +386,6 @@ fn cli_refusals_have_targeted_codes_and_publish_nothing_as_solved() {
             "unknown/{m}"
         );
 
-        #[cfg(not(swbpipe_replay))]
         {
             let run = solve_cli(&missing, mode);
             let raw = assert_solved_matches_library(&missing, mode, &run, "dry, no contract");
@@ -398,8 +397,6 @@ fn cli_refusals_have_targeted_codes_and_publish_nothing_as_solved() {
             ("0.3.0 exact", &pre_exact, &["MODEL_SCHEMA_VERSION_RETIRED", "LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
             ("0.3.0 ordinary", &pre_ordinary, &["MODEL_SCHEMA_VERSION_RETIRED", "LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
             ("0.4.0 exact", &v4_exact, &["MODEL_SCHEMA_VERSION_RETIRED", "LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
-            #[cfg(swbpipe_replay)]
-            ("missing contract", &missing, &["LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
             ("retired v2 contract", &retired_v2, &["PRESSURE_MODEL_REAUTHOR_REQUIRED", "LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
             ("retired legacy contract", &legacy, &["PRESSURE_MODEL_REAUTHOR_REQUIRED", "LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
         ] {
@@ -433,7 +430,6 @@ fn cli_blocked_load_state_documents_keep_the_exact_identity() {
         .as_object_mut()
         .unwrap()
         .remove("corrosion_allowance");
-    #[cfg(not(swbpipe_replay))]
     for mode in MODES {
         let run = solve_cli(&dry, mode);
         let raw = assert_solved_matches_library(&dry, mode, &run, "dry, no allowance");
@@ -450,8 +446,6 @@ fn cli_blocked_load_state_documents_keep_the_exact_identity() {
         .remove("corrosion_allowance");
     for (label, payload, code) in [
         ("missing shear model", no_shear, "EXACT_PRESSURE_SHEAR_MODEL_REQUIRED"),
-        #[cfg(swbpipe_replay)]
-        ("missing corrosion allowance", dry, "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED"),
         ("pressure, missing corrosion allowance", no_allowance, "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED"),
     ] {
         for mode in MODES {

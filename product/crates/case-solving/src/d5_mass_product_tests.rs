@@ -142,11 +142,12 @@ fn d5_generated_self_weight_uses_the_exact_mass_basis() {
     assert!(record["mass_inputs"].get("corrosion_allowance").is_none());
     assert!(record["normalized_dependencies"].get("corrosion_allowance").is_none());
     assert_eq!(record["mass_kg_per_m"].as_f64().unwrap().to_bits(), preview_mass(MILL).to_bits());
-    // An exact section without its allowance has no mass basis.
     let mut missing = document(MILL, ALLOWANCE);
     missing["model"]["pipe_segments"][0]["section"].as_object_mut().unwrap().remove("corrosion_allowance");
-    let refused = generate_self_weight_operations(&typed(&missing), &generation()).unwrap_err();
-    assert!(refused.iter().any(|d| d.message.contains("corrosion allowance")), "{refused:?}");
+    let (dry, _) = generated(missing);
+    assert_eq!(dry["mass_method"], record["mass_method"]);
+    assert_eq!(dry["mass_kg_per_m"], record["mass_kg_per_m"]);
+    assert!(dry["mass_inputs"].get("corrosion_allowance").is_none());
 }
 
 /// Design §1 and the applied-weight validation: an exact record is Fresh on

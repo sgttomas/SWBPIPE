@@ -85,10 +85,8 @@ fn report_standing_witnesses_are_current_and_keep_their_shapes() {
         let committed = std::fs::read_to_string(&path).unwrap();
         if name == "pressure_3_gap_unresolved" {
             let nodes: Vec<&str> = request["model"]["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
-            let (expected, count) = if cfg!(swbpipe_replay) { (committed, 2) } else { gap_warning::shortened(&committed, &nodes) };
+            let (expected, count) = gap_warning::shortened(&committed, &nodes);
             assert!(count == 2 && expected == raw, "{name}: witness changed");
-        } else if cfg!(swbpipe_replay) {
-            assert!(committed == raw, "{name}: witness changed");
         } else {
             let typed = open_pipe_stress_product_physics::run_linear_static_preview_with_mode(
                 serde_json::from_value(request).unwrap(), PreviewSolverMode::SparseInteractive,
@@ -182,7 +180,6 @@ fn check_work(row: &str, dof: &str) -> (i32, f64) {
 }
 
 #[test]
-#[cfg(not(swbpipe_replay))]
 fn a_consistent_residual_cannot_inflate_its_own_limit() {
     let row = |ops: usize, d: f64| {
         let x = ops as f64 * (f64::EPSILON / 2.);

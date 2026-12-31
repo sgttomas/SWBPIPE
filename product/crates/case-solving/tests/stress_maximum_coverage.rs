@@ -81,7 +81,7 @@ fn coverage_wire(two_members: bool) -> Value {
     }
     wire
 }
-fn check_incomplete_domain(wire: Value, mode: PreviewSolverMode) {
+fn check_incomplete_domain(wire: Value, mode: PreviewSolverMode, unavailable: &str) {
     let request: LinearStaticPreviewRequest = serde_json::from_value(wire).unwrap();
     let output = run_linear_static_preview_with_mode(request, mode);
     assert_eq!(
@@ -90,10 +90,9 @@ fn check_incomplete_domain(wire: Value, mode: PreviewSolverMode) {
         output.diagnostics
     );
     assert!(output.results.iter().all(|r| r.value.is_finite()));
-    assert!(output
-        .diagnostics
-        .iter()
-        .any(|d| d.code == "EXACT_STRESS_GOVERNING_MAXIMUM_UNAVAILABLE"));
+    let named: Vec<_> = output.diagnostics.iter()
+        .filter(|d| d.code == "EXACT_STRESS_GOVERNING_MAXIMUM_UNAVAILABLE").collect();
+    assert!(!named.is_empty() && named.iter().all(|d| d.affected_refs[1..] == [unavailable]));
     // D-5 (DEL-05-03 Design §2.2, §2.5): the valid individual maximum is
     // published on the nominal section and on the reduced one, each basis has
     // its own coverage record and headline, and no basis-free headline exists.
@@ -134,7 +133,7 @@ fn check_incomplete_domain(wire: Value, mode: PreviewSolverMode) {
         .flat_map(records)
         .filter(|record| record["complete"] == false)
     {
-        assert!(!record["unavailable_pipe_ids"].as_array().unwrap().is_empty());
+        assert_eq!(record["unavailable_pipe_ids"], json!([unavailable]));
     }
 }
 #[test]
@@ -151,7 +150,7 @@ fn incomplete_case_domain_withholds_overall_maximum_in_both_case_orders() {
                     .unwrap()
                     .reverse();
             }
-            check_incomplete_domain(wire, mode);
+            check_incomplete_domain(wire, mode, "pipe:a-b");
         }
     }
 }
@@ -169,7 +168,7 @@ fn incomplete_member_domain_withholds_case_maximum_in_both_member_orders() {
                     .unwrap()
                     .reverse();
             }
-            check_incomplete_domain(wire, mode);
+            check_incomplete_domain(wire, mode, "pipe:c-d");
         }
     }
 }

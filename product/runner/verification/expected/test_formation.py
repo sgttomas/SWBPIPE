@@ -51,6 +51,15 @@ def combination(operating, *, delta=None, drop=False, reverse=False):
 
 
 class FormationTests(unittest.TestCase):
+    def test_a_changed_supplied_case_can_resolve_a_miss_on_the_same_difference(self):
+        delta = 0.5000000005000002
+        before = combination(1., delta=delta)
+        after = combination(nextafter(1., 2.), delta=delta)
+        self.assertNotEqual(before["cases"][0]["compared"], after["cases"][0]["compared"])
+        result = assess(before, after, before["input_census"], transfer=False)
+        self.assertEqual(result["resolved_misses"], 1)
+        self.assertTrue(result["numerical_objective_met"])
+
     def test_a_new_target_from_held_operands_is_a_later_change_only(self):
         before, after = combination(1.), combination(nextafter(1., 2.))
         self.assertNotEqual(before["cases"][0]["compared"], after["cases"][0]["compared"])

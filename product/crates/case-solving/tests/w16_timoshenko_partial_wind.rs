@@ -51,7 +51,6 @@ const CASE: &str = "case:w16t";
 const SEISMIC_CASE: &str = "case:w16t-seismic";
 const COMBINATION: &str = "combination:w16t";
 const TIMOSHENKO: &str = "timoshenko_annulus_energy_v1";
-const EULER_BERNOULLI: &str = "euler_bernoulli";
 const RETIRED: &str = "EXACT_EQUIVALENT_STATIC_PARTIAL_SPAN_TIMOSHENKO_UNSUPPORTED";
 const BASES: [&str; 2] = ["nominal_section", "reduced_section"];
 

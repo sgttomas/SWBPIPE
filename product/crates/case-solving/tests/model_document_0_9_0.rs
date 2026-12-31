@@ -149,7 +149,7 @@ fn e5_unused_sets_assignments_and_spectra_change_no_published_byte() {
         for mode in MODES {
             let reference = solve(&base, mode);
             let (named, solved) = unused_conditions::set_aside(solve(&annotated, mode));
-            assert_eq!(named.len(), if cfg!(swbpipe_replay) { 0 } else { 2 }, "{mode:?}: {named:?}");
+            assert_eq!(named.len(), 2, "{mode:?}: {named:?}");
             assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:?}", diagnostics(&solved));
             if exact {
                 // The exact route's source-block custody hashes bind the authored request
@@ -298,26 +298,9 @@ fn every_condition_set_document_code_refuses_at_the_solve() {
         "OPERATING_CONDITION_QUANTITY_INVALID", "condition_sets[1].conditions[0].pressure");
 }
 
-#[cfg(swbpipe_replay)]
-fn pressure_free_condition_refusals() {
-    // S2 resolves temperature, added weight and wind exposure on the pressure-free
-    // route (`model_document_0_9_0_s2.rs`); contents density and a pressure use stay
-    // refused by name there, and S1's blanket code is gone from the solve.
-    let contents = refused(&mutated(|d| d["load_cases"][1]["condition_use"] = json!({"contents_density": "OPE1"})));
-    assert!(contents.iter().any(|(c, s, m)| c == "LOAD_CASE_CONDITION_CONTENTS_UNSUPPORTED" && s == "blocking"
-        && m.contains("load case `L2` uses condition `OPE1` for contents density")), "{contents:?}");
-    let pressure = refused(&mutated(|d| d["load_cases"][1]["condition_use"] = json!({"pressure": "OPE1"})));
-    assert!(pressure.iter().any(|(c, s, m)| c == "LOAD_CASE_CONDITION_PRESSURE_WITHOUT_PRESSURE_CONTRACT" && s == "blocking"
-        && m.contains("load case `L2` uses condition `OPE1` for pressure on a pressure-free document")), "{pressure:?}");
-    for found in [&contents, &pressure] {
-        assert!(!found.iter().any(|(code, _, _)| code == "LOAD_CASE_CONDITION_USE_UNSUPPORTED"), "{found:?}");
-    }
-}
 
 #[test]
 fn the_interim_condition_uses_are_refused_by_name_on_both_routes_and_a_present_null_is_not_absence() {
-    #[cfg(swbpipe_replay)]
-    pressure_free_condition_refusals();
     let mut exact = with_unused_members(exact_model());
     exact["load_cases"][0]["condition_use"] = json!({"pressure": "OPE1"});
     let found = refused(&exact);
@@ -339,12 +322,6 @@ fn the_interim_condition_uses_are_refused_by_name_on_both_routes_and_a_present_n
     assert!(refusal.contains("unknown field `w` in the direction of support `spring`"), "{refusal}");
 }
 
-#[cfg(swbpipe_replay)]
-#[test]
-fn a_test_condition_on_the_pressure_free_route_is_refused_by_name() {
-    assert_refused_by(&mutated(|d| d["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "none"})),
-        "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", "load case `L1` is a hydrostatic test on a document without a pressure contract");
-}
 
 #[test]
 fn every_direction_code_refuses_at_the_solve() {
@@ -480,7 +457,6 @@ fn every_combination_document_code_refuses_at_the_solve() {
 /// combination that names a withheld one is withheld by `LOAD_COMBINATION_OPERAND_WITHHELD`
 /// (absolute-sum-srss §4), naming the operand and its code; the cases publish exactly as
 /// without them.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_minuend_final_combination_reaches_the_solve_gates_and_withholds_only_its_dependants() {
     let combination = json!({"id": "C-DB", "basis": "result_state_subtraction", "minuend_id": "L1", "subtrahend_id": "L2", "difference_basis": "operating_minus_sustained",
@@ -491,25 +467,22 @@ fn a_minuend_final_combination_reaches_the_solve_gates_and_withholds_only_its_de
         json!({"id": "C-DEP", "basis": "result_state_subtraction", "minuend_id": "C-DB", "subtrahend_id": "L2", "provenance": PROV}),
         json!({"id": "C-DEP2", "basis": "srss", "terms": [{"combination": "C-DEP", "factor": 1.0}], "provenance": PROV}),
     ]);
-    let gates = ["EXPANSION_BASIS_SUSTAINED_NOT_IN_OPERATING", "EXPANSION_BASIS_MODULUS_MIXED", "HELD_STATUS_SOURCE_UNAVAILABLE",
-        "HELD_STATUS_SOURCE_UNQUALIFIED", "HELD_STATUS_BINDING", "HELD_STATUS_SLIDING_GROUND_DIFFERS", "HELD_STATUS_SOLVE_FAILED"];
     for mode in MODES {
         let solved = solve(&document, mode);
         let reference = solve(&model(), mode);
         assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED", "{combination} {mode:?}: {:?}", diagnostics(&solved));
         assert!(!diagnostics(&solved).iter().any(|(code, _, _)| code == "LOAD_COMBINATION_SUBTRAHEND_SUPPORT_STATE_UNSUPPORTED"), "{mode:?}");
-        let gate = |id: &str| solved["contract_evidence"]["combination_gates"].as_array().unwrap().iter().find(|g| g["combination_id"] == id).unwrap().clone();
-        let code = gate("C-DB")["reason"].as_str().unwrap().to_string();
-        assert!(gates.contains(&code.as_str()), "{mode:?}: {code}");
-        assert_eq!(gate("C-DEP")["reason"], "LOAD_COMBINATION_OPERAND_WITHHELD");
-        assert_eq!(gate("C-DEP2")["reason"], "LOAD_COMBINATION_OPERAND_WITHHELD");
+        let code = "LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD";
+        let named: Vec<_> = solved["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == code).collect();
+        assert_eq!(named.len(), 1);
+        assert_eq!(named[0]["affected_refs"], json!(["C-DB"]));
         let withheld: Vec<String> = diagnostics(&solved).into_iter().filter(|(c, _, _)| c == "LOAD_COMBINATION_OPERAND_WITHHELD").map(|(_, _, m)| m).collect();
         assert_eq!(withheld, [
             format!("Combination withheld: its operand combination(s) C-DB ({code}) are withheld, so it is withheld whole."),
             "Combination withheld: its operand combination(s) C-DEP (LOAD_COMBINATION_OPERAND_WITHHELD) are withheld, so it is withheld whole.".to_string(),
         ]);
         for id in ["C-DB", "C-DEP", "C-DEP2"] {
-            assert!(combination_rows(&solved, id).iter().all(|r| r["kind"] == "combination_modulus_basis_record"), "{mode:?}: {id} withheld");
+            assert!(combination_rows(&solved, id).is_empty(), "{mode:?}: {id} withheld");
         }
         let case_rows = |v: &Value| v["results"].as_array().unwrap().iter().filter(|r| r["basis_ref"]["ref_type"] == "load_case").cloned().collect::<Vec<_>>();
         assert_eq!(case_rows(&solved), case_rows(&reference), "{combination} {mode:?}: the cases publish byte for byte");
@@ -536,7 +509,6 @@ fn the_unsigned_bases_and_combination_operands_publish() {
     }
 }
 
-#[cfg(not(swbpipe_replay))]
 #[test]
 fn declared_differences_leave_the_cases_and_unrelated_combinations_available() {
     for state in ["own", "minuend_final"] {

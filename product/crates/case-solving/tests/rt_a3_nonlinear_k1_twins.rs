@@ -426,9 +426,6 @@ fn kd5_twin_section_constants_differ_from_pf_in_the_last_place() {
         let nodal = |e: &Value| e["results"].as_array().unwrap().iter()
             .filter(|r| DISPLACEMENT_KINDS.contains(&r["kind"].as_str().unwrap()))
             .map(|r| (r["entity_ref"].clone(), r["kind"].clone(), bits(r))).collect::<Vec<_>>();
-        #[cfg(swbpipe_replay)]
-        assert_ne!(nodal(&a), nodal(&b), "{}: the linear twin's nodal rows", control.label);
-        #[cfg(not(swbpipe_replay))]
         assert_eq!(nodal(&a), nodal(&b), "{}: both solve on the exact route", control.label);
     }
 }

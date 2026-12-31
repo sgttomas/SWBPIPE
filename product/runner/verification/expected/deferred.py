@@ -1,5 +1,33 @@
 """Identify the direct inputs that still lack a quantity, independently of the solver."""
+import math
+
+from product.reference.archive import encode
 from .population import require
+
+HELD = ("hanger_sizing/spring_preload_paths.rs",
+        "1fa98aef724745365d395d9958cafe219b17bf1b3f6e8fdac827f6f1675e08a9", "comb:o-s-held")
+WITHHELD = "LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD"
+
+
+def held_targets():
+    d = 0.12
+    stiffness = 3 * 2.0e11 * math.pi / 64 * (d**4 - (d - 0.02) ** 4) / 4**3 + 1e5
+    return [
+        dict(id="held.uz", kind="displacement", unit="m", value=0.5 * 800 / stiffness),
+        dict(id="difference.uz", kind="displacement", unit="m", value=0.25 * 800 / stiffness),
+        dict(id="held.NL-X", kind="force", unit="N", value=500),
+    ]
+
+
+def check_held(row):
+    sides = row.keys() - {"reference", "request", "case", "expected"}
+    require((row["reference"], row["request"], row["case"]) == HELD
+            and encode(row["expected"]) == encode(held_targets()), "changed held obligation")
+    require(sides in ({"current"}, {"earlier", "moved"})
+            and all(row[k] == dict(reason=WITHHELD, affected_refs=[HELD[2]]) for k in sides),
+            "incomplete held observations")
+
+
 
 ARC = "validation/references/t4_i9/arc_load_references.txt"
 NEAR_PI = "near pi 1-s^2~1e-19"
@@ -28,6 +56,10 @@ def assignment(source, case):
 def validate(row, outcome):
     """A missing observation at any other input or stage cannot inherit this disposition."""
     case = row["case"]
+    if row["reference"] == HELD[0]:
+        check_held(row)
+        require(outcome == row["current"], "missing current withholding")
+        return
     required = assignment(row["reference"], case)
     require(required and all(key in row and row[key] == value for key, value in required.items()),
             f"unassigned direct input {case}")

@@ -309,7 +309,7 @@ fn solve(wire: &Value, route: Route, mode: PreviewSolverMode, label: &str) -> Me
     assert!(out.diagnostics.iter().any(|d| d.code == "RIGID_COMPONENT_STIFFNESS_SCALING_APPLIED"), "{label}: the scale is applied");
     // The product's reader with the captured model admits the envelope, records included.
     // Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
-    if cfg!(swbpipe_replay) || route == Route::Exact {
+    if route == Route::Exact {
         let reader = if route == Route::Preview { "preview-physics" } else { "pressure" };
         let verdict = reader_verdict::validate(reader, &serde_json::to_value(&out).unwrap(), Some(&wire["model"]), None);
         assert_eq!(verdict["ok"], true, "{label}: {verdict}");
@@ -505,4 +505,3 @@ fn w15_p_closed_end_pressure_cantilever_with_a_scaled_body() {
         }
     });
 }
-

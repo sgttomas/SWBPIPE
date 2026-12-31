@@ -77,7 +77,9 @@ use open_pipe_stress_curved_bend::CurvedBendMacroElement;
 pub use open_pipe_stress_curved_bend::{arc_geometry, kink, ArcFrame, TANGENCY_TOLERANCE_RAD};
 // I109 and E15: every published Euclidean magnitude is a correctly rounded norm (no libm `hypot`); a
 // displacement magnitude is `norm3` of its published mm components on every route.
-use open_pipe_stress_correct_norm::{norm2, norm3};
+use open_pipe_stress_correct_norm::norm3;
+#[cfg(test)]
+use open_pipe_stress_correct_norm::norm2;
 use open_pipe_stress_frame_kernel::exact_sum::ExactAccumulator;
 use open_pipe_stress_frame_kernel::load_ledger::{
     gamma, product_upward, AssembledForce, Formation, LoadLedger,
@@ -161,8 +163,6 @@ pub use support_law_gate::probe as support_law_probe;
 /// Whether this build carries the support law gate's reviewer entry (`support-law-probe`).
 pub const SUPPORT_LAW_PROBE: bool = cfg!(feature = "support-law-probe");
 mod imposed_motion;
-#[cfg(any(test, swbpipe_replay))]
-mod held_status;
 mod skew; pub mod hydrostatic;
 use validation::validate_model_inputs;
 mod rigid_component; mod seismic_component; mod seismic_warning; // DEL-05-01 static-equivalent seismic component force (LIM-028) and REQ-008's seismic model-check warning, on this line so that no line moves.
@@ -181,8 +181,6 @@ mod exact_combinations;
 // RT-A3 (DEL-05-02 Work `combination-certificate.md`): the §4 combination certificate.
 mod combination_certificate;
 mod combination_plan;
-#[cfg(any(test, swbpipe_replay))]
-mod difference_basis;
 mod bend_warnings;
 mod bend_pressure;
 mod integrity_message;
@@ -194,19 +192,11 @@ mod pressure_runtime;
 mod component_associations;
 mod combination_notices;
 mod combination_messages;
-mod case_role;
 
-const fn replaying() -> bool {
-    cfg!(any(test, swbpipe_replay))
-}
 
 mod support_action;
-#[cfg(any(test, swbpipe_replay))]
-mod preview_physics;
 // DEL-04-03 REQ-014, DEL-04-11 REQ-014: the variable spring hanger preload law.
 mod spring_preload;
-#[cfg(any(test, swbpipe_replay))]
-mod pf_timoshenko;
 #[cfg(test)] mod o4_reference_tests; #[cfg(test)] mod retained_notice_reader_tests;
 pub use pressure_runtime::{PressureContractInput, PressureRegionInput, PressureTerminalInput};
 pub use joint::authoring_findings as validate_joint_pressure_authoring;
@@ -547,10 +537,6 @@ pub fn mechanics_producer(semantic_contract_id: &str) -> MechanicsProducer {
 /// The identity follows the actual current model route; source selection
 /// changes it only at publication.
 fn mechanics_producer_for_model(model: &PreviewModel) -> MechanicsProducer {
-    #[cfg(any(test, swbpipe_replay))]
-    if !pressure_runtime::is_exact(model) {
-        return mechanics_producer(pf_timoshenko::semantic_contract_id(model));
-    }
     if pressure_runtime::is_exact(model) {
         mechanics_producer(PRESSURE_SEMANTIC_CONTRACT_ID)
     } else {
@@ -1842,19 +1828,11 @@ struct LoadCaseSolve {
     max_stress_reduced: Option<LocatedQuantity>,
     max_stress_mill: Option<LocatedQuantity>,
     component_stress_modifier_count: usize,
-    #[cfg(any(test, swbpipe_replay))]
-    preview: Option<preview_physics::CaseRecord>,
     /// K-D5 (DEL-04-01 kd5-member-relative-bound.md §3.2): the named warning
     /// of each certified member whose open-formula (L1) summary row is
     /// withheld. Preview-physics retires every summary row, so these apply
     /// only when it does not render (`withhold_certified_summaries`).
     withheld_summaries: Vec<Diagnostic>,
-    /// RT-A5 (DEL-05-02 `operating-case.md` §7.4): what this case lends a `minuend_final`
-    /// combination's held solve, formed only when it is that combination's minuend.
-    #[cfg(any(test, swbpipe_replay))]
-    held_status_source: Option<Box<held_status::HeldStatusSource>>,
-    /// DEL-04-09 I2b-2 (decision B): see `NonlinearStateEvidence`.
-    nonlinear_state: Option<Box<NonlinearStateEvidence>>,
     /// RT-A3 §4 (DEL-05-02 Work `combination-certificate.md`): the case's K-D5
     /// groups as a combination operand; only on a document with a combination and
     /// when the case formed its member bound.
@@ -2061,8 +2039,6 @@ fn run_linear_static_preview_observed_inner(
         PreFormation::Blocked(model, diagnostics) => return blocked_envelope(model, diagnostics),
     };
 
-    #[cfg(any(test, swbpipe_replay))]
-    let consumed_bases = formable.consumed_bases;
     let Formable { model, materials, resolved_cases, built, boundary, test_contents, unused_conditions, .. } = formable;
     // F1b (T3 D1 §4.8, W3): the kernel's sparse assembly per basis; no dense
     // matrix is held across cases or bases. F1b (§4.7, ROOT Q2): on a linear
@@ -2121,10 +2097,9 @@ fn run_linear_static_preview_observed_inner(
         Option<String>,
     )> = vec![(None, materials.clone(), built, stiffness, None)];
     // RT-A5 (operating-case §7.4): this document solve's invocation context.
-    let invocation = case_role::InvocationToken::mint();
     let test_held = if model.load_cases.iter().any(hydrostatic::holds_supports) { hydrostatic::held_set(&model, "").0 } else { Vec::new() };
     let mut load_case_solves = Vec::new();
-    for (case_index, load_case) in model.load_cases.iter().enumerate() { match hydrostatic::solve_held_case(&model, &materials, resolved_cases.as_ref().map(|cases| &cases[case_index]), load_case, solver_mode, source_budget, &mut diagnostics, invocation) { hydrostatic::HeldOutcome::NotHeld => {} hydrostatic::HeldOutcome::Solved(solve) => { load_case_solves.push(*solve); if has_blocking(&diagnostics) { return blocked_envelope(model, diagnostics); } continue; } hydrostatic::HeldOutcome::Blocked => return blocked_envelope(model, diagnostics), hydrostatic::HeldOutcome::Failed(error) => return solver_blocked(model, diagnostics, error) }
+    for (case_index, load_case) in model.load_cases.iter().enumerate() { match hydrostatic::solve_held_case(&model, &materials, resolved_cases.as_ref().map(|cases| &cases[case_index]), load_case, solver_mode, source_budget, &mut diagnostics) { hydrostatic::HeldOutcome::NotHeld => {} hydrostatic::HeldOutcome::Solved(solve) => { load_case_solves.push(*solve); if has_blocking(&diagnostics) { return blocked_envelope(model, diagnostics); } continue; } hydrostatic::HeldOutcome::Blocked => return blocked_envelope(model, diagnostics), hydrostatic::HeldOutcome::Failed(error) => return solver_blocked(model, diagnostics, error) }
         if let Some(resolved_cases) = &resolved_cases {
             // Each resolved case rebuilds stiffness from its own member pairs;
             // no matrix is reused under an unchanged label when inputs differ.
@@ -2173,7 +2148,6 @@ fn run_linear_static_preview_observed_inner(
                 source_budget,
                 Some(resolved),
                 &mut diagnostics,
-                case_role::CaseRole::Own(Some(invocation)),
             ) {
                 Ok(solve) => load_case_solves.push(solve),
                 Err(error) => return solver_blocked(model, diagnostics, error),
@@ -2203,7 +2177,6 @@ fn run_linear_static_preview_observed_inner(
                 source_budget,
                 None,
                 &mut diagnostics,
-                case_role::CaseRole::Own(Some(invocation)),
             ) {
                 Ok(solve) => load_case_solves.push(solve),
                 Err(error) => return solver_blocked(model, diagnostics, error),
@@ -2224,7 +2197,7 @@ fn run_linear_static_preview_observed_inner(
                 else {
                     return blocked_envelope(model, diagnostics);
                 };
-                let basis_built = build_model_for_basis(&model, &basis_materials, None, #[cfg(any(test, swbpipe_replay))] consumed_bases.selected(&basis_key), &mut diagnostics);
+                let basis_built = build_model_for_basis(&model, &basis_materials, None, &mut diagnostics);
                 if has_blocking(&diagnostics) {
                     return blocked_envelope(model, diagnostics);
                 }
@@ -2261,7 +2234,6 @@ fn run_linear_static_preview_observed_inner(
             source_budget,
             None,
             &mut diagnostics,
-            case_role::CaseRole::Own(Some(invocation)),
         ) {
             Ok(solve) => load_case_solves.push(solve),
             Err(error) => return solver_blocked(model, diagnostics, error),
@@ -2271,82 +2243,8 @@ fn run_linear_static_preview_observed_inner(
         }
     }
     let built = &basis_solve_states[0].2;
-    // RT-A5 (operating-case §7.5): each `minuend_final` subtraction's held solve after its G-1
-    // and G-2, at the subtrahend's own basis state, with its own diagnostics (never the
-    // document's); the gates, rows and evidence below read the outcomes.
-    #[cfg(any(test, swbpipe_replay))]
-    let held_operands = if !pressure_runtime::is_exact(&model) && model.combinations.iter().any(held_status::is_minuend_final) {
-        held_status::solve_held_combinations(
-            &model,
-            invocation,
-            |id| {
-                let solve = load_case_solves.iter().find(|solve| solve.load_case_id == id);
-                (solve.and_then(|s| s.held_status_source.as_deref()), solve.and_then(|s| s.nonlinear_state.as_deref()))
-            },
-            |case| modulus_basis_key(case, &mut Vec::new()),
-            |target, request| {
-                let case_index = model.load_cases.iter().position(|case| case.id == target.id)?;
-                let resolved = resolved_cases.as_ref().map(|cases| &cases[case_index]);
-                let state_index = match (resolved, modulus_basis_key(target, &mut Vec::new())) {
-                    (Some(_), _) if case_index == 0 => 0,
-                    (Some(_), _) => {
-                        let key = format!("load_state:{}", target.id);
-                        basis_solve_states.iter().position(|(k, ..)| k.as_deref() == Some(key.as_str()))?
-                    }
-                    (None, None) => 0,
-                    (None, Some(key)) => basis_solve_states.iter().position(|(k, ..)| k.as_ref() == Some(&key))?,
-                };
-                let (_, basis_materials, basis_built, basis_stiffness, basis_record) = &basis_solve_states[state_index];
-                let mut local = Vec::new();
-                let solve = solve_load_case_observed(
-                    &model,
-                    basis_built,
-                    basis_materials,
-                    basis_stiffness,
-                    &boundary.restrained_dofs,
-                    &boundary.springs,
-                    target,
-                    if resolved.is_some() { None } else { basis_record.as_deref() },
-                    solver_mode,
-                    None,
-                    &mut SourceRecoveryBudget::default(),
-                    resolved,
-                    &mut local,
-                    case_role::CaseRole::Held(request),
-                );
-                // A blocked held solve (by its own diagnostics, or its render's) records why.
-                let mut solve = solve.ok().filter(|_| !has_blocking(&local));
-                if let Some(solve) = solve.as_mut() {
-                    preview_physics::render(&model, built, &boundary.restrained_dofs, std::slice::from_mut(solve), &mut local);
-                }
-                if solve.is_none() || has_blocking(&local) {
-                    held_status::record_blocked(request, &target.id, &local);
-                    return None;
-                }
-                solve
-            },
-        )
-    } else {
-        HashMap::new()
-    };
-    // Each held record's source standing, read before the case solves are published.
-    #[cfg(any(test, swbpipe_replay))]
-    let held_sources: HashMap<String, serde_json::Value> = model
-        .combinations
-        .iter()
-        .filter(|c| held_operands.contains_key(&c.id))
-        .map(|c| {
-            let evidence = load_case_solves.iter().find(|s| Some(s.load_case_id.as_str()) == c.minuend_id.as_deref()).and_then(|s| s.nonlinear_state.as_deref());
-            (c.id.clone(), held_status::source_standing(evidence))
-        })
-        .collect();
     let source_selected = load_case_solves.iter().any(|solve| solve.source_selected);
     let source_cases: Vec<_> = load_case_solves.iter_mut().filter_map(|solve| solve.source_case.take()).collect();
-    // B4/D1 (b): a preview-route model selects no source blocks, so it always renders.
-    #[cfg(any(test, swbpipe_replay))]
-    let preview = (!pressure_runtime::is_exact(&model)).then(|| {
-        preview_physics::render(&model, built, &boundary.restrained_dofs, &mut load_case_solves, &mut diagnostics)
-    });
     if pressure_runtime::is_exact(&model) {
         // RT-A3 increment 1: the branch connections' model-level diagnostics.
         let arc_pipes = built.curved_bend_elements.iter().map(|bend| bend.pipe_id.as_str()).collect::<HashSet<_>>();
@@ -2373,14 +2271,8 @@ fn run_linear_static_preview_observed_inner(
     let mut pressure_evidence = Vec::new();
     let mut exact_cases = Vec::new();
     let mut load_reference_states = Vec::new();
-    #[cfg(any(test, swbpipe_replay))]
-    let mut rows_by_base_id: HashMap<String, HashMap<String, ResultItem>> = HashMap::new();
     // RT-A3 §4: the eligible operand cases' K-D5 groups (none without a combination).
     let mut certificate_operands: HashMap<String, combination_certificate::Operand> = HashMap::new();
-    #[cfg(any(test, swbpipe_replay))]
-    let combining = preview.is_some() && !model.combinations.is_empty();
-    #[cfg(test)]
-    let combining = combining || (l5_tests::former_aggregation() && preview.is_some());
     for (index, mut solve) in load_case_solves.into_iter().enumerate() {
         // W-7: a source-recovery publication carries no global end rows, on any of its cases
         // (an ordinary-physics case of the composite included; its receipt rows omit them).
@@ -2432,55 +2324,9 @@ fn run_linear_static_preview_observed_inner(
                     *source_ref = qualified.clone();
                 }
             }
-            // L5/U6-RB: the combination index has one reader, below, and
-            // neither it nor that reader's staging is needed without combinations.
-            #[cfg(any(test, swbpipe_replay))]
-            if combining {
-                rows_by_base_id
-                    .entry(base_id)
-                    .or_default()
-                    .insert(load_case_id.clone(), result.clone());
-            }
             results.push(result);
         }
     }
-    // With `preview` None the model is exact (validate_profile refuses its combinations) or a case is
-    // source-selected (source_eligible requires no combinations): there are no combinations to append.
-    #[cfg(any(test, swbpipe_replay))]
-    let preview_gates = if combining {
-        preview_physics::append_combination_results(&model, preview.as_ref().expect("combining requires preview"), &rows_by_base_id, &held_operands, &mut results, &mut diagnostics)
-    } else {
-        Vec::new()
-    };
-    // Operating-case slice 1a (DEL-05-02 Design `pf-nonlinear-operand-standing.md`):
-    // a nonlinear model's admitted combinations state their operands' standing.
-    #[cfg(any(test, swbpipe_replay))]
-    let preview_operands = match &preview {
-        Some(rendered) if combining => preview_physics::append_operand_standing(&model, rendered, &preview_gates, &held_operands),
-        _ => Vec::new(),
-    };
-    // RT-A4 (absolute-sum-srss §10.3): what a reader without the model needs to re-derive
-    // the unsigned and nested combinations; none for a flat document.
-    #[cfg(any(test, swbpipe_replay))]
-    let preview_derivation = match &preview {
-        Some(rendered) if combining => preview_physics::combination_derivation(&model, rendered, &preview_gates),
-        _ => None,
-    };
-    #[cfg(any(test, swbpipe_replay))]
-    let preview_difference = if combining { difference_basis::derivation(&model, &preview_gates) } else { None };
-    // RT-A5 (§7.6): one record per `minuend_final` combination that reached the held gates, in gate order.
-    #[cfg(any(test, swbpipe_replay))]
-    let held_derivation = combining.then(|| {
-        preview_gates
-            .iter()
-            .filter_map(|gate| model.combinations.iter().find(|c| gate["combination_id"] == c.id.as_str()))
-            .filter_map(|combination| {
-                let outcome = held_operands.get(&combination.id)?;
-                let target = model.load_cases.iter().find(|c| Some(c.id.as_str()) == combination.subtrahend_id.as_deref())?;
-                Some(held_status::record(combination, solver_mode, &held_sources[&combination.id], modulus_basis_key(target, &mut Vec::new()), outcome))
-            })
-            .collect::<Vec<_>>()
-    }).filter(|records| !records.is_empty());
     // W-16 slice b (DEL-05-02 Design `exact-combinations.md`): an exact-route
     // document's combinations, formed from its published case rows and evidence
     // (a document with a combination is never source-selected).
@@ -2562,14 +2408,9 @@ fn run_linear_static_preview_observed_inner(
     // applied-scale info and the precision warning name the members actually
     // formed with a scale; a refused or blocked model states none.
     rigid_component::append_formed_diagnostics(&model, &built.scaled_members, &mut diagnostics);
-    // PF Timoshenko §4: the realized arcs that stay Euler-Bernoulli, named once per result.
-    #[cfg(any(test, swbpipe_replay))]
-    pf_timoshenko::append_arc_disclosure(&model, built, &mut diagnostics);
     // W-15 slice c (Design `eccentric-reducer-offset.md` §3.4): the realized
     // offset of each checked reducer, on a published result only.
     rigid_component::append_eccentric_offset_realized(&model, &mut diagnostics);
-    #[cfg(any(test, swbpipe_replay))]
-    let preview_basis = preview.is_some().then(|| pf_timoshenko::formulation_basis(&model));
     let mut envelope = MechanicsEnvelope {
         contract_evidence: connector_evidence.map(|connector| {
             let mut evidence = serde_json::json!({"pressure": pressure_evidence, "connector": connector, "exact_cases": exact_cases});
@@ -2621,14 +2462,6 @@ fn run_linear_static_preview_observed_inner(
         combination_notices::name_failed_checks(records, &envelope.numerical_quality, &mut envelope.diagnostics);
     }
     u4b_rows::name_factors_in_use(&model.record.components, envelope.contract_evidence.as_ref(), &mut envelope.diagnostics);
-    #[cfg(any(test, swbpipe_replay))]
-    if let (Some(rendered), Some(basis)) = (&preview, preview_basis) {
-        envelope.formulation_basis = basis;
-        validation::state_applied_branch_factors(&model.record.components, &rendered.preview_cases, &mut envelope.diagnostics); envelope.contract_evidence = Some(rendered.evidence(preview_gates, preview_derivation)); if let (Some(member), Some(serde_json::Value::Object(evidence))) = (preview_difference, envelope.contract_evidence.as_mut()) { evidence.insert(difference_basis::DERIVATION_MEMBER.to_string(), member); }
-        if let (Some(records), Some(serde_json::Value::Object(evidence))) = (held_derivation, envelope.contract_evidence.as_mut()) { evidence.insert(held_status::DERIVATION_MEMBER.to_string(), serde_json::Value::Array(records)); }
-    }
-    #[cfg(any(test, swbpipe_replay))]
-    preview_physics::state_operand_standing(&mut envelope, preview_operands);
     // Why: Here every value is final. The receipt seals what the reply says, but does not charge for this.
     let mut unused_conditions = unused_conditions;
     if source_selected {
@@ -2673,8 +2506,6 @@ fn run_linear_static_preview_observed_inner(
 pub(crate) enum PreFormation { Blocked(PreviewModel, Vec<Diagnostic>), Formable(Formable, Vec<Diagnostic>) }
 /// What the solve forms its first stiffness from, once `pre_formation` has not stopped.
 pub(crate) struct Formable { pub(crate) model: PreviewModel, pub(crate) materials: Vec<MaterialInput>, pub(crate) resolved_cases: Option<Vec<case_state::resolve::ResolvedCase>>,
-    #[cfg(any(test, swbpipe_replay))]
-    pub(crate) consumed_bases: pf_timoshenko::ConsumedBases,
     pub(crate) built: BuiltModel, pub(crate) boundary: open_pipe_stress_linear_supports::BoundaryPreparation,
     pub(crate) test_contents: Vec<hydrostatic::ContentsResolution>, pub(crate) unused_conditions: Vec<Diagnostic> }
 
@@ -2696,8 +2527,6 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     if imposed_motion::validate(&model, &mut diagnostics) { return PreFormation::Blocked(model, diagnostics); }
     validate_model_inputs(&model, &materials, &mut diagnostics);
     validate_support_family_tokens(&model, &mut diagnostics);
-    #[cfg(any(test, swbpipe_replay))]
-    pf_timoshenko::append_partial_span_refusals(&model, &mut diagnostics);
     if model.document_kind != "openpipestress.product_preview.model" {
         diagnostics.push(diag(
             "diagnostic:physics:document-kind",
@@ -2768,17 +2597,10 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     } else {
         None
     };
-    // PF Timoshenko (DEL-05-03 Design `pf-timoshenko.md` §2): the consumed bases, from
-    // the cases' selections before any build. The seed forms Timoshenko members only
-    // when a case consumes the base basis; otherwise it is never solved.
-    #[cfg(any(test, swbpipe_replay))]
-    let consumed_bases = pf_timoshenko::ConsumedBases::of(&model);
     let built = build_model_for_basis(
         &model,
         &materials,
         resolved_cases.as_ref().map(|cases| &cases[0].pairs),
-        #[cfg(any(test, swbpipe_replay))]
-        consumed_bases.base.as_ref(),
         &mut diagnostics,
     );
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
@@ -2800,7 +2622,7 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
         &mut diagnostics,
     );
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
-    PreFormation::Formable(Formable { model, materials, resolved_cases, #[cfg(any(test, swbpipe_replay))] consumed_bases, built, boundary, test_contents, unused_conditions }, diagnostics)
+    PreFormation::Formable(Formable { model, materials, resolved_cases, built, boundary, test_contents, unused_conditions }, diagnostics)
 }
 
 /// Resolved thermal+fit eigenstrain with each member's own E and the exact
@@ -3774,8 +3596,7 @@ fn solve_load_case(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     solve_load_case_observed(model, built, materials, stiffness, restrained_dofs, spring_entries,
-        load_case, modulus_basis_record, solver_mode, capture, source_budget, load_state, diagnostics,
-        case_role::CaseRole::Own(None))
+        load_case, modulus_basis_record, solver_mode, capture, source_budget, load_state, diagnostics)
 }
 
 fn solve_load_case_observed(
@@ -3792,7 +3613,6 @@ fn solve_load_case_observed(
     source_budget: &mut SourceRecoveryBudget,
     load_state: Option<&case_state::resolve::ResolvedCase>,
     diagnostics: &mut Vec<Diagnostic>,
-    role: case_role::CaseRole<'_, '_>,
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     // A resolved case supplies the complete ordinary-source ledger: only its
     // declared, factored primitives are applied, exactly once.
@@ -3806,7 +3626,7 @@ fn solve_load_case_observed(
         diagnostics,
     );
     solve_prepared_load_case(model,built,materials,stiffness,restrained_dofs,spring_entries,load_case,
-        modulus_basis_record,solver_mode,capture,source_budget,load_state,exact_pressure,diagnostics,role)
+        modulus_basis_record,solver_mode,capture,source_budget,load_state,exact_pressure,diagnostics)
 }
 
 /// Private mechanics composition after the wrapper's unchanged profile
@@ -3828,7 +3648,6 @@ fn solve_prepared_load_case(
     load_state: Option<&case_state::resolve::ResolvedCase>,
     exact_pressure: Option<pressure_runtime::ExactPressureCase>,
     diagnostics: &mut Vec<Diagnostic>,
-    mut role: case_role::CaseRole<'_, '_>,
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     let before_build = diagnostics.len();
     let loads = build_load_case_primitive_loads(model, load_case, diagnostics);
@@ -3873,13 +3692,8 @@ fn solve_prepared_load_case(
             max_stress_reduced: None,
             max_stress_mill: None,
             component_stress_modifier_count: 0,
-            #[cfg(any(test, swbpipe_replay))]
-            preview: None,
             withheld_summaries: Vec::new(),
-            #[cfg(any(test, swbpipe_replay))]
-            held_status_source: None,
             certificate_operand: None,
-            nonlinear_state: None,
         });
     }
     let load_application = load_application.expect("loads are prepared when no collision blocks the case");
@@ -3916,13 +3730,8 @@ fn solve_prepared_load_case(
                 max_stress_reduced: None,
                 max_stress_mill: None,
                 component_stress_modifier_count: 0,
-                #[cfg(any(test, swbpipe_replay))]
-                preview: None,
                 withheld_summaries: Vec::new(),
-                #[cfg(any(test, swbpipe_replay))]
-                held_status_source: None,
                 certificate_operand: None,
-                nonlinear_state: None,
             });
         }
         None => build_thermal_element_loads(
@@ -3982,13 +3791,8 @@ fn solve_prepared_load_case(
             max_stress_reduced: None,
             max_stress_mill: None,
             component_stress_modifier_count: 0,
-            #[cfg(any(test, swbpipe_replay))]
-            preview: None,
             withheld_summaries: Vec::new(),
-            #[cfg(any(test, swbpipe_replay))]
-            held_status_source: None,
             certificate_operand: None,
-            nonlinear_state: None,
         });
     }
     let before = diagnostics.len();
@@ -4058,13 +3862,8 @@ fn solve_prepared_load_case(
             max_stress_reduced: None,
             max_stress_mill: None,
             component_stress_modifier_count: 0,
-            #[cfg(any(test, swbpipe_replay))]
-            preview: None,
             withheld_summaries: Vec::new(),
-            #[cfg(any(test, swbpipe_replay))]
-            held_status_source: None,
             certificate_operand: None,
-            nonlinear_state: None,
         });
     }
     let prescribed: Vec<(usize, f64)> = restrained_dofs
@@ -4099,13 +3898,8 @@ fn solve_prepared_load_case(
                 max_stress_reduced: None,
                 max_stress_mill: None,
                 component_stress_modifier_count: 0,
-                #[cfg(any(test, swbpipe_replay))]
-                preview: None,
                 withheld_summaries: Vec::new(),
-                #[cfg(any(test, swbpipe_replay))]
-                held_status_source: None,
                 certificate_operand: None,
-                nonlinear_state: None,
             });
         }
     }
@@ -4363,13 +4157,8 @@ fn solve_prepared_load_case(
                 max_stress_reduced: None,
                 max_stress_mill: None,
                 component_stress_modifier_count: 0,
-                #[cfg(any(test, swbpipe_replay))]
-                preview: None,
                 withheld_summaries: Vec::new(),
-                #[cfg(any(test, swbpipe_replay))]
-                held_status_source: None,
                 certificate_operand: None,
-                nonlinear_state: None,
             });
                     }
                 },
@@ -4397,13 +4186,8 @@ fn solve_prepared_load_case(
                 max_stress_reduced: None,
                 max_stress_mill: None,
                 component_stress_modifier_count: 0,
-                #[cfg(any(test, swbpipe_replay))]
-                preview: None,
                 withheld_summaries: Vec::new(),
-                #[cfg(any(test, swbpipe_replay))]
-                held_status_source: None,
                 certificate_operand: None,
-                nonlinear_state: None,
             });
                 }
             }
@@ -4453,8 +4237,6 @@ fn solve_prepared_load_case(
             vec![load_case.id.clone()],
         ));
     }
-    // RT-A5 (operating-case §7.3): a held solve takes the held step in place of the loop.
-    let held = role.held();
     let (selected_nonlinear, nonlinear_standing, nonlinear_qualification, nonlinear_staged) =
         match append_nonlinear_support_loop_results(
             &mut results,
@@ -4469,7 +4251,6 @@ fn solve_prepared_load_case(
             solver_mode,
             spring_entries,
             load_row_finding.is_none() && !off(Step::ConfirmedState),
-            &mut role,
         ) {
             Some((solve, nonlinear, qualification, staged)) => {
                 (Some(solve), Some(nonlinear), qualification, staged)
@@ -4478,9 +4259,8 @@ fn solve_prepared_load_case(
         };
     if !built.nonlinear_supports.is_empty() {
         match &selected_nonlinear {
-            // A held result is published whether or not it converged: a release keeps the
             // loop's exit diagnostic and its outcome R, and is never promoted (§7.3).
-            Some(solve) if solve.converged || held => displacements = solve.displacements.clone(),
+            Some(solve) if solve.converged => displacements = solve.displacements.clone(),
             _ => {
                 diagnostics.push(diag(
                     "diagnostic:physics:selected-state-unavailable",
@@ -4502,13 +4282,8 @@ fn solve_prepared_load_case(
                     max_stress_reduced: None,
                     max_stress_mill: None,
                     component_stress_modifier_count: 0,
-                    #[cfg(any(test, swbpipe_replay))]
-                    preview: None,
                     withheld_summaries: Vec::new(),
-                    #[cfg(any(test, swbpipe_replay))]
-                    held_status_source: None,
                     certificate_operand: None,
-                    nonlinear_state: None,
                 });
             }
         }
@@ -4630,47 +4405,11 @@ fn solve_prepared_load_case(
     if let Some(staged) = nonlinear_staged.filter(|_| released) {
         release_confirmed_rows(&mut results, staged);
     }
-    if confirmed_state.is_some() && confirmed.is_none() {
-        #[cfg(any(test, swbpipe_replay))]
-        if let case_role::CaseRole::Held(request) = &mut role {
-            let reason = match &correction_failure {
-                Some(failure) => displacement_correction_failed(model, failure),
-                None if publication_off => publication_reason.to_string(),
-                None => "the case's integrity verdict after the publication guards is not NUMERICAL_INTEGRITY_CHECKS_PASSED".to_string(),
-            };
-            request.withdraw_established(&reason);
-        }
-    }
     let nonlinear_sentence = correction_failure
         .as_ref()
         .map(|failure| displacement_correction_sentence(model, failure))
         .or(nonlinear_sentence);
-    // A held-status solve's report: the supports it names as held against their own solution.
-    let (held_named, held_states): (Vec<String>, Vec<(String, open_pipe_stress_result_export::support_law::State)>) = match &role {
-        #[cfg(any(test, swbpipe_replay))]
-        case_role::CaseRole::Held(request) => match &request.outcome {
-            Some(Ok(run)) => (
-                run.evidence.released.iter().map(|r| r.support_id.clone()).collect(),
-                run.evidence
-                    .supports
-                    .iter()
-                    .filter_map(|entry| {
-                        let state = match entry["held_state"].as_str()? {
-                            "inactive" => open_pipe_stress_result_export::support_law::State::Inactive,
-                            "active" => open_pipe_stress_result_export::support_law::State::Active,
-                            "sticking" => open_pipe_stress_result_export::support_law::State::Sticking,
-                            "sliding" => open_pipe_stress_result_export::support_law::State::Sliding,
-                            _ => return None,
-                        };
-                        Some((entry["support_id"].as_str()?.to_string(), state))
-                    })
-                    .collect(),
-            ),
-            _ => (Vec::new(), Vec::new()),
-        },
-        case_role::CaseRole::Own(_) => (Vec::new(), Vec::new()),
-    };
-    let nonlinear_state = capture_nonlinear_state_evidence(
+    let _nonlinear_state = capture_nonlinear_state_evidence(
         &load_case.id,
         solver_mode,
         selected_nonlinear.as_ref(),
@@ -4679,24 +4418,6 @@ fn solve_prepared_load_case(
         nonlinear_sentence.as_deref(),
         CaseMotionEvidence::new(base_motion, &ground_motion, &spring_ground),
     );
-    // RT-A5 (operating-case §7.4): a `minuend_final` combination's minuend lends its state.
-    #[cfg(any(test, swbpipe_replay))]
-    let held_status_source = match role {
-        case_role::CaseRole::Own(Some(invocation)) if held_status::wanted(model, &load_case.id) => {
-            nonlinear_frame_input(built, restrained_dofs, base_motion, &ground_motion, &force).ok().and_then(|input| {
-                held_status::capture_held_status_source(
-                    invocation,
-                    true,
-                    nonlinear_state.as_deref(),
-                    &input,
-                    &loop_springs(spring_entries),
-                    selected_nonlinear.as_ref(),
-                    &held_status::node_ids(model),
-                )
-            })
-        }
-        _ => None,
-    };
     let member_bound = member_bound.or(confirmed.map(|state| &state.member_bound));
     let member_bound = member_bound.filter(|_| !off(Step::CertifiedPublication));
     // U4a's test-only demotion exercises pressure-2's ordinary binary64
@@ -4745,7 +4466,7 @@ fn solve_prepared_load_case(
                 bound: member_bound.cloned(),
                 solve: displacements.to_vec(),
                 published: published_displacements.clone(),
-                confirmed_evidence: nonlinear_state.as_deref().map(|evidence| matches!(evidence.standing, NonlinearStateStanding::Confirmed)),
+                confirmed_evidence: _nonlinear_state.as_deref().map(|evidence| matches!(evidence.standing, NonlinearStateStanding::Confirmed)),
             });
         }
     });
@@ -4845,10 +4566,6 @@ fn solve_prepared_load_case(
             (None, None) => vec![f64::NAN; displacements.len()],
         });
     require_finite_mechanics(reactions.iter().copied())?; let skew_reactions = match built.skew.as_ref() { Some(basis) => match skew::attribute(basis, &displacements, &mut reactions, &load_case.id) { Ok(attributed) => Some(attributed), Err(refusal) => { diagnostics.push(refusal); return Ok(skew::blocked_case(&load_case.id)); } }, None => None };
-    // preview-physics-2 side record; rendered only when no case is source-selected.
-    #[cfg(any(test, swbpipe_replay))]
-    let mut preview_record = (!pressure_runtime::is_exact(model) && selected_source.is_none())
-        .then(preview_physics::CaseRecord::default);
     for support in &model.supports {
         if let Some(index) = node_index(model, &support.node) {
             let mut vector = [0.0; 6];
@@ -4958,20 +4675,8 @@ fn solve_prepared_load_case(
             } else {
                 None
             };
-            #[cfg(any(test, swbpipe_replay))]
-            if let Some(record) = preview_record.as_mut() {
-                record.support_vectors.push((support.id.clone(), vector));
-                if let Some(along) = along {
-                    record.along_directions.push((support.id.clone(), along));
-                }
-                if let Some(rows) = &certified_support {
-                    let force_norm = open_pipe_stress_frame_kernel::structural::certified_magnitude(&rows[..3]).map_err(|_| FrameKernelError::NonFiniteInput { name:"certified force norm",value:f64::NAN })?.published;
-                    let moment_norm = open_pipe_stress_frame_kernel::structural::certified_magnitude(&rows[3..]).map_err(|_| FrameKernelError::NonFiniteInput { name:"certified moment norm",value:f64::NAN })?.published;
-                    record.certified_support_norms.push((support.id.clone(),[force_norm,moment_norm]));
-                }
-            }
             let force_vector = [vector[0], vector[1], vector[2]];
-            let magnitude = if let Some(rows) = &certified_support {
+            let _magnitude = if let Some(rows) = &certified_support {
                 open_pipe_stress_frame_kernel::structural::certified_magnitude(&rows[..3]).map_err(|_| FrameKernelError::NonFiniteInput { name:"certified support magnitude", value:f64::NAN })?.published
             } else {
                 norm3(force_vector[0], force_vector[1], force_vector[2])
@@ -5010,26 +4715,6 @@ fn solve_prepared_load_case(
                     ));
                 }
             }
-            #[cfg(any(test, swbpipe_replay))]
-            if !pressure_runtime::is_exact(model) {
-                // B3 (b7-plan): an ordinary preview case's row is the slot of the
-                // support's signed actions; the resultant is published only off the
-                // preview record (B4/D1 (b) retired source-blocks-1, which read it).
-                let row = ResultItem { component_body: None,
-                    id: format!("result:reaction:{}", stable_suffix(&support.id)),
-                    kind: "reaction_resultant".to_string(),
-                    value: magnitude,
-                    unit: "N".to_string(),
-                    entity_ref: support.id.clone(),
-                    basis_ref: None,
-                    source_result_refs: Vec::new(),
-                    metadata: None,
-                };
-                match preview_record.as_mut() {
-                    Some(record) => record.slots.push((results.len(), preview_physics::Slot::Support(support.id.clone()))),
-                    None => results.push(row),
-                }
-            }
         }
     }
 
@@ -5060,7 +4745,7 @@ fn solve_prepared_load_case(
     let mut unavailable_stress_maximum_members = Vec::new();
     let mut unavailable_reduced_maximum_members = Vec::new();
     let mut withheld_summaries = Vec::new();
-    let mut component_stress_modifier_count = 0;
+    let component_stress_modifier_count = 0;
     // T4-U4b (§2.6): the case's directional intensified records (pressure-2
     // evidence carries the list only when it is non-empty).
     let mut directional_measures: Vec<serde_json::Value> = Vec::new();
@@ -5433,23 +5118,6 @@ fn solve_prepared_load_case(
         let certified_spans=if macro_bend.is_none() {
             certified_member.as_ref().and(member_bound).map(|bound| certified_publication::straight_stress_spans(pipe,&force,certified_source.as_ref().expect("a certified source with the member bound"),&displacements,bound,section,exact_pressure.as_ref().and_then(|case|case.pipe_states.get(&pipe_index))))
         } else {None};
-        #[cfg(any(test, swbpipe_replay))]
-        if let Some(record) = preview_record.as_mut() {
-            record.members.push(preview_physics::MemberRecord {
-                pipe_id: pipe.element_id.clone(),
-                arc: macro_bend.is_some(),
-                maximum: macro_bend.is_none().then(|| {
-                    if let Some(spans)=&certified_spans {
-                        spans.as_ref().map_err(Clone::clone).and_then(|spans|certified_publication::circular_maximum(spans,certified_member.as_ref().expect("certified coefficient source"),section))
-                    } else { exact_straight_summary_extrema(pipe,&corrected_local_forces,&straight_loads,section,None) }
-                }),
-                end_resultants: endpoint_resultants,
-                section_modulus: section.section_modulus,
-                certified_end_bending: certified_member.as_ref().map(|member| {
-                    [0usize,4].map(|index| open_pipe_stress_frame_kernel::structural::certified_magnitude(&member.sections[index][4..6]))
-                }).map(|values| values.into_iter().collect::<Result<Vec<_>,_>>()).transpose().map_err(|_| FrameKernelError::NonFiniteInput { name:"certified end bending",value:f64::NAN })?.map(|values| [values[0],values[1]]),
-            });
-        }
         let end_i_stress = certified_member.as_ref().map(|member| certified_publication::stress(&member.sections[0], section)).transpose().map_err(|_| FrameKernelError::NonFiniteInput { name:"certified endpoint stress",value:f64::NAN })?.unwrap_or_else(|| recover_section_stress(&endpoint_resultants[0], section));
         let end_j_stress = certified_member.as_ref().map(|member| certified_publication::stress(&member.sections[4], section)).transpose().map_err(|_| FrameKernelError::NonFiniteInput { name:"certified endpoint stress",value:f64::NAN })?.unwrap_or_else(|| recover_section_stress(&endpoint_resultants[1], section));
         let station_stresses = station_resultants.iter().enumerate().map(|(index,station)| {
@@ -5815,13 +5483,7 @@ fn solve_prepared_load_case(
                 source_result_refs: Vec::new(),
                 metadata: None,
             };
-            #[cfg(not(any(test, swbpipe_replay)))]
             results.push(row);
-            #[cfg(any(test, swbpipe_replay))]
-            match preview_record.as_mut() {
-                Some(record) => record.slots.push((results.len(), preview_physics::Slot::Maximum(pipe.element_id.clone()))),
-                None => results.push(row),
-            }
         }
         if let (Some(state), true) = (
             exact_pressure.as_ref().and_then(|case| case.pipe_states.get(&pipe_index)),
@@ -5933,20 +5595,9 @@ fn solve_prepared_load_case(
                     } else {
                         Err("arc_maximum_station_rows_unavailable".to_string())
                     };
-                    #[cfg(not(any(test, swbpipe_replay)))]
                     let preview_slot: Option<()> = None;
-                    #[cfg(any(test, swbpipe_replay))]
-                    let preview_slot = preview_record.as_mut();
                     match (outcome, preview_slot) {
-                        #[cfg(not(any(test, swbpipe_replay)))]
                         (_, Some(())) => unreachable!(),
-                        #[cfg(any(test, swbpipe_replay))]
-                        (outcome, Some(record)) => {
-                            // preview-physics-2: `render` places the row at the member's slot.
-                            if let Some(member) = record.members.iter_mut().rev().find(|m| m.pipe_id == pipe.element_id) {
-                                member.maximum = Some(outcome.map(|m| preview_physics::from_arc_maximum(&m)));
-                            }
-                        }
                         (Ok(maximum), None) => {
                             let value = u4b_rows::arc_published_value(&maximum);
                             let item = u4b_rows::arc_maximum_row(&load_case.id, &pipe.element_id, value, b.basis);
@@ -6010,24 +5661,6 @@ fn solve_prepared_load_case(
                 }
             }
         }
-        #[cfg(any(test, swbpipe_replay))]
-        if !pressure_runtime::is_exact(model) {
-            // B3 (b7-plan): the SIF×k review rows and their diagnostics were
-            // source-blocks-1's only, and B4/D1 (b) retired it, so no route
-            // publishes them; the case keeps only their count.
-            let (mut review_rows, mut review_diagnostics) = (Vec::new(), Vec::new());
-            component_stress_modifier_count += append_component_stress_multiplier_results(
-                &mut review_rows,
-                &mut review_diagnostics,
-                model,
-                &load_case.id,
-                &pipe.element_id,
-                &end_i_stress,
-                &end_j_stress,
-                certified_member.as_ref(),
-                Some(section),
-            );
-        }
     }
 
     append_connector_results(built, exact_pressure.as_ref(), &displacements, &load_case.id, &mut results, diagnostics, &force, member_bound, &formation_bodies, &mut recovery_records);
@@ -6054,8 +5687,7 @@ fn solve_prepared_load_case(
     }
     // RT-A3 §4 (DEL-05-02 Work `combination-certificate.md`): an operand's groups exist
     // exactly when its member bound was formed.
-    // RT-A5: never on the held path (`role.held()`).
-    let certificate_operand = (!held && !off(Step::Evidence) && !model.combinations.is_empty() && member_bound.is_some())
+    let certificate_operand = (!off(Step::Evidence) && !model.combinations.is_empty() && member_bound.is_some())
         .then(|| combination_certificate::operand(&recovery_records, &formation_bodies));
     require_finite_mechanics(results.iter().map(|row| row.value))?;
     let pressure_assembly_evidence = exact_pressure.as_ref().map(|p| p.assembly_evidence.clone());
@@ -6196,10 +5828,6 @@ fn solve_prepared_load_case(
             }
         }
     } else { None };
-    #[cfg(any(test, swbpipe_replay))]
-    if let Some(record) = preview_record.as_mut() {
-        record.directional_measures = std::mem::take(&mut directional_measures);
-    }
     // DEL-04-07: every published nonlinear support meets its own law and the node
     // balances, or nothing of the document is published (`support_law_gate`).
     if let Some(reactions) = published_reactions.as_deref() {
@@ -6223,16 +5851,10 @@ fn solve_prepared_load_case(
             restrained_dofs,
             case_id: &load_case.id,
             results: &results,
-            load_case,
-            #[cfg(any(test, swbpipe_replay))]
-            preview: preview_record.as_ref(),
             reactions,
             equilibrium_reactions: selected_nonlinear.as_ref()
                 .filter(|solve| !released && solve.relative_frame_motions().is_some())
                 .map(|solve| solve.reactions.as_slice()),
-            held,
-            held_named: &held_named,
-            held_states: &held_states,
             grounds: &ground_motion,
             ground_evidence: ground_evidence.as_deref(),
             free_rows: free_rows.as_deref(),
@@ -6254,16 +5876,8 @@ fn solve_prepared_load_case(
         max_stress_reduced,
         max_stress_mill,
         component_stress_modifier_count,
-        #[cfg(any(test, swbpipe_replay))]
-        preview: preview_record,
         withheld_summaries,
-        #[cfg(any(test, swbpipe_replay))]
-        held_status_source,
-        // RT-A5 (manager's condition): a held solve (`role.held()`) carries no
-        // certificate operand; a held solve's rows are the combination's, never a
-        // case certificate's operand.
         certificate_operand,
-        nonlinear_state,
     })
 }
 
@@ -6354,15 +5968,9 @@ fn append_nonlinear_support_loop_results(
     solver_mode: PreviewSolverMode,
     spring_entries: &[SpringEntry],
     confirm: bool,
-    // RT-A5 (operating-case §7.3): a held solve takes the held step in place of the loop.
-    role: &mut case_role::CaseRole<'_, '_>,
 ) -> Option<NonlinearCaseSolve> {
     if built.nonlinear_supports.is_empty() {
         return None;
-    }
-    #[cfg(any(test, swbpipe_replay))]
-    if let case_role::CaseRole::Held(request) = role {
-        return held_status::held_solve(request, model, built, restrained_dofs, base_motion, ground_motion, force, solver_mode, spring_entries, confirm);
     }
 
     let input = match nonlinear_frame_input(built, restrained_dofs, base_motion, ground_motion, force) {
@@ -7881,7 +7489,7 @@ fn build_model_for_members(
     member_pairs: Option<&HashMap<String, pressure_exact::IsotropicENu>>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<BuiltModel> {
-    build_model_for_basis(model, materials, member_pairs, #[cfg(any(test, swbpipe_replay))] None, diagnostics)
+    build_model_for_basis(model, materials, member_pairs, diagnostics)
 }
 
 /// As [`build_model_for_members`], forming a PF Timoshenko document's straight members on
@@ -7891,8 +7499,6 @@ fn build_model_for_basis(
     model: &PreviewModel,
     materials: &[MaterialInput],
     member_pairs: Option<&HashMap<String, pressure_exact::IsotropicENu>>,
-    #[cfg(any(test, swbpipe_replay))]
-    pf_shear: Option<&pf_timoshenko::ConsumedBasis>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<BuiltModel> {
     let material_map = materials
@@ -7935,8 +7541,6 @@ fn build_model_for_basis(
     // eligible rigid-family component's member is formed with s*E and s*G.
     let rigid_scales = rigid_component::applied_scales(model);
     let mut scaled_members = HashMap::new();
-    #[cfg(any(test, swbpipe_replay))]
-    let mut pf_poisson_warned = HashSet::new();
     for pipe in &model.pipe_segments {
         let Some(&from) = node_map.get(pipe.from.as_str()) else {
             diagnostics.push(diag(
@@ -8061,18 +7665,7 @@ fn build_model_for_basis(
                 }
             }
         } else {
-            #[cfg(not(any(test, swbpipe_replay)))]
             let shear = None;
-            #[cfg(any(test, swbpipe_replay))]
-            let shear = if let Some(basis) = pf_shear.filter(|_| !curved_bend_pipe_ids.contains(pipe.id.as_str())) {
-            // PF Timoshenko (DEL-05-03 Design `pf-timoshenko.md` §2): every straight
-            // member on a consumed basis, from PF's stiffness annulus and the nu of
-            // the unscaled (E, G) above; a refused factor blocks the member by name.
-            let Some(shear_area) = pf_timoshenko::shear_area(basis, pipe, &derived, material, elastic_modulus, shear_modulus, &mut pf_poisson_warned, diagnostics) else {
-                continue;
-            };
-            Some(shear_area)
-            } else { None };
             shear
         };
         // W-15 §2.2: the scale enters once, as the products s*E and s*G, each
@@ -13278,291 +12871,11 @@ fn open_formula_summary_mpa(
     )
 }
 
-fn append_component_stress_multiplier_results(
-    results: &mut Vec<ResultItem>,
-    diagnostics: &mut Vec<Diagnostic>,
-    model: &PreviewModel,
-    load_case_id: &str,
-    pipe_id: &str,
-    end_i_stress: &open_pipe_stress_stress_recovery::StressRecoveryResult,
-    end_j_stress: &open_pipe_stress_stress_recovery::StressRecoveryResult,
-    certificate: Option<&open_pipe_stress_frame_kernel::structural::CertifiedMemberRecovery>,
-    section: Option<&DerivedSection>,
-) -> usize {
-    let Some(pipe) = model
-        .pipe_segments
-        .iter()
-        .find(|candidate| candidate.id == pipe_id)
-    else {
-        return 0;
-    };
-    let endpoint_stresses = [
-        ("end_i", pipe.from.as_str(), end_i_stress),
-        ("end_j", pipe.to.as_str(), end_j_stress),
-    ];
-    let mut appended = 0;
-    for (location, node_id, stress) in endpoint_stresses {
-        let Some(base_value_mpa) = open_formula_summary_mpa(stress) else {
-            continue;
-        };
-        for component in model
-            .components
-            .iter()
-            .filter(|component| component.node == node_id)
-        {
-            let Some(modifier) = component_stress_modifier_for_pipe(component, pipe_id) else {
-                continue;
-            };
-            append_component_stress_multiplier_result(
-                results,
-                diagnostics,
-                component,
-                load_case_id,
-                model
-                    .load_cases
-                    .first()
-                    .is_some_and(|case| case.id == load_case_id),
-                pipe_id,
-                location,
-                base_value_mpa,
-                modifier,
-            );
-            if let (Some(certificate),Some(section)) = (certificate,section) {
-                let index = if location == "end_i" {0} else {4};
-                let scaled = certified_publication::summary_row(&certificate.sections[index],section).and_then(|row| {
-                    row.scaled(modifier.sif).and_then(|row| if modifier.flexibility_in_assembled_stiffness { Ok(row) } else { row.scaled(modifier.flexibility) })
-                });
-                match scaled {
-                    Ok(row) => { if let Some(result) = results.last_mut() { result.value = row.published; } },
-                    Err(error) => diagnostics.push(diag(&format!("diagnostic:certified-component:{}:{location}",component.id),"ELEMENT_FORCE_RECOVERY_FAILED","blocking",format!("certified component stress unavailable: {error:?}"),vec![component.id.clone(),load_case_id.to_string()])),
-                }
-            }
-            appended += 1;
-        }
-    }
-    appended
-}
 
-#[derive(Debug, Clone, Copy)]
-struct ComponentStressModifier<'a> {
-    family: &'a str,
-    side: &'a str,
-    sif: f64,
-    flexibility: f64,
-    /// DEC-070: when the flexibility factor is realized in the assembled
-    /// curved-bend macro-element stiffness, the stress-review multiplier
-    /// applies the user-entered SIF only (no double-counting of k).
-    flexibility_in_assembled_stiffness: bool,
-    source_reference: &'a str,
-    solver_consumption: &'a str,
-}
 
-fn component_stress_modifier_for_pipe<'a>(
-    component: &'a PreviewComponent,
-    pipe_id: &str,
-) -> Option<ComponentStressModifier<'a>> {
-    if is_bend_component(component) {
-        return bend_stress_modifier(component);
-    }
-    if is_branch_component(component) {
-        return branch_stress_modifier_for_pipe(component, pipe_id);
-    }
-    None
-}
 
-fn bend_stress_modifier(component: &PreviewComponent) -> Option<ComponentStressModifier<'_>> {
-    let solver_consumption = component
-        .mechanics_interface
-        .as_ref()
-        .and_then(|interface| interface.solver_consumption.as_deref())
-        .unwrap_or("mechanics_geometry_only");
-    let flexibility_in_assembled_stiffness =
-        solver_consumption == DEC_070_CURVED_BEND_SOLVER_CONSUMPTION;
-    if solver_consumption != "mechanics_geometry_only" && !flexibility_in_assembled_stiffness {
-        return None;
-    }
-    let modifiers = component.modifiers.as_ref()?;
-    let sif = modifiers.sif_user_value.as_ref()?.value;
-    let flexibility = modifiers.flexibility_factor_user_value.as_ref()?.value;
-    if !positive_finite(sif) || !positive_finite(flexibility) {
-        return None;
-    }
-    let source_reference = modifiers
-        .source_reference
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or("source_reference_missing");
-    Some(ComponentStressModifier {
-        family: "bend",
-        side: "through",
-        sif,
-        flexibility,
-        flexibility_in_assembled_stiffness,
-        source_reference,
-        solver_consumption,
-    })
-}
 
-fn branch_stress_modifier_for_pipe<'a>(
-    component: &'a PreviewComponent,
-    pipe_id: &str,
-) -> Option<ComponentStressModifier<'a>> {
-    let solver_consumption = component
-        .mechanics_interface
-        .as_ref()
-        .and_then(|interface| interface.solver_consumption.as_deref())
-        .unwrap_or("mechanics_geometry_only");
-    if solver_consumption != "mechanics_geometry_only" {
-        return None;
-    }
-    let geometry = component.geometry.as_ref()?;
-    let modifiers = component.modifiers.as_ref()?;
-    let (side, sif) = if geometry
-        .branch_header_pipe_ref
-        .as_deref()
-        .filter(|value| *value == pipe_id)
-        .is_some()
-    {
-        (
-            "header",
-            modifiers.branch_header_sif_user_value.as_ref()?.value,
-        )
-    } else if geometry
-        .branch_branch_pipe_ref
-        .as_deref()
-        .filter(|value| *value == pipe_id)
-        .is_some()
-    {
-        (
-            "branch",
-            modifiers.branch_branch_sif_user_value.as_ref()?.value,
-        )
-    } else {
-        return None;
-    };
-    let flexibility = modifiers.flexibility_factor_user_value.as_ref()?.value;
-    if !positive_finite(sif) || !positive_finite(flexibility) {
-        return None;
-    }
-    let source_reference = modifiers
-        .source_reference
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or("source_reference_missing");
-    Some(ComponentStressModifier {
-        family: "branch",
-        side,
-        sif,
-        flexibility,
-        flexibility_in_assembled_stiffness: false,
-        source_reference,
-        solver_consumption,
-    })
-}
 
-fn append_component_stress_multiplier_result(
-    results: &mut Vec<ResultItem>,
-    diagnostics: &mut Vec<Diagnostic>,
-    component: &PreviewComponent,
-    load_case_id: &str,
-    is_default_case: bool,
-    pipe_id: &str,
-    location: &str,
-    base_value_mpa: f64,
-    modifier: ComponentStressModifier<'_>,
-) {
-    let component_suffix = stable_suffix(&component.id);
-    let pipe_suffix = stable_suffix(pipe_id);
-    let endpoint = endpoint_id_location(location);
-    let result_id =
-        format!("result:stress:{component_suffix}:{pipe_suffix}:{endpoint}:user-multiplier");
-    // DEC-070 no-double-counting rule: when the flexibility factor is realized
-    // in the assembled curved-bend macro-element stiffness, the review
-    // multiplier applies the user-entered SIF only; the legacy
-    // mechanics_geometry_only mode keeps sif * flexibility byte-identically.
-    let multiplier = if modifier.flexibility_in_assembled_stiffness {
-        modifier.sif
-    } else {
-        modifier.sif * modifier.flexibility
-    };
-    let value = base_value_mpa * multiplier;
-    let mut basis = format!(
-        "component_family={};component_side={};user_entered_sif={};user_entered_flexibility={};source={};solver_consumption={}",
-        modifier.family,
-        modifier.side,
-        scalar_string(modifier.sif),
-        scalar_string(modifier.flexibility),
-        modifier.source_reference,
-        modifier.solver_consumption
-    );
-    if modifier.flexibility_in_assembled_stiffness {
-        basis.push_str(";flexibility_realization=assembled_curved_bend_macro_element_stiffness");
-    }
-    let sign_convention = if modifier.flexibility_in_assembled_stiffness {
-        "positive value is base open-mechanics stress summary multiplied by the user-entered SIF only; the user-entered flexibility factor enters the assembled curved-bend macro-element stiffness"
-    } else {
-        "positive value is base open-mechanics stress summary multiplied by user-entered component modifiers; base frame stiffness unchanged"
-    };
-    results.push(ResultItem { component_body: None,
-        id: result_id.clone(),
-        kind: "component_user_stress_multiplier_review".to_string(),
-        value,
-        unit: "MPa".to_string(),
-        entity_ref: component.id.clone(),
-        basis_ref: None,
-        source_result_refs: endpoint_stress_source_refs(pipe_id, location),
-        metadata: Some(ResultMetadata {
-            component: "user_entered_component_stress_multiplier".to_string(),
-            coordinate_system: "component_review".to_string(),
-            location: format!("{pipe_id}:{location}"),
-            basis,
-            sign_convention: sign_convention.to_string(),
-        }),
-    });
-    let message = if modifier.flexibility_in_assembled_stiffness {
-        format!(
-            "{} component {} applies user-entered {} SIF {} to {} {location} stress-recovery review; user-entered flexibility factor {} enters the assembled curved-bend macro-element stiffness; solver_consumption is {}; no protected or default component factor is supplied",
-            modifier.family,
-            component.id,
-            modifier.side,
-            scalar_string(modifier.sif),
-            pipe_id,
-            scalar_string(modifier.flexibility),
-            modifier.solver_consumption
-        )
-    } else {
-        format!(
-            "{} component {} applies user-entered {} SIF {} and flexibility factor {} to {} {location} stress-recovery review; solver_consumption remains {}; no protected or default component factor is supplied",
-            modifier.family,
-            component.id,
-            modifier.side,
-            scalar_string(modifier.sif),
-            scalar_string(modifier.flexibility),
-            pipe_id,
-            modifier.solver_consumption
-        )
-    };
-    diagnostics.push(diag(
-        &format!(
-            "diagnostic:component-stress-multiplier:{}",
-            exact_source_identity(&[load_case_id, &component.id, pipe_id, location])
-        ),
-        "COMPONENT_STRESS_MULTIPLIER_APPLIED",
-        "info",
-        message,
-        vec![
-            component.id.clone(),
-            pipe_id.to_string(),
-            if is_default_case {
-                result_id
-            } else {
-                qualified_load_case_result_id(load_case_id, &result_id)
-            },
-            modifier.source_reference.to_string(),
-            load_case_id.to_string(),
-        ],
-    ));
-}
 
 // DEC-070 review rows: state that the user-entered bend flexibility factor is
 // consumed by the assembled curved-bend macro-element (EJ precedent wording
@@ -13799,19 +13112,6 @@ fn append_hanger_quantity_result(
     });
 }
 
-fn endpoint_stress_source_refs(pipe_id: &str, location: &str) -> Vec<String> {
-    let suffix = stable_suffix(pipe_id);
-    let endpoint = endpoint_id_location(location);
-    [
-        format!("result:stress:{suffix}:{endpoint}:axial-normal"),
-        format!("result:stress:{suffix}:{endpoint}:bending-normal-y"),
-        format!("result:stress:{suffix}:{endpoint}:bending-normal-z"),
-        format!("result:stress:{suffix}:{endpoint}:torsional-shear"),
-        format!("result:stress:{suffix}"),
-    ]
-    .into_iter()
-    .collect()
-}
 
 fn is_bend_component(component: &PreviewComponent) -> bool {
     matches!(component.kind.as_str(), "bend" | "elbow")
@@ -14549,9 +13849,6 @@ impl<'a> CombinationExpression<'a> {
     }
 }
 
-/// An operand's row under a base id: a load case's from the case rows, a
-/// combination's from the rows it published (§4, nested operands).
-type OperandRows<'r> = dyn Fn(&str, combination_plan::Target<'_>) -> Option<&'r ResultItem> + 'r;
 
 /// RT-A4 (absolute-sum-srss §4): the metadata of a combination's
 /// `displacement_magnitude` row where its derivation must be stated, on an unsigned
@@ -14568,88 +13865,6 @@ pub(crate) fn derived_magnitude_metadata(basis: &str, sign_convention: &str) -> 
     }
 }
 
-/// A combination's `displacement_magnitude` row: the norm of the combined signed
-/// global displacement components (the only caller's reference kind). On an
-/// unsigned basis a norm outside the binary64 range is withheld into `withheld` as
-/// "load-case algebra refused" (absolute-sum-srss §3, §6), never published as an
-/// infinity; a linear combination keeps today's rule. `derived` states the row's
-/// derivation in its metadata (`derived_magnitude_metadata`).
-#[allow(clippy::too_many_arguments)]
-fn append_combined_vector_magnitude(
-    combination: &PreviewCombination,
-    expression: &CombinationExpression<'_>,
-    sign_convention: &str,
-    derived: bool,
-    targets: &[combination_plan::Target<'_>],
-    base_id: &str,
-    reference: &ResultItem,
-    rows: &OperandRows<'_>,
-    results: &mut Vec<ResultItem>,
-    withheld: &mut Vec<String>,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
-    let mut vector = [0.0; 3];
-    let mut source_refs = Vec::new();
-    for (axis, suffix) in ["ux", "uy", "uz"].iter().enumerate() {
-        let component_id = format!("{base_id}:{suffix}");
-        let mut values = Vec::new();
-        for target in targets {
-            let value = rows(&component_id, *target)
-                .filter(|row| {
-                    row.entity_ref == reference.entity_ref
-                        && row.unit == reference.unit
-                        && row.kind
-                            == [
-                                "global_nodal_displacement_x",
-                                "global_nodal_displacement_y",
-                                "global_nodal_displacement_z",
-                            ][axis]
-                })
-                .map(|row| row.value);
-            if let Some(value) = value.filter(|v| AlgebraQuantity::new(*v, LoadDimension::Displacement).is_ok()) {
-                values.push(value);
-            } else {
-                diagnostics.push(combination_diag(combination, base_id, "LOAD_COMBINATION_VECTOR_COMPONENT_MISSING", "warning",
-                    "combined magnitude withheld because a signed source vector component is unavailable",
-                    vec![combination.id.clone(), target.id().to_string(), reference.entity_ref.clone()]));
-                return;
-            }
-        }
-        let Some(value) = expression.evaluate_values(&values, LoadDimension::Displacement) else {
-            diagnostics.push(combination_diag(
-                combination,
-                base_id,
-                "LOAD_COMBINATION_VECTOR_INVALID",
-                "warning",
-                "combined magnitude withheld because signed vector algebra failed",
-                vec![combination.id.clone(), reference.id.clone()],
-            ));
-            return;
-        };
-        vector[axis] = value;
-        source_refs.push(qualified_combination_result_id(
-            &combination.id,
-            &component_id,
-        ));
-    }
-    let value = norm3(vector[0], vector[1], vector[2]);
-    if expression.is_unsigned() && !value.is_finite() {
-        withheld.push(format!("{base_id} (load-case algebra refused)"));
-        return;
-    }
-    let mut combined = reference.clone();
-    combined.id = qualified_combination_result_id(&combination.id, base_id);
-    combined.value = value;
-    combined.basis_ref = Some(ResultBasisRef {
-        ref_type: "combination".to_string(),
-        ref_id: combination.id.clone(),
-    });
-    combined.source_result_refs = source_refs;
-    if derived {
-        combined.metadata = Some(derived_magnitude_metadata(expression.result_metadata_basis(), sign_convention));
-    }
-    results.push(combined);
-}
 
 fn append_nonlinear_friction_normal_evidence(
     results: &mut Vec<ResultItem>,
@@ -14719,12 +13934,6 @@ fn append_nonlinear_friction_normal_evidence(
     }
 }
 
-fn combination_source_identity_matches(reference: &ResultItem, candidate: &ResultItem) -> bool {
-    reference.kind == candidate.kind
-        && reference.unit == candidate.unit
-        && reference.entity_ref == candidate.entity_ref
-        && reference.metadata == candidate.metadata
-}
 
 fn algebra_dimension(result: &ResultItem) -> Option<LoadDimension> {
     match result.unit.as_str() {
@@ -14742,35 +13951,13 @@ fn algebra_dimension(result: &ResultItem) -> Option<LoadDimension> {
     }
 }
 
-fn combination_diag(
-    combination: &PreviewCombination,
-    base_id: &str,
-    code: &str,
-    severity: &str,
-    message: impl Into<String>,
-    mut affected_refs: Vec<String>,
-) -> Diagnostic {
-    affected_refs.push(base_id.to_string());
-    diag(
-        &format!(
-            "diagnostic:combination:{}:{}:{}",
-            stable_suffix(&combination.id),
-            stable_suffix(base_id),
-            stable_suffix(code)
-        ),
-        code,
-        severity,
-        message,
-        affected_refs,
-    )
-}
 
 fn case_result_id(model: &PreviewModel, case: &str, base: &str) -> String {
     qualify_result(model.load_cases.iter().skip(1).map(|c| c.id.as_str()), case, base)
 }
 
 fn qualify_result<'a>(mut cases: impl Iterator<Item = &'a str>, case: &str, base: &str) -> String {
-    if !replaying() && cases.any(|other| other != case && other.len() == case.len()
+    if cases.any(|other| other != case && other.len() == case.len()
         && other.bytes().zip(case.bytes()).all(|(a, b)| a == b || matches!((a, b), (b':', b'-') | (b'-', b':')))) {
         return format!("result:identified-loadcase:{}:{}:{}", case.len(), case, result_tail(base));
     }
@@ -14785,13 +13972,6 @@ fn qualified_load_case_result_id(load_case_id: &str, base_id: &str) -> String {
     )
 }
 
-fn qualified_combination_result_id(combination_id: &str, base_id: &str) -> String {
-    format!(
-        "result:combination:{}:{}",
-        stable_suffix(combination_id),
-        result_tail(base_id)
-    )
-}
 
 fn result_tail(base_id: &str) -> &str {
     base_id.strip_prefix("result:").unwrap_or(base_id)
@@ -14818,13 +13998,9 @@ fn blocked_envelope(model: PreviewModel, mut diagnostics: Vec<Diagnostic>) -> Me
     // T1 routes every blocked 0.4.0 envelope to load-reference-1 (0.4.0 is
     // exact-route only); it never publishes preview-physics-2.
     let exact_namespace = pressure_runtime::is_exact(&model) || case_state::is_load_state(&model);
-    #[cfg(any(test, swbpipe_replay))]
-    let preview = !exact_namespace;
     // D-5: an exact-contract envelope always names both basis headlines.
     let basis_headlines = pressure_runtime::is_exact(&model).then_some(None);
-    #[cfg(any(test, swbpipe_replay))]
-    let preview_basis = preview.then(|| pf_timoshenko::formulation_basis(&model));
-    let mut envelope = MechanicsEnvelope {
+    MechanicsEnvelope {
         // An admitted exact namespace with blocked inputs has no recovered
         // physical evidence. Retain the empty namespace for truthful inspection;
         // this does not invent case/material/region evidence or solved results.
@@ -14866,14 +14042,7 @@ fn blocked_envelope(model: PreviewModel, mut diagnostics: Vec<Diagnostic>) -> Me
         diagnostics,
         professional_boundary: professional_boundary(),
         accepted_model_state_mutated: false,
-    };
-    #[cfg(any(test, swbpipe_replay))]
-    if let Some(basis) = preview_basis {
-        envelope.formulation_basis = basis;
-        envelope.contract_evidence = Some(preview_physics::empty_evidence());
-        preview_physics::sanitize_blocked_diagnostics(&mut envelope.diagnostics);
     }
-    envelope
 }
 
 fn solver_blocked(
@@ -15524,8 +14693,6 @@ mod kd5_withheld_summary_tests {
             max_stress_reduced: None,
             max_stress_mill: None,
             component_stress_modifier_count: 0,
-            #[cfg(any(test, swbpipe_replay))]
-            preview: None,
             withheld_summaries: if withheld {
                 vec![diag(
                     &format!("diagnostic:stress:{member}:summary-unavailable"),
@@ -15537,10 +14704,7 @@ mod kd5_withheld_summary_tests {
             } else {
                 Vec::new()
             },
-            #[cfg(any(test, swbpipe_replay))]
-            held_status_source: None,
             certificate_operand: None,
-            nonlinear_state: None,
         }
     }
 
@@ -15598,95 +14762,6 @@ mod kd5_withheld_summary_tests {
         assert!(solves[1].max_stress_reduced.is_none(), "the incomplete case withholds its reduced maximum");
         assert!(nominal(&solves).is_none(), "the nominal headline is withheld");
         assert!(reduced_headline(&solves).is_none(), "the reduced headline is withheld");
-    }
-}
-
-/// Review finding F7(c): the precondition of the integration test
-/// `tests/kd5_preview_maximum_enclosure.rs` on its U-line fixture. The
-/// published evidence carries the global upper only (§3.2), so the witness
-/// interval is read before publication: on the middle-leg tie its upper lies
-/// strictly below the global upper in both modes, so publishing the witness
-/// upper (the killed mutant) is observable there.
-#[cfg(test)]
-mod kd5_maximum_witness_tests {
-    use super::*;
-
-    #[test]
-    fn kd5_u_line_witness_upper_lies_below_the_global_upper() {
-        let request: LinearStaticPreviewRequest = serde_json::from_str(include_str!(
-            "../tests/fixtures/kd5_maximum_u_line.json"
-        ))
-        .unwrap();
-        let project = request.model.project.id.clone();
-        assert!(project.starts_with("kd5-max:"));
-        for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
-            let _ = preview_physics::witness_hook::take(&project);
-            let envelope = run_linear_static_preview_with_mode(request.clone(), mode);
-            assert!(envelope.diagnostics.iter().any(|d| d.code == "NUMERICAL_INTEGRITY_CHECKS_PASSED"), "{mode:?}");
-            let seen = preview_physics::witness_hook::take(&project);
-            assert_eq!(seen.len(), 3, "{mode:?}: one maximum per straight member: {seen:?}");
-            assert!(seen.iter().all(|(_, witness, global)| witness <= global), "{mode:?}: {seen:?}");
-            assert!(
-                seen.iter().any(|(_, witness, global)| witness < global),
-                "{mode:?}: precondition, a witness upper lies below its global upper: {seen:?}"
-            );
-        }
-    }
-}
-
-#[cfg(test)]
-mod l5_tests {
-    use super::*;
-    use std::cell::Cell;
-
-    thread_local! { static FORMER_AGGREGATION: Cell<bool> = const { Cell::new(false) }; }
-
-    pub(super) fn former_aggregation() -> bool {
-        FORMER_AGGREGATION.with(Cell::get)
-    }
-
-    struct FormerAggregation(bool);
-    impl FormerAggregation {
-        fn enter() -> Self { Self(FORMER_AGGREGATION.with(|flag| flag.replace(true))) }
-    }
-    impl Drop for FormerAggregation {
-        fn drop(&mut self) { FORMER_AGGREGATION.with(|flag| flag.set(self.0)); }
-    }
-
-    /// L5: the same complete invocation through the former preview-only guard
-    /// and the new combination guard, including the caller's entire return tail.
-    #[test]
-    fn append_combination_results_guard_keeps_combination_bytes() {
-        let request = |text: &str| serde_json::json!({"model":serde_json::from_str::<serde_json::Value>(text).unwrap(),"materials":[]});
-        let without = request(include_str!("../../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_model.json"));
-        let mut multi = without.clone();
-        let mut second = multi["model"]["load_cases"][0].clone();
-        second["id"] = serde_json::json!("case-2");
-        for load in second["primitive_loads"].as_array_mut().unwrap() {
-            load["id"] = serde_json::json!(format!("{}:2", load["id"].as_str().unwrap()));
-        }
-        multi["model"]["load_cases"].as_array_mut().unwrap().push(second);
-        let samples = [
-            ("demo combinations", request(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")), true, "MECHANICS_SOLVED"),
-            // This committed fixture is intentionally incomplete; its blocked bytes also stay unchanged.
-            ("preview combinations", request(include_str!("../../../../fixtures/product_preview/invented_preview_model.json")), true, "MODEL_INCOMPLETE"),
-            ("no combinations", without, false, "MECHANICS_SOLVED"),
-            ("multiple cases without combinations", multi, false, "MECHANICS_SOLVED"),
-        ];
-        for (name, raw, has_combinations, mechanics) in samples {
-            assert_eq!(!raw["model"]["combinations"].as_array().unwrap().is_empty(), has_combinations);
-            for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
-                let current = run_linear_static_preview_value_with_mode(raw.clone(), mode).unwrap();
-                assert_eq!(current.status.mechanics, mechanics, "{name} {mode:?}");
-                let former = {
-                    let _scope = FormerAggregation::enter();
-                    run_linear_static_preview_value_with_mode(raw.clone(), mode).unwrap()
-                };
-                assert!(!former_aggregation(), "the former guard is scoped to this thread's call");
-                assert_eq!(serde_json::to_vec(&current).unwrap(), serde_json::to_vec(&former).unwrap(), "{name} {mode:?}");
-                assert_eq!(serde_json::to_string_pretty(&current).unwrap(), serde_json::to_string_pretty(&former).unwrap(), "{name} {mode:?}");
-            }
-        }
     }
 }
 
@@ -15803,9 +14878,16 @@ mod tests {
         use formation_guard::{RecoveryRecord,RecoveryGroup};
         use open_pipe_stress_result_export::semantic_contract::for_source;
         for mode in [PreviewSolverMode::SparseInteractive,PreviewSolverMode::DenseScrutiny] {
-            let input=p5_beam_request();let model=input.model.clone();let case=&model.load_cases[0];
+            let tested=run_linear_static_preview_with_mode(p5_beam_request(),mode);
+            assert_eq!(tested.status.mechanics, "MECHANICS_SOLVED");
+            assert_eq!(for_source(&serde_json::to_value(&tested).unwrap()).unwrap_err(), "SOURCE_PHYSICS_NUMBER_INVALID");
+            let mut input=p5_beam_request();
+            for pipe in &mut input.model.pipe_segments {
+                pipe.section.corrosion_allowance = Some(Quantity { value: 0.0, unit: "m".into() });
+            }
+            let model=input.model.clone();let case=&model.load_cases[0];
             let mut output=run_linear_static_preview_with_mode(input,mode);
-            let source=serde_json::to_value(&output).unwrap();assert!(for_source(&source).is_ok());
+            let source=serde_json::to_value(&output).unwrap();assert!(for_source(&source).is_ok(), "{:?}",for_source(&source));
             let supports=source["results"].as_array().unwrap().iter().filter(|row|row["kind"].as_str().unwrap().starts_with("support_reaction_")).count();assert_eq!(supports,8);
             let mut incomplete=source.clone();incomplete["results"].as_array_mut().unwrap().retain(|row|row["kind"]!="support_reaction_force_magnitude_v2");
             assert!(for_source(&incomplete).is_err(),"the real Rust reader rejects a silently omitted mandatory magnitude");
@@ -15825,7 +14907,7 @@ mod tests {
             let mut second=load.clone();second.id="load:second-large-component".into();second.direction="global_y".into();input.model.load_cases[0].primitive_loads.push(second);
             let refused=run_linear_static_preview_with_mode(input,mode);
             assert_ne!(refused.status.mechanics,"MECHANICS_SOLVED");assert!(refused.results.is_empty());
-            assert!(refused.diagnostics.iter().any(|diagnostic|diagnostic.code=="SOLVER_SYSTEM_BLOCKED" && diagnostic.severity=="blocking" && diagnostic.message.contains("norm")),"the required scalar norm causes a named refusal: {:?}",refused.diagnostics);
+            assert!(refused.diagnostics.iter().any(|diagnostic|diagnostic.code=="SOLVER_SYSTEM_BLOCKED" && diagnostic.severity=="blocking" && diagnostic.message.contains("certified support magnitude must be finite")),"the required scalar norm causes a named refusal: {:?}",refused.diagnostics);
             assert!(for_source(&serde_json::to_value(&refused).unwrap()).is_ok(),"the actual reader accepts the named refusal envelope");
         }
     }
@@ -15951,7 +15033,9 @@ mod tests {
         assert!(matches!(force.load_primitives()[0].formula,LoadFormula::NodalProduct {global_dof:7,magnitude:0.1,factor:1.1}));
         // An un-factored authored nodal term stays an input term (without the
         // exact contract the group selects no load/reference state).
-        model.pressure_contract=None;nodal.nodal_loads[0].value=0.1;
+        model.pressure_contract=None;
+        model.load_cases[0].analysis_state=Default::default();
+        nodal.nodal_loads[0].value=0.1;
         let mut ledger=LoadLedger::new();certified_loads::nodal(&mut ledger,&model,&nodal,&case_id,model.nodes.len(),&mut Vec::new());
         let force=ledger.finish(model.nodes.len()*6).unwrap();assert!(!force.closure_records()[0].formed);assert!(force.load_primitives().is_empty());
     }
@@ -16455,9 +15539,7 @@ mod tests {
         let warnings = output
             .diagnostics
             .iter()
-            // T0R: preview-physics-1 retires the SIF×k multiplier diagnostic; its
-            // case-scoped successor is the equal-factor intensification record.
-            .filter(|d| d.code == "COMPONENT_EQUAL_FACTOR_INTENSIFICATION_APPLIED")
+            .filter(|d| d.code.starts_with("NUMERICAL_INTEGRITY_"))
             .collect::<Vec<_>>();
         assert!(!warnings.is_empty());
         assert_eq!(
@@ -16498,8 +15580,7 @@ mod tests {
         let diagnostics = output
             .diagnostics
             .iter()
-            // T0R successor of the retired multiplier diagnostic (case scoped).
-            .filter(|d| d.code == "COMPONENT_EQUAL_FACTOR_INTENSIFICATION_APPLIED")
+            .filter(|d| d.code.starts_with("NUMERICAL_INTEGRITY_"))
             .collect::<Vec<_>>();
         assert!(!diagnostics.is_empty());
         assert_eq!(
@@ -16713,12 +15794,7 @@ mod tests {
                 env!("CARGO_PKG_VERSION")
             );
             assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.0");
-            // Fresh ordinary-route solves (solved or blocked) publish
-            // preview-physics-2, the route's identity (B1: no default).
-            assert_eq!(
-                encoded["producer"]["semantic_contract_id"],
-                "openpipestress.result_semantics/0.3.0/preview-physics-2"
-            );
+            assert_eq!(encoded["producer"]["semantic_contract_id"], PRESSURE_SEMANTIC_CONTRACT_ID);
             assert_eq!(
                 encoded["numerical_quality"]["value_representation"],
                 "finite_binary64"
@@ -16743,20 +15819,9 @@ mod tests {
                     NumericalQualityStatus::ChecksPassed
                 );
             }
-            assert_eq!(
-                encoded["formulation_basis"]["profile_id"],
-                "product_preview_mechanics_v1"
-            );
-            // K-D5 (DEL-04-01 kd5-member-relative-bound.md §§3.4, 6 TEXT): the
-            // linear profile adds its limitation and scope sentences.
-            assert_eq!(
-                output.formulation_basis.limitations,
-                preview_physics::formulation_basis().limitations
-            );
-            assert_eq!(
-                output.formulation_basis.limitations.len(),
-                preview_physics::LIMITATIONS.len() + 2
-            );
+            assert_eq!(encoded["formulation_basis"]["profile_id"], "exact_pressure_v3");
+            let request = precision_request(2.0, 1.0);
+            assert_eq!(output.formulation_basis.limitations, formulation_basis_for_model(&request.model).limitations);
             assert!(output.contract_evidence.is_some());
         }
     }
@@ -16795,6 +15860,7 @@ mod tests {
             | "tests::missing_pipe_orientation_blocks_with_diagnostic"
             | "tests::models_without_constant_effort_supports_are_untouched_by_the_consumption_path"
             | "tests::operation_authored_primitive_categories_map_to_preview_mechanics"
+            | "tests::thermal_load_requires_explicit_material_expansion_coefficient"
             | "tests::range_combination_records_each_operand_modulus_basis"
             | "tests::range_envelope_combination_selects_each_shipped_mode_deterministically"
             | "tests::shared_section_blank_reference_identity_blocks_common_entry"
@@ -17016,7 +16082,7 @@ mod tests {
                 p5_close(
                     result_value(
                         &result,
-                        &format!("result:stress:pipe-P-100:{location}:{tail}"),
+                        &format!("result:stress:pipe-P-100:{location}:{tail}:nominal-section"),
                     ),
                     expected_pa / 1.0e6,
                 );
@@ -17024,12 +16090,12 @@ mod tests {
             let metadata = result
                 .results
                 .iter()
-                .find(|row| row.id == format!("result:stress:pipe-P-100:{location}:axial-normal"))
+                .find(|row| row.id == format!("result:stress:pipe-P-100:{location}:axial-normal:nominal-section"))
                 .and_then(|row| row.metadata.as_ref())
                 .unwrap();
             assert_eq!(metadata.coordinate_system, "element_local");
             // T0R (N-2): arc stress components carry the nominal-basis discriminator.
-            assert_eq!(metadata.basis, "nominal_straight_beam_formula_on_arc_resultants");
+            assert_eq!(metadata.basis, "recovered_from_local_element_stiffness; section_basis=nominal_section");
             assert_eq!(
                 metadata.sign_convention,
                 CURVED_BEND_SECTION_SIGN_CONVENTION
@@ -17077,12 +16143,12 @@ mod tests {
             let stress_metadata = result
                 .results
                 .iter()
-                .find(|row| row.id == format!("result:stress:pipe-P-100:{station}:axial-normal"))
+                .find(|row| row.id == format!("result:stress:pipe-P-100:{station}:axial-normal:nominal-section"))
                 .and_then(|row| row.metadata.as_ref())
                 .unwrap();
             assert_eq!(stress_metadata.coordinate_system, "element_local");
             // T0R (N-2): arc station stress rows carry the nominal-basis discriminator.
-            assert_eq!(stress_metadata.basis, "nominal_straight_beam_formula_on_arc_resultants");
+            assert_eq!(stress_metadata.basis, "recovered_from_local_element_stiffness; section_basis=nominal_section");
             assert_eq!(
                 stress_metadata.sign_convention,
                 CURVED_BEND_SECTION_SIGN_CONVENTION
@@ -17166,26 +16232,26 @@ mod tests {
             .collect::<HashSet<_>>();
 
         assert!(has_member_maximum(&result, "pipe:P-120"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:end-i:axial-normal"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:end-i:torsional-shear"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:end-j:axial-normal"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:end-j:torsional-shear"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-1:axial-normal"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-1:bending-normal-y"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-1:bending-normal-z"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-1:torsional-shear"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:midspan:axial-normal"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:midspan:bending-normal-y"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:midspan:bending-normal-z"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:midspan:torsional-shear"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-3:axial-normal"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-3:bending-normal-y"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-3:bending-normal-z"));
-        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-3:torsional-shear"));
-        assert!(!result_ids.contains("result:stress:pipe-P-120:midspan:shear-y"));
-        assert!(!result_ids.contains("result:stress:pipe-P-120:quarter-1:shear-y"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:end-i:axial-normal:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:end-i:torsional-shear:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:end-j:axial-normal:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:end-j:torsional-shear:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-1:axial-normal:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-1:bending-normal-y:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-1:bending-normal-z:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-1:torsional-shear:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:midspan:axial-normal:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:midspan:bending-normal-y:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:midspan:bending-normal-z:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:midspan:torsional-shear:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-3:axial-normal:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-3:bending-normal-y:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-3:bending-normal-z:nominal-section"));
+        assert!(result_ids.contains("result:stress:pipe-P-120:quarter-3:torsional-shear:nominal-section"));
+        assert!(!result_ids.contains("result:stress:pipe-P-120:midspan:shear-y:nominal-section"));
+        assert!(!result_ids.contains("result:stress:pipe-P-120:quarter-1:shear-y:nominal-section"));
         assert!(result.results.iter().any(|item| {
-            item.id == "result:stress:pipe-P-120:end-j:torsional-shear"
+            item.id == "result:stress:pipe-P-120:end-j:torsional-shear:nominal-section"
                 && item.kind == "element_local_torsional_shear_stress"
                 && item.unit == "MPa"
                 && item
@@ -17195,13 +16261,13 @@ mod tests {
                         metadata.component == "torsional_shear_stress"
                             && metadata.coordinate_system == "element_local"
                             && metadata.location == "end_j"
-                            && metadata.basis == "recovered_from_local_element_stiffness"
+                            && metadata.basis == "recovered_from_local_element_stiffness; section_basis=nominal_section"
                     })
                     .unwrap_or(false)
         }));
 
         assert!(result.results.iter().any(|item| {
-            item.id == "result:stress:pipe-P-120:midspan:torsional-shear"
+            item.id == "result:stress:pipe-P-120:midspan:torsional-shear:nominal-section"
                 && item.kind == "element_local_torsional_shear_stress"
                 && item.unit == "MPa"
                 && item
@@ -17211,12 +16277,12 @@ mod tests {
                         metadata.component == "torsional_shear_stress"
                             && metadata.coordinate_system == "element_local"
                             && metadata.location == "midspan"
-                            && metadata.basis == "recovered_from_open_mechanics_stress_components"
+                            && metadata.basis == "recovered_from_open_mechanics_stress_components; section_basis=nominal_section"
                     })
                     .unwrap_or(false)
         }));
         assert!(result.results.iter().any(|item| {
-            item.id == "result:stress:pipe-P-120:quarter-1:torsional-shear"
+            item.id == "result:stress:pipe-P-120:quarter-1:torsional-shear:nominal-section"
                 && item.kind == "element_local_torsional_shear_stress"
                 && item.unit == "MPa"
                 && item
@@ -17226,7 +16292,7 @@ mod tests {
                         metadata.component == "torsional_shear_stress"
                             && metadata.coordinate_system == "element_local"
                             && metadata.location == "quarter_1"
-                            && metadata.basis == "recovered_from_open_mechanics_stress_components"
+                            && metadata.basis == "recovered_from_open_mechanics_stress_components; section_basis=nominal_section"
                     })
                     .unwrap_or(false)
         }));
@@ -18051,9 +17117,24 @@ mod tests {
             .any(|row| row.kind == "pipe_elastic_normal_stress_maximum_v2" && row.entity_ref == pipe_id)
     }
 
+    fn combined_id(envelope: &MechanicsEnvelope, combination: &str, source: &str) -> String {
+        let row = envelope.results.iter().find(|r| r.id == source).unwrap_or_else(|| panic!("missing {source}"));
+        let (location, component, frame) = if row.kind == "displacement_magnitude" {
+            ("", "", "")
+        } else {
+            let m = row.metadata.as_ref().unwrap();
+            (m.location.as_str(), m.component.as_str(), m.coordinate_system.as_str())
+        };
+        let parts = [combination, &row.kind, &row.unit, &row.entity_ref, location, component, frame, ""];
+        let key: String = parts.iter().map(|s| format!("{}:{s}", s.len())).collect();
+        format!("result:combination:{key}")
+    }
+
     fn legacy_value(envelope: &MechanicsEnvelope, id: &str) -> f64 {
         if id.contains("reaction:support-") {
             support_force_norm(envelope, id)
+        } else if let Some(tail) = id.strip_prefix("result:combination:combination-p5:") {
+            result_value(envelope, &combined_id(envelope, "combination:p5", &format!("result:{tail}")))
         } else {
             result_value(envelope, id)
         }
@@ -18557,19 +17638,10 @@ mod tests {
                 evidence.id,
                 integrity_diagnostic_id("load:L-MIXED-NONLINEAR")
             );
-            let stated: &[&str] = if cfg!(swbpipe_replay) {
-                &[
-                    open_pipe_stress_nonlinear_integration::product_equilibrium::POLICY,
-                    "normalized_evaluation_allowance",
-                    "observed_governing_work_dof",
-                    "separate zero count/cap/contact/sliding checks passed",
-                ]
-            } else {
-                &[
-                    "The ordinary checks of equilibrium, support states, contact and sliding passed.",
-                    "Equilibrium in the final support states, equation nearest its allowance: residual ratio ",
-                ]
-            };
+            let stated: &[&str] = &[
+                "The ordinary checks of equilibrium, support states, contact and sliding passed.",
+                "Equilibrium in the final support states, equation nearest its allowance: residual ratio ",
+            ];
             for part in stated {
                 assert!(evidence.message.contains(part), "{part}: {}", evidence.message);
             }
@@ -19705,7 +18777,7 @@ mod tests {
                 assert!(result_ids.contains(format!("result:disp:{node}:{tail}").as_str()));
                 assert!(result_ids
                     .contains(format!("result:loadcase:load-L-200:disp:{node}:{tail}").as_str()));
-                let combined = format!("result:combination:combination-C-OPER-ALT:disp:{node}:{tail}");
+                let combined = combined_id(&unit, "combination:C-OPER-ALT", &format!("result:disp:{node}:{tail}"));
                 assert!(!result_ids.contains(combined.as_str()), "{combined} is withheld");
                 assert!(unit.results.iter().any(|item| item.id == combined), "{combined} in the twin");
                 // (the demo's combination is withheld whole; its twin publishes every row)
@@ -19762,7 +18834,7 @@ mod tests {
         let combined_uy = unit
             .results
             .iter()
-            .find(|item| item.id == "result:combination:combination-C-OPER-ALT:disp:node-N-140:uy")
+            .find(|item| item.id == combined_id(&unit, "combination:C-OPER-ALT", "result:disp:node-N-140:uy"))
             .expect("combination displacement component row should be emitted");
         assert_eq!(combined_uy.value, 0.5 * default_uy + 0.5 * alternate_uy);
         assert_eq!(
@@ -19894,14 +18966,14 @@ mod tests {
         let default_row = result
             .results
             .iter()
-            .find(|item| item.id == "result:intensified-bending:component-C-110:pipe-P-100:end-j")
+            .find(|item| item.id == "result:intensified-bending:component-C-110:pipe-P-100:end-j:nominal-section")
             .expect("bend equal-factor row should be emitted for the adjacent pipe endpoint");
         assert_eq!(default_row.kind, "component_equal_factor_intensified_bending_stress_v1");
         assert_eq!(default_row.entity_ref, "component:C-110");
         assert_eq!(default_row.unit, "Pa");
         assert!(default_row.value > 0.0);
         let refs = &default_row.source_result_refs;
-        assert_eq!(refs, &vec!["result:stress:pipe-P-100:end-j:bending-normal-y".to_string(), "result:stress:pipe-P-100:end-j:bending-normal-z".to_string()]);
+        assert_eq!(refs, &vec!["result:stress:pipe-P-100:end-j:bending-normal-y:nominal-section".to_string(), "result:stress:pipe-P-100:end-j:bending-normal-z:nominal-section".to_string()]);
         // The measure equals i * hypot(sigma_by, sigma_bz) of the same end (MPa rows).
         let hypot = result_value(&result, &refs[0]).hypot(result_value(&result, &refs[1])) * 1e6;
         assert!((default_row.value - 1.15 * hypot).abs() <= 1e-9 * default_row.value);
@@ -19909,21 +18981,13 @@ mod tests {
         assert_eq!(metadata.component, "equal_factor_intensified_bending_stress");
         assert_eq!(metadata.coordinate_system, "pipe_section");
         assert_eq!(metadata.location, "end_j");
-        assert_eq!(metadata.basis, "user_sif_times_member_section_bending_stress_v1");
-        assert!(metadata.sign_convention.contains("i=1.15 user-entered bend SIF"));
-        assert!(metadata.sign_convention.contains("source: invented_user_entered_preview_no_code_table"));
-        assert!(metadata.sign_convention.contains("no flexibility factor"));
+        assert_eq!(metadata.basis, "user_sif_times_member_section_bending_stress_v1; section_basis=nominal_section");
+        assert!(metadata.sign_convention.contains("scalar SIF 1.15 (invented_user_entered_preview_no_code_table)"));
         // Never combined (the fixture's combination is gated by nonlinear supports anyway).
         assert!(!result.results.iter().any(|item| item.kind == "component_equal_factor_intensified_bending_stress_v1"
             && item.basis_ref.as_ref().is_some_and(|b| b.ref_type == "combination")));
-        assert_eq!(
-            result.summary.component_stress_modifier_count,
-            result.results.iter().filter(|item| item.kind == "component_equal_factor_intensified_bending_stress_v1").count()
-        );
-        assert_eq!(
-            result.diagnostics.iter().filter(|d| d.code == "COMPONENT_EQUAL_FACTOR_INTENSIFICATION_APPLIED").count(),
-            result.summary.component_stress_modifier_count
-        );
+        assert_eq!(result.summary.component_stress_modifier_count, 0);
+        assert!(!result.diagnostics.iter().any(|d| d.code == "COMPONENT_EQUAL_FACTOR_INTENSIFICATION_APPLIED"));
         assert!(!result.diagnostics.iter().any(|d| d.code == "COMPONENT_STRESS_MULTIPLIER_APPLIED"));
     }
 
@@ -19935,21 +18999,42 @@ mod tests {
             "tests::branch_component_user_multipliers_emit_side_specific_stress_review_rows",
         ));
         let row = |id: &str| result.results.iter().find(|item| item.id == id).unwrap_or_else(|| panic!("missing {id}"));
-        let branch_row = row("result:intensified-bending:component-C-120:pipe-P-110:end-j");
-        let header_row = row("result:intensified-bending:component-C-120:pipe-P-120:end-i");
-        for item in [branch_row, header_row] {
-            assert_eq!(item.kind, "component_equal_factor_intensified_bending_stress_v1");
-            assert_eq!(item.entity_ref, "component:C-120");
-            assert!(item.value > 0.0);
+        let evidence = result.contract_evidence.as_ref().unwrap();
+        let cases = evidence["exact_cases"].as_array().unwrap();
+        for case in cases {
+            for (role, pipe, location, factor) in [
+                ("branch_branch", "pipe:P-110", "end_j", 1.31),
+                ("branch_header", "pipe:P-120", "end_i", 1.22),
+            ] {
+                let records: Vec<_> = case["intensified_measures"].as_array().unwrap().iter().filter(|m|
+                    m["component_id"] == "component:C-120" && m["pipe_id"] == pipe
+                        && m["factor_role"] == role && m["section_basis"] == "nominal_section").collect();
+                assert_eq!(records.len(), 1, "{role}");
+                let record = records[0];
+                assert_eq!(record["location"], location);
+                assert_eq!(record["sif"], factor);
+                assert_eq!(record["sif_source_reference"], "invented_user_entered_branch_modifiers_no_code_table");
+                let item = row(record["result_id"].as_str().unwrap());
+                assert_eq!(item.kind, "branch_intensified_bending_stress_v1");
+                assert_eq!(item.entity_ref, pipe);
+                assert_eq!(item.metadata.as_ref().unwrap().location, location);
+                assert!(item.value > 0.0);
+                assert!(item.source_result_refs.is_empty());
+                let component = |kind: &str| {
+                    let mut matches = result.results.iter().filter(|r| r.kind == kind && r.entity_ref == pipe
+                        && r.basis_ref == item.basis_ref && r.metadata.as_ref().is_some_and(|m|
+                            m.location == location && m.basis.ends_with("; section_basis=nominal_section")));
+                    let found = matches.next().unwrap();
+                    assert!(matches.next().is_none());
+                    found
+                };
+                let first = component("element_local_bending_normal_stress_y");
+                let second = component("element_local_bending_normal_stress_z");
+                let expected = factor * 1e6 * first.value.hypot(second.value);
+                assert!((item.value - expected).abs() <= 1e-9 * expected);
+            }
         }
-        let branch_metadata = branch_row.metadata.as_ref().unwrap();
-        assert_eq!(branch_metadata.location, "end_j");
-        assert!(branch_metadata.sign_convention.contains("i=1.31 user-entered branch branch SIF"));
-        assert!(branch_metadata.sign_convention.contains("source: invented_user_entered_branch_modifiers_no_code_table"));
-        let header_metadata = header_row.metadata.as_ref().unwrap();
-        assert_eq!(header_metadata.location, "end_i");
-        assert!(header_metadata.sign_convention.contains("i=1.22 user-entered branch header SIF"));
-        assert!(!result.results.iter().any(|item| item.kind == "component_equal_factor_intensified_bending_stress_v1"
+        assert!(!result.results.iter().any(|item| item.kind == "branch_intensified_bending_stress_v1"
             && item.basis_ref.as_ref().is_some_and(|b| b.ref_type == "combination")));
     }
 
@@ -20480,23 +19565,14 @@ mod tests {
                 assert_eq!(warnings.len(), 1, "{mode:?} {restraints:?}");
                 assert_eq!(warnings[0].severity, "warning");
                 assert!(!result.results.iter().any(|r| r.kind == "constant_effort_support_applied_load"));
-                // PF rendering withholds every non-consuming CE shape, including
-                // empty restraints; it does not publish six invented zero actions.
+                let actions: Vec<_> = result.results.iter().filter(|r| r.entity_ref == "support:CE-110"
+                    && r.kind.starts_with("support_reaction_")).collect();
+                assert_eq!(actions.len(), 8);
+                assert!(actions.iter().all(|r| r.value == 0.0));
+                assert!(result.diagnostics.iter().any(|d| d.code == "SUPPORT_CONSTANT_EFFORT_NOT_CONSUMED"
+                    && d.affected_refs.contains(&"support:CE-110".to_string())));
                 assert!(!result.results.iter().any(|r| r.entity_ref == "support:CE-110"
-                    && (r.kind.starts_with("support_reaction_") || r.kind == "reaction_resultant")));
-                let evidence = result.contract_evidence.as_ref().unwrap();
-                let cases = evidence["preview_cases"].as_array().unwrap();
-                assert_eq!(cases.len(), 1);
-                let attribution = &cases[0]["support_attribution"];
-                assert_eq!(attribution["withheld"], serde_json::json!([
-                    {"support_id": "support:CE-110", "reason": "CONSTANT_EFFORT_NOT_CONSUMED"}
-                ]));
-                assert!(!attribution["attributed_support_ids"].as_array().unwrap()
-                    .iter().any(|id| id == "support:CE-110"));
-                assert!(result.diagnostics.iter().any(|d| d.code == "CONSTANT_EFFORT_NOT_CONSUMED"
-                    && d.affected_refs == vec!["support:CE-110".to_string()]));
-                assert!(result.results.iter().any(|r| r.entity_ref == "support:CE-110"
-                    && r.kind == "constant_effort_user_input_review"));
+                    && r.kind == "constant_effort_support_applied_load"));
                 // No load or restraint entered the solve: compare every remaining
                 // row, including the anchor actions, units, frame and other metadata.
                 let mechanics = |envelope: &MechanicsEnvelope| envelope.results.iter()
@@ -20839,10 +19915,10 @@ mod tests {
         let mut input = mechanical_fixture_for_test(request(), "tests::valid_invented_model_exposes_explicit_load_combination_results");
         input.model.supports.retain(|support| support.nonlinear.is_none());
         let (_, result) = spring_preload::tests::c_oper_alt_withheld_and_its_unit_twin(input);
-        let combination_id = "result:combination:combination-C-OPER-ALT:force:pipe-P-120:axial";
+        let combination_id = combined_id(&result, "combination:C-OPER-ALT", "result:force:pipe-P-120:axial");
         let alternate_load_case_id = "result:loadcase:load-L-200:force:pipe-P-120:axial";
         let quarter_combination_id =
-            "result:combination:combination-C-OPER-ALT:force:pipe-P-120:quarter-1:shear-y";
+            combined_id(&result, "combination:C-OPER-ALT", "result:force:pipe-P-120:quarter-1:shear-y");
         let combination = result
             .results
             .iter()
@@ -20967,7 +20043,7 @@ mod tests {
         let stress_i = result
             .results
             .iter()
-            .find(|item| item.id == "result:stress:pipe-P-100:end-i:axial-normal")
+            .find(|item| item.id == "result:stress:pipe-P-100:end-i:axial-normal:nominal-section")
             .unwrap();
 
         assert_eq!(result.status.mechanics, "MECHANICS_SOLVED");
@@ -21868,6 +20944,44 @@ mod tests {
         .expect("DEC-092 invented request fixture must deserialize")
     }
 
+    fn dec092_isotropic() -> LinearStaticPreviewRequest {
+        serde_json::from_value(crate::f1b_tests::torsion_companion()).unwrap()
+    }
+
+    fn thermal_pair(mut material: MaterialInput) -> MaterialInput {
+        for point in &mut material.temperature_points {
+            let mut g = point.elastic_modulus.clone().unwrap();
+            g.value /= 2.5;
+            point.shear_modulus = Some(g);
+        }
+        material
+    }
+
+    #[test]
+    fn original_temperature_pairs_do_not_solve_with_nonphysical_poisson_ratios() {
+        for mode in [PreviewSolverMode::DenseScrutiny, PreviewSolverMode::SparseInteractive] {
+            let mut hot = fixed_fixed_thermal_request("global_z");
+            hot.materials = vec![hot_basis_material()];
+            hot.model.load_cases[0].modulus_basis_ref = Some("temperature-point:hot".into());
+            let mut bracket = fixed_fixed_thermal_request("global_z");
+            bracket.materials = vec![interpolation_basis_material()];
+            bracket.model.load_cases[0].modulus_basis_temperature = Some(Quantity { value: 400.0, unit: "K".into() });
+            let mut original = dec092_temperature_g_request();
+            let mut interpolated = dec092_temperature_g_request();
+            original.model.load_cases.truncate(1);
+            interpolated.model.load_cases.remove(0);
+            original.model.combinations.clear();
+            interpolated.model.combinations.clear();
+            for request in [hot, bracket, original, interpolated, dec092_temperature_g_request()] {
+                let out = run_linear_static_preview_with_mode(request, mode);
+                assert_eq!(out.status.mechanics, "MODEL_INCOMPLETE");
+                assert!(out.results.is_empty());
+                assert!(out.diagnostics.iter().any(|d| d.code == "EXACT_PRESSURE_MATERIAL_INVALID"
+                    && d.severity == "blocking"), "{:?}", out.diagnostics);
+            }
+        }
+    }
+
     fn dec092_torsion_constant() -> f64 {
         let outer_diameter: f64 = 0.12;
         let inner_diameter: f64 = 0.10;
@@ -21881,7 +20995,7 @@ mod tests {
     #[test]
     fn load_case_modulus_basis_selects_exact_user_entered_hot_point() {
         let mut request = fixed_fixed_thermal_request("global_z");
-        request.materials = vec![hot_basis_material()];
+        request.materials = vec![thermal_pair(hot_basis_material())];
         request.model.load_cases[0].modulus_basis_ref = Some("temperature-point:hot".to_string());
         let area = derive_pipe_section(
             &request.model.pipe_segments[0].section,
@@ -21911,14 +21025,14 @@ mod tests {
         let metadata = record.metadata.as_ref().unwrap();
         assert!(metadata
             .basis
-            .contains("temperature_point:temperature-point:hot"));
-        assert!(metadata.basis.contains("interpolation=not_performed"));
+            .contains("common_E_nu_basis=point:temperature-point:hot"));
+        assert!(metadata.basis.contains("G=E/[2(1+nu)];alpha_same_basis=true"));
     }
 
     #[test]
     fn declared_solve_temperature_interpolates_e_and_alpha_with_provenance() {
         let mut request = fixed_fixed_thermal_request("global_z");
-        request.materials = vec![interpolation_basis_material()];
+        request.materials = vec![thermal_pair(interpolation_basis_material())];
         request.model.load_cases[0].modulus_basis_temperature = Some(Quantity {
             value: 400.0,
             unit: "K".to_string(),
@@ -21948,20 +21062,13 @@ mod tests {
             .find(|item| item.kind == "modulus_basis_record")
             .expect("interpolated modulus basis record row");
         let basis = &record.metadata.as_ref().unwrap().basis;
-        assert!(basis.contains("method=linear_temperature_interpolation"));
-        assert!(
-            basis.contains("elastic_modulus_sources=temperature-point:cold,temperature-point:hot")
-        );
-        assert!(basis.contains(
-            "thermal_expansion_coefficient_sources=temperature-point:cold,temperature-point:hot"
-        ));
-        assert!(basis.contains("solve_temperature_kelvin=400"));
+        assert!(basis.contains("common_E_nu_basis=interpolated:temperature-point:cold..temperature-point:hot;temperature_kelvin=400;G=E/[2(1+nu)];alpha_same_basis=true"));
     }
 
     #[test]
     fn dec092_fixture_consumes_exact_and_interpolated_g_with_provenance_and_combination_carry_through(
     ) {
-        let result = run_linear_static_preview(dec092_temperature_g_request());
+        let result = run_linear_static_preview(dec092_isotropic());
 
         assert_eq!(result.status.mechanics, "MECHANICS_SOLVED");
         analytic_close!(
@@ -21991,8 +21098,8 @@ mod tests {
             })
             .expect("exact point-G basis record");
         let exact_basis = &exact_record.metadata.as_ref().unwrap().basis;
-        assert!(exact_basis.contains("shear_modulus_source=temperature-point:exact"));
-        assert!(exact_basis.contains("interpolation=not_performed"));
+        assert!(exact_basis.contains("common_E_nu_basis=point:temperature-point:exact"));
+        assert!(exact_basis.contains("G=E/[2(1+nu)];alpha_same_basis=false"));
 
         let interpolated_record = result
             .results
@@ -22004,9 +21111,9 @@ mod tests {
             .expect("interpolated point-G basis record");
         let interpolated_basis = &interpolated_record.metadata.as_ref().unwrap().basis;
         assert!(interpolated_basis
-            .contains("shear_modulus_sources=temperature-point:lower,temperature-point:upper"));
-        assert!(interpolated_basis.contains("method=linear_temperature_interpolation"));
-        assert!(interpolated_basis.contains("solve_temperature_kelvin=425"));
+            .contains("common_E_nu_basis=interpolated:temperature-point:lower..temperature-point:upper"));
+        assert!(interpolated_basis.contains("G=E/[2(1+nu)];alpha_same_basis=false"));
+        assert!(interpolated_basis.contains("temperature_kelvin=425"));
 
         let combination_records = result
             .results
@@ -22039,14 +21146,15 @@ mod tests {
 
     #[test]
     fn selected_point_g_is_base_independent_and_selected_g_sensitive() {
-        let baseline = run_linear_static_preview(dec092_temperature_g_request());
+        let baseline = run_linear_static_preview(dec092_isotropic());
 
-        let mut changed_base = dec092_temperature_g_request();
+        let mut changed_base = dec092_isotropic();
         changed_base.materials[0]
             .shear_modulus
             .as_mut()
             .unwrap()
             .value = 20_000.0;
+        changed_base.materials[0].elastic_modulus.value = 50_000.0;
         let changed_base = run_linear_static_preview(changed_base);
         assert_eq!(changed_base.status.mechanics, "MECHANICS_SOLVED");
         for id in [
@@ -22068,12 +21176,13 @@ mod tests {
             "no-basis load case must continue to consume explicit base G"
         );
 
-        let mut changed_exact = dec092_temperature_g_request();
+        let mut changed_exact = dec092_isotropic();
         changed_exact.materials[0].temperature_points[0]
             .shear_modulus
             .as_mut()
             .unwrap()
             .value = 25_000.0;
+        changed_exact.materials[0].temperature_points[0].elastic_modulus.as_mut().unwrap().value = 62_500.0;
         let changed_exact = run_linear_static_preview(changed_exact);
         assert_eq!(changed_exact.status.mechanics, "MECHANICS_SOLVED");
         analytic_close!(
@@ -22099,31 +21208,25 @@ mod tests {
 
     #[test]
     fn selected_basis_blocks_missing_invalid_or_dimensionally_wrong_point_g() {
-        let mut missing_exact = dec092_temperature_g_request();
+        let mut missing_exact = dec092_isotropic();
         missing_exact.materials[0].temperature_points[0].shear_modulus = None;
         let result = run_linear_static_preview(missing_exact);
         assert_eq!(result.status.mechanics, "MODEL_INCOMPLETE");
         assert!(result.diagnostics.iter().any(|item| {
-            item.code == "MODULUS_BASIS_INPUT_MISSING"
-                && item.severity == "blocking"
-                && item.message.contains("never fall back to base G")
+            item.code == "EXACT_PRESSURE_POISSON_RATIO_REQUIRED" && item.severity == "blocking"
         }));
         assert!(result.results.is_empty());
 
-        let mut missing_endpoint = dec092_temperature_g_request();
+        let mut missing_endpoint = dec092_isotropic();
         missing_endpoint.materials[0].temperature_points[1].shear_modulus = None;
         let result = run_linear_static_preview(missing_endpoint);
         assert_eq!(result.status.mechanics, "MODEL_INCOMPLETE");
         assert!(result.diagnostics.iter().any(|item| {
-            item.code == "MODULUS_BASIS_INPUT_MISSING"
-                && item.severity == "blocking"
-                && item.message.contains("temperature-point:lower")
-                && item.message.contains("temperature-point:upper")
-                && item.message.contains("never fall back to base G")
+            item.code == "EXACT_PRESSURE_POISSON_RATIO_REQUIRED" && item.severity == "blocking"
         }));
 
         for endpoint_index in [1, 2] {
-            let mut invalid_endpoint = dec092_temperature_g_request();
+            let mut invalid_endpoint = dec092_isotropic();
             invalid_endpoint.materials[0].temperature_points[endpoint_index]
                 .shear_modulus
                 .as_mut()
@@ -22132,16 +21235,13 @@ mod tests {
             let result = run_linear_static_preview(invalid_endpoint);
             assert_eq!(result.status.mechanics, "MODEL_INCOMPLETE");
             assert!(result.diagnostics.iter().any(|item| {
-                item.code == "MODULUS_BASIS_INPUT_INVALID"
-                    && item.severity == "blocking"
-                    && item.message.contains("both source points")
-                    && item.message.contains("never fall back to base G")
+                item.code == "EXACT_PRESSURE_MATERIAL_INVALID" && item.severity == "blocking"
             }));
             assert!(result.results.is_empty());
         }
 
         for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-            let mut request = dec092_temperature_g_request();
+            let mut request = dec092_isotropic();
             request.materials[0].temperature_points[0]
                 .shear_modulus
                 .as_mut()
@@ -22150,14 +21250,12 @@ mod tests {
             let result = run_linear_static_preview(request);
             assert_eq!(result.status.mechanics, "MODEL_INCOMPLETE");
             assert!(result.diagnostics.iter().any(|item| {
-                item.code == "MODULUS_BASIS_INPUT_INVALID"
-                    && item.severity == "blocking"
-                    && item.message.contains("shear modulus")
+                item.code == "EXACT_PRESSURE_MATERIAL_INVALID" && item.severity == "blocking"
             }));
             assert!(result.results.is_empty());
         }
 
-        let mut wrong_dimension = dec092_temperature_g_request();
+        let mut wrong_dimension = dec092_isotropic();
         wrong_dimension.materials[0].temperature_points[0]
             .shear_modulus
             .as_mut()
@@ -22175,7 +21273,7 @@ mod tests {
 
     #[test]
     fn temperature_g_interpolation_uses_adjacent_points_and_duplicate_temperatures_still_block() {
-        let mut adjacent = dec092_temperature_g_request();
+        let mut adjacent = dec092_isotropic();
         adjacent.materials[0]
             .temperature_points
             .push(MaterialTemperaturePointInput {
@@ -22186,7 +21284,7 @@ mod tests {
                     unit: "K".to_string(),
                 }),
                 elastic_modulus: Some(Quantity {
-                    value: 190_000.0,
+                    value: 250_000.0,
                     unit: "MPa".to_string(),
                 }),
                 shear_modulus: Some(Quantity {
@@ -22221,11 +21319,11 @@ mod tests {
             .unwrap()
             .basis;
         assert!(basis
-            .contains("shear_modulus_sources=temperature-point:middle,temperature-point:upper"));
+            .contains("common_E_nu_basis=interpolated:temperature-point:middle..temperature-point:upper"));
         assert!(!basis
-            .contains("shear_modulus_sources=temperature-point:lower,temperature-point:upper"));
+            .contains("common_E_nu_basis=interpolated:temperature-point:lower..temperature-point:upper"));
 
-        let mut duplicate = dec092_temperature_g_request();
+        let mut duplicate = dec092_isotropic();
         duplicate.materials[0].temperature_points[2]
             .temperature
             .as_mut()
@@ -22238,7 +21336,7 @@ mod tests {
                 && item.severity == "blocking"
                 && item
                     .message
-                    .contains("duplicate user-entered temperature points")
+                    .contains("duplicate temperatures")
         }));
         assert!(result.results.is_empty());
     }
@@ -22259,7 +21357,7 @@ mod tests {
             assert!(result.diagnostics.iter().any(|item| {
                 item.code == "MODULUS_BASIS_UNRESOLVED"
                     && item.severity == "blocking"
-                    && item.message.contains("never extrapolates")
+                    && item.message.contains("no endpoint fallback or extrapolation")
             }));
             assert!(result.results.is_empty());
         }
@@ -22327,8 +21425,7 @@ mod tests {
                 && item.severity == "blocking"
                 && item
                     .message
-                    .contains("exact-id selection remains available")
-                && item.message.contains("no value is defaulted")
+                    .contains("selected exact material point does not exist")
         }));
         assert!(result.results.is_empty());
     }
@@ -22356,7 +21453,7 @@ mod tests {
             request(),
             "tests::range_combination_records_each_operand_modulus_basis",
         );
-        request.materials = vec![hot_basis_material()];
+        request.materials = vec![thermal_pair(hot_basis_material())];
         request.model.load_cases[1].modulus_basis_ref = Some("temperature-point:hot".to_string());
         request.model.combinations = vec![range_combination(
             "combination:C-RANGE-BASIS",
@@ -22390,7 +21487,7 @@ mod tests {
             .as_ref()
             .unwrap()
             .basis
-            .contains("temperature_point:temperature-point:hot"));
+            .contains("common_E_nu_basis=point:temperature-point:hot"));
         assert!(records.iter().all(|item| {
             item.basis_ref
                 == Some(ResultBasisRef {
@@ -22424,7 +21521,7 @@ mod tests {
 
     #[test]
     fn thermal_load_requires_explicit_material_expansion_coefficient() {
-        let mut request = request();
+        let mut request = mechanical_fixture_for_test(request(), "tests::thermal_load_requires_explicit_material_expansion_coefficient");
         request.materials[0].thermal_expansion_coefficient = None;
 
         let result = run_linear_static_preview(request);
@@ -22665,7 +21762,7 @@ mod tests {
         let combination = result
             .results
             .iter()
-            .find(|item| item.id == "result:combination:combination-C-SUB:disp:node-N-130:uz")
+            .find(|item| item.id == combined_id(&result, "combination:C-SUB", "result:disp:node-N-130:uz"))
             .expect("subtraction combination row should be emitted");
         // Each published operand has at most half a last-place rounding
         // error; combination is rounded only after full-precision subtraction.
@@ -22693,7 +21790,7 @@ mod tests {
         );
         let reversed = result_value(
             &result,
-            "result:combination:combination-C-SUB-REV:disp:node-N-130:uz",
+            &combined_id(&result, "combination:C-SUB-REV", "result:disp:node-N-130:uz"),
         );
         assert!((reversed - (alternate - base)).abs() <= 1.5e-6);
         assert_eq!(combination.value, -reversed);
@@ -22734,21 +21831,21 @@ mod tests {
         assert_eq!(
             result_value(
                 &result,
-                &format!("result:combination:combination-C-MIN:{row_tail}")
+                &combined_id(&result, "combination:C-MIN", &format!("result:{row_tail}"))
             ),
             if base <= alternate { base } else { alternate }
         );
         assert_eq!(
             result_value(
                 &result,
-                &format!("result:combination:combination-C-MAX:{row_tail}")
+                &combined_id(&result, "combination:C-MAX", &format!("result:{row_tail}"))
             ),
             if base >= alternate { base } else { alternate }
         );
         assert_eq!(
             result_value(
                 &result,
-                &format!("result:combination:combination-C-MINABS:{row_tail}")
+                &combined_id(&result, "combination:C-MINABS", &format!("result:{row_tail}"))
             ),
             if base.abs() <= alternate.abs() {
                 base
@@ -22759,7 +21856,7 @@ mod tests {
         let max_abs = result
             .results
             .iter()
-            .find(|item| item.id == format!("result:combination:combination-C-MAXABS:{row_tail}"))
+            .find(|item| item.id == combined_id(&result, "combination:C-MAXABS", &format!("result:{row_tail}")))
             .expect("max_abs combination row should be emitted");
         assert_eq!(
             max_abs.value,
@@ -23661,8 +22758,8 @@ mod tests {
                     p5_close(raw_j.abs(), 350.0);
                     p5_close(raw_i, -raw_j);
 
-                    let endpoint_i = format!("result:stress:pipe-P-100:end-i:{stress_tail}");
-                    let endpoint_j = format!("result:stress:pipe-P-100:end-j:{stress_tail}");
+                    let endpoint_i = format!("result:stress:pipe-P-100:end-i:{stress_tail}:nominal-section");
+                    let endpoint_j = format!("result:stress:pipe-P-100:end-j:{stress_tail}:nominal-section");
                     let mut values = vec![
                         result_value(&result, &endpoint_i),
                         result_value(&result, &endpoint_j),
@@ -23670,7 +22767,7 @@ mod tests {
                     for station in ["quarter-1", "midspan", "quarter-3"] {
                         values.push(result_value(
                             &result,
-                            &format!("result:stress:pipe-P-100:{station}:{stress_tail}"),
+                            &format!("result:stress:pipe-P-100:{station}:{stress_tail}:nominal-section"),
                         ));
                     }
                     for value in &values[1..] {
@@ -23690,7 +22787,7 @@ mod tests {
                             .expect("endpoint stress metadata exists");
                         assert_eq!(metadata.location, location);
                         assert_eq!(metadata.coordinate_system, "element_local");
-                        assert_eq!(metadata.basis, SECTION_RESULTANT_BASIS);
+                        assert_eq!(metadata.basis, format!("{SECTION_RESULTANT_BASIS}; section_basis=nominal_section"));
                         assert_eq!(
                             metadata.sign_convention,
                             STRAIGHT_ENDPOINT_SECTION_SIGN_CONVENTION
@@ -23731,15 +22828,15 @@ mod tests {
                     result.diagnostics
                 );
                 let endpoint_i =
-                    result_value(&result, "result:stress:pipe-P-100:end-i:axial-normal");
+                    result_value(&result, "result:stress:pipe-P-100:end-i:axial-normal:nominal-section");
                 let endpoint_j =
-                    result_value(&result, "result:stress:pipe-P-100:end-j:axial-normal");
+                    result_value(&result, "result:stress:pipe-P-100:end-j:axial-normal:nominal-section");
                 p5_close(endpoint_i, endpoint_j);
                 for station in ["quarter-1", "midspan", "quarter-3"] {
                     p5_close(
                         result_value(
                             &result,
-                            &format!("result:stress:pipe-P-100:{station}:axial-normal"),
+                            &format!("result:stress:pipe-P-100:{station}:axial-normal:nominal-section"),
                         ),
                         endpoint_i,
                     );
@@ -24096,7 +23193,7 @@ mod tests {
         ] {
             for interpolate in [false, true] {
                 let mut input = fixed_fixed_thermal_request("global_x");
-                let mut material = interpolation_basis_material();
+                let mut material = thermal_pair(interpolation_basis_material());
                 material.temperature_points[1].thermal_expansion_coefficient = None;
                 input.materials = vec![material];
                 if interpolate {
@@ -24111,11 +23208,7 @@ mod tests {
                 let output = run_linear_static_preview_with_mode(input, mode);
                 assert_eq!(output.status.mechanics, "MODEL_INCOMPLETE");
                 assert!(output.results.is_empty());
-                let expected_code = if interpolate {
-                    "MODULUS_BASIS_INPUT_MISSING"
-                } else {
-                    "THERMAL_EXPANSION_INPUT_MISSING"
-                };
+                let expected_code = "THERMAL_EXPANSION_INPUT_MISSING";
                 assert!(
                     output.diagnostics.iter().any(|d| d.code == expected_code),
                     "{interpolate}: {:?}",
@@ -24197,8 +23290,8 @@ mod tests {
             // T0R: the retired SIF×k rows carried three edges each (24); their
             // equal-factor successors carry two each: 8 rows over two cases.
             // Every edge must now resolve, and the non-first case must be exercised.
-            assert_eq!(checked, 16, "{checked} actual case source edges checked");
-            assert_eq!(qualified_case_edges, 8);
+            assert_eq!(checked, 8, "{checked} actual case source edges checked");
+            assert_eq!(qualified_case_edges, 4);
         }
     }
 
@@ -24251,59 +23344,54 @@ mod tests {
                     || row.id.starts_with("result:moment:")
                     || row.id.starts_with("result:disp:")
             }) {
-                let combined = qualified_combination_result_id("combination:spans", &row.id);
-                p5_close(result_value(&summed, &combined), row.value);
+                let combined: Vec<_> = summed.results.iter().filter(|r| {
+                    r.basis_ref.as_ref().is_some_and(|b| b.ref_id == "combination:spans")
+                        && r.kind == row.kind && r.entity_ref == row.entity_ref
+                        && r.metadata.as_ref().map(|m| (&m.component, &m.location))
+                            == row.metadata.as_ref().map(|m| (&m.component, &m.location))
+                }).collect();
+                assert_eq!(combined.len(), 1, "{}", row.id);
+                p5_close(combined[0].value, row.value);
             }
         }
     }
 
-    /// The live engine's combined displacement magnitude (`preview_physics::append_combination_results` calls
-    /// `append_combined_vector_magnitude` for a mechanics or subtraction combination's
-    /// `displacement_magnitude` row):
-    /// published from complete signed components, withheld with LOAD_COMBINATION_VECTOR_COMPONENT_MISSING when one
-    /// component row is unavailable in an operand case.
     #[test]
     fn p5_combined_magnitude_withholds_incomplete_vector() {
-        let output = run_linear_static_preview(p5_beam_request());
-        let case = "load:L-100".to_string();
-        let mut rows = HashMap::new();
-        for row in output.results {
-            rows.insert(row.id.clone(), HashMap::from([(case.clone(), row)]));
-        }
-        let mut model = request().model;
-        model.combinations.truncate(1);
-        model.combinations[0].terms = vec![PreviewCombinationTerm {
-            load_case: case.clone(),
+        let input = p5_beam_request();
+        let mut model = input.model.clone();
+        let output = run_linear_static_preview(input);
+        let mut combination = request().model.combinations.remove(0);
+        combination.terms = vec![PreviewCombinationTerm {
+            load_case: model.load_cases[0].id.clone(),
             factor: 1.0,
             combination: None,
             load_case_absent: false,
         }];
-        let combination = &model.combinations[0];
-        let expression = CombinationExpression::resolve(combination).expect("a one-term mechanics combination resolves");
-        let base_id = "result:disp:node-N-110";
-        let reference = rows[base_id][&case].clone();
-        assert_eq!((reference.kind.as_str(), reference.entity_ref.as_str()), ("displacement_magnitude", "node:N-110"));
-        let targets = [combination_plan::Target::Case(case.as_str())];
-        let run = |rows: &HashMap<String, HashMap<String, ResultItem>>| {
-            let (mut results, mut diagnostics) = (Vec::new(), Vec::new());
-            let lookup = |base: &str, target: combination_plan::Target<'_>| rows.get(base).and_then(|cases| cases.get(target.id()));
-            let mut withheld = Vec::new();
-            append_combined_vector_magnitude(combination, &expression, MECHANICS_SIGN, false, &targets, base_id, &reference, &lookup, &mut results, &mut withheld, &mut diagnostics);
-            assert!(withheld.is_empty());
-            (results, diagnostics)
-        };
-        // Control: complete components publish the magnitude (one factor-1 term reproduces the case's own value).
-        let (results, diagnostics) = run(&rows);
-        assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0].id, qualified_combination_result_id(&combination.id, base_id));
-        assert!((results[0].value - reference.value).abs() <= 1e-12 * reference.value.abs().max(1.0));
-        rows.remove("result:disp:node-N-110:uy");
-        let (results, diagnostics) = run(&rows);
-        assert!(results.is_empty());
-        assert!(diagnostics
-            .iter()
-            .any(|d| d.code == "LOAD_COMBINATION_VECTOR_COMPONENT_MISSING"));
+        model.combinations = vec![combination];
+        let target = |r: &ResultItem| r.kind == "displacement_magnitude" && r.entity_ref == "node:N-110";
+        let reference = output.results.iter().find(|r| target(r)).unwrap();
+        for complete in [true, false] {
+            let mut rows = output.results.clone();
+            if !complete {
+                rows.retain(|r| r.kind != "global_nodal_displacement_y" || r.entity_ref != reference.entity_ref);
+                assert_eq!(rows.len() + 1, output.results.len());
+            }
+            let mut diagnostics = Vec::new();
+            let facts = exact_combinations::Facts {
+                exact_cases: &[], pressure: &[], load_reference_states: &[], connector: &serde_json::Value::Null,
+            };
+            exact_combinations::append(&model, facts, &mut rows, &mut diagnostics);
+            let combined: Vec<_> = rows.iter().filter(|r| target(r)
+                && r.basis_ref.as_ref().is_some_and(|b| b.ref_type == "combination")).collect();
+            if complete {
+                assert_eq!(combined.len(), 1, "{diagnostics:?}");
+                assert!((combined[0].value - reference.value).abs() <= 1e-12 * reference.value.abs().max(1.0));
+            } else {
+                assert!(combined.is_empty());
+                assert!(diagnostics.iter().any(|d| d.code == "LOAD_COMBINATION_SOURCE_RESULT_MISSING"));
+            }
+        }
     }
 
     #[test]
@@ -24756,7 +23844,7 @@ mod tests {
             .basis
             .contains("distributed_load_treatment=arc_consistent_fixed_end_integration"));
         assert!(metadata.basis.contains(
-            "pressure_thrust_treatment=none_pressure_refused_outside_the_exact_straight_contract"
+            "pressure_thrust_treatment=exact_pressure_v3_member_owned_bend_term_k_u_free_eps_p_minus_end_caps"
         ));
         assert!(!metadata
             .basis
@@ -24783,7 +23871,7 @@ mod tests {
             .iter()
             .find(|item| item.code == "COMPONENT_STRESS_INTENSIFICATION_NOT_APPLIED")
             .expect("not-applied diagnostic is present");
-        assert_eq!(diagnostic.affected_refs, vec!["component:C-110".to_string()]);
+        assert_eq!(diagnostic.affected_refs, ["component:C-110", "modifiers.sif_user_value"]);
         assert_eq!(result.summary.component_stress_modifier_count, 0);
         assert!(!result.diagnostics.iter().any(|item| item.code == "COMPONENT_STRESS_MULTIPLIER_APPLIED"));
     }
@@ -24824,7 +23912,7 @@ mod tests {
             }
             assert!(
                 result_ids
-                    .contains(format!("result:stress:pipe-P-100:{station}:axial-normal").as_str()),
+                    .contains(format!("result:stress:pipe-P-100:{station}:axial-normal:nominal-section").as_str()),
                 "missing arc station stress row {station}"
             );
         }
@@ -25343,10 +24431,10 @@ mod tests {
         let row = result
             .results
             .iter()
-            .find(|item| item.id == "result:intensified-bending:component-C-110:pipe-P-100:end-j")
+            .find(|item| item.id == "result:intensified-bending:component-C-110:pipe-P-100:end-j:nominal-section")
             .expect("marker equal-factor row is present");
         let metadata = row.metadata.as_ref().unwrap();
-        assert!(metadata.sign_convention.contains("i=1.15"));
+        assert!(metadata.sign_convention.contains("scalar SIF 1.15"));
         assert!(!metadata.sign_convention.contains("1.08"));
     }
     #[test]

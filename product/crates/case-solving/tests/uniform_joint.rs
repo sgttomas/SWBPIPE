@@ -47,19 +47,10 @@ fn a_skew_span_carries_only_the_entered_global_force_and_its_couple() {
                 let load = SpannedGlobalUniformLoad::full(axis.map(|v| v * 1e8)).unwrap();
                 let (formed, _) = pipe.equivalent_global_nodal_loads_with_spans_formed(&[load]).unwrap();
                 assert_eq!(formed, pipe.equivalent_global_nodal_loads_with_spans(&[load], &[]).unwrap());
-                if cfg!(swbpipe_replay) {
-                    // Why: F1a's archived cancellation loads are the negatives of these original global actions.
-                    if reference == x && axis == y {
-                        assert_eq!(formed[6..9], [2f64.powi(-27), 1.5e8, 2f64.powi(-26)]);
-                        assert_eq!(formed[3..6], [-50000000.000000015, 2f64.powi(-29), 25000000.000000007]);
-                        assert_eq!(formed[9..], [49999999.999999985, -2f64.powi(-29), -24999999.999999993]);
-                    }
-                } else {
-                    assert_eq!(formed[..3], axis.map(|v| v * 1.5e8));
-                    assert_eq!(formed[6..9], formed[..3]);
-                    assert_eq!(formed[3..6], moment);
-                    assert_eq!(formed[9..], moment.map(|v| -v));
-                }
+                assert_eq!(formed[..3], axis.map(|v| v * 1.5e8));
+                assert_eq!(formed[6..9], formed[..3]);
+                assert_eq!(formed[3..6], moment);
+                assert_eq!(formed[9..], moment.map(|v| -v));
             }
         }
     }
@@ -102,7 +93,7 @@ fn the_typed_joint_keeps_the_small_couple_between_equal_distributed_loads() {
                 loads[0]["magnitude"]["value"] = json!(moment);
                 loads.rotate_left(offset);
                 let envelope = run_linear_static_preview_with_mode(serde_json::from_value(request).unwrap(), mode);
-                let contract = if cfg!(swbpipe_replay) { "preview-physics-2" } else { "pressure-3" };
+                let contract = "pressure-3";
                 assert_eq!(envelope.producer.semantic_contract_id,
                            format!("openpipestress.result_semantics/0.3.0/{contract}"));
                 assert_eq!(envelope.numerical_quality.status, NumericalQualityStatus::Sensitive);
@@ -110,21 +101,10 @@ fn the_typed_joint_keeps_the_small_couple_between_equal_distributed_loads() {
                 let rotation = rows.next().unwrap();
                 assert!(rows.next().is_none());
                 assert_eq!(rotation.unit, "rad");
-                if cfg!(swbpipe_replay) {
-                    // Why: Retain the original S11-F observation on its original input until D-4 closes.
-                    if moment == 1e-8 && offset == 0 {
-                        let bits = match mode {
-                            PreviewSolverMode::SparseInteractive => 0x4bc8_d898_83b9_41b9,
-                            PreviewSolverMode::DenseScrutiny => 0x4bc8_d898_83b9_41ba,
-                        };
-                        assert_eq!(rotation.value.to_bits(), bits);
-                    }
-                } else {
-                    let expected = moment / (4.0 * 200e9 * inertia);
-                    assert_eq!(rotation.value.signum(), moment.signum());
-                    assert!((rotation.value - expected).abs() <= expected.abs() * 1e-6,
-                            "{mode:?} order {offset} expected {expected:e}, got {:e}", rotation.value);
-                }
+                let expected = moment / (4.0 * 200e9 * inertia);
+                assert_eq!(rotation.value.signum(), moment.signum());
+                assert!((rotation.value - expected).abs() <= expected.abs() * 1e-6,
+                        "{mode:?} order {offset} expected {expected:e}, got {:e}", rotation.value);
             }
         }
     }

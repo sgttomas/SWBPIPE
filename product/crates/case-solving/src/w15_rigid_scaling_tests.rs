@@ -266,7 +266,7 @@ fn w15_preview_poisson_ratio_uses_the_unscaled_pair() {
     let s = (1..2000)
         .map(|k| 1.0 + k as f64 / 7.0)
         .find(|s| [(E, G), named].iter().all(|&(e, g)| {
-            u4b_rows::preview_poisson_ratio(s * e, s * g).to_bits() != u4b_rows::preview_poisson_ratio(e, g).to_bits()
+            (s * e / (2.0 * (s * g)) - 1.0).to_bits() != (e / (2.0 * g) - 1.0).to_bits()
         }))
         .expect("a discriminating scale");
     let mut request = line(&[NODE_A], vec![valve(s)], vec![]);
@@ -283,11 +283,8 @@ fn w15_preview_poisson_ratio_uses_the_unscaled_pair() {
     request["materials"][0]["temperature_points"] = json!([{"id": "temperature-point:w15",
         "elastic_modulus": q(named.0, "Pa"), "shear_modulus": q(named.1, "Pa"),
         "thermal_expansion_coefficient": q(ALPHA, "1/degC"), "provenance": PROVENANCE}]);
-    // an optional authored nu, absent, consistent with E/(2G) - 1 and
-    // inconsistent, on the material and the named point alike. PF never reads
-    // it: nu is the selected unscaled pair's, so every variant gives the same
-    // shear rows bit for bit and the model-bound reader admits each.
-    let consistent = |(e, g): (f64, f64)| q(u4b_rows::preview_poisson_ratio(e, g), "1");
+    // Why: the stiffness scale must leave nu unchanged, and an explicit ratio takes precedence over G.
+    let consistent = |(e, g): (f64, f64)| q(e / (2.0 * g) - 1.0, "1");
     let variants = [
         ("absent", None, None),
         ("consistent", Some(consistent((E, G))), Some(consistent(named))),
@@ -309,9 +306,20 @@ fn w15_preview_poisson_ratio_uses_the_unscaled_pair() {
             assert_eq!(envelope.status.mechanics, "MECHANICS_SOLVED", "{label} {mode:?}: {:#?}", envelope.diagnostics);
             let shear: Vec<u64> = envelope.results.iter().filter(|r| r.kind == u4b_rows::SHEAR_MAX_KIND && r.entity_ref == BODY).map(|r| r.value.to_bits()).collect();
             assert!(shear.len() >= 2, "{label} {mode:?}: the body's shear rows on both bases");
+            for row in envelope.results.iter().filter(|r| r.kind == u4b_rows::SHEAR_MAX_KIND && r.entity_ref == BODY) {
+                let base = row.basis_ref.as_ref().unwrap().ref_id == "load:W15-BASE";
+                let (e, g) = if base { (E, G) } else { named };
+                let nu = if label == "inconsistent" { if base { 0.45 } else { 0.05 } } else { e / (2.0 * g) - 1.0 };
+                let expected = crate::u4b_tests::expected_tau(&envelope, row, 2.0 * (1.0 + nu), 1.0, OD, WALL);
+                assert_eq!(row.value.to_bits(), expected.to_bits(), "{label} {mode:?}");
+            }
             let first = reference.entry(mode.as_str()).or_insert_with(|| shear.clone());
-            assert_eq!(&shear, first, "{label} {mode:?}: an authored nu leaves the PF shear rows unchanged");
-            let verdict = crate::result_export::reader_verdict::validate("preview-physics", &serde_json::to_value(&envelope).unwrap(), Some(&model), None);
+            assert_eq!(shear == *first, label != "inconsistent", "{label} {mode:?}");
+            let verdict = crate::result_export::reader_verdict::validate("pressure", &serde_json::to_value(&envelope).unwrap(), Some(&model), None);
+            assert_eq!(verdict["ok"], false, "{label} {mode:?}: {verdict}");
+            let companion = crate::retained_notice_reader_tests::with_allowance(request.clone());
+            let extended = run_linear_static_preview_value_with_mode(companion.clone(), mode).unwrap();
+            let verdict = crate::result_export::reader_verdict::validate("pressure", &serde_json::to_value(&extended).unwrap(), Some(&companion["model"]), None);
             assert_eq!(verdict["ok"], true, "{label} {mode:?}: {verdict}");
         }
     }

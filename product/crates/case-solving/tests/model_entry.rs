@@ -131,7 +131,6 @@ fn a_missing_pressure_choice_is_not_an_empty_region_list() {
     assert!(omitted["model"]["load_cases"][0]
         .get("pressure_regions")
         .is_none());
-    #[cfg(not(swbpipe_replay))]
     for mode in [
         PreviewSolverMode::SparseInteractive,
         PreviewSolverMode::DenseScrutiny,

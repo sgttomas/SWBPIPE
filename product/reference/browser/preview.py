@@ -6,7 +6,7 @@ def blocking(identifier, code, message, reference):
                 affected_refs=[reference], source="core/product_physics")
 
 
-def current(row, *, replay=False):
+def current(row):
     """Keep the browser answer unless a specific input now has a different requirement."""
     original = row["preview"]
     if row["kind"] != "condition":
@@ -21,8 +21,6 @@ def current(row, *, replay=False):
                          "case")
         issue["affected_refs"].extend(["independent-member", "temperature"])
         findings = [issue]
-    elif replay:
-        return original
     elif name in ("/rows/12/model", "/rows/13/model", "/cases/11/base_model"):
         # Why: A dry section needs no allowance or empty region list. An invalid contract still blocks.
         retired = {"EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED", "EXACT_PRESSURE_REGIONS_REQUIRED"}

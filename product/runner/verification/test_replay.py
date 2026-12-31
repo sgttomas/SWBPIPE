@@ -319,7 +319,7 @@ class ResultReaderTests(unittest.TestCase):
                     "product/app/src/native_replay_tests/project.rs", "product/app/src/session/project.rs",
                     "product/crates/project-store/src", "product/crates/project-store/Cargo.toml",
                     "product/app/src/session/recorded_pages.rs", "product/checks/result_selection.py",
-                    "product/runner/verification/worker.py",
+                    "product/runner/verification/worker.py", "product/runner/verification/product_source.py",
                     "product/crates/results/Cargo.toml", "product/runner/verification/numerical.py",
                     "product/runner/verification/replay.py",
                     "product/runner/verification/expected/live.py", "product/runner/verification/expected/__main__.py")
@@ -329,13 +329,21 @@ class ResultReaderTests(unittest.TestCase):
                 self.assertTrue(result_selection.selected(Path.cwd(), "base", "head"))
 
     def test_independent_requests_cannot_be_covered_by_a_single_observation(self):
-        from . import numerical
+        from . import numerical, product_source
         with (TemporaryDirectory() as folder, patch.object(numerical.os,"chdir"),
               patch.object(numerical.replay,"recorded",return_value={"requests":1}),
               patch.object(numerical.live,"present_metadata"),patch.object(numerical,"freeze"),
               patch.object(numerical,"ThreadPoolExecutor") as pool,
               patch.object(numerical,"run") as run):
+            root = Path(folder).resolve()
+            profile = root / "release"
+            profile.mkdir()
+            for name in product_source.ENTRIES:
+                (profile / name).write_bytes(name.encode())
+            product_source.bind(root, root)
+            tool = SimpleNamespace(root=root, bin=profile)
             trace = Path(folder) / "reads"
+
             def exercise(*args, prepared, reader_pool):
                 pool.assert_called_once_with(max_workers=2)
                 self.assertIs(reader_pool, pool.return_value.__enter__.return_value)
@@ -345,7 +353,7 @@ class ResultReaderTests(unittest.TestCase):
             run.side_effect = exercise
             trace.write_text("9 3 9\n")
             with self.assertRaisesRegex(ValueError, "missing solver observations"):
-                numerical.observe_reader(Mock(), trace, Path(folder) / "inputs" / "large")
+                numerical.observe_reader(tool, trace, Path(folder) / "inputs" / "large")
 
     def test_an_observer_must_find_exactly_one_publication_site_in_a_fresh_export(self):
         with TemporaryDirectory() as folder:

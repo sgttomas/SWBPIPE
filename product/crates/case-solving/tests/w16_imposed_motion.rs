@@ -32,7 +32,6 @@ const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, Pre
 const RELATIVE: f64 = 1.0e-9;
 const PROV: &str = "w16 invented benchmark input; not library, component, material-catalog or code data";
 const CASE: &str = "case:w16";
-const PF_SEMANTICS: &str = "openpipestress.result_semantics/0.3.0/preview-physics-2";
 const EX_SEMANTICS: &str = "openpipestress.result_semantics/0.3.0/pressure-3";
 const STATE_CONTRACT: &str = "openpipestress.load_reference_state/1.0.0";
 const REFERENCE: &str = "reference:installed";
@@ -345,11 +344,11 @@ fn blocking(out: &Value) -> Vec<String> {
 fn codes(out: &Value) -> Vec<String> {
     out["diagnostics"].as_array().unwrap().iter().map(|d| d["code"].as_str().unwrap().to_string()).collect()
 }
-fn solved(wire: &Value, route: Route, mode: PreviewSolverMode, what: &str) -> Value {
+fn solved(wire: &Value, _route: Route, mode: PreviewSolverMode, what: &str) -> Value {
     let out = run(wire, mode);
     assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: not solved; blocking {:?}", blocking(&out));
     assert!(blocking(&out).is_empty(), "{what}: blocking {:?}", blocking(&out));
-    assert_eq!(out["producer"]["semantic_contract_id"], if cfg!(swbpipe_replay) && route == Route::Primitive { PF_SEMANTICS } else { EX_SEMANTICS }, "{what}");
+    assert_eq!(out["producer"]["semantic_contract_id"], EX_SEMANTICS, "{what}");
     assert!(!codes(&out).iter().any(|c| c.contains("IMPOSED_DISPLACEMENT")), "{what}: an imposed-displacement diagnostic on an admitted case");
     out
 }
@@ -592,8 +591,6 @@ fn one_invalid_case_withholds_the_whole_document() {
     assert_eq!(d.len(), 1);
     assert_eq!(d[0]["affected_refs"][1], "case:invalid");
     let out = run(&wire, PreviewSolverMode::SparseInteractive);
-    #[cfg(swbpipe_replay)]
-    assert_eq!(out["contract_evidence"], json!({"preview_cases": [], "combination_gates": []}));
     assert!(out["summary"]["max_displacement"].is_null());
 }
 
@@ -763,7 +760,6 @@ fn non_si_translation_and_rotation_inputs_are_normalized() {
 // ------------------------------------------------------------------ combinations
 /// Linear combination, subtraction (a labelled state difference) and range
 /// envelope (a row envelope, not one equilibrium state) with motion cases.
-#[cfg(swbpipe_replay)]
 #[test]
 fn combinations_take_motion_cases() {
     let i = inputs();
@@ -782,8 +778,8 @@ fn combinations_take_motion_cases() {
         None);
     for mode in MODES {
         let out = solved(&wire, Route::Primitive, mode, "combinations");
-        for gate in out["contract_evidence"]["combination_gates"].as_array().unwrap() {
-            assert_eq!(gate["withheld"], false, "{gate}");
+        for gate in out["contract_evidence"]["exact_combinations"].as_array().unwrap() {
+            assert_eq!(gate["gate"]["withheld"], false, "{gate}");
         }
         assert!(!codes(&out).contains(&"LOAD_COMBINATION_ROW_WITHHELD".to_string()), "{:?}", codes(&out));
         for (case_id, reference) in [("case:motion", &motion), ("case:thermal", &thermal), ("case:both", &both)] {
@@ -865,7 +861,6 @@ fn a_moving_anchor_keeps_the_other_cases_retained_source_recovery() {
     }
 }
 
-#[cfg(not(swbpipe_replay))]
 mod moving_contact {
     use super::*;
 

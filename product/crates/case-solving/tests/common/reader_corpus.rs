@@ -12,10 +12,6 @@ pub fn compare(
     zero_rows: &[(usize, &str, &str, usize)],
 ) {
     let bytes = |v: &Value| serde_json::to_string_pretty(v).unwrap() + "\n";
-    if cfg!(swbpipe_replay) {
-        assert!(frozen == bytes(&current), "historical reader corpus changed");
-        return;
-    }
     let mut original: Value = serde_json::from_str(frozen).unwrap();
     assert!(frozen == bytes(&original));
     let mut counts = vec![0; zero_rows.len()];

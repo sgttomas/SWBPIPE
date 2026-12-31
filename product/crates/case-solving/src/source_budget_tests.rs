@@ -25,18 +25,18 @@ fn run(value: serde_json::Value, mode: PreviewSolverMode, per_case_limit: usize,
     (result, budget)
 }
 
-/// B4/D1 (b): the pressure-free preview route selects no source blocks. A captured
-/// multicase preview invocation at the full budget attempts no retained-source recovery,
-/// charges nothing, publishes no receipt and discloses no source-recovery outcome; its
-/// cases are W1's. (The exact route's composite budgets are tested with physics-source-1.)
 #[test]
-fn preview_route_attempts_no_source_recovery() {
+fn dry_multicase_recovery_charges_the_selected_source_budget() {
     for mode in [PreviewSolverMode::DenseScrutiny, PreviewSolverMode::SparseInteractive] {
         let (result, budget) = run(request(), mode, PHYSICS_SOURCE_WORK_LIMIT, SOURCE_BLOCKS_INVOCATION_WORK_LIMIT);
         assert_eq!(result.status.mechanics, "MECHANICS_SOLVED", "{:?}", result.diagnostics);
-        assert_eq!(result.producer.semantic_contract_id, preview_physics::ID, "{mode:?}");
-        assert!(result.source_block_recovery.is_none(), "{mode:?}");
-        assert!(!result.diagnostics.iter().any(|d| d.code.starts_with("SOURCE_BLOCK_RECOVERY")), "{mode:?}");
-        assert_eq!((budget.attempts, budget.charged, budget.failed_charged, budget.publication_charged), (0, 0, 0, 0), "{mode:?}");
+        assert_eq!(result.producer.semantic_contract_id, PRESSURE_SOURCE_SEMANTIC_CONTRACT_ID, "{mode:?}");
+        assert!(result.source_block_recovery.is_some());
+        assert!(budget.attempts > 0 && budget.charged > budget.publication_charged && budget.publication_charged > 0);
+        let (limited, budget) = run(request(), mode, PHYSICS_SOURCE_WORK_LIMIT, 0);
+        assert!(limited.source_block_recovery.is_none());
+        assert_eq!(budget.charged, 0);
+        assert_eq!((budget.failed_charged, budget.publication_charged), (0, 0));
+        assert_eq!(limited.producer.semantic_contract_id, PRESSURE_SEMANTIC_CONTRACT_ID);
     }
 }

@@ -251,12 +251,16 @@ fn prepared(request: &Value) -> Prepared {
 }
 
 fn guard_view(request: &Value, case_index: usize) -> GuardView {
+    guard_view_of(prepared(request), case_index)
+}
+
+fn guard_view_of(input: Prepared, case_index: usize) -> GuardView {
     let Prepared {
         model,
         materials,
         built,
         mut diagnostics,
-    } = prepared(request);
+    } = input;
     let load_case = &model.load_cases[case_index];
     let loads = build_load_case_primitive_loads(&model, load_case, &mut diagnostics);
     let application = prepare_loads(built.nodes.len(), built.pipes.len(), &loads);
@@ -949,7 +953,8 @@ fn assert_no_source_blocks(envelope: &MechanicsEnvelope, label: &str) {
         .iter()
         .filter(|d| d.code.starts_with("SOURCE_BLOCK_") || d.code.starts_with("SOURCE_RECOVERY"))
         .collect();
-    assert!(found.is_empty(), "{label}: {found:?}");
+    assert!(found.iter().all(|d| d.code == "SOURCE_BLOCK_RECOVERY_UNAVAILABLE" && d.severity == "info"),
+            "{label}: {found:?}");
     assert!(envelope.source_block_recovery.is_none(), "{label}");
 }
 
@@ -967,17 +972,10 @@ fn t1_udl_w1e8_is_demoted_on_both_entries_and_modes() {
     let view = guard_view(&request, 0);
     let row = view.row("S1:RZ");
     let defect = twelfth(&row.net_defect).abs();
-    if cfg!(swbpipe_replay) {
-        assert!((defect / 2.3594e-8 - 1.0).abs() < 1e-3, "defect {defect:e}");
-    } else {
-        assert_eq!(defect, 2f64.powi(-28) / 3.0);
-    }
+    assert_eq!(defect, 2f64.powi(-28) / 3.0);
     assert_eq!(row.self_equilibrated_magnitude, 0.0);
     let decision = view.decision("S1:RZ");
     assert!(decision.fires, "{decision:?}");
-    if cfg!(swbpipe_replay) {
-        assert!(decision.net_ratio > 40.0, "{decision:?}");
-    }
     for entry in [Entry::Captured, Entry::Typed] {
         for mode in MODES {
             let label = format!("T1 {entry:?} {mode:?}");
@@ -994,13 +992,8 @@ fn t2_udl_w1e80_is_demoted_on_the_typed_entry() {
     let request = rf_request("RF-CANCEL-UDL-W1e80");
     let view = guard_view(&request, 0);
     let defect = twelfth(&view.row("S1:RZ").net_defect).abs();
-    if cfg!(swbpipe_replay) {
-        assert!((defect / 2.6328e64 - 1.0).abs() < 1e-3, "defect {defect:e}");
-        assert!(view.decision("S1:RZ").fires);
-    } else {
-        assert_eq!(defect, 0.0);
-        assert!(!view.decision("S1:RZ").fires);
-    }
+    assert_eq!(defect, 0.0);
+    assert!(!view.decision("S1:RZ").fires);
     for mode in MODES {
         assert!(
             run(Entry::Captured, &request, mode).is_err(),
@@ -1020,14 +1013,7 @@ fn t3_udl_w1e5_stays_checks_passed() {
     let view = guard_view(&request, 0);
     let row = view.row("S1:RZ");
     let defect = twelfth(&row.net_defect).abs();
-    if cfg!(swbpipe_replay) {
-        assert!(
-            defect > 0.0 && (defect / 1.94e-11 - 1.0).abs() < 1e-2,
-            "defect {defect:e}"
-        );
-    } else {
-        assert_eq!(defect, 2f64.powi(-37) / 3.0);
-    }
+    assert_eq!(defect, 2f64.powi(-37) / 3.0);
     let decision = view.decision("S1:RZ");
     assert!(!decision.fires && decision.net_ratio < 0.1, "{decision:?}");
     for entry in [Entry::Captured, Entry::Typed] {
@@ -1219,7 +1205,7 @@ fn t5_probe_a_same_expression_defects_cancel() {
                         assert_demoted(&envelope, "case", RECOVERY, &label);
                         assert!(
                             envelope.diagnostics.iter().any(|d| d.code
-                                == "PREVIEW_STRESS_MAXIMUM_UNAVAILABLE"
+                                == "EXACT_STRESS_GOVERNING_MAXIMUM_UNAVAILABLE"
                                 && d.affected_refs == vec!["case".to_string(), "pipe".to_string()]),
                             "{label}: the maximum is named unavailable"
                         );
@@ -1343,25 +1329,7 @@ fn collinear_run(end: [f64; 3], stations: &[f64]) -> Value {
     request_of(model)
 }
 
-/// T6a (SF-4): V1's collinear runs stay silent. (V1's legacy pressure-thrust
-/// run was retired with legacy pressure, U3.) Without
-/// the floor the self-equilibrated statistic is at least 1e8 on the runs V1
-/// found firing (computed here from the ledger rows); with the floor every
-/// row is below 1e-3 of its threshold, and S11-G adds no sentence. Kills
-/// dropping the floor (M11).
-///
-/// K-D5: the two skew runs
-/// V1 found firing are now Sensitive at the solve. Fully restrained and
-/// uniformly heated, their true rotations are only the residue of the
-/// binary64 node coordinates (body rotation scale about 2e-17 to 5e-17 rad).
-/// The closure forms the intended thermal loads at p, so D5C-1 now compares
-/// the published rotations with the intended system's, and they differ by a
-/// large fraction of that scale (trigger 7e8 and 1.1e9 at s4:RZ and s3:RZ).
-/// The load-row guard is still silent, so the demotion is K-D5's own. The
-/// axis-aligned and 45-degree runs stay CHECKS_PASSED. HELP_HUMAN,
-/// 2026-10-12 (T6a): this behaviour is accepted. The unchanged D5C-1 rule's
-/// Passed -> Sensitive demotion is fail-safe and moves no realistic, RV29,
-/// W1 or RV30 case-mode; no displacement-noise floor is added.
+// Why: The first oblique solve now demotes at s3:RZ. Neither thermal load guard may demote a case.
 #[test]
 fn t6a_collinear_runs_are_silent_with_the_floor() {
     let runs: [([f64; 3], &[f64], bool); 4] = [
@@ -1372,32 +1340,50 @@ fn t6a_collinear_runs_are_silent_with_the_floor() {
         // here (V1's emulation did not), so there is no noise to silence.
         ([9.0, 0.0, 0.0], &[0.0, 0.13, 0.4, 0.55, 0.81, 1.0], false),
     ];
-    let solve_rows: [Option<&str>; 4] = [Some("s4:RZ"), Some("s3:RZ"), None, None];
+    let solve_rows: [Option<&str>; 4] = [Some("s3:RZ"), Some("s3:RZ"), None, None];
     for ((end, stations, fires_without_floor), solve_row) in runs.into_iter().zip(solve_rows) {
         let request = collinear_run(end, stations);
         let view = guard_view(&request, 0);
-        let mut unfloored = 0.0_f64;
-        let mut floored = 0.0_f64;
-        for row in &view.rows {
-            let d = decide_row(row, view.scales[&row.dof]);
-            assert!(!d.fires, "{end:?}: {:?}", d.reason);
-            let se = twelfth(&row.self_equilibrated_defect).abs();
-            unfloored = unfloored.max(if d.t0 > 0.0 {
-                se / d.t0
-            } else if se > 0.0 {
-                f64::INFINITY
-            } else {
-                0.0
-            });
-            floored = floored.max(d.self_equilibrated_ratio.max(d.net_ratio));
-        }
+        let statistics = |view: &GuardView| {
+            let mut unfloored = 0.0_f64;
+            let mut floored = 0.0_f64;
+            for row in &view.rows {
+                let d = decide_row(row, view.scales[&row.dof]);
+                assert!(!d.fires, "{end:?}: {:?}", d.reason);
+                let se = twelfth(&row.self_equilibrated_defect).abs();
+                unfloored = unfloored.max(if d.t0 > 0.0 {
+                    se / d.t0
+                } else if se > 0.0 {
+                    f64::INFINITY
+                } else {
+                    0.0
+                });
+                floored = floored.max(d.self_equilibrated_ratio.max(d.net_ratio));
+            }
+            assert!(floored < 1e-3, "{end:?}: floored {floored:e}");
+            (unfloored, floored)
+        };
+        let (unfloored, floored) = statistics(&view);
         if fires_without_floor {
-            assert!(
-                unfloored >= 1e8,
-                "{end:?}: precondition, unfloored statistic {unfloored:e}"
-            );
+            // Why: the original cancellation predicates used the difference of two rounded squared diameters.
+            let mut historical = prepared(&request);
+            let area = PI * (0.2_f64.powi(2) - (0.2_f64 - 2.0 * 0.01).powi(2)) / 4.0;
+            for section in historical.built.sections.values_mut() {
+                section.area = area;
+            }
+            for pipe in &mut historical.built.pipes {
+                pipe.section.area = area;
+            }
+            for element in &mut historical.built.frame_elements {
+                element.section.area = area;
+            }
+            let (original, _) = statistics(&guard_view_of(historical, 0));
+            assert!(original >= 1e8, "{end:?}: original {original:e}");
+            eprintln!("T6a {end:?}: original {original:e}");
+            if end[2] == 0.0 {
+                assert!(unfloored >= 1e8, "{end:?}: unfloored {unfloored:e}");
+            }
         }
-        assert!(floored < 1e-3, "{end:?}: floored statistic {floored:e}");
         for entry in [Entry::Captured, Entry::Typed] {
             for mode in MODES {
                 let label = format!("T6a {end:?} {entry:?} {mode:?}");
@@ -1760,14 +1746,9 @@ fn t13_committed_fallback_uz_is_byte_identical() {
             assert_eq!(x["value_upper_pa"], x["global_upper_bound_pa"], "{mode:?}");
         }
         let limitations = current["formulation_basis"]["limitations"].as_array().unwrap();
-        assert_eq!(
-            limitations[limitations.len() - 2..].to_vec(),
-            preview_physics::formulation_basis().limitations[preview_physics::LIMITATIONS.len()..]
-                .iter()
-                .map(|t| json!(t))
-                .collect::<Vec<_>>(),
-            "{mode:?}"
-        );
+        let frozen: Value = serde_json::from_str(committed).unwrap();
+        let stated = frozen["formulation_basis"]["limitations"].as_array().unwrap();
+        assert_eq!(limitations[limitations.len() - 2..], stated[stated.len() - 2..], "{mode:?}");
         if std::env::var("T13_FALLBACK_UZ_WRITE").as_deref() == Ok("1") {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
                 "../reporting/result_export/tests/fixtures/load_reference_fallback_uz-{}.raw.json",
@@ -2551,7 +2532,7 @@ fn t16_formation_rows_are_published_non_passed_on_both_entries() {
         );
         let row = (entry.clone(), case.clone(), key.clone(), mode.clone());
         if case.contains("UDL") {
-            let historical_failure = cfg!(swbpipe_replay) || case != "RF-CANCEL-UDL-W1e80";
+            let historical_failure = case != "RF-CANCEL-UDL-W1e80";
             assert_eq!(breaches.contains(&row), historical_failure, "{row:?}");
             assert!(demoted.contains(&slot), "{slot:?} {key}: not demoted");
         } else {
@@ -2680,15 +2661,9 @@ pub(crate) fn t19_request() -> Value {
     )
 }
 
-/// T19 (path 1, load-row variant; revision 2.2 with erratum E-1). Case A carries
-/// N05's cancelling torques; case B is Passed in its report and its load-row guard
-/// fires (`t19_request`). With G = 0.4 Pa K-D5's closure judges case B's
-/// tip formation defect at the solve (DEL-04-01 kd5-member-relative-bound.md
-/// §§1, 4.2), so the construction adds the soft twist, whose rotation scale
-/// keeps the report Passed while the guard still fires on tip:RZ. Pin: no refusal; case B `SENSITIVE` by the
-/// load-row guard. B4/D1 (b): no receipt and no retained-source diagnostic.
+// Why: The original G makes nu inadmissible. A tip RZ spring keeps the physical companion sensitive only at the guard.
 #[test]
-fn t19_path1_load_row_variant_is_not_refused() {
+fn t19_path1_keeps_the_load_row_demotion_distinct_from_the_solve() {
     let request = t19_request();
     assert!(
         guard_view(&request, 1).decision("tip:RZ").fires,
@@ -2703,6 +2678,14 @@ fn t19_path1_load_row_variant_is_not_refused() {
         1.0,
         0.4,
     );
+    let mut companion = request.clone();
+    companion["model"]["materials"][0]["temperature_points"][0]["shear_modulus"]["value"] = json!(0.4);
+    companion["model"]["load_cases"][1]["primitive_loads"][3]["magnitude"]["value"] = json!(1e-3);
+    companion["model"]["supports"].as_array_mut().unwrap().push(json!({
+        "id":"rz","node":"tip","family":"spring","restraints":["RZ"],"provenance":INVENTED,
+        "stiffness":{"dof":"RZ","value":{"value":1.0,"unit":"N*m/rad"}}
+    }));
+    assert!(guard_view(&companion, 1).decision("tip:RZ").fires);
     for mode in MODES {
         let label = format!("T19 {mode:?}");
         assert_demoted_at_the_solve(&solved(Entry::Typed, &control, mode), "case-b", "tip:RZ", &label);
@@ -2711,7 +2694,13 @@ fn t19_path1_load_row_variant_is_not_refused() {
         let captured = solved(Entry::Captured, &control, mode);
         assert_demoted_at_the_solve(&captured, "case-b", "tip:RZ", &format!("{label} control captured"));
         assert_source_block_codes(&captured, Entry::Captured, &format!("{label} control captured"));
-        let envelope = solved(Entry::Captured, &request, mode);
+        for entry in [Entry::Captured, Entry::Typed] {
+            let invalid = run(entry, &request, mode).unwrap();
+            assert_eq!(invalid.status.mechanics, "MODEL_INCOMPLETE");
+            assert!(invalid.results.is_empty());
+            assert!(codes(&invalid).contains("EXACT_PRESSURE_MATERIAL_INVALID"));
+        }
+        let envelope = solved(Entry::Captured, &companion, mode);
         assert_ordinary_passed(&envelope, "case-b", &label);
         assert_demoted(&envelope, "case-b", LOAD_ROW, &label);
         assert!(integrity(&envelope, "case-b").message.contains("tip:RZ"), "{label}");
@@ -2833,11 +2822,12 @@ fn t20_characterization_rb_prime_residual_c1() {
         assert_eq!(integrity(&single, "case-b").code, "NUMERICAL_INTEGRITY_CHECKS_PASSED", "{label}");
         // C1's two-case captured invocation publishes (B4/D1 (b): without a receipt).
         let both = solved(Entry::Captured, &request, mode);
-        assert!(both.source_block_recovery.is_none(), "{label}");
+        assert!(both.source_block_recovery.is_some(), "{label}");
+        assert!(codes(&both).contains("SOURCE_BLOCK_RECOVERY_SELECTED"));
         assert_eq!(integrity(&both, "case-b").code, "NUMERICAL_INTEGRITY_CHECKS_PASSED", "{label}");
         // Control: m = 0.5 (R-b' silent) publishes.
         let control = solved(Entry::Captured, &c1_request(force, 0.5), mode);
-        assert!(control.source_block_recovery.is_none(), "{label}");
+        assert!(control.source_block_recovery.is_some(), "{label}");
         assert_not_demoted_by_s11g(&control, "case-b", &label);
         assert_eq!(
             integrity(&control, "case-b").code,
@@ -2865,7 +2855,7 @@ fn t20_characterization_rb_prime_residual_c1() {
             &residual_request(vec![n05_torques(), residual_case_b(0.3)]),
             mode,
         );
-        assert!(control.source_block_recovery.is_none(), "{label}");
+        assert!(control.source_block_recovery.is_some(), "{label}");
         assert_eq!(
             integrity(&control, "case-b").code,
             "NUMERICAL_INTEGRITY_CHECKS_PASSED",

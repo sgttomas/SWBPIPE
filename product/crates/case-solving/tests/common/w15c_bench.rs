@@ -221,7 +221,7 @@ pub fn solve(wire: &Value, route: Route, mode: PreviewSolverMode, label: &str) -
     assert_eq!(realized.len(), 1, "{label}: one realized-offset info");
     assert!(out.diagnostics.iter().any(|d| d.code == "RIGID_COMPONENT_STIFFNESS_SCALING_APPLIED"), "{label}: the scale is applied");
     // Why: The old reader refuses an ordinary result with no pressure contract, so only replay reads that form.
-    if cfg!(swbpipe_replay) || route == Route::Exact {
+    if route == Route::Exact {
         let reader = if route == Route::Preview { "preview-physics" } else { "pressure" };
         let verdict = reader_verdict::validate(reader, &serde_json::to_value(&out).unwrap(), Some(&wire["model"]), None);
         assert_eq!(verdict["ok"], true, "{label}: {verdict}");
@@ -254,4 +254,3 @@ pub fn tip_force(reference: &Value) -> Vec<Value> {
         "category": "concentrated_force", "target": {"type": "node", "node": node}, "direction": format!("global_{axis}"),
         "magnitude": qv(rational(v), "N"), "dimension": "force", "provenance": PROV})).collect()
 }
-

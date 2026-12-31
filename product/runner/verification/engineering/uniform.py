@@ -5,9 +5,8 @@ import math
 
 from product.reference.archive import encode, identity, inventory
 from product.reference.comparison import compare_expected
-from .. import route_bindings
 from ..expected.population import require
-from ..route_replay import exact
+from ..product_source import exact
 
 SKEW = "843f3faf4119cdc2c19620f1176518ae38342ecf85a189efa5f886cb591a12e9"
 JOINT = "7ea948f2e377253959b59e9c49a1e8f877caa615d3ad390b8114b8bfd4c9e712"
@@ -102,28 +101,4 @@ def check(tools, mode):
         require(not any(d["severity"] == "blocking" for stage in admission["Ok"] for d in stage)
                 and encode(dict(captured, diagnostics=shared)) == encode(typed), "F1a admission or entry disagreement")
         report[name] = dict(typed=movements(body, typed), value=movements(body, captured))
-    if route_bindings.restored(tools[1].root):
-        return report
-    # Why: Until the four-family comparison takes over, check both modes of all 21 isolated typed solves.
-    seen = set()
-    for row in inventory():
-        if (row.get("reason") != "runner refusal" or "pressure_contract" in row["request"]["model"]
-                or row["id"] in route_bindings.controls()):
-            continue
-        key = row["id"]
-        data = encode(row["request"])
-        first, last = [tool.invoke("typed", mode, data=data) for tool in tools]
-        envelope = json.loads(last)
-        exact(envelope, key)
-        if key in (JOINT, TWO_BODIES):
-            node, couple = ("S1", 1e-8) if key == JOINT else ("uS1", 0.2 + 0.875 / 3)
-            answer, = (r for r in envelope["results"] if r["id"] == f"result:disp:{node}:rz")
-            ei = 200e9 * math.pi * (0.2**4 - 0.18**4) / 64
-            target = couple / (4 * ei)
-            require(answer["unit"] == "rad" and abs(answer["value"] - target) <= abs(target) * 1e-6,
-                    f"{mode} lost joint couple on {key}")
-        else:
-            require(first == last, f"{mode} unexamined typed change on {key}")
-        seen.add(key)
-    require(len(seen) == 21 and {JOINT, TWO_BODIES} <= seen, "missing typed control")
-    return dict(report, isolated_typed=len(seen))
+    return report

@@ -11,8 +11,6 @@ pub mod product_equilibrium;
 #[cfg(test)]
 mod dense_memory_guard_tests;
 #[cfg(test)]
-mod held_tests;
-#[cfg(test)]
 mod influence_tests;
 #[cfg(test)]
 mod oneway_source_tests;
@@ -1082,7 +1080,6 @@ fn solve_active_set_loop(
             recovered_path,
             sliding_force_deferred,
             &mut loop_state,
-            IterationExit::AtConvergenceOrCap,
         )? {
             return Ok(result);
         }
@@ -1390,16 +1387,6 @@ fn full_state(
     }
 }
 
-/// RT-A5 S2: when `complete_iteration` finishes the solve.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum IterationExit {
-    /// The loop: on convergence, a blocking classification, the iteration cap (a model
-    /// without a group) or the walk's end (a cycle or its bound).
-    AtConvergenceOrCap,
-    /// After this iterate, whatever its outcome: the held-status wrapper
-    /// (`solve_held_status_iteration`, `operating-case.md` §7.3) is its only caller.
-    Now,
-}
 
 /// Everything the loop does with one solved iterate: gap scrutiny, trial states,
 /// friction resolution, the active-set step, the converged predicate, residual
@@ -1414,7 +1401,6 @@ fn complete_iteration(
     recovered_path: bool,
     sliding_force_deferred: bool,
     state: &mut LoopState,
-    exit: IterationExit,
 ) -> Result<Option<NonlinearFrameSolveResult>, NonlinearIntegrationError> {
     let strict_gap = structural_adapter::scrutinize_gaps(
         ctx.input,
@@ -1640,7 +1626,7 @@ fn complete_iteration(
     // The cap ends the simultaneous phase of a model without a group; a model with one
     // has begun the walk by the cap's pass, and inside it the walk's own ends apply.
     let capped = state.fallback.is_none() && iteration_index >= ctx.input.convergence.max_iterations;
-    if converged || blocked || capped || fallback_end.is_some() || exit == IterationExit::Now {
+    if converged || blocked || capped || fallback_end.is_some() {
         let final_iteration = state
             .iterations
             .last()
@@ -2971,198 +2957,8 @@ fn solve_iteration_with_sliding_friction_grouped(
     })
 }
 
-/// RT-A5 `minuend_final` (DEL-05-02 Work `operating-case.md` §7.1, §7.3): what
-/// confirming a held solve needs, exactly the arguments of
-/// `confirmation::confirm_converged_state` that the loop's input does not carry.
-pub struct HeldConfirmation<'a> {
-    /// The target case's own ledger force (`input.force` bit for bit).
-    pub force: &'a AssembledForce,
-    pub curved_sources: &'a [CurvedBendMacroElement],
-    /// Each of `input.elements`' member identity.
-    pub frame_members: &'a [String],
-}
 
-/// RT-A5 `minuend_final`: one held-status step and its confirmation attempt.
-#[derive(Debug)]
-pub struct HeldStatusSolve {
-    /// The input the step ran on: the caller's input with `initial_states`
-    /// replaced by the held records. The receipt and the confirmation bind it.
-    pub input: NonlinearFrameSolveInput,
-    /// The held records, sorted by support id: the states the boundary was formed from.
-    pub held_states: Vec<SupportStateRecord>,
-    /// The loop's own result type, formed by the loop's own tail
-    /// (`complete_iteration` with `IterationExit::Now`). `iterations` holds the
-    /// orienting iterate first, when one was given (it is the source case's
-    /// iterate, not a held iterate), then the one held iterate. `final_states`
-    /// are the target classifier's states; `converged` is the loop's predicate on
-    /// the held iterate, so a held state the classifier would change gives
-    /// `converged == false` with the loop's non-converged exit diagnostic.
-    pub result: NonlinearFrameSolveResult,
-    /// `confirm_converged_state`'s outcome on `result`, or `NotEstablished`
-    /// ("confirmation attempt: not run") when the caller asks for none, the
-    /// held iterate's structural report is not Passed, or the input has a gap
-    /// support (R1: never confirmed through this path).
-    pub confirmation: confirmation::Confirmation,
-}
 
-/// RT-A5 `minuend_final` (DEL-05-02 Work `operating-case.md` §7.1-§7.3): the
-/// target system with each nonlinear support held at `held`, solved by one step
-/// of the loop's own unit and completed by the loop's own tail, never iterated
-/// and never recovered, then one unchanged confirmation attempt.
-///
-/// `orienting` is the iterate that orients held sliding forces and their
-/// derived-normal branches (the source case's final iterate); it seeds the
-/// tail's iteration history, as the loop's previous iterate does. A held
-/// sliding friction support without it is refused. The gap work allotment is
-/// the loop's own starting allotment.
-pub fn solve_held_status_iteration(
-    input: &NonlinearFrameSolveInput,
-    springs: &[(usize, f64)],
-    held: &[SupportStateRecord],
-    orienting: Option<&NonlinearFrameIteration>,
-    linear_solve_mode: LinearSolveMode,
-    confirm: Option<HeldConfirmation<'_>>,
-) -> Result<HeldStatusSolve, NonlinearIntegrationError> {
-    dense_loop_memory_guard(
-        input.node_count,
-        &input.base_restrained_dofs,
-        dense_loop_ceiling_bytes(),
-    )
-    .map_err(NonlinearIntegrationError::DenseMemoryLimitExceeded)?;
-    let held_input = NonlinearFrameSolveInput {
-        initial_states: held.to_vec(),
-        ..input.clone()
-    };
-    validate_input(&held_input)?;
-    // The held comparison keeps each unilateral support at its held status even
-    // where it would need a reaction it cannot supply, and the held record
-    // states a derived normal as |R| (DEL-05-02). A one-way or lift-off normal
-    // source has no held rule yet, so it is refused by name.
-    if let Some(source) = held_input
-        .derived_friction_normal_reactions
-        .iter()
-        .find(|source| nonlinear_normal_source(&held_input.nonlinear_supports, source).is_some())
-    {
-        return Err(NonlinearIntegrationError::InvalidInput {
-            detail: format!(
-                "held status: support {}'s friction normal is derived from the one-way or lift-off support {}, which has no held-status rule",
-                source.support_id, source.source_ref
-            ),
-        });
-    }
-    // Missing, unknown and repeated held records are refused here, as seeds are.
-    let mut held_states = normalized_initial_states(&held_input)?;
-    if let Some(iterate) = orienting {
-        let dofs = held_input.node_count * DOF_PER_NODE;
-        if iterate.displacements.len() != dofs || iterate.reactions.len() != dofs {
-            return Err(NonlinearIntegrationError::InvalidInput {
-                detail: "held status: the orienting iterate does not match the system's DOF count".to_string(),
-            });
-        }
-    } else if sliding_friction_support_present(&held_input.nonlinear_supports, &held_states) {
-        return Err(NonlinearIntegrationError::InvalidInput {
-            detail: "held status: a support held sliding needs the orienting iterate".to_string(),
-        });
-    }
-
-    let system = LoopSystem::assemble(&held_input, springs, loop_representation(linear_solve_mode))?;
-    let gap_views = system.gap_views(&held_input);
-    let friction_normals = friction_normal_map(&held_input)?;
-    let derived_friction_normals = derived_friction_normal_map(&held_input)?;
-    // DEL-04-04: a group's held records name its piece, as a start does.
-    let groups = initial_groups(&held_input, &mut held_states, &friction_normals, &derived_friction_normals);
-    let boundary = active_boundary_grouped(
-        held_input.node_count,
-        &held_input.base_restrained_dofs,
-        &held_input.base_prescribed,
-        &held_input.ground_motion,
-        &held_input.nonlinear_supports,
-        &held_states,
-        &groups,
-    )?;
-    let mut loop_state = LoopState {
-        iterations: orienting.cloned().into_iter().collect(),
-        current_states: held_states.clone(),
-        final_diagnostics: policy_diagnostics(&held_input.convergence),
-        exact_gap_remaining_work: structural_adapter::GAP_RUN_WORK_LIMIT,
-        groups,
-        shared_dof: Vec::new(),
-        seen: Vec::new(),
-        fallback: None,
-        clause_acted: false,
-    };
-    // The loop's own deferral rule: false whenever an orienting iterate exists.
-    let sliding_force_deferred = loop_state.iterations.is_empty()
-        && sliding_friction_support_present(&lone_supports(&held_input, &loop_state.groups), &loop_state.current_states);
-    let sliding_solve = solve_iteration_with_sliding_friction_grouped(
-        &system,
-        &held_input,
-        &boundary,
-        &loop_state.current_states,
-        loop_state.iterations.last(),
-        &friction_normals,
-        &derived_friction_normals,
-        linear_solve_mode,
-        &loop_state.groups,
-    )?;
-    let context = IterationContext {
-        input: &held_input,
-        springs,
-        system: &system,
-        gap_views: gap_views.as_ref(),
-        boundary: &boundary,
-        friction_normals: &friction_normals,
-        derived_friction_normals: &derived_friction_normals,
-        linear_solve_mode,
-    };
-    let result = complete_iteration(
-        &context,
-        1,
-        sliding_solve,
-        false,
-        sliding_force_deferred,
-        &mut loop_state,
-        IterationExit::Now,
-    )?
-    .expect("IterationExit::Now always finishes the solve");
-    let passed = result
-        .iterations
-        .last()
-        .is_some_and(|iteration| {
-            iteration.structural_report.quality
-                == open_pipe_stress_frame_kernel::structural::SolveQuality::Passed
-        });
-    // R1 (kd5 R2 as amended for RT-A5): a gap state is never confirmed or qualified through
-    // this path; only R-3 may change that. The rule sits beside the attempt, as PP's
-    // `confirm && passed && !gap` does for a case.
-    let gap = held_input
-        .nonlinear_supports
-        .iter()
-        .any(|support| matches!(support.behavior, NonlinearSupportBehavior::Gap { .. }));
-    let confirmation = match confirm {
-        Some(confirm) if passed && !gap => confirmation::confirm_converged_state(
-            &held_input,
-            springs,
-            &result,
-            confirm.force,
-            confirm.curved_sources,
-            confirm.frame_members,
-            linear_solve_mode,
-        )
-        .unwrap_or_else(|error| confirmation::Confirmation::NotEstablished {
-            reason: format!("confirmation attempt: {error}"),
-        }),
-        _ => confirmation::Confirmation::NotEstablished {
-            reason: "confirmation attempt: not run".to_string(),
-        },
-    };
-    Ok(HeldStatusSolve {
-        input: held_input,
-        held_states,
-        result,
-        confirmation,
-    })
-}
 
 fn resolve_sliding_friction_states(
     supports: &[NonlinearSupport],

@@ -13,13 +13,13 @@ from product.checks import changeset, result_selection, structure
 from product.reference.archive import encode, identity
 from tools.software_workflow import numerical_outputs
 from . import extraction, numbers, prepare, record_move, recovery, replay, result_reader, straight, worker
-from . import engineering, four_kinds, route_bindings
+from . import engineering, four_kinds
 from .expected import annular, generate, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
 from .expected.runtime import Build
 from .preservation import assess, observation
-from .programs import enforce
+from .product_source import ProductBuild
 
 # Why: Fix the expected input identities independently, so an omission on both sides fails.
 CENSUS = "8ccc5b50b06dabe07674e61f745a908ff42ef696feb68729b8c2c031e155c8a0"
@@ -50,7 +50,7 @@ def observe(tool, head, prepared):
     os.chdir(tool.root)
     quantities = None
     if head:
-        quantities = replay.recorded(replay.Build(tool.root, tool.bin, False), live.present_metadata(), jobs=2)
+        quantities = replay.recorded(ProductBuild(replay.Build(tool.root, tool.bin, False)), live.present_metadata(), jobs=2)
     return run(freeze(), (tool,), FAMILIES, prepared=prepared), quantities
 
 
@@ -73,7 +73,7 @@ def check_publications(before, after):
 
 def observe_reader(tool, trace, prepared=None):
     os.chdir(tool.root)
-    bound = replay.recorded(replay.Build(tool.root, tool.bin, False), live.present_metadata(), jobs=2)
+    bound = replay.recorded(ProductBuild(replay.Build(tool.root, tool.bin, False)), live.present_metadata(), jobs=2)
     recorded = result_reader.readings(trace, bound["requests"])
     require(recorded["solves"] == bound["requests"], "one reader observation per recorded request required")
     trace.rename(trace.with_name("recorded-reads"))
@@ -206,7 +206,7 @@ def application(root, folder, old, new, side, census):
     programs = worker.compile_app(source, target)
     worker.check_programs(programs, target, set())
     ctx = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=1, mp_context=ctx, max_tasks_per_child=1, initializer=enforce) as pool:
+    with ProcessPoolExecutor(max_workers=1, mp_context=ctx, max_tasks_per_child=1) as pool:
         result = pool.submit(worker.observe, Build(source, profile, False), programs, prepared).result()
     return fingerprint(old, new, side, result, census)
 
@@ -226,10 +226,10 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
             prepared = models.result()
         builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
         ctx = multiprocessing.get_context("spawn")
-        restored = route_bindings.restored(tools[1].root)
+        restored = (tools[1].root / "product/runner/verification/four_kinds.py").is_file()
         require(restored or four_report is None, "head lacks the four-kind comparison")
         slots = 2 + int(read_results) + (3 if restored else 0)
-        with ProcessPoolExecutor(max_workers=slots, mp_context=ctx, max_tasks_per_child=1, initializer=enforce) as pool:
+        with ProcessPoolExecutor(max_workers=slots, mp_context=ctx, max_tasks_per_child=1) as pool:
             extra = four_kinds.start(pool, root, tools, old, new) if restored else None
             checks = start_checks(compiler, pool, root, folder, new, tools, prepared,
                                   through_worker=through_worker, read_results=read_results, records_move=records_move,
@@ -249,12 +249,10 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     independent = None
     if any((tool.root / engineering.REFERENCE).is_dir() for tool in tools):
         independent = engineering.verify(tools, folder)
+    counts = assess(before, after, census, transfer=transfer)
     if extra:
-        restoration = four_kinds.finish(extra, old, new, before, after, recorded, four_report, engineering=independent)
-        counts = assess(before, after, census, transfer=transfer, weak_boundaries=restoration["weak_boundaries"])
-        counts["four_kinds"] = restoration
-    else:
-        counts = assess(before, after, census, transfer=transfer)
+        counts["four_kinds"] = four_kinds.finish(extra, old, new, before, after, recorded, four_report,
+                                                engineering=independent)
     if independent is not None:
         counts["engineering"] = independent
     if transfer:
@@ -284,7 +282,6 @@ def main():
     if not __debug__:
         parser.error("Python assertions must be enabled")
     base = args.base or ("HEAD^1" if args.event == "local" else "")
-    enforce()
     old, new, first_move = comparison(prepare.ROOT, args.event, base, args.head)
     with tempfile.TemporaryDirectory(prefix="solver-comparison-") as tmp:
         if args.part in numerical_outputs.SIDES:
@@ -305,6 +302,7 @@ def main():
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as out:
             extra = result["additional_trials"]
+            held = " and one withheld combination" if result["withheld_combinations"] else ""
             print(f"### Numerical change at `{new}`\n\nCompared with `{old}`. "
                   f"{result['recorded']['cases']:,} recorded cases checked. "
                   f"{result['measured']:,} independent measurements. "
@@ -315,7 +313,8 @@ def main():
                   f"With snubbers installed, {extra['snubber']['refusals']} runs still refused. "
                   f"The {extra['snubber']['controls']} stripped controls give no static snubber credit.\n\n"
                   f"**Still unmet** — {result['unchanged_misses']} identical numerical misses, "
-                  f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
+                  f"{result['unavailable']:,} quantities unavailable across {result['unformed_inputs']} "
+                  f"unformed direct inputs{held}. "
                   "This checks the change only.", file=out)
             if "engineering" in result:
                 print(f"Additional reference checks found {result['engineering']['unmet']} unmet measurements "

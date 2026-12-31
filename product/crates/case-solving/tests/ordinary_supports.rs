@@ -1,6 +1,5 @@
 //! `src/ordinary_support_tests.rs` declares a contract with no pressure and no corrosion, because a
 //! unit-test build then takes the ordinary route. In an ordinary build that form changes no result.
-#![cfg(not(swbpipe_replay))]
 use open_pipe_stress_product_physics::PreviewSolverMode;
 use serde_json::{json, Value};
 

@@ -122,31 +122,15 @@ fn uniform_y(q: f64) -> SpannedUniformLocalLoad {
 
 const LENGTH: f64 = 2.0;
 
-// Why: The two-metre beam has signed shape integrals of one third. D-4 replays the original polynomials.
+// Why: The two-metre beam has signed shape integrals of one third.
 fn uniform_y_terms_today(q: f64) -> [f64; ELEMENT_DOF] {
-    let (a, b, length) = (0.0_f64, 1.0_f64, LENGTH);
+    let length = LENGTH;
     let mut loads = [0.0; ELEMENT_DOF];
-    if !cfg!(swbpipe_replay) {
-        assert_eq!(length, 2.0);
-        loads[UY] = q;
-        loads[DOF_PER_NODE + UY] = q;
-        loads[RZ] = q / 3.0;
-        loads[DOF_PER_NODE + RZ] = -q / 3.0;
-        return loads;
-    }
-    loads[UY] +=
-        q * length * ((b - b.powi(3) + 0.5 * b.powi(4)) - (a - a.powi(3) + 0.5 * a.powi(4)));
-    loads[RZ] += q
-        * length
-        * length
-        * ((0.5 * b * b - (2.0 / 3.0) * b.powi(3) + 0.25 * b.powi(4))
-            - (0.5 * a * a - (2.0 / 3.0) * a.powi(3) + 0.25 * a.powi(4)));
-    loads[DOF_PER_NODE + UY] +=
-        q * length * ((b.powi(3) - 0.5 * b.powi(4)) - (a.powi(3) - 0.5 * a.powi(4)));
-    loads[DOF_PER_NODE + RZ] += q
-        * length
-        * length
-        * (((-b.powi(3) / 3.0) + 0.25 * b.powi(4)) - ((-a.powi(3) / 3.0) + 0.25 * a.powi(4)));
+    assert_eq!(length, 2.0);
+    loads[UY] = q;
+    loads[DOF_PER_NODE + UY] = q;
+    loads[RZ] = q / 3.0;
+    loads[DOF_PER_NODE + RZ] = -q / 3.0;
     loads
 }
 
@@ -218,10 +202,8 @@ fn full_and_half_spans_in_both_bending_planes() {
                 pipe.equivalent_nodal_loads_with_spans(&[load], &[]).unwrap()
             };
             let full = loads(0., 1.);
-            if !cfg!(swbpipe_replay) {
-                assert_eq!(full[slot], sign * q / 3.0);
-                assert_eq!(full[slot], -full[DOF_PER_NODE + slot]);
-            }
+            assert_eq!(full[slot], sign * q / 3.0);
+            assert_eq!(full[slot], -full[DOF_PER_NODE + slot]);
             // Why: Integrating s(1-s)^2 and -s^2(1-s) over the first half gives 11/192 and -5/192.
             for (a, b, i, j) in [(0., 0.5, 11., -5.), (0.5, 1., 5., -11.)] {
                 let partial = loads(a, b);

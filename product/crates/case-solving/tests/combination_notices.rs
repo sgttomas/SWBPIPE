@@ -1,5 +1,4 @@
 //! A combination names the cases in which its supports ended in different states, and those whose checks did not pass.
-#![cfg(not(swbpipe_replay))]
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
 

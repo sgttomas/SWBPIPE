@@ -10,7 +10,7 @@ from product.checks.changeset import commit, git
 from product.checks.lineage import BASELINE
 from product.reference.raw.sources import MODES
 from . import condition_trials, four_direct, four_entries, prepare, refusal_trials, route_history, route_inventory
-from . import contact_change, gap_arm, notice_transition, restored_controls, route_bindings
+from . import restored_controls
 from .expected.combination.check import NL, OP
 from .expected.population import require
 from .history import SECOND, SOLVER, tree
@@ -95,14 +95,11 @@ def side(tool, transition_base):
 
 
 def start(pool, root, tools, base, head):
-    transition = not route_bindings.restored(tools[0].root)
     population = route_inventory.report()
     paths = history(root, head)
-    return dict(history=paths, transition=transition,
-                trials=pool.submit(four_entries.compare, tools, population, transition,
-                                   notice_transition.crossing(root, base, head), contact_change.crossing(root, base, head),
-                                   contact_change.introduces(root, base, head, gap_arm.INTRODUCTION)),
-                base=pool.submit(side, tools[0], transition), head=pool.submit(side, tools[1], False))
+    return dict(history=paths,
+                trials=pool.submit(four_entries.compare, tools, population),
+                base=pool.submit(side, tools[0], False), head=pool.submit(side, tools[1], False))
 
 
 def anchor_readings(key, trial, groups):
@@ -178,8 +175,8 @@ def references(report):
                 **{name: details.get(name) for name in ("robustness", "contact", "operands", "annular", "supplemental", "hanger", "support")})
 
 
-def weak_boundaries(trials, before, after, transition):
-    """Record each first product choice separately from the other mode and from replay."""
+def weak_boundaries(trials, before, after):
+    """Check each mode separately and preserve both builds’ sparse package readings."""
     prior = index(before["cases"], group)
     cases = {}
     for row in after["cases"]:
@@ -194,12 +191,6 @@ def weak_boundaries(trials, before, after, transition):
             observed = trials[key]["modes"][mode].get("support_states", {}).get(case)
             require(row["current_passed"] and observed == row["states"],
                     f"{key} {mode} {case} support states disagree with the checked package")
-    gaps = {("project:w16nl-" + model, "load:EQUAL") for model in ("b2", "b2_positive", "b2_translated")}
-    allowed = {
-        "sparse_interactive": gaps | {("project:w16nl-b1_translated", "load:BOUNDARY")},
-        "dense_scrutiny": gaps | {("project:w16nl-" + model, "load:BOUNDARY")
-                                  for model in ("b1", "d1", "d1_translated")},
-    }
     observations = {mode: [] for mode in MODES.values()}
     for mode in MODES.values():
         contacts = {(key, case): facts for key, t in trials.items()
@@ -209,16 +200,11 @@ def weak_boundaries(trials, before, after, transition):
             row = cases[key, case]
             label = f"{key} {mode} {case}"
             choices = [a["states"] for a in row["alternatives"] if not a["values"]]
-            require(facts["product"] in choices and facts["replay"] in choices, label + " unrecognized weak states")
+            require(len(choices) == len(row["alternatives"]) == 2 and facts["product"] in choices
+                    and facts["product"] == facts["base"], label + " changed or unrecognized weak states")
             if mode == "sparse_interactive":
-                require(facts["product"] == row["states"], label + " product disagrees with package")
-                if transition:
-                    require(facts["replay"] == prior[group(row)]["states"], label + " changed replay state")
-            if not transition or facts["product"] == facts["replay"]:
-                continue
-            require(trials[key]["modes"][mode]["before"]["solve"], label + " already solved at base")
-            require((trials[key]["project"], case) in allowed[mode], label + " unexplained support state change")
-            observations[mode].append(dict(request=key, case=case, alternatives=row["alternatives"], **facts))
+                require(facts["product"] == row["states"] == prior[group(row)]["states"],
+                        label + " product disagrees with package")
     return observations
 
 
@@ -281,10 +267,9 @@ def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     left, right = work["base"].result(), work["head"].result()
     previous = index(before["misses"], miss)
     current = index(after["misses"], miss)
-    weak = weak_boundaries(trials, before, after, work["transition"])
-    # Why: Only the sparse list belongs to the package comparison in preservation.assess.
+    weak = weak_boundaries(trials, before, after)
     results.update(weak_boundaries=weak["sparse_interactive"], dense_weak_boundaries=weak["dense_scrutiny"],
-                   base=old, head=new, transition=work["transition"], history=work["history"],
+                   base=old, head=new, history=work["history"],
                    before=dict(**left, references=references(before)), after=dict(**right, references=references(after)),
                    engineering=engineering, recorded=recorded, criteria=after["criteria"], no_expected_value=readings(trials, after),
                    misses=[dict(before=previous.get(k), after=current.get(k)) for k in sorted(previous.keys() | current.keys())])
@@ -304,12 +289,7 @@ def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     require(sum(t["new_shared_reactions"] for t in trials.values()) == 60, "missing shared reactions")
     require(results["checked_reversals"] == 19, "missing control comparisons")
     require(not any(m["request"] in trials for m in current.values()), "new input missed a reference")
-    extra = {}
-    if "notice_preservation" in results:
-        extra["notice_preservation"] = results["notice_preservation"]
-    if "contact_correction" in results:
-        extra["contact_correction"] = {k: v for k, v in results["contact_correction"].items() if k not in ("corrections", "typed_replay")}
-    return dict(**extra, weak_boundaries=results["weak_boundaries"], dense_weak_boundaries=results["dense_weak_boundaries"],
+    return dict(weak_boundaries=results["weak_boundaries"], dense_weak_boundaries=results["dense_weak_boundaries"],
                 models=results["preserved"], mode_pairs=results["mode_pairs"], restored=len(trials),
                 no_expected_value=len(results["no_expected_value"]), differences=len(formed),
                 checked_reversals=results["checked_reversals"], controls=len(right["refusals"]["controls"]))

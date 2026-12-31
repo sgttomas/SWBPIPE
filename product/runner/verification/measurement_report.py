@@ -42,13 +42,11 @@ def pair(enabled, disabled):
     missed = measurement_inventory.losses(disabled, before, after, CENSUS)
     measurement_inventory.check(enabled, disabled)
     states = changes(before, after)
-    for section, fields in (("original", ("entry", "request", "case")),
-                            ("engineering", ("entry", "request", "case", "mode", "reference"))):
-        collection = "cases" if section == "original" else "records"
-        one, two = (preservation.index(s[section][collection], lambda r: tuple(r[k] for k in fields))
-                    for s in (enabled, disabled))
-        require(one.keys() == two.keys(), f"{section} population differs")
-        states.extend(changes(one, two))
+    fields = ("entry", "request", "case", "mode", "reference")
+    one, two = (preservation.index(s["engineering"]["records"], lambda r: tuple(r[k] for k in fields))
+                for s in (enabled, disabled))
+    require(one.keys() == two.keys(), "engineering population differs")
+    states.extend(changes(one, two))
     return dict(states=states, issues=disabled["issues"], missing=sorted(quantities(disabled)),
                 previous_missing=sorted(quantities(enabled)), new_misses=[missed[k] for k in missed if k not in base_misses],
                 changed_misses=[missed[k] for k in missed if k in base_misses and
@@ -57,7 +55,7 @@ def pair(enabled, disabled):
 
 
 def challenge(enabled, disabled):
-    """Remove a replay answer, a withheld peak and a missing operand from actual reports."""
+    """Remove an observation, a withheld peak and a missing operand from actual reports."""
     before, after = (preservation.index(data["cases"], preservation.group) for data in (enabled, disabled))
     for name in measurement_inventory.LISTS:
         rows = disabled[name]
@@ -74,7 +72,6 @@ def challenge(enabled, disabled):
             raise ValueError(f"missing or duplicated {name} accepted")
     for source, name, match in (
         (disabled["details"]["loads"]["positions"], "station", "incomplete wind station inventory"),
-        (disabled["original"]["cases"], "contact", "missing original contact"),
         (next(r["missing"] for r in disabled["engineering"]["records"] if r["missing"]),
          "peak", "unaccounted engineering maximum"),
         (enabled["details"]["supplemental"]["witnesses"]["unavailable"], "operand", "missing operand deferral"),

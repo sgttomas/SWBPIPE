@@ -76,7 +76,7 @@ fn observations() -> Vec<Value> {
 #[cfg_attr(test, test)]
 pub fn actual_case_inputs() {
     let mut output = std::io::stdout().lock();
-    let route = if crate::replaying() { "REPLAY" } else { "PRODUCT" };
+    let route = if cfg!(test) { "UNIT" } else { "PRODUCT" };
     writeln!(output, "\nSWBPIPE-ADMISSION-{route}").unwrap();
     output.flush().unwrap();
     let mut inputs = 0;

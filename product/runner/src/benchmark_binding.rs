@@ -1544,17 +1544,15 @@ mod tests {
                 assert_eq!(names(current_case), frozen_names, "{fixture_id}");
                 continue;
             }
-            if !cfg!(swbpipe_replay) {
-                let change = match fixture_id {
-                    "MECH-TP-PHYS-004-LOAD-TO-RESULTANT" => Some((-1.0, false)),
-                    "MECH-TP-PHYS-005-ORIENTED-LOAD-TO-RESULTANT" => Some((1.0, false)),
-                    "MECH-TP-PHYS-014-CANONICAL-ANALYTICAL-PAYLOAD" => Some((-1.0, true)),
-                    _ => None,
-                };
-                if let Some((sign, payload)) = change {
-                    check_uniform_moment(current_case, frozen_case, sign, payload);
-                    continue;
-                }
+            let change = match fixture_id {
+                "MECH-TP-PHYS-004-LOAD-TO-RESULTANT" => Some((-1.0, false)),
+                "MECH-TP-PHYS-005-ORIENTED-LOAD-TO-RESULTANT" => Some((1.0, false)),
+                "MECH-TP-PHYS-014-CANONICAL-ANALYTICAL-PAYLOAD" => Some((-1.0, true)),
+                _ => None,
+            };
+            if let Some((sign, payload)) = change {
+                check_uniform_moment(current_case, frozen_case, sign, payload);
+                continue;
             }
             assert_eq!(
                 current_case, *frozen_case,

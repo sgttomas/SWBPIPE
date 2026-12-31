@@ -403,13 +403,8 @@ fn run_pp_route_elbow(elbow: &PpRouteElbow) -> Vec<(String, MechanicsEnvelope, f
             let ctx = format!("{} {entry} {}", elbow.id, mode.as_str());
             let v = serde_json::to_value(&envelope).unwrap();
             // Why: Each route says in its own place that a member was solved as an arc.
-            let arc = if cfg!(swbpipe_replay) {
-                v["results"].as_array().unwrap().iter().any(|r| r["entity_ref"] == "M1"
-                    && r["metadata"]["basis"] == "nominal_straight_beam_formula_on_arc_resultants")
-            } else {
-                v["contract_evidence"]["exact_cases"][0]["pipe_sections"].as_array().unwrap().iter()
-                    .any(|s| s["pipe_id"] == "M1" && s["member_kind"] == "realized_arc")
-            };
+            let arc = v["contract_evidence"]["exact_cases"][0]["pipe_sections"].as_array().unwrap().iter()
+                .any(|s| s["pipe_id"] == "M1" && s["member_kind"] == "realized_arc");
             assert!(arc, "{ctx}: M1 realized as an arc");
             let actual = elbow.actual_ratio(&envelope);
             eprintln!("kd5 {ctx} actual={actual}");
@@ -482,4 +477,3 @@ fn kd5_k1_stable_form_on_the_pp_route_at_utm_coordinates_is_not_demoted() {
     // the binary64 formula chord (M31b) demotes it.
     assert_published_accurately_and_not_demoted(&K1_IP_UTM);
 }
-

@@ -112,7 +112,6 @@ fn pressure_and_replay_shear_choices_cannot_be_mixed() {
             assert_eq!(err.code, model_settings::MODEL_SETTING_SHEAR_MODEL_UNKNOWN);
             assert!(err.message.contains("timoshenko_annulus_energy_v1"));
         } else {
-            assert_eq!(read.shear_model(), setting);
             assert!(model_settings::shear_model_refusal(setting, false).is_none());
             let err = model_settings::shear_model_refusal(setting, true).unwrap();
             assert_eq!(

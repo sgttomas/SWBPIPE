@@ -1,10 +1,8 @@
 from dataclasses import replace
-from functools import cache
 from itertools import permutations
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
@@ -298,54 +296,3 @@ def test_order_follows_renamed_whole_files_in_sparse_checkout(tmp_path, change):
     else:
         with pytest.raises(ValueError, match="narrowed|surviving"):
             order.check(tmp_path, graph, args)
-
-
-def test_the_correction_of_d4_releases_only_its_own_entries():
-    """Rebuild the uncorrected record from the live one, then drop every entry in turn on the real sources."""
-    root = Path(__file__).resolve().parents[2]
-    rows = departures.parse(structure.source(root))
-    cases = "product/crates/case-solving/src/"
-    origins = {cases + name + ".rs": cases + "preview_physics.rs" for name in ("exact_admission", "exact_combinations")}
-    dropped = {(origins.get(file, file), marker) for file, marker in departures._CORRECTED_ITEMS if "/tests/" not in file}
-    dropped |= {(cases + "preview_physics.rs", "item:empty_evidence")}
-    corrected = rows[departures.D4]
-    assert len(dropped) + len(departures._CORRECTED_FILES) == 28 and corrected.state == "live"
-
-    # Why: Naming one of its items is what made preview_physics.rs a shared path in the uncorrected record.
-    original = replace(corrected, paths=corrected.paths | departures._CORRECTED_FILES | {file for file, _ in dropped},
-                       shared=corrected.shared | dropped)
-    files = {path.relative_to(root).as_posix() for path in (root / "product").rglob("*")
-             if path.is_file() and "node_modules" not in path.parts and "target" not in path.parts}
-    contents = {}
-
-    def read(file):
-        return contents.get(file) or (root / file).read_bytes()
-
-    # Why: Each trial reads the same two crates, and parsing them takes most of the time.
-    parsed = cache(lambda file, source, find=departures.rust_items: list(find(file, source)))
-
-    def trial(target, before=original):
-        with patch.object(departures, "rust_items", parsed):
-            return departures.check({departures.D4: before}, {departures.D4: target}, files, read=read)
-
-    trial(corrected)
-    for path in corrected.whole:
-        with pytest.raises(ValueError, match="surviving"):
-            trial(replace(corrected, paths=corrected.paths - {path}))
-    for file, marker in corrected.shared:
-        rest = corrected.shared - {(file, marker)}
-        # Why: A file whose last named item leaves the record would otherwise be covered whole.
-        paths = corrected.paths if any(f == file for f, _ in rest) else corrected.paths - {file}
-        with pytest.raises(ValueError, match="surviving"):
-            trial(replace(corrected, paths=paths, shared=rest))
-    contents[cases + "skew.rs"] = b"fn gap_closure_exact() {}"
-    with pytest.raises(ValueError, match="surviving item:gap_closure_exact dropped from record at .*skew.rs"):
-        trial(corrected)
-    contents.clear()
-    files.discard(cases + "preview_physics.rs")
-    closed = close(rows, departures.D4)[departures.D4]
-    entries = [(frozenset({path}), frozenset()) for path in departures._CORRECTED_FILES]
-    entries += [(frozenset({file}), frozenset({(file, marker)})) for file, marker in dropped]
-    for paths, shared_items in entries:
-        with pytest.raises(ValueError, match="surviving"):
-            trial(closed, before=replace(corrected, paths=paths, shared=shared_items))

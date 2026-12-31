@@ -2666,7 +2666,6 @@ fn negative_legacy_thermal_referenced_with_resolved_state_blocks() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn negative_legacy_version_documents_carrying_load_state_block() {
     let strip_cases = |request: &mut Value| {
@@ -2729,7 +2728,7 @@ fn negative_legacy_version_documents_carrying_load_state_block() {
             .unwrap()
             .remove("corrosion_allowance");
     }
-    blocked_with(&pressure_free, "0.8.0_with_analysis_state", VERSION_MISMATCH);
+    blocked_with(&pressure_free, "0.9.0_with_analysis_state", "LOAD_STATE_REFERENCE_CONFIGURATION_REQUIRED");
 }
 
 #[test]
@@ -3026,7 +3025,6 @@ fn negative_additional_wire_rules_block() {
     }
 }
 
-#[cfg(not(swbpipe_replay))]
 mod dry_load_state {
     use super::*;
     use open_pipe_stress_product_physics::LinearStaticPreviewRequest;

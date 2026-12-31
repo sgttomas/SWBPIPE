@@ -349,27 +349,15 @@ fn blocked_load_state_envelopes_keep_the_load_reference_identity() {
         .remove("pressure_contract");
     let mut legacy_contract = two_bar();
     legacy_contract["model"]["pressure_contract"] = json!({"version": "1.0.0", "mode": "legacy"});
-    for (label, request) in [("missing contract", missing_contract), ("legacy contract", legacy_contract)] {
-        for mode in [
-            PreviewSolverMode::SparseInteractive,
-            PreviewSolverMode::DenseScrutiny,
-        ] {
-            let envelope = run(&request, mode);
-            assert!(
-                blocking_codes(&envelope).contains(&"LOAD_STATE_CONTRACT_VERSION_MISMATCH".to_string()),
-                "{label}: {:?}",
-                envelope.diagnostics
-            );
-            assert!(envelope.results.is_empty(), "{label}");
-            assert_eq!(
-                envelope.producer.semantic_contract_id,
-                crate::preview_physics::ID,
-                "{label}"
-            );
-            // The pressure-free route's own (empty) evidence; no exact or
-            // load/reference namespace is invented.
-            assert_eq!(envelope.contract_evidence, Some(crate::preview_physics::empty_evidence()), "{label}");
-        }
+    for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
+        let ordinary = run(&missing_contract, mode);
+        assert_eq!(ordinary.status.mechanics, "MECHANICS_SOLVED", "{:?}", ordinary.diagnostics);
+        assert!(!ordinary.results.is_empty());
+        assert_eq!(ordinary.producer.semantic_contract_id, crate::exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID);
+        let legacy = run(&legacy_contract, mode);
+        assert!(blocking_codes(&legacy).contains(&"LOAD_STATE_CONTRACT_VERSION_MISMATCH".to_string()));
+        assert!(legacy.results.is_empty());
+        assert_eq!(legacy.producer.semantic_contract_id, "openpipestress.result_semantics/0.3.0/preview-physics-2");
     }
     let mut blocked_exact = two_bar();
     blocked_exact["model"]["load_cases"][0]["analysis_state"]["provenance"] = json!("");

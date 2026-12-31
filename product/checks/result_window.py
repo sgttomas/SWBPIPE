@@ -285,7 +285,7 @@ class ResultWindow(unittest.TestCase):
             f"{directory}/future.txt",
             f"{directory}/nested/other.json",
             f"{directory}/nested/deeper/other.txt",
-            "product/runner/verification/programs.py",
+            "product/runner/verification/product_source.py",
             "product/runner/verification/admission/witnesses.json",
         }
         unrelated = {

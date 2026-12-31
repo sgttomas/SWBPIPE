@@ -19,6 +19,8 @@
 //! are restated: published at the orchestrator's b, or refused by W2's named
 //! template with K2a's name kept as the trigger. The nonlinear (`open_gap`)
 //! variants are unchanged: W2 never engages there.
+#[path = "common/range_material.rs"]
+mod range_material;
 use open_pipe_stress_product_physics::{
     run_linear_static_preview_value_with_mode, run_linear_static_preview_with_mode,
     LinearStaticPreviewRequest, MechanicsEnvelope, PreviewSolverMode,
@@ -137,7 +139,7 @@ fn both_entries(value: &Value, mode: PreviewSolverMode) -> [(&'static str, Mecha
 fn assert_refused_by_name(r: &Reach, name: &str) {
     let expected =
         format!("range: stiffness formation outside the binary64 normal range at {name}");
-    let value = request(r);
+    let value = range_material::companion(request(r), r.free == "RX");
     for mode in [
         PreviewSolverMode::SparseInteractive,
         PreviewSolverMode::DenseScrutiny,
@@ -165,7 +167,7 @@ fn assert_w2_refused(r: &Reach, reason: &str, name: &str) {
     let expected = format!(
         "Load case case: {reason}; range_scaling: attempted; step1_trigger=Formation(NumericalRange {{ name: {name:?} }}); global_dof_map="
     );
-    let value = request(r);
+    let value = range_material::companion(request(r), r.free == "RX");
     for mode in [
         PreviewSolverMode::SparseInteractive,
         PreviewSolverMode::DenseScrutiny,
@@ -210,7 +212,7 @@ fn assert_w2_published(r: &Reach, b: i32, reference_m: f64) {
     let line = format!("range_scaling: force_scale_exponent={b}; basis=exact power-of-two");
     let kind = format!("global_nodal_displacement_{}", r.free[1..].to_lowercase());
     let expected_mm = reference_m * 1000.0;
-    let value = request(r);
+    let value = range_material::companion(request(r), r.free == "RX");
     for mode in [
         PreviewSolverMode::SparseInteractive,
         PreviewSolverMode::DenseScrutiny,
@@ -266,7 +268,6 @@ const SPRING_CARRIED: Reach = Reach {
     open_gap: false,
 };
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn k2a_product_reach_spring_carried_torsion_underflow_is_refused_on_both_entries() {
     // ROOT: kept as K2a's accepted interim, an availability change on
@@ -288,7 +289,7 @@ fn k2a_product_reach_spring_carried_torsion_underflow_is_refused_on_both_entries
     assert_w2_refused(
         r,
         "range: scaled evaluation outside normal range",
-        "GJ/L: G*J",
+        "EA/L: E*A",
     );
 }
 
@@ -358,7 +359,6 @@ fn unchecked_local(e: f64, g: f64, area: f64, i: f64, j: f64, length: f64) -> [[
     k
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn k2a_product_reach_partial_underflow_refused_unresolved_on_main_is_refused_by_name() {
     // ROOT (addendum 1): main does not publish this case. Its M03 structural
@@ -417,7 +417,7 @@ fn k2a_product_reach_partial_underflow_refused_unresolved_on_main_is_refused_by_
         if r.open_gap {
             assert_refused_by_name(r, "12EIy/L^3: (12*E)*Iy");
         } else {
-            assert_w2_published(r, 898, f64::from_bits(0x3f63671db398fdda));
+            assert_w2_published(r, 1024, f64::from_bits(0x3f63671db398fdda));
         }
     }
 }
@@ -548,7 +548,6 @@ const LEAST_SUBNORMAL: Reach = Reach {
     ..EXACT_ZERO
 };
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn k2a_product_reach_wrong_12ei_accepted_by_m03_and_flagged_only_downstream_is_refused_by_name() {
     // On main, M03 accepts both elements (every nonzero entry is above its
@@ -646,13 +645,13 @@ fn k2a_product_reach_wrong_12ei_accepted_by_m03_and_flagged_only_downstream_is_r
             open_gap: true,
             ..*r
         };
-        assert_refused_by_name(&nonlinear, "12EIy/L^3: (12*E)*Iy");
+        assert_refused_by_name(&nonlinear, "GJ/L: G*J");
         let reference = f64::from_bits(reference);
         assert!(
             ((reference - u_true) / u_true).abs() < 1e-12,
             "{}: the reference is the true u_y ({reference} m, {u_true} m)",
             r.id
         );
-        assert_w2_published(r, 734, reference);
+        assert_w2_published(r, if twelve_e_i == 0.0 { 1006 } else { 1004 }, reference);
     }
 }

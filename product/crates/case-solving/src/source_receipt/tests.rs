@@ -324,7 +324,7 @@ fn composite_captured_exact_empty_regions_replay_and_overrides() {
     assert!(capture.check_input(&f.input(), &mut selected).is_err());
 }
 #[test]
-fn composite_adapter_refuses_missing_zero_and_nonzero_regions() {
+fn composite_adapter_accepts_absence_and_refuses_every_entered_region() {
     for pressure in [None, Some(0.0), Some(123.0)] {
         let mut f = exact_fixture(&exact_raw());
         f.model.load_cases[0].pressure_regions = pressure.map(|value| {
@@ -336,14 +336,15 @@ fn composite_adapter_refuses_missing_zero_and_nonzero_regions() {
                 ..Default::default()
             }]
         });
-        let error = source_recovery::solve(
+        let result = source_recovery::solve(
             f.input(),
-            exact::Limits {
-                operations: PHYSICS_SOURCE_WORK_LIMIT,
-                ..Default::default()
-            },
-        )
-        .unwrap_err();
+            exact::Limits { operations: PHYSICS_SOURCE_WORK_LIMIT, ..Default::default() },
+        );
+        if pressure.is_none() {
+            assert!(result.is_ok());
+            continue;
+        }
+        let error = result.unwrap_err();
         assert!(matches!(
             error.error,
             source_recovery::RecoveryError::Unsupported(_)
@@ -440,12 +441,8 @@ fn composite_resource_policy_cannot_promote_old_method_or_refund_failure() {
         (envelope, budget)
     }
     assert_eq!(PHYSICS_SOURCE_WORK_LIMIT, 8_000_000);
-    // B4/D1 (b): the preview route attempts no retained-source recovery at any cap.
-    let (preview, budget) = run(raw(), PHYSICS_SOURCE_WORK_LIMIT + 1, SOURCE_BLOCKS_INVOCATION_WORK_LIMIT);
-    assert!(preview.source_block_recovery.is_none());
-    assert!(!preview.diagnostics.iter().any(|d| d.code.starts_with("SOURCE_BLOCK_RECOVERY")));
-    assert_eq!((budget.attempts, budget.charged, budget.publication_charged), (0, 0, 0));
-    for (value, cap) in [(exact_raw(), PHYSICS_SOURCE_WORK_LIMIT + 1)] {
+    for value in [raw(), exact_raw()] {
+        let cap = PHYSICS_SOURCE_WORK_LIMIT + 1;
         let (envelope, budget) = run(value, cap, SOURCE_BLOCKS_INVOCATION_WORK_LIMIT);
         assert!(envelope.source_block_recovery.is_none());
         assert!(envelope.diagnostics.iter().any(|d| d

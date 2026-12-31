@@ -102,25 +102,4 @@ fn the_loops_sliding_force_is_mu_times_its_published_normal() {
     }
 }
 
-#[test]
-fn the_held_sliding_force_is_mu_times_its_published_normal() {
-    for mode in MODES {
-        let operating = skewed(5.0e5, -1.0e6, false);
-        let source = solve_active_set_frame_with_mode(&operating, mode).unwrap();
-        assert!(source.converged, "{mode:?}");
-        let held = solve_held_status_iteration(
-            &skewed(4.0e5, -1.0e6, false),
-            &[],
-            &source.final_states,
-            source.iterations.last(),
-            mode,
-            None,
-        )
-        .unwrap();
-        assert!(held.result.converged, "{mode:?}");
-        let rel = relative_mismatch(held.result.iterations.last().unwrap());
-        assert!(rel.abs() <= BOUND, "held {mode:?}: |F| - mu N relative to mu N is {rel:e}");
-    }
-}
-
 use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};

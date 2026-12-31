@@ -153,6 +153,18 @@ fn curved_elbow_request() -> Value {
     }, "materials": []})
 }
 
+// Why: the three original G values give inadmissible E/G pairs. Keep G and the bracket with a constant nu of 1/4.
+pub(super) fn torsion_companion() -> Value {
+    let mut request: Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/product_preview/invented_dec092_temperature_g_request.json"
+    )).unwrap();
+    for point in request["materials"][0]["temperature_points"].as_array_mut().unwrap() {
+        let g = point["shear_modulus"]["value"].as_f64().unwrap();
+        point["elastic_modulus"]["value"] = json!(2.5 * g);
+    }
+    request
+}
+
 /// The declared B1–B3 subset (ROOT's brief, test B1): realized curved bends,
 /// objective connectors, several modulus bases, 0.4.0 prescribed motion, springs.
 fn declared_subset() -> Vec<(&'static str, Value)> {
@@ -173,9 +185,7 @@ fn declared_subset() -> Vec<(&'static str, Value)> {
         ),
         (
             "dec092 temperature bases (three modulus bases)",
-            parse(include_str!(
-                "../../../../fixtures/product_preview/invented_dec092_temperature_g_request.json"
-            )),
+            torsion_companion(),
         ),
         (
             "load/reference-state prescribed support motion",
@@ -595,12 +605,7 @@ fn f1b_sparse_wiring_is_bit_identical_to_the_dense_assembly_on_the_declared_subs
 /// gives each basis its own values.
 #[test]
 fn f1b_each_modulus_basis_has_its_own_sparse_values() {
-    let request = as_request(
-        serde_json::from_str(include_str!(
-            "../../../../fixtures/product_preview/invented_dec092_temperature_g_request.json"
-        ))
-        .unwrap(),
-    );
+    let request = torsion_companion();
     let bases = product_bases(&request);
     assert_eq!(
         bases.len(),
@@ -1899,6 +1904,23 @@ fn f1b_range_classification_equals_the_orchestrators() {
                         &prescribed,
                         mode,
                     ));
+                    if let Some((expected, reference)) = match *name {
+                        "partial-underflow" => Some((898, 0x3f63671db398fdda)),
+                        "exact-zero" => Some((734, 0x3fc001034445ee29)),
+                        "least-subnormal" => Some((734, 0x3fd7a6bdbbfabce5)),
+                        _ => None,
+                    } {
+                        assert!(matches!(trigger, Some(RangeTrigger::Formation(FrameKernelError::NumericalRange {
+                            name: "12EIy/L^3: (12*E)*Iy" }))), "{ctx}: {trigger:?}");
+                        let scaled = &theirs.as_ref().unwrap().solution;
+                        assert_eq!(scaled.force_scale.exponent(), expected, "{ctx}");
+                        let uy = scaled.solution.displacements[7];
+                        assert!((uy / f64::from_bits(reference) - 1.0).abs() <= 1e-9, "{ctx}: {uy}");
+                    } else if *name == "spring-carried" {
+                        assert!(matches!(trigger, Some(RangeTrigger::Formation(FrameKernelError::NumericalRange {
+                            name: "GJ/L: G*J" }))), "{ctx}: {trigger:?}");
+                        assert!(matches!(theirs, Err(ForceScaledError::Refused(_))), "{ctx}");
+                    }
                     match (&ours, &trigger, &theirs) {
                         (Ok(solution), None, Ok(outcome)) => {
                             assert!(outcome.solution.force_scale.is_unscaled(), "{ctx}");
@@ -2164,6 +2186,65 @@ fn f1b_a_spring_base_term_is_not_admitted() {
     }
 }
 
+#[test]
+fn original_mixed_case_b_scales_the_soft_torsion_basis() {
+    let mut request = frame_request(
+        "mixed", &[("root", [0.0; 3]), ("tip", [2.0, 0.0, 0.0])],
+        &[("pipe", "root", "tip")],
+        vec![
+            json!({"id":"fixed","node":"root","family":"anchor","restraints":["UX","UY","UZ","RY","RZ"],"provenance":PROV}),
+            json!({"id":"soft","node":"root","family":"spring","restraints":["RX"],
+                "stiffness":{"dof":"RX","value":{"value":0.0001,"unit":"N*m/rad"}},"provenance":PROV}),
+        ],
+        &[("torque:b", "tip", "RX", 1e-8)],
+    );
+    request["model"]["materials"][0]["elastic_modulus"]["value"] = json!(2.0e11 * pow2(-1000) * pow2(-50));
+    let basis = &product_bases(&request)[0];
+    let (_, force, _) = &basis.cases[0];
+    let prescribed: Vec<_> = basis.restrained.iter().map(|&d| (d, 0.0)).collect();
+    let inputs = attempt_inputs(&basis.built, &basis.springs, force, &prescribed);
+    for mode in MODES {
+        let outcome = solve_with_force_scaling(&orchestrator_case(basis, &inputs, force, &prescribed, mode)).unwrap();
+        assert_eq!(outcome.solution.force_scale.exponent(), 524, "{mode:?}");
+        assert_eq!(outcome.solution.solution.report.quality, SolveQuality::Sensitive);
+    }
+}
+
+#[test]
+fn original_partial_underflow_records_preserve_the_scaled_recovery() {
+    let request = reach_requests().remove(1).1;
+    let parsed: LinearStaticPreviewRequest = serde_json::from_value(request.clone()).unwrap();
+    let mut bases = product_bases(&request);
+    let basis = &mut bases[0];
+    let od = 3.0e-8_f64;
+    let id = od - 2.0 * 3.0e-9;
+    let i = PI * (od.powi(4) - id.powi(4)) / 64.0;
+    {
+        let section = &mut basis.built.pipes[0].section;
+        section.area = PI * (od.powi(2) - id.powi(2)) / 4.0;
+        section.second_moment_y = i;
+        section.second_moment_z = i;
+        section.torsion_constant = 2.0 * i;
+        basis.built.frame_elements[0].section = section.frame_section().unwrap();
+    }
+    let (_, force, _) = &basis.cases[0];
+    let prescribed: Vec<_> = basis.restrained.iter().map(|&d| (d, 0.0)).collect();
+    let inputs = attempt_inputs(&basis.built, &basis.springs, force, &prescribed);
+    let line = "range_scaling: force_scale_exponent=898; basis=exact power-of-two; \
+        subnormal=reaction@N0:RZ:relative_precision=5.1806537865882194e-11; \
+        record=residual_rows.evaluation_allowance@N1:UY:subnormal(relative_precision=0.011111111111111112); \
+        record=intended_residual_rows.residual@N1:UY:underflow; \
+        record=intended_residual_rows.evaluation_allowance@N1:UY:subnormal(relative_precision=0.003703703703703704); \
+        subnormal=reaction@N1:RZ:relative_precision=5.1806537865882194e-11; \
+        subnormal=end_action@M1.i:Mz:relative_precision=5.1806537865882194e-11; more=1";
+    for mode in MODES {
+        let outcome = solve_with_force_scaling(&orchestrator_case(basis, &inputs, force, &prescribed, mode)).unwrap();
+        let publication = force_scaled_publication(&parsed.model, &basis.built, &basis.springs, &[],
+            &basis.restrained, &outcome, force).unwrap();
+        assert_eq!(range_scaling_evidence_line(&parsed.model, &publication), line, "{mode:?}");
+    }
+}
+
 /// F-A2 at unit level (RV11D-1): on K2a's exact-zero case, the orchestrator's
 /// own outcome with its displacements scaled by 2^-80 makes N0's reactions
 /// underflow after unscaling; the publication refuses them by name (never a
@@ -2338,6 +2419,16 @@ fn f1b_a_subnormal_spring_action_is_the_checked_helpers_value() {
             exact.add_product(-spring, v).unwrap();
         }
         let certified = exact.round().unwrap();
+        for original in [
+            run_linear_static_preview_value_with_mode(request.clone(), mode).unwrap(),
+            run_linear_static_preview_with_mode(serde_json::from_value(request.clone()).unwrap(), mode),
+        ] {
+            assert!(original.results.is_empty());
+            assert!(original.diagnostics.iter().any(|d| d.code == "EXACT_PRESSURE_MATERIAL_INVALID"
+                && d.severity == "blocking"));
+        }
+        let mut request = request.clone();
+        request["model"]["materials"][0]["shear_modulus"]["value"] = json!(9.6e-280 * pow2(52));
         let envelopes = [
             run_linear_static_preview_value_with_mode(request.clone(), mode).unwrap(),
             run_linear_static_preview_with_mode(

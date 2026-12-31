@@ -272,10 +272,9 @@ pub(crate) fn plan(model: &PreviewModel) -> Result<ResolutionPlan, Vec<Diagnosti
     let mut plan = ResolutionPlan::default();
     let mut refusals = Vec::new();
     let contracted = model.pressure_contract.is_some();
-    let exact = !crate::replaying() || contracted;
     for (case_index, case) in model.load_cases.iter().enumerate() {
         let Some(using) = &case.condition_use else { continue };
-        if exact && case.test_condition.is_some() {
+        if case.test_condition.is_some() {
             if !crate::hydrostatic::admits_exact_use(case) {
                 refusals.push(unsupported(case, "a hydrostatic test may select only contents_density"));
             }
@@ -285,7 +284,7 @@ pub(crate) fn plan(model: &PreviewModel) -> Result<ResolutionPlan, Vec<Diagnosti
             refusals.push(unsupported(case, "ordinary cases cannot select pressure or contents_density"));
             continue;
         }
-        if exact && case.analysis_state.is_authored() && (using.temperature.is_some() || using.added_weight == Some(true)) {
+        if case.analysis_state.is_authored() && (using.temperature.is_some() || using.added_weight == Some(true)) {
             refusals.push(unsupported(case, "analysis_state defines the element thermal_state and load_sources, so condition temperature and added_weight cannot supply them"));
             continue;
         }

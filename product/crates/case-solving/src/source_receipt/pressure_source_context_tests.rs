@@ -125,7 +125,7 @@ fn captured_context_does_not_infer_a_contract_from_a_publication_claim() {
         .remove("pressure_contract");
     let (_, captured) =
         CapturedInvocation::parse(preview, PreviewSolverMode::DenseScrutiny).unwrap();
-    assert!(captured.composite_context().is_err());
+    assert_eq!(captured.composite_context(), Ok(CompositeSourceContext::PressureSource));
 }
 
 #[test]
@@ -552,8 +552,12 @@ fn cached_source_context_none_preserves_preview_and_invalid_contract_refusal() {
             else {raw["model"].as_object_mut().unwrap().remove("pressure_contract");}
             let before=raw.clone();
             let (_,capture)=CapturedInvocation::parse(raw,PreviewSolverMode::SparseInteractive).unwrap();
-            assert_eq!(capture.context,None);
-            assert_eq!(capture.composite_context(),Err(refusal.clone()));
+            if schema == crate::MODEL_SCHEMA_VERSION && before["model"].get("pressure_contract").is_none() {
+                assert_eq!(capture.composite_context(), Ok(CompositeSourceContext::PressureSource));
+            } else {
+                assert_eq!(capture.context, None);
+                assert_eq!(capture.composite_context(), Err(refusal.clone()));
+            }
             assert_eq!(capture.borrowed_raw(),&before);
         }
     }

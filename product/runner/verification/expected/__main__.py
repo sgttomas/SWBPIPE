@@ -113,16 +113,14 @@ def dispatch(name, report, tools, inputs, work, prepared):
 
 
 def run(inputs, tools, selected, *, prepared=None, reader_pool=None, observer=None, reader=dispatch):
-    from ..route_bindings import Routes, isolated
+    from ..product_source import ProductBuild
+    from ..route_inventory import by_request, is_deferred
 
-    tools = tuple(Routes(tool) if isinstance(tool, Build) and not tool.earlier and isolated(tool.root) else tool
-                  for tool in tools)
+    tools = tuple(ProductBuild(t) if isinstance(t, Build) and not t.earlier else t for t in tools)
     report = CurrentReport() if len(tools) == 1 else Report()
-    if len(tools) == 1 and isinstance(tools[0], Routes):
-        from ..route_bindings import deferred
-
-        restored_packages = {p for row in inputs["requests"] if row["id"] in deferred() for p in row["packages"]}
-        report = PackageControls(restored_packages)
+    if len(tools) == 1 and isinstance(tools[0], ProductBuild):
+        deferred = {key for key, kinds in by_request().items() if is_deferred(kinds)}
+        report = PackageControls({p for row in inputs["requests"] if row["id"] in deferred for p in row["packages"]})
     if observer is not None:
         require(len(tools) == 1, "observers are per build")
         report = observer

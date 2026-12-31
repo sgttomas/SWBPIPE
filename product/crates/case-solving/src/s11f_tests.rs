@@ -194,10 +194,7 @@ fn assert_binary64_rows_near_certified_net_answer(
 ) -> usize {
     let rows: BTreeMap<&str, &ResultItem> = case_rows(envelope, "case").map(|r| (r.id.as_str(), r)).collect();
     let mut expected: BTreeMap<&str, &ResultItem> = case_rows(reference, "case").map(|r| (r.id.as_str(), r)).collect();
-    // the cancelling loads' uniform intensities enter the arc
-    // maximum's problem one by one, and at G = 1e80 their enclosures cannot
-    // bound it; that maximum is withheld with PREVIEW_STRESS_MAXIMUM_UNAVAILABLE
-    // naming the arc, while the single net load's is published.
+    // Why: at G = 1e80 the individual load enclosures can withhold a maximum that the single net load publishes.
     let withheld: Vec<&str> = expected
         .iter()
         .filter(|(id, r)| r.kind == "pipe_elastic_normal_stress_maximum_v2" && !rows.contains_key(*id))
@@ -206,7 +203,7 @@ fn assert_binary64_rows_near_certified_net_answer(
     for id in withheld {
         let pipe = &expected[id].entity_ref;
         assert!(
-            envelope.diagnostics.iter().any(|d| d.code == "PREVIEW_STRESS_MAXIMUM_UNAVAILABLE" && d.affected_refs.iter().any(|r| r == pipe)),
+            envelope.diagnostics.iter().any(|d| d.code == "EXACT_STRESS_GOVERNING_MAXIMUM_UNAVAILABLE" && d.affected_refs.iter().any(|r| r == pipe)),
             "{label}: {id} withheld without its diagnostic"
         );
         expected.remove(id);
@@ -703,7 +700,7 @@ fn f1_f11_f12_rf_cancel_cases_meet_the_binding_predicate_on_both_entries() {
         let observed = formation_published
             .get(row)
             .unwrap_or_else(|| panic!("formation row {row:?} was not published"));
-        if !cfg!(swbpipe_replay) && row.1.starts_with("RF-CANCEL-UDL-") {
+        if row.1.starts_with("RF-CANCEL-UDL-") {
             assert_eq!(row.2, "th.S1.RZ");
             assert_eq!((observed.len(), expected.len()), (1, 1));
             // Why: Each 2 m span resists 4 EI/L. Subtract the intensities before evaluating the joint couple.
@@ -1077,7 +1074,7 @@ fn assert_integrity_at_g(envelope: &MechanicsEnvelope, g: f64, label: &str) {
         assert!(message.contains("quality: Passed"), "{label}");
         assert!(message.contains("S11-G recovery guard (R-b')"), "{label}: {message}");
         assert!(
-            codes(envelope).contains("PREVIEW_STRESS_MAXIMUM_UNAVAILABLE"),
+            codes(envelope).contains("EXACT_STRESS_GOVERNING_MAXIMUM_UNAVAILABLE"),
             "{label}"
         );
     }
@@ -1098,7 +1095,7 @@ fn probe_a_simply_supported(g: f64, order: [f64; 3]) -> Value {
 }
 
 fn f2_probe_a_simply_supported(g: f64) {
-    let maximum_id = "result:elastic-maximum:4:case:4:pipe";
+    let maximum_id = "result:elastic-maximum:4:case:4:pipe:nominal_section";
     for order in [GNG, NGG] {
         let request = probe_a_simply_supported(g, order);
         let authored: Vec<f64> = order
@@ -1332,7 +1329,7 @@ fn n05_with_tip_torques(torques: &[f64]) -> Value {
 /// selects source blocks, so neither this case nor its single exact net term
 /// is selected or carries a receipt; W1 retains such cases.
 #[test]
-fn f4_preview_route_selects_no_source_blocks_for_the_cancelling_case() {
+fn f4_source_recovery_for_the_cancelling_case() {
     let request = n05_with_tip_torques(&[1e8, 0.3, -1e8]);
     let (terms, force) = case_ledger(&request, 0);
     assert!(
@@ -1343,12 +1340,8 @@ fn f4_preview_route_selects_no_source_blocks_for_the_cancelling_case() {
     for mode in MODES {
         for request in [&request, &net] {
             let envelope = solved(Entry::Captured, request, mode);
-            assert!(
-                !codes(&envelope).iter().any(|c| c.starts_with("SOURCE_BLOCK")),
-                "F4 {mode:?}: {:?}",
-                codes(&envelope)
-            );
-            assert!(envelope.source_block_recovery.is_none(), "F4 {mode:?}");
+            assert!(codes(&envelope).contains("SOURCE_BLOCK_RECOVERY_SELECTED"), "F4 {mode:?}");
+            assert!(envelope.source_block_recovery.is_some(), "F4 {mode:?}");
         }
     }
 }
@@ -1388,10 +1381,8 @@ fn f6_multi_case_pre_0_4_invocation_never_errs_on_cancelling_loads() {
             .collect::<Vec<_>>();
         assert!(blocking.is_empty(), "F6 {mode:?}: blocked {blocking:?}");
         assert!(envelope.source_block_recovery.is_none(), "F6 {mode:?}: no receipt");
-        assert!(!envelope
-            .diagnostics
-            .iter()
-            .any(|d| d.code.starts_with("SOURCE_BLOCK")));
+        assert!(codes(&envelope).contains("SOURCE_BLOCK_RECOVERY_UNAVAILABLE"));
+        assert!(!codes(&envelope).contains("SOURCE_BLOCK_RECOVERY_SELECTED"));
     }
 }
 

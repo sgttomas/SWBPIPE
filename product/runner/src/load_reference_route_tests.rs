@@ -706,7 +706,6 @@ fn contract_free_or_retired_documents_carrying_load_state_keys_block() {
     for (label, payload) in [("no contract", ordinary), ("joined witness, no contract", joined_ordinary)] {
         for mode in MODES {
             let ctx = format!("{label}/{}", mode.as_str());
-            #[cfg(not(swbpipe_replay))]
             {
                 let output = solve(&payload, mode);
                 let raw = raw_of(&output);
@@ -726,18 +725,6 @@ fn contract_free_or_retired_documents_carrying_load_state_keys_block() {
                     assert!(output.canonical_export_unavailability.as_deref().unwrap()
                         .contains("PHYSICS_SOURCE_ACTUAL_CONTRACT_UNSUPPORTED"));
                 }
-            }
-            #[cfg(swbpipe_replay)]
-            {
-                let raw = assert_blocked_not_published(&solve(&payload, mode), &ctx);
-                assert!(
-                    blocking_codes(&raw).contains(&"LOAD_STATE_CONTRACT_VERSION_MISMATCH".to_string()),
-                    "{ctx}: {:?}",
-                    blocking_codes(&raw)
-                );
-                assert_eq!(raw["producer"]["semantic_contract_id"], PREVIEW_PHYSICS_ID, "{ctx}");
-                assert_ne!(raw["producer"]["semantic_contract_id"], LR_ID, "{ctx}");
-                assert_ne!(raw["producer"]["semantic_contract_id"], LRS_ID, "{ctx}");
             }
         }
     }
@@ -785,7 +772,6 @@ fn blocked_load_state_envelopes_keep_the_exact_identity_through_the_runner() {
         .as_object_mut()
         .unwrap()
         .remove("corrosion_allowance");
-    #[cfg(not(swbpipe_replay))]
     for mode in MODES {
         let output = solve(&dry, mode);
         let raw = raw_of(&output);
@@ -808,8 +794,6 @@ fn blocked_load_state_envelopes_keep_the_exact_identity_through_the_runner() {
         .remove("shear_model");
     for (label, payload, code) in [
         ("missing shear model", no_shear, "EXACT_PRESSURE_SHEAR_MODEL_REQUIRED"),
-        #[cfg(swbpipe_replay)]
-        ("missing corrosion allowance", dry, "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED"),
         ("pressure, missing corrosion allowance", no_allowance, "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED"),
         ("joined witness, missing shear model", joined_no_shear, "EXACT_PRESSURE_SHEAR_MODEL_REQUIRED"),
     ] {

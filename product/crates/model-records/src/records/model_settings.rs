@@ -1,6 +1,5 @@
 //! Setting values are preserved as authored. The solver reads the same
 //! explicit shear choice on a dry line and a declared pressure profile.
-//! The original pressure-free accessor remains for replay.
 use crate::records::{PreviewModel, Quantity};
 use open_pipe_stress_units::{convert_for_dimension, unit_by_symbol, Dimension, UnitId};
 use serde::Deserialize;
@@ -268,15 +267,6 @@ impl PreviewModel {
         }
     }
 
-    /// The effective shear-model choice: the authored `model_settings.shear_model`, else
-    /// Euler–Bernoulli. An unknown value reads as Euler–Bernoulli here and is refused by
-    /// [`shear_model_refusal`]. The pressure-free reader in case solving consumes this choice.
-    pub fn shear_model(&self) -> ShearModelSetting {
-        match self.model_settings.as_ref().and_then(|settings| settings.shear_model) {
-            Some(ShearModelSetting::TimoshenkoAnnulusEnergyV1) => ShearModelSetting::TimoshenkoAnnulusEnergyV1,
-            _ => ShearModelSetting::EulerBernoulli,
-        }
-    }
 
     /// Whether a named case includes pressure elongation.
     pub fn pressure_elongation_included(&self, load_case_id: &str) -> bool {

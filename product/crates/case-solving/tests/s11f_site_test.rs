@@ -873,7 +873,6 @@ const FORCE_TOKENS: &[&str] = &[
 const TABLE: &[(&str, &str, usize, &str)] = &[
     // ---- PP/lib.rs
     ("PP/lib.rs", "add_curved_bend_stiffness_contributions", 1, "stiffness assembly"),
-    ("PP/lib.rs", "append_component_stress_multiplier_results", 1, "integer: appended count"),
     ("PP/lib.rs", "append_curved_bend_macro_element_results", 1, "integer: appended count"),
     ("PP/lib.rs", "append_nonlinear_residual_observation_results", 3, "max folds of residual observations"),
     ("PP/lib.rs", "append_spring_hanger_user_input_results", 3, "integer: appended count"),
@@ -886,7 +885,7 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("PP/lib.rs", "reserve_publication", 2, "integer: budget charge"),
     ("PP/lib.rs", "run_linear_static_preview_observed_inner", 1, "integer per-case component-stress-modifier count; H-4 C1–C3 deleted the retired, always-zero pressure-thrust count; F1b: the spring diagonals moved into the kernel's sparse assembly (`assemble_basis_stiffness`)"),
     ("PP/lib.rs", "solve_load_case_observed", 0, "validated pressure preparation and delegation to the private prepared solve; no force accumulation"),
-    ("PP/lib.rs", "solve_prepared_load_case", 2, "integer: source-budget attempts and component modifier count, moved unchanged from solve_load_case_observed"),
+    ("PP/lib.rs", "solve_prepared_load_case", 1, "integer: source-budget attempts"),
     ("PP/lib.rs", "straight_local_uniform_loads", 1, "declared formation: one load's local transform (section 2.5 PP:7479)"),
     ("PP/lib.rs", "straight_summary_extrema", 1, "declared: the stress bound's same-sign pattern sums (section 2.2)"),
     ("PP/lib.rs", "exact_straight_end_forces", 0, "E5"),
