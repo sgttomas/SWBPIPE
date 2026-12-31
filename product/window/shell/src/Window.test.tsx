@@ -731,3 +731,35 @@ for (const late of [false, true]) for (const failed of [false, true]) {
     assert.equal(screen.queryAllByRole("alert").length,0);
   });
 }
+
+windowTest("a direct command that throws before dispatch cannot leave an alert in a replacement project",async()=>{
+  const {session,emit,calls}=await trial({inspect:service("Inspect")});
+  const scoped:Panel={...panel,directCommands:new Map([["inspect",()=>{
+    throw Error("Synthetic choice already active");
+  }]])};
+  render(<Window session={session} additions={[scoped]}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Commands"}));
+  fireEvent.click(screen.getByRole("menuitem",{name:"Inspect"}));
+  assert.equal(calls.some(c=>c.name==="inspect"),false);
+  act(()=>emit({event:"view",view:view(2)}));
+  assert.match(screen.getByRole("alert").textContent!,/Synthetic choice already active/);
+  act(()=>emit({event:"view",view:view(3),opened_at:3}));
+  assert.equal(screen.queryAllByRole("alert").length,0);
+});
+
+windowTest("command errors distinguish hidden controls and literal escape markers from ordinary line breaks",async()=>{
+  const cases=[
+    ["First line.\r\n\tSecond line.","First line.\r\n\tSecond line."],
+    ["A\u0007\u001B\u007F\u009FB",'(escaped) "A\\u0007\\u001b\\u007F\\u009FB"'],
+    ['(escaped) "A\\u0007B"','(escaped) "(escaped) \\"A\\\\u0007B\\""'],
+  ];
+  let reason="";
+  const {session}=await trial({inspect:service("Inspect")},()=>{throw reason;});
+  render(<Window session={session} additions={[]}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Commands"}));
+  for (const [message,expected] of cases) {
+    reason=message;
+    await act(async()=>fireEvent.click(screen.getByRole("menuitem",{name:"Inspect"})));
+    assert.equal(screen.getByRole("alert").firstChild?.textContent,expected);
+  }
+});

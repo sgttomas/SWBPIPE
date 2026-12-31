@@ -17,6 +17,12 @@ function guardedBatch(name: string, args: string) {
   return '{"changes":[{"id":"command","operation":' + JSON.stringify(name) + ',"arguments":' + args + '}]}';
 }
 
+function failureText(message: string) {
+  // Why: Preserve ordinary multiline diagnostics while making hidden characters in names visible.
+  const hidden = /(?![\t\n\r])[\p{Default_Ignorable_Code_Point}\p{Cc}]/u;
+  return message.startsWith('(escaped) "') || hidden.test(message) ? escapedText(message) : message;
+}
+
 type Input = Readonly<{ name: string; expected: Revisions }>;
 
 function caption(name: string) {
@@ -57,7 +63,8 @@ export function Commands({ session, directCommands }: {
     if (pending.current) return;
     const openedAt = session.snapshot().openedAt ?? 0;
     pending.current = true;
-    setFeedbackProject(undefined);
+    // Why: A direct command can fail before returning its handler. Nothing has opened a new project yet.
+    setFeedbackProject(observe ? openedAt : undefined);
     setNotice(undefined);
     setFailure("");
     setBusy(true);
@@ -69,7 +76,7 @@ export function Commands({ session, directCommands }: {
           throw Error("Invalid response handler for " + caption(name));
         }
         action = handler;
-        if (handler.projectOnly) setFeedbackProject(openedAt);
+        if (!handler.projectOnly) setFeedbackProject(undefined);
       }
       const batch = guardedBatch(name,args);
       let reply: unknown;
@@ -158,7 +165,7 @@ export function Commands({ session, directCommands }: {
       </>}
     </div>}
     {current && failure && <div className="command-error" role="alert">
-      {/[\p{Default_Ignorable_Code_Point}\u0000\u0085]/u.test(failure) ? escapedText(failure) : failure}
+      {failureText(failure)}
       <button type="button" onClick={() => setFailure("")}>Dismiss</button>
     </div>}
   </div>;
