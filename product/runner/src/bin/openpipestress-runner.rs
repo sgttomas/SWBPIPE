@@ -474,11 +474,25 @@ fn execute_solve(
         match serde_json::from_value(exact_solve_payload.clone()) {
             Ok(preview_request) => preview_request,
             Err(error) => {
+                let error = error.to_string();
+                let mut message =
+                    format!("solve.preview_model must be a LinearStaticPreviewRequest: {error}");
+                // Why: Serde names the unknown key but omits its record. Keep the first
+                // parse error and add the same record names the admission check gives.
+                if error.starts_with("unknown field `") {
+                    let refusal = LinearStaticPreviewRequest::pre_formation_checks_value(exact_solve_payload)
+                        .err()
+                        .filter(|reason| reason.starts_with("UNKNOWN_MODEL_FIELD: "));
+                    if let Some(reason) = refusal {
+                        message.push_str(". ");
+                        message.push_str(&reason);
+                    }
+                }
                 diagnostics.push(blocking(
                     "HEADLESS_RUNNER_SOLVE_PAYLOAD_INVALID",
                     "runner_request",
                     &input.request.request_id,
-                    format!("solve.preview_model must be a LinearStaticPreviewRequest: {error}"),
+                    message,
                 ));
                 return (
                     1,
