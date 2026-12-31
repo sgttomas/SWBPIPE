@@ -283,3 +283,69 @@ fn replacing_a_project_retains_only_the_pack_part_of_an_undone_request() {
             .is_some()
     );
 }
+
+#[test]
+fn replacing_only_model_steps_restarts_numbering_through_undo_and_redo() {
+    let list = Capabilities::installed().unwrap();
+    let s = open(&list, WorkingPack::default());
+    let edit = load(load_edit(&list));
+    let second = s
+        .window(load_edit(&list), &wire(&s, &edit["arguments"]))
+        .unwrap();
+    assert_eq!(second["step"], 2);
+    travel(&s, "undo_change", &second["step"]);
+    replace_model(&s);
+    let history = || s.window("read_history", &wire(&s, &json!({}))).unwrap()["steps"].clone();
+    assert_eq!(history(), json!([]));
+    let first = s
+        .window(
+            "apply_changes",
+            &wire(&s, &examples::construction()["arguments"]),
+        )
+        .unwrap();
+    assert_eq!(first["step"], 1);
+    let applied = history();
+    assert_eq!(applied.as_array().unwrap().len(), 1);
+    assert_eq!(applied[0]["step"], 1);
+    assert_eq!(applied[0]["applied"], true);
+    travel(&s, "undo_change", &json!(1));
+    let mut undone = applied.clone();
+    undone[0]["applied"] = json!(false);
+    assert_eq!(history(), undone);
+    travel(&s, "redo_change", &json!(1));
+    assert_eq!(history(), applied);
+}
+
+#[test]
+fn surviving_pack_steps_keep_the_counter_past_discarded_model_edits() {
+    let list = Capabilities::installed().unwrap();
+    for undone in [false, true] {
+        let s = open(&list, WorkingPack::default());
+        let pack = s.window(write_pack(&list), &wire(&s, &whole(2))).unwrap();
+        assert_eq!(pack["step"], 2);
+        let edit = load(load_edit(&list));
+        let model = s
+            .window(load_edit(&list), &wire(&s, &edit["arguments"]))
+            .unwrap();
+        assert_eq!(model["step"], 3);
+        if undone {
+            travel(&s, "undo_change", &pack["step"]);
+        }
+        let retained = state(&s)[4][1].clone();
+        replace_model(&s);
+        assert_eq!(state(&s)[4], json!([retained]));
+        if undone {
+            travel(&s, "redo_change", &pack["step"]);
+        }
+        let next = s
+            .window(
+                "apply_changes",
+                &wire(&s, &examples::construction()["arguments"]),
+            )
+            .unwrap();
+        assert_eq!(next["step"], 4);
+        let steps = &state(&s)[4];
+        assert_eq!(steps[0]["step"], 2);
+        assert_eq!(steps[1]["step"], 4);
+    }
+}

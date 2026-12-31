@@ -107,12 +107,14 @@ impl<'a, D: Document> History<'a, D> {
             current,
             steps: Vec::new(),
             redo: Vec::new(),
-            last: self.last,
+            last: 0,
             open_cost: self.open_cost,
         };
         if !self.has_pack_steps() {
             return Ok(next);
         }
+        // Why: Surviving pack steps keep their numbers. Even discarded model numbers must stay retired in this history.
+        next.last = self.last;
         let mut positions = Vec::with_capacity(self.steps.len());
         for old in &self.steps {
             let position = old.transaction.surviving().map(|transaction| {
