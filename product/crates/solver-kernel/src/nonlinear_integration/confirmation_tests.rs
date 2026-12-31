@@ -899,3 +899,95 @@ fn moving_contact_preserves_other_laws_and_needs_the_original_force() {
     input.ground_motion[0].1 = 0.0;
     assert!(!independent_motion(&input));
 }
+
+fn two_span_rest(
+    sign: f64,
+    sense: open_pipe_stress_nonlinear_supports::ActivationSense,
+    initial: ActiveSetState,
+) -> (NonlinearFrameSolveInput, AssembledForce) {
+    let length = 4.1423226538870255;
+    let node = |i, x| FrameNode::new(i, [x, 0.25, 0.25]).unwrap();
+    let section = FrameSection::new(24.0, 10.0, 1.0, 1.0, 1.0, 2.0).unwrap();
+    let span = |i, j| FrameElement::new(i, j, section, [0.0, 0.0, 1.0]).unwrap();
+    let mid = node(1, length / 2.0);
+    let mut ledger = LoadLedger::new();
+    ledger.push("tip", 14, -sign * 0.8487903823383673);
+    let force = ledger.finish(18).unwrap();
+    let input = NonlinearFrameSolveInput {
+        node_count: 3,
+        elements: vec![span(node(0, 0.0), mid), span(mid, node(2, length))],
+        connectors: vec![],
+        curved_bend_elements: vec![],
+        force: force.values().to_vec(),
+        base_restrained_dofs: (0..6).collect(),
+        base_prescribed: vec![(2, sign * 0.125)],
+        ground_motion: vec![("rest".into(), -sign * 0.712914537519258)],
+        nonlinear_supports: vec![NonlinearSupport::lift_off("rest", 2, FrameDof::Uz, sense)],
+        initial_states: vec![SupportStateRecord::new("rest", initial)],
+        friction_normal_reactions: vec![],
+        derived_friction_normal_reactions: vec![],
+        convergence: ConvergenceControl::new("two-span", ConvergencePolicyStatus::Accepted, 0.0, 0.0, 12).unwrap(),
+    };
+    (input, force)
+}
+
+#[test]
+fn two_span_rest_preserves_the_opening_lost_in_absolute_motion() {
+    use crate::open_pipe_stress_nonlinear_integration::bending_balance;
+    use open_pipe_stress_nonlinear_supports::ActivationSense::PositiveReaction;
+
+    // Why: evaluating R = (seat - root) * 72/L³ - F and gap = -R * L³/72
+    // as rationals on the four binary64 inputs gives these once-rounded words.
+    // The release rounds to the seat. Dividing rounded work by rounded 2L³
+    // starts two steps away from the nearest holding reaction.
+    for sign in [1.0, -1.0] {
+        let (input, force) = two_span_rest(sign, PositiveReaction, ActiveSetState::Active);
+        let balance = bending_balance(&input, &[], &force, false).unwrap();
+        let reaction = sign * f64::from_bits(0xbc8f_11c7_339e_4cd5);
+        let opening = sign * f64::from_bits(0x3c8e_abdd_163b_3353);
+        assert_eq!(balance.reaction.to_bits(), reaction.to_bits());
+        assert_eq!(balance.opening.to_bits(), opening.to_bits());
+        assert_eq!(balance.released.to_bits(), input.ground_motion[0].1.to_bits());
+        assert_eq!(balance.bearing, sign < 0.0);
+    }
+}
+
+#[test]
+fn two_span_rest_selects_the_physical_side_from_either_initial_state() {
+    use crate::open_pipe_stress_nonlinear_integration::{solve_contact_assembled, solve_dense_moving_contact_assembled};
+    use open_pipe_stress_nonlinear_supports::ActivationSense::{NegativeReaction, PositiveReaction};
+    use ActiveSetState::{Active, Inactive};
+
+    let mut wrong = Vec::new();
+    for sign in [1.0, -1.0] {
+        for sense in [PositiveReaction, NegativeReaction] {
+            let bearing = (sense == PositiveReaction) == (sign < 0.0);
+            let expected = if bearing { Active } else { Inactive };
+            for initial in [Active, Inactive] {
+                let (input, force) = two_span_rest(sign, sense, initial);
+                for (route, solve) in [
+                    ("sparse", solve_contact_assembled(&input, &force, LinearSolveMode::SparseInteractive, &[])),
+                    ("dense", solve_contact_assembled(&input, &force, LinearSolveMode::DenseScrutiny, &[])),
+                    ("dense primitive", solve_dense_moving_contact_assembled(&input, &force, &[])),
+                ] {
+                    let result = solve.unwrap();
+                    let actual = result.final_states[0].state;
+                    if !result.converged || actual != expected {
+                        wrong.push((route, sign, sense, initial, expected, actual));
+                        continue;
+                    }
+                    assert!(result.iterations.iter().all(|pass| pass.product_equilibrium.passed));
+                    let steps: usize = result.iterations.iter().map(|p| p.structural_report.refinement_attempts).sum();
+                    assert_eq!(steps, usize::from(!bearing && route == "dense primitive"));
+                    assert_eq!(result.iterations.len(), 1 + usize::from(initial != expected) + 2 * steps);
+                    assert_eq!(result.displacements[14].to_bits(), input.ground_motion[0].1.to_bits());
+                    if bearing {
+                        let reaction = sign * f64::from_bits(0xbc8f_11c7_339e_4cd5);
+                        assert_eq!(result.reactions[14].to_bits(), reaction.to_bits());
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "route, sign, sense, initial, expected, actual: {wrong:?}");
+}

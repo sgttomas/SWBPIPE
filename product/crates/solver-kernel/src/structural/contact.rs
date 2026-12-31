@@ -1658,6 +1658,25 @@ mod tests {
     use crate::{FrameNode, FrameSection, UX};
 
     #[test]
+    fn work_quotient_keeps_even_midpoints_and_rejects_range_loss() {
+        let unit = work_product(&[1.0], &[]).unwrap();
+        for sign in [1.0, -1.0] {
+            for (lower, even) in [(1.0, 1.0), (1.0_f64.next_up(), 1.0_f64.next_up().next_up())] {
+                let mut work = ExactAccumulator::new();
+                work.add(sign * lower).unwrap();
+                work.add(sign * 2.0_f64.powi(-53)).unwrap();
+                assert_eq!(work_quotient(&work, &unit), Some(sign * even));
+            }
+        }
+        let mut work = ExactAccumulator::new();
+        assert_eq!(work_quotient(&work, &unit), Some(0.0));
+        work.add(f64::MIN_POSITIVE).unwrap();
+        assert!(work_quotient(&work, &work_product(&[2.0], &[]).unwrap()).is_none());
+        work.add(f64::MAX).unwrap();
+        assert!(work_quotient(&work, &work_product(&[0.5], &[]).unwrap()).is_none());
+    }
+
+    #[test]
     fn end_work_uses_the_original_terms_and_an_unbroken_bending_plane() {
         let section = FrameSection::new(16.0, 8.0, 1.0, 1.0, 1.0, 2.0).unwrap();
         let node = |n, x| FrameNode::new(n, [x, 0.0, 0.0]).unwrap();
