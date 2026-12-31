@@ -202,7 +202,8 @@ fn explicit_section_declarations_and_an_absent_basis_remain_distinct() {
     ] {
         let kinds =
             Arc::new(Kinds::from_resources([source.replace("published_basis", token)]).unwrap());
-        let mut frame = Builder::new(1).unwrap();
+        let mut frame =
+            Builder::with_context(1, usize::MAX, r#"{"diagnostics":[]}"#.into()).unwrap();
         frame
             .push(example("element_local_axial_normal_stress"))
             .unwrap();

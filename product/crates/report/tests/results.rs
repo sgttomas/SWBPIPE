@@ -98,7 +98,8 @@ fn with_declarations(
 }
 
 fn held(identity: &Identity, rows: Vec<Row>) -> Held {
-    let mut frame = Builder::new(rows.len()).unwrap();
+    let mut frame =
+        Builder::with_context(rows.len(), usize::MAX, r#"{"diagnostics":[]}"#.into()).unwrap();
     for row in rows {
         frame.push(row).unwrap();
     }

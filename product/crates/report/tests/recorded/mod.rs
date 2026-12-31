@@ -695,6 +695,7 @@ mod cell_memory {
         above_output: isize,
         requested: u64,
         buffer_bytes: usize,
+        target_size: Option<usize>,
         buffer: usize,
         output: usize,
         cancel: bool,
@@ -729,7 +730,10 @@ mod cell_memory {
                         s.above_output =
                             s.above_output.max(s.live.saturating_sub(s.output as isize));
                     }
-                    if s.requested != 0 && s.buffer_bytes == 0 {
+                    if s.requested != 0
+                        && s.buffer_bytes == 0
+                        && s.target_size.is_none_or(|size| size == layout.size())
+                    {
                         s.buffer_bytes = layout.size();
                         s.buffer = ptr as usize;
                     }
@@ -902,10 +906,15 @@ mod cell_memory {
         let limit = |n| Limit(Some(("PDF declaration", n)));
         let denied = prepare(&limit(bytes - 1));
         assert!(matches!(denied, Err(ProjectError::Memory {bytes: n,..}) if n == bytes));
-        SAMPLE.set(Some(Sample::default()));
+        // Why: The projection reads a row before allocating the original sign string.
+        SAMPLE.set(Some(Sample {
+            target_size: Some(sign.len()),
+            ..Default::default()
+        }));
         let pdf = prepare(&limit(bytes)).unwrap();
         let measured = SAMPLE.take().unwrap();
         assert_eq!(measured.releases, 1);
+        assert_eq!(measured.buffer_bytes, sign.len());
         assert!(measured.above_output < 2 * 1024 * 1024, "{measured:?}");
         assert!(pdf.chunks().eq(prepare(&Available).unwrap().chunks()));
     }
