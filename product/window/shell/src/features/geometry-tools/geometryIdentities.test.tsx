@@ -1,4 +1,5 @@
 import {assert,click,enter,fireEvent,it,node,pipe,props,row,screen,trial} from "./trial.js";
+import {emptyGeometryDraft,geometryPayload,type GeometryDraft} from "./geometryDraft.js";
 
 const field = (name:string) => screen.getByRole("combobox",{name}) as HTMLSelectElement;
 const labels = (name:string) => [...field(name).options].map(o => o.label);
@@ -11,7 +12,7 @@ function choose(name:string, label:string) {
 }
 
 const blank = '"\\ufeff"', spaced = '"run\\u0020\\u00201"', carriage = '"end\\r1"';
-const add = "Add source pipe or bend";
+const add = "Add source pipe or component";
 function model() {
   return [node("start",0,0,0),node("end\r1",5,0,0),node("end 1",8,0,0),node("\ufeff",6,0,0),
     node(blank,7,0,0),node("Choose…",9,0,0),node("end  1",10,0,0),
@@ -90,7 +91,7 @@ it("removes just one of two similar transform members and names the remaining co
   choose("Transform mode","copy");
   screen.getByLabelText("Copied pipe "+spaced+" ID");
   screen.getByLabelText("Copied node "+carriage+" ID");
-  assert.deepEqual(labels("Add source pipe"),["Choose…","run 1",JSON.stringify(spaced)]);
+  assert.deepEqual(labels(add),["Choose…","run 1",JSON.stringify(spaced),'"turn\\u0020\\u00201"']);
   choose("Geometry coordinate system","global");
   for (const [key,value] of [["X","0"],["Y","1"],["Z","0"],["length unit","m"]]) enter("Geometry "+key,value);
   await click("Transform run");
@@ -103,13 +104,105 @@ it("removes just one of two similar transform members and names the remaining co
     transform:{kind:"translate",translation:{x:0,y:1,z:0,unit:"m"}}}});
 });
 
-it("names an ineligible selected bend in the copy refusal and its matching removal",async () => {
+it("copies the named bend but never offers it as a straight split or reconnect source",async () => {
+  const bend = '"turn\\u0020\\u00201"';
   const {calls} = trial(undefined,{...props(model()),selected:{kind:"bend",id:"turn  1"}});
+  for (const action of ["split","reconnect"]) {
+    choose("Geometry tool",action);
+    assert.equal(labels("Source pipe run").includes(bend),false);
+    assert.equal((screen.getByRole("button",{name:"Use selected pipe"}) as HTMLButtonElement).disabled,true);
+  }
   choose("Geometry tool","translate");
-  await click("Use selected pipe or bend");
+  await click("Use selected pipe or component");
   choose("Transform mode","copy");
-  await click("Transform run");
-  assert.equal(screen.getByRole("alert").textContent,'Error: A copy cannot include a bend yet. Remove "turn\\u0020\\u00201" from the run.');
-  await click('Remove "turn\\u0020\\u00201" from run');
+  await click("Remove "+bend+" from run");
   assert.equal(calls.length,0);
+  choose(add,bend);
+  choose("Geometry coordinate system","global");
+  for (const [key,value] of [["X","0"],["Y","1"],["Z","0"],["length unit","ft"]]) enter("Geometry "+key,value);
+  enter("Copied node end 1 ID","inlet");
+  enter("Copied node "+carriage+" ID","outlet");
+  await click("Transform run");
+  assert.equal(screen.getByRole("alert").textContent,"Error: Copied bend "+bend+" ID is required.");
+  assert.equal(calls.length,0);
+  enter("Copied bend "+bend+" ID","new elbow");
+  await click("Transform run");
+  assert.deepEqual(calls.map(c=>c.name),["apply_changes"]);
+  assert.deepEqual(calls[0].changes.map(c=>c.arguments),[{target:"turn  1",run:{
+    mode:"copy",pipes:["turn  1"],identities:{"turn  1":"new elbow","end 1":"inlet","end\r1":"outlet"},
+    transform:{kind:"translate",translation:{x:0,y:1,z:0,unit:"ft"}}}}]);
+});
+
+const joinEnd = "Join copied end (optional)", joinTo = "Join to existing node";
+function copyDraft() {
+  choose("Geometry tool","translate");
+  choose(add,"span");
+  choose("Transform mode","copy");
+  choose("Geometry coordinate system","global");
+  for (const [key,value] of [["X","0"],["Y","1"],["Z","0"],["length unit","ft"]]) enter("Geometry "+key,value);
+}
+it("shows both join endpoints distinctly and reuses only the requested node",async () => {
+  const {calls}=trial(undefined,props([node("a  1",0,0,0),node("a 1",4,0,0),pipe("span","a  1","a 1"),
+    node("Choose…",0,1,0),node('"Choose…"',0,1,0)]));
+  copyDraft();
+  const selected = '"a\\u0020\\u00201"';
+  assert.deepEqual(labels(joinEnd),["Choose…",selected,"a 1"]);
+  assert.equal(field(joinEnd).selectedIndex,0);
+  assert.equal(screen.queryByLabelText(joinTo),null);
+  enter("Copied node "+selected+" label","New only");
+  choose(joinEnd,selected);
+  assert.deepEqual(labels(joinTo),["Choose…",selected,"a 1",'"Choose…"',JSON.stringify('"Choose…"')]);
+  choose(joinTo,JSON.stringify('"Choose…"'));
+  choose(joinEnd,"a 1");
+  assert.equal(field(joinTo).selectedIndex,0);
+  choose(joinEnd,selected);
+  assert.equal(screen.queryByLabelText("Copied node "+selected+" ID"),null);
+  enter("Copied node a 1 ID","next");
+  enter("Copied pipe span ID","copy");
+  await click("Transform run");
+  assert.match(screen.getByRole("alert").textContent!,/Choose the existing node to join/);
+  assert.equal(calls.length,0);
+  choose(joinTo,'"Choose…"');
+  await click("Transform run");
+  assert.deepEqual(calls.map(c=>c.name),["apply_changes"]);
+  assert.deepEqual(calls[0].changes.map(c=>c.arguments),[{target:"span",run:{mode:"copy",pipes:["span"],
+    identities:{"a  1":"Choose…","a 1":"next",span:"copy"},join:{source:"a  1",target:"Choose…"},
+    transform:{kind:"translate",translation:{x:0,y:1,z:0,unit:"ft"}}}}]);
+});
+
+it("uses an existing FEFF-only destination without relaxing new ID requirements",async () => {
+  const {calls}=trial(undefined,props([node("start",0,0,0),node("finish",4,0,0),pipe("span","start","finish"),
+    node("\ufeff",0,1,0),node(blank,0,1,0)]));
+  copyDraft();
+  choose(joinEnd,"start");
+  assert.deepEqual(labels(joinTo),["Choose…","start","finish",blank,JSON.stringify(blank)]);
+  choose(joinTo,blank);
+  enter("Copied node finish ID","\ufeff");
+  enter("Copied pipe span ID","copy");
+  await click("Transform run");
+  assert.match(screen.getByRole("alert").textContent!,/Copied node finish ID is required/);
+  assert.equal(calls.length,0);
+  enter("Copied node finish ID","next");
+  await click("Transform run");
+  assert.deepEqual(calls.map(c=>c.name),["apply_changes"]);
+  assert.deepEqual(calls[0].changes.map(c=>c.arguments),[{target:"span",run:{mode:"copy",pipes:["span"],
+    identities:{start:"\ufeff",finish:"next",span:"copy"},join:{source:"start",target:"\ufeff"},
+    transform:{kind:"translate",translation:{x:0,y:1,z:0,unit:"ft"}}}}]);
+});
+
+it("refuses a missing or ambiguous join destination and a source that became interior",()=>{
+  const source = [node("a",0,0,0),node("b",4,0,0),pipe("span","a","b")];
+  const target = node("destination",0,1,0);
+  const copy = (source_ref:string) => ({source_ref,id:source_ref+"2",label:"",provenance:"",joinable:true});
+  const draft:GeometryDraft = {...emptyGeometryDraft(),action:"translate",mode:"copy",coordinateSystem:"global",vector:{x:"0",y:"1",z:"0",unit:"ft"},
+    pipeRefs:["span"],copyPipes:[copy("span")],copyNodes:[copy("a"),copy("b")],joinSource:"a",joinTarget:target.id};
+  assert.deepEqual(geometryPayload([...source,target],draft).join,{source:"a",target:target.id});
+  for (const records of [source,[...source,target,target]]) {
+    assert.throws(()=>geometryPayload(records,draft),/Choose the existing node to join/);
+  }
+  draft.pipeRefs.push("another");
+  draft.copyPipes.push(copy("another"));
+  draft.copyNodes.push(copy("c"));
+  assert.throws(()=>geometryPayload([...source,target,node("c",1,0,0),pipe("another","c","a")],draft),
+    /Choose the existing node to join/);
 });

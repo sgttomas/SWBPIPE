@@ -626,21 +626,27 @@ fn carried<'m>(
     let placement = located(find, member);
     let before =
         ends(find, placement).map_err(|reason| format!("Weight {} on {reason}", row.id))?;
-    let after = [motion.landed(&before[0])?, motion.landed(&before[1])?];
+    let mut after = [motion.landed(&before[0])?, motion.landed(&before[1])?];
+    if let Some(join) = motion.join {
+        for (key, point) in ["from_node", "to_node"].into_iter().zip(&mut after) {
+            if placement.text(key) == Some(&join.source) {
+                let node = model.get(&join.target).unwrap();
+                *point = ["x", "y", "z"].map(|axis| node.quantity(axis).unwrap().clone());
+            }
+        }
+    }
     Ok((member, span(&before)?, span(&after)?))
 }
 
 pub(super) fn attached(motion: &Motion, model: &Model, row: &Record) -> Result<Values, String> {
-    if motion.still() {
-        return Ok(Values::new());
-    }
     let local = row.text("axes") == Some("local");
-    // Why: A shift needs nothing from a weight whose member keeps its frame or has none.
-    if motion.translated() && (!local || !attached_to_nodes(model, row)) {
+    let shift = motion.translated() || motion.still();
+    if shift && (!local || !attached_to_nodes(model, row)) {
         return Ok(Values::new());
     }
     let spans = local.then(|| carried(motion, model, row));
-    if motion.translated() && matches!(&spans, Some(Ok((_, old, new))) if old == new) {
+    // Why: Even for zero travel a join uses the target's coordinates, which can change the chord.
+    if shift && matches!(&spans, Some(Ok((_, old, new))) if old == new) {
         return Ok(Values::new());
     }
     let offset = row.kind == "point_load" && acts(row, "eccentricity", Dimension::Length)?;

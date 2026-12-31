@@ -144,6 +144,48 @@ fn a_shift_can_also_reverse_a_load_when_the_stored_rise_disappears() {
     }
 }
 
+#[test]
+fn a_zero_move_still_uses_the_existing_nodes_frame_at_a_converted_join() {
+    let list = catalogue();
+    // Why: This rise fits the position tolerance at 1e7 m, but reverses the transverse axes.
+    let rise = 2_f64.powi(-23);
+    let joined = |load| {
+        let mut d = pipe(
+            [0., 1e7, 0.],
+            [2., 1e7, 0.],
+            Some([1., 0., rise / 4.]),
+            vec![load],
+        );
+        let target = get(&mut d, "C");
+        q(target, "x", 2., "m");
+        q(target, "y", 1e7, "m");
+        q(target, "z", rise * 1000., "mm");
+        Model::from_records(d).unwrap()
+    };
+    let weight = joined(line("W", "AB", [0., -8., 0.]));
+    let load = joined(action(Y, [0.; 3]));
+    for motion in [shift([0.; 3]), rotate([0.; 3], Z, 0.)] {
+        let mut call = step(motion, true);
+        let run = &mut call["arguments"]["run"];
+        run["identities"]["B"] = json!("C");
+        run["join"] = json!({"source":"B","target":"C"});
+        for actor in AUTHORS {
+            let mut editor = Editor::new(&list, weight.clone(), ()).unwrap();
+            apply(&mut editor, actor, &call);
+            let after = editor.model();
+            assert_eq!(after.get("C"), weight.get("C"));
+            assert_eq!(after.get("AB2").unwrap().text("to_node"), Some("C"));
+            let fixed = world(after, "AB2", "AB2:W", "");
+            for (actual, expected) in fixed.into_iter().zip([0., 0., -8.]) {
+                assert!((actual - expected).abs() < 1e-12, "{fixed:?}");
+            }
+            let mut editor = Editor::new(&list, load.clone(), ()).unwrap();
+            let why = reject(&mut editor, actor, &call);
+            assert!(why.contains("P on AB") && why.contains("local y"), "{why}");
+        }
+    }
+}
+
 fn joint(a: Point, b: Point, y: Point) -> Draft {
     let mut d = pipe(a, b, Some(Y), vec![line("W", "joint", [0., -8., 0.])]);
     let mut joint = beam::row("expansion_joint", "joint");
@@ -160,6 +202,39 @@ fn fixed(found: Point, expected: Point) {
     let tolerance = 1e-12 * expected.into_iter().fold(0_f64, f64::hypot);
     for (a, b) in found.into_iter().zip(expected) {
         assert!((a - b).abs() <= tolerance, "{found:?} versus {expected:?}");
+    }
+}
+
+#[test]
+fn a_joint_weight_uses_the_replaced_spans_joined_end_even_for_zero_travel() {
+    let list = catalogue();
+    let rise = 2_f64.powi(-23);
+    let mut d = joint([0., 1e7, 0.], [2., 1e7, 0.], [1., 0., rise / 4.]);
+    let target = get(&mut d, "C");
+    q(target, "x", 2., "m");
+    q(target, "y", 1e7, "m");
+    q(target, "z", rise * 1000., "mm");
+    let before = Model::from_records(d).unwrap();
+    fixed(world(&before, "joint", "W", ""), [0., 0., -8.]);
+    for motion in [shift([0.; 3]), rotate([0.; 3], Z, 0.)] {
+        for (selected, copy) in [("AB", "copy:joint"), ("joint", "copy")] {
+            let mut call = step(motion.clone(), true);
+            call["arguments"]["target"] = json!(selected);
+            let run = &mut call["arguments"]["run"];
+            run["pipes"] = json!([selected]);
+            run["identities"] = json!({(selected):"copy","A":"A2","B":"C"});
+            run["join"] = json!({"source":"B","target":"C"});
+            for actor in AUTHORS {
+                let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+                apply(&mut editor, actor, &call);
+                let after = editor.model();
+                let span = after.get(copy).unwrap().text("replaces_span").unwrap();
+                assert_eq!(after.get(span).unwrap().text("to_node"), Some("C"));
+                assert_eq!(after.get("copy:W").unwrap().text("element"), Some(copy));
+                assert_eq!(after.get("W"), before.get("W"));
+                fixed(world(after, copy, "copy:W", ""), [0., 0., -8.]);
+            }
+        }
     }
 }
 
@@ -206,6 +281,25 @@ fn a_joint_weight_turn_uses_the_joints_own_reference_and_its_pipes_chord() {
             [0., -1., 0.],
         );
         fixed(world(editor.model(), "joint", "W", ""), [0., 0., -8.]);
+    }
+}
+
+#[test]
+fn a_shift_leaves_a_local_weight_without_a_second_end_as_entered() {
+    let list = catalogue();
+    let mut d = joint([0.; 3], [2., 0., 0.], Z);
+    let part = get(&mut d, "joint");
+    part.fields.remove("replaces_span");
+    text(part, "from_node", "A");
+    let before = Model::from_records(d).unwrap();
+    let mut call = step(shift(Z), false);
+    call["arguments"]["target"] = json!("joint");
+    call["arguments"]["run"]["pipes"] = json!(["joint"]);
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        apply(&mut editor, actor, &call);
+        assert_eq!(metres(editor.model().get("A").unwrap()), Z);
+        assert_eq!(editor.model().get("W"), before.get("W"));
     }
 }
 
