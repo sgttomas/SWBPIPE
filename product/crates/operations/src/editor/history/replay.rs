@@ -64,7 +64,7 @@ impl From<String> for Refusal {
     }
 }
 
-const OFFSET: &str = "centre_of_gravity_";
+pub(super) const OFFSET: &str = "centre_of_gravity_";
 
 // Why: A turn carries the offset that it finds. Only what this edit gave the offset can stay behind.
 fn given(change: &Change) -> Option<Record> {
@@ -393,7 +393,11 @@ impl<'a, D: Document> History<'a, D> {
         if let Some(states) = &mut states {
             states.cut(first);
         }
-        let (start, mut result) = self.start(first, &now);
+        let (start, seed) = self.start(first);
+        let mut result = match seed {
+            Seed::Editor(editor) => editor.clone(),
+            Seed::Cached(state) => state.restore(&self.opening),
+        };
         let mut replayed = 0;
         for item in self.checked_steps(live) {
             let (i, tx) = item?;
@@ -460,15 +464,39 @@ impl<'a, D: Document> History<'a, D> {
     }
 
     // Why: Every step before the first change is applied as it was, so its result still holds.
-    fn start(&self, first: usize, now: &[bool]) -> (usize, Editor<'a, D>) {
-        if !now[first..].contains(&true) {
-            return (first, self.current.clone());
+    fn start(&self, first: usize) -> (usize, Seed<'_, 'a, D>) {
+        if !self.steps[first..].iter().any(|step| step.applied) {
+            return (first, Seed::Editor(&self.current));
         }
         match self.states.before(first) {
-            Some((i, state)) => (i + 1, state.restore(&self.opening)),
-            None => (0, (*self.opening).clone()),
+            Some((i, state)) => (i + 1, Seed::Cached(state)),
+            None => (0, Seed::Editor(&self.opening)),
         }
     }
+
+    /// Inspect the inputs before attempting a move. A dependency may still prevent replay.
+    pub fn travel_inputs(
+        &self,
+        action: super::Travel,
+    ) -> Result<super::TravelInputs<'_, 'a, D>, String> {
+        let selected = self.select(action)?;
+        let (start, seed) = self.start(selected[0]);
+        let seed = match seed {
+            Seed::Editor(editor) => editor.other(),
+            Seed::Cached(state) => state.other(),
+        };
+        Ok(super::TravelInputs {
+            history: self,
+            selected,
+            start,
+            seed,
+        })
+    }
+}
+
+enum Seed<'h, 'a, D> {
+    Editor(&'h Editor<'a, D>),
+    Cached(&'h super::states::State<D>),
 }
 
 #[cfg(test)]
