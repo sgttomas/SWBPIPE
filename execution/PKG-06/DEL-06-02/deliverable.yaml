@@ -16,10 +16,11 @@ needs:
       and results, and holding no crash-recovery data and no backup
       (DEL-06-01: AC-001, AC-008, AC-010, AC-023). This piece is next in
       MOD-14's order (DEL-06-04 > DEL-06-01 > DEL-06-02); it keeps recovery
-      data beside the project file, and adds the backup to the writing of a
-      project file over an existing one (REQ-003, REQ-005, AC-003, AC-005,
-      AC-010). Include all acknowledged records and comparison bindings
-      under the native guard (DEL-06-01/AC-026, AC-018 here).
+      data in SWBPIPE's own folder and requires Save As to a new name
+      unless the prior backup is guaranteed through replacement (REQ-003,
+      REQ-005, AC-003, AC-005, AC-010). Include all acknowledged records
+      and comparison bindings under the native guard (DEL-06-01/AC-026,
+      AC-018 here).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, recording on each change its
@@ -113,9 +114,10 @@ needs:
       the assistant's tool path (DEL-01-04: REQ-001, REQ-002, REQ-003;
       AC-001, AC-002, AC-003). This piece's step file, naming PRD/REQ-081 and
       PRD/REQ-076, crashes and restarts SWBPIPE, recovers, reads the shown
-      values with their labels and checks the backup kept by a save over the
-      file (AC-006, VER-005); the scripted client makes the assistant's calls
-      of AC-008 (VER-004). Continue the same step after abrupt termination
+      values with their labels and checks Save As after refusal and the
+      backup on supported replacements (AC-006, VER-005). The scripted
+      client makes the assistant's calls of AC-008 (VER-004).
+      Continue the same step after abrupt termination
       in a new process (DEL-01-04/AC-001).
       Each false outcome must fail the step.
   - from: DEL-10-01
@@ -138,10 +140,10 @@ needs:
       runs with no build of the earlier version present (DEL-02-01: REQ-008;
       AC-007, AC-009, AC-010, AC-011, AC-013). This piece carries that
       comparison through the path it changes: every recorded case solved,
-      recorded in a project, written over an existing project file and read
-      from the reopened file, and, solved again after the last save, read
-      through the result reader after a simulated crash and recovery
-      (REQ-010, AC-010, VER-009).
+      recorded in a project, saved under a new name and through each supported
+      replacement and read from the reopened file. After the last save,
+      solve each case again and read it through the result reader after a
+      simulated crash and recovery (REQ-010, AC-010, VER-009).
   - from: DEL-02-01
     condition: >-
       DEL-02-01's one comparison, which applies PRD/CON-02's rule as
@@ -149,9 +151,10 @@ needs:
       expected values, keeping what PRD/CON-02 keeps (DEL-02-01: REQ-014,
       AC-017, AC-018). This piece runs its solved results through it: each
       model of REQ-011's set, fixed at the base commit, solved, recorded in a
-      project, written over an existing project file and read from the
-      reopened file (REQ-011, AC-012, VER-010). Repeat on recovered results. Its list
-      of owner decisions controls inherited misses (CLM-007).
+      project, saved under a new name and through each supported replacement,
+      then read from the reopened file (REQ-011, AC-012, VER-010).
+      Repeat on recovered results. The list of owner decisions controls
+      inherited misses (CLM-007).
   - from: DEL-02-02
     condition: >-
       The carried reference packages and benchmark models in
@@ -224,44 +227,48 @@ needs:
     when: At first availability with recovery and backup.
     condition: >-
       Both actors prepare filtered sorted CSV. The person saves it. Exercise
-      the actual route, including blocked backup for every overwrite (AC-007,
-      VER-012) and recovery for acknowledged work (AC-018).
+      the actual route, including Save As after refusal and the checks for
+      prior and blocked backup (AC-007, VER-012) and recovery for acknowledged
+      work (AC-018).
   - from: DEL-03-10
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
       Hanger schedule prepared as a table and saved by the person. Exercise
-      the actual route, including blocked backup for every overwrite (AC-007,
-      VER-012) and recovery for acknowledged work (AC-018).
+      the actual route, including Save As after refusal and the checks for
+      prior and blocked backup (AC-007, VER-012) and recovery for acknowledged
+      work (AC-018).
   - from: DEL-07-03
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
       Actual report PDF written by the person. Exercise the actual route,
-      including blocked backup for every overwrite (AC-007, VER-012) and
-      recovery for acknowledged work (AC-018).
+      including Save As after refusal and the checks for prior and blocked
+      backup (AC-007, VER-012) and recovery for acknowledged work (AC-018).
   - from: DEL-08-02
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
       IF-13 pack save by the person and distinct saved and draft identities.
-      Exercise the actual route, including blocked backup for every overwrite
-      (AC-007, VER-012) and recovery for acknowledged work (AC-018).
+      Exercise the actual route, including Save As after refusal and the
+      checks for prior and blocked backup (AC-007, VER-012) and recovery for
+      acknowledged work (AC-018).
   - from: DEL-09-01
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
       Actual export and project record, with state and mapping. Exercise the
-      actual route, including blocked backup for every overwrite (AC-007,
-      VER-012) and recovery for acknowledged work (AC-018).
+      actual route, including Save As after refusal and the checks for prior
+      and blocked backup (AC-007, VER-012) and recovery for acknowledged work
+      (AC-018).
   - from: DEL-09-03
     gating: false
     when: At first availability with recovery and backup.
     condition: >-
       Imported results bound to exports, solves and states with choice
-      recorded. Exercise the actual route, including blocked backup for every
-      overwrite (AC-007, VER-012) and recovery for acknowledged work
-      (AC-018).
+      recorded. Exercise the actual route, including Save As after refusal and
+      the checks for prior and blocked backup (AC-007, VER-012) and recovery
+      for acknowledged work (AC-018).
   - from: DEL-04-03
     gating: false
     when: Repeat as each origin becomes available.

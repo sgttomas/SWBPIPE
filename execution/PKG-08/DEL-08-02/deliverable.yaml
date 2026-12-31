@@ -152,5 +152,6 @@ needs:
     when: When both pack files and recovery are available.
     condition: >-
       Recover the acknowledged working pack even when the model is clean.
-      Exercise the common backup path through the real pack save, including
-      refusal on blocked backup (AC-016, VER-018).
+      Exercise the common guard through the real pack save, including
+      backup before replacement and Save As under a new name if unsafe or
+      blocked (AC-016, VER-018).

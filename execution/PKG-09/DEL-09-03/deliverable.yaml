@@ -54,7 +54,8 @@ needs:
       the saves for the planted imported values, and fails on one found in any
       file but the project file, that data and those backups, and the CSV the
       person names (REQ-008, AC-009, VER-008). Test backup before CSV
-      replacement and the blocked-backup path (AC-008, VER-007).
+      replacement and require Save As to a new name when replacement is
+      unsafe or backup is blocked (AC-008, VER-007).
   - from: DEL-07-01
     condition: >-
       IF-05, adding a kind of result in files of its own with its declaration

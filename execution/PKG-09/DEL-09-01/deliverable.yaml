@@ -10,7 +10,8 @@ needs:
   - from: DEL-06-02
     condition: >-
       MOD-14 and MOD-19 guard and recover all acknowledged work even when the
-      model is clean, and back up files before overwrite (section 15). Extend
+      model is clean. Require the prior backup for each overwrite and new
+      names whenever replacement is unsafe (section 15, REQ-005). Extend
       the store after this change. Check the guard and recovery on each export
       record with its exact state and mapping, separately from blocked-backup
       and read-back failures (AC-008, AC-011).

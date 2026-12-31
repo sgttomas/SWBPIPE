@@ -341,9 +341,9 @@ needs:
     gating: false
     when: Run each check when its protection and the actual placement or save path are both available.
     condition: >-
-      Recover acknowledged direct placements with history. On schedule
-      overwrite preserve a backup and leave the target unchanged if backup
-      fails (VER-004 and VER-006).
+      Recover acknowledged direct placements with history. On schedule save,
+      require a prior backup for replacement and Save As to a new name if
+      unsafe or blocked (VER-004 and VER-006).
   - from: DEL-01-02
     condition: >-
       Generator comparisons reject stale generated outputs, including
