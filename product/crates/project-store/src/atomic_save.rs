@@ -1,4 +1,7 @@
-//! Same-folder temporary file, full write, flush, file sync, rename and bounded folder sync.
+//! Private staging, full write, flush, file sync, exclusive placement and bounded folder sync.
+mod new_file;
+pub use new_file::NewFile;
+pub(crate) use new_file::{Pinned, require_new};
 use serde::Serialize;
 #[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -51,16 +54,25 @@ impl fmt::Display for AtomicSaveError {
             // Why: Only macOS gives a code. Our own refusals already say what to do.
             _ if self.cause.raw_os_error().is_none() => write!(out, "{}", self.cause),
             io::ErrorKind::PermissionDenied => {
-                write!(out, "macOS does not allow writing here. Choose another folder.")
+                write!(
+                    out,
+                    "macOS does not allow writing here. Choose another folder."
+                )
             }
             io::ErrorKind::ReadOnlyFilesystem => {
                 write!(out, "This disk is read-only. Choose another disk.")
             }
             io::ErrorKind::NotFound => {
-                write!(out, "This folder is no longer there. Choose another folder.")
+                write!(
+                    out,
+                    "This folder is no longer there. Choose another folder."
+                )
             }
             io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => {
-                write!(out, "The disk is full. Free some space or choose another disk.")
+                write!(
+                    out,
+                    "The disk is full. Free some space or choose another disk."
+                )
             }
             _ => write!(out, "The file could not be written. {}", self.cause),
         }?;
@@ -195,6 +207,22 @@ fn replacement_permissions(
 }
 
 pub(crate) trait AtomicSaveIo {
+    fn pin(&mut self, _: &Path) -> io::Result<()> {
+        Ok(())
+    }
+    fn create_stage(&mut self, path: &Path) -> io::Result<(PathBuf, File)> {
+        Ok((path.to_owned(), self.create(path)?))
+    }
+    fn remove_folder(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+    fn created(&mut self, _: &File) -> io::Result<()> {
+        Ok(())
+    }
+    fn close(&mut self, file: File) -> io::Result<()> {
+        drop(file);
+        Ok(())
+    }
     fn inspect(&mut self, destination: &Path) -> io::Result<fs::Metadata> {
         fs::symlink_metadata(destination)
     }
@@ -232,7 +260,7 @@ pub(crate) trait AtomicSaveIo {
     }
     fn rename(&mut self, source: &Path, destination: &Path, replace: bool) -> io::Result<()> {
         if replace {
-            fs::rename(source, destination)
+            Err(new_file::occupied())
         } else {
             place_new(source, destination)
         }
@@ -259,7 +287,7 @@ pub(super) fn place_new(source: &Path, destination: &Path) -> io::Result<()> {
     if error.kind() == io::ErrorKind::AlreadyExists {
         return Err(io::Error::new(
             error.kind(),
-            "Another file appeared here. Choose another name.",
+            "Another file appeared here. Use Save As and choose a new name.",
         ));
     }
     Err(error)
@@ -279,7 +307,9 @@ pub(super) fn place_new(source: &Path, destination: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) struct SystemAtomicSaveIo;
+#[cfg(test)]
 impl AtomicSaveIo for SystemAtomicSaveIo {}
 
 fn validate_destination<'a>(
@@ -337,11 +367,15 @@ fn create_temp(
             .map_err(|e| io::Error::other(e.to_string()))?;
         let token = u128::from_be_bytes(token_bytes);
         let path = parent.join(format!(".swbpipe-{token:032x}.tmp"));
-        if path == destination {
+        if path
+            .as_os_str()
+            .eq_ignore_ascii_case(destination.as_os_str())
+        {
             continue;
         }
-        match operations.create(&path) {
-            Ok(file) => return Ok((path, file)),
+        operations.pin(destination)?;
+        match operations.create_stage(&path) {
+            Ok(stage) => return Ok(stage),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         }
@@ -378,34 +412,49 @@ pub(crate) fn place<I: AtomicSaveIo, T>(
     reopen: impl FnOnce(&Path, Option<&fs::Metadata>) -> io::Result<T>,
     log: &mut impl Write,
 ) -> Result<(bool, Durability, T), AtomicSaveError> {
-    place_for_choice(destination, true, operations, fill, reopen, log)
+    place_admitting(
+        destination,
+        operations,
+        fill,
+        |path, prior, _| reopen(path, prior),
+        log,
+    )
 }
 
-pub(crate) fn place_for_choice<I: AtomicSaveIo, T>(
+fn place_admitting<I: AtomicSaveIo, T>(
     destination: &Path,
-    replacement_allowed: bool,
     operations: &mut I,
     fill: impl FnOnce(&mut I, &mut File, &Path) -> io::Result<()>,
-    reopen: impl FnOnce(&Path, Option<&fs::Metadata>) -> io::Result<T>,
+    reopen: impl FnOnce(&Path, Option<&fs::Metadata>, &mut I) -> io::Result<T>,
     log: &mut impl Write,
 ) -> Result<(bool, Durability, T), AtomicSaveError> {
+    operations
+        .pin(destination)
+        .map_err(|error| failure(Stage::Destination, error))?;
     let (parent, prior) = validate_destination(destination, operations)
         .map_err(|error| failure(Stage::Destination, error))?;
     // Why: A file that appeared after choosing a new name must never supply permissions for our temporary file.
-    if !replacement_allowed && prior.is_some() {
+    if prior.is_some() {
         return Err(failure(
             Stage::Destination,
-            io::Error::other(crate::ProjectError::Changed),
+            io::Error::new(io::ErrorKind::AlreadyExists, crate::ProjectError::Changed),
         ));
     }
-    let (path, mut file) = create_temp(parent, destination, operations)
-        .map_err(|error| failure(Stage::Create, error))?;
+    let (path, mut file) =
+        create_temp(parent, destination, operations).map_err(|cause| AtomicSaveError {
+            stage: Stage::Create,
+            cause,
+            cleanup: operations.remove_folder().err(),
+        })?;
     // Why: A folder can grant access to a newly created file even with mode 0600.
     #[cfg(target_os = "macos")]
     let private = check_access_list(&file).map_err(|error| failure(Stage::Permissions, error));
     #[cfg(not(target_os = "macos"))]
     let private = Ok(());
-    let result = private
+    let result = operations
+        .created(&file)
+        .map_err(|e| failure(Stage::Create, e))
+        .and(private)
         .and_then(|_| {
             fill(operations, &mut file, &path)
                 .and_then(|_| operations.filled(&path))
@@ -426,22 +475,35 @@ pub(crate) fn place_for_choice<I: AtomicSaveIo, T>(
                 .sync_temp(&file)
                 .map_err(|error| failure(Stage::FileSync, error))
         });
-    drop(file);
+    let closed = operations.close(file);
     let result = result
-        .and_then(|_| reopen(&path, prior.as_ref()).map_err(|error| failure(Stage::Reopen, error)))
+        .and_then(|_| closed.map_err(|error| failure(Stage::Flush, error)))
+        .and_then(|_| {
+            reopen(&path, prior.as_ref(), operations).map_err(|error| failure(Stage::Reopen, error))
+        })
         .and_then(|reopened| {
             operations
-                .rename(&path, destination, prior.is_some())
+                .rename(&path, destination, false)
                 .map_err(|error| failure(Stage::Rename, error))?;
             Ok(reopened)
         });
     let reopened = match result {
         Ok(reopened) => reopened,
         Err(mut error) => {
-            error.cleanup = operations.cleanup_temp(&path).err();
+            error.cleanup = operations
+                .cleanup_temp(&path)
+                .and_then(|_| operations.remove_folder())
+                .err();
             return Err(error);
         }
     };
+    if let Err(error) = operations.remove_folder() {
+        let _ = writeln!(
+            log,
+            "File saved. Temporary folder cleanup failed ({:?}).",
+            error.kind()
+        );
+    }
     // Why: The rename already committed the new file. A folder sync cannot undo it.
     let durability = match operations.sync_parent(parent) {
         Ok(()) => Durability::Synced,
@@ -454,7 +516,7 @@ pub(crate) fn place_for_choice<I: AtomicSaveIo, T>(
             Durability::Uncertain
         }
     };
-    Ok((prior.is_some(), durability, reopened))
+    Ok((false, durability, reopened))
 }
 
 #[cfg(test)]

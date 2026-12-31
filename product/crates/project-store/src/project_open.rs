@@ -86,8 +86,7 @@ impl fmt::Display for ProjectError {
             Self::Damaged(reason) => write!(out, "The project file is damaged. {reason}"),
             Self::Changed => write!(
                 out,
-                "Another program changed this file after SWBPIPE last read or saved it. Save \
-                 under another name to keep both."
+                "The selected file changed. Use Save As and choose a new name to keep both files."
             ),
             Self::Rewritten => write!(
                 out,

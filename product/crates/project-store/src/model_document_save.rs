@@ -1,7 +1,7 @@
 //! Check the model using the open path before the first filesystem change.
 use crate::{
     Durability, FileError, FileIdentity, Project, ProjectError,
-    atomic_save::{self, AtomicSaveIo, SystemAtomicSaveIo},
+    atomic_save::{self, AtomicSaveIo, Pinned},
     changed_file::{self, Origin, Seen},
     model_document_shape::{self, FileModel},
 };
@@ -25,7 +25,7 @@ pub(crate) fn save_input<M: FileModel>(destination: &Path, model: &M) -> Result<
     save_bytes::<M>(
         destination,
         model.stored().as_bytes(),
-        &mut SystemAtomicSaveIo,
+        &mut Pinned::default(),
         &mut io::stderr(),
     )
 }
@@ -54,7 +54,7 @@ pub(crate) fn save_bytes<M: FileModel>(
 impl Project {
     /// Save only the model without replacing the project that holds its history.
     pub fn save_model(&self, destination: &Path, model: &Model) -> Result<Saved, ProjectError> {
-        self.save_model_with(destination, model, &mut SystemAtomicSaveIo)
+        self.save_model_with(destination, model, &mut Pinned::default())
     }
 
     pub(crate) fn save_model_with(
@@ -70,7 +70,7 @@ impl Project {
             let same = origin.same_file(found.as_ref());
             if same && store.base.is_some() {
                 return Err(ProjectError::Refused(
-                    "A model file would erase the open project's history. Choose another file."
+                    "A model file would erase the open project's history. Use Save As and choose a new name."
                         .into(),
                 ));
             }
@@ -82,6 +82,7 @@ impl Project {
             }
             remember = same;
         }
+        atomic_save::require_new(found.is_some())?;
         changed_file::settled(destination).map_err(ProjectError::Read)?;
         let bytes = model.stored().as_bytes();
         let file = checked::<Model>(destination, bytes).map_err(ProjectError::File)?;
@@ -93,9 +94,8 @@ impl Project {
             }
             Ok(next)
         };
-        let (replaced, durability, next) = atomic_save::place_for_choice(
+        let (replaced, durability, next) = atomic_save::place(
             destination,
-            found.is_some(),
             operations,
             atomic_save::write_bytes(bytes),
             confirm,

@@ -1,7 +1,7 @@
 //! Save the open project's file and everything added since as one new file.
 use crate::{
     AtomicSaveError, Durability, FileError, Project, ProjectError, ProjectFile, Store,
-    atomic_save::{self, AtomicSaveIo, SystemAtomicSaveIo},
+    atomic_save::{self, AtomicSaveIo, Pinned},
     changed_file::{self, Seen},
     format,
     memory::{self, Memory},
@@ -286,6 +286,9 @@ impl Store {
         {
             return Err(ProjectError::Changed);
         }
+        atomic_save::require_new(found.is_some())?;
+        // Why: Memory admission can yield to the caller before any temporary file exists.
+        operations.pin(destination).map_err(ProjectError::Read)?;
         changed_file::settled(destination).map_err(ProjectError::Read)?;
         let _held = memory::take(memory, "saving the project", 2 * memory::FIXED)?;
         let fresh = self.state_row(&model.state_id())?.is_none();
@@ -348,15 +351,8 @@ impl Store {
             }
             Ok((reopened, sha256, bytes))
         };
-        let (replaced, durability, (mut reopened, sha256, bytes)) = atomic_save::place_for_choice(
-            destination,
-            found.is_some(),
-            operations,
-            fill,
-            reopen,
-            log,
-        )
-        .map_err(reason)?;
+        let (replaced, durability, (mut reopened, sha256, bytes)) =
+            atomic_save::place(destination, operations, fill, reopen, log).map_err(reason)?;
         if let Some(origin) = &mut reopened.origin {
             origin.path = destination.to_owned();
         }
@@ -390,7 +386,7 @@ impl Project {
             destination,
             model,
             memory,
-            &mut SystemAtomicSaveIo,
+            &mut Pinned::default(),
             &mut io::stderr(),
         )
     }
