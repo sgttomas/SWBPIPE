@@ -109,6 +109,20 @@ unsafe extern "C" fn opened(
     unsafe { ffi::sqlite3_trace_v2(link, mask as c_uint, Some(row), std::ptr::null_mut()) }
 }
 
+/// Watch just this connection without installing a process-wide extension.
+pub fn watch_rows(connection: &rusqlite::Connection) {
+    // SAFETY: SQLite owns the statement during row and keeps no pointer to Rust data.
+    let rc = unsafe {
+        ffi::sqlite3_trace_v2(
+            connection.handle(),
+            ffi::SQLITE_TRACE_ROW as c_uint,
+            Some(row),
+            ptr::null_mut(),
+        )
+    };
+    assert_eq!(rc, ffi::SQLITE_OK);
+}
+
 /// Watch every connection this process opens from now on.
 pub fn watch() {
     static ONCE: Once = Once::new();

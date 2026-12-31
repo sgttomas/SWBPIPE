@@ -397,9 +397,8 @@ impl Store {
         origin: Origin,
         memory: &dyn Memory,
     ) -> Result<(Self, M, u64), ProjectError> {
-        let path = origin.path.clone();
         let mut store = Self::empty()?;
-        format::attach(&store.link, &path, "saved", false)?;
+        format::attach_saved(&store.link, &origin, "saved")?;
         // Why: SQLite opens the file by its name, so the name must still lead to the file we watch.
         unmoved(&origin)?;
         store.origin = Some(origin);
@@ -643,7 +642,7 @@ impl Project {
                 // Why: Reopening the path later could attach a replacement with different solves.
                 unmoved(&origin)?;
                 changed_file::settled(&origin.path).map_err(ProjectError::Read)?;
-                format::attach(&store.link, &origin.path, base.database, false)?;
+                format::attach_saved(&store.link, &origin, base.database)?;
                 unmoved(&origin)?;
                 store.base = Some(base.clone());
             }
