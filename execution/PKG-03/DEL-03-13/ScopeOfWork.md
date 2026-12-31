@@ -207,14 +207,13 @@ Claims:
 - **CLM-010** — DEL-02-01's comparison reads the list of inherited misses in `product/reference/`. Only the owner changes that list, recording the decision beside each entry (§15). AC-004 applies it to expected values only. Apply §15 throughout this scope. An unlisted inherited miss can proceed only on proof of exact preservation under that section and remains unmet.
 
 - **CLM-011** — Correction of the contact decision under imposed motion.
-  Introduction of the four kinds merged in `0890d6033a`. D-4 was
-  retired later in `fb6e8fb10f`. REQ-010, AC-009 and VER-009 govern
-  the order and evidence at introduction. Check them on the original
-  reviewed revisions. Keep the comparisons across both events. This
-  subsequent repair uses the ordinary route. It neither reinstates D-4
-  nor releases any measurement or later removal comparison. Neither
-  removal of machinery nor introduction of a new kind of input
-  authorizes a different answer for an existing solve.
+  The four kinds entered the combined work at `0890d6033a` and
+  reached main at `c7b4e980ce`. D-4 retirement at `fb6e8fb10f` reached
+  main at `14202ac8de`. Check REQ-010's order on the original
+  introduction. Keep both historical comparisons. REQ-011 and the
+  review and diff checks of AC-009 and VER-009 also apply at the
+  subsequent repair, which uses the ordinary route. Neither introduction
+  nor removal authorizes a change to an existing solve.
 
   On 31 December 2026 the owner allowed the corrected B1 result in both
   cases and modes, subject to independent verification (section 15).
@@ -226,11 +225,13 @@ Claims:
   binary64 step higher. At that section the reaction needed to hold
   contact is negative. Require lift-off. The opening is positive before
   the absolute tip position rounds to the seat. Clear the sensitivity
-  warning only if the existing independent sign check establishes the
-  opening and every other quality check passes.
+  warning only if the solver's existing 128-bit sign check establishes
+  the unrounded opening, every other quality check passes and VER-005
+  independently confirms the decision. No entire case is exempt.
 
-  The owner delegated engineering decisions about convergence and
-  implementation on the same date. Agent 0 determined that the isolated
+  On the same date the owner delegated engineering and implementation
+  decisions to Agent 0 and reserved product posterity decisions. Under
+  that delegation Agent 0 determined that the isolated
   W16 A-1 `load:BOUNDARY` and the six-case `rt_a3_s6/ls1_a1` request
   must solve in sparse mode. The earlier iterations stopped without
   results. The same signed balance establishes release at first contact
@@ -239,12 +240,38 @@ Claims:
   Keep every result held by PRD/CON-01, the rule of PRD/CON-02 and all
   references unchanged.
 
-  The D1 regression takes the second binary64 value below the signed
+  Agent 0 also determined that the D1 regression must require the
+  physical response at the second binary64 value below the signed
   `load:BOUNDARY` force (−4043.1266525153123 N). At that force the
   formed section requires a positive holding moment. Check contact in
   both modes. Retain the refusal and empty result checks on cases that
   keep alternating. Keep the iteration limit, sign test, support laws and
-  the conditions for the single dense correction unchanged.
+  the DL-81 conditions for the single dense correction unchanged.
+  These decisions permit no baseline recapture, PRD/CON-01 release,
+  wider eligibility for DL-81, reinstatement of D-4 or waiver of any
+  later measurement, comparison or review.
+
+  Identify the inputs by SHA-256 of the exact request bytes in each form.
+  The first digest in each pair identifies the translated request for
+  the value and typed entries. The second is the original caller's input to the
+  value entry. The digests identify inputs only. The checks derive the
+  answers independently.
+
+  * W16 `b1_translated`, all three cases, both modes
+    `9ef75b4df2b07634984906bca0846d88ba724107c7c863e6dd8211fb1a023d60`
+    `2f7b00dc87238688a450949f6a95c88a5c9d2f6e3b0677926d7ca3ef0ed9b243`.
+  * W16 `b1_translated`, isolated `load:BOUNDARY`, both modes
+    `e768b8bbb0910e91df95531d118b90c6b4a6f36f27c8646e09633ad3d92bdab0`
+    `dd1c758f02843943fb669d8bc8bafc382a359fa596cb6a5556c307f977d91aae`.
+  * Isolated A-1 `load:BOUNDARY`, sparse correction only
+    `465ed73c0c2f9c5a61f998c580e8873d6df86c26f9a2d96c68dfd229ec84fe9d`
+    `fca85e73cdca7af2639c842371f7ba27bc9522d257f92feb33949095a1a38708`.
+  * S6 `rt_a3_s6/ls1_a1`, all six cases, sparse correction only
+    `bd455dfeb9fbc2a8bdf7b5f42806129edcfcacdd0fd2ddc5135b1622e71bba28`
+    `c7130febead2f826b11bce1da71bee63c1c06c9be0ce02eb134119ba8a52e076`.
+  * Isolated A-1 `load:ROT-BOUNDARY`, unchanged in both modes
+    `7a6ed678bf675346b630ba31b73a8782bf0704323b8676b3b8dd0f3151bc2aaf`
+    `9557bd5ace5cf60f216ebf0efe4d128f01577873c0bdd0d874a81f293a647d0b`.
 
 Not settled by the sources, and stated here as such:
 
@@ -287,24 +314,25 @@ Not settled by the sources, and stated here as such:
 - **REQ-011** — This is a change to the solver kernel and case solving, where a change bears on numerical meaning (section 13, high consequence). Its author adds the targeted regression checks VER-001, VER-004, VER-005 and VER-011; its independent reviewer runs the decisive comparisons VER-002, VER-005 and VER-006 itself at the reviewed head and records what they showed. No expected value and no criterion of agreement is changed to make a comparison pass. Source: `AGENTS.md`, "Verification"; PRD/CON-02 ("An expected value changes only on independent grounds"); CLM-005.
 - **REQ-012** — DEL-03-13 shall perform no act owned by another deliverable, and shall perform no act owned by another package: the acts named in CLM-007 belong to `DEL-03-11`, `DEL-03-14`, `DEL-05-05`, `DEL-03-03`, `DEL-03-04`, `DEL-04-01`, `DEL-03-02`, `DEL-03-12`, `DEL-03-07`, `DEL-03-09`, `DEL-03-01`, `DEL-05-01`, `DEL-02-01`, `DEL-02-02`, `DEL-02-03`, `DEL-02-04`, `DEL-10-09`, `DEL-10-05` and `DEL-01-06`, and to the owner; each is cited to its owner in CLM-007. Source: section 15, Allocation; section 16; `Deliverables.csv`; the account's `DoneBy` column.
 - **REQ-013** — The admission check that case solving publishes in IF-06, run alone without solving, holds what IF-06 states as this piece leaves case solving: it refuses none of the requests of the four kinds, which a solve now admits, and it still gives every refusal a solve makes before forming a stiffness and in its load generation function, among them the refusals this piece leaves in place (an inclined support in a model with a nonlinear support, which is DEL-03-04's; a case's use of a condition's pressure or contents, which is DEL-03-03's) wherever a solve makes them at those stages. Source: section 14, IF-06 ("refuses nothing a solve admits"); section 15, "The admission check and the audit, stated once"; `Deliverables.csv`, DEL-03-01; CLM-001.
-- **REQ-015** — Keep each refusal that CLM-008 holds. List for the owner each refusal the PRD removes. For the later correction follow CLM-011. On 31 December 2026 the owner delegated decisions on engineering and implementation, including distinguishing a valid converged response from continuing nonconvergence. A change to a protected result remains the owner’s decision. Source: PRD/CON-02 ("where they bear on a requirement here"); PRD/CON-09; PRD/REQ-010, PRD/REQ-011, PRD/REQ-012, PRD/REQ-020; Agent 0's decision recorded in CLM-008; CLM-008.
+- **REQ-015** — Hold each expectation as CLM-008 specifies. A refusal stands unless a clause of the PRD removes it. List each removed refusal and the clause for the owner. The owner’s delegation of 22 December in CLM-008 covers only the historical controls described there. An unclassified refusal outside that decision still requires the owner’s determination. On 31 December the owner delegated engineering and implementation decisions to Agent 0, reserving product posterity decisions and all standing owner choices. Agent 0 applied that delegation to the A-1 and S6 convergence checks and the D1 regression in CLM-011. The owner separately allowed the two B1 corrections subject to independent verification. Keep AC-013 open for any further unclassified refusal. Basis in PRD/CON-02, PRD/CON-09, PRD/REQ-010 to REQ-012, PRD/REQ-020, CLM-008 and CLM-011.
 
 - **AC-001** — Every request of the four kinds, the population taken per package and kind from the full list DEL-03-11 reconciles with section 11 and `ReferenceClassification.csv`, never from what solves, solves on the exact route with every case solved; the identities and number run for each package and kind match the full list fixed by DEL-03-11, with each difference from the historical count reconciled under DEL-03-11 VER-004. Verified by VER-001 and VER-008.
 - **AC-002** — For each of the temperature, added-weight and wind-exposure uses of a condition, a model on the exact route whose case takes that use alone solves and meets `rt_g5_s2_conditions`' mechanics values for that use by PRD/CON-02's rule through DEL-02-01's comparison; each use's reference case is among the carried references DEL-02-02 credits with showing that physical effect (DEL-02-02/OUT-006, DEL-02-02/AC-013), and a use whose case is not credited is named and this criterion is not passed for it. Verified by VER-002 and VER-003. Native preview and actual condition resolution agree on each input. Account for every difference from DEL-10-09’s capture by requirement, with no unrelated change.
 - **AC-003** — Run by this piece through each package's entry point and DEL-02-01's comparison, each package of the four kinds, including the nine in the trial, meets its expected values on its requests of the four kinds by PRD/CON-02's rule, its clause on the final states of supports that can change state included, or by the reference's own criterion where PRD/CON-02 keeps it (a displacement imposed at a support among them); each request of the four kinds is compared with at least one expected value of its own, or is named as having none, which its package's tests at `a47e75ffc9` confirm; none of those requests is listed as not yet solvable for a refusal of one of the four kinds, and a package listed as not yet runnable for another reason names the piece of work that first makes it so, which the decomposition confirms; a missed value is unmet and is reported by name. Verified by VER-002 and VER-008.
 - **AC-004** — Every carried and new reference package and benchmark solvable at the base commit, the list fixed by running them at the base commit before the change, holds every expected value of a solved result it gives after the change, each by PRD/CON-02's rule (or the reference's own criterion where PRD/CON-02 keeps it) and by its own entry point: a value met at the base commit and missed after fails, and so does one missed at the base whose miss is larger after; an inherited miss is reported by name with both values and stays unmet for the product. Apply §15 (CLM-010). A listed miss that grows fails. Losing a solve fails. Try each of the seven packages without recorded solves at both commits. Compare every available case and operand under the same rules. Check applicable differences by test arithmetic as for V-1 and V-2, giving no credit for product subtraction. List each outstanding capability with the refusal where reached and the first responsible piece. Verified by VER-002 and VER-008.
 - **AC-005** — For every request of kind (d) on DEL-03-11's reconciled list, the check forms the declared operating-minus-sustained difference from the request's solved minuend and subtrahend cases, value by value; for V-1's three twins and V-2's two, the formed displacements, member forces and support reactions meet `op1b_difference_basis`' expected values by PRD/CON-02's rule, the largest taken within each difference; each other request of kind (d), and each whose subtrahend is to take the minuend's final support states, is listed by name as formed with no carried value to compare. Verified by VER-004.
-- **AC-006** — Every exact-route model, the list taken by solving the whole evidence by the solve entry at the base commit before introduction of the four kinds, gives byte-identical results by the same entry after it; a model that no longer solves, or is missing from the run after, fails by name. D-4 replay reaches the held solve and standing on original inputs through the measurement. At the later repair only the two B1 boundary results in both modes may change among existing solves, subject to CLM-011 and VER-005. All other results remain byte-identical. Verified by VER-005.
+- **AC-006** — Every exact-route model, the list taken by solving the whole evidence by the solve entry at the base commit before introduction of the four kinds, gives byte-identical results by the same entry after it; a model that no longer solves, or is missing from the run after, fails by name. D-4 replay reaches the held solve and standing on original inputs through the measurement. At the repair the only permissible changes to existing solves are individually justified consequences of releasing `support:LIFT` in `load:BOUNDARY` in the two `b1_translated` requests and modes identified in CLM-011. Every other byte must agree, including unaffected fields of a changed row. Verified by VER-005.
 - **AC-007** — Every recorded case of the bound set, solved by the solve entry through case solving as this piece leaves it, passes DEL-02-01's comparison with no release named. Verified by VER-006.
 - **AC-008** — Files in the new structure have history reaching `core/product_physics/src/operating_conditions.rs` and `core/product_physics/src/skew.rs` at `a47e75ffc9`. Verified by VER-007.
-- **AC-009** — At the reviewed head, DEL-03-01's and DEL-03-11's changes have merged and none of DEL-03-02's removals has; the pull request records the reviewer's own runs of VER-002, VER-005 and VER-006 at that head, and changes no expected value and no stated criterion of agreement. Verified by VER-009.
+- **AC-009** — At introduction, DEL-03-01, DEL-03-11 and the DL-74 repair had to precede this work and DEL-03-02's measurement and removals had to follow it (REQ-010). At both introduction and the CLM-011 repair require the independent reviewer's own runs of VER-002, VER-005 and VER-006 on the respective reviewed head and their results in the pull request. At the repair also require VER-013 and the S6 checks. Both changes must preserve the expected values, PRD/CON-01 and PRD/CON-02 rules and stated criteria of agreement. The repair must also leave every reference file unchanged. Verified by VER-009.
 - **AC-010** — The work contains none of the acts CLM-007 gives to other pieces of work or to the owner. Verified by VER-010.
 - **AC-011** — Run alone without solving, IF-06's admission check gives no refusal for any request of the four kinds (the population of AC-001); and on a model with an inclined support in a model with a nonlinear support, and on one whose case uses a condition's pressure, each of which a solve refuses, it gives the refusal the solve gives where the solve makes it before forming a stiffness or in its load generation function. Verified by VER-011.
 - **AC-013** — After the change, the input of each expectation of a refusal CLM-008 holds is not solved and is refused by that code, or by a refusal CLM-008 does not hold that the same input meets first and a later piece lifts, named; each expectation CLM-008 does not hold is listed for the owner with the clause that removes it and is not a ground for holding the pull request. Verified by VER-013.
   Keep all 319 original controls with their inputs, entries, modes and
   historical classifications. At the repair, only the sparse A-1 boundary
   trial in CLM-011 changes from a required refusal to a required solve.
-  Check each newly solved case independently. Invalid inputs and actual
+  Preserve the other 318 complete replies under VER-013. Check each
+  newly solved case independently. Invalid inputs and actual
   support-law faults must publish no result.
 
 ## Production and Verification Method — Praxeology
@@ -376,48 +404,104 @@ refuse. Preserve historical replay separately (VER-002, VER-005).
 - **VER-004** — Comparison with a named reference (`op1b_difference_basis`' V-1 and V-2, by PRD/CON-02's rule, the largest taken within each difference, the cases solved by the solve entry, by DEL-02-01's comparison): for each request of kind (d) on DEL-03-11's reconciled list, the check forms the declared difference from the solved cases the request names as minuend and subtrahend, reading them from the case results and not from any combination the product gives; it compares V-1's and V-2's formed values with the expected values, fails naming a request whose difference cannot be formed, lists every other by name, and is shown to fail when it forms subtrahend minus minuend.
 - **VER-005** — Executable check across introduction of the four kinds. Fix the list of solved exact-route models and the results at the base commit. Compare the same models solved by the same entry after the change. Fail by name on a difference of one byte, a lost solve or a missing model. In a test build replay the original undeclared requests through DEL-03-11’s entry. Compare results and states to the base and trace each applicable held operand through `held_status::held_solve` and the standing calculation. Bypassing either fails even if product bytes agree.
 
-  For the later repair in CLM-011, compare the complete population at
-  both revisions. Identify the change by its reviewed history, never by
-  the answers observed. Check the original callers, translated requests,
-  entries and modes. Check the typed entry separately. Retain the exact
-  earlier replies. Reject a missing, substituted or additional change.
-  Require byte equality for comparisons on the same side of the repair.
-  Leave the earlier D-4 comparison on its original revisions.
+  For the later repair, run the complete population afresh on the
+  exact base and repair revisions. Establish the side of the repair
+  from the reviewed history, never from an answer. Require byte equality
+  between runs on the same side. Do not recapture a baseline or add
+  earlier replies to the repository. Match every original caller,
+  input, entry and mode. Apply each of the five pairs of input digests
+  in CLM-011, in order `9ef75b4d/2f7b00dc`, `e768b8bb/dd1c758f`,
+  `465ed73c/fca85e73`, `bd455dfe/c7130feb` and `7a6ed678/9557bd5a`,
+  by the full digests there. In each mode on each side require identical
+  bytes from the original caller and translated value entry, empty
+  admission findings and exactly the typed reply inside the value reply.
+  Keep the original D-4 comparison on its original revisions.
 
-  * For both B1 requests derive the reaction needed to hold the support
-    and the free displacement from the entered loads, geometry, support
+  For every comparison reject a wrong sign, a missing or extra row, an
+  unjustified quality change or any unexplained difference. Compare
+  serialized bytes throughout, including key and row order, number
+  spelling and zero signs. Parsed equality cannot establish this.
+  Derive each necessary difference independently. Every unaffected
+  byte must agree, including fields within changed rows and the rest
+  of the reply outside the results. Check the request, model, admission,
+  producer, status and professional boundary. Require unchanged
+  `accuracy_evidence` of `not_claimed` on solved cases.
+
+  * For both `b1_translated` inputs derive the holding reaction and
+    free displacement from the entered loads, geometry, support
     movements and formed section without using the solver's answers.
-    Compare the two passes, signed end and station actions, anchor and
-    support reactions, displacements, stresses, their bounds and the
-    governing maximum. Verify the sign decision against the unrounded
-    motion and its error bound. Check the state, diagnostics and quality
-    in the case and the whole reply. Account for every changed word,
-    including signed zeros, and the four new iteration differences.
-    Compare the unaffected rows and their order byte for byte, including
-    the complete ACTIVE and LIFTED cases where present. Check adjacent
-    forces and require the sensitivity warning where the sign cannot be
-    established.
-  * For A-1 and S6 check both earlier sparse refusals and their exact
-    blocking reasons and absence of results. Require convergence with
-    no residual support changes in the repaired solves. Check the
-    prescribed movements, every case's complete state combination,
+    Check the unrounded opening and its error bound. Require lift-off
+    in `load:BOUNDARY`. Only the consequences of that release at
+    `support:LIFT` may change. Preserve the complete `load:ACTIVE`
+    and `load:LIFTED` replies where present and every other B1 input,
+    including untranslated, spring and rotational cases.
+  * Verify one earlier pass and two corrected passes, convergence and
+    zero final residual count. Derive the four inserted maximum changes
+    in order, for translation, rotation, force reaction and moment
+    reaction. From the final equilibrium vector check the free force,
+    moment and work residuals and the governing degree of freedom for
+    work in `metadata.basis`. Check the state code, displacement,
+    reaction and relative displacement and all four `final_state`
+    changes in the support rows' `metadata.basis`. The absolute
+    displacement rounds to the seat and the displayed relative
+    displacement to zero. Verify both metadata
+    changes even where those numbers are unchanged.
+  * Check signed actions at both ends and each station, anchor and
+    support reactions, motions, stresses, bounds and maxima. Account
+    for small end-j moment and stress residuals by recovery in the same
+    mode and comparison with the corresponding released control.
+    Derive the sign and exact spelling of each zero separately from
+    the signed cuts, stress transformations and publication rules.
+    Test that changing any one of these signs or using another spelling
+    of an equal number fails. No count of changed values, list of
+    fields or tolerance alone justifies a difference.
+  * Verify `contract_evidence.exact_cases` for the boundary pipe's
+    `pipe_stress_extrema`, including `value_lower_pa`, `value_upper_pa`,
+    `global_upper_bound_pa` and `certified_gap_pa`. Keep all other
+    contract evidence unchanged. Check the governing elastic maximum
+    against `summary.max_open_formula_stress_nominal_section.value`.
+    Verify the tie rule keeps the boundary result reference even
+    alongside `load:LIFTED`. Preserve its location and unit, the
+    maximum displacement and all other summary fields.
+  * Check `numerical_quality` for the boundary case's `solve_quality`
+    and the overall `status`. Require the move from `sensitive` to
+    `checks_passed` only on the evidence in CLM-011. Verify the loop
+    and state messages and the numerical integrity diagnostic, including
+    its change from `NUMERICAL_INTEGRITY_SENSITIVE` to
+    `NUMERICAL_INTEGRITY_CHECKS_PASSED`, warning to information, and
+    exact message. Preserve all other diagnostics. Check adjacent forces
+    and retain sensitivity whenever the sign cannot be established.
+  * For A-1 and S6 reproduce both earlier sparse refusals, their full
+    blocking reasons and places and absence of results. Require
+    convergence with no residual support changes on the repair. Check
+    every case's complete state combination, prescribed movements,
     reactions, displacements, rotations, member actions and stresses
-    against independent calculations. Exercise the support-law check
-    on the published S6 results, including both boundary cases.
-  * For D1 require the positive tip moment of 2⁻⁴⁵ N·m, the reactions and
-    motions from equilibrium and compatibility. Exercise neighbouring
-    loads on either side of contact and an exact tie. On a continuing
+    independently. Verify every iteration difference, free force,
+    moment and work residual, governing degree of freedom, stress
+    extremum and bound, diagnostic, summary field and professional
+    boundary. Check `checks_passed` in each case and overall against
+    the quality evidence. Verify the full contract evidence, including
+    the sparse mode and recovery method in S6's `load_reference_states`.
+    Exercise the support-law check on published S6 results, including
+    both boundary cases. Damage each boundary reaction in each mode
+    and require the named support-law refusal without rows. Preserve
+    both dense replies and both replies to the separate rotational
+    A-1 input byte for byte.
+  * For D1 require the positive tip moment of 2⁻⁴⁵ N·m, the reactions
+    and motions from equilibrium and compatibility. Exercise loads on
+    either side of contact and a constructed exact tie. On a continuing
     cycle require the unchanged iteration limit, the identified support,
     `NONLINEAR_SUPPORT_NONCONVERGENCE` then `SOLVER_SYSTEM_BLOCKED`,
-    and no result. Reject a wrong sign, a missing row, an unjustified
-    change of quality or one altered byte in an unrelated answer.
-  * The author and independent reviewer each run these comparisons on
-    the repair itself. The original measurements and the comparisons
-    required for later removals remain separate.
+    and no result.
+
+  The author and independent reviewer each run VER-002, VER-005,
+  VER-006 and VER-013, including S6, on the repair itself. Apply
+  VER-009 to its diff and record the runs in the pull request. Original
+  measurements and comparisons for later removals remain separate.
 - **VER-006** — Comparison with a named reference (DEL-02-01's recorded results for the bound set, by DEL-02-01's comparison): every recorded case solved by the solve entry through case solving as this piece leaves it passes, with no release; the author runs it, and the reviewer runs it again at the reviewed head.
 - **VER-007** — Executable check. Trace the files through all merge parents back to `a47e75ffc9`. The whole of `core/product_physics/src/operating_conditions.rs` moved first to MOD-07 and then to MOD-02. The records stayed in MOD-02. Trace the solver statements for judgement, lowering and preview through their extraction back into MOD-07 with `git blame -C`, since following the records alone misses a replacement of the solver. Follow MOD-07’s `skew.rs` to `core/product_physics/src/skew.rs` and MOD-03’s inclined restraint gate to `core/solver/frame_kernel/src/restraint_basis.rs`. Show that a copy without history fails even when the records retain both moves. P-09c remains outside this check.
 - **VER-008** — Judgment by the independent reviewer (reads VER-001's per-package counts against `ReferenceClassification.csv` and DEL-03-11's named list, each request VER-001 lists that the classification does not count or the reverse, each refusal control of the four kinds, with its outcome, against CLM-008, each package VER-002 lists as not yet runnable, against the piece of work the decomposition gives that capability, each request of the four kinds VER-002 names as having no expected value of its own, against its package's tests at `a47e75ffc9`, and each condition-preview answer DEL-10-09's comparison names as changed): names any request left out of the population, any difference not traced to a request, and any listing the decomposition does not support.
-- **VER-009** — Judgment by the independent reviewer (reads `main`'s history at the reviewed head for DEL-03-01's, DEL-03-11's and DEL-03-02's merges, the pull request's record of the reviewer's own runs of VER-002, VER-005 and VER-006 at that head, and the diff for any changed expected value or stated criterion of agreement): names any that fails AC-009.
+- **VER-009** — The independent reviewer checks the original order in main's history under REQ-010 and CLM-011. On both the introduction and the subsequent repair, inspect the respective diff for any change to an expected value, CON-01 or CON-02 rule or stated criterion of agreement. Check the repair diff also for any changed reference file. Run VER-002, VER-005 and VER-006 at the reviewed head under REQ-011 and record the results in the pull request. On the repair also run VER-013, including its separate S6 check. Name each unmet condition of AC-009.
 - **VER-010** — Judgment by the independent reviewer (reads the pull request's diff against CLM-007 and names any act that belongs to another piece of work or to the owner).
 - **VER-011** — Executable check (observes IF-06's admission check run alone, against a solve of the same model): for every request of AC-001's population, the check alone gives no refusal while the solve admits it; for the two models a solve still refuses, it compares the refusal the check alone gives with the solve's, by code and by the case and item named, at the stages IF-06 names; it is shown to fail on a branch that leaves one of the four kinds' refusals in the check alone, and on one that lifts the inclined-support refusal from the check alone for a model with a nonlinear support.
 - **VER-013** — Executable check (observes, solved by the solve entry at the base commit and after the change, each case the package names as the input of an expectation of a refusal in `skew_restraints`' `negatives` and `rt_g5_s2_conditions`' `refused_*` rows, and reports for each whether it is solved and the code it is refused by): for each expectation CLM-008 holds, it fails on an input that solves or is refused by any other code than its own or a named earlier refusal CLM-008 does not hold; it lists each expectation CLM-008 does not hold with its clause and outcome at both commits; an expectation for which the package names no case is reported as having none; it is shown to fail on a branch that admits a zero direction and on one that solves `K2_parallel` by splitting its load between the two stops.
@@ -429,12 +513,16 @@ refuse. Preserve historical replay separately (VER-002, VER-005).
   support-law injections. Require the named blocking finding and no
   publication. Challenge the checks with changed reactions, displacements,
   states and friction normals. At the CLM-011 repair compare the fourth
-  A-1 trial under VER-005 and keep the other 318 assignments unchanged.
-  S6 is a separate support-law check outside the 319.
+  A-1 trial under VER-005. For the other 318 controls require identical
+  assignments, callers, entries, modes, inputs, blocking codes and
+  places and the entire serialized replies byte for byte. Include
+  every refusal even where the input never reached the solve.
+  Run the S6 support-law and reply checks in VER-005 separately from
+  the 319.
 
 ## Governing Values and Decisions — Axiology
 
-- **AX-001** — Better is one route with fewer refusals: each kind admitted by lifting its refusal and solving it with the code the exact route already has, rather than by new machinery beside it. Admission of the four kinds may never be gained by a change to any exact-route model's results, by a recorded value or support state that no longer passes PRD/CON-01's test, or by an expected value or criterion of agreement changed to pass.
+- **AX-001** — Prefer one route with fewer refusals, admitting each kind through the existing exact solver. At introduction every existing exact-route result must stay identical. At the subsequent repair only independently verified consequences of the owner's two `b1_translated` decisions in CLM-011 may change an existing solve. Neither change may lose a recorded value or support state under PRD/CON-01 or alter an expected value or agreement criterion to pass.
 - **AX-002** — Better is a population read from the registers before the change, so that a request the change breaks shows by name. That may never be gained by listing a request of the four kinds as not yet solvable.
 
 ## Output and Evaluation Matrix
@@ -446,10 +534,10 @@ refuse. Preserve historical replay separately (VER-002, VER-005).
 | OUT-002 | OBJ-001, OBJ-008 | REQ-005, CLM-006 | AC-003 | VER-002, VER-008 | All packages of the four kinds come from DEL-03-11's reconciled list; a request of the four kinds listed as not yet solvable fails, so the check cannot pass by postponing. A package whose values come only through another path (for example `hanger_sizing`'s sizing values, run through DEL-03-10's sizing path) is listed with that piece and the refusal by name, and the reviewer confirms it. A request with no expected value of its own (for example a test variant of a committed request) would pass over an empty set; it is now counted and named, and the reviewer confirms each against its package's tests, so an imposed-motion implementation wrong only on such variants is shown as unchecked rather than passed. An imposed displacement at a support, among them `w16_nonlinear_motion`'s prescribed DOFs, is held to its reference's criterion, not the rule (PRD/CON-02); the rows `w16_nonlinear_motion` and `kd5_nonlinear` judged by the machinery's own bound, and their stated tolerances, are judged by the rule instead, so a value inside a looser stated tolerance but outside the rule fails (DEL-02-01/AC-018). Agreement under PRD/CON-02's rule does not show that nothing changed (R-1). |
 | OUT-002 | OBJ-001, OBJ-008 | REQ-005, CLM-005, CLM-006 | AC-004 | VER-002, VER-008 | The list is fixed by running at the base commit, so a package the change breaks cannot be listed as not yet solvable after it. Every applicable value is held, not only those met at the base: a value this change breaks, or a miss it makes larger, fails; an inherited miss is reported with both values. A changed unlisted miss fails even if smaller. Omitting the value fails as a missing result. Trying the seven packages at both commits distinguishes previously available operands from new ones. Losing an operand fails even if the package still runs. The reviewer checks every remaining refusal. The test difference gives no evidence of product subtraction. New packages that arrive after this piece are not a condition of it. |
 | OUT-002 | OBJ-001 | REQ-006, CLM-006 | AC-005 | VER-004 | The reconciled list fixes kind (d) before this change. Omitting any input fails even if the total matches the historical trial. V-1's and V-2's values were produced without product code; a check that forms the difference the wrong way round, or from the wrong cases, fails V-1's closing twin, whose difference is not zero. Whether the product itself also gives the combination is not settled (ontology); the check forms its own from the case results either way. The other differences have no carried value and are only listed (ontology, not settled), so a wrong one among them is not detected. |
-| OUT-002 | OBJ-008 | REQ-007, REQ-002, CLM-001, CLM-011 | AC-006 | VER-005 | During introduction of the four kinds, compare every exact-route solve from the base commit. Losing a solve, omitting a model or changing one byte fails by name. A hydrostatic test case's selection of contents, which the exact route already took, is held here (REQ-002). Both runs use the solve entry, the one source recovery is reached through, so a change that moves a case into or out of source recovery (for example by touching the eligibility that turns on a model's basis and combinations) changes that case's bytes and fails; through the typed entry it would not be seen. Replay must independently reach the old held solve through measurement. At the CLM-011 repair, require the two verified B1 corrections in both modes and both new sparse solves. Fail every other difference. |
+| OUT-002 | OBJ-008 | REQ-007, REQ-002, CLM-001, CLM-011 | AC-006 | VER-005 | During introduction of the four kinds, compare every exact-route solve from the base commit. Losing a solve, omitting a model or changing one byte fails by name. A hydrostatic test case's selection of contents, which the exact route already took, is held here (REQ-002). Both runs use the solve entry, the one source recovery is reached through, so a change that moves a case into or out of source recovery (for example by touching the eligibility that turns on a model's basis and combinations) changes that case's bytes and fails; through the typed entry it would not be seen. Replay must independently reach the old held solve through measurement. At the CLM-011 repair, require both `b1_translated` corrections in both modes and both new sparse solves. Verify each consequence of `support:LIFT` releasing in `load:BOUNDARY` separately. Fail any other byte change anywhere in either reply or any other difference. |
 | OUT-002 | OBJ-008 | REQ-008, CLM-005 | AC-007 | VER-006 | The reference is the earlier version's recorded results, output of product code, so it shows consistency with the earlier version, not correctness. No release is named, so any changed recorded value or support state fails. The later solve uses the entry the record was made through, so a case whose publication by source recovery the change alters is compared as recorded; the typed entry would compare it against a publication it never makes. A case below PRD/CON-01's condition limit is held to all but the last clause, as the PRD states. None of the four kinds is in the bound set. |
 | OUT-001 | OBJ-001 | REQ-009, CLM-003 | AC-008 | VER-007 | A rewrite or copy of `operating_conditions.rs` or `skew.rs` without history fails; either piece of work having moved them passes. The resolution (P-09c) is written again and is not examined for history. |
-| OUT-001 | OBJ-008 | REQ-010, REQ-011, CLM-002, CLM-011 | AC-009 | VER-009 | Check the original introduction against section 15. Introducing the four kinds after DEL-03-02 would have left the removal unchecked against them. The reviewer checks the original diff for any changed expected value or criterion. The subsequent repair is checked separately under VER-005. |
+| OUT-001 | OBJ-008 | REQ-010, REQ-011, CLM-002, CLM-011 | AC-009 | VER-009 | Verify REQ-010's order at introduction. On each pair check the diff for changed expectations, rules and criteria and verify the reviewer's own VER-002, VER-005 and VER-006 runs. The later repair must also preserve reference files and pass VER-013 and the S6 checks. Retain the original comparisons. |
 | OUT-001 | OBJ-001, OBJ-008 | REQ-013, CLM-001 | AC-011 | VER-011 | The check alone is compared with a solve of the same model, so a change that lifts a refusal from the solve and leaves it in the check alone, which the audit would then show as preventing a solve the product makes, fails; one that strips every refusal from the check alone fails on the two models a solve still refuses. Which stages the earlier check alone covered is IF-06's statement; the stages a solve refuses later are DEL-03-14's, and where a kept refusal is made only at those later stages the comparison does not reach it until DEL-03-14. |
-| OUT-001 | OBJ-001 | REQ-015, CLM-008, CLM-011 | AC-013 | VER-013 | The held refusals come from the package's own `negatives` and rows, classified in CLM-008 from the PRD, so a change that lifts a refusal the PRD keeps (a zero or invalid direction, a support on a node with no element, a lone rotational restraint along an inclined axis, two rigid restraints along one line at one node, a temperature below zero kelvin) fails by its code; a correct change that lifts the inclined-direction refusal on the exact route passes, since that expectation is not held, and so does one under which `K2_parallel` is still refused first by the stops-per-node code, which DEL-03-04 lifts later. The expectations not held, the force-scaled one among them by Agent 0's decision, are reported at both commits with their outcome, so a change to them is seen; DEL-03-04 lifts the direction range and scaled-force refusals and DEL-03-03 lifts the temperature range refusal. Lifting a refusal that is DEL-03-04's is also checked at the boundary (VER-010). The captured controls distinguish a valid input from a damaged result and test both independently. |
+| OUT-001 | OBJ-001 | REQ-015, CLM-008, CLM-011 | AC-013 | VER-013 | The held refusals come from the package's own `negatives` and rows, classified in CLM-008 from the PRD, so a change that lifts a refusal the PRD keeps (a zero or invalid direction, a support on a node with no element, a lone rotational restraint along an inclined axis, two rigid restraints along one line at one node, a temperature below zero kelvin) fails by its code; a correct change that lifts the inclined-direction refusal on the exact route passes, since that expectation is not held, and so does one under which `K2_parallel` is still refused first by the stops-per-node code, which DEL-03-04 lifts later. The expectations not held, the force-scaled one among them by Agent 0's decision, are reported at both commits with their outcome, so a change to them is seen; DEL-03-04 lifts the direction range and scaled-force refusals and DEL-03-03 lifts the temperature range refusal. Lifting a refusal that is DEL-03-04's is also checked at the boundary (VER-010). The captured controls distinguish a valid input from a damaged result and test both independently. Preserve 318 complete replies and callers, compare the changed sparse A-1 trial under VER-005 and check S6 separately. |
 | OUT-001 | OBJ-001 | REQ-012, CLM-007 | AC-010 | VER-010 | The owners come from sections 13 and 15, `Deliverables.csv` and the account; the reviewer's reading establishes the boundary; no test does. A diff that rewrites how combinations are formed, admits inclined nonlinear supports, or admits a case's own pressure or contents, fails review. |
