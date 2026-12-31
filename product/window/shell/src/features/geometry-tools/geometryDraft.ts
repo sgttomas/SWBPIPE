@@ -213,7 +213,12 @@ export function geometryPayload(model: Records, draft: GeometryDraft): Record<st
       return expected.map(({id,kind}) => {
         // Why: A join reuses an existing record, whose ID may be just U+FEFF.
         if (id === draft.joinSource) return [id,draft.joinTarget];
-        return [id,identity(copies.get(id)!,copyLabel(kind,id)).id];
+        const name = copies.get(id)!.id;
+        if (!/\P{White_Space}/u.test(name)) throw Error(`${copyLabel(kind,id)} ID is required.`);
+        if (draft.joinSource && name === draft.joinTarget) {
+          throw Error(`${copyLabel(kind,id)} ID is required to differ from the join destination.`);
+        }
+        return [id,identityValue(name)];
       });
     };
     payload.identities = Object.fromEntries([

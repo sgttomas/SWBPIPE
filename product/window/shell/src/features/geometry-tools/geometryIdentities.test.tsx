@@ -170,6 +170,30 @@ it("shows both join endpoints distinctly and reuses only the requested node",asy
     transform:{kind:"translate",translation:{x:0,y:1,z:0,unit:"ft"}}}}]);
 });
 
+it("requires distinct copy IDs for a join and preserves visually similar new IDs",async () => {
+  const {calls}=trial(undefined,props([node("start",0,0,0),node("finish",4,0,0),
+    pipe("span","start","finish"),node("join",0,1,0)]));
+  copyDraft();
+  choose(joinEnd,"start");
+  choose(joinTo,"join");
+  enter("Copied node finish ID","join");
+  enter("Copied pipe span ID","copy");
+  await click("Transform run");
+  assert.match(screen.getByRole("alert").textContent!,/Copied node finish ID .*differ from the join destination/);
+  assert.equal(calls.length,0);
+  enter("Copied node finish ID","join\ufeff");
+  enter("Copied pipe span ID","join");
+  await click("Transform run");
+  assert.match(screen.getByRole("alert").textContent!,/Copied pipe span ID .*differ from the join destination/);
+  assert.equal(calls.length,0);
+  enter("Copied pipe span ID","\ufeff");
+  await click("Transform run");
+  assert.deepEqual(calls.map(c=>c.name),["apply_changes"]);
+  assert.deepEqual(calls[0].changes.map(c=>c.arguments),[{target:"span",run:{mode:"copy",pipes:["span"],
+    identities:{start:"join",finish:"join\ufeff",span:"\ufeff"},join:{source:"start",target:"join"},
+    transform:{kind:"translate",translation:{x:0,y:1,z:0,unit:"ft"}}}}]);
+});
+
 it("uses an existing FEFF-only destination without relaxing new ID requirements",async () => {
   const {calls}=trial(undefined,props([node("start",0,0,0),node("finish",4,0,0),pipe("span","start","finish"),
     node("\ufeff",0,1,0),node(blank,0,1,0)]));
@@ -181,6 +205,7 @@ it("uses an existing FEFF-only destination without relaxing new ID requirements"
   enter("Copied pipe span ID","copy");
   await click("Transform run");
   assert.match(screen.getByRole("alert").textContent!,/Copied node finish ID is required/);
+  assert.match(screen.getByRole("alert").textContent!,/differ from the join destination/);
   assert.equal(calls.length,0);
   enter("Copied node finish ID","next");
   await click("Transform run");
@@ -205,4 +230,25 @@ it("refuses a missing or ambiguous join destination and a source that became int
   draft.copyNodes.push(copy("c"));
   assert.throws(()=>geometryPayload([...source,target,node("c",1,0,0),pipe("another","c","a")],draft),
     /Choose the existing node to join/);
+});
+
+for (const kind of ["node","pipe"]) it("preserves a new FEFF-only "+kind+" ID and refuses Unicode padding",async () => {
+  const {calls}=trial(undefined,props([node("start",0,0,0),node("finish",4,0,0),pipe("span","start","finish")]));
+  copyDraft();
+  const last="Copied node finish ID", part="Copied pipe span ID";
+  const target=kind==="node"?last:part;
+  enter("Copied node start ID","A  B");
+  enter(kind==="node"?part:last,"new\u0085part");
+  for (const value of ["\u0085new","new\u0085"]) {
+    enter(target,value);
+    await click("Transform run");
+    assert.equal(calls.length,0);
+    assert.match(screen.getByRole("alert").textContent!,/leading or trailing whitespace/);
+  }
+  enter(target,"\ufeff");
+  await click("Transform run");
+  assert.deepEqual(calls.map(c=>c.name),["apply_changes"]);
+  const identities={start:"A  B",finish:kind==="node"?"\ufeff":"new\u0085part",span:kind==="pipe"?"\ufeff":"new\u0085part"};
+  assert.deepEqual(calls[0].changes.map(c=>c.arguments),[{target:"span",run:{mode:"copy",pipes:["span"],identities,
+    transform:{kind:"translate",translation:{x:0,y:1,z:0,unit:"ft"}}}}]);
 });
