@@ -13,6 +13,7 @@ from . import wire
 
 BASE = "cbb3134ff18e10c607ad338e150a5a6a584e3605"
 REPAIR = "047f94af0ba953efdc14a69e1edb10f9dd0724c0"
+COMPLETED = "63d194ea0332a7b595cb1857cf2e6999b20d220c"
 SPARSE, DENSE = MODES = ("sparse_interactive", "dense_scrutiny")
 BOUNDARY = "load:BOUNDARY"
 BOTH = "9ef75b4df2b07634984906bca0846d88ba724107c7c863e6dd8211fb1a023d60"
@@ -45,29 +46,25 @@ BLOCKS = ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]
 def sides(repo, old, new):
     # Why: A comparison on the same side must preserve even the repaired replies byte for byte.
     def repaired(rev):
-        return REPAIR.encode() in git(repo, "rev-list", rev).splitlines()
+        history = git(repo, "rev-list", rev).splitlines()
+        started = REPAIR.encode() in history
+        complete = COMPLETED.encode() in history
+        require(started == complete, f"{rev}: partial moving-contact repair")
+        return complete
 
     before, after = repaired(old), repaired(new)
     require(not before or after, "reversed moving-contact correction")
-    if before != after:
+    if after:
         require(git(repo, "rev-parse", REPAIR + "^").decode().strip() == BASE, "wrong repair parent")
+        git(repo, "merge-base", "--is-ancestor", REPAIR, COMPLETED)
+    if before != after:
         git(repo, "merge-base", "--is-ancestor", old, REPAIR)
         require(
             not git(repo, "diff", "--name-only", BASE, old, "--", "product/crates", "product/reference"),
             "different solver or evidence at moving-contact base",
         )
         require(
-            not git(
-                repo,
-                "diff",
-                "--name-only",
-                REPAIR,
-                new,
-                "--",
-                "product/crates",
-                "product/reference",
-                ":(exclude)product/crates/case-solving/tests/**",
-            ),
+            not git(repo, "diff", "--name-only", COMPLETED, new, "--", "product/crates", "product/reference"),
             "unexamined solver after moving-contact repair",
         )
     return before, after

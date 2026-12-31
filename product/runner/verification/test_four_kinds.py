@@ -9,7 +9,7 @@ from product.reference.raw.sources import MODES
 
 from product.checks import changeset
 from product.reference.archive import encode, identity, inventory
-from . import replay, contact_bytes, contact_change, four_entries, four_kinds, gap_arm, overhang, route_history
+from . import moving_contact, replay, contact_bytes, contact_change, four_entries, four_kinds, gap_arm, overhang, route_history
 from .expected import live
 from .expected.combination import check, difference
 from .expected.current import PackageControls
@@ -32,6 +32,42 @@ def repository(root):
 
 
 class FourKinds(unittest.TestCase):
+    def test_moving_contact_requires_the_complete_repair_on_either_side(self):
+        repo = Path.cwd()
+        base, first, completed = moving_contact.BASE, moving_contact.REPAIR, moving_contact.COMPLETED
+        sides = moving_contact.sides
+        self.assertEqual(sides(repo, base, completed), (False, True))
+        self.assertEqual(sides(repo, base, base), (False, False))
+        self.assertEqual(sides(repo, completed, completed), (True, True))
+        with self.assertRaisesRegex(ValueError, "reversed"):
+            sides(repo, completed, base)
+        for left, right in [(base, first), (first, completed), (first, first)]:
+            with self.assertRaisesRegex(ValueError, "partial"):
+                sides(repo, left, right)
+
+    def test_moving_contact_rejects_unexamined_code_after_the_completed_repair(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder) / "trial"
+            changeset.git(Path.cwd(), "clone", "--local", "--shared", "--no-checkout", "--quiet", ".", str(root))
+            completed = moving_contact.COMPLETED
+
+            def git(*args):
+                return changeset.git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                     "-c", "commit.gpgsign=false", *args).decode().strip()
+
+            git("read-tree", completed)
+            source = "product/crates/solver-kernel/src/structural/contact.rs"
+            path = root / source
+            path.parent.mkdir(parents=True)
+            content = git("show", completed + ":" + source)
+            path.write_text(content.replace("for _ in 0..4 {", "for _ in 0..2 {", 1) + "\n")
+            self.assertNotEqual(path.read_text().strip(), content)
+            git("add", "--", source)
+            changed = git("commit-tree", git("write-tree"), "-p", completed, "-m", "shorten quotient search")
+            self.assertEqual(git("diff", "--name-only", completed, changed), source)
+            with self.assertRaisesRegex(ValueError, "unexamined solver"):
+                moving_contact.sides(root, moving_contact.BASE, changed)
+
     def test_input_and_mode_are_fixed_including_attempts_outside_the_sparse_solves(self):
         rows = list(replay.population(Path(".")))
         calls = four_entries.entries(Path("."), rows)
