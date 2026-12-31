@@ -19,12 +19,13 @@ pub const REAL: c_int = ffi::SQLITE_FLOAT;
 pub const NULL: c_int = ffi::SQLITE_NULL;
 
 thread_local! {
+    static SAVED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
     static CELLS: RefCell<Vec<Cell>> = const { RefCell::new(Vec::new()) };
     static OPENED: RefCell<Vec<*mut ffi::sqlite3>> = const { RefCell::new(Vec::new()) };
 }
 
 unsafe extern "C" fn row(
-    _: c_uint,
+    event: c_uint,
     _: *mut c_void,
     statement: *mut c_void,
     _: *mut c_void,
@@ -38,6 +39,15 @@ unsafe extern "C" fn row(
             return 0;
         }
         let sql = CStr::from_ptr(sql).to_string_lossy();
+        if let Some(count) = SAVED.get()
+            && sql.starts_with("SELECT")
+            && sql.contains("saved.")
+        {
+            SAVED.set(Some(count + 1));
+        }
+        if event != ffi::SQLITE_TRACE_ROW as c_uint {
+            return 0;
+        }
         let kept = [".result ", ".evaluation", ".entered"];
         if !kept.iter().any(|table| sql.contains(table)) || !sql.starts_with("SELECT") {
             return 0;
@@ -63,15 +73,13 @@ unsafe extern "C" fn opened(
     _: *const ffi::sqlite3_api_routines,
 ) -> c_int {
     OPENED.with_borrow_mut(|links| links.push(link));
+    let mask = if SAVED.get().is_some() {
+        ffi::SQLITE_TRACE_ROW | ffi::SQLITE_TRACE_STMT
+    } else {
+        ffi::SQLITE_TRACE_ROW
+    };
     // SAFETY: The callback keeps no pointer beyond its own call.
-    unsafe {
-        ffi::sqlite3_trace_v2(
-            link,
-            ffi::SQLITE_TRACE_ROW as c_uint,
-            Some(row),
-            std::ptr::null_mut(),
-        )
-    }
+    unsafe { ffi::sqlite3_trace_v2(link, mask as c_uint, Some(row), std::ptr::null_mut()) }
 }
 
 /// Watch every connection this process opens from now on.
@@ -81,6 +89,12 @@ pub fn watch() {
     ONCE.call_once(|| unsafe {
         assert_eq!(ffi::sqlite3_auto_extension(Some(opened)), ffi::SQLITE_OK);
     });
+}
+
+/// Count statements and rows from the saved attachment on this thread, including metadata.
+/// Call before opening the watched connection and again to take the count.
+pub fn saved_reads() -> usize {
+    SAVED.replace(Some(0)).unwrap_or_default()
 }
 
 /// Take the result cells read on this thread since the last call.

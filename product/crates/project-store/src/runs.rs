@@ -240,6 +240,7 @@ const EACH: u64 = 128;
 
 // Why: Only reading the evaluations shows how many texts differ, so memory is taken as they are found.
 struct Found<'a> {
+    store: &'a Store,
     memory: &'a dyn Memory,
     held: Vec<Box<dyn Lease>>,
     labels: HashSet<Mark>,
@@ -256,7 +257,7 @@ impl Found<'_> {
         if found >= self.held.len() * MORE {
             let bytes = MORE as u64 * EACH;
             self.held
-                .push(memory::take(self.memory, "recording a run", bytes)?);
+                .push(self.store.grant(self.memory, "recording a run", bytes)?);
         }
         Ok(())
     }
@@ -521,6 +522,27 @@ impl Writer<'_> {
     }
 }
 
+impl Store {
+    fn visit_evaluations<I: Iterator<Item = Evaluation>>(
+        &self,
+        make: &impl Fn() -> I,
+        mut visit: impl FnMut(usize, Evaluation) -> Result<(), ProjectError>,
+    ) -> Result<(), ProjectError> {
+        // Why: Creating, advancing and dropping the iterator all run caller code.
+        let result = (|| {
+            let items = make();
+            self.trusted()?;
+            for (ordinal, item) in items.enumerate() {
+                self.trusted()?;
+                visit(ordinal, item)?;
+            }
+            Ok(())
+        })();
+        self.trusted()?;
+        result
+    }
+}
+
 impl Project {
     /// Record a run of a rule pack on a recorded solve, with every evaluation in order.
     ///
@@ -543,7 +565,7 @@ impl Project {
         }
         let written = memory::written(run)?;
         let own = written.saturating_mul(24).saturating_add(memory::FIXED);
-        let _own = memory::take(memory, "recording a run", own)?;
+        let _own = store.grant(memory, "recording a run", own)?;
         let (solve_id, state_id) = store.solve_row(solve)?;
         if store.state_known(state)? != state_id {
             return Err(refuse(format!(
@@ -564,6 +586,7 @@ impl Project {
         };
         let mut stream = named(run, &body.given);
         let mut found = Found {
+            store: &store,
             memory,
             held: Vec::new(),
             labels: HashSet::new(),
@@ -573,14 +596,15 @@ impl Project {
             longest: 0,
             details: 0,
         };
-        for evaluation in evaluations() {
+        store.visit_evaluations(&evaluations, |_, evaluation| {
             found.judge(&evaluation, run, rows, &mut stream)?;
             match &evaluation.result {
                 Ok(outcome) if outcome.exceeds => body.exceeding += 1,
                 Ok(_) => body.within += 1,
                 Err(_) => body.no_outcome += 1,
             }
-        }
+            Ok(())
+        })?;
         let name = stream.finish();
         if let Some((_, id, kind)) = store.entry_row(&name)? {
             if kind != KIND {
@@ -602,7 +626,7 @@ impl Project {
             .saturating_add(memory::text(found.text).saturating_mul(2))
             .saturating_add(written.saturating_mul(4))
             .saturating_add(memory::FIXED);
-        let lease = memory::take(memory, "recording a run", most)?;
+        let lease = store.grant(memory, "recording a run", most)?;
         let recorded = states::now()?;
         let text = serde_json::to_string(&body).expect("it was just measured");
         let parts = [KIND, &name, state, solve, &recorded, &text].map(Some);
@@ -620,7 +644,7 @@ impl Project {
             };
             let mut stream = named(run, &body.given);
             let (known, details) = (found.size(), found.details);
-            for (ordinal, evaluation) in evaluations().enumerate() {
+            store.visit_evaluations(&evaluations, |ordinal, evaluation| {
                 found.judge(&evaluation, run, rows, &mut stream)?;
                 // Why: Memory was asked for what the first reading gave, so nothing more is written.
                 if found.size() != known
@@ -629,8 +653,8 @@ impl Project {
                 {
                     return Err(changed());
                 }
-                writer.add(ordinal as i64, &evaluation, &found)?;
-            }
+                writer.add(ordinal as i64, &evaluation, &found)
+            })?;
             // Why: The evaluations are read twice. Others the second time would lie under this name.
             if stream.finish() != name {
                 return Err(changed());

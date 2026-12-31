@@ -287,7 +287,7 @@ impl Store {
             return Err(ProjectError::Changed);
         }
         changed_file::settled(destination).map_err(ProjectError::Read)?;
-        let _held = memory::take(memory, "saving the project", 2 * memory::FIXED)?;
+        let _held = self.grant(memory, "saving the project", 2 * memory::FIXED)?;
         let fresh = self.state_row(&model.state_id())?.is_none();
         let held = self.held.len();
         let hash_of_state = self.record_state(model, memory)?;
@@ -324,18 +324,21 @@ impl Store {
         let copy = if bytes == 0 {
             None
         } else {
-            Some(memory::take(
-                memory,
-                "copying the new project records",
-                bytes,
-            )?)
+            Some(self.grant(memory, "copying the new project records", bytes)?)
         };
         let fill = |_: &mut _, _: &mut File, temporary: &Path| {
             let _copy = copy;
             self.fill(temporary, state).map_err(failed)
         };
         let reopen = |temporary: &Path| {
-            let (reopened, held, _) = Store::attached::<M>(temporary, memory).map_err(failed)?;
+            // Why: The copy lease has been returned. Keep watching the original while checking the copy.
+            self.trusted().map_err(failed)?;
+            let fixed = self
+                .grant(memory, "opening the project", memory::FIXED)
+                .map_err(failed)?;
+            let checked = Store::attached::<M>(temporary, memory, fixed);
+            self.trusted().map_err(failed)?;
+            let (reopened, held, _) = checked.map_err(failed)?;
             if held.stored() != model.stored() {
                 return Err(io::Error::other("The new file holds another model."));
             }

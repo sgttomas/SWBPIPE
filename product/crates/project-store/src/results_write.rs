@@ -484,7 +484,7 @@ impl Store {
             .saturating_add(head)
             .saturating_add(memory::text(text))
             .saturating_add(memory::FIXED);
-        let lease = memory::take(memory, "recording the solve", most)?;
+        let lease = self.grant(memory, "recording the solve", most)?;
         let written = (|| -> Result<_, ProjectError> {
             let act = self.link.unchecked_transaction()?;
             let solve = solve(self)?;
@@ -492,7 +492,9 @@ impl Store {
             // Why: A failed measurement must still roll back both the state and its solve.
             let added = self.added_bytes()?.saturating_sub(before);
             self.trusted()?;
-            admit().map_err(ProjectError::Refused)?;
+            let decision = admit();
+            self.trusted()?;
+            decision.map_err(ProjectError::Refused)?;
             act.commit()?;
             Ok(added)
         })();

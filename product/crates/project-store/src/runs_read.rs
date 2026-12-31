@@ -215,8 +215,9 @@ impl Store {
 
     pub(crate) fn sound_run(&self, id: i64, memory: &dyn Memory) -> Result<(), ProjectError> {
         if !self.checked_runs.borrow().contains(&id) {
-            self.compare_run(id, memory)
-                .map_err(|error| self.of_run(id, error))?;
+            let result = self.compare_run(id, memory);
+            self.trusted()?;
+            result.map_err(|error| self.of_run(id, error))?;
             self.checked_runs.borrow_mut().insert(id);
         }
         Ok(())
@@ -265,7 +266,7 @@ impl Store {
 
     fn compare_run(&self, id: i64, memory: &dyn Memory) -> Result<(), ProjectError> {
         let database = self.holder("entry", id);
-        let _own = memory::measured(memory, "checking a run", || self.entry_price(database, id))?;
+        let _own = self.measured(memory, "checking a run", || self.entry_price(database, id))?;
         let text = self.check_entry(database, id)?;
         let body = read_body(KIND, &text).ok_or_else(|| {
             ProjectError::Refused(
@@ -277,7 +278,7 @@ impl Store {
             .saturating_add(memory::text(body.longest))
             .saturating_add(RECENT as u64 * 128)
             .saturating_add(memory::FIXED);
-        let _held = memory::take(memory, "checking a run", most)?;
+        let _held = self.grant(memory, "checking a run", most)?;
         let (state, solve) = self.run_of(id)?;
         let made = given(
             &body.run,
@@ -614,7 +615,7 @@ impl Project {
     /// `entries` also names a run that only a later version of SWBPIPE can read.
     pub fn runs(&self, memory: &dyn Memory) -> Result<Vec<RunHead>, ProjectError> {
         let store = self.ready()?;
-        let _held = memory::measured(memory, "the runs of rule packs", || store.runs_price())?;
+        let _held = store.measured(memory, "the runs of rule packs", || store.runs_price())?;
         let mut heads = Vec::new();
         for database in store.databases() {
             let mut found = store.link.prepare_cached(&format!(
@@ -632,7 +633,7 @@ impl Project {
         let store = self.ready()?;
         let (database, id) = store.run_row(name)?;
         store.sound_run(id, memory)?;
-        let _held = memory::measured(memory, "a run", || store.entry_price(database, id))?;
+        let _held = store.measured(memory, "a run", || store.entry_price(database, id))?;
         store.head(database, id)?.ok_or_else(altered)
     }
 
@@ -671,7 +672,7 @@ impl Project {
             store.sound_run(id, memory)?;
             let ordinals = ordinals(store.evaluations(id)?);
             let (_, solve) = store.run_of(id)?;
-            let _measuring = memory::take(memory, "evaluations of a run", memory::FIXED)?;
+            let _measuring = store.grant(memory, "evaluations of a run", memory::FIXED)?;
             let (bytes, readings) = store.evaluations_price(id, ordinals.clone())?;
             (id, ordinals, store.solve_name(solve)?, bytes, readings)
         };
@@ -686,7 +687,7 @@ impl Project {
             table.sound_in(&store, memory)?;
             most = most.saturating_add(table.price(&Need::Rows(readings))?);
         }
-        let _held = memory::take(memory, "evaluations of a run", most)?;
+        let held = store.grant(memory, "evaluations of a run", most)?;
         let evaluations: Result<Vec<_>, _> = ordinals.map(|at| store.evaluation(id, at)).collect();
         let evaluations = evaluations.map_err(|error| store.of_run(id, error))?;
         let read = evaluations.iter().flat_map(|one| &one.readings);
@@ -695,6 +696,8 @@ impl Project {
             Some(table) => table.rows_in(&store, &read)?,
             None => BTreeMap::new(),
         };
+        drop(held);
+        store.trusted()?;
         Ok(RunPage { evaluations, rows })
     }
 
@@ -722,7 +725,7 @@ impl Project {
             .saturating_add(memory::FIXED);
         // Why: SQLite copies what it looks for, and the run holds no longer code.
         let code = (code.len() as u64 <= longest).then_some(code);
-        let _held = memory::take(memory, "the outcomes of a run", most)?;
+        let _held = store.grant(memory, "the outcomes of a run", most)?;
         let mut standings = Vec::with_capacity(count as usize);
         let mut found = store.link.prepare_cached(&format!(
             "SELECT rule, load_case, exceeds, ratio, e.exceeds IS NULL AND EXISTS (

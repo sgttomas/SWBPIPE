@@ -352,7 +352,7 @@ impl Store {
         &self,
         memory: &dyn Memory,
     ) -> Result<(Vec<StateHead>, Box<dyn memory::Lease>), ProjectError> {
-        let held = memory::measured(memory, "the history", || self.history_price())?;
+        let held = self.measured(memory, "the history", || self.history_price())?;
         let (mut solves, mut saves) = (self.solves()?, self.saves()?);
         let mut states = Vec::new();
         for database in self.databases() {
@@ -387,7 +387,7 @@ impl Store {
         label: &Annotation,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
-        let measuring = memory::take(memory, "a label", memory::FIXED)?;
+        let measuring = self.grant(memory, "a label", memory::FIXED)?;
         let longest: u64 = self.link.query_row(
             "SELECT ifnull(max(octet_length(name) + octet_length(tags) + octet_length(notes)), 0)
              FROM main.annotation",
@@ -395,10 +395,11 @@ impl Store {
             |row| row.get(0),
         )?;
         drop(measuring);
+        self.trusted()?;
         let most = memory::text(memory::written(label)?)
             .saturating_add(memory::text(longest))
             .saturating_add(memory::FIXED);
-        let lease = memory::take(memory, "a label", most)?;
+        let lease = self.grant(memory, "a label", most)?;
         let before = self.added_bytes()?;
         let tags = serde_json::to_string(&label.tags).expect("text always serializes");
         let digest = label_digest(target, [&label.name, &tags, &label.notes]);
@@ -557,7 +558,11 @@ impl Project {
         let store = self.ready()?;
         let (solve, _) = store.solve_row(solve)?;
         store.sound(solve, memory)?;
-        let _held = memory::take(memory, "the solve's messages", store.context_bytes(solve, false)?)?;
+        let _held = store.grant(
+            memory,
+            "the solve's messages",
+            store.context_bytes(solve, false)?,
+        )?;
         store.context(solve)
     }
 }
