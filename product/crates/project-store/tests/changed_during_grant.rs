@@ -586,7 +586,7 @@ fn a_rewrite_inside_a_query_blocks_the_page_and_its_total() {
     assert!(fs::read(&seed).unwrap() != replacement);
     let slot = "FROM saved.slot WHERE block = ?1 AND place = ?2";
     let value = "SELECT value FROM saved.result ";
-    let last = data.len() + 1; // record adds the member field.
+    let last = data.len() + 1; // Why: Recording adds a member field after the supplied rows.
     for (sql, nth, sorted, search) in [
         (slot, 2, true, false),
         (value, 2, false, false),
@@ -634,7 +634,7 @@ fn a_rewrite_inside_a_query_blocks_the_page_and_its_total() {
             let file = path.clone();
             let bytes = replacement.clone();
             support::below::after_row(sql, nth, move || {
-                // Check the actual bytes outside the SQLite callback.
+                // Why: A failed write must be detected without panicking inside the SQLite callback.
                 let _ = fs::write(file, bytes);
             });
             observed = Some(
