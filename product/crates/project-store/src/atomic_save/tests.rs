@@ -48,7 +48,6 @@ fn a_comparison_reopens_the_actual_file_and_cannot_store_results_or_replace_an_i
 
     let _serial = SYSTEM_SAVE.lock().unwrap();
     let folder = Folder::new();
-    let file = folder.path();
     let model = json!({
         "schema_version": "0.9.0", "document_kind": "openpipestress.product_preview.model",
         "project": {"id": "invented"},
@@ -57,10 +56,14 @@ fn a_comparison_reopens_the_actual_file_and_cannot_store_results_or_replace_an_i
         "nodes": [{"id":"point","position":{"x":-0.0,"y":1.0,"z":0.0}}],
         "supports": [], "pipe_segments": [], "load_cases": []
     });
-    for input in [
+    for (n, input) in [
         json!({"model":model}),
         json!({"model":model,"materials":[]}),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let file = folder.0.join(format!("input-{n}.json"));
         let bytes = Canonical::parse(&input.to_string()).unwrap();
         let receipt = comparison::save(&file, &input).unwrap();
         let (identity, read) = comparison::open(&file).unwrap();
@@ -86,6 +89,7 @@ fn a_comparison_reopens_the_actual_file_and_cannot_store_results_or_replace_an_i
             assert_eq!(fs::read(&file).unwrap(), bytes.text().as_bytes());
         }
     }
+    let file = folder.path();
     for damaged in ["{", r#"{"model":{},"model":{}}"#, MODEL] {
         fs::write(&file, damaged).unwrap();
         assert!(comparison::open(&file).is_err());
@@ -191,7 +195,7 @@ fn input() -> Vec<u8> {
 }
 
 #[test]
-fn new_files_are_private_and_a_replacement_keeps_the_chosen_read_and_write_bits() {
+fn new_files_are_private_and_refusing_an_occupied_name_preserves_every_access_bit() {
     let _serial = SYSTEM_SAVE.lock().unwrap();
     let folder = Folder::new();
     let path = folder.path();
@@ -201,9 +205,12 @@ fn new_files_are_private_and_a_replacement_keeps_the_chosen_read_and_write_bits(
     assert_eq!(mode(), 0o600);
     for access in [0o640, 0o600, 0o660, 0o644] {
         fs::set_permissions(&path, fs::Permissions::from_mode(access)).unwrap();
-        let saved = crate::save(&path, &model).unwrap();
-        assert!(saved.replaced);
+        let before = fs::metadata(&path).unwrap();
+        let saved = open(&path).unwrap();
+        let err = crate::save(&path, &model).unwrap_err();
+        assert!(err.to_string().contains("Use Save As"));
         assert_eq!(mode(), access);
+        assert_eq!(fs::metadata(&path).unwrap().ino(), before.ino());
         assert_eq!(open(&path).unwrap().file, saved.file);
     }
     assert_eq!(folder.entries(), 1);
@@ -350,6 +357,20 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
             };
             let mut log = Vec::new();
             let result = save_bytes::<Model>(&path, &model, &mut trial, &mut log);
+            if let Some(inode) = prior {
+                let FileError::Write(error) = result.unwrap_err() else {
+                    panic!("expected a write failure")
+                };
+                assert_eq!(error.stage, Stage::Destination);
+                if at != 1 {
+                    assert_eq!(error.cause.kind(), io::ErrorKind::AlreadyExists);
+                }
+                assert_eq!(trial.events, &steps[..2]);
+                assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
+                assert_eq!(fs::read(&path).unwrap(), b"the earlier contents");
+                assert_eq!(dir.entries(), 1);
+                continue;
+            }
             assert_eq!(trial.events, &steps[..=at]);
             assert!(log.is_empty());
             if at < 9 {
@@ -360,17 +381,12 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
                 };
                 assert_eq!(error.stage, stage);
                 assert!(error.cleanup.is_none());
-                if let Some(inode) = prior {
-                    assert_eq!(fs::read(&path).unwrap(), b"the earlier contents");
-                    assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
-                } else {
-                    assert!(!path.exists());
-                }
-                assert_eq!(dir.entries(), usize::from(replace));
+                assert!(!path.exists());
+                assert_eq!(dir.entries(), 0);
             } else {
                 let saved = result.unwrap();
                 assert_eq!(saved.durability, Durability::Synced);
-                assert_eq!(saved.replaced, replace);
+                assert!(!saved.replaced);
                 assert_eq!(fs::read(&path).unwrap(), model);
                 assert_eq!(open(&path).unwrap().file, saved.file);
                 assert_eq!(dir.entries(), 1);
@@ -476,7 +492,8 @@ fn the_system_save_returns_before_its_held_directory_worker_is_released() {
     let _serial = SYSTEM_SAVE.lock().unwrap();
     let dir = Folder::new();
     let path = dir.path();
-    fs::write(&path, b"previous").unwrap();
+    let earlier = dir.0.join("original");
+    fs::write(&earlier, b"previous").unwrap();
     let (hold, worker) = mpsc::channel();
     let (respond, response) = mpsc::channel();
     let target = path.clone();
@@ -485,7 +502,7 @@ fn the_system_save_returns_before_its_held_directory_worker_is_released() {
         HOLD_NEXT_SYNC.set(Some(hold));
         let mut log = Vec::new();
         let start = std::time::Instant::now();
-        let saved = save_bytes::<Model>(&target, &input(), &mut SystemAtomicSaveIo, &mut log);
+        let saved = save_bytes::<Model>(&target, &input(), &mut Pinned::default(), &mut log);
         respond.send((saved, log, start.elapsed())).unwrap();
     });
     let bound = Duration::from_secs(5);
@@ -501,13 +518,14 @@ fn the_system_save_returns_before_its_held_directory_worker_is_released() {
     assert!(held && !SYNCING.load(Ordering::Acquire));
     assert!(elapsed >= DIRECTORY_SYNC_TIMEOUT && elapsed < bound);
     let saved = saved.unwrap();
-    assert!(saved.replaced);
+    assert!(!saved.replaced);
+    assert_eq!(fs::read(earlier).unwrap(), b"previous");
     assert_eq!(saved.durability, Durability::Uncertain);
     assert_eq!(log, b"File saved. Directory sync incomplete (TimedOut).\n");
     assert_eq!(bytes.unwrap(), input());
     assert_eq!(open(&path).unwrap().file, saved.file);
     assert_eq!(
-        crate::save(&path, &Model::open(MODEL).unwrap())
+        crate::save(&dir.0.join("retry"), &Model::open(MODEL).unwrap())
             .unwrap()
             .durability,
         Durability::Synced
@@ -629,8 +647,11 @@ fn every_model_refusal_precedes_path_inspection_and_matches_open() {
             assert_eq!(error.to_string(), refused.to_string());
             assert!(!trial.events.contains(&Point::Inspect));
             assert_eq!(fs::read(&path).ok(), existing.then(|| b"before".to_vec()));
-            let saved = save_bytes::<Model>(&path, &original, &mut trial, &mut Vec::new()).unwrap();
-            assert_eq!(open(&path).unwrap().file, saved.file);
+            let retry = dir.0.join("fixed.json");
+            let saved =
+                save_bytes::<Model>(&retry, &original, &mut trial, &mut Vec::new()).unwrap();
+            assert_eq!(open(&retry).unwrap().file, saved.file);
+            assert_eq!(fs::read(&path).ok(), existing.then(|| b"before".to_vec()));
         }
     }
 }
@@ -793,22 +814,23 @@ mod projects {
             let mut trial = Trial {
                 damage: Some(|temp| {
                     let target = temp.parent().unwrap().join("selected");
-                    if fs::read_to_string(&target).as_deref().ok() == Some("remove") {
-                        fs::remove_file(target).unwrap();
-                    } else {
-                        fs::write(target, "changed by another program").unwrap();
-                    }
+                    File::create_new(target)
+                        .unwrap()
+                        .write_all(b"changed by another program")
+                        .unwrap();
                 }),
                 ..Default::default()
             };
             let error = project
                 .save_model_with(&target, &model, &mut trial)
                 .unwrap_err();
-            assert!(error.to_string().contains("changed"), "{error}");
+            assert!(error.to_string().contains("Use Save As"), "{error}");
+            assert_eq!(trial.events.is_empty(), before.is_some());
             assert!(!trial.events.contains(&Point::Rename));
-            let final_bytes =
-                (before != Some("remove")).then_some("changed by another program".into());
-            assert_eq!(fs::read_to_string(target).ok(), final_bytes);
+            assert_eq!(
+                fs::read_to_string(target).unwrap(),
+                before.unwrap_or("changed by another program")
+            );
         }
     }
 
@@ -862,7 +884,7 @@ mod projects {
                 let answer = project.save_with(&path, &model, &Free, &mut trial, &mut log);
                 let synced = trial.events.iter().position(|p| *p == Sync);
                 let renamed = trial.events.iter().position(|p| *p == Rename);
-                if fail.is_none() && damage.is_none() {
+                if !replace && fail.is_none() && damage.is_none() {
                     let saved = answer.unwrap();
                     assert!(synced.unwrap() < renamed.unwrap());
                     assert_eq!(
@@ -878,7 +900,10 @@ mod projects {
                 }
                 let refusal = answer.unwrap_err();
                 assert!(!refusal.to_string().is_empty());
-                if damage.is_some() {
+                if replace {
+                    assert!(refusal.to_string().contains("Use Save As"));
+                    assert!(trial.events.is_empty());
+                } else if damage.is_some() {
                     assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
                     assert!(renamed.is_none());
                 }
@@ -892,8 +917,13 @@ mod projects {
                 assert_eq!(dir.entries(), usize::from(replace));
                 assert!(states(&project).is_empty());
                 // Why: The same project must still save once the fault has gone.
-                let again =
-                    project.save_with(&path, &model, &Free, &mut Trial::default(), &mut Vec::new());
+                let again = project.save_with(
+                    &dir.0.join("retry"),
+                    &model,
+                    &Free,
+                    &mut Trial::default(),
+                    &mut Vec::new(),
+                );
                 again.unwrap();
                 assert_eq!(states(&project), [(model.state_id(), true)]);
             }

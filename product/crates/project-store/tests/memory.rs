@@ -162,7 +162,9 @@ fn an_older_solve_never_copies_an_oversized_state_hash() {
     {
         let project = Project::new().unwrap();
         record(&project, &first, "older", &rows(1.0)[..1]);
-        project.save(&path, &first, &free()).unwrap();
+        project
+            .save(&folder.file("before.swbpipe"), &first, &free())
+            .unwrap();
         project.save(&path, &latest, &free()).unwrap();
     }
     std::fs::copy(&path, &broken).unwrap();
@@ -269,7 +271,9 @@ fn reading_an_older_model_takes_the_cache_before_measuring_the_row() {
     let state = earlier.state_id();
     {
         let project = Project::new().unwrap();
-        project.save(&path, &earlier, &free()).unwrap();
+        project
+            .save(&folder.file("before.swbpipe"), &earlier, &free())
+            .unwrap();
         project.save(&path, &latest, &free()).unwrap();
     }
     let sound = folder.file("sound.swbpipe");
@@ -492,8 +496,15 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     prepared("recording a state", fresh, |project, pool| {
         project.record_state(&edited, pool)
     });
+    // Each loan trial must reach memory admission at a fresh destination.
+    let attempt = std::cell::Cell::new(0);
+    let next_file = || {
+        let n = attempt.get();
+        attempt.set(n + 1);
+        folder.file(&format!("attempt-{n}.swbpipe"))
+    };
     prepared("saving an edit", fresh, |project, pool| {
-        project.save(&folder.file("edit.swbpipe"), &edited, pool)
+        project.save(&next_file(), &edited, pool)
     });
     prepared(
         "saving a new solve",
@@ -506,7 +517,7 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
             project.record_solve(next, &free()).unwrap();
             project
         },
-        |project, pool| project.save(&folder.file("next.swbpipe"), &model, pool),
+        |project, pool| project.save(&next_file(), &model, pool),
     );
 }
 
@@ -593,7 +604,7 @@ fn each_act_on_a_run_holds_no_more_than_it_took() {
         prepared(&format!("recording {what}"), fresh, keep);
         let project = fresh();
         let name = keep(&project, &free()).unwrap().name;
-        let kept = folder.file("kept.swbpipe");
+        let kept = folder.file(&format!("kept-{what}.swbpipe"));
         project.save(&kept, &model, &free()).unwrap();
         let fresh = || Project::open(&kept, &free()).unwrap().project;
         prepared(&format!("recording {what} again"), fresh, keep);
@@ -777,6 +788,7 @@ fn nothing_of_a_run_is_read_or_copied_before_its_memory_is_taken() {
         notes: notes.into(),
         ..Annotation::default()
     };
+    let path = folder.file("entries.swbpipe");
     project.save(&path, &model, &free()).unwrap();
     let project = Project::open(&path, &free()).unwrap().project;
     for name in ["short", "another"] {
@@ -1521,7 +1533,6 @@ fn no_sound_solve_is_refused_and_none_holds_more_than_it_took() {
         assert!(held <= most, "{what} held {held} of {most}");
         tightest = tightest.min(most - held);
     };
-    let path = folder.file("line.swbpipe");
     let mut given: Vec<(String, Vec<Row>)> = Vec::new();
     let mut project = Project::new().unwrap();
     project.record_state(&model, &free()).unwrap();
@@ -1554,6 +1565,7 @@ fn no_sound_solve_is_refused_and_none_holds_more_than_it_took() {
             within("recording", &pool, held);
             given.push((name, rows));
         }
+        let path = folder.file(&format!("round-{round}.swbpipe"));
         project.save(&path, &model, &free()).unwrap();
         project = Project::open(&path, &free()).unwrap().project;
         // Why: Earlier solves are read again after others came to share their names.
@@ -2393,7 +2405,9 @@ fn history_checks_damaged_fields_inside_its_grant() {
         notes: "note".repeat(4096),
     };
     project.label_solve(&name, &label, &free()).unwrap();
-    project.save(&path, &model, &free()).unwrap();
+    project
+        .save(&folder.file("first.swbpipe"), &model, &free())
+        .unwrap();
     project
         .save(&path, &changed(&model, 44.0), &free())
         .unwrap();
@@ -2468,7 +2482,9 @@ fn opening_checks_only_the_latest_save_inside_its_grant() {
     let last = changed(&first, 44.0);
     {
         let project = Project::new().unwrap();
-        project.save(&path, &first, &free()).unwrap();
+        project
+            .save(&folder.file("before.swbpipe"), &first, &free())
+            .unwrap();
         project.save(&path, &last, &free()).unwrap();
     }
     let open = |path: &Path, limit| {
