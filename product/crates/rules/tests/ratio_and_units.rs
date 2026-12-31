@@ -306,3 +306,39 @@ fn a_ratio_near_one_keeps_its_direction_after_conversion_and_inversion() {
         }
     }
 }
+
+#[test]
+fn an_outcome_reports_the_entered_limit_even_when_the_two_zeros_compare_equal() {
+    for bound in [-0.0_f64, 0.0, 1.0 / 3.0, 1.0_f64.next_up()] {
+        let run = judged(literal(0.0, "MPa", "stress"), Some("less_than_or_equal"), Some(mpa(bound)));
+        let one = outcome(&run.evaluations[0]);
+        let limit = one.limit.as_ref().unwrap();
+        assert_eq!(limit.value.to_bits(), bound.to_bits());
+        assert_eq!(limit.unit, "MPa");
+        assert_eq!(one.standing, Within);
+        if bound == 0.0 {
+            assert_eq!(one.ratio, Ratio::Missing(NoRatio::ZeroLimit));
+        }
+    }
+}
+
+#[test]
+fn the_entered_limit_keeps_the_existing_comparison_unit_and_ratio() {
+    for symbol in ["1", "ratio"] {
+        let run = judged(literal(0.5, "1", "dimensionless"), Some("less_than"), Some(number(1., symbol, "dimensionless")));
+        let one = outcome(&run.evaluations[0]);
+        assert_eq!(one.limit.as_ref().unwrap().unit, "ratio");
+        assert_eq!(one.standing, Within);
+        assert_eq!(one.ratio, Ratio::Formed(0.5));
+        assert!(!one.compared_in_another_unit());
+        assert_eq!(one.value_in_limit_unit, None);
+        assert_eq!(row(&run, 0)["conversion"], "");
+    }
+    for (bound, expected) in [(1.0_f64.next_down(), Exceeding), (1., Within), (1.0_f64.next_up(), Within)] {
+        let run = judged(literal(1.0, "MPa", "stress"), Some("less_than_or_equal"), Some(mpa(bound)));
+        let one = outcome(&run.evaluations[0]);
+        assert_eq!(one.standing, expected);
+        assert_eq!(one.limit.as_ref().unwrap().value.to_bits(), bound.to_bits());
+        assert_eq!(one.ratio.number().unwrap().partial_cmp(&1.), bound.partial_cmp(&1.).map(|order| order.reverse()));
+    }
+}
