@@ -446,3 +446,41 @@ fn a_replay_that_starts_late_still_knows_what_the_earlier_steps_wrote() {
     let refused = rerun(&history, Travel::UndoStep(1)).unwrap_err();
     assert_eq!(refused, "Step 3 depends on a.limit");
 }
+
+impl crate::editor::OpenDocument for Limits {
+    fn replacement_key() -> (String, String) {
+        let mut key = String::with_capacity(262_145);
+        key.push('k');
+        (key, "v".into())
+    }
+
+    fn retained_bytes(&self) -> usize {
+        assert!(self.0.is_empty());
+        0
+    }
+}
+
+#[test]
+fn opening_prices_key_capacity_flags_and_both_step_buffers_without_a_second_model() {
+    let list = catalogue();
+    let mut h = begin(&list);
+    let empty = Limits(BTreeMap::new());
+    let first = h.open_cost("r", &empty).unwrap();
+    assert!(first.retained_open_bytes >= 524_288);
+    for i in 1..=32 {
+        act(&mut h, &near(i));
+    }
+    let old = size_of_val(h.steps.as_slice());
+    assert_eq!(h.steps.capacity(), h.steps.len());
+    let before = h.states.charge();
+    let cost = h.open_cost("r", &empty).unwrap();
+    h.open_other("r", empty).unwrap();
+    let next = h.steps.capacity() * size_of_val(&h.steps[0]);
+    let initial = 4 * size_of_val(&h.steps[0]);
+    let redo = |slots: usize| (slots * size_of::<super::super::Undone>()).next_power_of_two();
+    let added = next - initial + 32 + redo(66_usize) - redo(4);
+    assert_eq!(cost.retained_open_bytes - first.retained_open_bytes, added);
+    assert!(cost.peak_open_bytes >= cost.retained_open_bytes + old);
+    assert_eq!(h.states.charge(), before);
+    assert_eq!(h.states.copies(), 0);
+}

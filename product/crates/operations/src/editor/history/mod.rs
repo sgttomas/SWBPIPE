@@ -1,9 +1,11 @@
 //! Applied editor transactions and selective undo on the native side.
 mod confirmations;
+mod open;
 mod replay;
 mod states;
 mod ties;
 pub(super) use confirmations::Entries;
+pub use open::{OpenCost, OpenDocument};
 
 use super::{Change, Document, Editor, Model};
 use open_pipe_stress_canonical_json::model::Author;
@@ -49,8 +51,9 @@ pub struct Documents {
 }
 
 impl Documents {
-    fn include(&mut self, changes: &[Change]) {
-        for change in changes {
+    fn include<D>(&mut self, transaction: &Transaction<D>) {
+        self.pack |= transaction.opened.is_some();
+        for change in &transaction.changes {
             if change.records.is_empty() {
                 self.pack = true;
             } else {
@@ -65,6 +68,9 @@ impl Documents {
 pub struct StepInfo<'a> {
     pub step: u64,
     pub applied: bool,
+    /// A personal open has no authored edits or operation arguments.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub opened: bool,
     pub author: Author,
     pub request: &'a str,
     pub scope: Option<&'a RequestScope>,
@@ -90,7 +96,13 @@ pub struct Movement {
     pub changes: Vec<Change>,
 }
 
-struct Transaction {
+struct Opened<D> {
+    request: String,
+    document: Arc<D>,
+}
+
+struct Transaction<D> {
+    opened: Option<Opened<D>>,
     scope: Option<RequestScope>,
     changes: Vec<Change>,
     inputs: Vec<Input>,
@@ -105,7 +117,14 @@ struct Dependency {
     input: String,
 }
 
-impl Transaction {
+impl<D> Transaction<D> {
+    fn actor(&self) -> (Author, &str) {
+        match &self.opened {
+            Some(opened) => (Author::Person, &opened.request),
+            None => (self.changes[0].author, &self.changes[0].request),
+        }
+    }
+
     fn edits(&self, id: &str) -> bool {
         self.changes.iter().any(|change| {
             let mut rows = change.records.iter().filter_map(|r| r.after.as_ref().or(r.before.as_ref()));
@@ -114,18 +133,14 @@ impl Transaction {
     }
 
     fn same_request(&self, other: &Self) -> bool {
-        let first = &self.changes[0];
-        let second = &other.changes[0];
-        first.author == second.author
-            && first.request == second.request
-            && self.scope == other.scope
+        self.actor() == other.actor() && self.scope == other.scope
     }
 }
 
 #[derive(Clone)]
-struct Step {
+struct Step<D> {
     applied: bool,
-    transaction: Arc<Transaction>,
+    transaction: Arc<Transaction<D>>,
 }
 
 // Why: The steps applied just before a request was undone were valid together, so they can return.
@@ -140,7 +155,8 @@ struct Undone {
 pub struct History<'a, D> {
     opening: Arc<Editor<'a, D>>,
     current: Editor<'a, D>,
-    steps: Vec<Step>,
+    steps: Vec<Step<D>>,
+    open_cost: Option<OpenCost>,
     redo: Vec<Undone>,
     states: States<D>,
 }
@@ -149,6 +165,7 @@ impl<'a, D: Document> History<'a, D> {
     pub fn new(editor: Editor<'a, D>) -> Self {
         Self {
             states: States::new(&editor),
+            open_cost: None,
             opening: Arc::new(editor.clone()),
             current: editor,
             steps: Vec::new(),
@@ -168,12 +185,14 @@ impl<'a, D: Document> History<'a, D> {
         self.steps.iter().enumerate().map(|(i, entry)| {
             let original = &entry.transaction;
             let mut documents = Documents::default();
-            documents.include(&original.changes);
+            documents.include(original);
+            let (author, request) = original.actor();
             StepInfo {
                 step: number(i),
                 applied: entry.applied,
-                author: original.changes[0].author,
-                request: &original.changes[0].request,
+                opened: original.opened.is_some(),
+                author,
+                request,
                 scope: original.scope.as_ref(),
                 documents,
                 changes: original
@@ -229,18 +248,13 @@ impl<'a, D: Document> History<'a, D> {
                 })?;
         // Why: A confirmation and an assignment can address the same stored value through different arguments.
         let mut dependencies = BTreeMap::new();
-        let last_writer = |key: &(String, String)| {
-            self.steps.iter().rposition(|step| {
-                step.applied && step.transaction.dependencies.get(key).is_some_and(|d| d.written)
-            })
-        };
         for change in changes.iter().filter(|c| c.records.is_empty()) {
             for field in change.entries.keys() {
                 let key = D::history_key(&change.operation, &change.target, field);
                 let parent = D::history_parent(&change.operation, &change.target, field);
                 let input = || format!("{}.{field}", change.target);
                 let since = parent.and_then(|parent| {
-                    let previous = last_writer(&parent);
+                    let previous = self.last_writer(&parent);
                     let seen = dependencies.entry(parent).or_insert_with(|| Dependency {
                         written: false,
                         since: None,
@@ -250,7 +264,7 @@ impl<'a, D: Document> History<'a, D> {
                     if seen.written { Some(self.steps.len()) } else { previous }
                 });
                 // Why: A replacement starts a new chain even when both documents use the same name.
-                let previous = last_writer(&key).filter(|i| Some(*i) >= since);
+                let previous = self.last_writer(&key).filter(|i| Some(*i) >= since);
                 let value = dependencies.entry(key).or_insert_with(|| Dependency {
                     written: true,
                     since,
@@ -261,13 +275,15 @@ impl<'a, D: Document> History<'a, D> {
             }
         }
         let record = Transaction {
+            opened: None,
             ties: Ties::new(&changes, self.applied()),
             scope,
             inputs,
             changes: changes.clone(),
             dependencies,
         };
-        self.push(next, record);
+        self.current = next;
+        self.push(record);
         Ok(changes)
     }
 
@@ -283,27 +299,34 @@ impl<'a, D: Document> History<'a, D> {
             self.current
                 .prepare_import(author, request, file, source_record, creation)?;
         let input = Input::new(next.model(), &call, Capture::default(), Some(origin));
-        self.push(
-            next,
-            Transaction {
-                scope: None,
-                ties: Ties::new(std::slice::from_ref(&change), self.applied()),
-                inputs: vec![input],
-                changes: vec![change.clone()],
-                dependencies: BTreeMap::new(),
-            },
-        );
+        self.current = next;
+        self.push(Transaction {
+            opened: None,
+            scope: None,
+            ties: Ties::new(std::slice::from_ref(&change), self.applied()),
+            inputs: vec![input],
+            changes: vec![change.clone()],
+            dependencies: BTreeMap::new(),
+        });
         Ok(change)
     }
 
-    fn push(&mut self, next: Editor<'a, D>, record: Transaction) {
+    fn last_writer(&self, key: &(String, String)) -> Option<usize> {
+        self.steps.iter().rposition(|step| {
+            step.applied && step.transaction.dependencies.get(key).is_some_and(|d| d.written)
+        })
+    }
+
+    fn push(&mut self, record: Transaction<D>) {
         self.steps.push(Step {
             applied: true,
             transaction: Arc::new(record),
         });
         let step = self.steps.len() - 1;
-        self.states.add(step, &next, self.documents(&[step]).pack);
-        self.current = next;
+        // Why: An open already holds its snapshot. Caching it again would also copy the model index.
+        if self.steps[step].transaction.opened.is_none() {
+            self.states.add(step, &self.current);
+        }
     }
 
     fn applied(&self) -> Vec<bool> {
@@ -335,7 +358,7 @@ impl<'a, D: Document> History<'a, D> {
             }
             Travel::UndoRequest(step) => {
                 let anchor = &self.steps[self.index(step)?].transaction;
-                if anchor.changes[0].author != Author::Assistant {
+                if anchor.actor().0 != Author::Assistant {
                     return Err("Select a step of an assistant request".into());
                 }
                 self.steps
@@ -361,7 +384,7 @@ impl<'a, D: Document> History<'a, D> {
     fn documents(&self, selected: &[usize]) -> Documents {
         let mut affected = Documents::default();
         for &index in selected {
-            affected.include(&self.steps[index].transaction.changes);
+            affected.include(&self.steps[index].transaction);
         }
         affected
     }
@@ -386,12 +409,7 @@ impl<'a, D: Document> History<'a, D> {
         for &i in &selected {
             live[i] = action.redo();
         }
-        let mut states = self.states.clone();
-        let restored = self.replay(&live, Some(&mut states));
-        let (restored, _) =
-            restored.map_err(|fault| self.resolve(fault, &selected, action.redo()))?;
-        // Why: The text of the new state must exist before that state replaces the present one.
-        restored.model.stored();
+        self.restore(&live, &selected, action.redo())?;
         let movement = Movement {
             author,
             request: request.to_owned(),
@@ -409,17 +427,22 @@ impl<'a, D: Document> History<'a, D> {
             }
             self.redo.retain(|g| !g.steps.is_empty());
         } else {
-            let before = (0..self.steps.len()).filter(|&i| self.steps[i].applied);
+            // Why: Only a request spanning multiple steps needs its prior selection for advice.
+            let before = if selected.len() > 1 {
+                (0..self.steps.len())
+                    .filter(|&i| self.steps[i].applied)
+                    .collect()
+            } else {
+                Vec::new()
+            };
             self.redo.push(Undone {
                 steps: selected.clone(),
-                before: before.collect(),
+                before,
             });
         }
         for i in selected {
             self.steps[i].applied = action.redo();
         }
-        self.states = states;
-        self.current = restored;
         Ok(movement)
     }
 }
