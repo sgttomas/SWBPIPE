@@ -51,7 +51,11 @@ function NewInput({operation,profiles,position,level}:{
     const values:Record<string,unknown>={};
     if (level) values.profile=chosen(data,profile,profiles);
     for (const key of fields) {
-      if (data.get(key) || data.get(key+"Unit")) values[key]=quantity(data,key);
+      const value=data.get(key);
+      const unit=data.get(key+"Unit");
+      if (!value && !unit) continue;
+      if (!value || !unit) throw Error(quantities[key].title+(unit ? "" : " unit")+" is required.");
+      values[key]=quantity(data,key);
     }
     if (level && (!values.elevation || (!values.pressure && !values.speed))) {
       throw Error("Enter an elevation and a pressure or speed, each with a unit.");

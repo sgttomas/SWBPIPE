@@ -26,7 +26,13 @@ test("a profile starts empty and does not invent density or a drag coefficient",
   enter("Datum elevation","-3.25");
   await click("Create wind profile");
   assert.equal(calls.length,0);
+  assert.match(screen.getByRole("alert").textContent!,/Datum elevation unit/);
+  enter("Datum elevation","");
   enter("Datum elevation unit","m");
+  await click("Create wind profile");
+  assert.equal(calls.length,0);
+  assert.match(screen.getByRole("alert").textContent!,/Datum elevation is required/);
+  enter("Datum elevation","-3.25");
   await click("Create wind profile");
   assert.deepEqual(calls[0].changes,[{id:"entry-0",operation:"create_wind_input",arguments:{
     record:"wind_profile",target:"\ufeff",position:0,values:{datum_elevation:{value:-3.25,unit:"m"}}
@@ -46,6 +52,7 @@ test("a level needs an explicit profile, elevation and wind data with units",asy
   enter("Wind surface pressure","0.37");
   await click("Create wind level");
   assert.equal(calls.length,0);
+  assert.match(screen.getByRole("alert").textContent!,/Wind surface pressure unit/);
   enter("Wind surface pressure unit","kPa");
   control("Profile for level").value=a;
   await click("Create wind level");
