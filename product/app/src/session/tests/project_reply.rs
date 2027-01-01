@@ -31,7 +31,7 @@ fn project_history_retains_its_grant_through_the_encoded_reply() {
             pool.reserved_total() - before
         })
         .unwrap();
-    let read = || session.window_with_reply(READ, &raw, &|_| unreachable!());
+    let read = || session.window_with_reply(READ, &raw, &|_| unreachable!(), &mut None);
     let (answer, measured) = measure(read);
     let answer = answer.unwrap();
     let held = pool.reserved_total() - before;

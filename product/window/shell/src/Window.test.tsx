@@ -686,3 +686,80 @@ windowTest("direct command and grouped geometry changes cannot bypass a fresh pr
   assert.equal(calls.at(-1)?.name,"check_changes");
   assert.match(screen.getByRole("alert").textContent!,/model changed/);
 });
+
+for (const late of [false, true]) for (const failed of [false, true]) {
+  windowTest(`project-only ${failed ? "failure" : "notice"} delivered ${late ? "after" : "before"} replacement`, async () => {
+    let finish!: () => void;
+    let updates = 0;
+    let ended = 0;
+    const { session, emit } = await trial({inspect:service("Inspect")}, () => new Promise((resolve, reject) => {
+      finish = () => failed ? reject("Bad\0choice") : resolve("Chosen");
+    }));
+    const scoped: Panel = {...panel, directCommands:new Map([["inspect", () => ({
+      projectOnly:true,
+      complete(reply) {
+        ended++;
+        return {message:String(reply),detail:"Old choice",update() {
+          updates++;
+          return {note:"Details", warning:"Warning"};
+        }};
+      },
+      fail() { ended++; },
+    })]])};
+    render(<Window session={session} additions={[scoped]}/>);
+    const menu = screen.getByRole("button",{name:"Commands"});
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole("menuitem",{name:"Inspect"}));
+    if (!late) {
+      await act(async () => finish());
+      act(() => emit({event:"view",view:view(2)}));
+      if (failed) assert.match(screen.getByRole("alert").textContent!, /Bad\\u0000choice/);
+      else {
+        assert.ok(screen.getByTitle("Old choice"));
+        assert.match(screen.getByRole("status",{name:"Commands"}).textContent!,/Chosen.*Details.*Warning/);
+        assert.ok(updates > 0);
+      }
+    }
+    const before = updates;
+    act(() => emit({event:"view",view:view(3),opened_at:3}));
+    if (late) await act(async () => finish());
+    assert.equal(ended,1);
+    assert.equal(updates,before);
+    assert.equal(menu.hasAttribute("disabled"),false);
+    assert.equal(screen.getByRole("status",{name:"Commands"}).textContent,"");
+    assert.equal(screen.queryAllByTitle("Old choice").length,0);
+    assert.equal(screen.queryAllByRole("alert").length,0);
+  });
+}
+
+windowTest("a direct command that throws before dispatch cannot leave an alert in a replacement project",async()=>{
+  const {session,emit,calls}=await trial({inspect:service("Inspect")});
+  const scoped:Panel={...panel,directCommands:new Map([["inspect",()=>{
+    throw Error("Synthetic choice already active");
+  }]])};
+  render(<Window session={session} additions={[scoped]}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Commands"}));
+  fireEvent.click(screen.getByRole("menuitem",{name:"Inspect"}));
+  assert.equal(calls.some(c=>c.name==="inspect"),false);
+  act(()=>emit({event:"view",view:view(2)}));
+  assert.match(screen.getByRole("alert").textContent!,/Synthetic choice already active/);
+  act(()=>emit({event:"view",view:view(3),opened_at:3}));
+  assert.equal(screen.queryAllByRole("alert").length,0);
+});
+
+windowTest("command errors distinguish hidden controls and literal escape markers from ordinary line breaks",async()=>{
+  const cases=[
+    ["First line.\r\n\tSecond line.","First line.\r\n\tSecond line."],
+    ["A\u0007\u001B\u007F\u009FB",'(escaped) "A\\u0007\\u001b\\u007F\\u009FB"'],
+    ['(escaped) "A\\u0007B"','(escaped) "(escaped) \\"A\\\\u0007B\\""'],
+  ];
+  let reason="";
+  const {session}=await trial({inspect:service("Inspect")},()=>{throw reason;});
+  render(<Window session={session} additions={[]}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Commands"}));
+  for (const [message,expected] of cases) {
+    reason=message;
+    await act(async()=>fireEvent.click(screen.getByRole("menuitem",{name:"Inspect"})));
+    assert.equal(screen.getByRole("alert").firstChild?.textContent,expected);
+  }
+});

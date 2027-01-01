@@ -201,12 +201,14 @@ fn respond<R: Runtime>(invoke: Invoke<R>, show: Show<R>, open: Open<R>) {
         tauri::ipc::InvokeBody::Raw(raw) => std::str::from_utf8(raw).map_err(|e| e.to_string()),
         _ => Err("Submit the original UTF-8 request bytes".to_string()),
     };
+    // Why: A personal inspection can return a large snapshot or diagnostic. Keep both charged through delivery.
+    let mut inspection = None;
     let reply = input.and_then(|raw| {
         use crate::services::Prompt;
         desktop.window_with_reply(invoke.message.command(), raw, &|prompt| match prompt {
             Prompt::Save(dialog) => choose(view.app_handle(), dialog, show),
             Prompt::Open { dialog, loss } => open(view.app_handle(), dialog, loss),
-        })
+        }, &mut inspection)
     });
     match reply {
         Ok(reply) if !reply.reserved() => invoke.resolver.resolve(reply.into_value()),
@@ -216,6 +218,7 @@ fn respond<R: Runtime>(invoke: Invoke<R>, show: Show<R>, open: Open<R>) {
         },
         Err(reason) => invoke.resolver.reject(reason),
     }
+    drop(inspection);
 }
 
 pub(crate) fn choose<R: Runtime>(
