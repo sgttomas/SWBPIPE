@@ -53,20 +53,23 @@ fn reason(mut error: AtomicSaveError) -> ProjectError {
     ProjectError::File(FileError::Write(error))
 }
 
-// Why: The hash is of the bytes on disk, not of the bytes the save meant to write.
-fn hash(path: &Path) -> io::Result<(String, u64)> {
-    let mut file = File::open(path)?;
+// Why: The receipt must cover exactly the file length observed when the stage reopened.
+fn hash(mut file: impl Read, mut remaining: u64) -> io::Result<String> {
     let mut digest = Sha256::new();
     let mut buffer = vec![0; 256 * 1024];
-    let mut bytes = 0;
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            return Ok((format!("{:x}", digest.finalize()), bytes));
-        }
+    while remaining > 0 {
+        let count = remaining.min(buffer.len() as u64) as usize;
+        file.read_exact(&mut buffer[..count])?;
         digest.update(&buffer[..count]);
-        bytes += count as u64;
+        remaining -= count as u64;
     }
+    if file.read(&mut buffer[..1])? != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "The staged project grew after it was checked. Use Save As and choose a new name.",
+        ));
+    }
+    Ok(format!("{:x}", digest.finalize()))
 }
 
 struct Request<'a, M> {
@@ -360,11 +363,11 @@ impl Store {
                 .map_err(failed)?;
             let checked = Store::attached::<M>(temporary, memory, fixed);
             self.trusted().map_err(failed)?;
-            let (reopened, held, _) = checked.map_err(failed)?;
+            let (reopened, held, bytes) = checked.map_err(failed)?;
             if held.stored() != model.stored() {
                 return Err(io::Error::other("The new file holds another model."));
             }
-            let (sha256, bytes) = hash(temporary)?;
+            let sha256 = hash(File::open(temporary)?, bytes)?;
             self.trusted().map_err(failed)?;
             changed_file::settled(destination)?;
             // Why: The rename follows at once, so only the file recognised at the start is replaced.
@@ -463,4 +466,21 @@ fn a_rewrite_stops_the_copy_on_either_side_of_each_step() {
             result.unwrap();
         }
     }
+}
+
+#[test]
+fn project_receipt_requires_every_reopened_byte_and_no_more() {
+    // Why: A successful read can reach EOF without reporting an I/O error.
+    let input = vec![0x5a; 256 * 1024 + 17];
+    let expected = input.len() as u64;
+    assert_eq!(
+        hash(input.as_slice(), expected).unwrap(),
+        format!("{:x}", Sha256::digest(&input))
+    );
+    let short = hash(&input[..input.len() - 1], expected);
+    let extra = hash(input.as_slice(), expected - 1);
+    assert!(
+        short.is_err() && extra.is_err(),
+        "short read {short:?}, extra byte {extra:?}"
+    );
 }
