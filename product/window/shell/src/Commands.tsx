@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { documentSave, saveAsHint } from "./features/model-file/modelDocumentSave.js";
 import type { CommandNotice, DirectCommand } from "./panels.js";
 import { revisions, type Revisions, type Session } from "./session.js";
 
@@ -34,7 +35,7 @@ export function Commands({ session, directCommands }: {
   const [preview,setPreview] = useState<Preview>();
   const generation = useRef(0);
   const [notice, setNotice] = useState<CommandNotice>();
-  const [failure, setFailure] = useState("");
+  const [failure, setFailure] = useState<{name:string; reason:string}>();
   useEffect(() => {
     const signal = notice?.until;
     if (!signal) return;
@@ -49,13 +50,13 @@ export function Commands({ session, directCommands }: {
     setShow(false);
     setFilter("");
     setInput(undefined);
-    setFailure("");
+    setFailure(undefined);
   };
   const send = async (name: string, args: string, expected: Revisions, observe?: DirectCommand) => {
     if (pending.current) return;
     pending.current = true;
     setNotice(undefined);
-    setFailure("");
+    setFailure(undefined);
     setBusy(true);
     let action: ReturnType<DirectCommand> | undefined;
     try {
@@ -89,7 +90,7 @@ export function Commands({ session, directCommands }: {
     } catch (error) {
       setPreview(undefined);
       const reason = error instanceof Error ? error.message : String(error ?? "");
-      setFailure(reason.trim() ? String(error) : caption(name) + " failed");
+      setFailure({name, reason:reason.trim() ? String(error) : caption(name) + " failed"});
       action?.fail(error);
     } finally {
       pending.current = false;
@@ -97,8 +98,9 @@ export function Commands({ session, directCommands }: {
     }
   };
   const extra = notice?.update?.(session.snapshot());
+  const description = (name:string, text:string) => documentSave(name) ? "Save As · " + saveAsHint + " " + text : text;
   const choices = [...session.offered].filter(([name, info]) => name !== "solve"
-    && (caption(name) + " " + info.description).toLowerCase().includes(filter.trim().toLowerCase()));
+    && (caption(name) + " " + description(name, info.description)).toLowerCase().includes(filter.trim().toLowerCase()));
   return <div className="commands" aria-busy={busy} onKeyDown={event => {
     if (event.key === "Escape" && show) { event.preventDefault(); close(); }
   }}>
@@ -140,16 +142,29 @@ export function Commands({ session, directCommands }: {
           onChange={event => setFilter(event.currentTarget.value)} />
         <div role="menu" aria-label="Available commands">
           {choices.map(([name, info]) => (
-            <button key={name} role="menuitem" type="button" aria-label={caption(name)} disabled={busy} onClick={() => {
+            <button key={name} role="menuitem" type="button" aria-label={caption(name)}
+              aria-describedby={documentSave(name) ? name + "-hint" : undefined} disabled={busy} onClick={() => {
               if (info.operation || (info.arguments && Object.keys(info.arguments).length)) {
                 setInput({ name, expected: revisions(session.snapshot()) });
               } else void send(name, "{}", revisions(session.snapshot()), directCommands.get(name));
-            }}><span>{caption(name)}</span><small>{info.description}</small></button>
+            }}>
+              {documentSave(name) ? <>
+                <span id={name + "-caption"}>{caption(name)}</span>
+                <small id={name + "-hint"} aria-labelledby={name + "-caption"}>{description(name, info.description)}</small>
+              </> : <><span>{caption(name)}</span><small>{info.description}</small></>}
+            </button>
           ))}
         </div>
         {!choices.length && <p>No matching commands.</p>}
       </>}
     </div>}
-    {failure && <div className="command-error" role="alert">{failure}<button type="button" onClick={() => setFailure("")}>Dismiss</button></div>}
+    {failure && <div className="command-error" role="alert">
+      {documentSave(failure.name) ? <div>
+        <strong id="save-message">Save message</strong>
+        <div aria-labelledby="save-message">{failure.reason}</div>
+        <p>Your work stays open. To retry, dismiss this message and choose {caption(failure.name)} again.</p>
+      </div> : failure.reason}
+      <button type="button" onClick={() => setFailure(undefined)}>Dismiss</button>
+    </div>}
   </div>;
 }

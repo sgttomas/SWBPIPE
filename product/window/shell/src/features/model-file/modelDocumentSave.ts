@@ -4,6 +4,12 @@ import { diagnosticList } from "./diagnosticList.js";
 import { declaredSolves } from "./recordedSolves.js";
 import { confirmed, confirmedProject, type ProjectIdentity, type ProjectReceipt, type Receipt } from "./storedDocumentExport.js";
 
+export const saveAsHint = "Choose a new name. Existing files cannot be replaced.";
+
+export function documentSave(name: string) {
+  return name === "save_model" || name === "save_project";
+}
+
 type Confirmation = {
   summary: string; revision: number; file: ProjectIdentity; uncertain?: boolean;
   project?: {solves: number; missing: readonly string[]};

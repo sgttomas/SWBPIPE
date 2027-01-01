@@ -107,7 +107,7 @@ function History(props:PanelProps) {
       </> : <p role="alert">This solve is no longer in the open project.</p>}
     </> : <>
       <Reading label="Project history" text={states.length + (states.length === 1 ? " model state" : " model states")}/>
-      {!states.length ? <p>No states recorded. Save the project or complete a solve to start its history.</p>
+      {!states.length ? <p>No states recorded. Save the project under a new name or complete a solve to start its history.</p>
         : <ol className="model-history-list">{states.map((item,i) =>
           <StateRow key={item.state} state={item} index={i} current={item.state === open} inspect={choose}/>)}</ol>}
     </>}
