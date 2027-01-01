@@ -449,6 +449,11 @@ mod mac {
             Ok(())
         }
 
+        fn model_reader(&mut self, _: &Path) -> io::Result<impl Read> {
+            // Why: filled retained the read handle for the same file before the writer closed.
+            self.reader()
+        }
+
         fn sync_temp(&mut self, file: &File) -> io::Result<()> {
             file.sync_all()?;
             self.synced = Some(file.metadata()?);

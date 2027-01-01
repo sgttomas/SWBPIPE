@@ -94,14 +94,9 @@ impl Project {
             }
             Ok(next)
         };
-        let (replaced, durability, next) = atomic_save::place(
-            destination,
-            operations,
-            atomic_save::write_bytes(bytes),
-            confirm,
-            &mut io::stderr(),
-        )
-        .map_err(|error| ProjectError::File(FileError::Write(error)))?;
+        let (replaced, durability, next) =
+            atomic_save::write_model(destination, bytes, operations, confirm, &mut io::stderr())
+                .map_err(|error| ProjectError::File(FileError::Write(error)))?;
         if let Some(mut origin) = next {
             origin.path = destination.to_owned();
             store.origin = Some(origin);

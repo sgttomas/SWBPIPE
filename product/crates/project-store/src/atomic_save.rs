@@ -239,6 +239,9 @@ pub(crate) trait AtomicSaveIo {
     fn write_all(&mut self, temp: &mut File, bytes: &[u8]) -> io::Result<()> {
         temp.write_all(bytes)
     }
+    fn model_reader(&mut self, path: &Path) -> io::Result<impl io::Read> {
+        File::open(path)
+    }
     fn filled(&mut self, _: &Path) -> io::Result<()> {
         Ok(())
     }
@@ -397,20 +400,49 @@ pub(crate) fn write(
     operations: &mut impl AtomicSaveIo,
     log: &mut impl Write,
 ) -> Result<(bool, Durability), AtomicSaveError> {
-    place(
-        destination,
-        operations,
-        write_bytes(bytes),
-        |_, _| Ok(()),
-        log,
-    )
-    .map(|(replaced, durability, ())| (replaced, durability))
+    write_model(destination, bytes, operations, |_, _| Ok(()), log)
+        .map(|(replaced, durability, ())| (replaced, durability))
 }
 
-pub(crate) fn write_bytes<I: AtomicSaveIo>(
+// Why: The open checks validated these exact bytes. A different valid model must also fail.
+pub(crate) fn write_model<T>(
+    destination: &Path,
     bytes: &[u8],
-) -> impl FnOnce(&mut I, &mut File, &Path) -> io::Result<()> {
-    move |operations, file, _| operations.write_all(file, bytes)
+    operations: &mut impl AtomicSaveIo,
+    confirm: impl FnOnce(&Path, Option<&fs::Metadata>) -> io::Result<T>,
+    log: &mut impl Write,
+) -> Result<(bool, Durability, T), AtomicSaveError> {
+    place_admitting(
+        destination,
+        operations,
+        |io, file, _| io.write_all(file, bytes),
+        |path, prior, io| {
+            verify_model(io.model_reader(path)?, bytes)?;
+            confirm(path, prior)
+        },
+        log,
+    )
+}
+
+fn verify_model(mut reader: impl io::Read, expected: &[u8]) -> io::Result<()> {
+    let mismatch = || {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "The staged file differs from the model.",
+        )
+    };
+    let mut buffer = [0; 8192];
+    for chunk in expected.chunks(buffer.len()) {
+        let actual = &mut buffer[..chunk.len()];
+        reader.read_exact(actual)?;
+        if actual != chunk {
+            return Err(mismatch());
+        }
+    }
+    if reader.read(&mut buffer[..1])? != 0 {
+        return Err(mismatch());
+    }
+    Ok(())
 }
 
 pub(crate) fn place<I: AtomicSaveIo, T>(
