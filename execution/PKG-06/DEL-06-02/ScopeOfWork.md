@@ -65,9 +65,11 @@ Outputs:
   MOD-25, the window shell. Planned code locations:
   `product/crates/project-store/`, `product/app/` and `product/window/shell/`
   (`execution/PRODUCT_STRUCTURE.md`, Locations). Serves SOW-155 and SOW-166.
-- **OUT-002** — Backup on overwrite, using the atomic writer, in MOD-14 at
-  `product/crates/project-store/`: before a file is written over, a backup of
-  it is kept. MOD-19 routes every overwrite through MOD-14 first. Serves SOW-167.
+- **OUT-002** — File protection in MOD-14's atomic writer at
+  `product/crates/project-store/`. MOD-19 requires every current
+  writer to refuse an occupied name and request Save As to a new one.
+  For any future safe overwrite it routes the file through MOD-14 first
+  for an exact backup in SWBPIPE's own local folder only. Serves SOW-167.
 - **OUT-003** — The checks that show OUT-001 and OUT-002: the recovery and
   backup tests, which are this piece's targeted regression checks, and this
   piece's step file for the real-window runner, in this piece's own folder
@@ -119,7 +121,8 @@ Claims:
     `apps/desktop/src-tauri/src/backup.rs` and
     `apps/desktop/src-tauri/src/atomic_report_package_save.rs` at
     `a47e75ffc9`. DEL-06-04 moves the writer first. This piece moves
-    `backup.rs` and keeps the replaced bytes on each overwrite. The
+    `backup.rs` and tests it separately. Keep the exact prior bytes for
+    any future overwrite under REQ-005. The
     backup's macOS file-cloning call is `fclonefileat` (`apps/desktop/src-tauri/src/backup.rs:363`), and
     the model file's save calls the atomic writer
     (`apps/desktop/src-tauri/src/model_document_save.rs:415`).
@@ -131,11 +134,11 @@ Claims:
     through crash recovery (REQ-013).
 - **CLM-004** — The comparison with the earlier version's recorded results.
   Under section 15, run both PRD/CON-01 and PRD/CON-02 through the changed
-  numerical paths, including separate reads of overwritten projects and
-  recovered results. Release nothing here. Honour only individual results
-  already released by case, quantity and requirement with independent
-  evidence. No state is released. Refer uncovered results and changed
-  states to the owner, with the check unmet.
+  numerical paths, including separate reads after Save As, after each
+  supported overwrite and after recovery. Release nothing here. Honour
+  only individual results already released by case, quantity and
+  requirement with independent evidence. No state is released. Refer
+  uncovered results and changed states to the owner, with the check unmet.
 - **CLM-005** — What neighbouring pieces own, which a builder might take for
   this piece's: the operations, their one list and the recording of each
   change's author, request and origin (IF-08) are `DEL-05-02`'s; the change
@@ -149,7 +152,8 @@ Claims:
   native side that holds the open model, the boundary IF-22 and the
   capability list IF-29 itself are `DEL-10-01`'s; the window shell and IF-28
   are `DEL-10-06`'s; the CAEPIPE model file's export with its atomic write,
-  use of this backup and read-back (P-42) is `DEL-09-01`'s; refusing the assistant the
+  read-back and prior backup for any future replacement (P-42) is
+  `DEL-09-01`'s. Refusing the assistant the
   acts on files in its tools (IF-25, which "makes no file") is `DEL-11-01`'s;
   showing the assistant's changes to the person is `DEL-11-04`'s; the
   containment checks that nothing leaves the machine but the provider
@@ -171,6 +175,19 @@ Claims:
   (decomposition section 19, "Tolerances"; DL-50).
 - **CLM-007** — A miss a piece did not cause, as Agent 0 settled it: "A piece is stopped by an expected value that agreed at its base and misses at its head, and by a miss at its base that is larger at its head. A miss present and no larger at both is reported by name with both values and stays unmet for the product; it stops the piece unless it is on a list of misses the owner has let stand for the time being, kept in the repository with the owner's decision beside each entry. Nothing goes on that list except by the owner's decision, which CON-02 already brings about: the measurement reports each miss to the owner with its cause. A miss on the list that grows fails." Its reason: "letting a known miss stand is accepting a risk, which is the owner's; and without such a list CON-04's check could pass no change while any inherited miss exists." The authority: `AGENTS.md`, "The owner's" (HELP_HUMAN "may settle a matter of precision or detail that cannot otherwise be resolved, by a practical resolution within normative engineering practice, recording the resolution and its reason in the governing scope"). It concerns PRD/CON-02's expected values only; the comparison with the earlier version's recorded results under PRD/CON-01 stays blocking (AC-010). DEL-02-01 keeps that list with its references and applies it in the comparison. Only the owner adds or removes entries.
  — DEL-02-01 keeps the inherited-miss list with the references and the comparison reads it. A new, growing or unlisted expected-value miss stops the work. A listed miss no larger than at base is reported by name with both values and remains unmet for the product. Only the owner adds or removes entries, with the decision beside each, because accepting risk is reserved to the owner. No exception applies to PRD/CON-01.
+- **CLM-008** — On 31 December 2026 the owner decided, “Keep the strict
+  guarantee. Require Save As to a new name whenever a safe overwrite
+  cannot be guaranteed.” No current writer can guarantee an exact
+  prior backup through replacement. All must refuse occupied names.
+  A last check followed by overwrite can miss another program's final
+  write. Inspection after exchange is too late, even if the files are
+  swapped back. None of these methods is allowed. A future replacement
+  requires independent evidence of the guarantee before use. Keep each
+  backup in SWBPIPE's own local folder only, never beside a destination.
+  The separate demonstrations on project, CSV, report and rule pack in
+  decomposition §16 remain due. Refusal, saving under a new name and a
+  separate test of the backup operation cannot establish an overwrite.
+
 Not settled by the sources, and stated here as such:
 
 - Whether recovery is offered to the person after a crash, for the person
@@ -184,16 +201,7 @@ Not settled by the sources, and stated here as such:
 - What becomes of recovery data once the work is saved, or once the person
   declines to recover it.
 - How many backups are kept, and for how long.
-- What SWBPIPE tells the person, or offers, when it cannot make a backup
-  before overwriting a file. That it does not then overwrite the file is
-  settled (REQ-005).
 - What the window shows of backups.
-- Idea, not a requirement: macOS can exchange two files in one step
-  (`renamex_np` with `RENAME_SWAP`). A save that exchanged the new file with
-  the one at the chosen place would still have the replaced file. It could
-  check that file after the exchange and put it back if it was not the one
-  expected. That would close the gap DEL-06-01's CLM-011 states, and the
-  replaced file could serve as the backup.
 
 ## Completion and Reliance Basis — Epistemology
 
@@ -240,26 +248,47 @@ Not settled by the sources, and stated here as such:
   for recovery. Source: IF-22, what must hold ("The window holds no model of
   its own"; section 14); decomposition section 17 (one native authority
   holds the open model, its history and its results).
-- **REQ-005** — Whenever SWBPIPE writes a project file over an existing
-  file, it first keeps a backup of the file replaced: a copy holding that
-  file exactly as it was. It does so every time, with no setting for the
-  person to turn on, wherever the file replaced lies, on the volume that
-  holds SWBPIPE's own folder or another. It does not write over a file of
-  which it has not kept a backup: when the backup cannot be made, the file
-  is left as it was. The backup is kept on the person's machine, in
-  SWBPIPE's own folder, not in the project file, and is never sent anywhere.
-  The atomic writer in MOD-14 is where this is done. Source: PRD/REQ-081;
-  SOW-167 ("SWBPIPE keeps a backup when it overwrites a file"); P-28b
-  ("Backs up the file about to be overwritten, every time");
-  `Deliverables.csv`, DEL-06-02. PRD/REQ-080 and decomposition section 12.
-- **REQ-006** — Every file SWBPIPE writes over keeps a backup as REQ-005
-  says. The files the requirements have SWBPIPE write are the project file
-  (PRD/REQ-080), rule pack files (PRD/REQ-050), the CAEPIPE model file
-  (PRD/REQ-060), results tables as CSV (PRD/REQ-043), the hanger schedule
-  saved as a table (PRD/REQ-022) and the report as a PDF (PRD/REQ-082).
-  Include any other overwrite, including a library writer if provided.
-  MOD-19 applies the same MOD-14 backup before every replacement, even
-  for later writers (section 15, PRD/REQ-081, SOW-167). DEL-09-01 checks
+- **REQ-005** — Protect the project file in MOD-14's atomic writer. With
+  installed settings and no opt-in, on the volume holding SWBPIPE's
+  own folder and every other volume, refuse any occupied destination
+  and direct the person to Save As with a new name (CLM-008).
+  Write the whole file privately on the destination volume. Flush it,
+  sync it to disk, successfully close the writing handle and verify
+  the staged file, including any required re-open check. Only then
+  place it atomically and exclusively. Placement itself must fail if
+  the name is taken, even at that instant. After placement attempt a
+  bounded folder sync. If it fails or cannot complete, log it and report
+  the file saved with durability uncertain. Never retry placement or
+  remove a file at the chosen name as cleanup.
+  On cancellation, conflict, refusal or failure preserve the source file,
+  the open model and pack, history, unsaved changes and each document's
+  clean or changed status, the original destination and any new claimant.
+  Leave a still-free name empty on failure before placement. Keep the
+  work available to save. Report any completed placement accurately.
+  No current writer may overwrite. Before adding replacement, prove
+  independently that the writer first keeps and verifies an exact copy
+  of the existing file and guarantees through replacement that it is
+  replacing that very file and those bytes. If either step fails, refuse.
+  Never check then overwrite, exchange and swap back, or use after-the-fact
+  inspection as proof. Each backup stays in a separate file in SWBPIPE's
+  own local folder on the person's machine, never in the project, beside
+  any destination or sent anywhere.
+  Basis in PRD/REQ-080 and REQ-081, SOW-167, P-28b, `Deliverables.csv`
+  DEL-06-02 and decomposition §12.
+- **REQ-006** — MOD-19 applies REQ-005 to every file saved or exported
+  for the person. Every current writer must refuse occupied names and
+  require Save As to a new name. All require successful private staging,
+  flush, file sync, close and verification before exclusive placement,
+  then bounded folder sync and truthful reporting of uncertainty.
+  Cover the model (DEL-06-04), project (PRD/REQ-080), rule pack
+  (PRD/REQ-050), CAEPIPE MBF and accompanying files (PRD/REQ-060),
+  results CSV including support summaries (PRD/REQ-043),
+  recorded rule outcomes CSV
+  (DEL-08-01), hanger schedule (PRD/REQ-022), side-by-side CSV
+  (DEL-09-03), report PDF (PRD/REQ-082) and any other writer, including
+  a library writer if provided. Route every future safe replacement
+  through the same prior MOD-14 backup in SWBPIPE's own local folder
+  only, with no sidecar (§15, PRD/REQ-081, SOW-167). DEL-09-01 checks
   its export through this path when it lands.
 - **REQ-007** — Each capability this piece adds to the one capability list
   (IF-29) that opens or deletes recovery data or a backup is declared for the
@@ -340,15 +369,15 @@ Not settled by the sources, and stated here as such:
 - **AC-002** — On the same two models, the recovered change history equals the change history just before the crash: the same changes in the same order, the same position in it with the undone change still waiting to be redone, each change with the same author, request and origin of its values, the same request groups, and the same marks on values the assistant entered. Verified by VER-001 and VER-011.
 - **AC-003** — While unsaved work is held for recovery, after the crash and after recovery, the project file is byte for byte as at its last save and, read by its own reader together with whatever lies beside it in its folder, holds the model as saved; with the recovery data in SWBPIPE's own folder removed, SWBPIPE neither offers nor restores any of the unsaved work; after recovery and the person's save, the reopened file holds the recovered model. Verified by VER-002.
 - **AC-004** — Unsaved work is held for recovery, and recovered, by the native side with no window running, and no code of the window supplies a model for recovery; no recovery data or backup is written outside SWBPIPE's own folder or into the project file, or sent over any connection. Verified by VER-001 and VER-007.
-- **AC-005** — Writing a project file over an existing file three times in succession, starting from a file SWBPIPE did not write, with SWBPIPE's settings as installed, and once more over a file on a volume other than the one holding SWBPIPE's own folder, keeps at each overwrite a backup equal, byte for byte, to the file that overwrite replaced; each backup is a file of its own in SWBPIPE's own folder; and the project file written each time reopens to the model saved. Verified by VER-003 and VER-011.
-- **AC-006** — In the real window, after a simulated crash and a restart, the person recovers the unsaved work, which includes a change the assistant made, accepting it where it is offered; the window shows the value the person entered and the value the assistant changed before the crash, each with its label, equal to them; the project file holds the assistant's change only once the person saves; and writing the project over its file from the window then keeps a backup equal to the file replaced. Verified by VER-005.
-- **AC-007** — For each kind of file REQ-006 lists as written by SWBPIPE, writing it over an existing file keeps a backup equal to the file replaced. An unavailable backup prevents replacement for every writer. Verified by VER-012.
+- **AC-005** — With installed settings choose a file SWBPIPE did not write, then each preceding save, for three different models in succession. Repeat on another volume. Each current attempt refuses the occupied name, leaves that file intact and succeeds under a new name. Reopen each save to the intended model. Independently require MOD-14 to keep each prior file byte for byte in a separate file in SWBPIPE's own local folder on both trials and to report a blocked copy. Any future supported replacement must prove the exact prior backup through replacement each time. Verified by VER-003 and VER-011.
+- **AC-006** — After a simulated crash and restart, recover unsaved work in the real window, accepting recovery if offered. Show the person's value and the assistant's change with their labels as before the crash. With and without recovery, refuse the existing name, leave that project unchanged, save under a new name and reopen to both values. Apply REQ-005 to any future replacement. Verified by VER-005.
+- **AC-007** — Every current writer in REQ-006 refuses occupied names, protects a late claimant at placement and saves the verified file under a different free name. Independently require the MOD-14 backup and blocked-copy checks. For any future replacement require an exact prior backup, refusal without loss if the copy or guarantee fails and successful Save As. Verified by VER-003 and VER-012.
 - **AC-008** — Each capability this piece adds to the list that opens or deletes recovery data or a backup is declared for the person only, and called by the scripted client as the assistant it is refused and leaves recovery data and backups unchanged. Verified by VER-004.
 - **AC-009** — No file of the new structure outside MOD-14's location calls a file-cloning call or any other macOS-only call used for backups, and MOD-14's entries expose nothing specific to macOS. Verified by VER-006.
-- **AC-010** — On every recorded case of the bound set (G1 to G3), the results solved in the product, recorded in a project, written over an existing project file and read from the reopened file meet PRD/CON-01's test as `docs/PRD.md` states it against DEL-02-01's recorded results. Every case solved and recorded since the last save is recovered in full and read through IF-04 without a new solve, meeting the same test under CLM-004. Verified by VER-009 and VER-011.
+- **AC-010** — On every recorded case of the bound set (G1 to G3), the results solved in the product, recorded in a project, saved under a new name and through every supported replacement path and read from the reopened file meet PRD/CON-01's test as `docs/PRD.md` states it against DEL-02-01's recorded results. Every case solved and recorded since the last save is recovered in full and read through IF-04 without a new solve, meeting the same test under CLM-004. Verified by VER-009 and VER-011.
 - **AC-011** — Every file that the locations of P-28a and P-28b held at `a47e75ffc9`, a folder taken file by file, is reached by the history of a path in the locations this piece lands in (`product/crates/project-store/`, `product/app/`, `product/window/shell/`), whether that path remains or was later removed, and no file so moved and removed has its work written afresh in its place. Verified by VER-008.
-- **AC-012** — Every reference package and benchmark model of REQ-011's set, fixed at the base commit, solved, recorded in a project, written over an existing project file and read from the reopened file, and separately read after crash recovery of the unsaved solve, meets its expected values by PRD/CON-02's rule through DEL-02-01's comparison, or, for what PRD/CON-02 keeps, by the criterion its reference states: a value met at the base commit and missed after fails, and so does a miss that is larger after; a miss present and no larger at both is reported by name with both values, stays unmet for the product, and fails unless it is on the list of misses the owner has let stand (CLM-007), where a listed miss that grows fails; one that solved before and does not after fails. Verified by VER-010.
-- **AC-015** — When the backup cannot be made, a project file written over an existing file leaves that file byte for byte as it was. Verified by VER-015.
+- **AC-012** — Every reference package and benchmark model of REQ-011's set, fixed at the base commit, solved, recorded in a project, saved under a new name and through every supported replacement path and read from the reopened file, and separately read after crash recovery of the unsaved solve, meets its expected values by PRD/CON-02's rule through DEL-02-01's comparison, or, for what PRD/CON-02 keeps, by the criterion its reference states: a value met at the base commit and missed after fails, and so does a miss that is larger after; a miss present and no larger at both is reported by name with both values, stays unmet for the product, and fails unless it is on the list of misses the owner has let stand (CLM-007), where a listed miss that grows fails; one that solved before and does not after fails. Verified by VER-010.
+- **AC-015** — On refusal, cancellation, conflict or failure preserve the source file, open model and pack, history, unsaved changes and clean or changed status, original destination and any new claimant. Before placement report that nothing was saved. For an occupied name or an unavailable backup guarantee require Save As to a new name. The person can still save the same work. Verified by VER-015.
 - **AC-016** — When SWBPIPE is killed at the instant a change (or an undo or redo) is reported applied, with no further recovery write allowed to complete after that acknowledgement, every change applied before the crash, the last one and the history position included, comes back with the recovered work. Verified by VER-016.
 - **AC-017** — On the recovered history of AC-002, each change undone in turn from the last, the undone change redone, and each request's changes undone together give the independently expected models: undoing one change reverses that change; redoing restores it; and undoing one assistant request's changes together reverses all of that request's changes while preserving an unrelated change the person made between them (PRD/REQ-071; IF-09), matching what the same undo and redo steps give on the pre-crash history. Verified by VER-017.
 - **AC-013** — The work contains none of the acts CLM-005 gives to other pieces of work. Verified by VER-013.
@@ -363,8 +392,10 @@ Choices that define the product:
   each change; it keeps no second record of who made a change. This piece
   uses MOD-09 and does not land in it (section 15: "Using a part is not
   landing in it").
-- Test recovery independently of overwriting a file. Separately exercise
-  MOD-19 file acts through the MOD-14 backup, including blocked backup.
+- Test recovery, MOD-14 backup success and failure, and the current
+  MOD-19 file acts independently. Require occupied-name refusal and
+  exclusive Save As on every current writer. Exercise the prior and
+  blocked backup paths through each future safe replacement too.
   Exercise the shared path at this change with direct project records
   and the IF-09 second document if necessary. Require actual writers and
   pack operations at first availability. Their absence never counts as
@@ -380,17 +411,17 @@ Choices that define the product:
 
 - **VER-001** — Executable check (observes the recovered model's records and change history against those captured just before the crash, natively with no window process): the test models are a saved-then-changed project and a never-saved model, between them holding records of every record kind enumerated from DEL-05-01's definition so that each field that definition gives a kind is filled in at least one valid record of its kind (including both a value carrying the assistant's mark and a separately confirmed value carrying the confirmation without the mark), and a value of each origin enumerated from DEL-05-02/REQ-005's list, a library value with its file and version among them, with unsaved changes by the person and by the assistant for two requests (including an unrelated person change between two changes of one assistant request) and one change undone, the model and expected selective-undo states recorded before the crash, and the check fails, naming it, for a kind with no record, a field left unfilled in every valid record of its kind, or an origin with no value; after the last change the check makes no call into the store or the recovery code and, as soon as that change is reported applied, kills SWBPIPE's processes with no orderly close, starts SWBPIPE again, accepts any offer of the recovered work as the person, and compares in full, field by field, the records with the origin and mark held on each value, the changes, the history's position and the change waiting to be redone, the authors, requests, origins, request groups and marks.
 - **VER-002** — Executable check (observes the project file's bytes, its content as its own reader reads it with whatever lies beside it, and where the recovered work comes from): while work is held, after the crash and after recovery, the project file's bytes are compared with those after its last save and a copy of its whole folder as it then stands is opened by the project file's reader and its model compared with the model saved; SWBPIPE started after the crash with the recovery data in its own folder removed must neither offer nor restore any of the unsaved work; after recovery the person saves and the reopened file's model is compared with the recovered one.
-- **VER-003** — Executable check (observes each backup's bytes against the file each overwrite replaced): with SWBPIPE's settings as installed and none changed, a project file is written over a file of bytes SWBPIPE did not write, then over its own earlier saves twice more with three different models, then over a file on a second volume, other than the one holding SWBPIPE's own folder, each backup compared byte for byte with the file it should hold and its folder checked, and each written project file reopened and its model compared with the model saved.
+- **VER-003** — Executable checks on the volume holding SWBPIPE's own folder and on another volume. With installed settings, start with known bytes SWBPIPE did not write. For three different models in succession choose that file first, then the preceding save. Require refusal and Save As under VER-015, check each old file unchanged and reopen each new one to the intended model. Separately exercise MOD-14's backup operation on each prior file. Compare each copy immediately with independent prior bytes, verify its location and separation and check no sidecar. Then block the copy and require failure. If replacement is added, establish independently how the guarantee holds, repeat the sequence through each such path and check the exact copy before replacement and its retention afterwards. Challenge it with another writer changing the file after backup. Any loss of the guarantee must prevent replacement. Report refusal, new saves, copies, blocked copies and actual replacements separately on each volume.
 - **VER-004** — Executable check (observes the capability list's declarations and the scripted client's calls): the capabilities this piece adds are read from the list itself, each that opens or deletes recovery data or a backup must be declared for the person only, and each is called by the scripted client as the assistant, which must be refused with recovery data and backups unchanged.
-- **VER-005** — Executable check (observes, in the real window through DEL-01-04's runner and this piece's step file in `product/checks/real-window/steps/DEL-06-02/`, which names PRD/REQ-081 and PRD/REQ-076, the values shown with their labels after recovery, the project file before the person's save, and the backup's bytes after a save over the file): the step enters a value as the person and has the scripted client, as the assistant, change another, crashes and restarts SWBPIPE, accepts any offer of the recovered work as the person, reads both shown values and labels against the values entered, finds the assistant's change absent from the project file until the person saves, then saves over the project file and compares the backup with the file replaced. Continue the step in a fresh process after killing on acknowledgement (DEL-01-04/AC-001). Independently run the overwrite in a fresh session with no recovery. Falsify each shown outcome and require the corresponding step to fail.
+- **VER-005** — Executable check in the real window. Use DEL-01-04's runner and this piece's step file in `product/checks/real-window/steps/DEL-06-02/`, naming PRD/REQ-081 and PRD/REQ-076. Enter one value as the person and have the scripted client change another as the assistant. Kill on acknowledgement and continue in a fresh process (DEL-01-04/AC-001). Accept any recovery offer as the person. Compare both shown values and labels with the entries. Check the old project file lacks the assistant's change. Choose that file to save the recovered work. Verify refusal, unchanged file and retained work, then save under a new name. Check the backup and replacement separately if supported in future. Reopen and check both values. Repeat the file checks in a fresh session without recovery. Falsify each shown outcome and require the corresponding step to fail.
 - **VER-006** — Executable check (searches every file of the new structure outside `product/crates/project-store/` for any file-cloning call and other macOS-only calls used for backups) and Judgment by the independent reviewer (reads MOD-14's entries for anything specific to macOS).
 - **VER-007** — Judgment by the independent reviewer (reads the recovery and backup code for any write outside SWBPIPE's own folder or into the project file, any connection, and any model supplied by the window for recovery).
 - **VER-008** — Executable check (traces Git history across all merge parents for every path, kept or since removed, in `product/crates/project-store/`, `product/app/` and `product/window/shell/`) and Judgment by the independent reviewer (reads each path the check reports as moved and later removed, and names any whose work was written afresh in its place rather than adapted): the files are listed with `git ls-tree -r a47e75ffc9` for each location of P-28a and P-28b read from `EarlierVersionAccount.csv`, and the check fails, naming the file, for each one no path's history reaches.
-- **VER-009** — Comparison with a named reference (DEL-02-01's recorded results of the earlier version at `a47e75ffc9`, for the bound set G1 to G3): every recorded case solved in the product, recorded in a project, written over an existing project file and read from the reopened file, and every recorded case solved again after the last save, followed by a simulated crash and recovery, with the recovered work read through the result reader (IF-04) and all expected outputs present without re-solving, held to PRD/CON-01's four clauses as `docs/PRD.md` states them; run by the author and again by the reviewer at the reviewed head.
-- **VER-010** — Comparison with a named reference (the independent expected values of the carried and new reference packages and benchmark models, DEL-02-02 to DEL-02-04, held to PRD/CON-02's rule through DEL-02-01's comparison, and by its reference's own criterion only where PRD/CON-02 keeps that criterion): each model of the set fixed at the base commit is solved by its own accepted entry point, recorded in a project, written over an existing project file, read from the reopened file, and separately recovered after a kill on acknowledgement of an unsaved solve, read through IF-04 without re-solving and compared against base and head under CLM-007's rule (a value met at base and missed after, a miss larger after, a model that no longer solves, or any inherited miss not on the owner's list maintained by DEL-02-01 fails; a miss present and no larger at both is reported by name with both values).
-- **VER-011** — Executable check and comparison with the named references of VER-009 and VER-010 (independent reviewer at the reviewed head). Repeat VER-001, VER-003, VER-009, VER-010, VER-012 and VER-015 to VER-019 as applicable. Report recovery and overwrite results separately.
-- **VER-012** — Executable check (observes target and backup bytes separately from recovery). Inventory REQ-006 against every native file act. Through the real window overwrite distinct files of known bytes with a project, CSV including the hanger schedule, PDF, pack and each other writer. Test each at first availability. Require a complete backup of the replaced bytes before replacement and correct new bytes. Block backup as in VER-015 and verify refusal and byte-identical target. Try the same file acts through scripted tools and require refusal without effects. Either actor may prepare content. Only the person saves. A missing writer remains unproved.
-- **VER-015** — Executable check (observes the bytes at the destination after a write whose backup cannot be made): with SWBPIPE's own folder made unwritable, a project file is written over an existing file of known bytes and the destination is compared byte for byte with those bytes; as a control, the same write with the folder writable again replaces the file and keeps its backup.
+- **VER-009** — Comparison with a named reference (DEL-02-01's recorded results of the earlier version at `a47e75ffc9`, for the bound set G1 to G3): every recorded case solved in the product, recorded in a project, saved under a new name and through every supported replacement path and read from the reopened file, and every recorded case solved again after the last save, followed by a simulated crash and recovery, with the recovered work read through the result reader (IF-04) and all expected outputs present without re-solving, held to PRD/CON-01's four clauses as `docs/PRD.md` states them; run by the author and again by the reviewer at the reviewed head.
+- **VER-010** — Comparison with a named reference (the independent expected values of the carried and new reference packages and benchmark models, DEL-02-02 to DEL-02-04, held to PRD/CON-02's rule through DEL-02-01's comparison, and by its reference's own criterion only where PRD/CON-02 keeps that criterion): each model of the set fixed at the base commit is solved by its own accepted entry point, recorded in a project, saved under a new name and through every supported replacement path, read from the reopened file, and separately recovered after a kill on acknowledgement of an unsaved solve, read through IF-04 without re-solving and compared against base and head under CLM-007's rule (a value met at base and missed after, a miss larger after, a model that no longer solves, or any inherited miss not on the owner's list maintained by DEL-02-01 fails; a miss present and no larger at both is reported by name with both values).
+- **VER-011** — Executable check and comparison with the named references of VER-009 and VER-010 (independent reviewer at the reviewed head). Repeat VER-001, VER-003, VER-009, VER-010, VER-012 and VER-015 to VER-019 as applicable. Report recovery, Save As and overwrite results separately.
+- **VER-012** — Executable check independent of recovery. Enumerate every native file act under REQ-006 and IF-29. At first availability exercise each through the real window, including model, project, ordinary results and support summary CSV, recorded rule CSV, hanger schedule, side-by-side CSV, report PDF, pack, MBF and accompanying files. Use distinct known bytes. Follow VER-015 on each writer. Trace the private write, flush, file sync, close, verification, exclusive placement and bounded folder sync. Force failures at those stages. Demonstrate that each fault was reached. Check saved bytes and uncertainty after an incomplete folder sync. Repeat with a second writer taking a free name after choice, after staging and at placement. Check its bytes even after cleanup. Retry with another free name and compare the complete output. Either actor can prepare content. Only the person saves. Require scripted file acts as the assistant to fail without effects. Test MOD-14 separately under VER-003. If safe replacement is added, verify each writer's exact backup before replacement, its retention, the new bytes and refusal on a blocked backup. No early refusal counts for any later stage or backup. A missing writer remains unproved.
+- **VER-015** — Executable check with clean and changed work. Prevent writing to SWBPIPE's own folder, choose an occupied name and require refusal. Restore access and require the same refusal from every current writer. Check the instruction to use Save As, cancellation and a successful retry of the same work at a free name. On every conflict, refusal, cancellation and failure compare the source file, open model and pack, history, unsaved changes and clean or changed status, original destination and any new claimant to independent snapshots. Check files byte for byte, including a late claimant's own bytes. Check a still-free name remains empty before placement. Verify both files after retry. If replacement becomes safe, force backup failure on that route, verify refusal and preservation, then restore the folder and check successful replacement and the exact prior backup.
 - **VER-016** — Executable check (observes the recovered work when execution is stopped deterministically at the acknowledgement of an applied change, an undo, and a redo, with no subsequent write to recovery storage able to complete before termination): VER-001's models are changed, and at the exact return of the applied acknowledgement (using a test-only hold or publication gate before killing the process—leaving production crash-recovery behaviour unchanged—so an asynchronous write scheduled after acknowledgement cannot race the kill) SWBPIPE is killed, started again, and the recovered work compared with the open model and history position just before the crash, including the last change and again after killing right after an undo and right after a redo; as a failing control, a stand-in that acknowledges before committing its recovery record must fail the check, while an implementation that commits recovery data before acknowledging passes.
 - **VER-017** — Executable check (observes the models undo and redo give on the recovered history against independently computed expected states and against the same undo/redo sequence on the pre-crash history): on the recovered two-request history containing an assistant request A editing X, an intervening person edit to unrelated Y, assistant request A editing Z, a second assistant request B making changes of its own, and one already-undone change, the check undoes each change in turn from the last, redoes the undone change, and (from fresh recoveries of the same history) invokes group undo for **both** request A and request B — comparing each resulting model field by field with its independently expected state (in particular verifying that undoing request A reverses both X and Z while preserving the person's intervening edit Y and request B's changes, and that undoing request B reverses all of request B's changes while preserving request A's changes and Y, rather than restoring a pre-request snapshot or dropping the second request's group index).
 - **VER-013** — Judgment by the independent reviewer (reads the pull request's diff against CLM-005 and names any act that belongs to another piece of work or is unallocated).
@@ -418,15 +449,15 @@ Choices that define the product:
 | OUT-001 | OBJ-001, OBJ-005 | REQ-002, CLM-002 | AC-002 | VER-001, VER-011 | Two requests let the check tell request groups apart, and a change undone before the crash makes the history's position and the change waiting to be redone part of what is compared: an implementation that restores the model but not the history, drops the redo steps or the position, or loses an author, request, origin, group or the assistant's mark, differs from the captured history and fails. That undo and redo then work on the recovered history is AC-017's. |
 | OUT-001 | OBJ-005 | REQ-003 | AC-003 | VER-002 | An implementation that holds unsaved work by writing the person's file changes its bytes and fails; one that holds it in a file beside the project file, such as a database's write-ahead side file, leaves the main file's bytes alone but is read by the project file's reader from the copied folder and fails; one that recovers from anything but SWBPIPE's own folder still offers or restores the work once that folder's recovery data is removed and fails. The save afterwards shows the recovered work reaches the file at the person's save. |
 | OUT-001 | OBJ-001, OBJ-005 | REQ-003, REQ-004 | AC-004 | VER-001, VER-007 | Recovery that depends on the window cannot run with no window process and fails VER-001; whether the window supplies a model, and whether anything is written elsewhere or sent, is the reviewer's reading of the code. That nothing leaves the machine is also shown by DEL-10-01's and DEL-11-02's containment checks. |
-| OUT-002 | OBJ-001 | REQ-005, CLM-003 | AC-005 | VER-003, VER-011 | Three different models make each replaced file distinct: a copy of the file just saved, a backup only of the first file, or a backup made only once a setting is turned on, differs from the file replaced and fails. Starting from bytes SWBPIPE did not write fails a backup limited to files it recognises. The file on a second volume fails a backup that works only on the volume holding SWBPIPE's own folder, such as one made only by cloning, which cannot cross volumes. A backup kept inside the project file is not a file of its own in SWBPIPE's folder and fails; VER-007 reads the code for it as well. How many backups are kept is not settled, so each is checked when it is made. |
-| OUT-003 | OBJ-001, OBJ-005 | REQ-001, REQ-003, REQ-005, REQ-007 | AC-006 | VER-005 | The shown values with their labels are compared with the values entered; a window that shows the saved file's value, or nothing, or drops the assistant's change, fails, and so does a product whose project file holds the assistant's change before the person saves. False observations must fail the step. |
-| OUT-002 | OBJ-001 | REQ-005, REQ-006 | AC-007 | VER-012 | Compare every writer with REQ-006 and IF-29. A missing path, backup made after replacement, changed target on failure or assistant write fails. |
+| OUT-002 | OBJ-001 | REQ-005, CLM-003, CLM-008 | AC-005 | VER-003, VER-011 | On each volume three refusals and fresh saves must preserve the prior files and reopen correctly. Separately copying each distinct predecessor, starting with outside bytes, detects a missing, stale, same-volume-only or opt-in backup. Compare at creation in SWBPIPE's own folder, excluding a sidecar or embedded copy. Block the copy separately. For future replacement also prove continuity and retention. Report §16 demonstrations separately. |
+| OUT-003 | OBJ-001, OBJ-005 | REQ-001, REQ-003, REQ-005, REQ-007 | AC-006 | VER-005 | Compare both actors' shown values and labels and the untouched original. Exercise refusal, Save As and reopen with and without recovery. Falsify each observation. A backup for any future replacement must precede that replacement. |
+| OUT-002 | OBJ-001 | REQ-005, REQ-006 | AC-007 | VER-003, VER-012 | For each native act and its caller require refusal, late-claimant protection through cleanup, private sync and close, exclusive placement, bounded folder sync and fresh-name retry. Separate MOD-14 backup controls and future actual replacement tests prevent early refusal masking failure. Missing paths and assistant writes fail. |
 | OUT-001 | OBJ-005 | REQ-007 | AC-008 | VER-004 | The capabilities are taken from the list, not from a list the check writes; a capability that opens or deletes recovery data or a backup and is served as an assistant tool fails, and so does one the scripted client can call with effect. |
 | OUT-002 | OBJ-001 | REQ-008, CLM-001 | AC-009 | VER-006 | A call outside MOD-14's location fails the search; an entry of MOD-14 that only macOS could serve is the reviewer's reading. |
-| OUT-003 | OBJ-001 | REQ-010, CLM-004, CLM-006 | AC-010 | VER-009, VER-011 | A recorded case that no longer solves, loses a value, ends in another support state, or differs beyond PRD/CON-01's test after passing through the save over an existing file fails. A lost or re-solved result after recovery also fails. AC-012 checks expected values separately. |
+| OUT-003 | OBJ-001 | REQ-010, CLM-004, CLM-006 | AC-010 | VER-009, VER-011 | A recorded case that no longer solves, loses a value, ends in another support state, or differs beyond PRD/CON-01's test after Save As or any supported replacement fails. A lost or re-solved result after recovery also fails. AC-012 checks expected values separately. |
 | OUT-001 | OBJ-001 | REQ-009, CLM-003 | AC-011 | VER-008 | The check covers every file of the locations of both P-28a (OUT-001) and P-28b (OUT-002), listed from the tree at `a47e75ffc9`, not from what was moved. A fresh rewrite at the new location has no history reaching the old path and fails, naming the file; so does moving one file of a folder and writing the rest afresh. A file moved and then removed, with its work written afresh in its place, passes the history and is named by the reviewer. DEL-01-06's later check relies on this. |
 | OUT-003 | OBJ-001 | REQ-011, CLM-004, CLM-007 | AC-012 | VER-010 | The set is fixed at the base commit, so a model the change breaks is a failure, not "not yet solvable". Benchmarks that call the solver's parts directly never pass through the project store and are outside the set. Each is held to PRD/CON-02's rule (decomposition section 3; DL-50); no threshold is set here. A result changed in passing through the save and reopen beyond the rule fails, a miss larger at head fails, and an inherited miss present and no larger at both is reported by name with both values and fails unless on the owner's list (CLM-007), and a result missing for an expected value of a quantity a requirement asks for fails. |
-| OUT-002 | OBJ-001 | REQ-005 | AC-015 | VER-015 | A writer that overwrites the destination after its backup has failed leaves different bytes there and fails; the control fails a writer that never overwrites at all. What the person is told is not settled and is not examined. |
+| OUT-002 | OBJ-001 | REQ-005 | AC-015 | VER-015 | With clean and changed work verify all file and session snapshots on refusal, cancellation, conflict and failure, with the backup folder blocked and writable. Retry detects blanket refusal. Exercise each future replacement with the backup blocked and available. |
 | OUT-001 | OBJ-001, OBJ-005 | REQ-001 | AC-016 | VER-016 | A product that holds recovery data at intervals, or after some delay, loses the last change and fails; a product that holds each change as it is reported applied passes. This is Agent 0's settled reading of PRD/REQ-081 (REQ-001). The check kills SWBPIPE's processes; a power failure or a failure of the machine is not examined, a limit of the check and not of the requirement. |
 | OUT-001 | OBJ-001, OBJ-005 | REQ-013, CLM-002, CLM-003 | AC-017 | VER-017 | The expected models are independently computed expected states (and the same undo/redo sequence on the pre-crash history), not pre-request snapshots captured as changes were made — so a selective undo of assistant request A that reverses X and Z while preserving an intervening person edit Y passes, whereas restoring a pre-A snapshot loses Y and fails. Invoking group undo for both assistant request A and assistant request B from fresh recoveries catches a recovered group index that works only for one request, as well as a recovery that restores the history as a list of entries undo cannot use or loses what undo needs to take a change back. |
 | OUT-003 | OBJ-001, OBJ-005 | REQ-012, CLM-005 | AC-013 | VER-013 | The owners come from section 15, `Deliverables.csv` and the account. The reviewer's reading establishes the boundary; no test does. |
