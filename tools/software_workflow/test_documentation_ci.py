@@ -85,6 +85,36 @@ def test_root_license_uses_document_checks_and_retains_every_declared_reader(rep
     assert route(root, base)["mode"] == "product"
 
 
+@pytest.mark.parametrize("argument", ['"../../../../LICENSE"', 'concat!(env!("CARGO_MANIFEST_DIR"), "/../../../LICENSE")',
+                                      'env!("UNKNOWN_PATH")'])
+def test_native_document_input_requires_the_workspace_and_rejects_a_false_skip(repo, argument, monkeypatch):
+    from product.checks import native_readers
+
+    root, _ = repo
+    checks = root / "product/checks"
+    (checks / "outside.json").write_text(json.dumps({"documents": ["LICENSE"]}))
+    (checks / "swbpipe-checks.json").write_text(json.dumps({
+        "checks": [{"id": "unrelated", "argv": ["check"], "inputs": ["other"]}]}))
+    unit = root / "product/crates/units"
+    (unit / "Cargo.toml").write_text('[package]\nname = "units"\nversion = "0.1.0"\n')
+    (unit / "tests").mkdir()
+    (unit / "tests/reader.rs").write_text(
+        f'#[test] fn year() {{ assert!(include_str!({argument}).contains("2026")); }}\n')
+    (root / "LICENSE").write_text("Copyright 2026\n")
+    base = commit(root)
+    (root / "LICENSE").write_text("Copyright 2027\n")
+    head = commit(root)
+    env = {"GITHUB_EVENT_NAME": "pull_request", "HEAD_SHA": head, "BASE_SHA": base,
+           "GITHUB_RUN_ID": "101", "GITHUB_RUN_ATTEMPT": "1"}
+    for event in ("pull_request", "merge_group", "push"):
+        assert docs.plan(root, event, base, head)["mode"] == "product"
+    with monkeypatch.context() as broken:
+        broken.setattr(native_readers, "readers", lambda *args: set())
+        proof = docs.document_plan(root, None, env)
+        assert proof
+    assert not docs.confirm_documents(root, proof, env)
+
+
 def test_document_verdict_tracks_consumers_before_any_build(repo, monkeypatch):
     from test_hosted_ci_workflows import HARNESS, workflow
     from product.checks import local

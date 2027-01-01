@@ -210,7 +210,7 @@ def dependents(graph: dict[str, set[str]], changed: set[str]) -> set[str]:
     return affected
 
 
-def documents_only(root, base, head, paths):
+def documents_only(root, base, head, paths, *, report=True):
     """Decide from ownership and the declared readers, without installing or building the product."""
     from tools.software_workflow.hosted_ci import document_roots
     from . import gate_trials
@@ -226,7 +226,8 @@ def documents_only(root, base, head, paths):
     plan = select({}, checks, tracked, paths, locations=set(), documents=roots)
     for path in sorted(paths):
         consumers = [c.id for c in checks if c.matches(path)]
-        print("Document", path, "read by", ", ".join(consumers) or "repository safety only", flush=True)
+        if report:
+            print("Document", path, "read by", ", ".join(consumers) or "repository safety only", flush=True)
         if consumers:
             return False
     return plan == Plan(set(), (), False, ())

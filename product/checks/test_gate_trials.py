@@ -573,7 +573,8 @@ def test_invalid_ownership_blocks_even_a_passing_change(candidate, monkeypatch, 
     else:
         groups = json.loads(git(candidate, "show", f"HEAD:{policy.MAP}"))
         if fault == "missing":
-            groups["repository"].remove("README.md")
+            owner, = (paths for paths in groups.values() if "README.md" in paths)
+            owner.remove("README.md")
         else:
             groups["second"] = ["tools/"]
         edits = {policy.MAP: json.dumps(groups).encode()}

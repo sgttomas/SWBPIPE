@@ -91,6 +91,17 @@ def ordinary(raw: str) -> bool:
     return True
 
 
+def document_advance(root, ancestor, before, tested, head):
+    """Check the intervening paths against the merged sources, including new native readers."""
+    import documentation_ci
+
+    if (git(root, "rev-parse", "HEAD").strip() != head
+            or delta(root, ancestor, before) != delta(root, tested, head)):
+        return False
+    selected = documentation_ci.plan(root, "push", tested, head)
+    return documentation_ci.unconsumed(root, selected, report=False)
+
+
 def merged(root: Path, head: str, before: str) -> tuple[str, str, str]:
     """Return the tested head, merge tree and unique common ancestor with the first parent."""
     require(git(root, "rev-parse", "--is-shallow-repository").strip() == "false", "incomplete commit history")
@@ -109,8 +120,8 @@ def merged(root: Path, head: str, before: str) -> tuple[str, str, str]:
         original = delta(root, ancestor, second)
         require(original and delta(root, before, head) == original, "the merge changed the tested delta")
         require(ordinary(original), "the PR changes inputs outside ordinary product source and tests")
-        require(ordinary(delta(root, ancestor, before)),
-                "main advanced over inputs outside ordinary product source and tests")
+        require(ordinary(delta(root, ancestor, before)) or document_advance(root, ancestor, before, second, head),
+                "main advanced over inputs outside ordinary source or unconsumed documents")
     return second, tree, ancestor
 
 

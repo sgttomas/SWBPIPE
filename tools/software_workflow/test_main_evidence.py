@@ -39,14 +39,21 @@ def git(root, *args):
 class Main:
     """A repository whose main takes a pull request by a merge that adds nothing, and GitHub's record of its run."""
 
-    def __init__(self, root):
+    def __init__(self, root, *, documents=False, consumer=False):
         self.root = root
         root.mkdir()
         git(root, "init", "-q", "-b", "main")
+        if documents:
+            self.commit("product/app/Cargo.toml", '[package]\nname = "app"\n')
+            self.commit("product/checks/outside.json", json.dumps({"documents": ["NOTICE", "docs/"]}))
+            self.commit("product/checks/swbpipe-checks.json", json.dumps({
+                "checks": [{"id": "reader", "argv": ["check"], "inputs": ["docs/input.md"]}]}))
+            self.commit("NOTICE", "Original terms")
         self.older = self.commit(SOURCE, ORIGINAL)
         self.base = self.commit("shared", "1")
         git(root, "switch", "-q", "-c", "work")
-        self.tested = self.commit(SOURCE, ORIGINAL.replace("first", "revised"))
+        revised = 'const TEXT: &str = include_str!("../../../NOTICE");\n' if consumer else ORIGINAL.replace("first", "revised")
+        self.tested = self.commit(SOURCE, revised)
         git(root, "switch", "-q", "main")
         git(root, "merge", "-q", "--no-ff", "-m", "merge", "work")
         self.head = git(root, "rev-parse", "HEAD")
@@ -381,6 +388,24 @@ def test_advanced_main_reuses_the_tested_delta_and_reports_the_combination_as_un
         main.find()
 
 
+@pytest.mark.parametrize("name,consumer,eligible", [
+    ("NOTICE", False, True), ("NOTICE", True, False), ("docs/input.md", False, False),
+    ("docs/PRD.md", False, False), ("docs/note.md", False, True), ("UNKNOWN", False, False),
+])
+def test_intervening_documents_use_the_merged_consumers(tmp_path, name, consumer, eligible):
+    main = Main(tmp_path / "repo", documents=True, consumer=consumer)
+    advance(main, name, "Replacement terms")
+    if eligible:
+        results = relied(main)
+        assert verdict(main, results)[0]
+        main.pull["labels"] = [{"name": "repairs-main"}]
+        with pytest.raises(main_evidence.Unproved, match="main repair"):
+            main.find()
+    else:
+        with pytest.raises(main_evidence.Unproved, match="main advanced"):
+            main.find()
+
+
 def test_clean_merge_of_disjoint_hunks_is_still_a_different_file(main):
     advance(main, SOURCE, ORIGINAL.replace("sixth", "different"))
     with pytest.raises(main_evidence.Unproved, match="tested delta"):
@@ -515,6 +540,9 @@ def verdict(main, results, **env):
         git(main.root.parent, "clone", "-q", main.root.as_uri(), str(checkout))
         shutil.copytree(ROOT / "tools/software_workflow", checkout / "tools/software_workflow",
                         ignore=shutil.ignore_patterns("__pycache__", "fixtures", "test_*"))
+        if (checkout / "product/checks").exists():
+            for file in (ROOT / "product/checks").glob("*.py"):
+                shutil.copyfile(file, checkout / "product/checks" / file.name)
     done = subprocess.run(shlex.split(command), cwd=checkout, capture_output=True, text=True,
                           env={**os.environ, **main.environment(), "RESULTS": json.dumps(results), **env})
     assert "Traceback" not in done.stderr

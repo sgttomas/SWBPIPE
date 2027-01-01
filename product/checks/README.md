@@ -374,8 +374,11 @@ The repository check does not run on a person's exports.
 The required `harness` checks the exact head. Both routes require the
 route decision and the safety job. A registered text document, including
 the repository licence, can finish here if every changed path is in the
-documents group in `outside.json` and no declaration, gate or register
-test consumes it. The verdict repeats that decision on the exact diff and
+documents group in `outside.json` and no native package, declaration,
+gate or register test consumes it. Before resolving Cargo, check native
+data includes in all tracked packages. A matching reader or unresolved
+include restores the product route, including the workspace. The verdict
+repeats that decision on the exact diff and
 attempt. All product jobs and the reader planner must show as skipped.
 The document route otherwise skips only the three workspace jobs. Both
 reader groups and the native build check then apply as usual. A push to `main` can also
@@ -485,10 +488,13 @@ left to the nightly run. The route job requires all of the following from `main_
   commit. Where the run itself names a pull request, it is the same one.
 
 If main advanced, the old target must belong to its history and both
-targets must give one identical comparison base against the PR head. Only
-regular application or crate Rust source and tests and window source
-changes qualify on both branches. The entire raw change onto the new tip
-must equal the PR change, including file identities and modes. Manifest,
+targets must give one identical comparison base against the PR head. The
+PR must change only regular application or crate Rust source and tests or
+window source. Intervening changes must meet the same rule or consist
+entirely of registered documents. In the latter case, verify the same
+document change against both parents and repeat the consumer check on the
+merged tree. A new reader in the PR requires fresh jobs. The entire raw
+change onto the new tip must equal the PR change, including file identities and modes. Manifest,
 control, generated, reference and unknown paths prevent use of this case.
 This accepts a risk of discovering an interaction at the next full run.
 The report identifies this case expressly. Rerun the entire push workflow

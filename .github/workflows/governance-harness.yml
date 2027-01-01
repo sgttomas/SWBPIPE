@@ -48,11 +48,16 @@ jobs:
             /product/checks/*.py
             /product/checks/outside.json
             /product/**/swbpipe-checks.json
+            /product/checks/hygiene-requirements.txt
+            /product/**/*.rs
           sparse-checkout-cone-mode: false
       # Warrant: CON-04: Run routing and document validation with the supported Python interpreter.
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      # Warrant: CON-04: Resolve native data imports before omitting a workspace build.
+      - name: Install source parsers
+        run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
       # Warrant: CON-04: Select the required jobs from both sides of every changed path.
       - name: Choose the route from the complete diff
         id: classify
@@ -471,12 +476,18 @@ jobs:
             /product/checks/*.py
             /product/checks/outside.json
             /product/**/swbpipe-checks.json
+            /product/checks/hygiene-requirements.txt
+            /product/**/*.rs
           sparse-checkout-cone-mode: false
       # Warrant: CON-04: Recheck registered document consumers with the planner's Python glob semantics.
       - uses: actions/setup-python@v6
-        if: needs.changes.outputs.documents != ''
+        if: needs.changes.outputs.documents != '' || contains(needs.changes.outputs.evidence, ':delta:')
         with:
           python-version: '3.13'
+      # Warrant: CON-04: Recheck native data readers independently before relying on a document decision.
+      - name: Install source parsers
+        if: needs.changes.outputs.documents != '' || contains(needs.changes.outputs.evidence, ':delta:')
+        run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
       # Warrant: CON-04: Reject missing, failed or skipped jobs required by the selected route.
       - name: Require every job of the route to have run and passed
         env:

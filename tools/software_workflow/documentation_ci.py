@@ -75,6 +75,23 @@ def document_change(root: Path, base: str, head: str, path: str, entry: tuple[st
     return None
 
 
+def native_input(root: Path, head: str, paths: list[str]) -> bool:
+    """Find data includes before deciding that the workspace can be omitted."""
+    tracked = set(git(root, "ls-tree", "-rz", "--name-only", head, "--", "product").split("\0")) - {""}
+    if not any(name.endswith(".rs") for name in tracked):
+        return False
+    if git(root, "rev-parse", "HEAD").strip() != head:
+        return True
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from product.checks import native_readers
+
+    # Why: Before Cargo resolution, include every package, even tools outside the workspace.
+    units = {name[len("product/"):-len("/Cargo.toml")] for name in tracked
+             if name.endswith("/Cargo.toml") and name != "product/Cargo.toml"}
+    return not units or native_readers.readers(root, units, tracked, paths, {}, {}, set()) != set()
+
+
 def plan(root: Path, event: str, base: str, head: str) -> dict:
     resolved = git(root, "rev-parse", "--verify", head + "^{commit}").strip()
     result = {"schema": "swbpipe-documentation-ci/v2", "head": resolved,
@@ -98,6 +115,9 @@ def plan(root: Path, event: str, base: str, head: str) -> dict:
             if problem:
                 result["reason"] = f"{path}: {problem}"
                 return result
+        if native_input(root, resolved, paths):
+            result["reason"] = "Native data reader or unresolved native input"
+            return result
     except (subprocess.CalledProcessError, UnicodeError, ValueError, OSError) as error:
         result["reason"] = f"Route cannot be established ({type(error).__name__}); product route"
         return result
@@ -209,23 +229,29 @@ def verify(root: Path, selected: dict) -> None:
     document_checks(root, selected["paths"], guard=False, revision=selected["head"])
 
 
-def document_plan(root: Path, selected: dict, env) -> str:
-    """Check declared inputs before preparing any build graph. Only registered documents can finish here."""
+def unconsumed(root: Path, selected: dict, *, report=True) -> bool:
     if selected["mode"] != "documentation":
-        return ""
-    head, base, paths = selected["head"], selected["base"], set(selected["paths"])
+        return False
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     from product.checks import selection
 
-    if not selection.documents_only(root, base, head, paths):
+    return selection.documents_only(root, selected["base"], selected["head"], set(selected["paths"]), report=report)
+
+
+def document_plan(root: Path, selected: dict | None, env) -> str:
+    """Check declared inputs before preparing any build graph. Only registered documents can finish here."""
+    expected = plan(root, env["GITHUB_EVENT_NAME"], env["BASE_SHA"], "HEAD")
+    if selected is not None and expected != selected:
+        raise ValueError("Document plan does not match this comparison")
+    if not unconsumed(root, expected):
         return ""
+    head, base, paths = expected["head"], expected["base"], set(expected["paths"])
     event, target = env["GITHUB_EVENT_NAME"], env["BASE_SHA"]
     run, attempt = env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"]
     if (event not in CANDIDATE_EVENTS | {"push"} or head != env["HEAD_SHA"]
             or not all(re.fullmatch("[1-9][0-9]*", v) for v in (run, attempt))
-            or not all(re.fullmatch("[0-9a-f]{40}", v) for v in (base, head, target))
-            or plan(root, event, target, head) != selected):
+            or not all(re.fullmatch("[0-9a-f]{40}", v) for v in (base, head, target))):
         raise ValueError("Document plan does not match this comparison")
     print(f"Checked {len(paths)} registered documents. Only safety checks apply.")
     inputs = [event, target, base, head, run, attempt, sorted(paths)]
@@ -235,8 +261,7 @@ def document_plan(root: Path, selected: dict, env) -> str:
 def confirm_documents(root: Path, proof, env) -> bool:
     """Recompute the document assignment in the independent verdict checkout."""
     try:
-        selected = plan(root, env["GITHUB_EVENT_NAME"], env["BASE_SHA"], "HEAD")
-        return bool(proof) and document_plan(root, selected, env) == proof
+        return bool(proof) and document_plan(root, None, env) == proof
     except (KeyError, TypeError, ValueError, OSError, subprocess.CalledProcessError):
         return False
 
@@ -310,11 +335,15 @@ def main() -> int:
         selected = json.loads(Path(args.plan).read_text())
         if code := check_paths(ROOT, "pull_request", selected["base"], "HEAD"):
             return code
-        verify(ROOT, selected)
         if args.impact:
             proof = document_plan(ROOT, selected, os.environ)
+            if selected["mode"] != "documentation":
+                raise ValueError("Not a document change")
+            document_checks(ROOT, selected["paths"], guard=False, revision=selected["head"])
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
                 print(f"plan={proof}", file=out)
+        else:
+            verify(ROOT, selected)
         return 0
     if args.command == "documents":
         if code := check_paths(ROOT, "local", args.base, "HEAD"):

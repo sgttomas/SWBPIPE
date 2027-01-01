@@ -25,7 +25,8 @@ WATCH = "main-watch"
 WORKSPACE = "./.github/actions/check-workspace"
 SAFETY = "./.github/actions/check-safety"
 PRODUCT_JOBS = {"workspace", "workspace-plan", "workspace-cases"}
-ROUTING_FILES = ("/tools/", "/product/checks/*.py", "/product/checks/outside.json", "/product/**/swbpipe-checks.json")
+ROUTING_FILES = ("/tools/", "/product/checks/*.py", "/product/checks/outside.json", "/product/**/swbpipe-checks.json",
+                 "/product/checks/hygiene-requirements.txt", "/product/**/*.rs")
 RESULTS = {"RESULTS": "${{ toJSON(needs) }}"}
 EVENT = {"EVENT": "${{ github.event_name }}"}
 ANALYSIS = {**EVENT, "GIT_NO_LAZY_FETCH": "1"}
@@ -312,13 +313,18 @@ def test_both_routes_keep_their_safety_scans_and_check_main_on_every_pull_reques
     args = '--event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"'
     assert route["run"] == f"python3 tools/software_workflow/documentation_ci.py plan {args} --output documentation-ci-plan.json"
     assert route["env"] == EVENT and "if" not in route
-    assert changes["steps"][1:3] == [PYTHON, route]
+    install = {"name": "Install source parsers",
+               "run": "python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt"}
+    assert changes["steps"][1:4] == [PYTHON, install, route]
+    guard = "needs.changes.outputs.documents != '' || contains(needs.changes.outputs.evidence, ':delta:')"
+    assert jobs["harness"]["steps"][1:3] == [{**PYTHON, "if": guard}, {**install, "if": guard}]
+    assert checkout(jobs["harness"])["sparse-checkout"].splitlines()[1:] == list(ROUTING_FILES[1:])
     docs = "steps.classify.outputs.mode == 'documentation'"
     [verify] = [step for step in changes["steps"] if "documentation_ci.py verify" in step.get("run", "")]
     assert verify["id"] == "documents"
     assert verify["run"] == "python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json --impact"
     assert verify["if"] == docs
-    assert changes["steps"][3:5] == [
+    assert changes["steps"][4:6] == [
         {"name": "Install document check dependencies", "if": docs, "run": "python3 -m pip install pyyaml==6.0.3"},
         verify,
     ]
@@ -411,8 +417,9 @@ def aggregate_command(jobs, name):
     job = jobs[name]
     assert job["if"] == "always()"
     assert set(job["needs"]) == set(jobs) - {name}
-    [step] = [s for s in job["steps"] if "run" in s]
-    assert step["env"] == RESULTS and "if" not in step
+    step = job["steps"][-1]
+    assert [s for s in job["steps"] if "run" in s and "if" not in s] == [step]
+    assert step["env"] == RESULTS
     return step["run"]
 
 
