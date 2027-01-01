@@ -340,7 +340,17 @@ fn only_a_person_can_choose_the_destination() {
     assert!(!session.unsaved().contains_key(&crate::Work::Model));
     assert_eq!(std::fs::read_to_string(&model).unwrap(), session.current().1.state_id());
     assert!(session.acknowledged(crate::Work::Model).unwrap() > revision);
-    assert_eq!(session.window_with_dialog(open, &args, &|_| Ok(Some(path.clone()))).unwrap_err(), "Invalid sample");
+    let (before_revision, before_model) = session.current();
+    let outstanding = session.unsaved();
+    assert!(outstanding.contains_key(&crate::Work::Model));
+    let refusal = session.window_with_dialog(open, &args, &|_| Ok(Some(path.clone()))).unwrap_err();
+    let (reason, notice) = refusal.split_once('\\n').expect("Missing unchanged-work notice");
+    assert_eq!(reason, "Invalid sample");
+    assert_eq!(notice, "The open work is unchanged.");
+    let (after_revision, after_model) = session.current();
+    assert_eq!(after_revision, before_revision);
+    assert_eq!(after_model.stored(), before_model.stored());
+    assert_eq!(session.unsaved(), outstanding);
     assert!(actor.tools().is_ok());
     let opened = session.window_with_dialog(open, &args, &|prompt| {
         assert!(matches!(prompt, Prompt::Open { loss, .. } if loss.any()));
