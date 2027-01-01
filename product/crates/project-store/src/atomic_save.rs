@@ -237,6 +237,10 @@ pub(crate) trait AtomicSaveIo {
         options.write(true).create_new(true).open(temp)
     }
     fn write_all(&mut self, temp: &mut File, bytes: &[u8]) -> io::Result<()> {
+        #[cfg(test)]
+        if tests::SHORT_MODEL_WRITE.take() {
+            return temp.write_all(&bytes[..bytes.len() / 2]);
+        }
         temp.write_all(bytes)
     }
     fn model_reader(&mut self, path: &Path) -> io::Result<impl io::Read> {

@@ -171,7 +171,11 @@ fn a_late_claim_survives_each_forced_failure_and_the_work_reopens_elsewhere() {
                         .map(drop)
                 };
                 assert!(result.is_err(), "{point:?}");
-                assert_eq!(trial.events.last(), Some(&point));
+                if matches!(point, Write | Flush | Permissions | Sync) {
+                    assert!(trial.events.ends_with(&[point, Close]));
+                } else {
+                    assert_eq!(trial.events.last(), Some(&point));
+                }
                 assert!(trial.claim.is_none());
                 assert_eq!(project.history(&Free).unwrap(), before);
                 assert_eq!(files.entries(), usize::from(claim));
@@ -219,7 +223,7 @@ fn a_late_claim_survives_a_forced_project_reopen_failure() {
         .save_with(&target, &model, &Free, &mut trial, &mut Vec::new())
         .unwrap_err();
     assert!(matches!(err, ProjectError::Damaged(_)), "{err}");
-    assert_eq!(trial.events.last(), Some(&Point::Sync));
+    assert!(trial.events.ends_with(&[Point::Sync, Point::Close]));
     assert_eq!(project.history(&Free).unwrap(), before);
     assert_eq!(files.entries(), 1);
     let retry = files.path();

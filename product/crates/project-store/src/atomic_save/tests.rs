@@ -63,6 +63,10 @@ fn a_comparison_reopens_the_actual_file_and_cannot_store_results_or_replace_an_i
         (folder.0.join("Materials.json"), with_materials.clone()),
     ] {
         let bytes = Canonical::parse(&input.to_string()).unwrap();
+        SHORT_MODEL_WRITE.set(true);
+        let error = comparison::save(&file, &input).unwrap_err();
+        assert!(matches!(error, FileError::Write(e) if e.stage == Stage::Reopen));
+        assert!(!file.exists());
         let receipt = comparison::save(&file, &input).unwrap();
         assert!(!receipt.replaced);
         let (identity, read) = comparison::open(&file).unwrap();
@@ -117,6 +121,7 @@ enum Point {
     Permissions,
     Sync,
     Close,
+    Verify,
     Rename,
     Directory,
 }
@@ -196,10 +201,11 @@ impl AtomicSaveIo for Trial {
     }
     fn close(&mut self, file: File) -> io::Result<()> {
         drop(file);
-        if self.fail == Some(Point::Close) {
-            self.at(Point::Close)?;
-        }
-        Ok(())
+        self.at(Point::Close)
+    }
+    fn model_reader(&mut self, path: &Path) -> io::Result<impl io::Read> {
+        self.at(Point::Verify)?;
+        File::open(path)
     }
     fn rename(&mut self, source: &Path, destination: &Path, replace: bool) -> io::Result<()> {
         assert_eq!(source.parent(), destination.parent());
@@ -217,6 +223,12 @@ impl AtomicSaveIo for Trial {
         self.at(Point::Directory)?;
         self.folder_sync.map_or(Ok(()), |sync| sync())
     }
+}
+
+mod model_readback;
+
+thread_local! {
+    pub(super) static SHORT_MODEL_WRITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn input() -> Vec<u8> {
@@ -358,6 +370,8 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
         Flush,
         Permissions,
         Sync,
+        Close,
+        Verify,
         Rename,
         Directory,
     ];
@@ -371,8 +385,10 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
             (5, Stage::Flush),
             (6, Stage::Permissions),
             (7, Stage::FileSync),
-            (8, Stage::Rename),
-            (9, Stage::Rename),
+            (8, Stage::Flush),
+            (9, Stage::Reopen),
+            (10, Stage::Rename),
+            (11, Stage::Rename),
         ] {
             let dir = Folder::new();
             let path = dir.path();
@@ -381,7 +397,7 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
                 fs::metadata(&path).unwrap().ino()
             });
             let mut trial = Trial {
-                fail: (at < 9).then_some(steps[at]),
+                fail: (steps[at] != Directory).then_some(steps[at]),
                 ..Trial::default()
             };
             let mut log = Vec::new();
@@ -400,9 +416,13 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
                 assert_eq!(dir.entries(), 1);
                 continue;
             }
-            assert_eq!(trial.events, &steps[..=at]);
+            let mut expected = steps[..=at].to_vec();
+            if matches!(steps[at], Write | Flush | Permissions | Sync) {
+                expected.push(Close);
+            }
+            assert_eq!(trial.events, expected);
             assert!(log.is_empty());
-            if at < 9 {
+            if steps[at] != Directory {
                 let refusal = result.unwrap_err();
                 assert!(refusal.to_string().contains("Could not save"));
                 let FileError::Write(error) = refusal else {
