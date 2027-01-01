@@ -222,7 +222,7 @@ support-law commands above and the following checks.
 
 ```sh
 cargo test --offline --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --test w16_imposed_motion --test support_law_gate --test ordinary_supports
-cargo test --offline --locked --manifest-path product/Cargo.toml -p open_pipe_stress_nonlinear_integration --lib -- held_reaction_needs dense_and_sparse_retain end_work_uses moving_contact_preserves a_repeated_released_boundary
+cargo test --offline --locked --manifest-path product/Cargo.toml -p open_pipe_stress_nonlinear_integration --lib -- held_reaction_needs dense_and_sparse_retain end_work_uses moving_contact_preserves a_repeated_released_boundary two_span_rest work_quotient
 python3 -B -m unittest product.runner.verification.test_refusal_trials product.runner.verification.test_four_kinds product.runner.verification.test_preservation product.runner.verification.test_product_source
 ```
 

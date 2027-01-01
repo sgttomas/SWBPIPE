@@ -183,6 +183,54 @@ def equilibrium(out, cid, seq):
     return measures(seq)[:-3] + maxima + [work[dof]], dof
 
 
+def check_original_diagnostics(earlier, mode, history):
+    # Why: Replacing these entries from the released control would hide a wrong original decision.
+    structural, equilibrium = reports(history)
+    dofs = [f"node:{node}:{axis}" for node in ("A", "T") for axis in ("UX", "UY", "UZ", "RX", "RY", "RZ")]
+    policy = "M03-PRODUCT-PREVIEW-EQUILIBRIUM-v1"
+    loop = "diagnostic:nonlinear:load-BOUNDARY:"
+    support = "support:LIFT"
+
+    def check(name, code, severity, message, refs):
+        (actual,) = [d for d in earlier["diagnostics"] if d["id"] == name]
+        expected = dict(
+            id=name, code=code, severity=severity, message=message, source="core/product_physics", affected_refs=refs
+        )
+        wire.exact(expected, actual, "original " + name)
+
+    check(
+        loop + "support-LIFT:state", "NONLINEAR_SUPPORT_STATE_REVIEW", "info",
+        f"nonlinear support {support} ended in active state for load case {BOUNDARY}; {mode} preview loop evidence only",
+        [support, BOUNDARY],
+    )
+    check(
+        loop + "loop", "NONLINEAR_SUPPORT_LOOP_CONVERGED", "info",
+        f"{mode} nonlinear support active-set preview completed 1 iteration(s); final residual count 0; "
+        "accepted active-set-count policy_ref=DEC-046-CV-B-product-preview-active-set-count-v1; "
+        f"prospective evaluated force/moment equilibrium policy_ref={policy}; "
+        f"derived per-row residual-work policy_ref={policy}; "
+        "historical general-energy alias is residual work, not total energy balance; "
+        "historical policy_ref=DEC-046-CV-B-product-preview-general-energy-residual-v1; "
+        "accepted displacement/reaction-delta policy_ref=DEC-046-CV-B-product-preview-displacement-reaction-"
+        "delta-threshold-v1 for emitted product-preview delta rows; timing/RSS/hardware sparse evidence "
+        "remains observational, not thresholded",
+        [BOUNDARY, "DEC-046"],
+    )
+    check(
+        "diagnostic:numerical-integrity:" + BOUNDARY, "NUMERICAL_INTEGRITY_SENSITIVE", "warning",
+        f"M03-INTEGRITY-v1 represented original-equation structural evidence for load case {BOUNDARY}: "
+        f"{structural}; global_dof_map={json.dumps(dofs)}. {policy} final same-state evaluated equilibrium "
+        f"and derived residual-work evidence: {equilibrium}; residual units are N for global DOF%6<3 and N*m "
+        "otherwise; work units N*m; observed maximum only, exact represented maximum not claimed; "
+        "general-energy historical alias is residual work, not total energy balance; separate zero "
+        "count/cap/contact/sliding checks passed No certified inertia, guaranteed forward accuracy, or "
+        "pressure/component/stress engineering qualification is claimed. the converged support state is not "
+        f"established at 128-bit precision (support {support}: contact force sign not established); "
+        "member rows are binary64 recoveries",
+        [BOUNDARY],
+    )
+
+
 def lift(k, mode, doc, earlier, companion, observed, seq):
     """Derive the only admissible transformation from the original LIFTED solution."""
     model = doc["model"]
@@ -207,6 +255,7 @@ def lift(k, mode, doc, earlier, companion, observed, seq):
     fixed = old[0][2].copy()
     fixed[8] = float(action)
     wire.exact(fixed, new[0][2], "unrelated held residual")
+    check_original_diagnostics(earlier, mode, seq[BEFORE])
     expected = deepcopy(earlier)
 
     def convert(section):
@@ -232,12 +281,14 @@ def lift(k, mode, doc, earlier, companion, observed, seq):
     rows[14]["value"] = (float(seat + opening) - float(seat)) * 1000.0
     require([r["value"] for r in rows[11:15]] == [0.0, float(seat) * 1000, 0.0, 0.0], "release rows")
     previous = earlier["results"][-119:]
-    require(previous[7]["value"] == 1 and previous[9]["value"] == 2**-43, "original active reaction")
+    wire.exact([1.0, 0.0, 1.0], [r["value"] for r in previous[1:4]], "original iteration and convergence")
+    wire.exact([1.0, float(seat) * 1000, 2**-43, 0.0], [r["value"] for r in previous[7:11]], "original seat")
     require([r["id"] for r in previous] == [r["id"] for r in rows[:4] + rows[8:]], "old row identity")
     flips = signed_cuts(previous, rows)
     for old_support, new_support in zip(previous[7:11], rows[11:15], strict=True):
         require(
-            old_support["metadata"]["basis"].replace("final_state=active", "final_state=inactive")
+            "final_state=active" in old_support["metadata"]["basis"]
+            and old_support["metadata"]["basis"].replace("final_state=active", "final_state=inactive")
             == new_support["metadata"]["basis"]
             and "final_state=inactive" in new_support["metadata"]["basis"],
             "wrong support-state metadata",

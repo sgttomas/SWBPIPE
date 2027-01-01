@@ -153,6 +153,37 @@ def predict(q, roster):
     return pred
 
 
+def check_extrema(case, specs):
+    # Why: The moment is affine on each unloaded span. Its largest magnitude is at an end.
+    maxima = {
+        row[0]: formed for row, formed, _ in specs if row[1] == "pipe_elastic_normal_stress_maximum_v2"
+    }
+    for e in case["pipe_stress_extrema"]:
+        name = e["result_id"]
+        require(name in maxima, "unknown or repeated prop extremum")
+        lo, hi = F(e["value_lower_pa"]), F(e["value_upper_pa"])
+        require(lo <= maxima.pop(name) <= hi, name + " excludes the formed beam maximum")
+        # Why: elastic_extrema.rs bounds the published gap in Pa. CON-02 still judges the response.
+        gap = F(e["certified_gap_pa"])
+        require(hi - lo <= gap <= (1 + lo) / 10**12, name + " unsupported stress gap")
+    require(not maxima, "missing prop extremum")
+
+
+def unexcited(row, active):
+    # Why: These beams bend in XZ. End shear Fz and moment My can retain recovery residues.
+    kind = row["kind"]
+    if row["entity_ref"] == "support:PROP":
+        if kind == "support_reaction_component_v2":
+            return not active or row["metadata"]["component"] != "Fz"
+        if kind == "support_reaction_moment_magnitude_v2":
+            return True
+        if kind == "support_reaction_force_magnitude_v2":
+            return not active
+    if kind in ("support_reaction_component_v2", "element_global_end_force_v1", "element_global_end_moment_v1"):
+        return row["metadata"]["component"] in ("Fx", "Fy", "Mx", "Mz")
+    return kind in ZERO_COMPONENTS
+
+
 def check(doc, key, mode, env, roster):
     """Compare every mechanical field against both the formed and the historical section."""
     pred = predict(doc, roster)
@@ -162,6 +193,8 @@ def check(doc, key, mode, env, roster):
         "missing or duplicate prop rows",
     )
     require([c["load_case_id"] for c in env["contract_evidence"]["exact_cases"]] == list(pred), "case order")
+    for case in env["contract_evidence"]["exact_cases"]:
+        check_extrema(case, pred[case["load_case_id"]])
     for cid, specs in pred.items():
         here = [r for r in rows.values() if r["basis_ref"]["ref_id"] == cid]
 
@@ -199,7 +232,7 @@ def check(doc, key, mode, env, roster):
                 value = row["value"] * factor
                 if row["entity_ref"] == "node:A" and row["kind"].startswith("global_nodal"):
                     require(value == float(item[column]), "changed prescribed motion")
-                if item[column] == 0 and row["kind"] in ZERO_COMPONENTS:
+                if unexcited(row, active):
                     exact(0.0, row["value"], cid + " inactive component")
                 req.append(dict(base, value=item[column]))
                 got.append(dict(base, value=value))
@@ -208,6 +241,11 @@ def check(doc, key, mode, env, roster):
 
 
 ZERO_COMPONENTS = {
+    "global_nodal_displacement_x",
+    "global_nodal_displacement_y",
+    "global_nodal_rotation_x",
+    "global_nodal_rotation_z",
+} | {
     "element_local_" + suffix
     for suffix in (
         "axial_force",
