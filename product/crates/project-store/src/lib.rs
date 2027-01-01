@@ -1,6 +1,12 @@
 //! Keep a project in one file: the model, its history, recorded solves, runs of rule packs
 //! and records of exchange.
 //! A model file from before the project file still opens.
+#[cfg(test)]
+extern crate self as swbpipe_project_store;
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+pub mod support;
+
 mod atomic_save;
 mod changed_file;
 #[cfg(feature = "compare-translations")]
@@ -19,6 +25,7 @@ mod results_read;
 mod results_write;
 mod runs;
 mod runs_read;
+mod saved_vfs;
 mod solves;
 mod states;
 

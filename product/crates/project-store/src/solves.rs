@@ -196,6 +196,10 @@ impl Store {
                     ))
                 })
                 .optional()?;
+            // Why: A later label can come from a different page of a rewritten project.
+            if database != "main" {
+                self.trusted()?;
+            }
             if let Some((texts, digest)) = found {
                 if label_digest(target, texts.each_ref().map(String::as_str)) != digest {
                     return Err(ProjectError::Damaged(format!(
@@ -352,7 +356,14 @@ impl Store {
         &self,
         memory: &dyn Memory,
     ) -> Result<(Vec<StateHead>, Box<dyn memory::Lease>), ProjectError> {
-        let held = memory::measured(memory, "the history", || self.history_price())?;
+        let held = self.measured(memory, "the history", || self.history_price())?;
+        let states = self.history_rows();
+        // Why: Both history accessors must check the source before the caller sees the assembled list.
+        self.trusted()?;
+        Ok((states?, held))
+    }
+
+    fn history_rows(&self) -> Result<Vec<StateHead>, ProjectError> {
         let (mut solves, mut saves) = (self.solves()?, self.saves()?);
         let mut states = Vec::new();
         for database in self.databases() {
@@ -378,7 +389,7 @@ impl Store {
                 });
             }
         }
-        Ok((states, held))
+        Ok(states)
     }
 
     fn annotate(
@@ -387,7 +398,7 @@ impl Store {
         label: &Annotation,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
-        let measuring = memory::take(memory, "a label", memory::FIXED)?;
+        let measuring = self.grant(memory, "a label", memory::FIXED)?;
         let longest: u64 = self.link.query_row(
             "SELECT ifnull(max(octet_length(name) + octet_length(tags) + octet_length(notes)), 0)
              FROM main.annotation",
@@ -395,10 +406,11 @@ impl Store {
             |row| row.get(0),
         )?;
         drop(measuring);
+        self.trusted()?;
         let most = memory::text(memory::written(label)?)
             .saturating_add(memory::text(longest))
             .saturating_add(memory::FIXED);
-        let lease = memory::take(memory, "a label", most)?;
+        let lease = self.grant(memory, "a label", most)?;
         let before = self.added_bytes()?;
         let tags = serde_json::to_string(&label.tags).expect("text always serializes");
         let digest = label_digest(target, [&label.name, &tags, &label.notes]);
@@ -557,7 +569,14 @@ impl Project {
         let store = self.ready()?;
         let (solve, _) = store.solve_row(solve)?;
         store.sound(solve, memory)?;
-        let _held = memory::take(memory, "the solve's messages", store.context_bytes(solve, false)?)?;
-        store.context(solve)
+        let held = store.grant(
+            memory,
+            "the solve's messages",
+            store.context_bytes(solve, false)?,
+        )?;
+        let answer = store.context(solve);
+        drop(held);
+        store.trusted()?;
+        answer
     }
 }

@@ -565,4 +565,4 @@ fn place_admitting<I: AtomicSaveIo, T>(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

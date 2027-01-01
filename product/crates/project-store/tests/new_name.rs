@@ -334,3 +334,41 @@ fn new_name_same_length_damage_stops_before_admission() {
     assert!(err.cleanup.is_none());
     assert!(files.names().is_empty());
 }
+
+#[test]
+fn a_returned_project_gives_a_receipt_for_each_fresh_save_and_keeps_the_previous_files() {
+    use sha2::{Digest, Sha256};
+
+    let _serial = DIRECTORY.lock().unwrap();
+    let folder = Folder::new();
+    let first = Model::from_records(support::complete()).unwrap();
+    let edited = changed(&first, 42.);
+    let mut project = Project::new().unwrap();
+    let mut previous = Vec::new();
+    for (i, model) in [&first, &edited, &first].into_iter().enumerate() {
+        let path = folder.file(&format!("Line Δ {i}.swbpipe"));
+        let receipt = project.save(&path, model, &free()).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        assert!(!receipt.replaced);
+        assert_eq!(receipt.durability, Durability::Synced);
+        assert_eq!(receipt.file.bytes, bytes.len() as u64);
+        assert_eq!(receipt.file.state, model.state_id());
+        assert_eq!(
+            receipt.file.sha256,
+            Some(format!("{:x}", Sha256::digest(&bytes)))
+        );
+        assert_eq!(receipt.file.name, format!("Line Δ {i}.swbpipe"));
+        let opened = Project::open(&path, &free()).unwrap();
+        assert_eq!(opened.model.stored(), model.stored());
+        let history = opened.project.history(&free()).unwrap();
+        assert_eq!(history.len(), (i + 1).min(2));
+        assert_eq!(history.iter().map(|s| s.saves.len()).sum::<usize>(), i + 1);
+        assert_eq!(history, project.history(&free()).unwrap());
+        project = opened.project;
+        previous.push((path, bytes));
+        for (file, expected) in &previous {
+            assert!(fs::read(file).unwrap() == *expected);
+        }
+        assert_eq!(folder.names().len(), i + 1);
+    }
+}

@@ -451,7 +451,7 @@ impl Project {
                     + 160
             })
             .sum();
-        let lease = memory::take(
+        let lease = store.grant(
             memory,
             "recording an entry",
             written
@@ -522,7 +522,7 @@ impl Project {
     /// List exports, imports, comparisons and runs in the order they were recorded.
     pub fn entries(&self, memory: &dyn Memory) -> Result<Vec<EntryHead>, ProjectError> {
         let store = self.ready()?;
-        let _held = memory::measured(memory, "the exchange records", || store.entries_price())?;
+        let _held = store.measured(memory, "the exchange records", || store.entries_price())?;
         let mut heads = Vec::new();
         for database in store.databases() {
             let mut found = store.link.prepare(&format!(
@@ -577,7 +577,7 @@ impl Project {
         if !Entry::KINDS.contains(&kind.as_str()) {
             return Err(unread());
         }
-        let _held = memory::measured(memory, "an exchange record", || {
+        let _held = store.measured(memory, "an exchange record", || {
             store.entry_price(database, id)
         })?;
         let body = store.check_entry(database, id)?;
