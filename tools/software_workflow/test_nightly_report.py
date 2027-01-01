@@ -710,7 +710,15 @@ def test_an_unexplained_skip_is_not_excused_by_another_job_stopping(monkeypatch)
     failed = run(1, "failure", event="workflow_dispatch")
     verdict = job("harness", "failure", [("Require every job of the route to have run and passed", "failure")])
     no_build = [documents, halted, job("Product workspace", "skipped"), job("Workspace selection", "skipped"), cases]
+    unrelated = job("Route and document checks", "success", [
+        ("Verify the route and parse changed specifications", "success"),
+        ("Confirm no product inputs changed", "success")])
+    omitted = [job(name, "skipped") for name in nightly_report.MAC_JOB_NAMES |
+               {"Workspace selection", "Reader and numerical selection"}]
     for attempt, jobs, expected in [
+        (run(1, "cancelled"), [unrelated, halted, *omitted], nightly_report.REQUIRED),
+        (run(1, "cancelled"), [documents, halted, *omitted], None),
+        (run(1, "cancelled"), [unrelated, halted, *omitted, skipped], None),
         (event, [halted, skipped], None),
         (event, [halted, single, cases], None),
         (run(1, "cancelled"), [halted, single, cases], nightly_report.REQUIRED),

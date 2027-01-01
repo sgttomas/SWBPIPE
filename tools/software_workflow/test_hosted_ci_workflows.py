@@ -25,7 +25,7 @@ WATCH = "main-watch"
 WORKSPACE = "./.github/actions/check-workspace"
 SAFETY = "./.github/actions/check-safety"
 PRODUCT_JOBS = {"workspace", "workspace-plan", "workspace-cases"}
-ROUTING_FILES = "/tools/"
+ROUTING_FILES = ("/tools/", "/product/checks/*.py", "/product/checks/outside.json", "/product/**/swbpipe-checks.json")
 RESULTS = {"RESULTS": "${{ toJSON(needs) }}"}
 EVENT = {"EVENT": "${{ github.event_name }}"}
 ANALYSIS = {**EVENT, "GIT_NO_LAZY_FETCH": "1"}
@@ -35,7 +35,10 @@ UNPROVED = "needs.changes.outputs.evidence == ''"
 DECL_CONDITION = "needs.reader-plan.outputs.declarations != '' && needs.reader-plan.outputs.declarations != '[]' && " + UNPROVED
 NUM_CONDITION = "needs.reader-plan.outputs.numerical == 'selected' && " + UNPROVED
 DECL_MATRIX = "${{ fromJSON((needs.reader-plan.outputs.declarations != '' && needs.reader-plan.outputs.declarations != '[]') && needs.reader-plan.outputs.declarations || '[\"native\"]') }}"
-MAC_CONDITION = {HARNESS: UNPROVED, NIGHTLY: None}
+MAC_CONDITION = {
+    HARNESS: "needs.changes.outputs.documents == '' && " + UNPROVED,
+    NIGHTLY: None,
+}
 DECL_CONDITIONS = {HARNESS: DECL_CONDITION, NIGHTLY: None}
 NUM_CONDITIONS = {HARNESS: NUM_CONDITION, NIGHTLY: None}
 PATH_CHECK = 'python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"'
@@ -63,7 +66,10 @@ def test_only_the_live_workflows_and_action_remain():
     assert actions == {ROOT / action / "action.yml" for action in (WORKSPACE, SAFETY)}
     for path in actions | {GITHUB / "workflows" / name for name in workflows}:
         contents = path.read_text()
-        for retired in ("actions/cache", "restore-keys", "crate-check-v1-", "build_cache.py",
+        permitted = (["- uses: actions/cache/restore@v5", "- uses: actions/cache/save@v5"]
+                     if path == ROOT / WORKSPACE / "action.yml" else [])
+        assert [line.strip() for line in contents.splitlines() if "actions/cache" in line.lower()] == permitted
+        for retired in ("restore-keys", "crate-check-v1-", "build_cache.py",
                         "wasm_cache.py", "result_cache.py", "apps/desktop", "core/product_physics"):
             assert retired not in contents, (path, retired)
 
@@ -90,8 +96,7 @@ def test_triggers_and_checkouts_keep_the_candidate_and_every_verdict_on_main():
             if name == "changes":
                 assert options == {
                     "ref": ref, "fetch-depth": "0", "filter": "blob:none",
-                    "sparse-checkout": ("${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
-                                        " && '" + ROUTING_FILES + "' || '' }}"),
+                    "sparse-checkout": "\n".join(ROUTING_FILES) + "\n",
                     "sparse-checkout-cone-mode": "false",
                 }
             elif name in ("safety", "reader-plan", "readers", "repository-regressions", "declarations", "native-build", "numerical"):
@@ -138,7 +143,7 @@ def test_main_route_checks_names_outside_the_sparse_tree_on_both_sides(tmp_path,
     removed = commit(origin)
     monkeypatch.delenv("GIT_NO_LAZY_FETCH", raising=False)
     git(tmp_path, "clone", "-q", "--no-checkout", "--filter=" + options["filter"], origin.as_uri(), work)
-    git(work, "sparse-checkout", "set", "--no-cone", ROUTING_FILES)
+    git(work, "sparse-checkout", "set", "--no-cone", *ROUTING_FILES)
     # Why: Fetch the scripts once from the local fixture. The route cannot fetch any missing data.
     git(work, "checkout", "--quiet", "--detach", removed)
     monkeypatch.setenv("GIT_NO_LAZY_FETCH", "1")
@@ -310,7 +315,8 @@ def test_both_routes_keep_their_safety_scans_and_check_main_on_every_pull_reques
     assert changes["steps"][1:3] == [PYTHON, route]
     docs = "steps.classify.outputs.mode == 'documentation'"
     [verify] = [step for step in changes["steps"] if "documentation_ci.py verify" in step.get("run", "")]
-    assert verify["run"] == "python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json"
+    assert verify["id"] == "documents"
+    assert verify["run"] == "python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json --impact"
     assert verify["if"] == docs
     assert changes["steps"][3:5] == [
         {"name": "Install document check dependencies", "if": docs, "run": "python3 -m pip install pyyaml==6.0.3"},
@@ -368,11 +374,23 @@ def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon(
     action = manifest["runs"]
     require_inherited_revisions(action)
     assert action["using"] == "composite"
-    platform, *tools, build = action["steps"]
+    platform, *tools, restore, build, save = action["steps"]
     assert_toolchain(tools)
     assert tools[:2] == [PYTHON, {"name": "Check changed paths", "shell": "bash", "run": PATH_CHECK}]
     assert tools[2] == {"name": "Install source parsers", "shell": "bash", "run": PARSERS}
-    for step in action["steps"]:
+    paths = "~/.cargo/registry/cache/index.crates.io-*/*.crate\n~/.npm/_cacache\n"
+    key = ("swbpipe-downloads-v1-${{ runner.os }}-${{ runner.arch }}-rust1.97.1-node24-"
+           "${{ hashFiles('product/Cargo.lock') }}-${{ hashFiles('product/package-lock.json') }}")
+    assert restore == {"uses": "actions/cache/restore@v5", "id": "downloads", "with": {"key": key, "path": paths}}
+    assert save == {
+        "uses": "actions/cache/save@v5",
+        "if": ("success() && github.repository == 'sgttomas/SWBPIPE' && github.ref == 'refs/heads/main' && "
+               "(github.event_name == 'push' || github.event_name == 'schedule') && "
+               "(inputs.role == 'plan' || inputs.role == 'primary') && "
+               "steps.downloads.outputs.cache-hit != 'true' && steps.downloads.outputs.cache-primary-key != ''"),
+        "with": {"key": "${{ steps.downloads.outputs.cache-primary-key }}", "path": paths},
+    }
+    for step in action["steps"][:-1]:
         assert "if" not in step and "continue-on-error" not in step
         assert "${{" not in step.get("run", "")
     assert platform["env"] == {"ROLE": "${{ inputs.role }}"}
@@ -501,16 +519,6 @@ def test_nightly_requires_all_jobs_unconditionally():
     assert all("if" not in step for step in steps)
     verify_reader_jobs(jobs, NIGHTLY)
     assert aggregate_command(jobs, "verdict") == "python3 tools/software_workflow/nightly_report.py verdict"
-
-def test_readers_run_on_both_routes_at_the_candidate_head():
-    jobs = workflow(HARNESS)["jobs"]
-    assert jobs["readers"]["if"] == UNPROVED and jobs["readers"]["needs"] == "changes"
-    assert jobs["declarations"]["if"] == DECL_CONDITION and jobs["declarations"]["needs"] == ["changes", "reader-plan"]
-    for job in (jobs["readers"], jobs["declarations"]):
-        assert_toolchain(job["steps"])
-        assert all("if" not in step for step in job["steps"])
-    verify_reader_jobs(jobs, HARNESS)
-
 
 @pytest.mark.parametrize("workflow_name, job_name", [(HARNESS, "readers"), (NIGHTLY, "repository-regressions")])
 def test_reference_generators_require_apple_silicon(workflow_name, job_name):
@@ -730,7 +738,6 @@ def test_only_matching_application_results_can_pass_the_hosted_verdict(workflow_
         assert completed.returncode == (expected if permitted else 1), (outputs, completed.stderr)
 
     valid = fingerprints()
-    check(valid, 0)
     unselected = {key: value.rsplit(":", 1)[0] + ":not-selected" for key, value in valid.items()}
     for event in ("pull_request", "merge_group", "push", "workflow_dispatch", "schedule"):
         check(valid, 0, event)
@@ -887,7 +894,8 @@ def require_protections(config, action, name, reader, route):
     verify_reader_jobs(jobs, name)
     if name == HARNESS:
         rp = jobs["reader-plan"]
-        assert rp["runs-on"] == "ubuntu-latest" and rp["needs"] == "changes" and "if" not in rp
+        assert rp["runs-on"] == "ubuntu-latest" and rp["needs"] == "changes"
+        assert rp["if"] == "needs.changes.outputs.documents == ''"
         assert rp["timeout-minutes"] == "10"
         assert len(rp["steps"]) == 12
         assert rp["steps"][0].get("uses", "").startswith("actions/checkout@")

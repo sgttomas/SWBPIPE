@@ -910,7 +910,33 @@ def execution_findings(entries, contents) -> list[tuple[str, str, int, str]]:
     return found
 
 
-def check(root: Path = ROOT, classified: dict[str, str] = CLASSIFIED) -> list[tuple[str, str, int, str]]:
+def unchanged_python(root, base, entries, contents):
+    """Compare paths, modes and Git object IDs, including Python entry points without a .py suffix."""
+    if not base or not re.fullmatch(r"[0-9a-f]{40}", base):
+        return False
+    try:
+        raw = subprocess.check_output(["git", "--no-replace-objects", "-C", str(root),
+                                       "ls-tree", "-rz", "--full-tree", base])
+        prior = set()
+        for item in raw.split(b"\0")[:-1]:
+            header, path = item.split(b"\t", 1)
+            mode, kind, oid = header.decode().split()
+            if kind != "blob":
+                return False
+            prior.add((mode, oid, path.decode()))
+        if not prior or not raw.endswith(b"\0"):
+            return False
+        changed = prior.symmetric_difference(entries)
+        if not changed or any(name.endswith(".py") or mode != "100644" for mode, _, name in changed):
+            return False
+        previous = blobs(root, sorted({oid for _, oid, _ in changed if oid not in contents}))
+        return all(shebang_language(contents[oid] if oid in contents else previous[oid]) is None
+                   for _, oid, _ in changed)
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
+        return False
+
+
+def check(root: Path = ROOT, classified: dict[str, str] = CLASSIFIED, *, document_base=None) -> list[tuple[str, str, int, str]]:
     entries = tracked(root)
     # Read headers regardless of suffix: a regular non-executable file may still be
     # invoked by an interpreter. Only executable/shebang sources are analyzed below;
@@ -975,7 +1001,10 @@ def check(root: Path = ROOT, classified: dict[str, str] = CLASSIFIED) -> list[tu
         elif path.endswith(".json") and (name == "package.json" or name.startswith("tsconfig")
                                          or path == "software-workflow.json" or re.fullmatch(r"tools/[^/]*\.json", path)):
             found.extend(registry_findings(path, data, config=name == "package.json" or name.startswith("tsconfig")))
-    found.extend(python_findings(python, classified))
+    if unchanged_python(root, document_base, entries, contents):
+        print("Document update leaves the complete Python source and entry point set unchanged.")
+    else:
+        found.extend(python_findings(python, classified))
     known = {path for _, _, path in entries}
     for path in classified:
         if path not in known:
@@ -986,8 +1015,9 @@ def check(root: Path = ROOT, classified: dict[str, str] = CLASSIFIED) -> list[tu
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--document-base")
     args = parser.parse_args()
-    found = check(args.root.resolve())
+    found = check(args.root.resolve(), document_base=args.document_base)
     for kind, path, line, message in found:
         print(f"{path}:{line}: [{kind}] {message}")
     print(f"execution boundary: {len(found)} finding(s)")

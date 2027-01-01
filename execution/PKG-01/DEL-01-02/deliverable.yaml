@@ -33,9 +33,9 @@ needs:
       (MOD-20) at its location, each declaring the parts its "Depends on"
       entry names (DEL-01-01: REQ-002, AC-002; REQ-003, AC-004). This piece
       takes the build units from the workspace when its check runs, not from
-      a list it holds, and finds the tests a change bears on, those of the
-      parts it touches and of every part that depends on them, from the
-      build's own graph and the workspace (this scope's REQ-002, AC-002, and
+      a list it holds. It resolves all affected parts from the build graph.
+      On ordinary source pull requests it tests the changed parts, direct
+      consumers and actual data readers (this scope's REQ-002, AC-002, and
       its first choice under "Production and Verification Method").
   - from: DEL-01-01
     condition: >-

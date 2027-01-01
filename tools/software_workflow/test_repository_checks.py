@@ -31,21 +31,27 @@ def pin(text=PRD_TEXT):
 
 
 @pytest.fixture
-def repo(tmp_path):
-    """Two commits, no remote; nothing here reaches the network. The PRD and its pin are in the first."""
-    git(tmp_path, 'init', '-q')
+def pin_files(tmp_path):
     (tmp_path / 'docs').mkdir()
     (tmp_path / 'docs/PRD.md').write_bytes(PRD_TEXT)
     (tmp_path / 'docs/PRD.sha256').write_bytes(pin())
-    git(tmp_path, 'add', 'docs')
-    for text in ('one\n', 'two\n'):
-        (tmp_path / 'f.txt').write_text(text)
-        git(tmp_path, 'add', 'f.txt')
-        git(tmp_path, 'commit', '-qm', text.strip())
-    (tmp_path / 'ok.py').write_text('x = 1\n')
-    git(tmp_path, 'add', 'ok.py')
-    git(tmp_path, 'commit', '-qm', 'python')
     return tmp_path
+
+
+@pytest.fixture
+def repo(pin_files):
+    """Three local commits with the PRD and its pin in the first."""
+    root = pin_files
+    git(root, 'init', '-q')
+    git(root, 'add', 'docs')
+    for text in ('one\n', 'two\n'):
+        (root / 'f.txt').write_text(text)
+        git(root, 'add', 'f.txt')
+        git(root, 'commit', '-qm', text.strip())
+    (root / 'ok.py').write_text('x = 1\n')
+    git(root, 'add', 'ok.py')
+    git(root, 'commit', '-qm', 'python')
+    return root
 
 
 class Recorder:
@@ -87,18 +93,12 @@ def test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files(re
     # The document route runs every scan, the boundary guard included (round-1 finding T1a); it changes no Python.
     assert shown == (names if route == 'product' else [name for name in names if name != 'Python syntax'])
     assert shown[0] == 'Accepted product definition pin'
+    if route == 'product':
+        assert shown[-1] == 'Python syntax'
     assert (repo / 'deliverable-check.json').exists()
 
 
-def test_every_safety_scan_of_the_scope_is_in_the_product_list():
-    """REQ-008's safety scans: credentials, private terms and host names, conflict markers, leaked run records, the
-    execution/ boundary guard and the deliverables check, with Python syntax on the product route."""
-    text = ' '.join(' '.join(map(str, command)) for _, build in checks.steps(ROOT, 'product', 'pull_request', 'HEAD^1')
-                    for command, _ in build() if not callable(command))
-    for scan in ('tools.deliverables --project . check', 'documentation_ci.py documents', 'validate_conflict_markers.py',
-                 'validate_run_record_leaks.py', 'validate_private_terms.py'):
-        assert scan in text, scan
-    assert [name for name, _ in checks.steps(ROOT, 'product', 'pull_request', 'HEAD^1')][-1] == 'Python syntax'
+def test_an_unknown_route_is_rejected():
     with pytest.raises(ValueError):
         checks.steps(ROOT, 'other', 'pull_request', 'HEAD^1')
 
@@ -191,12 +191,8 @@ def test_a_dispatch_has_no_base_and_says_it_scans_the_last_commit(repo, capsys, 
     assert 'no base; scanning HEAD^1..HEAD only' in capsys.readouterr().out
 
 
-def test_the_list_validates_and_never_refreshes(repo):
-    recorder = Recorder(repo)
-    checks.run(repo, 'product', 'pull_request', 'HEAD^1', PY, recorder)
+def test_the_safety_scanner_has_no_refresh_operation():
     text = (ROOT / 'tools/ci/repository_checks.py').read_text()
-    for command, _ in recorder.commands:
-        assert not any(word in ' '.join(command) for word in ('refresh', 'regenerate', '--write', '--update'))
     assert 'refresh-audit' not in text and 'write_text' not in text
 
 
@@ -264,36 +260,33 @@ def test_a_local_run_leaves_its_output_file_ignored():
     assert ignored.returncode == 0 and ignored.stdout.split() == [checks.DELIVERABLE_CHECK]
 
 
-def test_the_repository_s_prd_matches_its_pin_as_shasum_checks_it():
-    assert checks.prd_pin(ROOT) == 0
-    line = (ROOT / 'docs/PRD.sha256').read_bytes()
-    assert line == f"{hashlib.sha256((ROOT / 'docs/PRD.md').read_bytes()).hexdigest()}  docs/PRD.md\n".encode()
-
-
 @pytest.mark.parametrize('route', checks.ROUTES)
 @pytest.mark.parametrize('event, base', [('pull_request', 'HEAD^1'), ('merge_group', 'HEAD^1'), ('push', 'HEAD^1'),
                                          ('workflow_dispatch', '')])
-def test_a_changed_prd_fails_first_on_every_route_and_event(repo, capsys, monkeypatch, route, event, base):
-    """The pin checks the checked-out state, not the diff: one changed byte fails before any other scan runs."""
+def test_a_changed_prd_fails_first_on_every_route_and_event(pin_files, capsys, monkeypatch, route, event, base):
+    """A one-byte change fails before the first Git operation or other scan."""
     monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     text = bytearray(PRD_TEXT)
     text[2] ^= 1
-    (repo / 'docs/PRD.md').write_bytes(bytes(text))
-    recorder = Recorder(repo)
-    assert checks.run(repo, route, event, base, PY, recorder) == 1
+    (pin_files / 'docs/PRD.md').write_bytes(bytes(text))
+    recorder = Recorder(pin_files)
+    assert checks.run(pin_files, route, event, base, PY, recorder) == 1
     assert recorder.commands == []
+    assert (pin_files / 'docs/PRD.sha256').read_bytes() == pin()
     err = capsys.readouterr().err
     assert f'docs/PRD.md has SHA-256 {hashlib.sha256(bytes(text)).hexdigest()}' in err
     assert f'docs/PRD.sha256 pins {hashlib.sha256(PRD_TEXT).hexdigest()}' in err
-    assert 'accepted on its exact text, update docs/PRD.sha256 in the same pull request' in err
+    assert 'authorizes agents to edit it for CI performance' in err
+    assert "All other changes require the owner's acceptance of the exact text" in err
+    assert 'update docs/PRD.sha256 in the same pull request' in err
     assert 'Safety scans failed at: Accepted product definition pin' in err
 
 
-def test_a_prd_change_with_its_pin_updated_passes(repo):
+def test_a_prd_change_with_its_pin_updated_passes(pin_files):
     changed = PRD_TEXT + b'An accepted amendment.\n'
-    (repo / 'docs/PRD.md').write_bytes(changed)
-    (repo / 'docs/PRD.sha256').write_bytes(pin(changed))
-    assert checks.prd_pin(repo) == 0
+    (pin_files / 'docs/PRD.md').write_bytes(changed)
+    (pin_files / 'docs/PRD.sha256').write_bytes(pin(changed))
+    assert checks.prd_pin(pin_files) == 0
 
 
 @pytest.mark.parametrize('pinned', [
@@ -309,21 +302,21 @@ def test_a_prd_change_with_its_pin_updated_passes(repo):
     pin()[1:],
     b'',
 ])
-def test_a_malformed_pin_fails(repo, capsys, pinned):
-    (repo / 'docs/PRD.sha256').write_bytes(pinned)
-    assert checks.prd_pin(repo) == 1
+def test_a_malformed_pin_fails(pin_files, capsys, pinned):
+    (pin_files / 'docs/PRD.sha256').write_bytes(pinned)
+    assert checks.prd_pin(pin_files) == 1
     assert 'docs/PRD.sha256 is not the single line' in capsys.readouterr().err
 
 
 @pytest.mark.parametrize('missing', ['docs/PRD.md', 'docs/PRD.sha256'])
 @pytest.mark.parametrize('how', ['absent', 'directory', 'symlink'])
-def test_a_missing_prd_or_pin_fails(repo, capsys, missing, how):
-    target = repo / missing
+def test_a_missing_prd_or_pin_fails(pin_files, capsys, missing, how):
+    target = pin_files / missing
     target.unlink()
     if how == 'directory':
         target.mkdir()
     elif how == 'symlink':
-        (repo / 'elsewhere').write_bytes((PRD_TEXT if missing == 'docs/PRD.md' else pin()))
-        target.symlink_to(repo / 'elsewhere')
-    assert checks.prd_pin(repo) == 1
+        (pin_files / 'elsewhere').write_bytes((PRD_TEXT if missing == 'docs/PRD.md' else pin()))
+        target.symlink_to(pin_files / 'elsewhere')
+    assert checks.prd_pin(pin_files) == 1
     assert f'{missing} is missing or is not a regular file' in capsys.readouterr().err

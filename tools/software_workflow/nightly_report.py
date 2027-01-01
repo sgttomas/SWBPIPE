@@ -394,6 +394,7 @@ def interruption(attempt, jobs, investigate):
     aggregate = ("Require every job of the full run to have passed" if full else
                  "Require every job of the route to have run and passed")
     skipped = []
+    empty_documents = False
     route_stopped = documents = single = plan_stopped = reader_plan_stopped = no_decl = any_empty_decl = no_num = aggregate_failed = False
     for job in jobs:
         steps = job.get("steps", [])
@@ -418,6 +419,9 @@ def interruption(attempt, jobs, investigate):
                 no_num = "Confirm no numerical comparison selected" in passed
         if not full and job.get("name") == "Route and document checks":
             route_stopped = result in STOPPED
+            empty_documents = result == "success" and any(
+                step.get("name") == "Confirm no product inputs changed"
+                and step.get("conclusion") == "success" for step in steps)
             documents = result == "success" and any(
                 step.get("name") == "Verify the route and parse changed specifications"
                 and step.get("conclusion") == "success" for step in steps)
@@ -450,6 +454,8 @@ def interruption(attempt, jobs, investigate):
             expected.add("Numerical change and independent references (${{ matrix.part }})")
         if relied_on(attempt, jobs):
             expected |= MAC_JOB_NAMES
+        if documents and empty_documents:
+            expected |= MAC_JOB_NAMES | {"Reader and numerical selection"}
         if set(skipped) != expected or len(skipped) != len(expected):
             return None
     if not incomplete:

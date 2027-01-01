@@ -35,6 +35,22 @@ def measure(run, jobs, comparison_log):
     by_name = {j["name"]: j for j in jobs}
     if len(by_name) != len(jobs):
         raise ValueError("repeated job")
+    route = by_name.get("Route and document checks", {})
+    if _step_ok(route, "Confirm no product inputs changed"):
+        executed = {"Route and document checks", "Safety scans and Python syntax", "harness"}
+        skipped = {"Product workspace", "Workspace selection", "Case solving and window tests", READER_PLAN,
+                   "External readers, generators and check regressions", "Native build and window assets",
+                   DECL_SKIPPED, NUM_SKIPPED}
+        if (set(by_name) != executed | skipped or comparison_log
+                or any(j["status"] != "completed" or j["conclusion"] != (
+                    "skipped" if j["name"] in skipped else "success") for j in jobs)):
+            raise ValueError("incomplete document verification")
+        active = sum(seconds(by_name[key]["started_at"], by_name[key]["completed_at"]) for key in executed)
+        elapsed = seconds(run["run_started_at"], by_name["harness"]["completed_at"])
+        if active > elapsed:
+            raise ValueError("active path exceeds elapsed time")
+        return {"excluded": "documents without product consumers", "active": active, "elapsed": elapsed,
+                "wait": elapsed - active, "job_seconds": active}
     if by_name["Product workspace"]["conclusion"] == "skipped":
         return {"excluded": "document route or incomplete workspace"}
     reader_plan = by_name.get(READER_PLAN)

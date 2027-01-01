@@ -31,6 +31,7 @@ jobs:
     outputs:
       mode: ${{ steps.classify.outputs.mode }}
       evidence: ${{ steps.evidence.outputs.evidence }}
+      documents: ${{ steps.documents.outputs.plan }}
     steps:
       # Warrant: CON-04: Check out the exact candidate and its history for the complete diff.
       - uses: actions/checkout@v4
@@ -42,8 +43,11 @@ jobs:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
           filter: blob:none
-          # Read both sides of the pushed change from Git. Only the routing scripts need to be on disk.
-          sparse-checkout: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '/tools/' || '' }}
+          sparse-checkout: |
+            /tools/
+            /product/checks/*.py
+            /product/checks/outside.json
+            /product/**/swbpipe-checks.json
           sparse-checkout-cone-mode: false
       # Warrant: CON-04: Run routing and document validation with the supported Python interpreter.
       - uses: actions/setup-python@v6
@@ -61,9 +65,16 @@ jobs:
         run: python3 -m pip install pyyaml==6.0.3
       # Warrant: CON-04: Keep runnable files and invalid specifications off the document route.
       - name: Verify the route and parse changed specifications
+        id: documents
         if: steps.classify.outputs.mode == 'documentation'
-        run: python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json
-      # Warrant: CON-04: Skip the Mac jobs on main only where one complete run already passed this content on this base.
+        run: python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json --impact
+      # Warrant: CON-04: Record the document-only decision so main can distinguish it from interrupted work.
+      - name: Confirm no product inputs changed
+        if: steps.documents.outputs.plan != ''
+        env:
+          PLAN: ${{ steps.documents.outputs.plan }}
+        run: '[[ "$PLAN" =~ ^[0-9a-f]{64}$ ]]'
+      # Warrant: CON-04: Require a complete passed run and the identical change before deferring Mac work on main.
       - name: Look for a passed run of the same content
         id: evidence
         if: github.event_name == 'push'
@@ -179,6 +190,7 @@ jobs:
   reader-plan:
     name: Reader and numerical selection
     needs: changes
+    if: needs.changes.outputs.documents == ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -250,7 +262,7 @@ jobs:
   readers:
     name: External readers, generators and check regressions
     needs: changes
-    if: needs.changes.outputs.evidence == ''
+    if: needs.changes.outputs.documents == '' && needs.changes.outputs.evidence == ''
     # Reproduce the original T4-I9 near-pi search and T4-I6 binary64 diagnostics.
     runs-on: macos-26
     timeout-minutes: 75
@@ -351,7 +363,7 @@ jobs:
   native-build:
     name: Native build and window assets
     needs: changes
-    if: needs.changes.outputs.evidence == ''
+    if: needs.changes.outputs.documents == '' && needs.changes.outputs.evidence == ''
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -452,9 +464,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
-          # A push that relies on an earlier run is compared again with both parents of its merge.
-          fetch-depth: 2
-          sparse-checkout: tools/software_workflow
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            /tools/software_workflow/
+            /product/checks/*.py
+            /product/checks/outside.json
+            /product/**/swbpipe-checks.json
+          sparse-checkout-cone-mode: false
+      # Warrant: CON-04: Recheck registered document consumers with the planner's Python glob semantics.
+      - uses: actions/setup-python@v6
+        if: needs.changes.outputs.documents != ''
+        with:
+          python-version: '3.13'
       # Warrant: CON-04: Reject missing, failed or skipped jobs required by the selected route.
       - name: Require every job of the route to have run and passed
         env:

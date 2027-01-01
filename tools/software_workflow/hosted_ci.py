@@ -1,11 +1,25 @@
 """Read the complete candidate diff for hosted routing without loading a product selector."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import re
 import subprocess
 
 CANDIDATE_EVENTS = frozenset({"pull_request", "merge_group"})
+OWNERS = "product/checks/outside.json"
+
+
+def document_roots(root: Path, revision: str) -> frozenset[str]:
+    """The ownership inventory names standalone documents and roots for ordinary Markdown."""
+    if not git(root, "ls-tree", "-z", revision, "--", OWNERS):
+        return frozenset()
+    data = json.loads(git(root, "cat-file", "blob", f"{revision}:{OWNERS}"))
+    entries = data.get("documents", [])
+    if not isinstance(entries, list) or not all(
+            isinstance(s, str) and s and not s.startswith(".") and ("/" not in s or s == "docs/") for s in entries):
+        raise ValueError("Invalid document ownership")
+    return frozenset(entries)
 # git diff --raw --no-renames --no-abbrev -z, SHA-1 or SHA-256.
 RAW_DIFF_HEADER = re.compile(r":([0-7]{6}) ([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}) ([0-9a-f]{40}|[0-9a-f]{64}) ([ADMT])")
 

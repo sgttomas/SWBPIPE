@@ -34,6 +34,23 @@ def test_decision_is_per_attempt_and_waiting_is_not_work(limit, log):
     assert timing.measure(RUN, jobs(limit + 1), log)["decision"]
 
 
+def test_document_impact_has_its_own_clock_and_no_mac_execution():
+    route, _, safety, verdict = jobs(100)
+    route["steps"] = [{"name": "Confirm no product inputs changed", "conclusion": "success"}]
+    safety["name"] = "Safety scans and Python syntax"
+    sample = [route, safety, verdict]
+    for name in ("Product workspace", "Workspace selection", "Case solving and window tests",
+                 "Reader and numerical selection", "External readers, generators and check regressions",
+                 "Native build and window assets", timing.DECL_SKIPPED, timing.NUM_SKIPPED):
+        sample.append(dict(safety, name=name, conclusion="skipped", started_at=None, completed_at=None))
+    result = timing.measure(RUN, sample, "")
+    assert result["active"] == 60 and result["elapsed"] == 225 and result["wait"] == 165
+    assert "numerical" not in result and "excluded" in result
+    sample[-1]["conclusion"] = "success"
+    with pytest.raises(ValueError, match="incomplete document"):
+        timing.measure(RUN, sample, "")
+
+
 def test_classification_requires_the_recorded_selection_and_the_right_attempt(tmp_path):
     for event in ("schedule", "workflow_dispatch"):
         assert "excluded" in timing.measure(dict(RUN, event=event), jobs(300), YES)

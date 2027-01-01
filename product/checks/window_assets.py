@@ -7,6 +7,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+from string import whitespace
 import subprocess
 from urllib.parse import unquote_to_bytes
 
@@ -40,7 +41,7 @@ def payloads(data: bytes):
         if MAGIC in body:
             yield "data URL", body
     # Why: Line wrapping does not change a base64 value. Check the original tokens as well.
-    compact = re.sub(rb"\s+", b"", data)
+    compact = data.translate(None, whitespace.encode("ascii"))
     for source in (data, compact) if compact != data else (data,):
         if not any(prefix in source for prefix in PREFIXES):
             continue
@@ -92,6 +93,22 @@ def assets(app: Path):
             yield from files(folder)
 
 
+# Why: Panel variants repeatedly decode the same files. Never cache supplier identities or asset verdicts.
+_empty_inputs: set[bytes] = set()
+
+
+def _supplier_payloads(data: bytes):
+    key = sha256(data).digest()
+    if key in _empty_inputs:
+        return
+    found = False
+    for match in payloads(data):
+        found = True
+        yield match
+    if not found and len(_empty_inputs) < 8192:
+        _empty_inputs.add(key)
+
+
 def installed_modules(product: Path):
     """Read only registry packages from the fresh locked install. Local workspace links are product code."""
     lock = json.loads((product / "package-lock.json").read_bytes(), object_pairs_hook=unique)
@@ -106,7 +123,7 @@ def installed_modules(product: Path):
         for path in directory.rglob("*"):
             if "node_modules" in path.relative_to(directory).parts or path.is_symlink() or not path.is_file():
                 continue
-            for _, data in payloads(path.read_bytes()):
+            for _, data in _supplier_payloads(path.read_bytes()):
                 if data.startswith(MAGIC):
                     yield data, f"{name}@{package['version']} ({path.relative_to(directory)})"
 

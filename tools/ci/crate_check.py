@@ -10,17 +10,21 @@ all commands without installing dependencies or building.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from product.checks import change, changeset, feature_tests, hash_corpus, order, rust_inputs, selection, structure, verdict, workspace
+from product.checks import (change, changeset, feature_tests, gate_trials, hash_corpus, native_readers,
+                            order, rust_inputs, selection, structure, verdict, workspace)
 from tools.software_workflow import workspace_outputs
 
 
@@ -29,7 +33,7 @@ def builds(window: list[str]) -> list[list[str]]:
         # Why: With the settings of an ordinary test pass, that pass takes these libraries as they are.
         ["cargo", "build", "--locked", "--workspace", "--all-targets", "--config", "profile.dev.debug=false",
          *workspace.CHECKED, *workspace.ORDINARY],
-        ["node", "node_modules/typescript/bin/tsc", "--build", "--force", "--verbose", *window],
+        ["node", "node_modules/typescript/bin/tsc", "--build", "--verbose", *window],
     ]
 
 
@@ -52,12 +56,66 @@ def suites_once(root, product, event, changed):
     return feature_tests.reviewed(root, changed)
 
 
+DIRECT_PULL_REQUEST_SUITES = True
+
+
+def suite_units(root, event, changed, native, window, selected, *, once):
+    """Limit only PR package tests. The full graph still governs builds and external checks."""
+    affected = selected.units
+    if (not DIRECT_PULL_REQUEST_SUITES or event != "pull_request" or not once or not changed
+            or selected.fallback or gate_trials.selected(changed)):
+        return affected
+    graph = workspace.combined(native, window)
+    roots = sorted(graph, key=len, reverse=True)
+    touched = set()
+    for path in changed:
+        unit = next((u for u in roots if path.startswith(f"product/{u}/")), None)
+        if not unit:
+            return affected
+        source = Path(path).relative_to(Path("product") / unit)
+        if (not source.parts or source.parts[0] not in {"src", "test", "tests"} or "generated" in source.parts
+                or source.suffix not in {".rs", ".ts", ".tsx", ".js", ".mjs"}):
+            return affected
+        touched.add(unit)
+    downstream = selection.dependents(graph, touched)
+    if not downstream <= affected:
+        raise ValueError("Incomplete affected workspace selection")
+    direct = touched | {unit for unit, inputs in graph.items() if inputs & touched}
+    deferred = downstream - direct
+    if deferred & native.keys():
+        # Why: The full selector already checked native inputs outside its dependency closure.
+        parts, _, live = change.layout(root)
+        tracked = set(selection.git(root, "ls-files", "-z", "--", "product").split("\0")) - {""}
+        readers = native_readers.readers(root, native, tracked, changed, parts, live, native.keys() - deferred)
+        if readers is None:
+            print("Unresolved native input. Running all affected suites.", flush=True)
+            return affected
+        deferred -= readers
+    if deferred:
+        print("Indirect package suites deferred to full verification:", *sorted(deferred), flush=True)
+    return affected - deferred
+
+
+@contextmanager
+def timed(phase, command):
+    """Report elapsed wall time independently of a command's terminal test result."""
+    start = time.monotonic()
+    status = "failed"
+    try:
+        yield
+        status = "ok"
+    finally:
+        print("Workspace timing", json.dumps({"phase": phase, "argv": command, "status": status,
+                                              "seconds": round(time.monotonic() - start, 3)}), flush=True)
+
+
 def check_features(product, target, command, detached):
     """A macro can emit a module that does not exist in the default build."""
     if detached and ("--features" in command or "--all-features" in command):
         build = [*command, "--target-dir", str(target), "--no-run"]
-        subprocess.run(build, cwd=product, env=verdict.isolate_cargo(dict(os.environ), build), check=True)
-        rust_inputs.feature_inputs(product, target, detached)
+        with timed("feature build", [*command, "--no-run"]):
+            subprocess.run(build, cwd=product, env=verdict.isolate_cargo(dict(os.environ), build), check=True)
+            rust_inputs.feature_inputs(product, target, detached)
 
 
 @dataclass(frozen=True)
@@ -101,24 +159,54 @@ def execute(tests, product, stage, target, detached, corpus):
         if cargo:
             check_features(product, target, list(test.argv), detached)
         argv = (*test.argv, "--target-dir", str(target)) if cargo else test.argv
-        result = verdict.run(list(argv), product if cargo else stage, test.kind, empty_ok=test.empty_ok, corpus=corpus)
-        if (not isinstance(result, verdict.Execution) or result.kind != test.kind or result.argv != argv
-                or result.empty_ok != test.empty_ok or type(result.passed) is not int
-                or result.passed < 0 or not (result.passed or test.empty_ok)):
-            raise ValueError(f"Missing terminal workspace result for {test.path}")
+        with timed("test", test.argv):
+            result = verdict.run(list(argv), product if cargo else stage, test.kind, empty_ok=test.empty_ok, corpus=corpus)
+            if (not isinstance(result, verdict.Execution) or result.kind != test.kind or result.argv != argv
+                    or result.empty_ok != test.empty_ok or type(result.passed) is not int
+                    or result.passed < 0 or not (result.passed or test.empty_ok)):
+                raise ValueError(f"Missing terminal workspace result for {test.path}")
         completed.append(test.identity())
     return completed
 
 
-def drop_programs(target):
-    """Leave the libraries for the tests. The runner's disk cannot hold every program of two profiles."""
+def ordinary_programs(product, commands, output):
+    """Let Cargo check freshness again for this worker's selected default test programs."""
+    product = product.resolve()
+    manifests = {product / cmd.path / "Cargo.toml" for cmd in commands
+                 if cmd.kind == "cargo" and cmd.argv[-len(workspace.ORDINARY):] == workspace.ORDINARY}
+    if not manifests:
+        return set()
+    return {Path(msg["executable"]).resolve() for msg in map(json.loads, output.splitlines())
+            if msg["reason"] == "compiler-artifact" and msg.get("executable")
+            and msg["profile"]["test"] and msg["profile"]["opt_level"] == "0"
+            and set(msg["features"]) <= {"default"} and Path(msg["manifest_path"]).resolve() in manifests}
+
+
+def drop_programs(target, candidates=frozenset()):
+    """Keep at most 1 GiB of test programs, reserving 4 GiB for other profiles and features."""
+    try:
+        budget = min(1024**3, max(0, shutil.disk_usage(target).free - 4 * 1024**3))
+    except OSError:
+        budget = 0
+    kept = size = 0
+    debug = target.resolve() / "debug"
     for folder in ("deps", "examples"):
-        for path in (target / "debug" / folder).iterdir():
+        directory = debug / folder
+        if directory.resolve() != directory:
+            raise ValueError(f"Linked Cargo output directory: {directory}")
+        for path in sorted(directory.iterdir()):
             if path.is_file() and not path.suffix and os.access(path, os.X_OK):
+                if folder == "deps" and path in candidates and not path.is_symlink():
+                    length = path.stat().st_size
+                    if length and size + length <= budget:
+                        kept += 1
+                        size += length
+                        continue
                 path.unlink()
+    print(f"Retained {kept} test programs ({size} bytes, budget {budget}) for Cargo", flush=True)
 
 
-def build_workspace(product, window, native, stage, target, detached, *, second=False):
+def build_workspace(product, window, native, stage, target, detached, commands=(), *, second=False):
     for command in builds(sorted(window)):
         cargo = command[0] == "cargo"
         if cargo and second:
@@ -126,14 +214,15 @@ def build_workspace(product, window, native, stage, target, detached, *, second=
             print("The primary Mac builds the native workspace and checks its compiler inputs", flush=True)
             continue
         print("==", *command, flush=True)
-        if cargo:
-            output = subprocess.check_output([*command, "--target-dir", str(target),
-                                              "--message-format=json-render-diagnostics"],
-                                             cwd=product, env=verdict.isolate_cargo(dict(os.environ), command))
-            rust_inputs.compiled(product, target, native, output, detached=detached)
-            drop_programs(target)
-        else:
-            subprocess.run(command, cwd=stage, check=True)
+        with timed("build", command):
+            if cargo:
+                output = subprocess.check_output([*command, "--target-dir", str(target),
+                                                  "--message-format=json-render-diagnostics"],
+                                                 cwd=product, env=verdict.isolate_cargo(dict(os.environ), command))
+                rust_inputs.compiled(product, target, native, output, detached=detached)
+                drop_programs(target, ordinary_programs(product, commands, output))
+            else:
+                subprocess.run(command, cwd=stage, check=True)
 
 
 def main() -> int:
@@ -172,10 +261,11 @@ def main() -> int:
 
         _, changed = selection.candidate(ROOT, args.event, args.base, args.head)
         once = suites_once(ROOT, product, args.event, changed)
+        units = suite_units(ROOT, args.event, changed, native, window, selected, once=once)
         commands = [Command(path, kind, tuple(cmd), path in planned)
-                    for path, kind, cmd in tests(product, native, window, selected.units, once=once)]
+                    for path, kind, cmd in tests(product, native, window, units, once=once)]
         if args.hosted:
-            groups = assignments(commands, selected.units)
+            groups = assignments(commands, units)
             base, head = changeset.revisions(ROOT, args.event, args.base, args.head)
             if args.event != os.environ.get("GITHUB_EVENT_NAME") or args.base != os.environ.get("BASE_SHA", ""):
                 raise ValueError("Hosted workspace event or comparison differs from the job")
@@ -189,7 +279,7 @@ def main() -> int:
                 raise ValueError("No second workspace job selected")
             commands = groups[args.hosted]
 
-        build_workspace(product, window, native, stage, target, detached, second=args.hosted == "cases")
+        build_workspace(product, window, native, stage, target, detached, commands, second=args.hosted == "cases")
         corpus = hash_corpus.prepare(ROOT, args.head, {test.path for test in commands}, Path(scratch))
         completed = execute(commands, product, stage, target, detached, corpus)
         if args.hosted:

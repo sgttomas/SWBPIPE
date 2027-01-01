@@ -406,6 +406,32 @@ def test_separate_plan_retains_the_original_detached_test(product):
         build.check_plan(root, head, product)
 
 
+def test_wrapped_module_ignores_only_ascii_whitespace():
+    for byte in range(256):
+        raw = ENCODED[:4] + bytes([byte]) + ENCODED[4:]
+        assert (("base64", HEADER) in window_assets.payloads(raw)) == (byte in b" \t\r\n\v\f")
+
+
+def test_repeated_scans_read_new_bytes_and_recheck_the_supplier(product, monkeypatch):
+    monkeypatch.setattr(window_assets, "_empty_inputs", set())
+    folder = "node_modules/example"
+    metadata = {"version": "1", "integrity": "sha512-example",
+                "resolved": "https://registry.npmjs.org/example/-/example-1.tgz"}
+    path = product / folder / "raw.bin"
+    lock = product / "package-lock.json"
+    put(lock, json.dumps({"packages": {folder: metadata}}))
+    put(path, b"abcdefgh")
+    assert list(window_assets.installed_modules(product)) == []
+    assert list(window_assets.installed_modules(product)) == []
+    assert len(window_assets._empty_inputs) == 1
+    put(path, HEADER)
+    expected = [(HEADER, "node_modules/example@1 (raw.bin)")]
+    assert list(window_assets.installed_modules(product)) == expected
+    assert list(window_assets.installed_modules(product)) == expected
+    put(lock, json.dumps({"packages": {folder: {**metadata, "link": True}}}))
+    assert list(window_assets.installed_modules(product)) == []
+
+
 def test_outside_provenance_requires_matching_bytes_and_an_installed_locked_supplier(product):
     window(product, b"'" + ENCODED + b"'")
     folder = "node_modules/example"

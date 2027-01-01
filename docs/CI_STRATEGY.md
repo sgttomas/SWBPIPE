@@ -7,6 +7,11 @@ metadata:
 ---
 # Piping CI
 
+For the current rebuild use the [check guide](../product/checks/README.md).
+The workflow below describes the earlier product and its retired jobs. The
+owner delegates revisions to CI performance only. Keep the PRD, its pin
+and the affected requirements in agreement.
+
 DEL-10-04 (`execution/PKG-10/DEL-10-04/ScopeOfWork.md`, REQ-002, REQ-012 to
 REQ-014, REQ-017, REQ-019) defines what this page describes: build before the
 merge, test after it. A pull request waits for the safety scans and a product

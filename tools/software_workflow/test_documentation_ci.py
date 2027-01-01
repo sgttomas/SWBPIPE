@@ -51,6 +51,99 @@ def route(root, base, event="pull_request"):
     return docs.plan(root, event, base, commit(root))
 
 
+def test_root_license_uses_document_checks_and_retains_every_declared_reader(repo):
+    from product.checks import selection
+
+    root, _ = repo
+    (root / "product/checks/outside.json").write_text(json.dumps({"documents": ["LICENSE", "README.md"]}))
+    path = root / "LICENSE"
+    path.write_text("Copyright (c) 2026 Company\n")
+    base = commit(root)
+    for text in ("Copyright (c) 2027 Company\n", "Entirely different terms.\n"):
+        path.write_text(text)
+        head = commit(root)
+        for event in ("pull_request", "merge_group", "push"):
+            proposal = docs.plan(root, event, base, head)
+            assert proposal["mode"] == "documentation"
+            docs.verify(root, proposal)
+        assert docs.plan(root, "workflow_dispatch", base, head)["mode"] == "product"
+    reader = selection.Check("terms", "product/checks/swbpipe-checks.json", ("read",), ("LICENSE",))
+    for readers in ([], [reader]):
+        chosen = selection.select({"app": set()}, readers, set(), {"LICENSE"}, locations=set(),
+                                  documents=docs.document_roots(root, head))
+        assert chosen == selection.Plan(set(), tuple(readers), False, ())
+    path.write_bytes(b"binary\x00license")
+    assert route(root, base)["mode"] == "product"
+    path.write_text("executable\n")
+    path.chmod(0o755)
+    assert route(root, base)["mode"] == "product"
+    path.chmod(0o644)
+    (root / "README.md").write_text("another document\n")
+    assert route(root, base)["mode"] == "documentation"
+    (root / "product/checks/check.py").write_text("changed\n")
+    assert route(root, base)["mode"] == "product"
+
+
+def test_document_verdict_tracks_consumers_before_any_build(repo, monkeypatch):
+    from test_hosted_ci_workflows import HARNESS, workflow
+    from product.checks import local
+
+    root, _ = repo
+    # Why: A new root document must work without adding its name to any script or workflow.
+    owner = root / "product/checks/outside.json"
+    owner.write_text(json.dumps({"documents": ["NOTICE", "docs/"]}))
+    declaration = root / "product/checks/swbpipe-checks.json"
+    reader = {"id": "title", "argv": ["check"], "inputs": ["docs/source.md"]}
+    declaration.write_text(json.dumps({"checks": [reader]}))
+    base = commit(root)
+    (root / "NOTICE").write_text("New terms\n")
+    (root / "docs/note.md").write_text("New description\n")
+    head = commit(root)
+    jobs = workflow(HARNESS)["jobs"]
+    env = {"GITHUB_EVENT_NAME": "pull_request", "HEAD_SHA": head, "BASE_SHA": base,
+           "GITHUB_RUN_ID": "101", "GITHUB_RUN_ATTEMPT": "1"}
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    selected = docs.plan(root, "pull_request", base, head)
+    docs.verify(root, selected)
+    proof = docs.document_plan(root, selected, env)
+    assert proof
+    for event in ("merge_group", "push"):
+        other = {**env, "GITHUB_EVENT_NAME": event}
+        assert docs.confirm_documents(root, docs.document_plan(root, selected, other), other)
+        assert not docs.confirm_documents(root, proof, other)
+    results = {key: {"result": "skipped", "outputs": {}} for key in jobs["harness"]["needs"]}
+    results["changes"] = {"result": "success", "outputs": {"mode": "documentation", "documents": proof}}
+    results["safety"] = {"result": "success"}
+    monkeypatch.setattr(docs, "ROOT", root)
+    monkeypatch.setattr(sys, "argv", ["documentation_ci.py", "aggregate"])
+
+    def passes(items):
+        monkeypatch.setenv("RESULTS", json.dumps(items))
+        return docs.main() == 0
+
+    assert passes(results)
+    for name in results:
+        assert not passes({key: val for key, val in results.items() if key != name})
+        assert not passes({**results, name: {"result": "cancelled"}})
+    assert not passes({**results, "readers": {"result": "skipped", "outputs": {"checks": "stale"}}})
+    for key, value in (("GITHUB_RUN_ATTEMPT", "2"), ("GITHUB_RUN_ID", "100"), ("HEAD_SHA", base),
+                       ("BASE_SHA", head), ("GITHUB_EVENT_NAME", "workflow_dispatch")):
+        with monkeypatch.context() as altered:
+            altered.setenv(key, value)
+            assert not passes(results)
+    monkeypatch.setattr(local, "route_for", lambda *args: "documentation")
+    monkeypatch.setattr(local.workspace, "stage_window", lambda *args: pytest.fail("prepared the product"))
+    local.examine(root, local.options(["plan", "--base", base]), root, [])
+    reader["inputs"].append("NOT*")
+    declaration.write_text(json.dumps({"checks": [reader]}))
+    amended = commit(root)
+    (root / "NOTICE").write_text("Revised again\n")
+    fresh = commit(root)
+    assert not docs.document_plan(root, docs.plan(root, "push", amended, fresh),
+                                  {**env, "GITHUB_EVENT_NAME": "push", "HEAD_SHA": fresh, "BASE_SHA": amended})
+
+
 def test_markdown_and_specifications_over_several_commits_take_the_document_route(repo):
     root, base = repo
     (root / "docs/note.md").write_text("first\n")
