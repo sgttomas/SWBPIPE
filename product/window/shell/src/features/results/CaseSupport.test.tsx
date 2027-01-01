@@ -1,10 +1,15 @@
 import { act, fireEvent, assert, click, client, example, identity, job, page, ready, render, screen, view } from "./test/window.js";
 import { service } from "../../test/session.js";
+import type { ResultRow } from "../result-export/csvTable.js";
 import { ResultsPanel } from "./ResultsPanel.js";
 
 const kind = "support_reaction_component_v2";
 const state = "nonlinear_support_active_set_state_code";
 const normal = "nonlinear_support_friction_normal_reaction_derived";
+const finalReaction = "nonlinear_support_final_reaction";
+const finalSign = "The reaction on the pipe follows the named model degree of freedom, positive along its axis or by right-hand rotation about it.";
+const bearingSign = "positive value is the named one-way or lift-off support's reaction in its bearing sense while that support is active, and +0 while it is inactive or would pull";
+const linearSign = "positive value is the absolute support reaction at the named normal-source DOF";
 const sign = "The support acts on the pipe at the attached node. Positive force follows the named model axis and a positive couple follows the right-hand rule about it.";
 const code = "Zero means inactive, one active, two sticking and three sliding.";
 const basis = {ref_type:"load_case",ref_id:"case:west"};
@@ -21,6 +26,7 @@ const derived = {kind:normal,basis,place:"support",combine:"separate",axes:"supp
   units:{N:{dimension:"force",family:"reaction"}}};
 const quantities = [
   derived,
+  {kind:finalReaction,basis,place:"support",combine:"separate",axes:"model",sign:finalSign,units:{N:{dimension:"force"}}},
   {kind,basis,place:"support",combine:"signed_component",axes:"model",sign,units:{N:{dimension:"force"}}},
   {kind:state,basis,place:"support",combine:"state",axes:"support",section:"not_applicable",
     sign:code,units:{state_code:{dimension:"dimensionless"}}},
@@ -33,25 +39,26 @@ function status(entity:string,axis:string,value:number) {
     metadata:{component:"active_set_state_code",location:axis,coordinate_system:"solver_iteration",
       basis:"active_set_loop; final_state="+token,sign_convention:"0=inactive, 1=active, 2=sticking, 3=sliding"}};
 }
-function evidence(active:boolean) {
+function padEvidence(value:0|2|3,normalSign:string) {
   return [
-    reaction,
-    {ordinal:20,row:status("bearing","uz",active ? 1 : 0)},
-    {ordinal:23,row:status("pad","ux",active ? 2 : 0)},
-    {ordinal:24,row:{id:"normal",kind:normal,entity_ref:"pad",unit:"N",value:active ? 1000 : 0,basis_ref:basis,
+    {ordinal:23,row:status("pad","ux",value)},
+    {ordinal:24,row:{id:"normal",kind:normal,entity_ref:"pad",unit:"N",value:value===0 ? 0 : 1000,basis_ref:basis,
       metadata:{component:"friction_normal_reaction_derived",coordinate_system:"solver_iteration",location:"uz",
-        sign_convention:"positive value is the absolute support reaction at the named normal-source DOF",
+        sign_convention:normalSign,
         basis:"active_set_loop; derived_support_reaction; source_ref=bearing; source_dof=uz"}}},
   ];
 }
+function evidence(active:boolean) {
+  return [reaction,{ordinal:20,row:status("bearing","uz",active ? 1 : 0)},...padEvidence(active ? 2 : 0,bearingSign)];
+}
 
-async function inspect(rows:readonly unknown[],options:{
-  records?:unknown[]; model?:object; answer?:object; kind?:string; selectNormal?:boolean;
-}={}) {
-  const item = options.selectNormal ? {ordinal:24,value:1000,sign:derived.sign,sources:[],
+const normalItem = {ordinal:24,value:1000,sign:derived.sign,sources:[],
     cells:["Nonlinear support friction normal reaction derived","pad",key,"uz","solver_iteration",
-      "friction_normal_reaction_derived","1000.00","N","1000 N",normal,"normal",derived.sign]} :
-    {ordinal:7,value:0,sign,sources:[],cells:["Support reaction component","pad",key,"node","global","Fx",
+      "friction_normal_reaction_derived","1000.00","N","1000 N",normal,"normal",derived.sign]};
+async function inspect(rows:readonly unknown[],options:{
+  records?:unknown[]; model?:object; answer?:object; kind?:string; item?:ResultRow;
+}={}) {
+  const item = options.item ?? {ordinal:7,value:0,sign,sources:[],cells:["Support reaction component","pad",key,"node","global","Fx",
       "0.00000","N","0 N",options.kind ?? kind,"force",sign]};
   const {props,session} = await client(()=>page({current:false,names:{pad:{kind:"support"}},rows:[item]}));
   const snapshot = {...props.snapshot,view:view(4)};
@@ -77,7 +84,7 @@ async function inspect(rows:readonly unknown[],options:{
     assert.equal(screen.queryByText("Show support state"),null);
   } else {
     await act(async()=>click("Show support state"));
-    assert.equal(screen.getByLabelText("Shown value").textContent,options.selectNormal ? "1000.00 N" : "0.00000 N");
+    assert.equal(screen.getByLabelText("Shown value").textContent,item.cells[6]+" "+item.cells[7]);
   }
   const answer=screen.queryByLabelText("Support state")?.textContent;
   if (answer) assert.ok(screen.getByLabelText("Solved support").textContent?.includes("Original pad"));
@@ -85,6 +92,7 @@ async function inspect(rows:readonly unknown[],options:{
   assert.equal(screen.queryByLabelText("Normal source")?.textContent,
     answer ? "bearing · UZ" : undefined);
   ui.unmount();
+  session.close();
   return answer;
 }
 
@@ -92,6 +100,43 @@ example("a genuine zero reaction can accompany either holding or loss of contact
   assert.equal(await inspect(evidence(true)),"Holding");
   assert.equal(await inspect(evidence(false)),"Out of contact");
 });
+
+function stateItem(value:number) {
+  return {ordinal:23,value,sign:code,sources:[],cells:["Nonlinear support active set state code","pad",key,"ux",
+    "solver_iteration","active_set_state_code",value.toFixed(5),"state_code",value+" state_code",state,"pad-state",code]};
+}
+
+for (const [sense,expected,swapped] of [["positive",bearingSign,linearSign],["both",linearSign,bearingSign]]) {
+  const model = [pad,{...bearing,fields:{...bearing.fields,sense:field(sense)}},load];
+  const rows = (value:0|2|3,normalSign=expected,seated=value!==0) => [
+    ...(sense==="both" ? [] : [{ordinal:20,row:status("bearing","uz",seated ? 1 : 0)}]),
+    ...padEvidence(value,normalSign),
+  ];
+
+  for (const convention of [expected,swapped]) {
+    const action = convention===expected ? "accept the native" : "reject a swapped";
+    example("all four pad readings "+action+" normal sign for rest sense "+sense,async()=>{
+      const final = {ordinal:25,row:{id:"final",kind:finalReaction,entity_ref:"pad",basis_ref:basis,unit:"N",value:0,
+        metadata:{component:finalReaction,location:"ux",coordinate_system:"solver_iteration",basis:"active_set_loop; final_state=sticking"}}};
+      const finalItem = {ordinal:25,value:0,sign:finalSign,sources:[],cells:["Nonlinear support final reaction","pad",key,
+        "ux","solver_iteration",finalReaction,"0.00000","N","0 N",finalReaction,"final",finalSign]};
+      const held = rows(2,convention);
+      const word = convention===expected ? "Holding" : undefined;
+      assert.equal(await inspect([reaction,...held],{records:model}),word);
+      assert.equal(await inspect([...held,final],{records:model,item:finalItem}),word);
+      assert.equal(await inspect(held,{records:model,item:stateItem(2)}),word);
+      assert.equal(await inspect(held,{records:model,item:normalItem}),word);
+    });
+  }
+
+  example("sliding and released pad states use the normal for rest sense "+sense,async()=>{
+    assert.equal(await inspect(rows(3),{records:model,item:stateItem(3)}),"Sliding");
+    assert.equal(await inspect(rows(0),{records:model,item:stateItem(0)}),"Out of contact");
+    if (sense==="positive") {
+      assert.equal(await inspect(rows(0,expected,true),{records:model,item:stateItem(0)}),"Out of contact");
+    }
+  });
+}
 
 example("an omitted case, motion or incomplete support publication cannot supply a state",async()=>{
   const held=evidence(true);
@@ -139,13 +184,13 @@ example("a delayed support state cannot follow the next selected component",asyn
 
 example("a selected bearing force identifies the solved normal source and its pad state",async()=>{
   const rows = evidence(true).slice(1);
-  assert.equal(await inspect(rows,{selectNormal:true}),"Holding");
+  assert.equal(await inspect(rows,{item:normalItem}),"Holding");
   const last = rows[2];
   for (const patch of [{id:"other"},{value:999},{entity_ref:"bearing"},
     {metadata:{...last.row.metadata,sign_convention:"explicit input"}},
     {metadata:{...last.row.metadata,location:"uy"}}, {metadata:{...last.row.metadata,
       basis:"active_set_loop; derived_support_reaction; source_ref=elsewhere; source_dof=uz"}}]) {
-    assert.equal(await inspect([...rows.slice(0,2),{...last,row:{...last.row,...patch}}],{selectNormal:true}),undefined);
+    assert.equal(await inspect([...rows.slice(0,2),{...last,row:{...last.row,...patch}}],{item:normalItem}),undefined);
   }
 });
 

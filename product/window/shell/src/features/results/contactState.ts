@@ -97,10 +97,13 @@ export function contactState(law: Law, selected: Row, entries: readonly Entry[])
   // Why: A pad can hold without a tangential force. Check its own final state and the named bearing together.
   const normal = entries.find(e => e.row.kind === normalKind && e.row.entity_ref === selected.entity_ref)?.row;
   const axis = law.normalAxis;
+  const expectedSign = law.oneWay
+    ? "positive value is the named one-way or lift-off support's reaction in its bearing sense while that support is active, and +0 while it is inactive or would pull"
+    : "positive value is the absolute support reaction at the named normal-source DOF";
   if (!normal || normal.unit !== "N" ||
       normal.metadata?.location !== axis || normal.metadata.coordinate_system !== "solver_iteration" ||
       normal.metadata.component !== "friction_normal_reaction_derived" ||
-      normal.metadata.sign_convention !== "positive value is the absolute support reaction at the named normal-source DOF" ||
+      normal.metadata.sign_convention !== expectedSign ||
       typeof normal.metadata.basis !== "string") return;
   const suffix = "; derived_support_reaction; source_ref=" + law.normal + "; source_dof=" + axis;
   const basis = normal.metadata.basis;
