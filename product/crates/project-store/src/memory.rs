@@ -36,25 +36,46 @@ pub(crate) const fn text(bytes: u64) -> u64 {
     bytes.saturating_mul(3)
 }
 
-// Why: Measuring reads the file's sizes through SQLite's page cache, which needs memory itself.
-pub(crate) fn measured(
-    memory: &dyn Memory,
-    what: &str,
-    price: impl FnOnce() -> Result<u64, ProjectError>,
-) -> Result<Box<dyn Lease>, ProjectError> {
-    measured_beside(memory, what, 0, price)
+impl crate::Store {
+    // Why: Even a refused memory request can let another writer change the open project.
+    pub(crate) fn grant(
+        &self,
+        memory: &dyn Memory,
+        what: &str,
+        bytes: u64,
+    ) -> Result<Box<dyn Lease>, ProjectError> {
+        let granted = take(memory, what, bytes);
+        self.trusted()?;
+        granted
+    }
+
+    pub(crate) fn measured(
+        &self,
+        memory: &dyn Memory,
+        what: &str,
+        price: impl FnOnce() -> Result<u64, ProjectError>,
+    ) -> Result<Box<dyn Lease>, ProjectError> {
+        measured_beside(memory, what, 0, || self.trusted(), price)
+    }
 }
 
+// Why: Returning the measuring lease can run caller code too, before the next request.
 pub(crate) fn measured_beside(
     memory: &dyn Memory,
     what: &str,
     beside: u64,
+    check: impl Fn() -> Result<(), ProjectError>,
     price: impl FnOnce() -> Result<u64, ProjectError>,
 ) -> Result<Box<dyn Lease>, ProjectError> {
-    let measuring = take(memory, what, FIXED.saturating_add(beside))?;
-    let bytes = price()?;
+    let measuring = take(memory, what, FIXED.saturating_add(beside));
+    check()?;
+    let measuring = measuring?;
+    let bytes = price();
     drop(measuring);
-    take(memory, what, bytes)
+    check()?;
+    let result = take(memory, what, bytes?);
+    check()?;
+    result
 }
 
 struct Count(u64);

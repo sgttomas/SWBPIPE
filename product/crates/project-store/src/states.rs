@@ -141,10 +141,16 @@ impl Store {
         let bytes = model.stored().len() as u64;
         // Why: The unsaved copy stays in memory until the person saves.
         let most = memory::text(bytes).saturating_add(memory::FIXED);
-        let lease = memory::take(memory, "a model state", most)?;
+        let lease = self.grant(memory, "a model state", most)?;
         let before = self.added_bytes()?;
+        let act = self.link.unchecked_transaction()?;
         self.insert_state(model, &hash, &now()?)?;
-        self.keep(lease, before)?;
+        // Why: A save uses this state next. Returning spare memory can change its source.
+        let added = self.added_bytes()?.saturating_sub(before);
+        let held = Self::shrink(lease, added);
+        self.trusted()?;
+        act.commit()?;
+        self.held.extend(held);
         Ok(hash)
     }
 
@@ -227,10 +233,14 @@ impl Store {
             )
             .optional()?
             .ok_or_else(|| ProjectError::Damaged("The model's state is missing.".into()))?;
-        let _measuring = needs_cache
-            .then(|| memory::take(memory, what, memory::FIXED))
-            .transpose()?;
-        self.model_sizes(id)
+        if !needs_cache {
+            return self.model_sizes(id);
+        }
+        let measuring = self.grant(memory, what, memory::FIXED)?;
+        let sizes = self.model_sizes(id);
+        drop(measuring);
+        self.trusted()?;
+        sizes
     }
 
     pub(crate) fn model_text_price(
@@ -285,7 +295,7 @@ impl Store {
         let needed = [weight, bytes, memory::text(packed), memory::FIXED]
             .into_iter()
             .fold(0, u64::saturating_add);
-        let mut held = memory::take(memory, "a model", needed)?;
+        let mut held = self.grant(memory, "a model", needed)?;
         let hash = self.state_hash(id)?;
         let text = self.model_text(id, bytes)?;
         if Weight::of(text.as_bytes()).price() > weight {
@@ -305,6 +315,7 @@ impl Store {
         // Why: Once the model is checked, a simultaneous reading already holds both caches of this connection.
         if beside_reader {
             held.shrink_to(needed - 2 * crate::format::CACHE_BYTES);
+            self.trusted()?;
         }
         Ok((model, held))
     }
