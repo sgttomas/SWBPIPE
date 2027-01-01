@@ -327,14 +327,92 @@ fn an_unsaved_project_opens_no_file_and_a_saved_one_grows_only_by_what_was_added
     assert!(folder.names().is_empty());
     let path = folder.file("line.swbpipe");
     let first = project.save(&path, &model, &free()).unwrap().file.bytes;
-    let same = project.save(&path, &model, &free()).unwrap();
-    assert!(same.replaced);
-    assert_eq!(same.file.bytes, first);
-    let before = contents(&path);
+    let same = support::history::save_next(&project, &path, "same.swbpipe", &model);
+    assert_eq!(fs::metadata(&same).unwrap().len(), first);
+    let before = contents(&same);
+    let bytes = fs::read(&same).unwrap();
     record(&project, &model, "four", &rows(9.0));
-    assert_eq!(contents(&path), before);
+    assert_eq!(contents(&same), before);
+    let pending = project.history(&free()).unwrap();
+    let refused = project.save(&same, &model, &free()).unwrap_err();
+    assert!(matches!(refused, ProjectError::Refused(_)), "{refused}");
+    assert!(refused.to_string().contains("Save As"), "{refused}");
+    assert_eq!(project.history(&free()).unwrap(), pending);
+    project.verify("four", &free()).unwrap();
+    assert!(fs::read(&same).unwrap() == bytes);
+    let next = support::history::save_next(&project, &same, "more.swbpipe", &model);
+    assert_ne!(contents(&next), before);
+    Project::open(&next, &free())
+        .unwrap()
+        .project
+        .verify("four", &free())
+        .unwrap();
+    assert_eq!(contents(&same), before);
+}
+
+#[test]
+fn a_claim_after_selection_keeps_both_files_and_the_unsaved_history() {
+    use std::{cell::Cell, io::Write};
+    use support::history::Pool;
+    use swbpipe_project_store::{Lease, Memory, NewFile};
+
+    const OTHER: &[u8] = b"other writer\0\xff\n";
+    struct Claim<'a> {
+        name: &'a Path,
+        claimed: Cell<bool>,
+        pool: Pool,
+    }
+
+    impl Memory for Claim<'_> {
+        fn reserve(&self, what: &str, bytes: u64) -> Result<Box<dyn Lease>, String> {
+            // Why: The name was free when chosen. Claim it deterministically during admission.
+            if what == "saving the project" && !self.claimed.replace(true) {
+                fs::File::create_new(self.name)
+                    .unwrap()
+                    .write_all(OTHER)
+                    .unwrap();
+            }
+            self.pool.reserve(what, bytes)
+        }
+    }
+
+    let folder = Folder::new();
+    let path = folder.file("original.swbpipe");
+    let (project, _, model) = filled();
     project.save(&path, &model, &free()).unwrap();
-    assert_ne!(contents(&path), before);
+    let original = fs::read(&path).unwrap();
+    let edited = support::history::changed(&model, 42.);
+    record(&project, &model, "pending", &rows(4.0));
+    let history = project.history(&free()).unwrap();
+    let pending = every_row(&project.table("pending").unwrap());
+
+    let next = folder.file("next.swbpipe");
+    drop(NewFile::choose(&next).unwrap());
+    assert!(!next.exists());
+    assert_eq!(project.history(&free()).unwrap(), history);
+    let claim = Claim {
+        name: &next,
+        claimed: Cell::new(false),
+        pool: free(),
+    };
+    let refused = project.save(&next, &edited, &claim).unwrap_err();
+    assert!(claim.claimed.get());
+    assert!(refused.to_string().contains("Save As"), "{refused}");
+    assert_eq!(claim.pool.now(), 0);
+    assert_eq!(folder.names(), ["next.swbpipe", "original.swbpipe"]);
+    assert!(fs::read(&path).unwrap() == original);
+    assert_eq!(fs::read(&next).unwrap(), OTHER);
+    assert_eq!(project.history(&free()).unwrap(), history);
+    assert_eq!(every_row(&project.table("pending").unwrap()), pending);
+
+    let saved = support::history::save_next(&project, &path, "continued.swbpipe", &edited);
+    let opened = Project::open(&saved, &free()).unwrap();
+    assert_eq!(opened.model.stored(), edited.stored());
+    assert_eq!(
+        every_row(&opened.project.table("pending").unwrap()),
+        pending
+    );
+    assert_eq!(fs::read(&next).unwrap(), OTHER);
 }
 
 #[test]
@@ -497,8 +575,13 @@ fn watched_project() {
     let path = folder.join("line.swbpipe");
     project.save(&path, &model, &free()).unwrap();
     record(&project, &first, "again", &rows(6.0));
-    project.save(&path, &model, &free()).unwrap();
-    assert!(!contents(&path).is_empty());
+    let next = support::history::save_next(&project, &path, "more.swbpipe", &model);
+    assert!(!contents(&next).is_empty());
+    Project::open(&next, &free())
+        .unwrap()
+        .project
+        .verify("again", &free())
+        .unwrap();
     println!("the whole trial ran");
 }
 
@@ -533,8 +616,14 @@ fn a_project_connects_to_nothing_and_writes_nothing_beside_its_own_file() {
     };
     let (status, whole, said) = run("none");
     assert!(status.success() && whole, "{status} {said}");
-    let left: Vec<_> = fs::read_dir(&place).unwrap().collect();
-    assert_eq!(left.len(), 1, "{left:?}");
+    let left: BTreeSet<_> = fs::read_dir(&place)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(
+        left,
+        BTreeSet::from([place.join("line.swbpipe"), place.join("more.swbpipe")])
+    );
     for fault in ["connect", "write"] {
         let (status, whole, _) = run(fault);
         assert_eq!(status.signal(), Some(9), "{fault}");
@@ -545,7 +634,6 @@ fn a_project_connects_to_nothing_and_writes_nothing_beside_its_own_file() {
 #[test]
 fn common_numeric_inputs_keep_their_bytes_and_hash_in_a_project() {
     let folder = Folder::new();
-    let path = folder.file("numbers.swbpipe");
     let vectors: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../fixtures/canonical_hash/binary64_transport_vectors.json"
     ))
@@ -553,7 +641,8 @@ fn common_numeric_inputs_keep_their_bytes_and_hash_in_a_project() {
     let sample = r#"{"schema_version":"1.0.0","project":{"id":"model","kind":"project","fields":{},"source":{"origin":{"kind":"entered"},"author":"person","pending":false}},"records":[{"kind":"node","id":"n72","source":{"author":"person","pending":false,"origin":{"kind":"entered"}},"fields":{"x":{"entered":{"value":{"value":NUMBER,"unit":"m"},"source":{"author":"person","origin":{"kind":"entered"},"pending":false}}}}}]}"#;
     let mut states = BTreeSet::new();
     let project = Project::new().unwrap();
-    for row in vectors["vectors"].as_array().unwrap() {
+    for (index, row) in vectors["vectors"].as_array().unwrap().iter().enumerate() {
+        let path = folder.file(&format!("numbers-{index}.swbpipe"));
         let raw = sample.replace("NUMBER", row["decimal"].as_str().unwrap());
         let earlier = canonical_json_binary64_v1_text(&raw).unwrap();
         let hash = format!("{:x}", Sha256::digest(earlier.as_bytes()));
@@ -578,7 +667,7 @@ fn an_altered_save_is_refused_by_name_and_never_opens_another_model() {
     let path = folder.file("line.swbpipe");
     let (project, first, second) = filled();
     project.save(&path, &first, &free()).unwrap();
-    project.save(&path, &second, &free()).unwrap();
+    let path = support::history::save_next(&project, &path, "second.swbpipe", &second);
     let broken = folder.file("broken.swbpipe");
     let opened = |sql: &str| {
         fs::copy(&path, &broken).unwrap();
@@ -675,11 +764,12 @@ fn an_altered_time_or_label_is_refused_by_name_and_the_project_still_opens() {
 #[test]
 fn the_open_receipt_reports_the_declared_total_even_if_the_history_has_gaps() {
     let folder = Folder::new();
-    let path = folder.file("study.swbpipe");
+    let path = folder.file("study-3.swbpipe");
     let broken = folder.file("damaged.swbpipe");
     let project = Project::new().unwrap();
     let model = Model::from_records(support::complete()).unwrap();
     for count in 0..=3 {
+        let path = folder.file(&format!("study-{count}.swbpipe"));
         if count > 0 {
             record(&project, &model, &format!("solve {count}"), &[]);
         }
@@ -712,13 +802,14 @@ fn a_lost_last_save_is_refused_and_any_other_lost_last_record_is_said() {
     let path = folder.file("line.swbpipe");
     let (project, first, second) = filled();
     project.save(&path, &first, &free()).unwrap();
-    project.save(&path, &second, &free()).unwrap();
+    let path = support::history::save_next(&project, &path, "second.swbpipe", &second);
     let broken = folder.file("broken.swbpipe");
-    let opened = |act: &str| {
-        fs::copy(&path, &broken).unwrap();
+    let damaged_copy = |source: &Path, act: &str| {
+        fs::copy(source, &broken).unwrap();
         damage(&broken, act);
         Project::open(&broken, &free())
     };
+    let opened = |act: &str| damaged_copy(&path, act);
     assert!(
         opened("UPDATE total SET save = save")
             .unwrap()
@@ -740,7 +831,7 @@ fn a_lost_last_save_is_refused_and_any_other_lost_last_record_is_said() {
         };
         assert!(listed.unwrap_err().to_string().contains(table));
         // Why: A save must neither forget the loss nor give the lost number to a new record.
-        let kept = folder.file("kept.swbpipe");
+        let kept = folder.file(&format!("kept-{table}.swbpipe"));
         record(
             &found.project,
             &second,
@@ -753,7 +844,8 @@ fn a_lost_last_save_is_refused_and_any_other_lost_last_record_is_said() {
         assert_eq!(listed.is_err(), table == "solve");
     }
     // Why: The open model is that of the first state again, so the second can go without it.
-    project.save(&path, &first, &free()).unwrap();
+    let returned = support::history::save_next(&project, &path, "returned.swbpipe", &first);
+    let opened = |act: &str| damaged_copy(&returned, act);
     let found = opened("DELETE FROM state WHERE id = 2").unwrap();
     assert_eq!(found.model.stored(), first.stored());
     assert_eq!(found.missing.len(), 1, "{:?}", found.missing);
@@ -777,9 +869,9 @@ fn a_record_gone_from_the_middle_is_noticed_by_every_list_it_belongs_to() {
     let folder = Folder::new();
     let path = folder.file("line.swbpipe");
     let (project, first, second) = filled();
-    for model in [&first, &second, &first] {
-        project.save(&path, model, &free()).unwrap();
-    }
+    project.save(&path, &first, &free()).unwrap();
+    let path = support::history::save_next(&project, &path, "second.swbpipe", &second);
+    let path = support::history::save_next(&project, &path, "returned.swbpipe", &first);
     let broken = folder.file("broken.swbpipe");
     for (table, records) in [
         ("save", false),

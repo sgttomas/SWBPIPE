@@ -1,7 +1,7 @@
 //! Save the open project's file and everything added since as one new file.
 use crate::{
     AtomicSaveError, Durability, FileError, Project, ProjectError, ProjectFile, Store,
-    atomic_save::{self, AtomicSaveIo, SystemAtomicSaveIo},
+    atomic_save::{self, AtomicSaveIo, Pinned},
     changed_file::{self, Seen},
     format,
     memory::{self, Memory},
@@ -311,6 +311,9 @@ impl Store {
         {
             return Err(ProjectError::Changed);
         }
+        atomic_save::require_new(found.is_some())?;
+        // Why: Memory admission can yield to the caller before any temporary file exists.
+        operations.pin(destination).map_err(ProjectError::Read)?;
         changed_file::settled(destination).map_err(ProjectError::Read)?;
         let _held = self.grant(memory, "saving the project", 2 * memory::FIXED)?;
         let fresh = self.state_row(&model.state_id())?.is_none();
@@ -355,7 +358,7 @@ impl Store {
             let _copy = copy;
             self.fill(temporary, state).map_err(failed)
         };
-        let reopen = |temporary: &Path| {
+        let reopen = |temporary: &Path, prior: Option<&std::fs::Metadata>| {
             // Why: The copy lease has been returned. Keep watching the original while checking the copy.
             self.trusted().map_err(failed)?;
             let fixed = self
@@ -370,8 +373,8 @@ impl Store {
             let sha256 = hash(File::open(temporary)?, bytes)?;
             self.trusted().map_err(failed)?;
             changed_file::settled(destination)?;
-            // Why: The rename follows at once, so only the file recognised at the start is replaced.
-            if Seen::at(destination)? != *found {
+            // Why: The permission check and the last look must both agree with the original choice.
+            if prior.map(Seen::of) != *found || Seen::at(destination)? != *found {
                 return Err(failed(ProjectError::Changed));
             }
             Ok((reopened, sha256, bytes))
@@ -411,7 +414,7 @@ impl Project {
             destination,
             model,
             memory,
-            &mut SystemAtomicSaveIo,
+            &mut Pinned::default(),
             &mut io::stderr(),
         )
     }

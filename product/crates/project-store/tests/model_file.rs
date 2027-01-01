@@ -29,11 +29,23 @@ impl Drop for Folder {
     }
 }
 
-fn check_save(model: &Model, destination: &Path, replaced: bool) -> Model {
+fn occupied(model: &Model, path: &Path) {
+    let original = fs::read(path).unwrap();
+    let refused = save(path, model).unwrap_err();
+    assert!(refused.to_string().contains("Save As"), "{refused}");
+    let FileError::Write(error) = refused else {
+        panic!("expected a save refusal")
+    };
+    assert_eq!(error.stage, swbpipe_project_store::Stage::Destination);
+    assert_eq!(error.cause.kind(), std::io::ErrorKind::AlreadyExists);
+    assert!(fs::read(path).unwrap() == original);
+}
+
+fn check_save(model: &Model, destination: &Path) -> Model {
     let original_bytes = model.stored().as_bytes();
     let state = model.state_id();
     let saved = save(destination, model).unwrap();
-    assert_eq!(saved.replaced, replaced);
+    assert!(!saved.replaced);
     assert_eq!(saved.durability, Durability::Synced);
     let actual = fs::read(destination).unwrap();
     assert_eq!(
@@ -92,7 +104,7 @@ fn every_kind_and_field_survives_under_the_chosen_name_and_identity() {
     draft.records.insert(0, new);
     let model = first.changed(draft).unwrap();
     assert!(model.get("node:00419").is_none());
-    let after = check_save(&model, &path, false);
+    let after = check_save(&model, &path);
     assert_eq!(after.get("node:00739").unwrap().entered("number"), None);
     assert!(
         after.get("node:00739").unwrap().fields["number"]
@@ -138,8 +150,11 @@ fn every_kind_and_field_survives_under_the_chosen_name_and_identity() {
             .confirmation
             .is_some()
     );
-    check_save(&first, &path, true);
+    occupied(&first, &path);
     assert_eq!(fs::read_dir(dir.0.as_path()).unwrap().count(), 1);
+    check_save(&first, &dir.0.join("earlier.json"));
+    assert_eq!(fs::read(&path).unwrap(), model.stored().as_bytes());
+    assert_eq!(fs::read_dir(dir.0.as_path()).unwrap().count(), 2);
 }
 
 #[test]
@@ -178,7 +193,9 @@ fn original_tokens_determine_integer_admission_and_file_hashes() {
     assert_ne!(input.file.sha256, valid.state_id());
     assert_eq!(input.file.state, valid.state_id());
     assert_eq!(input.model.stored(), source);
-    check_save(&input.model, &path, true);
+    occupied(&input.model, &path);
+    check_save(&input.model, &dir.0.join("canonical.json"));
+    assert_eq!(fs::read(&path).unwrap(), formatted.as_bytes());
 }
 
 #[test]
@@ -186,7 +203,6 @@ fn common_numeric_inputs_keep_the_earlier_bytes_and_hash_across_the_file() {
     use swbpipe_model_records::binary64::canonical_json_binary64_v1_text;
     let _lock = SERIAL.lock().unwrap();
     let dir = Folder::new();
-    let path = dir.0.join("original numeric domains.json");
     let vectors: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../fixtures/canonical_hash/binary64_transport_vectors.json"
     ))
@@ -200,7 +216,11 @@ fn common_numeric_inputs_keep_the_earlier_bytes_and_hash_across_the_file() {
         let model = Model::open(&raw).unwrap();
         assert_eq!(model.stored(), previous);
         assert_eq!(model.state_id(), hash);
+        let path = dir
+            .0
+            .join(format!("original numeric domains {checked}.json"));
         let saved = save(&path, &model).unwrap();
+        assert!(!saved.replaced);
         assert_eq!(saved.file.sha256, hash);
         let after = open(&path).unwrap();
         assert_eq!(after.model.state_id(), hash);
@@ -212,4 +232,50 @@ fn common_numeric_inputs_keep_the_earlier_bytes_and_hash_across_the_file() {
         checked += 1;
     }
     assert_eq!(checked, 26);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn cancellation_removes_staging_and_an_unreadable_parent_reports_uncertainty() {
+    use std::{io, os::unix::fs::PermissionsExt};
+    use swbpipe_project_store::{NewFile, Stage};
+
+    let _lock = SERIAL.lock().unwrap();
+    let dir = Folder::new();
+    let old = dir.0.join("old.json");
+    let new = dir.0.join("new.json");
+    let original = Model::from_records(support::complete()).unwrap();
+    check_save(&original, &old);
+    let prior = fs::read(&old).unwrap();
+    let model = support::history::changed(&original, 42.);
+    let candidate = NewFile::choose(&new).unwrap();
+    let aborted = candidate
+        .publish(
+            1024,
+            |stream| -> io::Result<()> {
+                stream.write_all(b"incomplete")?;
+                Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"))
+            },
+            |_, _, _| -> io::Result<()> { panic!("cancelled data reached admission") },
+        )
+        .unwrap_err();
+    assert_eq!(aborted.stage, Stage::Write);
+    assert_eq!(aborted.cause.kind(), io::ErrorKind::Interrupted);
+    assert!(aborted.cleanup.is_none());
+    assert!(!new.exists());
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+    assert!(fs::read(&old).unwrap() == prior);
+
+    // Why: Search and creation work in this private directory. A read handle for sync cannot open.
+    let permissions = fs::metadata(&dir.0).unwrap().permissions();
+    fs::set_permissions(&dir.0, fs::Permissions::from_mode(0o300)).unwrap();
+    let answer = save(&new, &model);
+    fs::set_permissions(&dir.0, permissions).unwrap();
+    let saved = answer.unwrap();
+    assert_eq!(saved.durability, Durability::Uncertain);
+    assert!(!saved.replaced);
+    assert_eq!(fs::read(&new).unwrap(), model.stored().as_bytes());
+    assert_eq!(open(&new).unwrap().model.state_id(), model.state_id());
+    assert!(fs::read(&old).unwrap() == prior);
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 2);
 }

@@ -108,7 +108,7 @@ fn each_solve_names_the_state_it_solved_after_later_edits_and_reopening() {
     record(&project, &second, "b", &rows(2.0));
     record(&project, &second, "c", &rows(3.0));
     let third = changed(&first, 3.5);
-    project.save(&path, &third, &free()).unwrap();
+    let path = support::history::save_next(&project, &path, "third.swbpipe", &third);
     let opened = Project::open(&path, &free()).unwrap();
     assert_eq!(opened.model.stored(), third.stored());
     let list = history(&opened.project);
@@ -355,11 +355,11 @@ fn labels_change_and_records_do_not_through_the_store_or_sqlite() {
 
     let next = changed(&model, 8.0);
     record(&project, &next, "b", &rows(5.0));
-    project.save(&path, &next, &free()).unwrap();
+    let path = support::history::save_next(&project, &path, "next.swbpipe", &next);
     project
         .label_solve("a", &label("Superseded"), &free())
         .unwrap();
-    project.save(&path, &next, &free()).unwrap();
+    let path = support::history::save_next(&project, &path, "labelled.swbpipe", &next);
     for (table, before) in tables.iter().zip(&before) {
         let after = raw(&path, table);
         for row in before {
@@ -412,8 +412,8 @@ fn returning_to_an_earlier_model_records_each_save_and_no_second_copy() {
     let project = Project::new().unwrap();
     project.save(&path, &first, &free()).unwrap();
     record(&project, &solved, "aside", &rows(1.0));
-    project.save(&path, &second, &free()).unwrap();
-    project.save(&path, &first, &free()).unwrap();
+    let path = support::history::save_next(&project, &path, "second.swbpipe", &second);
+    let path = support::history::save_next(&project, &path, "returned.swbpipe", &first);
     let opened = Project::open(&path, &free()).unwrap();
     assert_eq!(opened.model.stored(), first.stored());
     let saves: Vec<_> = history(&opened.project)
@@ -445,7 +445,7 @@ fn a_model_is_stored_once_however_many_solves_name_it() {
         record(&project, &model, name, &rows(1.0));
     }
     project.save(&path, &model, &free()).unwrap();
-    project.save(&path, &model, &free()).unwrap();
+    let path = support::history::save_next(&project, &path, "later.swbpipe", &model);
     assert_eq!(raw(&path, "state").len(), 1);
     assert_eq!(raw(&path, "solve").len(), 3);
     assert_eq!(raw(&path, "layout").len(), 1);

@@ -29,7 +29,7 @@ mod saved_vfs;
 mod solves;
 mod states;
 
-pub use atomic_save::{AtomicSaveError, Durability, Stage};
+pub use atomic_save::{AtomicSaveError, Durability, NewFile, Stage};
 pub use entries::{
     Axes, Binding, Comparison, Entry, EntryHead, Export, Import, ImportedValue, Item, Loss, Match,
     Source,

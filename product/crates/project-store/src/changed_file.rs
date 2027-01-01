@@ -16,7 +16,7 @@ pub(crate) struct Seen {
 
 impl Seen {
     #[cfg(unix)]
-    fn of(metadata: &fs::Metadata) -> Self {
+    pub(crate) fn of(metadata: &fs::Metadata) -> Self {
         use std::os::unix::fs::MetadataExt;
         Self {
             file: (metadata.dev(), metadata.ino()),
