@@ -60,7 +60,7 @@ class Check:
     requirements: str | None = None
 
     def matches(self, path: str) -> bool:
-        return (path in (self.declaration, self.requirements)
+        return (path in (self.declaration, self.requirements) or path in self.argv
                 or bool(self.output and path.startswith(self.output + "/"))
                 or any(pattern.fullmatch(path) for pattern in patterns(self.inputs)))
 
@@ -225,7 +225,7 @@ def documents_only(root, base, head, paths):
         return False
     plan = select({}, checks, tracked, paths, locations=set(), documents=roots)
     for path in sorted(paths):
-        consumers = [c.id for c in checks if c.matches(path) or path in c.argv]
+        consumers = [c.id for c in checks if c.matches(path)]
         print("Document", path, "read by", ", ".join(consumers) or "repository safety only", flush=True)
         if consumers:
             return False

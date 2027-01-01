@@ -68,7 +68,8 @@ def test_root_license_uses_document_checks_and_retains_every_declared_reader(rep
             docs.verify(root, proposal)
         assert docs.plan(root, "workflow_dispatch", base, head)["mode"] == "product"
     reader = selection.Check("terms", "product/checks/swbpipe-checks.json", ("read",), ("LICENSE",))
-    for readers in ([], [reader]):
+    argument = selection.Check("notice", "product/checks/swbpipe-checks.json", ("read", "LICENSE"), ("elsewhere",))
+    for readers in ([], [reader], [argument]):
         chosen = selection.select({"app": set()}, readers, set(), {"LICENSE"}, locations=set(),
                                   documents=docs.document_roots(root, head))
         assert chosen == selection.Plan(set(), tuple(readers), False, ())
