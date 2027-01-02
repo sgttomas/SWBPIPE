@@ -19,7 +19,7 @@ import re
 import subprocess
 import sys
 
-from hosted_ci import CANDIDATE_EVENTS, changes, document_roots, git, text_at
+from hosted_ci import BUILD_INPUT_DOCUMENTS, CANDIDATE_EVENTS, changes, document_roots, git, text_at
 
 ROOT = Path(__file__).resolve().parents[2]
 BOUNDARY = "tools/validation/execution_boundary.py"
@@ -27,14 +27,9 @@ BOUNDARY = "tools/validation/execution_boundary.py"
 PRODUCT_STRUCTURE = "execution/PRODUCT_STRUCTURE.md"
 DECLARATIVE_ROOT = "execution/"
 DECLARATIVE_SUFFIXES = (".md", ".yaml", ".yml", ".json", ".csv", ".txt", ".sha256", ".patch")
-# Document-route Markdown, and the checkout of every build job that leaves it and `execution/` out
-# (non-cone sparse-checkout patterns, in gitignore syntax). test_hosted_ci_workflows.py holds the
-# workflow's build jobs to these patterns, and test_documentation_ci.py holds the patterns to the rule.
 DOCUMENT_ROOT = "docs/"
-# Named exceptions: Markdown under docs/ that a build reads. It takes the product route, and the build
-# checkout keeps it for packaging.
-BUILD_INPUT_DOCUMENTS = ("docs/THIRD_PARTY_NOTICES.md",)
-BUILD_SPARSE_CHECKOUT = ("/*", "!/execution/", "!/docs/**/*.md", "!/*.md",
+# Why: Workspace tests can construct paths at runtime. Keep unconsumed documents out of the build.
+BUILD_SPARSE_CHECKOUT = ("/*", "!/execution/", "!/docs/**/*.md", "!/*.md", "!/LICENSE",
                          *(f"/{path}" for path in BUILD_INPUT_DOCUMENTS))
 
 
@@ -62,7 +57,7 @@ def document_change(root: Path, base: str, head: str, path: str, entry: tuple[st
         return "unsafe path"
     if any(mode not in {"000000", "100644"} for mode in (old_mode, new_mode)) or status not in "ADM":
         return "not a regular non-executable file before and after"
-    if path == PRODUCT_STRUCTURE:
+    if path == PRODUCT_STRUCTURE or path in BUILD_INPUT_DOCUMENTS:
         return "workspace check input"
     if declarative(path):
         if not PurePosixPath(path).name.endswith(DECLARATIVE_SUFFIXES):
@@ -76,7 +71,7 @@ def document_change(root: Path, base: str, head: str, path: str, entry: tuple[st
 
 
 def native_input(root: Path, head: str, paths: list[str]) -> bool:
-    """Find data includes before deciding that the workspace can be omitted."""
+    """Find native data paths before deciding that the workspace can be omitted."""
     tracked = set(git(root, "ls-tree", "-rz", "--name-only", head, "--", "product").split("\0")) - {""}
     if not any(name.endswith(".rs") for name in tracked):
         return False

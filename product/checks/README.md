@@ -158,7 +158,8 @@ Every pull request also needs [independent review](POLICY.md).
 
 Omit the event, base and head on the workspace and external reader
 commands to run their full suites. The local workspace command builds
-everything and tests the affected units in order. A part's consumers include its indirect consumers.
+every unit and tests the selected units in order. External checks follow
+the full graph even when the PR defers indirect-only package suites.
 The application client and native crate are one part. Only a planned unit
 can report zero tests. Rust tests use the standard libtest output. Window
 tests use `node:test` and run the emitted JS.
@@ -376,8 +377,13 @@ route decision and the safety job. A registered text document, including
 the repository licence, can finish here if every changed path is in the
 documents group in `outside.json` and no native package, declaration,
 gate or register test consumes it. Before resolving Cargo, check native
-data includes in all tracked packages. A matching reader or unresolved
-include restores the product route, including the workspace. The verdict
+data includes and manifest-relative paths built with `concat!` in all
+tracked packages. A matching reader or unresolved include restores the
+product route. Workspace checkouts omit registered documents so an
+undeclared runtime read cannot rely on their presence. Keep the checkout
+patterns of both workflows aligned with `outside.json`. A document that
+the build or its tests need belongs in `BUILD_INPUT_DOCUMENTS` and in both
+checkouts. Register its consumers as well. The verdict
 repeats that decision on the exact diff and
 attempt. All product jobs and the reader planner must show as skipped.
 The document route otherwise skips only the three workspace jobs. Both

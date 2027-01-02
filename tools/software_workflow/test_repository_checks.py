@@ -282,6 +282,20 @@ def test_a_changed_prd_fails_first_on_every_route_and_event(pin_files, capsys, m
     assert 'Safety scans failed at: Accepted product definition pin' in err
 
 
+def test_the_live_prd_matches_both_pins():
+    assert checks.prd_pin(ROOT) == 0
+    digest = hashlib.sha256((ROOT / 'docs/PRD.md').read_bytes()).hexdigest()
+    decomposition = (ROOT / 'execution/_Decomposition/DECOMPOSITION.md').read_text(encoding="utf8")
+    assert f'| The PRD | `docs/PRD.md`, SHA-256 `{digest}`,' in decomposition
+    # Why: A decision without its authority and reason leaves the verification change unexplained.
+    decisions = decomposition.split('## 21. ', 1)[1].split('\n## ', 1)[0]
+    rows = [line for line in decisions.splitlines() if line.startswith('| DL-')]
+    assert rows
+    for row in rows:
+        fields = row.strip('|').split('|')
+        assert len(fields) == 4 and all(field.strip() for field in fields), row
+
+
 def test_a_prd_change_with_its_pin_updated_passes(pin_files):
     changed = PRD_TEXT + b'An accepted amendment.\n'
     (pin_files / 'docs/PRD.md').write_bytes(changed)

@@ -105,13 +105,14 @@ def plan_from_inventory(root, native, window, paths, checks, tracked, *, base=No
 
     documents = document_roots(root, "HEAD") if any("/" not in path for path in paths or ()) else frozenset()
     selected = selection.select(graph, checks, tracked, paths, locations=locations, same_tables=prose, documents=documents)
+    inputs = {}
     if paths and not selected.fallback:
-        readers = native_readers.readers(root, native, tracked, paths, parts, live, selected.units)
+        readers = native_readers.readers(root, native, tracked, paths, parts, live, selected.units, inputs)
         if readers is None:
             selected = selection.Plan(set(graph), tuple(checks), True, tuple(sorted(paths)))
         else:
             selected = replace(selected, units=selected.units | readers)
-    selection.explain(graph, paths, checks, selected)
+    selection.explain(graph, paths, checks, selected, inputs)
     selection.report(selected, checks, numerical_reopens=reopens)
     return selected
 

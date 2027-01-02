@@ -82,7 +82,7 @@ jobs:
       # Warrant: CON-04: Require a complete passed run and the identical change before deferring Mac work on main.
       - name: Look for a passed run of the same content
         id: evidence
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.documents.outputs.plan == ''
         env:
           GH_TOKEN: ${{ github.token }}
           MODE: ${{ steps.classify.outputs.mode }}
@@ -141,6 +141,7 @@ jobs:
             !/execution/
             !/docs/**/*.md
             !/*.md
+            !/LICENSE
             /docs/THIRD_PARTY_NOTICES.md
           sparse-checkout-cone-mode: false
       # Warrant: CON-04: Build every unit and run all tests assigned to the primary Mac.

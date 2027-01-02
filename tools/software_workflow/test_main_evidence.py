@@ -588,7 +588,8 @@ def require_skips(config):
     steps = jobs["changes"]["steps"]
     [index] = [i for i, step in enumerate(steps) if step.get("id") == "evidence"]
     assert steps[index:index + 2] == [
-        {"name": "Look for a passed run of the same content", "id": "evidence", "if": "github.event_name == 'push'",
+        {"name": "Look for a passed run of the same content", "id": "evidence",
+         "if": "github.event_name == 'push' && steps.documents.outputs.plan == ''",
          "env": {"GH_TOKEN": "${{ github.token }}", "MODE": "${{ steps.classify.outputs.mode }}"},
          "run": "python3 tools/software_workflow/main_evidence.py"},
         {"name": "Rely on pull request ${{ steps.evidence.outputs.pull }}, run ${{ steps.evidence.outputs.run }}",

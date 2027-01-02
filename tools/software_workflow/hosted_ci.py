@@ -8,6 +8,7 @@ import subprocess
 
 CANDIDATE_EVENTS = frozenset({"pull_request", "merge_group"})
 OWNERS = "product/checks/outside.json"
+BUILD_INPUT_DOCUMENTS = ("docs/THIRD_PARTY_NOTICES.md",)
 
 
 def document_roots(root: Path, revision: str) -> frozenset[str]:
@@ -20,6 +21,8 @@ def document_roots(root: Path, revision: str) -> frozenset[str]:
             isinstance(s, str) and s and not s.startswith(".") and ("/" not in s or s == "docs/") for s in entries):
         raise ValueError("Invalid document ownership")
     return frozenset(entries)
+
+
 # git diff --raw --no-renames --no-abbrev -z, SHA-1 or SHA-256.
 RAW_DIFF_HEADER = re.compile(r":([0-7]{6}) ([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}) ([0-9a-f]{40}|[0-9a-f]{64}) ([ADMT])")
 

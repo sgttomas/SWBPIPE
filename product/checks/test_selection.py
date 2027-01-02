@@ -981,10 +981,15 @@ def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
     assert "tools/deliverables/test_cli.py::test_" + core in selection.register_tests({"execution/PRODUCT_STRUCTURE.md"})
     commands = []
     monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind: commands.append((argv, kind)))
+    pins = "tools/software_workflow/test_repository_checks.py::test_the_live_prd_matches_both_pins"
+    assert selection.register_tests({"docs/PRD.md"}) == (pins,)
     for name, targets in expected.items():
         paths = {records[name]}
         selected = selection.select({}, [], set(), paths, locations=set())
-        assert set(selected.register_targets) == {"tools/deliverables/test_cli.py::test_" + t for t in targets}
+        wanted = {"tools/deliverables/test_cli.py::test_" + t for t in targets}
+        if name == "_Decomposition/DECOMPOSITION.md":
+            wanted.add(pins)
+        assert set(selected.register_targets) == wanted
         assert not selected.regressions
         change.external(ROOT, selected)
         assert commands.pop() == ([sys.executable, "-m", "pytest", "-q", *selected.register_targets], "pytest")
@@ -992,7 +997,7 @@ def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
         full = selection.select({}, [], set(), paths | {"product/checks/change.py"}, locations=set())
         assert full.regressions and not full.register_targets
     combined = selection.select({}, [], set(), {records[name] for name in expected}, locations=set())
-    assert len(set(combined.register_targets)) == len(combined.register_targets) == 6
+    assert len(set(combined.register_targets)) == len(combined.register_targets) == 7
     change.external(ROOT, combined)
     assert commands == [([sys.executable, "-m", "pytest", "-q", *combined.register_targets], "pytest")]
 
@@ -1033,6 +1038,26 @@ def test_native_tests_reading_data_outside_the_build_graph(generated, event, mon
     asset.with_name("other.json").write_text("3")
     commit(root)
     assert change.plan(root, args, graph, {}).units == {"crates/units", "crates/results"}
+
+
+def test_document_reader_is_explained_on_the_consumed_input_only(generated, capsys):
+    root, _ = generated
+    source = root / "product/crates/units/tests/licence.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text('const LICENCE: &str = include_str!("../../../../LICENSE");')
+    owners = root / "product/checks/outside.json"
+    owners.parent.mkdir()
+    owners.write_text(json.dumps({"documents": ["LICENSE", "README.md"]}))
+    (root / "LICENSE").write_text("2026")
+    base = commit(root)
+    (root / "LICENSE").write_text("2027")
+    (root / "README.md").write_text("guide")
+    commit(root)
+    selected = change.plan(root, Namespace(event="pull_request", base=base, head="HEAD"), {"crates/units": set()}, {})
+    assert selected.units == {"crates/units"} and not selected.fallback
+    lines = capsys.readouterr().out.splitlines()
+    assert "Input LICENSE → native data readers crates/units" in lines
+    assert "Input README.md → document and repository safeguards" in lines
 
 
 def test_native_data_readers_in_the_product():

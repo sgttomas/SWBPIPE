@@ -80,6 +80,8 @@ def register_tests(paths, readers=()):
     tests = []
     prefix = "tools/deliverables/test_cli.py::test_"
     decomposition = "execution/_Decomposition/DECOMPOSITION.md" in paths
+    if decomposition or paths & {"docs/PRD.md", PRD_PIN}:
+        tests.append("tools/software_workflow/test_repository_checks.py::test_the_live_prd_matches_both_pins")
     if decomposition or paths & {
         "execution/PRODUCT_STRUCTURE.md", "execution/PKG-10/DEL-10-09/deliverable.yaml",
         "execution/PKG-10/DEL-10-08/deliverable.yaml", "execution/PKG-12/DEL-12-01/deliverable.yaml",
@@ -212,11 +214,11 @@ def dependents(graph: dict[str, set[str]], changed: set[str]) -> set[str]:
 
 def documents_only(root, base, head, paths, *, report=True):
     """Decide from ownership and the declared readers, without installing or building the product."""
-    from tools.software_workflow.hosted_ci import document_roots
+    from tools.software_workflow.hosted_ci import BUILD_INPUT_DOCUMENTS, document_roots
     from . import gate_trials
 
     roots = document_roots(root, head)
-    if not paths or gate_trials.selected(paths) or any(
+    if not paths or paths.intersection(BUILD_INPUT_DOCUMENTS) or gate_trials.selected(paths) or any(
             path not in roots and not ("docs/" in roots and path.startswith("docs/") and path.endswith(".md"))
             for path in paths):
         return False
@@ -233,7 +235,7 @@ def documents_only(root, base, head, paths, *, report=True):
     return plan == Plan(set(), (), False, ())
 
 
-def explain(graph, paths, checks, selected):
+def explain(graph, paths, checks, selected, native_inputs):
     """Show why direct inputs, downstream units and declared readers were selected."""
     if paths is None:
         print("Full verification requested.")
@@ -246,6 +248,8 @@ def explain(graph, paths, checks, selected):
             reasons.append("shared or unresolved input, full selection")
         if owner:
             reasons.append(f"unit {owner} and its dependents")
+        if path in native_inputs:
+            reasons.append("native data readers " + ", ".join(sorted(native_inputs[path])))
         matches = [check.id for check in checks if check.matches(path)]
         if matches:
             reasons.append("declared readers " + ", ".join(matches))

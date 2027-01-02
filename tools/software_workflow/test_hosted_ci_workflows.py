@@ -351,6 +351,8 @@ def assert_apple_silicon(platform):
 
 
 def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon():
+    roots = documentation_ci.document_roots(ROOT, "HEAD") - {"docs/", *documentation_ci.BUILD_INPUT_DOCUMENTS}
+    excluded = {f"!/{path}" for path in roots if not documentation_ci.document_markdown(path)}
     for name in (HARNESS, NIGHTLY):
         for key, role in (("workspace", "primary"), ("workspace-cases", "cases"), ("workspace-plan", "plan")):
             job = workflow(name)["jobs"][key]
@@ -360,7 +362,10 @@ def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon(
             assert options["fetch-depth"] == "0"
             assert options["filter"] == "blob:none"
             assert options["sparse-checkout-cone-mode"] == "false"
-            assert options["sparse-checkout"].split() == list(documentation_ci.BUILD_SPARSE_CHECKOUT)
+            patterns = options["sparse-checkout"].splitlines()
+            assert patterns == list(documentation_ci.BUILD_SPARSE_CHECKOUT)
+            standalone = {p for p in patterns if p.startswith("!/")} - {"!/execution/", "!/docs/**/*.md", "!/*.md"}
+            assert standalone == excluded
             assert job["steps"][1] == {"uses": WORKSPACE, "id": "check", "with": {"role": role}}
             fields = ("primary", "cases") if role == "plan" else (role,)
             assert job["outputs"] == {k: "${{ steps.check.outputs." + k + " }}" for k in fields}

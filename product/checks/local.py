@@ -212,6 +212,13 @@ def integration(root, scratch, target, head):
         raise ValueError("The source changed during integration. Recheck the new revision.")
 
 
+def finish_integration(root, scratch, target, head, base):
+    integration(root, scratch, target, head)
+    if changeset.commit(root, base) != target:
+        raise ValueError("Target moved. Check the new pair.")
+    print(f"Local integration completed at {head}. Hosted harness and review remain required.")
+
+
 def examine(root, args, scratch, rows):
     target = changeset.commit(root, args.base)
     head, (base, committed) = gate_trials.comparison(root, "pull_request", target, "HEAD")
@@ -249,9 +256,7 @@ def examine(root, args, scratch, rows):
     if (route == "documentation" and not (args.against or args.consider or args.worktrees or args.unit)
             and selection.documents_only(root, base, head, paths)):
         if args.mode == "integration":
-            integration(root, scratch, target, head)
-            if changeset.commit(root, args.base) != target:
-                raise ValueError("Target moved. Check the new pair.")
+            finish_integration(root, scratch, target, head, args.base)
         else:
             print("No product work selected. No tests ran. Safety and independent review remain required.")
         return
@@ -287,10 +292,7 @@ def examine(root, args, scratch, rows):
         planned = {part.path for part in parts.values() if part.planned}
         focus(root, scratch, stage, paths, native, window, plan, args.unit, head, planned)
     elif args.mode == "integration":
-        integration(root, scratch, target, head)
-        if changeset.commit(root, args.base) != target:
-            raise ValueError("Target moved. Check the new pair.")
-        print(f"Local integration completed at {head}. Hosted harness and review remain required.")
+        finish_integration(root, scratch, target, head, args.base)
     else:
         print("Plan only. No tests ran.")
 
