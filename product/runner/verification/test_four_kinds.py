@@ -109,14 +109,14 @@ class FourKinds(unittest.TestCase):
             changed = git("hash-object", "-w", str(replacement))
             previous = git("rev-parse", m.REVIEWED + "^")
             replaced = commit(git("rev-parse", m.REVIEWED + "^{tree}"), previous)
-            reverted = commit(git("rev-parse", previous + "^{tree}"), second)
+            reverted = commit(git("rev-parse", m.COMPLETED + "^{tree}"), second)
             for other in (replaced, reverted):
                 with self.subTest(other=other), self.assertRaisesRegex(ValueError, "unexamined solver"):
                     m.sides(root, m.FORK, other)
             for path in (source, "product/crates/solver-kernel/src/structural/sparse.rs",
                          "product/crates/solver-kernel/tests/s11_site_table.rs",
                          "product/crates/case-solving/tests/s11f_site_test.rs"):
-                stale = git("rev-parse", previous + ":" + path)
+                stale = git("rev-parse", m.COMPLETED + ":" + path)
                 proposal = commit(alter(second, path, content=stale), second)
                 with self.subTest(stale=path), self.assertRaisesRegex(ValueError, "unexamined solver"):
                     m.sides(root, m.FORK, proposal)

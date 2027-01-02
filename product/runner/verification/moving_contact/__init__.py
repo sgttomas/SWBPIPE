@@ -44,7 +44,7 @@ SLOTS = {(k, m) for k in RAW for m in MODES}
 BLOCKS = ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]
 MAIN = "82ee4b18d935205ee89c49dfe3a613897f85e45f"
 FORK = "40e6e03a9c4020eff41e9f675113deb42d827d4f"
-REVIEWED = "56b6991163bdba91607afaf36cbbec74a1e6e265"
+REVIEWED = "930ee2a1d970b4f17204c8e581a1b04c9fde9917"
 PROOF = ("product/runner/verification/moving_contact/__init__.py", "product/runner/verification/test_four_kinds.py")
 INPUTS = ("product/crates", "product/reference")
 
@@ -78,7 +78,7 @@ def integrated(repo, old, new):
     git(repo, "merge-base", "--is-ancestor", FORK, BASE)
     # Why: Matching deltas alone would allow the same unexamined solver in both builds.
     for rev, crates in ((old, "8abbc5748ee0d961793b6b04959613445bb8e940"),
-                        (new, "791abe976abb88dc8d60c6428588f1da92f88ebf")):
+                        (new, "15f0c86f0dc7f9b6962f5c3a2c8fb2ae8c6b1ff6")):
         require(git(repo, "rev-parse", rev + ":product/crates").decode().strip() == crates,
                 "unexamined integrated crates")
         require(not raw_change(repo, BASE, rev, "product/reference"), "changed contact reference")
