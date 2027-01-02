@@ -34,7 +34,7 @@ export function field(row: TableRow, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
-export function describeIdentity(changes: Change[], record: "node" | "pipe",
+export function describeIdentity(changes: Change[], record: string,
   {id, label, provenance}: {id: string; label: string; provenance: string}) {
   if (provenance && !label.trim()) throw Error("Enter a label to attach its source note.");
   if (label) changes.push({operation:"set_field",arguments:{target:id,record,values:{name:label}}});

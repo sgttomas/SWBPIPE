@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
 pub(in crate::editor) struct Links<'a> {
-    owners: BTreeSet<&'a str>,
+    pub(super) owners: BTreeSet<&'a str>,
     regions: Vec<&'a Record>,
 }
 
@@ -53,6 +53,16 @@ pub(in crate::editor) fn nodes<'a>(model: &'a Model, id: &str) -> impl Iterator<
 }
 
 impl<'a> Links<'a> {
+    pub(super) fn whole_regions<'b>(
+        &'b self,
+        chosen: &'b Ids,
+    ) -> impl Iterator<Item = &'a [String]> + 'b {
+        self.regions
+            .iter()
+            .filter(|region| members(region).iter().all(|id| chosen.contains(id)))
+            .map(|region| members(region))
+    }
+
     fn candidates(&self, model: &'a Model, end: &'a Record) -> BTreeSet<&'a str> {
         if let Some(node) = end.text("node") {
             return BTreeSet::from([node]);
@@ -230,6 +240,12 @@ pub(super) fn select(
             }
         }
         let named = end.text("node").is_some_and(|id| selected.contains(id));
+        if copying && attached && end.text("node").is_some() && !named {
+            return Err(format!(
+                "End {} names node {} outside the copy. Check its owner and the region’s connections",
+                end.id, end.text("node").unwrap()
+            ));
+        }
         if attached || named {
             selected.insert(id.into());
         }
@@ -301,6 +317,12 @@ fn destinations<'a>(
                 placed.insert(*id, new);
                 positions.insert(old.id.clone(), changes);
             }
+        }
+    }
+    // Why: A joined end must follow the stored target exactly, even when the turn leaves a rounding error.
+    if let Some(join) = motion.join {
+        if let Some(node) = placed.get_mut(join.source.as_str()) {
+            *node = model.get(&join.target).unwrap().clone();
         }
     }
     for (end, nodes) in bindings {

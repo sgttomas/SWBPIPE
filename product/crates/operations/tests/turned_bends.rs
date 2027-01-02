@@ -221,7 +221,7 @@ fn a_line_turned_with_its_bend_solves_to_the_turned_answer() {
 }
 
 #[test]
-fn a_bend_left_out_a_copy_and_any_other_part_are_still_refused() {
+fn a_bend_left_out_stops_a_turn_but_a_selected_bend_or_valve_goes_with_its_run() {
     let before = elbow();
     let plan = || rotate([0.; 3], Z, 90.);
     let reason = refused(&before, &turn(&["first", "next"], plan())).unwrap();
@@ -231,14 +231,32 @@ fn a_bend_left_out_a_copy_and_any_other_part_are_still_refused() {
     let names = ["first", "elbow", "next", "A", "T1", "T2", "B"];
     let map = names.map(|id| (id.to_string(), json!(format!("{id}2"))));
     copy["arguments"]["run"]["identities"] = Value::Object(map.into_iter().collect());
-    let reason = refused(&before, &copy).unwrap();
-    assert!(
-        reason.contains("A copy cannot include bend elbow yet"),
-        "{reason}"
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&OPERATIONS, before.clone(), ()).unwrap();
+        apply(&mut editor, actor, &copy);
+        let after = editor.model();
+        let bend = after.get("elbow2").unwrap();
+        assert_eq!(
+            bend.text("from_node"),
+            after.get("first2").unwrap().text("to_node")
+        );
+        assert_eq!(
+            bend.text("to_node"),
+            after.get("next2").unwrap().text("from_node")
+        );
+        assert_eq!(bend.text("from_node"), Some("T12"));
+        assert_eq!(bend.text("to_node"), Some("T22"));
+        near("copied arc", stored(after, "elbow2", "local_y"), Y);
+        assert_eq!(after.get("elbow"), before.get("elbow"));
+    }
+    let valve = Model::from_records(inline("valve")).unwrap();
+    let step = turn(&["first", "part", "next"], plan());
+    assert_eq!(refused(&valve, &step), None);
+    near(
+        "valve outlet",
+        stored(&turned(&valve, &step), "G", ""),
+        [0., 2.6, 0.],
     );
-    let before = Model::from_records(inline("valve")).unwrap();
-    let reason = refused(&before, &turn(&["first", "part", "next"], plan())).unwrap();
-    assert!(reason.contains("Unknown pipe or bend part"), "{reason}");
     let mut wind = row("wind_load", "wind");
     text(&mut wind, "axes", "model");
     vector(&mut wind, "direction", Y, "1");
@@ -1062,4 +1080,49 @@ fn every_terminal_of_a_small_set_ends_where_it_belongs_or_stops_the_move() {
         }
     }
     assert!(outcomes.iter().all(|count| *count > 50), "{outcomes:?}");
+}
+
+#[test]
+fn a_mirrored_copy_moves_the_bend_markers_both_ends_and_the_station_on_the_arc() {
+    let before = Model::from_records(furnished()).unwrap();
+    let mut step = turn(&LINE, mirror(X));
+    let run = &mut step["arguments"]["run"];
+    run["mode"] = json!("copy");
+    for id in ["first", "elbow", "next", "A", "T1", "T2", "B", "O", "C2"] {
+        run["identities"][id] = json!(format!("{id}-copy"));
+    }
+    for actor in AUTHORS {
+        let mut history = History::new(Editor::new(&OPERATIONS, before.clone(), ()).unwrap());
+        history.apply(actor, "copy", &step.to_string()).unwrap();
+        let after = history.model().clone();
+        for (id, place) in [
+            ("T1-copy", [-4.5, 0., 0.]),
+            ("T2-copy", [-5., 0.5, 0.]),
+            ("O-copy", [-4.5, 0.5, 0.]),
+            ("C2-copy", [-5., 0., 0.]),
+            ("first-copy:listed", [-4.5, 0.1, 0.2]),
+            ("first-copy:owned", [-4.9, 0.3, 0.]),
+        ] {
+            assert_eq!(stored(&after, id, ""), place);
+        }
+        let bend = after.get("elbow-copy").unwrap();
+        assert_eq!(bend.text("centre"), Some("O-copy"));
+        assert_eq!(bend.text("tangent"), Some("C2-copy"));
+        assert_eq!(bend.list("ends").unwrap(), ["first-copy:listed"]);
+        assert_eq!(
+            after.get("first-copy:owned").unwrap().text("element"),
+            Some("elbow-copy")
+        );
+        for id in ["first-copy:local", "first-copy:model"] {
+            let load = after.get(id).unwrap();
+            assert_eq!(load.text("element"), Some("elbow-copy"));
+            assert_eq!(load.quantity("distance").unwrap().value, 0.75);
+        }
+        assert_eq!(stored(&after, "first-copy:local", "moment"), [-5., 6., 7.]);
+        assert_eq!(stored(&after, "first-copy:model", "moment"), [5., 6., -7.]);
+        history.travel(actor, "undo", Travel::Undo).unwrap();
+        assert_eq!(history.model().stored(), before.stored());
+        history.travel(actor, "redo", Travel::Redo).unwrap();
+        assert_eq!(history.model().stored(), after.stored());
+    }
 }

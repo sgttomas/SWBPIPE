@@ -1053,8 +1053,8 @@ fn a_valve_and_a_joint_that_both_stop_a_turn_are_both_named() {
     d.records
         .extend([collar, end("port", Some("collar"), Some("A"))]);
     let before = Model::from_records(d).unwrap();
-    let whole = "Mirroring these pipes in place would leave valve part as it was. Only pipes and bends \
-        that you select can turn yet, and an expansion joint only with the pipe that it replaces. Mirroring these pipes \
+    let whole = "Mirroring these pipes in place would leave valve part as it was. Select the components too. \
+        An unselected expansion joint can turn only with the pipe that it replaces. Mirroring these pipes \
         in place could leave something of expansion joint collar behind. An expansion joint can turn \
         with its pipe only if they name two nodes and no end, and neither is in a pressure region. \
         A shift or a copy is not refused for this reason";
@@ -1139,4 +1139,96 @@ fn an_empty_load_interval_on_a_joint_does_not_stop_a_shift() {
     let step = turn(&["first", "span", "next"], shift(Y));
     assert_eq!(refused(&before, &step), None);
     assert_eq!(turned(&before, &step).get("empty"), before.get("empty"));
+}
+
+#[test]
+fn selecting_the_actual_parts_clears_each_stop_except_an_invalid_weight_or_a_kink() {
+    let mut stopped = Vec::new();
+    for (name, d, mut chosen, motion) in directions_and_loads().into_iter().chain(what_belongs()) {
+        let before = Model::from_records(d).unwrap();
+        let parts: Vec<_> = before
+            .records()
+            .records
+            .iter()
+            .filter(|row| {
+                row.kind != "pipe"
+                    && row.id != "twin"
+                    && MODEL.types["element_ref"].of.contains(&row.kind)
+            })
+            .collect();
+        chosen.extend(parts.iter().map(|row| row.id.as_str()));
+        if before.get("twin").is_some() {
+            // Why: The second joint shares both a frame and the endpoint B of the selected pipe.
+            let reason = refused(&before, &turn(&chosen, motion.clone())).unwrap();
+            assert!(reason.contains("expansion joint twin"), "{reason}");
+            chosen.push("twin");
+        }
+        let step = turn(&chosen, motion.clone());
+        if let Some(reason) = refused(&before, &step) {
+            stopped.push((name, reason));
+            continue;
+        }
+        let after = turned(&before, &step);
+        let hand = Hand::new(&motion);
+        let check = |found: Point, expected: Point, old: Point| {
+            let norm = |v: Point| v[0].hypot(v[1]).hypot(v[2]);
+            let scale = norm(expected).max(norm(old)).max(norm(hand.at));
+            for (a, b) in found.into_iter().zip(expected) {
+                assert!(
+                    (a - b).abs() <= 64. * f64::EPSILON * scale,
+                    "{name}: {found:?} versus {expected:?}"
+                );
+            }
+        };
+        for row in parts {
+            let new = after.get(&row.id).unwrap();
+            for group in ["local_y", "centre_of_gravity", "offset"] {
+                if let Some(old) = read(row, group) {
+                    check(read(new, group).unwrap(), hand.polar(old), old);
+                }
+            }
+            for key in [
+                "from_node",
+                "to_node",
+                "run_node",
+                "branch_node",
+                "centre",
+                "tangent",
+            ] {
+                if let Some(id) = row.text(key) {
+                    assert_eq!(new.text(key), Some(id));
+                    let old = read(before.get(id).unwrap(), "").unwrap();
+                    check(
+                        read(after.get(id).unwrap(), "").unwrap(),
+                        hand.point(old),
+                        old,
+                    );
+                }
+            }
+        }
+        assert_eq!(after.get("twin"), before.get("twin"));
+        if let Some(frame) = before.get("frame") {
+            let moved = after.get("frame").unwrap();
+            for column in ["x", "y", "z"] {
+                let vector = |r: &Record| {
+                    ["x", "y", "z"]
+                        .map(|axis| r.quantity(&format!("{axis}{column}")).unwrap().value)
+                };
+                check(vector(moved), hand.polar(vector(frame)), vector(frame));
+            }
+        }
+    }
+    let reasons: Vec<_> = stopped.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        reasons,
+        [
+            "a centre node that another pipe carries off",
+            "a weight in local axes"
+        ],
+        "{stopped:?}"
+    );
+    assert!(stopped[0].1.contains("This move would put a kink at"));
+    assert!(stopped[1]
+        .1
+        .contains("needs a valid local y reference on part"));
 }

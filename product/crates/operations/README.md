@@ -561,20 +561,28 @@ keeps the connection, including a pipe outside the selection. The editor
 checks the stored spans and the stations on those neighbours. A load at
 the far end stays there even if the stored length changes by a rounding
 step. Supports and nodal actions follow their nodes. An attached terminal
-can identify its node directly or give its position.
+can identify its node directly or give its position. When moving only
+straight pipes in place, an end that names an independent node outside
+the run stays with that node. When copying, name the extra node in the
+map so the new end has its own connection.
 
-Name bends in `run.pipes` beside the pipes to move them too, in place only.
-A bend moves whole: its end nodes, its centre and tangent nodes, its ends,
-local y, offset, centre of gravity and everything attached to it. Its radius
-and angle stay. Three moves that include a bend are refused:
+List the pipes and components together in `run.pipes`, for a move or a
+copy. A branch carries its branch and run nodes. A cap can name just
+its closed end. Directions, offsets (including a reducer's eccentric
+offset), centres of gravity and attachments turn with their members.
+Give all three components of an offset before turning it. A bend carries
+its end, centre and tangent nodes and keeps its radius and angle.
+
+The editor refuses these in-place moves:
 
 - A move that would put a kink of more than 0.001 rad between the bend and a
   pipe left out, where the two were in line before. This is the limit that
   `insert_bend_at_corner` uses. A roll about that pipe's own axis keeps them in
   line and goes through. If they already met at an angle, the move goes through
   even where it makes the angle larger, and the receipt does not mention it.
-- A move of a bend and pipes where an end or a terminal of one of them names a
-  node outside the move.
+- A move of a component with an end or terminal that would stay behind.
+  A terminal can locate a member without connections. A terminal on a
+  placed member does not give its node to every member of the region.
 - A move of part of a pressure region, if a terminal is given only by its
   position, no other member of the region ends there and the move would leave it.
 
@@ -611,8 +619,8 @@ The solver refuses a bend of 180° or more. At some angles the editor also
 refuses to turn a bend of exactly 180°, because its chord rounds longer than its
 diameter.
 
-A transform cannot turn any other component yet. An in-place rotation or mirror
-is therefore refused where a selected pipe or bend meets a component left out,
+An in-place rotation or mirror is refused where a selected pipe or
+component meets a component left out,
 whatever that component holds. Its direction and the loads on it would otherwise
 stay as they were without a word. A component meets the selection if it names
 one of its nodes, directly, through one of its ends or through a pipe that it
@@ -621,24 +629,68 @@ is at the position of a node of the other. The turn is refused as well if it
 would move any other node or end of a component left out, such as an end that a
 pressure region lists. A terminal of a region belongs to a component in it
 unless another member of the region ends there. The message names each component.
-A shift is not refused for this reason, nor is a copy of the pipes alone, and
-lines elsewhere in the model still turn.
+A shift or a copy is not refused for this reason. Lines elsewhere in the
+model still turn. A selected expansion joint carries the pipe it replaces.
+An unselected joint turns with that span only if the two name just two
+nodes and no end, and neither is in a pressure region.
 
-An expansion joint turns with the pipe that it replaces, but only if the two
-name two nodes and no end, and neither is in a pressure region. Otherwise
-something of the joint could stay behind.
+For `copy` mode, add `identities` to `run`. Map every selected pipe or
+component and every distinct node it carries to a fresh identity. Include
+centre and tangent nodes, the nodes of a joint's span and any extra node
+named by an owned end. The editor gives the attachments and an implicitly
+included span their own unused identities. References inside the copy
+point to the copies. Include the whole of each pressure region you copy.
+A reference to an owner outside the copy cannot be detached.
 
-For `copy` mode, add `identities` to `run`. This object maps every
-selected pipe and every distinct endpoint to a new identity. The operation
-gives copied attachments their own unused identities and reconnects their
-references. The copies have no original file attributes or imported node
-numbers. A copy identifies the actor placing it. An unchanged pending
-value still carries the assistant's mark on both copies. Taking a copy
-does not perform another layout carry. A pending value carried onto the
-original row appears on the copy as entered by the assistant. A library
-value or proposal retains its source. A load case lists its copies in
-request order. A copy that takes members of a pressure region needs the
-whole region. A batch can place several copies, each with its own map.
+To join one end, give its source node and an existing target in `join`.
+Map that source to the same target in `identities`. Only one selected member
+may own the source, counting an expansion joint and its span as one.
+For example, if valve V goes from A at (0, 0, 0) m to B at (2, 0, 0) m,
+these arguments put its copy between B and a new node C at (4, 0, 0) m.
+
+```json
+{
+  "target": "V",
+  "run": {
+    "mode": "copy",
+    "pipes": ["V"],
+    "transform": {"kind": "translate", "translation": {"x": 2, "y": 0, "z": 0, "unit": "m"}},
+    "identities": {"V": "V2", "A": "B", "B": "C"},
+    "join": {"source": "A", "target": "B"}
+  }
+}
+```
+
+B keeps its position, identity, loads and supports. The copy brings the
+attachments from A. Without `join`, matching positions never join nodes.
+Use the computed coordinates, without display rounding. In one unit a
+translation or mirror must reach the target exactly. For example, adding
+0.2 m to 0.1 m gives 0.30000000000000004 m in binary64. For a rotation
+or unit conversion the permitted error is 64 times binary64 machine
+epsilon times the greater distance from the model origin of the source
+and its transformed position. For a rotation include the pivot's distance
+in that maximum too. This test only checks the named target.
+
+Copies carry no original file attributes, imported frame links, numbers
+or confirmations. Unchanged values keep their notes and any library or
+accepted proposal origin. Pending values stay pending under the assistant's
+name. Otherwise the copier enters the value. Changed values and changed
+references take the copier's attribution without the original note.
+A load case lists its copies in request order. A batch can place several
+copies, each with its own map.
+
+Two turns in the [connected component tests](tests/beside_components.rs)
+still require a correction after selecting the omitted components. Both
+follow the [operation rules](../../../execution/PKG-05/DEL-05-02/ScopeOfWork.md).
+
+- **A centre node that another pipe carries off.** Turning the spoke and
+  elbow would put a kink at T2. The rule refuses a kink between a selected
+  bend and an omitted pipe that previously met in line. Select the
+  adjoining pipe too.
+- **A weight in local axes.** The weight `push` on `part` has no local Y
+  with which to express its fixed force after the turn. The rule requires
+  a known direction before and after turning an explicit weight. Give
+  the local Y or enter the force in model axes.
 
 Ordinary model-axis forces, eccentricities, distributed loads and imposed movements
 turn with the run. Moments and rotations are axial vectors. A mirror

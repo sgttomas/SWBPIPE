@@ -62,14 +62,16 @@ pub(crate) fn cross(a: Vec3, b: Vec3) -> Vec3 {
         a[0] * b[1] - a[1] * b[0],
     ]
 }
-fn normalized(v: Vec3) -> Result<Vec3> {
+const MIN_AXIS: f64 = 1e-12;
+
+fn axis_length(v: Vec3) -> Result<f64> {
     let norm = dot(v, v).sqrt();
-    if !norm.is_finite() || norm <= 1e-12 {
+    if !norm.is_finite() || norm <= MIN_AXIS {
         return Err(err(
             "Degenerate or nonfinite axis/length (frame kernel AXIS_TOLERANCE 1e-12)",
         ));
     }
-    Ok(scale(v, 1.0 / norm))
+    Ok(norm)
 }
 pub(crate) fn convert(n: f64, from: &str, to: &str, dim: Dimension) -> Result<f64> {
     quantity_value_in_unit(
@@ -91,6 +93,67 @@ fn length_vector(v: &Value, unit: &str) -> Result<Vec3> {
         convert(number(&v["y"])?, from, unit, Dimension::Length)?,
         convert(number(&v["z"])?, from, unit, Dimension::Length)?,
     ])
+}
+
+// Why: The two large terms in a reflected coordinate can cancel, leaving only their rounding errors.
+fn sum_products(terms: impl IntoIterator<Item = (f64, f64)>) -> (f64, f64) {
+    let mut sum = 0_f64;
+    let mut error = 0.;
+    for (a, b) in terms {
+        let term = a * b;
+        let next = sum + term;
+        error += a.mul_add(b, -term);
+        error += if sum.abs() >= term.abs() {
+            (sum - next) + term
+        } else {
+            (term - next) + sum
+        };
+        sum = next;
+    }
+    (sum, error)
+}
+
+fn reflect(point: Vec3, origin: Vec3, normal: Vec3) -> Vec3 {
+    if normal.iter().filter(|n| **n != 0.).count() == 1 {
+        return [0, 1, 2].map(|i| {
+            if normal[i] == 0. {
+                point[i]
+            } else {
+                origin[i].mul_add(2., -point[i])
+            }
+        });
+    }
+    // Why: With |n_i| below two, the numerator needs at most six extra bits of exponent range.
+    let largest = (0..3)
+        .filter(|&i| normal[i] != 0.)
+        .map(|i| point[i].abs().max(origin[i].abs()))
+        .fold(0., f64::max);
+    let factor = if largest > f64::MAX / 64. {
+        1. / 64.
+    } else if largest < f64::MIN_POSITIVE * 64. {
+        2_f64.powi(64)
+    } else {
+        1.
+    };
+    let (square, tail) = sum_products(normal.into_iter().zip(normal));
+    let (along, rest) = sum_products((0..3).filter(|&i| normal[i] != 0.).flat_map(|i| {
+        [
+            (normal[i], point[i] * factor),
+            (-normal[i], origin[i] * factor),
+        ]
+    }));
+    [0, 1, 2].map(|i| {
+        if normal[i] == 0. {
+            return point[i];
+        }
+        // Why: Form p_i (n·n) − 2 n_i n·(p−origin) before division, preserving exact integer ratios.
+        let x = point[i] * factor;
+        let k = -2. * normal[i];
+        let (numerator, low) = sum_products([(x, square), (k, along), (x, tail), (k, rest)]);
+        let image = numerator / square;
+        let residual = (-image).mul_add(square, numerator) + (low - image * tail);
+        (image + residual / square) / factor
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -116,9 +179,10 @@ impl Transform {
             "rotate" => {
                 fields(v, &["kind", "origin", "axis", "angle"], &[])?;
                 fields(&v["angle"], &["value", "unit"], &[])?;
+                let axis = vector(&v["axis"])?;
                 Ok(Self::Rotate {
                     origin: length_vector(&v["origin"], unit)?,
-                    axis: normalized(vector(&v["axis"])?)?,
+                    axis: scale(axis, 1.0 / axis_length(axis)?),
                     angle: convert(
                         number(&v["angle"]["value"])?,
                         text(&v["angle"], "unit")?,
@@ -129,9 +193,22 @@ impl Transform {
             }
             "mirror" => {
                 fields(v, &["kind", "origin", "normal"], &[])?;
+                let supplied = vector(&v["normal"])?;
+                let largest = supplied.into_iter().map(f64::abs).fold(0., f64::max);
+                if largest <= MIN_AXIS {
+                    axis_length(supplied)?;
+                }
+                // Why: Clearing the significand gives a power of two and keeps the normal's original ratios.
+                let divisor = f64::from_bits(largest.to_bits() & (0x7ff_u64 << 52));
+                let normal = supplied.map(|value| value / divisor);
+                if (0..3).any(|i| normal[i] * divisor != supplied[i]) {
+                    return Err(err(
+                        "Scaling the mirror normal would change its component ratios",
+                    ));
+                }
                 Ok(Self::Mirror {
                     origin: length_vector(&v["origin"], unit)?,
-                    normal: normalized(vector(&v["normal"])?)?,
+                    normal,
                 })
             }
             _ => Err(err("Unsupported transform kind")),
@@ -147,15 +224,14 @@ impl Transform {
                     scale(*axis, dot(*axis, v) * (1. - c)),
                 )
             }
-            Self::Mirror { normal, .. } => sub(v, scale(*normal, 2. * dot(*normal, v))),
+            Self::Mirror { normal, .. } => reflect(v, [0.; 3], *normal),
         }
     }
     pub(crate) fn point(&self, v: Vec3) -> Vec3 {
         match self {
             Self::Translate(t) => add(v, *t),
-            Self::Rotate { origin, .. } | Self::Mirror { origin, .. } => {
-                add(*origin, self.direction(sub(v, *origin)))
-            }
+            Self::Mirror { origin, normal } => reflect(v, *origin, *normal),
+            Self::Rotate { origin, .. } => add(*origin, self.direction(sub(v, *origin))),
         }
     }
 }
