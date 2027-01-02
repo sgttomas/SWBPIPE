@@ -68,6 +68,156 @@ class FourKinds(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unexamined solver"):
                 moving_contact.sides(root, moving_contact.BASE, changed)
 
+    def test_contact_push_keeps_the_reviewed_change_and_both_source_trees(self):
+        m = moving_contact
+        old = m.MAIN
+        with TemporaryDirectory() as folder:
+            root = Path(folder) / "test"
+            changeset.git(Path.cwd(), "clone", "--shared", "--no-checkout", "--quiet", ".", str(root))
+
+            def git(*args):
+                return changeset.git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                     "-c", "commit.gpgsign=false", *args).decode().strip()
+
+            def commit(tree, *parents):
+                flags = [word for rev in parents for word in ("-p", rev)]
+                return git("commit-tree", tree, *flags, "-m", "test contact integration")
+
+            def alter(rev, path, mode="100644", content=None):
+                git("read-tree", rev)
+                blob = git("rev-parse", rev + ":" + path) if content is None else content
+                git("update-index", "--add", "--cacheinfo", mode, blob, path)
+                return git("write-tree")
+
+            git("read-tree", m.REVIEWED)
+            for path in m.PROOF:
+                blob = git("hash-object", "-w", str(Path.cwd() / path))
+                git("update-index", "--cacheinfo", "100644", blob, path)
+            proof_tree = git("write-tree")
+            second = commit(proof_tree, m.REVIEWED)
+            tree = git("merge-tree", "--write-tree", old, second)
+            joined = commit(tree, old, second)
+            self.assertEqual(m.sides(root, old, joined), (False, True))
+            self.assertEqual(m.raw_change(root, old, joined), m.raw_change(root, m.FORK, second))
+            source = "product/crates/solver-kernel/src/structural.rs"
+            ref = "product/reference/capture/typed.rs"
+            replacement = root / "unexamined.rs"
+            replacement.write_bytes((Path.cwd() / "product/crates/solver-kernel/src/lib.rs").read_bytes()
+                                    + b"\npub const UNEXAMINED: bool = true;\n")
+            changed = git("hash-object", "-w", str(replacement))
+            previous = git("rev-parse", m.REVIEWED + "^")
+            replaced = commit(git("rev-parse", m.REVIEWED + "^{tree}"), previous)
+
+            def joined_proof(other):
+                return commit(git("merge-tree", "--write-tree", old, other), old, other)
+
+            original = git("rev-parse", m.REVIEWED + ":" + m.PROOF[1])
+            one_file = commit(alter(second, m.PROOF[1], content=original), m.REVIEWED)
+            gitlink = commit(alter(second, "extra-link", "160000", m.REVIEWED), m.REVIEWED)
+            with patch.dict("os.environ", GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="diff.ignoreSubmodules",
+                            GIT_CONFIG_VALUE_0="all"):
+                with self.subTest(extra="gitlink"), self.assertRaisesRegex(ValueError, "unexamined proposal change"):
+                    m.sides(root, old, joined_proof(gitlink))
+            for bad in (
+                joined_proof(one_file),
+                joined_proof(previous),
+                joined_proof(m.REVIEWED),
+                joined_proof(commit(proof_tree, replaced)),
+                joined_proof(commit(proof_tree, previous)),
+                joined_proof(commit(proof_tree, m.REVIEWED, previous)),
+                joined_proof(commit(alter(second, "product/runner/verification/value.rs", content=changed), m.REVIEWED)),
+                joined_proof(commit(alter(second, m.PROOF[0], "100755"), m.REVIEWED)),
+                joined_proof(commit(alter(second, m.PROOF[1], content=changed), m.REVIEWED)),
+                commit(tree, second, old),
+                commit(tree, old, m.COMPLETED),
+                commit(tree, old, second, m.BASE),
+                commit(tree, old, commit(tree, second, old)),
+                commit(alter(joined, source, "100755"), old, second),
+                commit(alter(joined, source, content=changed), old, second),
+                commit(alter(joined, ref, content=changed), old, second),
+                commit(alter(joined, "product/runner/verification/value.rs", content=changed), old, second),
+            ):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    m.sides(root, old, bad)
+            # Why: Equal deltas do not identify the files untouched by the patch.
+            untouched = "product/crates/solver-kernel/src/lib.rs"
+            for path in (untouched, ref):
+                earlier = commit(alter(old, path, content=changed), old)
+                later = commit(alter(joined, path, content=changed), earlier, second)
+                self.assertEqual(m.raw_change(root, earlier, later), m.raw_change(root, old, joined))
+                with self.assertRaises(ValueError):
+                    m.integrated(root, earlier, later)
+            with self.assertRaises(ValueError):
+                m.integrated(root, m.FORK, joined)
+
+    def test_contact_release_inputs_are_physical_files_at_the_committed_modes(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            git = repository(root)
+            path = root / "product" / "member.rs"
+            path.parent.mkdir()
+            path.write_bytes(b"original")
+            git("add", "product")
+            tree = git("write-tree")
+            moving_contact.materialized(root, tree, root)
+            path.write_bytes(b"modified")
+            with self.assertRaisesRegex(ValueError, "changed product input"):
+                moving_contact.materialized(root, tree, root)
+            path.write_bytes(b"original")
+            path.chmod(0o755)
+            with self.assertRaisesRegex(ValueError, "changed product mode"):
+                moving_contact.materialized(root, tree, root)
+            path.unlink()
+            with self.assertRaisesRegex(ValueError, "missing product inputs"):
+                moving_contact.materialized(root, tree, root)
+
+    def test_contact_push_checks_the_checkout_and_both_build_inputs(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder) / "checkout"
+            root.mkdir()
+            git = repository(root)
+            member = Path("product/member.rs")
+            builds, revisions = [], []
+            for label in ("before", "after"):
+                export = Path(folder) / label
+                for directory in (root, export):
+                    path = directory / member
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(label.encode())
+                git("add", "product")
+                revisions.append(git("commit-tree", git("write-tree"), "-m", label))
+                builds.append(Mock(root=export))
+            old, new = revisions
+            git("update-ref", "HEAD", new)
+            check = moving_contact.check_sources
+            check(root, old, new, builds)
+            with self.assertRaisesRegex(ValueError, "wrong comparison checkout"):
+                check(root, old, old, builds)
+            with self.assertRaisesRegex(ValueError, "changed product input"):
+                check(root, old, new, builds[::-1])
+            with self.assertRaises(ValueError):
+                check(root, old, new, builds[:1])
+            for build in builds:
+                path = build.root / member
+                data = path.read_bytes()
+                path.write_bytes(b"unexamined")
+                with self.assertRaisesRegex(ValueError, "changed product input"):
+                    check(root, old, new, builds)
+                path.write_bytes(data)
+                extra = path.with_name("extra.rs")
+                extra.write_bytes(data)
+                with self.assertRaisesRegex(ValueError, "unexpected product input"):
+                    check(root, old, new, builds)
+                extra.unlink()
+                extra.symlink_to(path)
+                with self.assertRaisesRegex(ValueError, "redirected product input"):
+                    check(root, old, new, builds)
+                extra.unlink()
+            check(root, old, new, builds)
+            (root / member).write_bytes(b"unstaged")
+            with self.assertRaisesRegex(ValueError, "dirty moving-contact checkout"):
+                check(root, old, new, builds)
+
     def test_input_and_mode_are_fixed_including_attempts_outside_the_sparse_solves(self):
         rows = list(replay.population(Path(".")))
         calls = four_entries.entries(Path("."), rows)

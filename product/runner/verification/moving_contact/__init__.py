@@ -2,7 +2,8 @@
 
 import json
 from dataclasses import dataclass
-from hashlib import sha256
+from hashlib import sha1, sha256
+from pathlib import Path
 
 from product.checks.changeset import git
 from product.reference.archive import attempts, encode, identity
@@ -41,6 +42,81 @@ RELEASE = frozenset((k, m) for k in (BOTH, SINGLE) for m in MODES)
 ADDED = frozenset({(A1, SPARSE), (S6, SPARSE)})
 SLOTS = {(k, m) for k in RAW for m in MODES}
 BLOCKS = ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]
+MAIN = "82ee4b18d935205ee89c49dfe3a613897f85e45f"
+FORK = "40e6e03a9c4020eff41e9f675113deb42d827d4f"
+REVIEWED = "569d7e50b6215294a5ef84d60bf4c7c875a7a277"
+PROOF = ("product/runner/verification/moving_contact/__init__.py", "product/runner/verification/test_four_kinds.py")
+INPUTS = ("product/crates", "product/reference")
+
+
+def raw_change(repo, old, new, *paths):
+    return git(repo, "diff", "--raw", "--no-abbrev", "-z", "--no-renames", "--no-ext-diff",
+               "--no-textconv", "--ignore-submodules=none", old, new, "--", *paths)
+
+
+def parents(repo, revision):
+    return git(repo, "rev-list", "--parents", "-n1", revision).decode().split()[1:]
+
+
+def integrated(repo, old, new):
+    # Why: Only this exact earlier main and this reviewed repair can cross after Store landed.
+    require(old == MAIN, "unexamined moving-contact base")
+    pair = parents(repo, new)
+    require(len(pair) == 2 and pair[0] == old, "wrong moving-contact merge parents")
+    second = pair[1]
+    require(parents(repo, second) == [REVIEWED], "wrong moving-contact proposal parent")
+    paths = git(repo, "diff", "--no-renames", "--name-only", "-z", "--ignore-submodules=none",
+                "--no-ext-diff", "--no-textconv", REVIEWED, second).split(b"\0")[:-1]
+    require(sorted(p.decode() for p in paths) == sorted(PROOF), "unexamined proposal change")
+    executing = Path(__file__).resolve().parents[4]
+    for path in PROOF:
+        require(git(repo, "ls-tree", second, "--", path).startswith(b"100644 blob "), "changed proof mode")
+        require(git(repo, "show", second + ":" + path) == (executing / path).read_bytes(), "different proposal")
+    require(git(repo, "merge-base", "--all", old, second).split() == [FORK.encode()],
+            "wrong moving-contact fork")
+    git(repo, "merge-base", "--is-ancestor", COMPLETED, REVIEWED)
+    git(repo, "merge-base", "--is-ancestor", FORK, BASE)
+    # Why: Matching deltas alone would allow the same unexamined solver in both builds.
+    for rev, crates in ((old, "8abbc5748ee0d961793b6b04959613445bb8e940"),
+                        (new, "a14c7d88636bc672f560321ba5a76122d59fb643")):
+        require(git(repo, "rev-parse", rev + ":product/crates").decode().strip() == crates,
+                "unexamined integrated crates")
+        require(not raw_change(repo, BASE, rev, "product/reference"), "changed contact reference")
+    require(raw_change(repo, old, new, *INPUTS) == raw_change(repo, BASE, COMPLETED, *INPUTS),
+            "different moving-contact correction")
+    require(raw_change(repo, BASE, old, *INPUTS) == raw_change(repo, COMPLETED, new, *INPUTS),
+            "different intervening product inputs")
+    require(raw_change(repo, old, new) == raw_change(repo, FORK, second), "different applied proposal")
+
+
+def materialized(repo, revision, source):
+    # Why: The two release builds read exported files. Their source directories have no Git index.
+    require((source / "product").is_dir() and not (source / "product").is_symlink(), "missing product root")
+    files = {}
+    for entry in git(repo, "ls-tree", "-rz", revision, "--", "product").split(b"\0")[:-1]:
+        header, path = entry.split(b"\t", 1)
+        mode, kind, blob = header.split()
+        require(mode in (b"100644", b"100755") and kind == b"blob", "unexpected product entry")
+        files[path.decode()] = (mode == b"100755", blob.decode())
+    for path in (source / "product").rglob("*"):
+        require(not path.is_symlink(), "redirected product input")
+        if path.is_dir():
+            continue
+        name = path.relative_to(source).as_posix()
+        require(path.is_file() and name in files, "unexpected product input " + name)
+        executable, expected = files.pop(name)
+        require(bool(path.stat().st_mode & 0o100) == executable, "changed product mode " + name)
+        data = path.read_bytes()
+        require(sha1(b"blob %d\0" % len(data) + data).hexdigest() == expected, "changed product input " + name)
+    require(not files, "missing product inputs")
+
+
+def check_sources(repo, old, new, builds):
+    require(git(repo, "rev-parse", "HEAD").decode().strip() == new, "wrong comparison checkout")
+    require(not git(repo, "status", "--porcelain", "--untracked-files=all", "--", "product"),
+            "dirty moving-contact checkout")
+    for revision, build in zip((old, new), builds, strict=True):
+        materialized(repo, revision, build.root)
 
 
 def sides(repo, old, new):
@@ -57,7 +133,9 @@ def sides(repo, old, new):
     if after:
         require(git(repo, "rev-parse", REPAIR + "^").decode().strip() == BASE, "wrong repair parent")
         git(repo, "merge-base", "--is-ancestor", REPAIR, COMPLETED)
-    if before != after:
+    if before != after and old == MAIN:
+        integrated(repo, old, new)
+    elif before != after:
         git(repo, "merge-base", "--is-ancestor", old, REPAIR)
         require(
             not git(repo, "diff", "--name-only", BASE, old, "--", "product/crates", "product/reference"),
@@ -141,6 +219,8 @@ def compare(repo, old, new, builds):
     from . import challenge, observe, proof
 
     roles = sides(repo, old, new)
+    if old == MAIN and roles == (False, True):
+        check_sources(repo, old, new, builds)
     data = requests()
     outputs = [{slot: read(build, *slot, *body) for slot, body in data.items()} for build in builds]
     left, right = outputs
