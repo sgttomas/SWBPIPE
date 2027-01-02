@@ -4,29 +4,6 @@
       "description": "Record the identity, version, checksum and status of an existing rule pack.",
       "inputSchema": {
         "$defs": {
-          "digest": {
-            "maxLength": 64,
-            "minLength": 64,
-            "pattern": "^[0-9a-f]{64}$",
-            "type": "string"
-          },
-          "rule_status": {
-            "enum": [
-              "private_only",
-              "public_permissive",
-              "unknown",
-              "protected_suspected",
-              "invented_non_engineering_example"
-            ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -79,7 +56,10 @@
               "values": {
                 "properties": {
                   "checksum": {
-                    "$ref": "#/$defs/digest"
+                    "maxLength": 64,
+                    "minLength": 64,
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -88,13 +68,24 @@
                     "$ref": "#/$defs/text"
                   },
                   "redistribution_status": {
-                    "$ref": "#/$defs/rule_status"
+                    "enum": [
+                      "private_only",
+                      "public_permissive",
+                      "unknown",
+                      "protected_suspected",
+                      "invented_non_engineering_example"
+                    ]
                   },
                   "source_notice": {
                     "$ref": "#/$defs/text"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "version": {
                     "$ref": "#/$defs/text"
@@ -260,115 +251,6 @@
       "description": "Assign operating values to an element, or remove the named assignment by giving only its target.",
       "inputSchema": {
         "$defs": {
-          "condition_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "condition"
-            ]
-          },
-          "density": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "kg/m^3",
-                  "lb/in^3"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "density"
-            ]
-          },
-          "element_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "pipe",
-              "bend",
-              "tee",
-              "branch",
-              "reducer",
-              "valve",
-              "flange",
-              "expansion_joint",
-              "rigid",
-              "olet",
-              "instrument",
-              "cap",
-              "unclassified"
-            ]
-          },
-          "gauge_pressure": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "GPa",
-                  "MPa",
-                  "Pa",
-                  "bar",
-                  "kPa",
-                  "ksi",
-                  "psi"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "pressure"
-            ],
-            "x-pressure-basis": "gauge"
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "temperature": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "C",
-                  "K",
-                  "degC",
-                  "degF",
-                  "degR"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "temperature"
-            ]
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -427,16 +309,55 @@
               "values": {
                 "properties": {
                   "condition": {
-                    "$ref": "#/$defs/condition_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "condition"
+                    ]
                   },
                   "contents_density": {
-                    "$ref": "#/$defs/density"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "kg/m^3",
+                          "lb/in^3"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "density"
+                    ]
                   },
                   "contents_name": {
                     "$ref": "#/$defs/text"
                   },
                   "element": {
-                    "$ref": "#/$defs/element_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "pipe",
+                      "bend",
+                      "tee",
+                      "branch",
+                      "reducer",
+                      "valve",
+                      "flange",
+                      "expansion_joint",
+                      "rigid",
+                      "olet",
+                      "instrument",
+                      "cap",
+                      "unclassified"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -445,13 +366,65 @@
                     "$ref": "#/$defs/text"
                   },
                   "pressure": {
-                    "$ref": "#/$defs/gauge_pressure"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "GPa",
+                          "MPa",
+                          "Pa",
+                          "bar",
+                          "kPa",
+                          "ksi",
+                          "psi"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "pressure"
+                    ],
+                    "x-pressure-basis": "gauge"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "temperature": {
-                    "$ref": "#/$defs/temperature"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "C",
+                          "K",
+                          "degC",
+                          "degF",
+                          "degR"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "temperature"
+                    ]
                   }
                 },
                 "type": "object"
@@ -552,120 +525,11 @@
       "description": "Enter independent test values or name the operating values to reuse on the same element. Supply only the target to remove the assignment.",
       "inputSchema": {
         "$defs": {
-          "case_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "case"
-            ]
-          },
           "condition_source": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
             "x-record-kinds": [
               "operating_values"
-            ]
-          },
-          "density": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "kg/m^3",
-                  "lb/in^3"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "density"
-            ]
-          },
-          "element_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "pipe",
-              "bend",
-              "tee",
-              "branch",
-              "reducer",
-              "valve",
-              "flange",
-              "expansion_joint",
-              "rigid",
-              "olet",
-              "instrument",
-              "cap",
-              "unclassified"
-            ]
-          },
-          "gauge_pressure": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "GPa",
-                  "MPa",
-                  "Pa",
-                  "bar",
-                  "kPa",
-                  "ksi",
-                  "psi"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "pressure"
-            ],
-            "x-pressure-basis": "gauge"
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "temperature": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "C",
-                  "K",
-                  "degC",
-                  "degF",
-                  "degR"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "temperature"
             ]
           },
           "text": {
@@ -722,16 +586,55 @@
               "values": {
                 "properties": {
                   "case": {
-                    "$ref": "#/$defs/case_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "case"
+                    ]
                   },
                   "contents_density": {
-                    "$ref": "#/$defs/density"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "kg/m^3",
+                          "lb/in^3"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "density"
+                    ]
                   },
                   "contents_name": {
                     "$ref": "#/$defs/text"
                   },
                   "element": {
-                    "$ref": "#/$defs/element_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "pipe",
+                      "bend",
+                      "tee",
+                      "branch",
+                      "reducer",
+                      "valve",
+                      "flange",
+                      "expansion_joint",
+                      "rigid",
+                      "olet",
+                      "instrument",
+                      "cap",
+                      "unclassified"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -740,7 +643,32 @@
                     "$ref": "#/$defs/text"
                   },
                   "pressure": {
-                    "$ref": "#/$defs/gauge_pressure"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "GPa",
+                          "MPa",
+                          "Pa",
+                          "bar",
+                          "kPa",
+                          "ksi",
+                          "psi"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "pressure"
+                    ],
+                    "x-pressure-basis": "gauge"
                   },
                   "reuse_contents": {
                     "$ref": "#/$defs/condition_source"
@@ -752,10 +680,37 @@
                     "$ref": "#/$defs/condition_source"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "temperature": {
-                    "$ref": "#/$defs/temperature"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "C",
+                          "K",
+                          "degC",
+                          "degF",
+                          "degR"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "temperature"
+                    ]
                   }
                 },
                 "type": "object"
@@ -1352,44 +1307,6 @@
       "description": "Connect two nodes using the specified material, section and local y reference.",
       "inputSchema": {
         "$defs": {
-          "acceleration": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "m/s^2"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "acceleration"
-            ]
-          },
-          "axis": {
-            "enum": [
-              "+X",
-              "-X",
-              "+Y",
-              "-Y",
-              "+Z",
-              "-Z"
-            ]
-          },
-          "bare_basis": {
-            "enum": [
-              "from_section",
-              "imported",
-              "entered"
-            ]
-          },
           "density": {
             "additionalProperties": false,
             "properties": {
@@ -1433,43 +1350,6 @@
               "dimensionless"
             ]
           },
-          "ends": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "end"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "force_per_length": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "N/m",
-                  "N/mm",
-                  "kN/m",
-                  "kN/mm",
-                  "lbf/ft",
-                  "lbf/in"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "force_per_length"
-            ]
-          },
           "length": {
             "additionalProperties": false,
             "properties": {
@@ -1492,13 +1372,6 @@
             "type": "object",
             "x-dimensions": [
               "length"
-            ]
-          },
-          "line_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "line"
             ]
           },
           "linear_weight": {
@@ -1530,13 +1403,6 @@
               "force_per_length"
             ]
           },
-          "material_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "material"
-            ]
-          },
           "node_ref": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
@@ -1544,84 +1410,9 @@
               "node"
             ]
           },
-          "section_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "section"
-            ]
-          },
-          "switch": {
-            "type": "boolean"
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "temperature": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "C",
-                  "K",
-                  "degC",
-                  "degF",
-                  "degR"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "temperature"
-            ]
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
-          },
-          "weight": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "N",
-                  "kN",
-                  "kg",
-                  "lb",
-                  "lbf"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "mass",
-              "force"
-            ]
-          },
-          "weight_basis": {
-            "enum": [
-              "mass_per_length",
-              "force_per_length"
-            ]
           }
         },
         "additionalProperties": false,
@@ -1683,13 +1474,47 @@
               "values": {
                 "properties": {
                   "added_weight": {
-                    "$ref": "#/$defs/force_per_length"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "N/m",
+                          "N/mm",
+                          "kN/m",
+                          "kN/mm",
+                          "lbf/ft",
+                          "lbf/in"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "force_per_length"
+                    ]
                   },
                   "added_weight_axis": {
-                    "$ref": "#/$defs/axis"
+                    "enum": [
+                      "+X",
+                      "-X",
+                      "+Y",
+                      "-Y",
+                      "+Z",
+                      "-Z"
+                    ]
                   },
                   "bare_basis": {
-                    "$ref": "#/$defs/bare_basis"
+                    "enum": [
+                      "from_section",
+                      "imported",
+                      "entered"
+                    ]
                   },
                   "centre_of_gravity_x": {
                     "$ref": "#/$defs/length"
@@ -1707,22 +1532,74 @@
                     "$ref": "#/$defs/length"
                   },
                   "component_weight": {
-                    "$ref": "#/$defs/weight"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "N",
+                          "kN",
+                          "kg",
+                          "lb",
+                          "lbf"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "mass",
+                      "force"
+                    ]
                   },
                   "conversion_basis": {
-                    "$ref": "#/$defs/weight_basis"
+                    "enum": [
+                      "mass_per_length",
+                      "force_per_length"
+                    ]
                   },
                   "conversion_gravity": {
-                    "$ref": "#/$defs/acceleration"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "m/s^2"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "acceleration"
+                    ]
                   },
                   "ends": {
-                    "$ref": "#/$defs/ends"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "end"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "entered_weight": {
                     "$ref": "#/$defs/linear_weight"
                   },
                   "exposed_to_wind": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   },
                   "from_node": {
                     "$ref": "#/$defs/node_ref"
@@ -1731,7 +1608,29 @@
                     "$ref": "#/$defs/linear_weight"
                   },
                   "installation_temperature": {
-                    "$ref": "#/$defs/temperature"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "C",
+                          "K",
+                          "degC",
+                          "degF",
+                          "degR"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "temperature"
+                    ]
                   },
                   "insulation_density": {
                     "$ref": "#/$defs/density"
@@ -1740,7 +1639,11 @@
                     "$ref": "#/$defs/length"
                   },
                   "line": {
-                    "$ref": "#/$defs/line_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "line"
+                    ]
                   },
                   "lining_density": {
                     "$ref": "#/$defs/density"
@@ -1758,7 +1661,11 @@
                     "$ref": "#/$defs/dimensionless"
                   },
                   "material": {
-                    "$ref": "#/$defs/material_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "material"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -1779,13 +1686,22 @@
                     "$ref": "#/$defs/length"
                   },
                   "section": {
-                    "$ref": "#/$defs/section_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "section"
+                    ]
                   },
                   "section_weight": {
                     "$ref": "#/$defs/linear_weight"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "to_node": {
                     "$ref": "#/$defs/node_ref"
@@ -1884,25 +1800,6 @@
       "description": "Create a combination and state its arithmetic method.",
       "inputSchema": {
         "$defs": {
-          "category": {
-            "pattern": "\\S",
-            "type": "string"
-          },
-          "combination_method": {
-            "enum": [
-              "algebraic",
-              "absolute",
-              "srss"
-            ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -1953,10 +1850,15 @@
               "values": {
                 "properties": {
                   "category": {
-                    "$ref": "#/$defs/category"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "method": {
-                    "$ref": "#/$defs/combination_method"
+                    "enum": [
+                      "algebraic",
+                      "absolute",
+                      "srss"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -1968,7 +1870,12 @@
                     "$ref": "#/$defs/text"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -2006,51 +1913,6 @@
       "description": "Create a term by naming its combination, operand and any entered factor.",
       "inputSchema": {
         "$defs": {
-          "combination_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "combination"
-            ]
-          },
-          "factor": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "1"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "dimensionless"
-            ]
-          },
-          "result_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "case",
-              "combination",
-              "envelope"
-            ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -2105,10 +1967,32 @@
               "values": {
                 "properties": {
                   "combination": {
-                    "$ref": "#/$defs/combination_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "combination"
+                    ]
                   },
                   "factor": {
-                    "$ref": "#/$defs/factor"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "1"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "dimensionless"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -2117,10 +2001,21 @@
                     "$ref": "#/$defs/text"
                   },
                   "operand": {
-                    "$ref": "#/$defs/result_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "case",
+                      "combination",
+                      "envelope"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -2158,14 +2053,6 @@
       "description": "Name a new operating condition. Its values are specific to each assigned element.",
       "inputSchema": {
         "$defs": {
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -2224,7 +2111,12 @@
                     "$ref": "#/$defs/text"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -2262,42 +2154,6 @@
       "description": "Identify an end by its node, element and kind.",
       "inputSchema": {
         "$defs": {
-          "element_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "pipe",
-              "bend",
-              "tee",
-              "branch",
-              "reducer",
-              "valve",
-              "flange",
-              "expansion_joint",
-              "rigid",
-              "olet",
-              "instrument",
-              "cap",
-              "unclassified"
-            ]
-          },
-          "end_kind": {
-            "enum": [
-              "open",
-              "closed",
-              "equipment",
-              "nozzle",
-              "branch_open",
-              "connected"
-            ]
-          },
-          "import_frame_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "import_frame"
-            ]
-          },
           "length": {
             "additionalProperties": false,
             "properties": {
@@ -2321,27 +2177,6 @@
             "x-dimensions": [
               "length"
             ]
-          },
-          "node_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "node"
-            ]
-          },
-          "nominal_system": {
-            "enum": [
-              "inch",
-              "mm"
-            ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
           },
           "text": {
             "pattern": "\\S",
@@ -2394,25 +2229,55 @@
               "values": {
                 "properties": {
                   "element": {
-                    "$ref": "#/$defs/element_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "pipe",
+                      "bend",
+                      "tee",
+                      "branch",
+                      "reducer",
+                      "valve",
+                      "flange",
+                      "expansion_joint",
+                      "rigid",
+                      "olet",
+                      "instrument",
+                      "cap",
+                      "unclassified"
+                    ]
                   },
                   "equipment_name": {
                     "$ref": "#/$defs/text"
                   },
                   "kind": {
-                    "$ref": "#/$defs/end_kind"
+                    "enum": [
+                      "open",
+                      "closed",
+                      "equipment",
+                      "nozzle",
+                      "branch_open",
+                      "connected"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
                   },
                   "node": {
-                    "$ref": "#/$defs/node_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "node"
+                    ]
                   },
                   "nominal_size": {
                     "$ref": "#/$defs/text"
                   },
                   "nominal_system": {
-                    "$ref": "#/$defs/nominal_system"
+                    "enum": [
+                      "inch",
+                      "mm"
+                    ]
                   },
                   "notes": {
                     "$ref": "#/$defs/text"
@@ -2421,10 +2286,19 @@
                     "$ref": "#/$defs/text"
                   },
                   "source_frame": {
-                    "$ref": "#/$defs/import_frame_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "import_frame"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "x": {
                     "$ref": "#/$defs/length"
@@ -2471,31 +2345,6 @@
       "description": "Name the cases, combinations or envelopes in an envelope without factors.",
       "inputSchema": {
         "$defs": {
-          "category": {
-            "pattern": "\\S",
-            "type": "string"
-          },
-          "envelope_operands": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "case",
-                "combination",
-                "envelope"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -2548,7 +2397,8 @@
               "values": {
                 "properties": {
                   "category": {
-                    "$ref": "#/$defs/category"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -2560,10 +2410,25 @@
                     "$ref": "#/$defs/text"
                   },
                   "operands": {
-                    "$ref": "#/$defs/envelope_operands"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "case",
+                        "combination",
+                        "envelope"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -2621,67 +2486,6 @@
             "x-dimensions": [
               "dimensionless"
             ]
-          },
-          "element_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "pipe",
-              "bend",
-              "tee",
-              "branch",
-              "reducer",
-              "valve",
-              "flange",
-              "expansion_joint",
-              "rigid",
-              "olet",
-              "instrument",
-              "cap",
-              "unclassified"
-            ]
-          },
-          "length": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "ft",
-                  "in",
-                  "m",
-                  "mm"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "length"
-            ]
-          },
-          "station": {
-            "enum": [
-              "start",
-              "end",
-              "along",
-              "header",
-              "branch",
-              "whole_bend"
-            ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
           },
           "text": {
             "pattern": "\\S",
@@ -2741,10 +2545,47 @@
               "values": {
                 "properties": {
                   "distance": {
-                    "$ref": "#/$defs/length"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "ft",
+                          "in",
+                          "m",
+                          "mm"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "length"
+                    ]
                   },
                   "element": {
-                    "$ref": "#/$defs/element_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "pipe",
+                      "bend",
+                      "tee",
+                      "branch",
+                      "reducer",
+                      "valve",
+                      "flange",
+                      "expansion_joint",
+                      "rigid",
+                      "olet",
+                      "instrument",
+                      "cap",
+                      "unclassified"
+                    ]
                   },
                   "in_plane": {
                     "$ref": "#/$defs/dimensionless"
@@ -2759,10 +2600,22 @@
                     "$ref": "#/$defs/dimensionless"
                   },
                   "place": {
-                    "$ref": "#/$defs/station"
+                    "enum": [
+                      "start",
+                      "end",
+                      "along",
+                      "header",
+                      "branch",
+                      "whole_bend"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -2844,45 +2697,6 @@
             "x-dimensions": [
               "length"
             ]
-          },
-          "linear_stiffness": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "N/m",
-                  "N/mm",
-                  "kN/m",
-                  "kN/mm",
-                  "lbf/ft",
-                  "lbf/in"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "linear_stiffness"
-            ]
-          },
-          "rod_law": {
-            "enum": [
-              "bilateral_linear"
-            ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
           },
           "text": {
             "pattern": "\\S",
@@ -2975,7 +2789,9 @@
               "values": {
                 "properties": {
                   "law": {
-                    "$ref": "#/$defs/rod_law"
+                    "enum": [
+                      "bilateral_linear"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -3008,10 +2824,38 @@
                     "$ref": "#/$defs/text"
                   },
                   "stiffness": {
-                    "$ref": "#/$defs/linear_stiffness"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "N/m",
+                          "N/mm",
+                          "kN/m",
+                          "kN/mm",
+                          "lbf/ft",
+                          "lbf/in"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "linear_stiffness"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "xx": {
                     "$ref": "#/$defs/dimensionless"
@@ -3076,44 +2920,6 @@
       "description": "Create a line with its ordered elements.",
       "inputSchema": {
         "$defs": {
-          "element_list": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "pipe",
-                "bend",
-                "tee",
-                "branch",
-                "reducer",
-                "valve",
-                "flange",
-                "expansion_joint",
-                "rigid",
-                "olet",
-                "instrument",
-                "cap",
-                "unclassified"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "import_frame_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "import_frame"
-            ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -3167,7 +2973,27 @@
               "values": {
                 "properties": {
                   "elements": {
-                    "$ref": "#/$defs/element_list"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "pipe",
+                        "bend",
+                        "tee",
+                        "branch",
+                        "reducer",
+                        "valve",
+                        "flange",
+                        "expansion_joint",
+                        "rigid",
+                        "olet",
+                        "instrument",
+                        "cap",
+                        "unclassified"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -3179,10 +3005,19 @@
                     "$ref": "#/$defs/text"
                   },
                   "source_frame": {
-                    "$ref": "#/$defs/import_frame_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "import_frame"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -3220,17 +3055,6 @@
       "description": "Create an empty case with the given pressure-region selection.",
       "inputSchema": {
         "$defs": {
-          "case_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "case"
-            ]
-          },
-          "category": {
-            "pattern": "\\S",
-            "type": "string"
-          },
           "condition_ref": {
             "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
             "type": "string",
@@ -3238,97 +3062,8 @@
               "condition"
             ]
           },
-          "load_set": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "weight_load",
-                "pressure_load",
-                "temperature_load",
-                "point_load",
-                "imposed_motion",
-                "wind_load",
-                "seismic_load",
-                "occasional_load",
-                "distributed_load"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "material_basis_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "material_basis"
-            ]
-          },
-          "region_list": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "pressure_region"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "snubber_set": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "weight_load",
-                "pressure_load",
-                "temperature_load",
-                "point_load",
-                "imposed_motion",
-                "wind_load",
-                "seismic_load",
-                "occasional_load",
-                "distributed_load"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "switch": {
             "type": "boolean"
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "temperature": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "C",
-                  "K",
-                  "degC",
-                  "degF",
-                  "degR"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "temperature"
-            ]
           },
           "text": {
             "pattern": "\\S",
@@ -3381,7 +3116,8 @@
               "values": {
                 "properties": {
                   "category": {
-                    "$ref": "#/$defs/category"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "contents_condition": {
                     "$ref": "#/$defs/condition_ref"
@@ -3393,13 +3129,55 @@
                     "$ref": "#/$defs/switch"
                   },
                   "loads": {
-                    "$ref": "#/$defs/load_set"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "weight_load",
+                        "pressure_load",
+                        "temperature_load",
+                        "point_load",
+                        "imposed_motion",
+                        "wind_load",
+                        "seismic_load",
+                        "occasional_load",
+                        "distributed_load"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "modulus_basis": {
-                    "$ref": "#/$defs/material_basis_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "material_basis"
+                    ]
                   },
                   "modulus_basis_temperature": {
-                    "$ref": "#/$defs/temperature"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "C",
+                          "K",
+                          "degC",
+                          "degF",
+                          "degR"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "temperature"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -3411,7 +3189,11 @@
                     "$ref": "#/$defs/text"
                   },
                   "omit_lifted_in": {
-                    "$ref": "#/$defs/case_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "case"
+                    ]
                   },
                   "pressure_condition": {
                     "$ref": "#/$defs/condition_ref"
@@ -3420,16 +3202,45 @@
                     "$ref": "#/$defs/switch"
                   },
                   "pressure_regions": {
-                    "$ref": "#/$defs/region_list"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "pressure_region"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "resisted_loads": {
-                    "$ref": "#/$defs/snubber_set"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "weight_load",
+                        "pressure_load",
+                        "temperature_load",
+                        "point_load",
+                        "imposed_motion",
+                        "wind_load",
+                        "seismic_load",
+                        "occasional_load",
+                        "distributed_load"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "snubbers_active": {
                     "$ref": "#/$defs/switch"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "temperature_condition": {
                     "$ref": "#/$defs/condition_ref"
@@ -3476,62 +3287,6 @@
       "description": "Create a material with explicit elastic properties.",
       "inputSchema": {
         "$defs": {
-          "constitutive_basis": {
-            "enum": [
-              "homogeneous_isotropic_E_nu_v1"
-            ]
-          },
-          "density": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "kg/m^3",
-                  "lb/in^3"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "density"
-            ]
-          },
-          "dimensionless": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "1"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "dimensionless"
-            ]
-          },
-          "material_law": {
-            "enum": [
-              "engineering_secant",
-              "differential_per_datum_length",
-              "engineering_dilation",
-              "logarithmic_per_current_length"
-            ]
-          },
           "stress": {
             "additionalProperties": false,
             "properties": {
@@ -3559,65 +3314,9 @@
               "stress"
             ]
           },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "temperature": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "C",
-                  "K",
-                  "degC",
-                  "degF",
-                  "degR"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "temperature"
-            ]
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
-          },
-          "thermal_expansion_coefficient": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "1/K",
-                  "1/degC",
-                  "1/degF"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "thermal_expansion_coefficient"
-            ]
           }
         },
         "additionalProperties": false,
@@ -3672,22 +3371,90 @@
               "values": {
                 "properties": {
                   "constitutive_basis": {
-                    "$ref": "#/$defs/constitutive_basis"
+                    "enum": [
+                      "homogeneous_isotropic_E_nu_v1"
+                    ]
                   },
                   "datum_temperature": {
-                    "$ref": "#/$defs/temperature"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "C",
+                          "K",
+                          "degC",
+                          "degF",
+                          "degR"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "temperature"
+                    ]
                   },
                   "density": {
-                    "$ref": "#/$defs/density"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "kg/m^3",
+                          "lb/in^3"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "density"
+                    ]
                   },
                   "elastic_modulus": {
                     "$ref": "#/$defs/stress"
                   },
                   "expansion_coefficient": {
-                    "$ref": "#/$defs/thermal_expansion_coefficient"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "1/K",
+                          "1/degC",
+                          "1/degF"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "thermal_expansion_coefficient"
+                    ]
                   },
                   "expansion_law": {
-                    "$ref": "#/$defs/material_law"
+                    "enum": [
+                      "engineering_secant",
+                      "differential_per_datum_length",
+                      "engineering_dilation",
+                      "logarithmic_per_current_length"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -3699,13 +3466,36 @@
                     "$ref": "#/$defs/text"
                   },
                   "poisson_ratio": {
-                    "$ref": "#/$defs/dimensionless"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "1"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "dimensionless"
+                    ]
                   },
                   "shear_modulus": {
                     "$ref": "#/$defs/stress"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -3743,14 +3533,6 @@
       "description": "Name a shared basis for material properties.",
       "inputSchema": {
         "$defs": {
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -3806,7 +3588,12 @@
                     "$ref": "#/$defs/text"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -3844,28 +3631,6 @@
       "description": "Enter material properties at a temperature or on a named basis.",
       "inputSchema": {
         "$defs": {
-          "density": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "kg/m^3",
-                  "lb/in^3"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "density"
-            ]
-          },
           "dimensionless": {
             "additionalProperties": false,
             "properties": {
@@ -3885,20 +3650,6 @@
             "type": "object",
             "x-dimensions": [
               "dimensionless"
-            ]
-          },
-          "material_basis_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "material_basis"
-            ]
-          },
-          "material_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "material"
             ]
           },
           "stress": {
@@ -3928,65 +3679,9 @@
               "stress"
             ]
           },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "temperature": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "C",
-                  "K",
-                  "degC",
-                  "degF",
-                  "degR"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "temperature"
-            ]
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
-          },
-          "thermal_expansion_coefficient": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "1/K",
-                  "1/degC",
-                  "1/degF"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "thermal_expansion_coefficient"
-            ]
           }
         },
         "additionalProperties": false,
@@ -4041,10 +3736,33 @@
               "values": {
                 "properties": {
                   "basis": {
-                    "$ref": "#/$defs/material_basis_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "material_basis"
+                    ]
                   },
                   "density": {
-                    "$ref": "#/$defs/density"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "kg/m^3",
+                          "lb/in^3"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "density"
+                    ]
                   },
                   "elastic_modulus": {
                     "$ref": "#/$defs/stress"
@@ -4053,10 +3771,34 @@
                     "$ref": "#/$defs/dimensionless"
                   },
                   "expansion_coefficient": {
-                    "$ref": "#/$defs/thermal_expansion_coefficient"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "1/K",
+                          "1/degC",
+                          "1/degF"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "thermal_expansion_coefficient"
+                    ]
                   },
                   "material": {
-                    "$ref": "#/$defs/material_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "material"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -4071,10 +3813,37 @@
                     "$ref": "#/$defs/stress"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "temperature": {
-                    "$ref": "#/$defs/temperature"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "C",
+                          "K",
+                          "degC",
+                          "degF",
+                          "degR"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "temperature"
+                    ]
                   }
                 },
                 "type": "object"
@@ -4112,13 +3881,6 @@
       "description": "Create a node at the entered coordinates.",
       "inputSchema": {
         "$defs": {
-          "import_frame_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "import_frame"
-            ]
-          },
           "length": {
             "additionalProperties": false,
             "properties": {
@@ -4142,18 +3904,6 @@
             "x-dimensions": [
               "length"
             ]
-          },
-          "node_number": {
-            "pattern": "\\S",
-            "type": "string"
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
           },
           "text": {
             "pattern": "\\S",
@@ -4222,13 +3972,23 @@
                     "$ref": "#/$defs/text"
                   },
                   "number": {
-                    "$ref": "#/$defs/node_number"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "source_frame": {
-                    "$ref": "#/$defs/import_frame_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "import_frame"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "x": {
                     "$ref": "#/$defs/length"
@@ -4275,82 +4035,6 @@
       "description": "Enter pressure and its basis for members between two ordered ends.",
       "inputSchema": {
         "$defs": {
-          "element_list": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "pipe",
-                "bend",
-                "tee",
-                "branch",
-                "reducer",
-                "valve",
-                "flange",
-                "expansion_joint",
-                "rigid",
-                "olet",
-                "instrument",
-                "cap",
-                "unclassified"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "ends": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "end"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "pressure_basis": {
-            "enum": [
-              "gauge",
-              "absolute"
-            ]
-          },
-          "stated_pressure": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "GPa",
-                  "MPa",
-                  "Pa",
-                  "bar",
-                  "kPa",
-                  "ksi",
-                  "psi"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "pressure"
-            ],
-            "x-pressure-basis": "stated_in_record"
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -4411,7 +4095,27 @@
               "values": {
                 "properties": {
                   "members": {
-                    "$ref": "#/$defs/element_list"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "pipe",
+                        "bend",
+                        "tee",
+                        "branch",
+                        "reducer",
+                        "valve",
+                        "flange",
+                        "expansion_joint",
+                        "rigid",
+                        "olet",
+                        "instrument",
+                        "cap",
+                        "unclassified"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -4420,16 +4124,57 @@
                     "$ref": "#/$defs/text"
                   },
                   "pressure": {
-                    "$ref": "#/$defs/stated_pressure"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "GPa",
+                          "MPa",
+                          "Pa",
+                          "bar",
+                          "kPa",
+                          "ksi",
+                          "psi"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "pressure"
+                    ],
+                    "x-pressure-basis": "stated_in_record"
                   },
                   "pressure_basis": {
-                    "$ref": "#/$defs/pressure_basis"
+                    "enum": [
+                      "gauge",
+                      "absolute"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "terminals": {
-                    "$ref": "#/$defs/ends"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "end"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -4510,12 +4255,6 @@
               "angle"
             ]
           },
-          "coordinate_system": {
-            "enum": [
-              "model",
-              "local"
-            ]
-          },
           "dimensionless": {
             "additionalProperties": false,
             "properties": {
@@ -4535,48 +4274,6 @@
             "type": "object",
             "x-dimensions": [
               "dimensionless"
-            ]
-          },
-          "element_list": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "pipe",
-                "bend",
-                "tee",
-                "branch",
-                "reducer",
-                "valve",
-                "flange",
-                "expansion_joint",
-                "rigid",
-                "olet",
-                "instrument",
-                "cap",
-                "unclassified"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "element_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "pipe",
-              "bend",
-              "tee",
-              "branch",
-              "reducer",
-              "valve",
-              "flange",
-              "expansion_joint",
-              "rigid",
-              "olet",
-              "instrument",
-              "cap",
-              "unclassified"
             ]
           },
           "force": {
@@ -4676,144 +4373,12 @@
               "moment"
             ]
           },
-          "node_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "node"
-            ]
-          },
-          "parts": {
-            "items": {
-              "enum": [
-                "pipe",
-                "contents",
-                "insulation",
-                "lining",
-                "coating",
-                "components"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "support_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "support"
-            ]
-          },
-          "surface_pressure": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "GPa",
-                  "MPa",
-                  "Pa",
-                  "bar",
-                  "kPa",
-                  "ksi",
-                  "psi"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "pressure"
-            ],
-            "x-pressure-basis": "not_applicable"
-          },
           "switch": {
             "type": "boolean"
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "temperature": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "C",
-                  "K",
-                  "degC",
-                  "degF",
-                  "degR"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "temperature"
-            ]
-          },
-          "temperature_interval": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "C",
-                  "K",
-                  "degC",
-                  "degF",
-                  "degR"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "temperature_interval"
-            ]
           },
           "text": {
             "pattern": "\\S",
             "type": "string"
-          },
-          "wind_profile_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "wind_profile"
-            ]
-          },
-          "wind_span_list": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "wind_span"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
           }
         },
         "additionalProperties": false,
@@ -4894,7 +4459,10 @@
                     "$ref": "#/$defs/acceleration"
                   },
                   "axes": {
-                    "$ref": "#/$defs/coordinate_system"
+                    "enum": [
+                      "model",
+                      "local"
+                    ]
                   },
                   "direction_x": {
                     "$ref": "#/$defs/dimensionless"
@@ -4918,10 +4486,46 @@
                     "$ref": "#/$defs/length"
                   },
                   "element": {
-                    "$ref": "#/$defs/element_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "pipe",
+                      "bend",
+                      "tee",
+                      "branch",
+                      "reducer",
+                      "valve",
+                      "flange",
+                      "expansion_joint",
+                      "rigid",
+                      "olet",
+                      "instrument",
+                      "cap",
+                      "unclassified"
+                    ]
                   },
                   "elements": {
-                    "$ref": "#/$defs/element_list"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "pipe",
+                        "bend",
+                        "tee",
+                        "branch",
+                        "reducer",
+                        "valve",
+                        "flange",
+                        "expansion_joint",
+                        "rigid",
+                        "olet",
+                        "instrument",
+                        "cap",
+                        "unclassified"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "end": {
                     "$ref": "#/$defs/length"
@@ -4948,7 +4552,29 @@
                     "$ref": "#/$defs/acceleration"
                   },
                   "interval": {
-                    "$ref": "#/$defs/temperature_interval"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "C",
+                          "K",
+                          "degC",
+                          "degF",
+                          "degR"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "temperature_interval"
+                    ]
                   },
                   "is_weight": {
                     "$ref": "#/$defs/switch"
@@ -4975,7 +4601,11 @@
                     "$ref": "#/$defs/text"
                   },
                   "node": {
-                    "$ref": "#/$defs/node_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "node"
+                    ]
                   },
                   "notes": {
                     "$ref": "#/$defs/text"
@@ -4984,10 +4614,25 @@
                     "$ref": "#/$defs/switch"
                   },
                   "parts": {
-                    "$ref": "#/$defs/parts"
+                    "items": {
+                      "enum": [
+                        "pipe",
+                        "contents",
+                        "insulation",
+                        "lining",
+                        "coating",
+                        "components"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "profile": {
-                    "$ref": "#/$defs/wind_profile_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "wind_profile"
+                    ]
                   },
                   "rotation_x": {
                     "$ref": "#/$defs/angle"
@@ -5002,22 +4647,86 @@
                     "$ref": "#/$defs/dimensionless"
                   },
                   "spans": {
-                    "$ref": "#/$defs/wind_span_list"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "wind_span"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "start": {
                     "$ref": "#/$defs/length"
                   },
                   "support": {
-                    "$ref": "#/$defs/support_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "support"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "temperature": {
-                    "$ref": "#/$defs/temperature"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "C",
+                          "K",
+                          "degC",
+                          "degF",
+                          "degR"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "temperature"
+                    ]
                   },
                   "uniform_pressure": {
-                    "$ref": "#/$defs/surface_pressure"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "GPa",
+                          "MPa",
+                          "Pa",
+                          "bar",
+                          "kPa",
+                          "ksi",
+                          "psi"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "pressure"
+                    ],
+                    "x-pressure-basis": "not_applicable"
                   },
                   "x": {
                     "$ref": "#/$defs/force_per_length"
@@ -5064,29 +4773,6 @@
       "description": "Create a section retaining each entered dimension.",
       "inputSchema": {
         "$defs": {
-          "area": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "in^2",
-                  "m^2",
-                  "mm^2"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "area"
-            ]
-          },
           "length": {
             "additionalProperties": false,
             "properties": {
@@ -5109,38 +4795,6 @@
             "type": "object",
             "x-dimensions": [
               "length"
-            ]
-          },
-          "mill_tolerance": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "1",
-                  "ft",
-                  "in",
-                  "m",
-                  "mm"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "length",
-              "dimensionless"
-            ]
-          },
-          "nominal_system": {
-            "enum": [
-              "inch",
-              "mm"
             ]
           },
           "second_moment_area": {
@@ -5188,14 +4842,6 @@
             "x-dimensions": [
               "section_modulus"
             ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
           },
           "text": {
             "pattern": "\\S",
@@ -5257,13 +4903,56 @@
               "values": {
                 "properties": {
                   "area": {
-                    "$ref": "#/$defs/area"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "in^2",
+                          "m^2",
+                          "mm^2"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "area"
+                    ]
                   },
                   "corrosion_allowance": {
                     "$ref": "#/$defs/length"
                   },
                   "mill_tolerance": {
-                    "$ref": "#/$defs/mill_tolerance"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "1",
+                          "ft",
+                          "in",
+                          "m",
+                          "mm"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "length",
+                      "dimensionless"
+                    ]
                   },
                   "modulus_y": {
                     "$ref": "#/$defs/section_modulus"
@@ -5278,7 +4967,10 @@
                     "$ref": "#/$defs/text"
                   },
                   "nominal_system": {
-                    "$ref": "#/$defs/nominal_system"
+                    "enum": [
+                      "inch",
+                      "mm"
+                    ]
                   },
                   "notes": {
                     "$ref": "#/$defs/text"
@@ -5296,7 +4988,12 @@
                     "$ref": "#/$defs/second_moment_area"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "torsion_constant": {
                     "$ref": "#/$defs/second_moment_area"
@@ -5361,22 +5058,6 @@
               "dimensionless"
             ]
           },
-          "family": {
-            "enum": [
-              "anchor",
-              "guide",
-              "line_stop",
-              "rest",
-              "gap",
-              "friction",
-              "linear_spring",
-              "variable_spring_hanger",
-              "spring_hanger",
-              "constant_effort_support",
-              "snubber",
-              "undefined"
-            ]
-          },
           "force": {
             "additionalProperties": false,
             "properties": {
@@ -5398,27 +5079,6 @@
             "type": "object",
             "x-dimensions": [
               "force"
-            ]
-          },
-          "friction_normal": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "support"
-            ]
-          },
-          "hanger_type": {
-            "enum": [
-              "variable_spring_hanger",
-              "spring_hanger",
-              "constant_effort_support"
-            ]
-          },
-          "import_frame_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "import_frame"
             ]
           },
           "length": {
@@ -5471,79 +5131,9 @@
               "linear_stiffness"
             ]
           },
-          "node_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "node"
-            ]
-          },
-          "restraints": {
-            "items": {
-              "enum": [
-                "UX",
-                "UY",
-                "UZ",
-                "RX",
-                "RY",
-                "RZ"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "rotational_stiffness": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "N*m/rad"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "rotational_stiffness"
-            ]
-          },
-          "snubber_response": {
-            "enum": [
-              "rigid",
-              "elastic"
-            ]
-          },
-          "support_sense": {
-            "enum": [
-              "positive",
-              "negative",
-              "both"
-            ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
-          },
-          "translation": {
-            "enum": [
-              "UX",
-              "UY",
-              "UZ"
-            ]
           }
         },
         "additionalProperties": false,
@@ -5614,7 +5204,20 @@
                     "$ref": "#/$defs/dimensionless"
                   },
                   "family": {
-                    "$ref": "#/$defs/family"
+                    "enum": [
+                      "anchor",
+                      "guide",
+                      "line_stop",
+                      "rest",
+                      "gap",
+                      "friction",
+                      "linear_spring",
+                      "variable_spring_hanger",
+                      "spring_hanger",
+                      "constant_effort_support",
+                      "snubber",
+                      "undefined"
+                    ]
                   },
                   "friction_coefficient": {
                     "$ref": "#/$defs/dimensionless"
@@ -5623,7 +5226,11 @@
                     "$ref": "#/$defs/length"
                   },
                   "hanger_type": {
-                    "$ref": "#/$defs/hanger_type"
+                    "enum": [
+                      "variable_spring_hanger",
+                      "spring_hanger",
+                      "constant_effort_support"
+                    ]
                   },
                   "hardware": {
                     "$ref": "#/$defs/text"
@@ -5644,10 +5251,18 @@
                     "$ref": "#/$defs/text"
                   },
                   "node": {
-                    "$ref": "#/$defs/node_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "node"
+                    ]
                   },
                   "normal_support": {
-                    "$ref": "#/$defs/friction_normal"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "support"
+                    ]
                   },
                   "notes": {
                     "$ref": "#/$defs/text"
@@ -5659,22 +5274,62 @@
                     "$ref": "#/$defs/force"
                   },
                   "restraints": {
-                    "$ref": "#/$defs/restraints"
+                    "items": {
+                      "enum": [
+                        "UX",
+                        "UY",
+                        "UZ",
+                        "RX",
+                        "RY",
+                        "RZ"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rotational_stiffness": {
-                    "$ref": "#/$defs/rotational_stiffness"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "N*m/rad"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "rotational_stiffness"
+                    ]
                   },
                   "sense": {
-                    "$ref": "#/$defs/support_sense"
+                    "enum": [
+                      "positive",
+                      "negative",
+                      "both"
+                    ]
                   },
                   "snubber_response": {
-                    "$ref": "#/$defs/snubber_response"
+                    "enum": [
+                      "rigid",
+                      "elastic"
+                    ]
                   },
                   "snubber_stiffness": {
                     "$ref": "#/$defs/linear_stiffness"
                   },
                   "source_frame": {
-                    "$ref": "#/$defs/import_frame_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "import_frame"
+                    ]
                   },
                   "source_name": {
                     "$ref": "#/$defs/text"
@@ -5689,10 +5344,19 @@
                     "$ref": "#/$defs/linear_stiffness"
                   },
                   "stiffness_axis": {
-                    "$ref": "#/$defs/translation"
+                    "enum": [
+                      "UX",
+                      "UY",
+                      "UZ"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "travel": {
                     "$ref": "#/$defs/length"
@@ -5733,35 +5397,6 @@
       "description": "Specify the behaviour of one support in one case.",
       "inputSchema": {
         "$defs": {
-          "case_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "case"
-            ]
-          },
-          "response": {
-            "enum": [
-              "as_designed",
-              "locked",
-              "left_out"
-            ]
-          },
-          "support_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "support"
-            ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -5813,10 +5448,18 @@
               "values": {
                 "properties": {
                   "behaviour": {
-                    "$ref": "#/$defs/response"
+                    "enum": [
+                      "as_designed",
+                      "locked",
+                      "left_out"
+                    ]
                   },
                   "case": {
-                    "$ref": "#/$defs/case_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "case"
+                    ]
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -5825,10 +5468,19 @@
                     "$ref": "#/$defs/text"
                   },
                   "support": {
-                    "$ref": "#/$defs/support_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "support"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -5866,49 +5518,6 @@
       "description": "Record a wind profile or a level with its profile, elevation and wind data.",
       "inputSchema": {
         "$defs": {
-          "density": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "kg/m^3",
-                  "lb/in^3"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "density"
-            ]
-          },
-          "dimensionless": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "1"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "dimensionless"
-            ]
-          },
           "length": {
             "additionalProperties": false,
             "properties": {
@@ -5933,73 +5542,9 @@
               "length"
             ]
           },
-          "surface_pressure": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "GPa",
-                  "MPa",
-                  "Pa",
-                  "bar",
-                  "kPa",
-                  "ksi",
-                  "psi"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "pressure"
-            ],
-            "x-pressure-basis": "not_applicable"
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
-          },
-          "velocity": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "m/s"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "velocity"
-            ]
-          },
-          "wind_profile_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "wind_profile"
-            ]
           }
         },
         "additionalProperties": false,
@@ -6059,7 +5604,25 @@
                     "$ref": "#/$defs/length"
                   },
                   "drag_coefficient": {
-                    "$ref": "#/$defs/dimensionless"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "1"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "dimensionless"
+                    ]
                   },
                   "elevation": {
                     "$ref": "#/$defs/length"
@@ -6071,19 +5634,90 @@
                     "$ref": "#/$defs/text"
                   },
                   "pressure": {
-                    "$ref": "#/$defs/surface_pressure"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "GPa",
+                          "MPa",
+                          "Pa",
+                          "bar",
+                          "kPa",
+                          "ksi",
+                          "psi"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "pressure"
+                    ],
+                    "x-pressure-basis": "not_applicable"
                   },
                   "profile": {
-                    "$ref": "#/$defs/wind_profile_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "wind_profile"
+                    ]
                   },
                   "reference_density": {
-                    "$ref": "#/$defs/density"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "kg/m^3",
+                          "lb/in^3"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "density"
+                    ]
                   },
                   "speed": {
-                    "$ref": "#/$defs/velocity"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "m/s"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "velocity"
+                    ]
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -6142,33 +5776,6 @@
               "dimensionless"
             ]
           },
-          "element_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "pipe",
-              "bend",
-              "tee",
-              "branch",
-              "reducer",
-              "valve",
-              "flange",
-              "expansion_joint",
-              "rigid",
-              "olet",
-              "instrument",
-              "cap",
-              "unclassified"
-            ]
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -6226,7 +5833,23 @@
               "values": {
                 "properties": {
                   "element": {
-                    "$ref": "#/$defs/element_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "pipe",
+                      "bend",
+                      "tee",
+                      "branch",
+                      "reducer",
+                      "valve",
+                      "flange",
+                      "expansion_joint",
+                      "rigid",
+                      "olet",
+                      "instrument",
+                      "cap",
+                      "unclassified"
+                    ]
                   },
                   "end_fraction": {
                     "$ref": "#/$defs/dimensionless"
@@ -6241,7 +5864,12 @@
                     "$ref": "#/$defs/dimensionless"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -8186,27 +7814,6 @@
       "description": "Place a component using its actual typed endpoints, geometry and entered modifiers.",
       "inputSchema": {
         "$defs": {
-          "acceleration": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "m/s^2"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "acceleration"
-            ]
-          },
           "angle": {
             "additionalProperties": false,
             "properties": {
@@ -8259,13 +7866,6 @@
               "joint_axes"
             ]
           },
-          "bare_basis": {
-            "enum": [
-              "from_section",
-              "imported",
-              "entered"
-            ]
-          },
           "density": {
             "additionalProperties": false,
             "properties": {
@@ -8309,60 +7909,6 @@
               "dimensionless"
             ]
           },
-          "ends": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "end"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "joint_calibration": {
-            "enum": [
-              "constant_structural_elasticity_v1"
-            ]
-          },
-          "joint_hardware": {
-            "enum": [
-              "untied",
-              "explicit_axial_rods_v1"
-            ]
-          },
-          "joint_motion": {
-            "enum": [
-              "symmetric_midpoint_small_rotation_v1"
-            ]
-          },
-          "joint_pressure": {
-            "enum": [
-              "constant_effective_area_reference_v1",
-              "unpressurized"
-            ]
-          },
-          "joint_reference": {
-            "enum": [
-              "stress_free",
-              "prestressed"
-            ]
-          },
-          "joint_stiffness": {
-            "enum": [
-              "scaled_work_coefficients_v1"
-            ]
-          },
-          "joint_temperature": {
-            "enum": [
-              "fixed_installed_parameters_v1"
-            ]
-          },
-          "joint_thrust_basis": {
-            "enum": [
-              "internal_differential_zero_external_v1"
-            ]
-          },
           "length": {
             "additionalProperties": false,
             "properties": {
@@ -8385,13 +7931,6 @@
             "type": "object",
             "x-dimensions": [
               "length"
-            ]
-          },
-          "line_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "line"
             ]
           },
           "linear_stiffness": {
@@ -8449,13 +7988,6 @@
               "force_per_length"
             ]
           },
-          "material_ref": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "material"
-            ]
-          },
           "moment": {
             "additionalProperties": false,
             "properties": {
@@ -8486,24 +8018,6 @@
             "x-record-kinds": [
               "node"
             ]
-          },
-          "replaced_span": {
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-            "type": "string",
-            "x-record-kinds": [
-              "pipe"
-            ]
-          },
-          "rod_list": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "tie_rod"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
           },
           "rotational_stiffness": {
             "additionalProperties": false,
@@ -8536,14 +8050,6 @@
           "switch": {
             "type": "boolean"
           },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "temperature": {
             "additionalProperties": false,
             "properties": {
@@ -8572,38 +8078,6 @@
           "text": {
             "pattern": "\\S",
             "type": "string"
-          },
-          "weight": {
-            "additionalProperties": false,
-            "properties": {
-              "unit": {
-                "enum": [
-                  "N",
-                  "kN",
-                  "kg",
-                  "lb",
-                  "lbf"
-                ]
-              },
-              "value": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "value",
-              "unit"
-            ],
-            "type": "object",
-            "x-dimensions": [
-              "mass",
-              "force"
-            ]
-          },
-          "weight_basis": {
-            "enum": [
-              "mass_per_length",
-              "force_per_length"
-            ]
           }
         },
         "additionalProperties": false,
@@ -8694,7 +8168,11 @@
                     "$ref": "#/$defs/linear_stiffness"
                   },
                   "bare_basis": {
-                    "$ref": "#/$defs/bare_basis"
+                    "enum": [
+                      "from_section",
+                      "imported",
+                      "entered"
+                    ]
                   },
                   "basis_transform_reference": {
                     "$ref": "#/$defs/text"
@@ -8706,7 +8184,9 @@
                     "$ref": "#/$defs/section_ref"
                   },
                   "calibration": {
-                    "$ref": "#/$defs/joint_calibration"
+                    "enum": [
+                      "constant_structural_elasticity_v1"
+                    ]
                   },
                   "centre": {
                     "$ref": "#/$defs/node_ref"
@@ -8727,7 +8207,30 @@
                     "$ref": "#/$defs/length"
                   },
                   "component_weight": {
-                    "$ref": "#/$defs/weight"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "N",
+                          "kN",
+                          "kg",
+                          "lb",
+                          "lbf"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "mass",
+                      "force"
+                    ]
                   },
                   "connection_angle": {
                     "$ref": "#/$defs/angle"
@@ -8736,10 +8239,31 @@
                     "$ref": "#/$defs/text"
                   },
                   "conversion_basis": {
-                    "$ref": "#/$defs/weight_basis"
+                    "enum": [
+                      "mass_per_length",
+                      "force_per_length"
+                    ]
                   },
                   "conversion_gravity": {
-                    "$ref": "#/$defs/acceleration"
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "m/s^2"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "acceleration"
+                    ]
                   },
                   "eccentric_offset_x": {
                     "$ref": "#/$defs/length"
@@ -8784,7 +8308,15 @@
                     "$ref": "#/$defs/length"
                   },
                   "ends": {
-                    "$ref": "#/$defs/ends"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "end"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "entered_weight": {
                     "$ref": "#/$defs/linear_weight"
@@ -8808,7 +8340,10 @@
                     "$ref": "#/$defs/text"
                   },
                   "hardware": {
-                    "$ref": "#/$defs/joint_hardware"
+                    "enum": [
+                      "untied",
+                      "explicit_axial_rods_v1"
+                    ]
                   },
                   "hardware_reference": {
                     "$ref": "#/$defs/text"
@@ -8847,7 +8382,11 @@
                     "$ref": "#/$defs/linear_stiffness"
                   },
                   "line": {
-                    "$ref": "#/$defs/line_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "line"
+                    ]
                   },
                   "linear_stiffness": {
                     "$ref": "#/$defs/linear_stiffness"
@@ -8871,7 +8410,11 @@
                     "$ref": "#/$defs/text"
                   },
                   "material": {
-                    "$ref": "#/$defs/material_ref"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "material"
+                    ]
                   },
                   "measurement_restraints": {
                     "$ref": "#/$defs/text"
@@ -8880,7 +8423,9 @@
                     "$ref": "#/$defs/text"
                   },
                   "motion_basis": {
-                    "$ref": "#/$defs/joint_motion"
+                    "enum": [
+                      "symmetric_midpoint_small_rotation_v1"
+                    ]
                   },
                   "movement_limit": {
                     "$ref": "#/$defs/length"
@@ -8913,7 +8458,10 @@
                     "$ref": "#/$defs/length"
                   },
                   "pressure_model": {
-                    "$ref": "#/$defs/joint_pressure"
+                    "enum": [
+                      "constant_effective_area_reference_v1",
+                      "unpressurized"
+                    ]
                   },
                   "pressure_thrust_reference": {
                     "$ref": "#/$defs/text"
@@ -8931,7 +8479,10 @@
                     "$ref": "#/$defs/angle"
                   },
                   "reference_state": {
-                    "$ref": "#/$defs/joint_reference"
+                    "enum": [
+                      "stress_free",
+                      "prestressed"
+                    ]
                   },
                   "reference_translation_x": {
                     "$ref": "#/$defs/length"
@@ -8946,13 +8497,25 @@
                     "$ref": "#/$defs/area"
                   },
                   "replaces_span": {
-                    "$ref": "#/$defs/replaced_span"
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "pipe"
+                    ]
                   },
                   "rigid_body_length": {
                     "$ref": "#/$defs/length"
                   },
                   "rods": {
-                    "$ref": "#/$defs/rod_list"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "tie_rod"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "rotation_scale": {
                     "$ref": "#/$defs/angle"
@@ -8985,7 +8548,9 @@
                     "$ref": "#/$defs/text"
                   },
                   "stiffness_representation": {
-                    "$ref": "#/$defs/joint_stiffness"
+                    "enum": [
+                      "scaled_work_coefficients_v1"
+                    ]
                   },
                   "stiffness_scale": {
                     "$ref": "#/$defs/dimensionless"
@@ -8994,16 +8559,25 @@
                     "$ref": "#/$defs/text"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "tangent": {
                     "$ref": "#/$defs/node_ref"
                   },
                   "temperature_applicability": {
-                    "$ref": "#/$defs/joint_temperature"
+                    "enum": [
+                      "fixed_installed_parameters_v1"
+                    ]
                   },
                   "thrust_basis": {
-                    "$ref": "#/$defs/joint_thrust_basis"
+                    "enum": [
+                      "internal_differential_zero_external_v1"
+                    ]
                   },
                   "to_node": {
                     "$ref": "#/$defs/node_ref"
@@ -10452,14 +10026,6 @@
       "description": "Change a line's number, name or tags.",
       "inputSchema": {
         "$defs": {
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -10508,7 +10074,12 @@
                     "$ref": "#/$defs/text"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -10545,24 +10116,6 @@
     {
       "description": "Change a node's number, name or tags. References keep the node identity.",
       "inputSchema": {
-        "$defs": {
-          "node_number": {
-            "pattern": "\\S",
-            "type": "string"
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "text": {
-            "pattern": "\\S",
-            "type": "string"
-          }
-        },
         "additionalProperties": false,
         "oneOf": [
           {
@@ -10600,13 +10153,20 @@
               "values": {
                 "properties": {
                   "name": {
-                    "$ref": "#/$defs/text"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "number": {
-                    "$ref": "#/$defs/node_number"
+                    "pattern": "\\S",
+                    "type": "string"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -10644,14 +10204,6 @@
       "description": "Change a support's number, name or tags.",
       "inputSchema": {
         "$defs": {
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -10700,7 +10252,12 @@
                     "$ref": "#/$defs/text"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
@@ -10909,11 +10466,6 @@
     {
       "description": "Specify whether this case is a hydrostatic test.",
       "inputSchema": {
-        "$defs": {
-          "switch": {
-            "type": "boolean"
-          }
-        },
         "additionalProperties": false,
         "oneOf": [
           {
@@ -10947,7 +10499,7 @@
               "values": {
                 "properties": {
                   "hydrostatic": {
-                    "$ref": "#/$defs/switch"
+                    "type": "boolean"
                   }
                 },
                 "type": "object"
@@ -11759,37 +11311,6 @@
       "description": "Change the ordered members or labels of a line.",
       "inputSchema": {
         "$defs": {
-          "element_list": {
-            "items": {
-              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
-              "type": "string",
-              "x-record-kinds": [
-                "pipe",
-                "bend",
-                "tee",
-                "branch",
-                "reducer",
-                "valve",
-                "flange",
-                "expansion_joint",
-                "rigid",
-                "olet",
-                "instrument",
-                "cap",
-                "unclassified"
-              ]
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "tags": {
-            "items": {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
           "text": {
             "pattern": "\\S",
             "type": "string"
@@ -11834,7 +11355,27 @@
               "values": {
                 "properties": {
                   "elements": {
-                    "$ref": "#/$defs/element_list"
+                    "items": {
+                      "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                      "type": "string",
+                      "x-record-kinds": [
+                        "pipe",
+                        "bend",
+                        "tee",
+                        "branch",
+                        "reducer",
+                        "valve",
+                        "flange",
+                        "expansion_joint",
+                        "rigid",
+                        "olet",
+                        "instrument",
+                        "cap",
+                        "unclassified"
+                      ]
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   },
                   "name": {
                     "$ref": "#/$defs/text"
@@ -11846,7 +11387,12 @@
                     "$ref": "#/$defs/text"
                   },
                   "tags": {
-                    "$ref": "#/$defs/tags"
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
                   }
                 },
                 "type": "object"
