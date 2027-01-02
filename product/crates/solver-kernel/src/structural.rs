@@ -442,10 +442,8 @@ trait Represented {
     fn contributions_supplied(&self) -> bool;
     /// `validate` of the representation (the same checks, in the same order).
     fn validate_equations(&self) -> Result<(), StructuralError>;
-    /// Row `i` as (column, K_ij) in ascending column order. Zeros may be
-    /// included (dense) or left out (sparse): no stage uses a zero coefficient.
+    // Why: Sparse rows keep column order but omit zeros, so only ordinary_actions preserves their product signs.
     fn row(&self, i: usize) -> impl Iterator<Item = (usize, f64)> + Clone + '_;
-    /// The ordinary K u for every row, including the signs of omitted zero products.
     fn ordinary_actions(&self, u: &[f64]) -> Result<Vec<f64>, StructuralError>;
     /// KS1/KS3's condition: some prescribed (j, g_j) with K_ij != 0 and g_j != 0.
     fn prescribed_coupled(&self, i: usize) -> bool;

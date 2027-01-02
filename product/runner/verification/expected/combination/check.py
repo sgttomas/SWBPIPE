@@ -1112,7 +1112,7 @@ def translated_prop_repaired(tool):
         sides = {
             "40d208bbc9cebfb1a7a01433399d8ac665a30ea56a52958491be606989db3427": False,
             "a7cf2c2c75bc73f52dd85abb99cb6e5d39c5cbc4361cb22eb112d649a2d733f4": True,
-            "f8146eba47e1494c3bf07c4c447723f5b281d2172091f02267742f815690eb1a": True,
+            "ee429592e125a25aab19c4c626abee02fa5d32c9ce221e8ad33e7a74e00d307c": True,
         }
         need(digest in sides, "unverified contact sources")
         return sides[digest]
