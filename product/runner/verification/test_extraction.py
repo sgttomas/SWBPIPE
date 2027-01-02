@@ -187,47 +187,86 @@ class OwnershipTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "spectra"):
                 spectra(path, b"fn lower() {" + source + b"; }")
 
-    def test_only_the_two_correct_vocabulary_halves_can_be_detached(self):
+    def vocabulary_inputs(self):
         from . import record_move
-        from dataclasses import replace
 
         root = numerical.prepare.ROOT
         rows = record_move.departures.parse(record_move.structure.source(root))
-        def read(file):
-            return (root / file).read_bytes()
-        halves = record_move.MODEL + "tests/vocabularies/"
-        library, rules, restored = halves + "library.rs", halves + "rules.rs", record_move.RESTORED["rules"]
-        present = {library, restored}
-        record_move.vocabulary(rows, read, present)
-        key = "D-9", "DEL-06-03"
-        other = "D-9", "DEL-08-01"
-        with self.assertRaisesRegex(ValueError, "wrong library"):
-            record_move.vocabulary({**rows, key: replace(rows[key], paths=frozenset({rules}))}, read, present)
-        with self.assertRaisesRegex(ValueError, "library half still detached"):
-            record_move.vocabulary({**rows, key: replace(rows[key], state="closed")}, read, present - {library})
-        with self.assertRaisesRegex(ValueError, "rules half still detached"):
-            record_move.vocabulary(rows, read, present | {rules})
-        with self.assertRaisesRegex(ValueError, "missing restored rules"):
-            record_move.vocabulary(rows, read, present - {restored})
-        terms = (b"LibraryKind", b"compute_rule_pack_checksum", b"CHECKSUM_PAYLOAD_EXCLUDES",
-                 b"RULE_PACK_CHECKSUM_MEMBERS", b"RULE_PACK_CHECKSUM_PAYLOAD_EXCLUDES", b"validate_historical_slots",
-                 b"has_blocking", b"validate_model_document", b"swbpipe_rules", b"assert_eq")
-        for term in terms:
-            with self.subTest(term=term), self.assertRaisesRegex(ValueError, "incomplete"):
-                record_move.vocabulary(
-                    rows, lambda file: re.sub(rb"\b" + term + rb"\b", b"removed", read(file)) + b"\n// " + term, present)
-        with self.assertRaisesRegex(ValueError, "constraint vocabulary"):
-            record_move.vocabulary(rows, lambda file: read(file) + b'\nconst DATA: &str = "constraint.schema.json";', present)
+        files = {part: f"product/crates/{part}/tests/validator_vocabulary.rs" for part in ("libraries", "rules")}
+        sources = {path: (root / path).read_bytes() for path in
+                   (*files.values(), record_move.MODEL + "src/document_validator_tests.rs")}
+        record_move.vocabulary(rows, sources.__getitem__, sources)
+        return rows, files, sources
 
-        # Why: A half that is still detached is held to its terms at its own path, as before.
-        detached = {**rows, other: replace(rows[other], state="live", paths=frozenset({rules}))}
-        def earlier(file):
-            return read(restored if file == rules else file)
-        record_move.vocabulary(detached, earlier, {library, rules})
-        with self.assertRaisesRegex(ValueError, "wrong rules"):
-            record_move.vocabulary({**rows, other: replace(rows[other], state="planned")}, read, present)
-        with self.assertRaisesRegex(ValueError, "incomplete rules"):
-            record_move.vocabulary(detached, lambda file: earlier(file).replace(b"has_blocking", b"removed"), {library, rules})
+    def test_only_the_two_correct_vocabulary_halves_can_be_detached(self):
+        from dataclasses import replace
+        from . import record_move
+
+        rows, files, sources = self.vocabulary_inputs()
+        halves = record_move.MODEL + "tests/vocabularies/"
+        for name, owner, restored, other in (
+            ("library", "DEL-06-03", files["libraries"], "rules"),
+            ("rules", "DEL-08-01", files["rules"], "library"),
+        ):
+            with self.subTest(name=name):
+                key = "D-9", owner
+                old = halves + name + ".rs"
+                live = replace(rows[key], state="live", paths=frozenset({old}))
+                with self.assertRaisesRegex(ValueError, f"{name} half still detached"):
+                    record_move.vocabulary(rows, sources.__getitem__, set(sources) | {old})
+                with self.assertRaisesRegex(ValueError, f"missing restored {name}"):
+                    record_move.vocabulary(rows, sources.__getitem__, set(sources) - {restored})
+                for bad in (replace(live, paths=frozenset({halves + other + ".rs"})),
+                            replace(live, state="planned")):
+                    with self.assertRaisesRegex(ValueError, f"wrong {name}"):
+                        record_move.vocabulary({**rows, key: bad}, sources.__getitem__, sources)
+
+                earlier = dict(sources)
+                earlier[old] = earlier.pop(restored)
+                if name == "library":
+                    # Why: The detached comparison predates the per-quantity source note.
+                    earlier[old] = b"""#[test] fn vocabulary() {
+                        assert_eq!(PROVENANCE_RECORD_FIELDS, REQUIRED_PROVENANCE_FIELDS);
+                        for kind in LIBRARY_KINDS {
+                            assert_eq!(LibraryKind::from_token(kind).map(LibraryKind::token), Some(kind));
+                        }
+                    }"""
+                detached = {**rows, key: live}
+                record_move.vocabulary(detached, earlier.__getitem__, earlier)
+                for bad in (set(earlier) - {old}, set(earlier) | {restored}):
+                    with self.assertRaisesRegex(ValueError, f"wrong detached {name}"):
+                        record_move.vocabulary(detached, earlier.__getitem__, bad)
+                term = b"REQUIRED_PROVENANCE_FIELDS" if name == "library" else b"has_blocking"
+                earlier[old] = earlier[old].replace(term, b"removed")
+                with self.assertRaisesRegex(ValueError, f"incomplete {name}"):
+                    record_move.vocabulary(detached, earlier.__getitem__, earlier)
+
+    def test_restored_vocabularies_require_each_side_and_their_own_assertions(self):
+        from . import record_move
+
+        rows, files, sources = self.vocabulary_inputs()
+        for name, path, terms in (
+            ("library", files["libraries"], b"""swbpipe_libraries swbpipe_model_records LibraryKind
+                from_token token LIBRARY_KINDS Library read origin Origin Model open stored note
+                PROVENANCE_RECORD_FIELDS"""),
+            ("rules", files["rules"], b"""swbpipe_rules open_pipe_stress_canonical_json compute_rule_pack_checksum
+                CHECKSUM_PAYLOAD_EXCLUDES RULE_PACK_CHECKSUM_MEMBERS RULE_PACK_CHECKSUM_PAYLOAD_EXCLUDES
+                validate_historical_slots has_blocking validate_model_document"""),
+        ):
+            for term in terms.split() + [b"assert_eq", b"test"]:
+                with self.subTest(name=name, term=term), self.assertRaisesRegex(ValueError, f"incomplete {name}"):
+                    changed = re.sub(rb"\b" + term + rb"\b", b"removed", sources[path]) + b"\n// " + term
+                    record_move.vocabulary(rows, {**sources, path: changed}.__getitem__, sources)
+
+        path = files["libraries"]
+        historical, active = sources[path].rsplit(b"#[test]", 1)
+        for changed in (historical + active, historical.replace(b"#[test]", b"") + b"#[test]" + active,
+                        historical + b"#[test]" + active.replace(b"assert_eq!", b"removed!")):
+            with self.assertRaisesRegex(ValueError, "incomplete library"):
+                record_move.vocabulary(rows, {**sources, path: changed}.__getitem__, sources)
+        with self.assertRaisesRegex(ValueError, "constraint vocabulary"):
+            record_move.vocabulary(rows, lambda file: sources[file] + b'\nconst DATA: &str = "constraint.schema.json";',
+                                   sources)
 
     def test_the_ownership_scan_reads_git_blobs_even_with_a_dirty_checkout(self):
         from tempfile import TemporaryDirectory

@@ -568,6 +568,11 @@ def test_solver_reader_is_declared_for_every_live_solver_dependency():
     for command in (reader, controls):
         assert command.matches("tools/software_workflow/numerical_outputs.py")
         assert command.matches("product/checks/result_selection.py")
+    for unit in ("crates/libraries", "crates/rules"):
+        path = f"product/{unit}/tests/validator_vocabulary.rs"
+        plan = selection.select({unit: set()}, checks, {path}, {path}, locations=set())
+        assert not plan.fallback
+        assert {reader, controls} <= set(plan.checks)
     runner = ROOT / "product/runner"
     for path in (runner / "Cargo.toml", runner / "tests/preview_physics_admission.rs", *(runner / "src").rglob("*.rs")):
         assert controls.matches(path.relative_to(ROOT).as_posix())
