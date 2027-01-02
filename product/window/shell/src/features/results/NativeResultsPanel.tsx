@@ -9,6 +9,7 @@ import { resultAge, sameSource } from "../result-export/csvProvenance.js";
 import { ResultExportPanel } from "../result-export/ResultExportPanel.js";
 import { prepareTable } from "../result-export/resultExportAdapter.js";
 import { selectedRow } from "../result-export/resultRefLookup.js";
+import { CaseSupport } from "./CaseSupport.js";
 import { rangeText, stepIndex, turn } from "./resultsNavigator.js";
 import { columnOrder, numericColumn, RESULT_SORT_RULE_TEXT, sortBy } from "./resultSort.js";
 
@@ -234,6 +235,8 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
           <Reading label="Frame" value={cell(page, row, "frame")} />
           <Reading label="Component" value={cell(page, row, "component")} />
           <Reading label="Location" value={cell(page, row, "station")} />
+          {revision !== undefined && <CaseSupport key={[revision, page.selection, row.ordinal].join("/")}
+            session={session} page={page} item={row} revision={revision} />}
         </div>
         <p><Reading label="Sign convention" value={row.sign} /></p>
         {notice && <div className="result-reading">
