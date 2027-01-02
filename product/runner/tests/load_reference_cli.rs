@@ -9,7 +9,7 @@ use open_pipe_stress_headless_runner::{
     run_preview_model_value_with_mode, PrivacyContext, ProfessionalBoundary, Provenance,
     RedistributionStatus, Reference, RunnerOperation, RunnerRequest, TbdDecisions,
 };
-use open_pipe_stress_product_physics::PreviewSolverMode;
+use open_pipe_stress_product_physics::{LinearStaticPreviewRequest, PreviewSolverMode};
 use open_pipe_stress_result_export::source_blocks;
 use serde_json::{json, Value};
 use std::io::Write;
@@ -320,6 +320,55 @@ fn cli_joined_witnesses_both_modes_retain_the_invocation_bound_receipt() {
                 &run,
             );
         }
+    }
+}
+
+#[test]
+fn undeclared_field_names_the_affected_load_case_before_solving() {
+    let clean = lr_request("connected");
+    let mut bad = clean.clone();
+    bad["model"]["load_cases"][1]["unreviewed_field"] = json!(true);
+    let admission = LinearStaticPreviewRequest::solve_input_checks_value(bad.clone())
+        .err()
+        .expect("admission must reject the undeclared field");
+    let named = "unknown field `unreviewed_field` in load case `case:hot` (model.load_cases[1])";
+    assert!(admission.contains(named), "{admission}");
+    assert!(!admission.contains("case:cold"), "{admission}");
+    assert!(LinearStaticPreviewRequest::solve_input_checks_value(clean.clone())
+        .unwrap()
+        .findings()
+        .iter()
+        .all(|d| d.severity != "blocking"));
+    for mode in MODES {
+        let run = solve_cli(&bad, mode);
+        let p = payload_of(&run, mode.as_str());
+        assert_eq!(run.code, 1);
+        assert!(p["runner_result"].is_null() && p["mechanics_envelope"].is_null());
+        let ds = p["diagnostics"].as_array().unwrap();
+        assert_eq!(ds.len(), 1);
+        assert_eq!(ds[0]["code"], "HEADLESS_RUNNER_SOLVE_PAYLOAD_INVALID");
+        assert_eq!(ds[0]["severity"], "blocking");
+        let msg = ds[0]["message"].as_str().unwrap();
+        assert!(msg.contains(named) && !msg.contains("case:cold"), "{msg}");
+        assert_solved_matches_library(&clean, mode, &solve_cli(&clean, mode), mode.as_str());
+    }
+}
+
+#[test]
+fn earlier_type_error_still_precedes_an_unknown_field() {
+    let mut bad = lr_request("connected");
+    bad["model"]["load_cases"][0]["primitive_loads"] = json!(false);
+    let mut both = bad.clone();
+    both["model"]["load_cases"][1]["unreviewed_field"] = json!(true);
+    for mode in MODES {
+        let first = solve_cli(&bad, mode);
+        let second = solve_cli(&both, mode);
+        assert_eq!((first.code, second.code), (1, 1));
+        assert!(first.reply["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("invalid type"));
+        assert_eq!(first.stdout, second.stdout);
     }
 }
 
