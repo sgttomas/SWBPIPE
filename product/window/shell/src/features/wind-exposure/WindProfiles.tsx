@@ -40,6 +40,14 @@ function chosen(data:FormData, selected:string, rows:readonly TableRow[]) {
   return selected;
 }
 
+function windQuantity(data:FormData, key:Key, label:string) {
+  const value=data.get(key);
+  const unit=data.get(key+"Unit");
+  if (typeof value!=="string" || !value.trim()) throw Error(label+" is required.");
+  if (typeof unit!=="string" || !unit.trim()) throw Error(label+" unit is required.");
+  return quantity(data,key);
+}
+
 function NewInput({operation,profiles,position,level}:{
   operation:string;profiles:readonly TableRow[];position:number;level:boolean;
 }) {
@@ -51,11 +59,8 @@ function NewInput({operation,profiles,position,level}:{
     const values:Record<string,unknown>={};
     if (level) values.profile=chosen(data,profile,profiles);
     for (const key of fields) {
-      const value=data.get(key);
-      const unit=data.get(key+"Unit");
-      if (!value && !unit) continue;
-      if (!value || !unit) throw Error(quantities[key].title+(unit ? "" : " unit")+" is required.");
-      values[key]=quantity(data,key);
+      if (key!=="elevation" && !data.get(key) && !data.get(key+"Unit")) continue;
+      values[key]=windQuantity(data,key,quantities[key].title);
     }
     if (level && (!values.elevation || (!values.pressure && !values.speed))) {
       throw Error("Enter an elevation and a pressure or speed, each with a unit.");
@@ -84,6 +89,7 @@ function StoredInput({row,profiles,offered,records}:Pick<Props,"offered"|"record
   const editable=keys.filter(key=>fields.get(key)?.action==="modify");
   const key=editable.find(k=>title(k)===field);
   const operation=key && fields.get(key)?.command;
+  const replacement=key==="profile" ? "Replacement profile" : "New "+field.toLowerCase();
   const linked=records.filter(r=>r.fields.profile?.entered?.value===row.id);
   const id=identityLabel(row.id);
   return <>
@@ -98,10 +104,10 @@ function StoredInput({row,profiles,offered,records}:Pick<Props,"offered"|"record
     {key && operation && <div key={key}>
       <Commit label="Change wind input" build={data=>({
         operation,arguments:{record:row.kind,target:row.id,
-          values:{[key]:key==="profile" ? chosen(data,profile,profiles) : quantity(data,key)}}
+          values:{[key]:key==="profile" ? chosen(data,profile,profiles) : windQuantity(data,key,replacement)}}
       })}>
-        {key==="profile" ? selector("Replacement profile",profiles,profile,setProfile) :
-          <Input name={key} label={"New "+title(key).toLowerCase()} units={quantities[key].units} required/>}
+        {key==="profile" ? selector(replacement,profiles,profile,setProfile) :
+          <Input name={key} label={replacement} units={quantities[key].units} required/>}
       </Commit>
       {row.fields[key]?.entered && key!=="profile" && key!=="elevation" &&
         <Commit label={"Clear "+title(key).toLowerCase()} build={()=>({

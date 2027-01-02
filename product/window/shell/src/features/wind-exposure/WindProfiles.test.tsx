@@ -1,4 +1,4 @@
-import {assert, click, enter, entered, row, screen, test, trial} from "../condition-sets/trial.js";
+import {act, assert, click, enter, entered, row, screen, test, trial} from "../condition-sets/trial.js";
 import {catalogue} from "../entry/catalogue.js";
 import wind from "./WindExposureForm.js";
 
@@ -141,4 +141,62 @@ test("density keeps its original units and removal uses the chosen profile ID",a
   assert.ok(screen.getByText(/Reassign or remove linked/));
   await click("Remove wind profile "+escaped);
   assert.deepEqual(calls[1].changes[0].arguments,{record:"wind_profile",target:b});
+});
+
+for (const [field,unit] of [
+  ["Datum elevation","m"],["Datum elevation",""],["Level elevation","m"],
+  ["Wind surface pressure","kPa"],["Wind surface pressure",""]
+]) {
+  test("spaces need a value for "+field+" with "+(unit || "no unit"),async()=>{
+    const {calls}=trial(wind,records,{offered:catalogue});
+    const profile=field==="Datum elevation";
+    task(profile ? "New profile" : "New level");
+    enter(profile ? "Wind profile ID" : "Wind level ID","ws");
+    if (!profile) {
+      enter("Profile for level",b);
+      quantity("Level elevation","2","m");
+      quantity("Wind speed","10","m/s");
+    }
+    quantity(field,"   ",unit);
+    await click(profile ? "Create wind profile" : "Create wind level");
+    assert.equal(calls.length,0);
+    assert.equal(screen.getByRole("alert").textContent,"Error: "+field+" is required.");
+  });
+}
+
+for (const [stored,id,field,label,unit] of [
+  ["Stored level","roof","Wind surface pressure","New wind surface pressure","psi"],
+  ["Stored profile",b,"Datum elevation","New datum elevation","m"]
+]) {
+  test("changing "+field+" names the visible value when only spaces were entered",async()=>{
+    const {calls}=trial(wind,records,{offered:catalogue});
+    task(stored);enter(stored,id);enter("Wind field to change",field);
+    quantity(label,"   ",unit);
+    await click("Change wind input");
+    assert.equal(calls.length,0);
+    assert.equal(screen.getByRole("alert").textContent,"Error: "+label+" is required.");
+  });
+
+  test("changing "+field+" names its unit even when submitted directly",async()=>{
+    const {calls}=trial(wind,records,{offered:catalogue});
+    task(stored);enter(stored,id);enter("Wind field to change",field);
+    enter(label,"9007199254740993");
+    const select=control(label+" unit");
+    assert.ok(select.validity.valueMissing);
+    await act(async()=>{select.form!.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));});
+    assert.equal(calls.length,0);
+    assert.equal(screen.getByRole("alert").textContent,"Error: "+label+" unit is required.");
+    enter(label+" unit",unit);
+    await click("Change wind input");
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].changes[0].arguments.target,id);
+    assert.match(calls[0].text,/"value":9007199254740993\b/);
+  });
+}
+
+test("a profile with every optional quantity left blank sends no values",async()=>{
+  const {calls}=trial(wind,records,{offered:catalogue});
+  task("New profile");enter("Wind profile ID","West  1");
+  await click("Create wind profile");
+  assert.deepEqual(calls[0].changes[0].arguments,{record:"wind_profile",target:"West  1",position:records.length,values:{}});
 });
