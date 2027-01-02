@@ -1,3 +1,4 @@
+import {WindProfiles} from "./WindProfiles.js";
 import {useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
@@ -10,6 +11,7 @@ export function WindExposureForm(props: EntryProps) {
   const load = loads.find(row => row.id === loadId);
   return <section id="wind-exposure-form" tabIndex={-1} aria-label="Wind exposure">
     <h3>Wind exposure</h3>
+    <WindProfiles {...props}/>
     <label>Wind load
       <select aria-label="Wind load" value={loadId} onChange={event => setLoadId(event.target.value)}>
         <option value="">Choose a wind load…</option>

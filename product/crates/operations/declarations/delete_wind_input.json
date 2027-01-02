@@ -1,0 +1,12 @@
+{
+  "name": "delete_wind_input",
+  "description": "Remove a wind level or an unreferenced wind profile.",
+  "effect": {
+    "action": "delete",
+    "record": ["wind_profile", "wind_level"]
+  },
+  "example": {
+    "target": "spare-wind",
+    "record": "wind_profile"
+  }
+}

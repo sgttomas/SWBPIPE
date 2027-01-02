@@ -109,6 +109,11 @@ pub fn example_document() -> Model {
             "spare-envelope",
             json!({"operands":["base-case","run-case"]}),
         ),
+        (
+            "wind_profile",
+            "spare-wind",
+            json!({"datum_elevation":q(5.,"ft")}),
+        ),
     ] {
         let fields: Value = values
             .as_object()

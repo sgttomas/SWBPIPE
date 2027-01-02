@@ -1,0 +1,16 @@
+{
+  "name": "create_wind_input",
+  "description": "Record a wind profile or a level with its profile, elevation and wind data.",
+  "effect": {
+    "action": "create",
+    "record": ["wind_profile", "wind_level"]
+  },
+  "example": {
+    "target": "ridge",
+    "record": "wind_profile",
+    "position": 0,
+    "values": {
+      "datum_elevation": {"value": -2, "unit": "m"}
+    }
+  }
+}

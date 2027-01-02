@@ -5515,6 +5515,243 @@
       "name": "create_support_choice"
     },
     {
+      "description": "Record a wind profile or a level with its profile, elevation and wind data.",
+      "inputSchema": {
+        "$defs": {
+          "length": {
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "enum": [
+                  "ft",
+                  "in",
+                  "m",
+                  "mm"
+                ]
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "value",
+              "unit"
+            ],
+            "type": "object",
+            "x-dimensions": [
+              "length"
+            ]
+          },
+          "text": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "position": 0,
+                "record": "wind_profile",
+                "target": "ridge",
+                "values": {
+                  "datum_elevation": {
+                    "unit": "m",
+                    "value": -2.0
+                  }
+                }
+              }
+            ],
+            "properties": {
+              "carried": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "position": {
+                "type": "integer"
+              },
+              "record": {
+                "enum": [
+                  "wind_level",
+                  "wind_profile"
+                ]
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "properties": {
+                  "datum_elevation": {
+                    "$ref": "#/$defs/length"
+                  },
+                  "drag_coefficient": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "1"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "dimensionless"
+                    ]
+                  },
+                  "elevation": {
+                    "$ref": "#/$defs/length"
+                  },
+                  "name": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "pressure": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "GPa",
+                          "MPa",
+                          "Pa",
+                          "bar",
+                          "kPa",
+                          "ksi",
+                          "psi"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "pressure"
+                    ],
+                    "x-pressure-basis": "not_applicable"
+                  },
+                  "profile": {
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+                    "type": "string",
+                    "x-record-kinds": [
+                      "wind_profile"
+                    ]
+                  },
+                  "reference_density": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "kg/m^3",
+                          "lb/in^3"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "density"
+                    ]
+                  },
+                  "speed": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "unit": {
+                        "enum": [
+                          "m/s"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "type": "object",
+                    "x-dimensions": [
+                      "velocity"
+                    ]
+                  },
+                  "tags": {
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "create_wind_input"
+    },
+    {
       "description": "Specify a wind exposure between two fractions of an element.",
       "inputSchema": {
         "$defs": {
@@ -6890,6 +7127,72 @@
       "name": "delete_support_choice"
     },
     {
+      "description": "Remove a wind level or an unreferenced wind profile.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "record": "wind_profile",
+                "target": "spare-wind"
+              }
+            ],
+            "properties": {
+              "record": {
+                "enum": [
+                  "wind_level",
+                  "wind_profile"
+                ]
+              },
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "delete_wind_input"
+    },
+    {
       "description": "Remove an unused wind exposure.",
       "inputSchema": {
         "additionalProperties": false,
@@ -7204,6 +7507,84 @@
         "type": "object"
       },
       "name": "display_numbers"
+    },
+    {
+      "description": "Change or clear selected wind profile or level fields without changing its identity.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "record": "wind_profile",
+                "target": "spare-wind",
+                "values": {
+                  "datum_elevation": {
+                    "unit": "ft",
+                    "value": 12.0
+                  }
+                }
+              }
+            ],
+            "properties": {
+              "record": {
+                "type": "string"
+              },
+              "remove": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "edit_wind_input"
     },
     {
       "description": "Evaluate the working rule pack on a solve. Each outcome reads within or exceeding the person's own limit, or says why there is none. It never states compliance with a code. Rows come worst first. Set query.offset and query.limit, and query.show to any of looks_wrong, exceeding, within and no_outcome.",

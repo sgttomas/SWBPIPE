@@ -1,0 +1,33 @@
+{
+  "name": "edit_wind_input",
+  "description": "Change or clear selected wind profile or level fields without changing its identity.",
+  "effect": {
+    "action": "modify",
+    "records": {
+      "wind_profile": [
+        "name",
+        "tags",
+        "notes",
+        "datum_elevation",
+        "reference_density",
+        "drag_coefficient"
+      ],
+      "wind_level": [
+        "name",
+        "tags",
+        "notes",
+        "profile",
+        "elevation",
+        "pressure",
+        "speed"
+      ]
+    }
+  },
+  "example": {
+    "target": "spare-wind",
+    "record": "wind_profile",
+    "values": {
+      "datum_elevation": {"value": 12, "unit": "ft"}
+    }
+  }
+}
