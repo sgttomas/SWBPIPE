@@ -80,8 +80,10 @@ def register_tests(paths, readers=()):
     tests = []
     prefix = "tools/deliverables/test_cli.py::test_"
     decomposition = "execution/_Decomposition/DECOMPOSITION.md" in paths
-    if decomposition or paths & {"docs/PRD.md", PRD_PIN}:
-        tests.append("tools/software_workflow/test_repository_checks.py::test_the_live_prd_matches_both_pins")
+    if decomposition or PRD_PIN in paths:
+        tests.append(prefix + "decisions_and_product_definition_in_the_decomposition")
+    if paths & {"docs/PRD.md", PRD_PIN}:
+        tests.append("tools/software_workflow/test_repository_checks.py::test_the_live_prd_matches_its_pin")
     if decomposition or paths & {
         "execution/PRODUCT_STRUCTURE.md", "execution/PKG-10/DEL-10-09/deliverable.yaml",
         "execution/PKG-10/DEL-10-08/deliverable.yaml", "execution/PKG-12/DEL-12-01/deliverable.yaml",

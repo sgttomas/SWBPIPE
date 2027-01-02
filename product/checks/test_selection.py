@@ -962,7 +962,8 @@ def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
     handoffs = "direct_input_handoffs_agree_with_the_solver_order"
     core = "application_core_order_is_readable_and_has_direct_needs"
     expected = {
-        "_Decomposition/DECOMPOSITION.md": {objectives, account, order, handoffs, core},
+        "_Decomposition/DECOMPOSITION.md": {objectives, account, order, handoffs, core,
+                                           "decisions_and_product_definition_in_the_decomposition"},
         "_Decomposition/Deliverables.csv": {objectives, timing},
         "_Decomposition/EarlierVersionAccount.csv": {account, timing},
         "_Decomposition/ScopeLedger.csv": {timing},
@@ -981,14 +982,12 @@ def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
     assert "tools/deliverables/test_cli.py::test_" + core in selection.register_tests({"execution/PRODUCT_STRUCTURE.md"})
     commands = []
     monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind: commands.append((argv, kind)))
-    pins = "tools/software_workflow/test_repository_checks.py::test_the_live_prd_matches_both_pins"
+    pins = "tools/software_workflow/test_repository_checks.py::test_the_live_prd_matches_its_pin"
     assert selection.register_tests({"docs/PRD.md"}) == (pins,)
     for name, targets in expected.items():
         paths = {records[name]}
         selected = selection.select({}, [], set(), paths, locations=set())
         wanted = {"tools/deliverables/test_cli.py::test_" + t for t in targets}
-        if name == "_Decomposition/DECOMPOSITION.md":
-            wanted.add(pins)
         assert set(selected.register_targets) == wanted
         assert not selected.regressions
         change.external(ROOT, selected)

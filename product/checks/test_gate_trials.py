@@ -646,7 +646,7 @@ def test_external_command_runs_each_required_suite_once(path, expected, monkeypa
             calls.append("regressions")
         elif set(gate_trials.TRIALS) <= set(argv):
             calls.append("trials")
-        elif argv[-1] == "tools/software_workflow/test_repository_checks.py::test_the_live_prd_matches_both_pins":
+        elif argv[-1] == "tools/software_workflow/test_repository_checks.py::test_the_live_prd_matches_its_pin":
             calls.append("pins")
         else:
             assert argv[-1].startswith("tools/software_workflow/test_crate_check.py")
