@@ -445,6 +445,8 @@ trait Represented {
     /// Row `i` as (column, K_ij) in ascending column order. Zeros may be
     /// included (dense) or left out (sparse): no stage uses a zero coefficient.
     fn row(&self, i: usize) -> impl Iterator<Item = (usize, f64)> + Clone + '_;
+    /// The ordinary K u for every row, including the signs of omitted zero products.
+    fn ordinary_actions(&self, u: &[f64]) -> Result<Vec<f64>, StructuralError>;
     /// KS1/KS3's condition: some prescribed (j, g_j) with K_ij != 0 and g_j != 0.
     fn prescribed_coupled(&self, i: usize) -> bool;
     fn contribution_sums(&self) -> Result<Option<Self::Sums>, StructuralError>;
@@ -504,6 +506,9 @@ impl Represented for StructuralSystem<'_> {
     }
     fn row(&self, i: usize) -> impl Iterator<Item = (usize, f64)> + Clone + '_ {
         self.stiffness[i].iter().copied().enumerate()
+    }
+    fn ordinary_actions(&self, u: &[f64]) -> Result<Vec<f64>, StructuralError> {
+        Ok(self.stiffness.iter().map(|row| row.iter().zip(u).map(|(k, v)| k * v).sum()).collect())
     }
     fn prescribed_coupled(&self, i: usize) -> bool {
         prescribed_coupled(self, i)
@@ -2013,11 +2018,19 @@ where
                     restored = true;
                 }
             } else if u[d] == end.ground {
-                let reaction = |i: usize| equations.row(i).map(|(j, k)| k * u[j]).sum::<f64>() - system.force[i];
-                let actual = trial_reactions.as_ref().map_or_else(|| reaction(d), |r| r[d]);
+                let actual = trial_reactions.as_ref().map_or_else(
+                    || equations.row(d).map(|(j, k)| k * u[j]).sum::<f64>() - system.force[d],
+                    |r| r[d],
+                );
                 if actual.is_finite() && lost(actual, end.reaction) {
-                    let reactions = trial_reactions.get_or_insert_with(|| (0..u.len()).map(reaction).collect());
+                    // Why: The sign probe treats both zeros alike, but every untouched reaction must keep its bits.
+                    let mut reactions = match trial_reactions {
+                        Some(resolved) => resolved,
+                        None => equations.ordinary_actions(&u)?.into_iter().zip(system.force)
+                            .map(|(internal, applied)| internal - applied).collect(),
+                    };
                     reactions[d] = end.reaction;
+                    trial_reactions = Some(reactions);
                 }
             }
         }

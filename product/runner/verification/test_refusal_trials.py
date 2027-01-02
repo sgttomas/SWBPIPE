@@ -253,7 +253,7 @@ class CapturedControls(TestCase):
         root = Path.cwd()
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            for revision, wanted in ((motion.BASE, False), (motion.COMPLETED, True)):
+            for revision, wanted in ((motion.BASE, False), (motion.COMPLETED, True), (motion.REVIEWED, True)):
                 folder_src = folder / "product/crates/solver-kernel/src"
                 for name in check.PROP_SOURCES:
                     path = folder_src / name

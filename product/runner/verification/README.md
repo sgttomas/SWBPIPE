@@ -222,9 +222,15 @@ support-law commands above and the following checks.
 
 ```sh
 cargo test --offline --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --test w16_imposed_motion --test support_law_gate --test ordinary_supports
-cargo test --offline --locked --manifest-path product/Cargo.toml -p open_pipe_stress_nonlinear_integration --lib -- held_reaction_needs dense_and_sparse_retain end_work_uses moving_contact_preserves a_repeated_released_boundary two_span_rest work_quotient
+cargo test --offline --locked --manifest-path product/Cargo.toml -p open_pipe_stress_nonlinear_integration --lib -- held_reaction_needs dense_and_sparse_retain end_work_uses moving_contact_preserves a_repeated_released_boundary two_span_rest work_quotient fixing_the_contact_row k1_multiply_reactions_and_reduction_match_the_dense_forms
+cargo test --offline --locked --manifest-path product/Cargo.toml -p open_pipe_stress_nonlinear_integration --test s11_site_table
+cargo test --offline --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --test s11f_site_test
 python3 -B -m unittest product.runner.verification.test_refusal_trials product.runner.verification.test_four_kinds product.runner.verification.test_preservation product.runner.verification.test_product_source
 ```
+
+Check both force readers and accumulation counts. On a held end the sign
+probe treats both zeros alike. The other rows must retain the ordinary
+reactions bit for bit, including zero products omitted by sparse storage.
 
 The verification binds the correction to the solver commit in Git history.
 It compares the five original inputs and translated value and typed calls

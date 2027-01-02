@@ -41,6 +41,8 @@ checks:
   - product/runner/verification/expected/combination/difference.py
   - product/crates/solver-kernel/src/restraint_basis_tests.rs
   - product/crates/solver-kernel/src/nonlinear_integration/confirmation_tests.rs
+  - product/crates/solver-kernel/tests/s11_site_table.rs
+  - product/crates/case-solving/tests/s11f_site_test.rs
   - product/crates/case-solving/tests/w16_imposed_motion.rs
   - product/crates/case-solving/tests/skew_restraints_references.rs
   - product/crates/case-solving/tests/directed_hanger.rs

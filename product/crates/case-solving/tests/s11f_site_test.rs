@@ -34,6 +34,9 @@
 //! - T1's sites: `f4_*`, `f5_*` and `f6_*`; KS1 through the product: `f9_*`;
 //! - RV1-N6 (the product never calls the public binary64 residual):
 //!   `n6_product_residual_rows_use_the_exact_numerator`.
+//! - Moving contact uses the original ledger and signed work. Kernel tests
+//!   check a lost reaction sign, two forces with the same rounded total
+//!   and the bits of unaffected reactions, including zeros on unloaded rows.
 use std::collections::{BTreeMap, BTreeSet};
 
 struct Source {
@@ -386,7 +389,22 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
     (
         "FK/structural.rs",
         "finish_checked_factor",
-        "read-only: dimensions, contact residual and the work check for choosing a refinement direction",
+        "read-only force for dimensions, contact residuals, refinement work and ordinary reactions outside the corrected end",
+    ),
+    (
+        "FK/structural.rs",
+        "resolve_held_pivots",
+        "compare the prior reaction sign to exact row balances only after the ledger has matched the assembled force",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "bending",
+        "read the original force and moment terms into exact virtual work before subtracting the prescribed movement",
+    ),
+    (
+        "FK/structural/contact.rs",
+        "work_quotient",
+        "read the accumulated work and check quotient rounding with exact residuals",
     ),
     (
         "FK/structural/contact.rs",
@@ -502,6 +520,11 @@ const FORCE_FUNCTIONS: &[(&str, &str, &str)] = &[
         "SA/structural_adapter.rs",
         "linear_balances",
         "read-only: check the force dimensions and pass the assembled values and ledger to the axial balance",
+    ),
+    (
+        "nonlinear_integration/lib.rs",
+        "force_is_exact",
+        "compare the exact sum of ledger terms at each freedom to its stored value before enabling held pivots",
     ),
     (
         "nonlinear_integration/lib.rs",

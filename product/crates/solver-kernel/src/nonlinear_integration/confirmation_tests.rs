@@ -951,6 +951,38 @@ fn two_span_rest_preserves_the_opening_lost_in_absolute_motion() {
 }
 
 #[test]
+fn fixing_the_contact_row_preserves_reactions_on_an_unloaded_fixed_node() {
+    use crate::open_pipe_stress_nonlinear_integration::{multiply_matrix_vector, solve_contact_assembled};
+    use open_pipe_stress_nonlinear_supports::ActivationSense::PositiveReaction;
+
+    let (mut input, _) = two_span_rest(-1.0, PositiveReaction, ActiveSetState::Active);
+    input.node_count += 1;
+    input.base_restrained_dofs.extend(18..24);
+    let mut ledger = LoadLedger::new();
+    ledger.push("tip", 14, input.force[14]);
+    let force = ledger.finish(24).unwrap();
+    input.force = force.values().to_vec();
+    let dense = crate::assemble_global_stiffness_with_connectors(input.node_count, &input.elements, &[]).unwrap();
+    for mode in [LinearSolveMode::DenseScrutiny, LinearSolveMode::SparseInteractive] {
+        let result = solve_contact_assembled(&input, &force, mode, &[]).unwrap();
+        assert!(result.converged);
+        assert_eq!(result.final_states[0].state, ActiveSetState::Active);
+        assert_eq!(result.reactions[14].to_bits(), 0x3c8f_11c7_339e_4cd5);
+        let ordinary = multiply_matrix_vector(&dense, &result.displacements).unwrap();
+        assert_eq!(result.reactions.len(), ordinary.len());
+        for (i, action) in ordinary.iter().enumerate() {
+            if i != 14 {
+                assert_eq!(result.reactions[i].to_bits(), (action - input.force[i]).to_bits(), "{mode:?} row {i}");
+            }
+        }
+        // Why: Each empty sparse row omits the positive zero products in the dense reaction.
+        for &r in &result.reactions[18..24] {
+            assert_eq!(r.to_bits(), 0.0_f64.to_bits(), "{mode:?}");
+        }
+    }
+}
+
+#[test]
 fn two_span_rest_selects_the_physical_side_from_either_initial_state() {
     use crate::open_pipe_stress_nonlinear_integration::{solve_contact_assembled, solve_dense_moving_contact_assembled};
     use open_pipe_stress_nonlinear_supports::ActivationSense::{NegativeReaction, PositiveReaction};

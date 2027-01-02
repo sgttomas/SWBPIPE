@@ -1329,6 +1329,9 @@ impl Represented for SparseStructuralSystem<'_> {
     fn row(&self, i: usize) -> impl Iterator<Item = (usize, f64)> + Clone + '_ {
         self.stiffness.row(i)
     }
+    fn ordinary_actions(&self, u: &[f64]) -> Result<Vec<f64>, StructuralError> {
+        self.stiffness.multiply(u)
+    }
     fn prescribed_coupled(&self, i: usize) -> bool {
         self.stiffness.row(i).any(|(j, k)| {
             let position = self

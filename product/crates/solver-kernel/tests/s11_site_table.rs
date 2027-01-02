@@ -161,7 +161,14 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("FK/structural.rs", "physical_residual_record", 1, "integer: exponent step"),
     ("FK/structural.rs", "evaluate_original_residual_bound", 3, "integer: product count; RV1-N1: KS3's legacy binary64 numerator `r = r + p` (option (c) Binary64 binding and rows with no nonzero prescribed coupling, whose only load operand is the one force value) and the same-sign denominator d; the numerator is exact on prescribed-coupled rows"),
     ("FK/structural.rs", "estimate_condition", 4, "exempt: condition-estimate probe norms and dot (section 4.3 limit 1); RV1-N1: a row 1-norm"),
-    ("FK/structural.rs", "finish_checked_factor", 4, "exempt: max fold of residual ratios; integer counts for station and full-system corrections; RV1-N1: the refinement update y = y + delta (a correction of the solution, not a load sum)"),
+    ("FK/structural.rs", "finish_checked_factor", 5, "exempt max fold of residual ratios, integer counts for station and full-system corrections, RV1-N1 solution update y = y + delta and a stiffness row times motion for the end sign probe. The probe subtracts one assembled force"),
+    ("FK/structural.rs", "resolve_held_pivots", 1, "exempt stiffness row times motion for the prior sign only. The corrected balances use exact products and the checked force"),
+    ("FK/structural.rs", "ordinary_actions", 1, "exempt dense stiffness times motion for unchanged reactions, in the same column order as the nonlinear solve before subtracting one force per row"),
+    ("FK/structural/sparse.rs", "ordinary_actions", 0, "delegate to the ordinary sparse multiply including the signed products of absent entries"),
+    ("FK/structural/contact.rs", "bending", 1, "integer count of member ends at each node. The virtual work uses original load terms and exact sums"),
+    ("FK/structural/contact.rs", "work_product", 0, "products retained as expansions for virtual work"),
+    ("FK/structural/contact.rs", "add_work", 0, "add every product term to the exact work accumulator"),
+    ("FK/structural/contact.rs", "work_quotient", 0, "exact residuals determine the rounded quotient"),
     ("FK/structural/contact.rs", "add", 0, "exact sum of the two motion parts and the corrections"),
     ("FK/structural/contact.rs", "relative", 0, "exact displacement differences and rotation products before rounding"),
     ("FK/structural/contact.rs", "residual", 0, "one exact sum per equation for its force and member and spring actions"),
@@ -228,6 +235,7 @@ const TABLE: &[(&str, &str, usize, &str)] = &[
     ("SA/structural_adapter.rs", "scrutinize_gaps", 3, "exempt: max folds of gap-scrutiny observations (T5's in-loop scrutiny)"),
     // ---- nonlinear_integration (signatures only in S11-K; serialized with T5)
     // RT-A3 P: the dense loop's assembly moved from the loop entry into `LoopSystem::assemble`.
+    ("nonlinear_integration/lib.rs", "force_is_exact", 0, "exact comparison of ledger terms with the assembled force"),
     ("nonlinear_integration/lib.rs", "assemble", 1, "exempt: linear spring stiffness formation"),
     ("nonlinear_integration/lib.rs", "add_curved_bend_stiffness_contributions", 1, "exempt: stiffness assembly"),
     ("nonlinear_integration/lib.rs", "solve_iteration_with_sliding_friction_grouped", 1, "allow-listed as T5's: the identity term added to the coupling matrix's diagonal for the unit-force influence solves (the unit load itself is stored into a zeroed vector, not accumulated); moved from solve_iteration_with_sliding_friction_evidence, which now delegates here and accumulates nothing (DEL-04-04 groups)"),
