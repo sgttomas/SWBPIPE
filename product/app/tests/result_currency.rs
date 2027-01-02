@@ -297,15 +297,17 @@ fn example(op: &Definition, solved: &Model, draft: &Model) -> (Model, Value, Opt
                 .unwrap()
                 .value = Datum::Text("pipe".into());
         }
+        let spare_profile = row.kind == "wind_profile" && id == "spare-wind";
         assert!(
             matches!(
                 row.kind.as_str(),
                 "condition" | "bend" | "intensification" | "joint_axes" | "wind_span"
-            ) || (row.kind == "wind_profile" && id == "spare-wind"),
+            ) || spare_profile,
             "Supply the missing pre-edit record for {}",
             op.name
         );
-        if row.kind != "condition" {
+        // Why: No level or wind load references this fixture. Both direct edits need a completed solve.
+        if row.kind != "condition" && !spare_profile {
             missing = Some(format!(
                 "{}[{id}] requires a separate solver mapping",
                 row.kind

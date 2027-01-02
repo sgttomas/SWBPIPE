@@ -52,6 +52,12 @@ fn changes() -> Vec<(&'static str, &'static str, &'static str, Value)> {
         ),
         ("end", "far", "name", json!("Revised")),
         ("pressure_region", "bore", "pressure", q(2e6, "Pa")),
+        (
+            "wind_profile",
+            "hill",
+            "reference_density",
+            q(1.1, "kg/m^3"),
+        ),
         ("distributed_load", "wind", "y", q(60., "N/m")),
         ("temperature_load", "heat", "interval", q(40., "K")),
     ]
@@ -200,6 +206,11 @@ fn invented() -> Value {
             json!({"source_up":"+Y","file":"invented.pcf"}),
         ),
         row("line", "line", json!({"elements":["span"],"name":"Line 1"})),
+        row(
+            "wind_profile",
+            "hill",
+            json!({"reference_density":q(1.2,"kg/m^3")}),
+        ),
         row(
             "rule_pack_ref",
             "rules",

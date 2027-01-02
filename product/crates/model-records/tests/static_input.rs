@@ -285,6 +285,59 @@ fn unresolved_pressure_inputs_are_never_projected_as_a_dry_point_case() {
 }
 
 #[test]
+fn an_unused_wind_profile_is_stored_without_changing_the_static_request() {
+    let base = Model::from_records(loaded(1000.)).unwrap();
+    let expected = base.straight_static_input().unwrap();
+    let mut data = base.records().clone();
+    let mut profile = row("wind_profile", "hill");
+    q(&mut profile, "datum_elevation", 5., "ft");
+    data.records.insert(0, profile);
+    data.records.push(row("wind_profile", "valley"));
+    let with_profile = base.changed(data.clone()).unwrap();
+    q(get(&mut data, "hill"), "datum_elevation", 12., "ft");
+    let edited = with_profile.changed(data).unwrap();
+    assert_ne!(base.state_id(), with_profile.state_id());
+    assert_ne!(with_profile.state_id(), edited.state_id());
+    for (model, elevation) in [(with_profile, 5.), (edited, 12.)] {
+        let reopened = Model::open(model.stored()).unwrap();
+        let datum = reopened
+            .get("hill")
+            .unwrap()
+            .quantity("datum_elevation")
+            .unwrap();
+        assert_eq!((datum.value, datum.unit.as_str()), (elevation, "ft"));
+        assert_eq!(reopened.straight_static_input().unwrap(), expected);
+        assert_eq!(
+            reopened.weight_plan_model().unwrap_err(),
+            "wind_profile[hill] requires a separate solver mapping"
+        );
+    }
+}
+
+#[test]
+fn a_wind_level_or_load_keeps_its_profile_in_the_mapping_check() {
+    for kind in ["wind_level", "wind_load"] {
+        let mut data = loaded(1000.);
+        let spare = row("wind_profile", "hill");
+        let linked = row("wind_profile", "hill-2");
+        let mut reference = row(kind, "east");
+        text(&mut reference, "profile", &linked.id);
+        data.records.splice(0..0, [spare, linked, reference]);
+        assert_eq!(
+            input(data.clone()).unwrap_err(),
+            "wind_profile[hill-2] requires a separate solver mapping"
+        );
+        data.records.swap(1, 2);
+        let expected = if kind == "wind_load" {
+            "This model cannot be solved while it holds wind load east. The solver has no input for this kind of load."
+        } else {
+            "wind_level[east] requires a separate solver mapping"
+        };
+        assert_eq!(input(data).unwrap_err(), expected);
+    }
+}
+
+#[test]
 fn a_load_without_solver_input_is_named_the_same_wherever_it_is_stored() {
     let static_kinds = [
         ("pressure_load", "pressure load"),

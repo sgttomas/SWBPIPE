@@ -9,6 +9,7 @@ pub(super) struct Related<'a> {
     pub points: BTreeMap<&'a str, Vec<Value>>,
     pub factors: BTreeMap<&'a str, &'a Record>,
     pub density_materials: BTreeSet<&'a str>,
+    pub referenced_wind_profiles: BTreeSet<&'a str>,
     pub conditions: BTreeMap<&'a str, Vec<Value>>,
 }
 
@@ -25,6 +26,11 @@ impl<'a> Related<'a> {
         for row in &model.records().records {
             let reference = |name| row.text(name).ok_or_else(|| missing(row, name));
             match row.kind.as_str() {
+                "wind_level" | "wind_load" => {
+                    if let Some(profile) = row.text("profile") {
+                        index.referenced_wind_profiles.insert(profile);
+                    }
+                }
                 "material_point" => {
                     check_fields(
                         row,
