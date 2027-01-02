@@ -486,8 +486,8 @@ fn a_snapshot_cannot_resume_if_releasing_its_old_grant_rewrites_the_source() {
 #[test]
 fn a_run_cannot_continue_after_its_evaluations_change_the_source() {
     let folder = Folder::new();
-    let path = folder.file("active.swbpipe");
     for pass in [1, 2] {
+        let path = folder.file(&format!("active-{pass}.swbpipe"));
         let (project, model) = saved(&path);
         let g = Grant::new(&path, "recording a run", 1, Caller);
         let called = Cell::new(0);
@@ -505,13 +505,14 @@ fn a_run_cannot_continue_after_its_evaluations_change_the_source() {
 #[test]
 fn opening_and_copying_recheck_their_leases_before_returning_the_project() {
     let folder = Folder::new();
-    let path = folder.file("active.swbpipe");
     for what in ["opening the project", "a model"] {
+        let path = folder.file(&format!("release-{what}.swbpipe"));
         saved(&path);
         let g = Grant::new(&path, what, 1, Release);
         g.check(Project::open(&path, &g));
     }
     for what in ["copying the project", "resuming the project", "a model"] {
+        let path = folder.file(&format!("shrink-{what}.swbpipe"));
         let (source, _) = saved(&path);
         let g = Grant::new(&path, what, 1, Shrink);
         match what {
@@ -678,7 +679,6 @@ fn a_rewrite_while_finding_a_solve_withholds_the_table() {
 #[test]
 fn a_rewrite_on_return_overrides_success_and_reader_errors() {
     let folder = Folder::new();
-    let path = folder.file("active.swbpipe");
     for (what, visit) in [
         ("the solve's identity", 1),
         ("a member's field", 1),
@@ -688,6 +688,7 @@ fn a_rewrite_on_return_overrides_success_and_reader_errors() {
         ("the quantities of a solve", 2),
         ("reading results", 2),
     ] {
+        let path = folder.file(&format!("return-{what}-{visit}.swbpipe"));
         let (project, _) = saved(&path);
         let table = project.table("one").unwrap();
         let grant = Grant::new(&path, what, visit, Release);

@@ -2,7 +2,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { Panel, PanelProps } from "../../panels.js";
 import { diagnosticList } from "./diagnosticList.js";
 import { overview, type Overview } from "./modelDocumentShape.js";
-import { chooseModel, fileActions, fileCommand, fileUpdate } from "./modelDocumentSave.js";
+import { chooseModel, fileActions, fileCommand, fileUpdate, saveAsHint } from "./modelDocumentSave.js";
 import { declaredSolves } from "./recordedSolves.js";
 import registration from "./panel.json" with { type: "json" };
 
@@ -16,6 +16,8 @@ function Errors({items}: {items:string[]}) {
 }
 
 export function ModelDocumentSaveDialog({session, snapshot}: PanelProps) {
+  const hint = useId();
+  const issue = useId();
   const view = snapshot.view;
   const [data, setData] = useState<Overview>();
   const [loadError, setLoadError] = useState<string[]>();
@@ -51,17 +53,20 @@ export function ModelDocumentSaveDialog({session, snapshot}: PanelProps) {
     }
   };
   return <div className="model-file-panel" aria-busy={busy || (!selected && !loadError)}>
+    {session.offered.has("save_model") && <p id={hint}>{saveAsHint} If the name is taken, your edits stay open.</p>}
     <div className="file-actions">
       {session.offered.has("open_model") && <button type="button" disabled={busy} onClick={()=>choose(true)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15V4h6l2 2h7v3M2 16l3-7h13l-3 7z"/></svg>Open model
       </button>}
-      {session.offered.has("save_model") && <button type="button" className="primary" disabled={busy} onClick={()=>choose(false)}>
+      {session.offered.has("save_model") && <button type="button" className="primary" aria-describedby={hint} disabled={busy} onClick={()=>choose(false)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h11l3 3v11H3zM6 3v5h7V3M6 17v-6h8v6"/></svg>Save model as…
       </button>}
     </div>
     {pending && <p role="status">{pending}</p>}
     {cancelled && <Reading label="File action" text={cancelled}/>}
-    {problem && <Errors items={problem}/>}
+    {problem && <div><strong id={issue}>File problem</strong>
+      <div aria-labelledby={issue}><Errors items={problem}/></div>
+    </div>}
     {note && <div className="file-result">
       <Reading label={cancelled || problem ? "Last successful action" : "File action"} text={note.summary}/>
       <Reading label="File name" text={note.file.name}/>

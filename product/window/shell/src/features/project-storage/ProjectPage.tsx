@@ -1,4 +1,5 @@
 import type { Panel, PanelProps } from "../../panels.js";
+import { saveAsHint } from "../model-file/modelDocumentSave.js";
 import { Reading } from "../history/Reading.js";
 import { useModelStateHistory, type ModelState } from "../history/useModelStateHistory.js";
 import { ProjectStorageAuditPanel } from "./ProjectStorageAuditPanel.js";
@@ -27,7 +28,7 @@ export function ProjectPage(props:PanelProps) {
     <Reading label="Project solves" text={String(solves.length)}/>
     <Reading label="Solves not saved" text={String(unsaved)}/>
     <p>Use Panels → History to inspect the model state and results of each recorded solve.</p>
-    <p>Use Commands → Save project to keep the open model and its history in one file.</p>
+    <p>Use Commands → Save project to keep the open model and its history in one file. {saveAsHint}</p>
     <ProjectStorageAuditPanel state={view.state} receipt={lastProject}/>
   </div>;
 }

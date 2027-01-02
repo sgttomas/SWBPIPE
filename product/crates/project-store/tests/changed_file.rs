@@ -5,6 +5,7 @@ use std::{
     cell::Cell,
     fs,
     io::{BufRead, BufReader, Write},
+    os::unix::fs::MetadataExt,
     path::Path,
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -120,7 +121,9 @@ fn a_file_written_over_is_never_read_or_saved_again_wherever_it_moves() {
     let other = Project::new().unwrap();
     record(&other, &model, "theirs", &rows(8.0));
     let place = folder.file("theirs.swbpipe");
-    other.save(&place, &model, &free()).unwrap();
+    other
+        .save(&folder.file("before.swbpipe"), &model, &free())
+        .unwrap();
     other.save(&place, &model, &free()).unwrap();
     fs::write(&path, fs::read(&place).unwrap()).unwrap();
     refuses(&path, &opened, &table);
@@ -144,35 +147,39 @@ impl<F: Fn()> Memory for Meddler<F> {
 
 #[test]
 fn work_that_reaches_the_chosen_place_during_a_save_is_kept() {
-    let folder = Folder::new();
-    let path = folder.file("chosen.swbpipe");
-    for before in [None, Some(&b"earlier"[..])] {
-        for during in [&b"their work"[..], b"theirs!"] {
-            let (_, opened) = saved(&folder, "mine.swbpipe");
-            let _ = fs::remove_file(&path);
-            if let Some(before) = before {
-                fs::write(&path, before).unwrap();
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            let memory = Meddler {
-                after: Cell::new(0),
-                act: || fs::write(&path, during).unwrap(),
-            };
-            let answer = opened.project.save(&path, &opened.model, &memory);
-            assert_eq!(memory.after.get(), 1);
-            assert!(matches!(answer, Err(ProjectError::Changed)), "{answer:?}");
-            assert_eq!(fs::read(&path).unwrap(), during);
-            opened.project.save(&path, &opened.model, &free()).unwrap();
-            assert_eq!(solves(&path), ["one"]);
-        }
+    for during in [&b"their work"[..], b"theirs!"] {
+        let folder = Folder::new();
+        let path = folder.file("chosen.swbpipe");
+        let (_, opened) = saved(&folder, "mine.swbpipe");
+        let memory = Meddler {
+            after: Cell::new(0),
+            act: || {
+                fs::File::create_new(&path)
+                    .unwrap()
+                    .write_all(during)
+                    .unwrap()
+            },
+        };
+        let answer = opened.project.save(&path, &opened.model, &memory);
+        assert_eq!(memory.after.get(), 1);
+        assert!(matches!(answer, Err(ProjectError::Changed)), "{answer:?}");
+        assert_eq!(fs::read(&path).unwrap(), during);
+        // Why: An occupied choice cannot reach any callback, including one that removes it.
+        let memory = Meddler {
+            after: Cell::new(0),
+            act: || panic!("an occupied name reached readback"),
+        };
+        let refusal = opened
+            .project
+            .save(&path, &opened.model, &memory)
+            .unwrap_err();
+        assert!(refusal.to_string().contains("Use Save As"));
+        assert_eq!(memory.after.get(), 0);
+        let retry = folder.file("retry.swbpipe");
+        opened.project.save(&retry, &opened.model, &free()).unwrap();
+        assert_eq!(solves(&retry), ["one"]);
+        assert_eq!(fs::read(&path).unwrap(), during);
     }
-    let (_, opened) = saved(&folder, "mine.swbpipe");
-    let memory = Meddler {
-        after: Cell::new(0),
-        act: || fs::remove_file(&path).unwrap(),
-    };
-    let answer = opened.project.save(&path, &opened.model, &memory);
-    assert!(matches!(answer, Err(ProjectError::Changed)), "{answer:?}");
 }
 
 #[test]
@@ -191,8 +198,15 @@ fn a_model_file_changed_since_it_was_opened_is_not_replaced() {
     let place = folder.file("line.swbpipe");
     opened.project.save(&place, &opened.model, &free()).unwrap();
     let opened = Project::open(&path, &free()).unwrap();
-    opened.project.save(&path, &opened.model, &free()).unwrap();
-    assert_eq!(solves(&path), Vec::<String>::new());
+    assert!(opened.project.save(&path, &opened.model, &free()).is_err());
+    assert_eq!(fs::read(&path).unwrap(), theirs.stored().as_bytes());
+    let new = folder.file("converted.swbpipe");
+    opened.project.save(&new, &opened.model, &free()).unwrap();
+    assert_eq!(solves(&new), Vec::<String>::new());
+    assert_eq!(
+        Project::open(&new, &free()).unwrap().model.stored(),
+        theirs.stored()
+    );
 }
 
 #[test]
@@ -201,25 +215,29 @@ fn an_unfinished_change_beside_the_file_is_never_applied_to_a_project() {
     let (path, opened) = saved(&folder, "line.swbpipe");
     let bytes = fs::read(&path).unwrap();
     for ending in ["-journal", "-wal"] {
-        let beside = folder.file(&format!("line.swbpipe{ending}"));
-        let mut file = fs::File::create(&beside).unwrap();
-        // Why: SQLite removes an empty journal without applying it.
-        opened.project.save(&path, &opened.model, &free()).unwrap();
+        let empty = folder.file(&format!("empty{ending}"));
+        let beside = folder.file(&format!("empty{ending}{ending}"));
+        let mut file = fs::File::create_new(&beside).unwrap();
+        opened.project.save(&empty, &opened.model, &free()).unwrap();
         file.write_all(b"left behind").unwrap();
+        assert!(Project::open(&empty, &free()).is_err());
+        let fresh = folder.file(&format!("fresh{ending}"));
+        let journal = folder.file(&format!("fresh{ending}{ending}"));
+        fs::rename(&beside, &journal).unwrap();
         let refusal = opened
             .project
-            .save(&path, &opened.model, &free())
+            .save(&fresh, &opened.model, &free())
             .unwrap_err();
         assert!(
             refusal.to_string().contains("unfinished change"),
             "{refusal}"
         );
-        assert!(Project::open(&path, &free()).is_err());
-        assert_eq!(fs::read(&beside).unwrap(), b"left behind");
-        fs::remove_file(&beside).unwrap();
-        Project::open(&path, &free()).unwrap();
+        assert!(!fresh.exists());
+        assert_eq!(fs::read(&journal).unwrap(), b"left behind");
+        fs::remove_file(&journal).unwrap();
+        Project::open(&empty, &free()).unwrap();
     }
-    assert_eq!(fs::metadata(&path).unwrap().len(), bytes.len() as u64);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
     // Why: SQLite follows a link and looks beside the file it leads to.
     let link = folder.file("link.swbpipe");
     std::os::unix::fs::symlink(&path, &link).unwrap();
@@ -279,7 +297,14 @@ fn repeated_saver() {
             &rows(n as f64),
         );
         println!("saving {n}");
-        opened.project.save(path, &model, &free()).unwrap();
+        opened
+            .project
+            .save(
+                &path.with_file_name(format!("save-{n}.swbpipe")),
+                &model,
+                &free(),
+            )
+            .unwrap();
         println!("saved {n}");
     }
 }
@@ -296,7 +321,7 @@ fn a_kill_at_any_moment_of_a_save_leaves_one_whole_project() {
         .cycle();
     let started = Instant::now();
     for round in 0..36 {
-        fs::write(&path, &original).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), original);
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "repeated_saver", "--nocapture"])
             .env(SAVER, &path)
@@ -312,10 +337,24 @@ fn a_kill_at_any_moment_of_a_save_leaves_one_whole_project() {
         child.wait().unwrap();
         let said: Vec<_> = lines.map_while(Result::ok).collect();
         let done = said.iter().filter(|line| line.starts_with("saved")).count();
-        let kept = solves(&path);
-        assert_eq!(kept[0], "one");
-        // Why: The rename may be done just before the message that reports it.
-        let whole = kept.len() - 1;
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(solves(&path), ["one"]);
+        // Why: The last exclusive placement may precede its acknowledgement.
+        let mut whole = 0;
+        loop {
+            let next = folder.file(&format!("save-{}.swbpipe", whole + 1));
+            if !next.exists() {
+                break;
+            }
+            whole += 1;
+            let kept = solves(&next);
+            assert_eq!(kept.len(), whole + 1);
+            assert_eq!(kept[0], "one");
+            for n in 1..=whole {
+                assert!(kept.contains(&format!("run {n}")));
+            }
+            fs::remove_file(next).unwrap();
+        }
         assert!(
             whole == done || whole == done + 1,
             "{whole} of {done} in round {round}"
@@ -323,15 +362,32 @@ fn a_kill_at_any_moment_of_a_save_leaves_one_whole_project() {
         let left: Vec<_> = folder
             .names()
             .into_iter()
-            .filter(|name| name != "line.swbpipe")
+            .filter(|n| n != "line.swbpipe")
             .collect();
+        assert!(left.len() <= 1);
         for name in &left {
-            assert!(
-                name.starts_with(".swbpipe-") && name.ends_with(".tmp"),
-                "{name}"
-            );
-            fs::remove_file(folder.file(name)).unwrap();
+            let token = name
+                .strip_prefix(".swbpipe-")
+                .and_then(|s| s.strip_suffix(".tmp"))
+                .unwrap();
+            assert_eq!(token.len(), 32);
+            assert!(token.bytes().all(|b| b.is_ascii_hexdigit()));
+            let stage = folder.file(name);
+            let meta = fs::symlink_metadata(&stage).unwrap();
+            assert!(meta.is_dir());
+            assert_eq!(meta.mode() & 0o777, 0o700);
+            for entry in fs::read_dir(&stage).unwrap() {
+                let entry = entry.unwrap();
+                assert_eq!(entry.file_name(), "data");
+                let data = fs::symlink_metadata(entry.path()).unwrap();
+                assert!(data.is_file());
+                assert_eq!(data.nlink(), 1);
+                assert_eq!(data.mode() & 0o777, 0o600);
+                fs::remove_file(entry.path()).unwrap();
+            }
+            fs::remove_dir(stage).unwrap();
         }
+        assert_eq!(folder.names(), ["line.swbpipe"]);
         interrupted += left.len();
     }
     println!("{interrupted} saves were cut in {:?}", started.elapsed());
@@ -339,7 +395,8 @@ fn a_kill_at_any_moment_of_a_save_leaves_one_whole_project() {
 }
 
 struct Disk {
-    folder: Folder,
+    folder: Option<Folder>,
+    device: u64,
     mount: std::path::PathBuf,
 }
 
@@ -357,35 +414,66 @@ impl Disk {
         run(&[
             "create", "-quiet", "-size", "12m", "-fs", "HFS+", "-volname", "Trial", image,
         ]);
+        let original = fs::metadata(&mount).unwrap().dev();
+        // Why: Never recursively clean a trial folder while a volume could be mounted.
+        let folder = std::mem::ManuallyDrop::new(folder);
         run(&["attach", "-quiet", "-nobrowse", "-mountpoint", place, image]);
-        Self { folder, mount }
+        let device = fs::symlink_metadata(&mount).unwrap().dev();
+        assert_ne!(device, original);
+        assert_eq!(mount.canonicalize().unwrap(), mount);
+        Self {
+            folder: Some(std::mem::ManuallyDrop::into_inner(folder)),
+            mount,
+            device,
+        }
     }
 }
 
 impl Drop for Disk {
     fn drop(&mut self) {
-        let _ = Command::new("/usr/bin/hdiutil")
-            .args(["detach", "-quiet", "-force"])
-            .arg(&self.mount)
-            .status();
+        let folder = std::mem::ManuallyDrop::new(self.folder.take().unwrap());
+        let attached =
+            fs::symlink_metadata(&self.mount).is_ok_and(|m| m.is_dir() && m.dev() == self.device);
+        if attached
+            && Command::new("/usr/bin/hdiutil")
+                .args(["detach", "-quiet"])
+                .arg(&self.mount)
+                .status()
+                .is_ok_and(|s| s.success())
+            && fs::symlink_metadata(&self.mount)
+                .is_ok_and(|m| m.dev() == folder.0.metadata().unwrap().dev())
+        {
+            drop(std::mem::ManuallyDrop::into_inner(folder));
+        } else {
+            eprintln!("Trial volume needs attention at {}", self.mount.display());
+            assert!(
+                std::thread::panicking(),
+                "private trial disk did not detach"
+            );
+        }
     }
 }
 
 #[test]
 fn a_full_disk_refuses_the_save_and_keeps_the_earlier_file() {
     let disk = Disk::new();
-    let (home, opened) = saved(&disk.folder, "line.swbpipe");
+    let (home, opened) = saved(disk.folder.as_ref().unwrap(), "line.swbpipe");
     let path = disk.mount.join("line.swbpipe");
     opened.project.save(&path, &opened.model, &free()).unwrap();
     let before = fs::read(&path).unwrap();
     let filler = disk.mount.join("filler");
     let mut file = fs::File::create(&filler).unwrap();
     let block = vec![7; 64 * 1024];
-    while file.write_all(&block).is_ok() {}
+    let error = (0..=192)
+        .find_map(|_| file.write_all(&block).err())
+        .expect("exceeded the 12 MiB image");
+    assert_eq!(error.kind(), std::io::ErrorKind::StorageFull);
     drop(file);
     let edited = changed(&opened.model, 5.0);
     record(&opened.project, &edited, "two", &rows(2.0));
-    let refusal = opened.project.save(&path, &edited, &free()).unwrap_err();
+    let next = disk.mount.join("next.swbpipe");
+    let refusal = opened.project.save(&next, &edited, &free()).unwrap_err();
+    assert!(!next.exists());
     assert!(refusal.to_string().contains("disk is full"), "{refusal}");
     assert_eq!(fs::read(&path).unwrap(), before);
     let names = fs::read_dir(&disk.mount).unwrap();
@@ -396,8 +484,9 @@ fn a_full_disk_refuses_the_save_and_keeps_the_earlier_file() {
     assert_eq!(left.count(), 0);
     // Why: The unsaved solve must still be there to save once there is room.
     fs::remove_file(&filler).unwrap();
-    opened.project.save(&path, &edited, &free()).unwrap();
-    assert_eq!(solves(&path), ["one", "two"]);
+    opened.project.save(&next, &edited, &free()).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert_eq!(solves(&next), ["one", "two"]);
     assert_eq!(solves(&home), ["one"]);
 }
 
@@ -457,7 +546,8 @@ fn a_checkpoint_owns_its_unsaved_pages_and_the_file_it_opened() {
 
     let copy = project.checkpoint(&source).unwrap();
     record(&project, &edited, "three", &rows(3.));
-    project.save(&path, &edited, &free()).unwrap();
+    let later = folder.file("later.swbpipe");
+    project.save(&later, &edited, &free()).unwrap();
     let destination = Pool::of(retained);
     let resumed = copy.resume(&destination).unwrap();
     assert_eq!(source.now(), 0);
@@ -467,13 +557,73 @@ fn a_checkpoint_owns_its_unsaved_pages_and_the_file_it_opened() {
         resumed.verify(name, &free()).unwrap();
     }
     record(&resumed, &model, "different", &rows(4.));
-    assert!(matches!(
-        resumed.save(&path, &model, &free()),
-        Err(ProjectError::Changed)
-    ));
+    for taken in [&path, &later] {
+        let refusal = resumed.save(taken, &model, &free()).unwrap_err();
+        assert!(refusal.to_string().contains("Use Save As"));
+    }
     let other = folder.file("separate.swbpipe");
     resumed.save(&other, &model, &free()).unwrap();
     assert_eq!(destination.now(), 0);
-    assert_eq!(solves(&path), ["one", "two", "three"]);
+    assert_eq!(solves(&path), ["one"]);
+    assert_eq!(solves(&later), ["one", "two", "three"]);
     assert_eq!(solves(&other), ["one", "different", "two"]);
+}
+
+// Why: An earlier file may come from another program or from any one of our previous saves.
+fn keep_each_previous_file(parent: &Path) {
+    let project = Project::new().unwrap();
+    let initial = Model::from_records(support::complete()).unwrap();
+    for whole in [true, false] {
+        let mut previous = parent.join(format!("foreign-{whole}"));
+        fs::File::create_new(&previous)
+            .unwrap()
+            .write_all(b"existing foreign content")
+            .unwrap();
+        let mut expected = b"existing foreign content".to_vec();
+        let mut saved = Vec::new();
+        for n in 1..=3 {
+            let model = changed(&initial, 100. + n as f64);
+            let save = |path: &Path| {
+                if whole {
+                    project.save(path, &model, &free()).map(|s| s.replaced)
+                } else {
+                    project.save_model(path, &model).map(|s| s.replaced)
+                }
+            };
+            let inode = previous.metadata().unwrap().ino();
+            let before = project.history(&free()).unwrap();
+            let err = save(&previous).unwrap_err();
+            assert!(err.to_string().contains("Use Save As"), "{err}");
+            assert_eq!(project.history(&free()).unwrap(), before);
+            let fresh = parent.join(format!("new-{whole}-{n}"));
+            assert!(!save(&fresh).unwrap());
+            assert_eq!(previous.metadata().unwrap().ino(), inode);
+            assert_eq!(fs::read(&previous).unwrap(), expected);
+            let opened = Project::open(&fresh, &free()).unwrap();
+            assert_eq!(opened.model.stored(), model.stored());
+            saved.push(model);
+            if whole {
+                for prior in &saved {
+                    assert_eq!(
+                        opened
+                            .project
+                            .model(&prior.state_id(), &free())
+                            .unwrap()
+                            .stored(),
+                        prior.stored()
+                    );
+                }
+            }
+            expected = fs::read(&fresh).unwrap();
+            previous = fresh;
+        }
+    }
+}
+
+#[test]
+fn successive_save_as_keeps_the_previous_bytes_on_both_volumes() {
+    let disk = Disk::new();
+    let folder = disk.folder.as_ref().unwrap();
+    keep_each_previous_file(&folder.0);
+    keep_each_previous_file(&disk.mount);
 }

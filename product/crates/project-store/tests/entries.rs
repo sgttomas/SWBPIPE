@@ -222,6 +222,7 @@ fn a_kind_from_a_later_version_is_listed_and_kept_through_every_save() {
         .project
         .record_entry("import-new", &import("later.csv"), None, None, &[], &free())
         .unwrap();
+    let path = folder.file("later.swbpipe");
     opened.project.save(&path, &third, &free()).unwrap();
     let other = folder.file("copy.swbpipe");
     opened.project.save(&other, &third, &free()).unwrap();
@@ -295,6 +296,7 @@ fn a_record_names_a_file_without_its_folder_and_the_project_keeps_no_folder() {
     let path = place.join("line.swbpipe");
     project.save(&path, &second, &free()).unwrap();
     let opened = Project::open(&path, &free()).unwrap();
+    let path = place.join("again.swbpipe");
     opened.project.save(&path, &opened.model, &free()).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     let held = |text: &str| {
@@ -401,11 +403,13 @@ fn no_route_records_a_folder_and_a_save_only_carries_an_earlier_state_as_it_was(
 
     let path = folder.file("earlier.swbpipe");
     let project = Project::new().unwrap();
-    project.save(&path, &first, &free()).unwrap();
+    project
+        .save(&folder.file("first.swbpipe"), &first, &free())
+        .unwrap();
     project.save(&path, &second, &free()).unwrap();
     let old = put_folder_in_state(&path, &first.state_id());
     let copy = folder.file("copy.swbpipe");
-    for next in [&copy, &path] {
+    for next in [&copy, &folder.file("again.swbpipe")] {
         let opened = Project::open(&path, &free()).unwrap();
         assert_eq!(opened.model.stored(), second.stored());
         says(opened.project.model(&old, &free()).unwrap_err());

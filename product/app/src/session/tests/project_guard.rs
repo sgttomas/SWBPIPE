@@ -220,9 +220,11 @@ fn a_recorded_rule_outcome_on_a_saved_solve_is_project_history() {
     let id = solve(&s);
     assert_eq!(outcome(&s, &events, &id)["state"], "completed");
     let path = folder.0.join("study.swbpipe");
-    let save =
-        || s.window_with_dialog("save_project", &packet(json!({})), &|_| Ok(Some(path.clone())));
-    save().unwrap();
+    let save = |destination: &std::path::Path| {
+        s.window_with_dialog("save_project", &packet(json!({})), &|_| Ok(Some(destination.to_owned())))
+    };
+    save(&path).unwrap();
+    let original = std::fs::read(&path).unwrap();
     assert!(s.unsaved().is_empty());
     let project = s.state().project().unwrap();
     let state = s.current().1.state_id();
@@ -268,9 +270,167 @@ fn a_recorded_rule_outcome_on_a_saved_solve_is_project_history() {
     assert_eq!(quit.text, "Quitting will discard unsaved project history changes.");
     assert_eq!(s.answer_close(quit.attempt, false), CloseAnswer::Keep);
     assert!(s.unsaved().contains_key(&Work::History));
-    save().unwrap();
+    let dirty = s.unsaved();
+    let refusal = save(&path).unwrap_err();
+    assert!(refusal.contains("Use Save As and choose a new name"), "{refusal}");
+    assert_eq!(s.unsaved(), dirty);
+    let next = folder.0.join("With rule.swbpipe");
+    save(&next).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), original);
     assert!(s.unsaved().is_empty());
-    let reopened = Project::open(&path, &jobs).unwrap().project;
+    let reopened = Project::open(&next, &jobs).unwrap().project;
     assert_eq!(reopened.run(&kept.name, &jobs).unwrap().run, run);
     assert_eq!(reopened.run_page(&kept.name, 0, 1, &jobs).unwrap().evaluations, [evaluation]);
+}
+#[test]
+fn a_claim_during_the_picker_keeps_the_model_marks_and_pack_draft() {
+    use std::io::Write;
+    let list = Capabilities::installed().unwrap();
+    for command in ["save_model", "save_project"] {
+        let folder = TrialFolder::new();
+        let s = build_with(
+            &list,
+            SolveJobRegistry::native().unwrap(),
+            crate::WorkingPack::default(),
+        );
+        let actor = s.begin("trial", "R").unwrap();
+        let text = json!({"metadata":{"name":"Draft retained across Save As"}}).to_string();
+        let mut edit = request(json!({"target":"rule_pack","values":{"text":text}}), 2);
+        edit["expected"] = json!({"pack":1});
+        let op = &list.operations.operation("write_rule_pack").unwrap().name;
+        actor.call(op, &edit.to_string()).unwrap();
+        let load = &list.operations.operation("update_load").unwrap().name;
+        actor
+            .call(
+                load,
+                &packet(json!({"target":"pull","values":{"force_y":example::q(425., "N")}})),
+            )
+            .unwrap();
+        actor.end("Finished").unwrap();
+        let current = request(json!({}), 3).to_string();
+        let read = |name| s.window(name, &current).unwrap();
+        let draft = read("read_pack");
+        assert_eq!(draft["document"]["text"]["pending"], true);
+        assert_eq!(draft["document"]["text"]["author"], "assistant");
+        let dirty = s.unsaved();
+        let pack = dirty[&Work::Pack];
+        assert!(dirty.contains_key(&Work::Model));
+        let before = (read("read_model"), read("read_history"));
+        let entry = before.0["document"]["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|record| record["id"] == "pull")
+            .unwrap();
+        let mark = &entry["fields"]["force_y"]["entered"]["source"];
+        assert_eq!(mark["pending"], true);
+        assert_eq!(mark["author"], "assistant");
+        let name = folder.0.join("chosen");
+        let refusal = s
+            .window_with_dialog(command, &current, &|_| {
+                std::fs::File::create_new(&name)
+                    .unwrap()
+                    .write_all(b"claimed")
+                    .unwrap();
+                Ok(Some(name.clone()))
+            })
+            .unwrap_err();
+        assert!(
+            refusal.contains("Use Save As and choose a new name"),
+            "{refusal}"
+        );
+        assert_eq!(std::fs::read(&name).unwrap(), b"claimed");
+        assert_eq!(s.unsaved(), dirty);
+        assert_eq!((read("read_model"), read("read_history")), before);
+        assert_eq!(read("read_pack"), draft);
+        let quit = s.close_question(CloseKind::Quit).unwrap();
+        assert_eq!(
+            quit.text,
+            "Quitting will discard unsaved model changes and unsaved rule pack changes."
+        );
+        assert_eq!(s.answer_close(quit.attempt, false), CloseAnswer::Keep);
+        let next = folder.0.join("another");
+        let retry = s
+            .window_with_dialog(command, &current, &|_| Ok(Some(next.clone())))
+            .unwrap();
+        assert_eq!(retry["replaced"], false);
+        assert_eq!(s.unsaved(), BTreeMap::from([(Work::Pack, pack)]));
+        assert_eq!(read("read_pack"), draft);
+        let quit = s.close_question(CloseKind::Quit).unwrap();
+        assert_eq!(
+            quit.text,
+            "Quitting will discard unsaved rule pack changes."
+        );
+        assert_eq!(s.answer_close(quit.attempt, false), CloseAnswer::Keep);
+        let open = if command == "save_model" {
+            "open_model"
+        } else {
+            "open_project"
+        };
+        s.window_with_dialog(open, &current, &|_| Ok(Some(next.clone())))
+            .unwrap();
+        assert_eq!(retry["file"]["state"], s.current().1.state_id());
+        let after = request(json!({}), 4).to_string();
+        assert_eq!(
+            s.window("read_model", &after).unwrap()["document"],
+            before.0["document"]
+        );
+        assert_eq!(s.window("read_pack", &after).unwrap(), draft);
+        assert_eq!(s.unsaved(), BTreeMap::from([(Work::Pack, pack)]));
+        assert_eq!(std::fs::read(&name).unwrap(), b"claimed");
+    }
+}
+
+#[test]
+fn two_sessions_save_distinct_files_in_the_same_directory() {
+    let list = Capabilities::installed().unwrap();
+    let folder = TrialFolder::new();
+    let model = build(&list, SolveJobRegistry::native().unwrap());
+    let project = build(&list, SolveJobRegistry::native().unwrap());
+    let op = &list.operations.operation("update_load").unwrap().name;
+    project
+        .window(
+            op,
+            &packet(json!({"target":"pull","values":{"force_y":example::q(730., "N")}})),
+        )
+        .unwrap();
+    let model_path = folder.0.join("First.json");
+    let project_path = folder.0.join("Second.swbpipe");
+    let left = model.current().1;
+    let right = project.current().1;
+    assert_ne!(left.state_id(), right.state_id());
+    std::thread::scope(|scope| {
+        let (waiting, ready) = mpsc::channel();
+        let (go, start) = mpsc::channel();
+        let model = &model;
+        let model_path = &model_path;
+        let first = scope.spawn(move || {
+            model.window_with_dialog("save_model", &packet(json!({})), &|_| {
+                waiting.send(()).unwrap();
+                start.recv_timeout(Duration::from_secs(10)).unwrap();
+                Ok(Some(model_path.clone()))
+            })
+        });
+        ready.recv_timeout(Duration::from_secs(10)).unwrap();
+        let save = request(json!({}), 3).to_string();
+        let second = project
+            .window_with_dialog("save_project", &save, &|_| {
+                go.send(()).unwrap();
+                Ok(Some(project_path.clone()))
+            })
+            .unwrap();
+        let first = first.join().unwrap().unwrap();
+        assert_eq!(first["file"]["state"], left.state_id());
+        assert_eq!(second["file"]["state"], right.state_id());
+        assert_eq!(first["replaced"], false);
+        assert_eq!(second["replaced"], false);
+    });
+    assert!(model.unsaved().is_empty() && project.unsaved().is_empty());
+    assert_eq!(
+        std::fs::read(&model_path).unwrap(),
+        left.stored().as_bytes()
+    );
+    let opened = swbpipe_project_store::Project::open(&project_path, &project.0.jobs).unwrap();
+    assert_eq!(opened.model.stored(), right.stored());
+    assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 2);
 }

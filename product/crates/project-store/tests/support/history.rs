@@ -120,6 +120,25 @@ pub fn free() -> Pool {
     Pool::of(u64::MAX)
 }
 
+/// Continue a saved history at a distinct name and leave its source intact.
+pub fn save_next(project: &Project, old: &Path, name: &str, model: &Model) -> PathBuf {
+    use sha2::{Digest, Sha256};
+    let before = fs::read(old).unwrap();
+    let next = old.with_file_name(name);
+    assert!(!next.try_exists().unwrap());
+    let saved = project.save(&next, model, &free()).unwrap();
+    assert!(!saved.replaced);
+    assert_eq!(saved.file.state, model.state_id());
+    let bytes = fs::read(&next).unwrap();
+    assert_eq!(saved.file.bytes, bytes.len() as u64);
+    assert_eq!(
+        saved.file.sha256,
+        Some(format!("{:x}", Sha256::digest(bytes)))
+    );
+    assert!(fs::read(old).unwrap() == before);
+    next
+}
+
 pub fn kinds() -> Arc<Kinds> {
     static KINDS: OnceLock<Arc<Kinds>> = OnceLock::new();
     Arc::clone(KINDS.get_or_init(|| {

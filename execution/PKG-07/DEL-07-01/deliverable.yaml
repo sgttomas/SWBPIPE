@@ -157,9 +157,10 @@ needs:
   - from: DEL-06-02
     gating: false
     condition: >-
-      Shared overwrite backup for the CSV file act, with byte-identical target
-      on backup failure (VER-009).
-    when: When the overwrite guard lands.
+      Repeat refusal, late-claimant and exclusive Save As checks for each
+      CSV writer through the shared guard. Verify prior and blocked backup
+      for each future safe replacement (VER-009).
+    when: When the shared file guard lands.
   - from: DEL-09-03
     gating: false
     condition: >-

@@ -1,7 +1,7 @@
 //! A rewrite before the page copy must not supply any pages to Save As.
 pub mod support;
 
-use std::{fs, os::unix::fs::MetadataExt, path::Path};
+use std::{cell::Cell, fs, io::Write, os::unix::fs::MetadataExt, path::Path, rc::Rc};
 use support::{
     below::{after_row, forget_connections, pages_fetched, saved_reads, watch},
     history::{Folder, free},
@@ -126,11 +126,8 @@ fn save_as_stops_before_copying_a_rewritten_source() {
                 )
                 .unwrap();
             let retained = held.now();
-            let prior = matches!(when, When::Occupied).then(|| {
-                fs::write(&destination, b"already here").unwrap();
-                destination.metadata().unwrap().ino()
-            });
-            let names = folder.names();
+            let mut names = folder.names();
+            let claim = Rc::new(Cell::new(None));
             let sql = match when {
                 When::Price => "FROM saved.annotation",
                 When::Copy | When::Occupied => "PRAGMA journal_mode",
@@ -155,7 +152,17 @@ fn save_as_stops_before_copying_a_rewritten_source() {
             };
             let file = origin.clone();
             let replacement = b.clone();
+            let taken = claim.clone();
+            let chosen = destination.clone();
             after_row(sql, 1, move || {
+                // Why: An occupied name at entry would bypass the copy boundary entirely.
+                if matches!(when, When::Occupied)
+                    && let Ok(mut other) = fs::File::create_new(chosen)
+                    && other.write_all(b"already here").is_ok()
+                    && let Ok(info) = other.metadata()
+                {
+                    taken.set(Some(info.ino()));
+                }
                 let _ = fs::write(file, replacement);
                 saved_reads();
             });
@@ -168,7 +175,12 @@ fn save_as_stops_before_copying_a_rewritten_source() {
             );
             assert_eq!(memory.now(), 0);
             assert_eq!(held.now(), retained);
-            if let Some(id) = prior {
+            if matches!(when, When::Occupied) {
+                let id = claim
+                    .get()
+                    .expect("missed the concurrent destination claim");
+                names.push("destination".to_owned());
+                names.sort();
                 assert_eq!(destination.metadata().unwrap().ino(), id);
                 assert_eq!(fs::read(&destination).unwrap(), b"already here");
             }

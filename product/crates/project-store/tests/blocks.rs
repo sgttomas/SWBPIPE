@@ -174,7 +174,7 @@ fn rows_added_or_removed_anywhere_read_back_as_solved_and_store_few_new_blocks()
     for held in &solved {
         same(&project, held, &[]);
     }
-    project.save(&path, &model, &free()).unwrap();
+    let path = support::history::save_next(&project, &path, "all.swbpipe", &model);
     let opened = Project::open(&path, &free()).unwrap().project;
     let base: BTreeSet<_> = blocks(&path, "base").iter().map(|b| b.1).collect();
     assert!(base.len() > 20);
@@ -545,9 +545,12 @@ fn a_solve_is_refused_when_its_states_model_is_another_ones() {
         let opened = Project::open(&path, &free()).unwrap().project;
         opened.verify("run", &free()).unwrap();
     }
-    project
-        .save(&path, &support::history::changed(&model, 9.0), &free())
-        .unwrap();
+    let path = support::history::save_next(
+        &project,
+        &path,
+        "next.swbpipe",
+        &support::history::changed(&model, 9.0),
+    );
     damage(
         &path,
         "UPDATE state SET (bytes, weight, model) =
