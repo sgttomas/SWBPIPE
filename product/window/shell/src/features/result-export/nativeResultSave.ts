@@ -3,6 +3,7 @@ import type { ResultTable, Source } from "./csvTable.js";
 
 export type Receipt = Readonly<{
   outcome: string;
+  durability: "synced" | "uncertain";
   identity: Source;
   file_name: string;
   byte_count: number;

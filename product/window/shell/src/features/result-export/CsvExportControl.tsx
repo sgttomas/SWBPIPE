@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { Session } from "../../session.js";
 import type { ResultTable } from "./csvTable.js";
-import { saveCsvTable } from "./csvSave.js";
+import { csvFailure, saveCsvTable } from "./csvSave.js";
 
 export function CsvExportControl({ session, page }: { session: Session; page: ResultTable }) {
   const running = useRef(false);
@@ -17,7 +17,7 @@ export function CsvExportControl({ session, page }: { session: Session; page: Re
     try {
       setMessage(await saveCsvTable(session, page));
     } catch (error) {
-      setFailure(String(error));
+      setFailure(csvFailure(error));
     } finally {
       running.current = false;
       setBusy(false);

@@ -22,8 +22,8 @@ fn prepare(context: Context<'_>, request: &Request) -> Result<Save, String> {
     let result = (context.result)(job, revision)?;
     let kinds = context.catalogue.kinds.clone();
     let admission = tables.admission.clone();
-    Ok(Box::new(move |choose| {
-        plan.save(&result, kinds, &admission, choose)
+    Ok(Box::new(move |choose, memory| {
+        plan.save(&result, kinds, &admission, choose, memory)
     }))
 }
 

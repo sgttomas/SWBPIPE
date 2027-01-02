@@ -7,17 +7,29 @@ use serde_json::{
 };
 use std::io::{self, Write};
 
+enum Encoding {
+    OnDemand,
+    Window { text: String, bytes: u64 },
+}
+
 #[derive(Serialize)]
 #[serde(transparent)]
 pub struct Reply {
     value: Value,
+    // Why: Both representations must drop before the reservation, including on refusal.
+    #[serde(skip)]
+    encoding: Encoding,
     #[serde(skip)]
     lease: Option<Lease>,
 }
 
 impl From<Value> for Reply {
     fn from(value: Value) -> Self {
-        Self { value, lease: None }
+        Self {
+            value,
+            encoding: Encoding::OnDemand,
+            lease: None,
+        }
     }
 }
 
@@ -25,8 +37,31 @@ impl Reply {
     pub(crate) fn project(value: Value, lease: Lease) -> Self {
         Self {
             value,
+            encoding: Encoding::OnDemand,
             lease: Some(lease),
         }
+    }
+
+    // Why: A file can be placed before folder sync reports which of two prepared receipts to send.
+    pub(crate) fn file(
+        memory: &crate::MemoryGrant,
+        source: &impl Serialize,
+    ) -> Result<Self, String> {
+        let Reservation(mut lease) = memory.reserve(0)?;
+        let value = project(&mut lease, source)?;
+        let length = encoded_length(&value)?;
+        let bytes = allocation_envelope(length as u64).ok_or(TOO_LARGE)?;
+        extend(&mut lease, bytes)?;
+        let text = encode(&value, length)?;
+        Ok(Self {
+            value,
+            encoding: Encoding::Window { text, bytes },
+            lease: Some(lease),
+        })
+    }
+
+    pub(crate) fn prepared_for_window(&self) -> bool {
+        matches!(self.encoding, Encoding::Window { .. }) && self.reserved()
     }
 
     pub(crate) fn reserved(&self) -> bool {
@@ -51,19 +86,39 @@ impl Reply {
         let Some(lease) = &mut self.lease else {
             return Ok((self.value.to_string(), None));
         };
-        let mut length = Length::default();
-        serde_json::to_writer(&mut length, &self.value).map_err(|e| e.to_string())?;
-        let bytes = allocation_envelope(length.0 as u64)
-            .and_then(|size| size.checked_add(transport(length.0)))
-            .ok_or(TOO_LARGE)?;
-        extend(lease, bytes)?;
-        let mut text = Vec::with_capacity(length.0);
-        serde_json::to_writer(&mut text, &self.value).map_err(|e| e.to_string())?;
+        let (text, bytes) = match self.encoding {
+            Encoding::Window { text, bytes } => {
+                // Why: The native resolver takes the string directly. No extra packet was reserved.
+                if transport(text.len()) != 0 {
+                    return Err("A file receipt requires direct window delivery.".into());
+                }
+                (text, bytes)
+            }
+            Encoding::OnDemand => {
+                let length = encoded_length(&self.value)?;
+                let bytes = allocation_envelope(length as u64)
+                    .and_then(|size| size.checked_add(transport(length)))
+                    .ok_or(TOO_LARGE)?;
+                extend(lease, bytes)?;
+                (encode(&self.value, length)?, bytes)
+            }
+        };
         drop(self.value);
-        let text = String::from_utf8(text).expect("JSON is UTF-8");
         lease.shrink_to(bytes);
         Ok((text, self.lease.map(Reservation)))
     }
+}
+
+fn encoded_length(value: &Value) -> Result<usize, String> {
+    let mut length = Length::default();
+    serde_json::to_writer(&mut length, value).map_err(|e| e.to_string())?;
+    Ok(length.0)
+}
+
+fn encode(value: &Value, length: usize) -> Result<String, String> {
+    let mut text = Vec::with_capacity(length);
+    serde_json::to_writer(&mut text, value).map_err(|e| e.to_string())?;
+    Ok(String::from_utf8(text).expect("JSON is UTF-8"))
 }
 
 const TOO_LARGE: &str = "The project reply is too large.";
@@ -114,7 +169,7 @@ impl Formatter for &mut Projection {
     }
 }
 
-pub(crate) fn project(lease: &mut Lease, source: &impl Serialize) -> Result<Value, String> {
+pub(crate) fn price(source: &impl Serialize) -> Result<(u64, u64), String> {
     let mut length = Length::default();
     let mut price = Projection::default();
     source
@@ -124,9 +179,13 @@ pub(crate) fn project(lease: &mut Lease, source: &impl Serialize) -> Result<Valu
         ))
         .map_err(|e| e.to_string())?;
     // Why: Twice the encoded length covers the size classes of all longer strings together.
-    extend(
-        lease,
-        price.0.saturating_add((length.0 as u64).saturating_mul(2)),
-    )?;
+    let tree = price.0.saturating_add((length.0 as u64).saturating_mul(2));
+    let wire = allocation_envelope(length.0 as u64).ok_or(TOO_LARGE)?;
+    Ok((tree, wire))
+}
+
+pub(crate) fn project(lease: &mut Lease, source: &impl Serialize) -> Result<Value, String> {
+    let (tree, _) = price(source)?;
+    extend(lease, tree)?;
     serde_json::to_value(source).map_err(|e| e.to_string())
 }

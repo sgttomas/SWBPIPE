@@ -24,7 +24,7 @@ export function page(fields: Partial<ResultTable> = {}): ResultTable {
   return { identity, columns, current: true, selection: 3, total: 1, offset: 0, located: null, rows: [row()], ...fields };
 }
 
-export const receipt = { outcome: "saved", file_name: "Results.csv", rows: 1, byte_count: 360, identity };
+export const receipt = { outcome: "saved", durability: "synced", file_name: "Results.csv", rows: 1, byte_count: 360, identity };
 
 type Reply = (name: string, args: any) => unknown;
 export async function client(reply: Reply = name => name === "save_result_table" ? receipt : page(), save = true) {

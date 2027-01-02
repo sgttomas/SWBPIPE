@@ -3,6 +3,7 @@ import type { SelectionKey } from "@swbpipe/app";
 import type { Panel, PanelProps } from "../../panels.js";
 import type { Run } from "../../session.js";
 import { resultAge } from "../result-export/csvProvenance.js";
+import { csvFailure } from "../result-export/csvSave.js";
 import { hasDrawingPlace } from "../workspace/modelSelection.js";
 import registration from "./panel.json" with { type: "json" };
 import { PackChanges } from "./PackChanges.js";
@@ -82,7 +83,7 @@ function Outcomes({ session, snapshot, run, onSelect }: Pick<PanelProps, "sessio
     try {
       setSaved({ message: await saveOutcomes(session, page, view) });
     } catch (error) {
-      setSaved({ failure: error instanceof Error ? error.message : String(error) });
+      setSaved({ failure: csvFailure(error) });
     }
   };
   return <>

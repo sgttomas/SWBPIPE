@@ -662,7 +662,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     let _active = self.claim_picker()?;
                     let save = prepare(context, &call)?;
                     drop(open);
-                    save(&|| choose(services::Prompt::Save(dialog)))
+                    // Why: Returning only the value would release the save's encoded receipt before delivery.
+                    let memory = crate::MemoryGrant::new(self.0.jobs.pool());
+                    return save(&|| choose(services::Prompt::Save(dialog)), &memory);
                 }
             }.map(crate::Reply::from);
         }

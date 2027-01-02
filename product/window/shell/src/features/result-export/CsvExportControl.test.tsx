@@ -49,3 +49,25 @@ example("the native picker can be cancelled, then reopened, with one save outsta
   assert.equal(screen.getByLabelText("CSV save").textContent,"Saved 1 row to Results.csv");
   assert.equal(calls.length,3);
 });
+
+example("a name conflict keeps the selected rows available for a separate Save As", async () => {
+  let first = true;
+  const {session,calls} = await client(() => {
+    if (first) {
+      first = false;
+      throw Error("Choose a new file name. The existing file is unchanged.");
+    }
+    return {...receipt, durability:"uncertain"};
+  });
+  render(<CsvExportControl session={session} page={page()}/>);
+  click("Save CSV");
+  assert.equal((await screen.findByRole("alert")).textContent,
+    "The existing file is unchanged. Choose Save CSV again and use Save As with a new name.");
+  assert.equal(calls.length, 1);
+  click("Save CSV");
+  assert.equal((await screen.findByLabelText("CSV save")).textContent,
+    "Saved 1 row to Results.csv. Folder sync is uncertain. Check the file before saving again.");
+  assert.equal(screen.queryByRole("alert"), null);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1],calls[0]);
+});

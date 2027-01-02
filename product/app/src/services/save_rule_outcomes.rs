@@ -1,9 +1,9 @@
 //! Save the outcomes a person sees as a CSV file, in the words and the order of the table.
 use super::evaluate_rules::{Evaluated, ROUNDING, evaluated};
-use super::prepare_result_table::{SaveAdmission, save_new};
-use super::{Answer, Choice, Context, Dialog, Implementation, Registration, Request, Save};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use super::prepare_result_table::{SaveAdmission, save_staged};
+use super::{Choice, Context, Dialog, Implementation, Registration, Request, Save};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeSet;
 use swbpipe_rules::rule_check_runner::Kind;
 
@@ -36,8 +36,26 @@ fn chosen(held: &Evaluated, args: &Value) -> Result<Vec<usize>, String> {
     Ok(held.shown(query.show.as_ref()))
 }
 
-fn save(held: &Evaluated, order: &[usize], admission: &SaveAdmission, choose: &dyn Fn() -> Choice) -> Answer {
+#[derive(Serialize)]
+struct Placed<'a> {
+    outcome: &'static str,
+    identity: &'a swbpipe_results::reader::Identity,
+    pack: &'a str,
+    file_name: &'a str,
+    rows: usize,
+    byte_count: u64,
+    durability: swbpipe_project_store::Durability,
+}
+
+fn save(
+    held: &Evaluated,
+    order: &[usize],
+    admission: &SaveAdmission,
+    choose: &dyn Fn() -> Choice,
+    memory: &crate::MemoryGrant,
+) -> Result<crate::Reply, String> {
     let run = &held.run;
+    let identity = held.identity();
     let about = [
         ("Rule pack", run.rule_pack.clone()),
         ("Rule pack status", "draft".into()),
@@ -47,11 +65,23 @@ fn save(held: &Evaluated, order: &[usize], admission: &SaveAdmission, choose: &d
         ("Revision", held.revision.to_string()),
         ("Rounding", ROUNDING.into()),
     ];
-    let saved = save_new(admission, choose, order.len(), |mut file| run.write_csv(&about, order, &mut file))?;
-    Ok(saved.map_or(Value::Null, |(file_name, byte_count)| json!({
-        "outcome": "saved", "identity": held.identity(), "pack": held.sha256,
-        "file_name": file_name, "rows": order.len(), "byte_count": byte_count,
-    })))
+    save_staged(
+        admission,
+        choose,
+        order.len(),
+        |mut file| run.write_csv(&about, order, &mut file),
+        |file_name, byte_count, durability| {
+            crate::Reply::file(memory, &Placed {
+                outcome: "saved",
+                identity: &identity,
+                pack: &held.sha256,
+                file_name,
+                rows: order.len(),
+                byte_count,
+                durability,
+            })
+        },
+    )
 }
 
 fn prepare(mut context: Context<'_>, request: &Request) -> Result<Save, String> {
@@ -62,7 +92,9 @@ fn prepare(mut context: Context<'_>, request: &Request) -> Result<Save, String> 
         Ok(Value::Null)
     })?;
     let (held, order) = found.ok_or("Evaluate the rule pack before saving")?;
-    Ok(Box::new(move |choose| save(&held, &order, &admission, choose)))
+    Ok(Box::new(move |choose, memory| {
+        save(&held, &order, &admission, choose, memory)
+    }))
 }
 
 #[cfg(feature = "native-smoke")]
@@ -72,7 +104,7 @@ impl<D: open_pipe_stress_operation_applier::editor::Document + serde::Serialize>
         &self,
         raw: &str,
         choose: &dyn Fn() -> Choice,
-    ) -> Answer {
+    ) -> super::Answer {
         self.window_with_chooser(module_path!().rsplit("::").next().unwrap(), raw, choose)
     }
 }
