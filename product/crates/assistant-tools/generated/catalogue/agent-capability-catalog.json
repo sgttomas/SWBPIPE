@@ -9105,6 +9105,84 @@
       "name": "read_pack"
     },
     {
+      "description": "Draw a recorded result. Copy solve, state, revision, ordinal and row.id as id from read_project_page. Supply expected.model for the open model. Query with {view:'geometry'} or {view:'group',kind,basis} for one quantity of this solve. Use row.basis_ref or {model:true} for basis. For large groups include page:{offset,limit} in query (zero-based, 1 to 1000 rows). Read page.array in publication order. Repeat with page.next as offset until null, checking identity and total.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "ordinal": {
+                "type": "integer"
+              },
+              "query": {
+                "type": "object"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "solve": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "ordinal",
+              "query",
+              "revision",
+              "solve",
+              "state"
+            ],
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "read_project_drawing"
+    },
+    {
       "description": "List model states, their saves and recorded solves in the open project. Use read_project_page for rows of one recorded solve.",
       "inputSchema": {
         "additionalProperties": false,

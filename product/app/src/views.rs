@@ -75,6 +75,10 @@ pub(crate) fn solved_point<'a>(model: &'a Model, id: &str) -> Option<SolvedPoint
 }
 
 pub(crate) fn model_view(model: &Model, revision: u64) -> Value {
+    value(projected_model(model, revision))
+}
+
+pub(crate) fn projected_model(model: &Model, revision: u64) -> impl Serialize + '_ {
     let mut points = Vec::new();
     let mut ends = Vec::new();
     let mut connections = Vec::new();
@@ -100,7 +104,7 @@ pub(crate) fn model_view(model: &Model, revision: u64) -> Value {
             });
         }
     }
-    value(View {
+    View {
         revision,
         state: model.state_id(),
         document: model.records(),
@@ -110,7 +114,7 @@ pub(crate) fn model_view(model: &Model, revision: u64) -> Value {
             ends,
             connections,
         },
-    })
+    }
 }
 
 pub(crate) fn details(model: &Model, revision: u64, args: &Value) -> Result<Value, String> {

@@ -583,6 +583,16 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(warnings["current"], false);
         assert_eq!(warnings["project_revision"], 8);
         assert!(warnings["warnings_of_no_case"].is_array());
+        let tip = &page["rows"][0];
+        let drawing = call("read_project_drawing", json!({
+            "solve":id, "revision":2, "state":snapshot.state_id(),
+            "ordinal":tip["ordinal"], "id":tip["row"]["id"],
+            "query":{"view":"group","kind":kind,"basis":tip["row"]["basis_ref"]}
+        }));
+        assert_eq!(drawing["identity"], page["identity"]);
+        assert_eq!(drawing["project_revision"], 8);
+        assert_eq!(drawing["current"], false);
+        assert_eq!(drawing["entries"], overlay["entries"]);
         let kept = call("read_project_page", json!({"solve":id,"revision":2,
             "state":snapshot.state_id(),
             "query":{"offset":0,"limit":1,"filter":{"kinds":[kind],"entities":["tip"]}}}));
