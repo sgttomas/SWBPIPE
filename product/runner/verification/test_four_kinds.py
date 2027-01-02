@@ -37,6 +37,7 @@ class FourKinds(unittest.TestCase):
         base, first, completed = moving_contact.BASE, moving_contact.REPAIR, moving_contact.COMPLETED
         sides = moving_contact.sides
         self.assertEqual(sides(repo, base, completed), (False, True))
+        self.assertEqual(sides(repo, base, moving_contact.REVIEWED), (False, True))
         self.assertEqual(sides(repo, base, base), (False, False))
         self.assertEqual(sides(repo, completed, completed), (True, True))
         with self.assertRaisesRegex(ValueError, "reversed"):
@@ -97,6 +98,7 @@ class FourKinds(unittest.TestCase):
             second = commit(proof_tree, m.REVIEWED)
             tree = git("merge-tree", "--write-tree", old, second)
             joined = commit(tree, old, second)
+            self.assertEqual(m.sides(root, m.FORK, second), (False, True))
             self.assertEqual(m.sides(root, old, joined), (False, True))
             self.assertEqual(m.raw_change(root, old, joined), m.raw_change(root, m.FORK, second))
             source = "product/crates/solver-kernel/src/structural.rs"
@@ -107,6 +109,19 @@ class FourKinds(unittest.TestCase):
             changed = git("hash-object", "-w", str(replacement))
             previous = git("rev-parse", m.REVIEWED + "^")
             replaced = commit(git("rev-parse", m.REVIEWED + "^{tree}"), previous)
+            reverted = commit(git("rev-parse", previous + "^{tree}"), second)
+            for other in (replaced, reverted):
+                with self.subTest(other=other), self.assertRaisesRegex(ValueError, "unexamined solver"):
+                    m.sides(root, m.FORK, other)
+            for path in (source, "product/crates/solver-kernel/src/structural/sparse.rs",
+                         "product/crates/solver-kernel/tests/s11_site_table.rs",
+                         "product/crates/case-solving/tests/s11f_site_test.rs"):
+                stale = git("rev-parse", previous + ":" + path)
+                proposal = commit(alter(second, path, content=stale), second)
+                with self.subTest(stale=path), self.assertRaisesRegex(ValueError, "unexamined solver"):
+                    m.sides(root, m.FORK, proposal)
+                with self.subTest(merged=path), self.assertRaisesRegex(ValueError, "unexamined integrated crates"):
+                    m.sides(root, old, commit(alter(joined, path, content=stale), old, second))
 
             def joined_proof(other):
                 return commit(git("merge-tree", "--write-tree", old, other), old, other)
@@ -114,10 +129,13 @@ class FourKinds(unittest.TestCase):
             original = git("rev-parse", m.REVIEWED + ":" + m.PROOF[1])
             one_file = commit(alter(second, m.PROOF[1], content=original), m.REVIEWED)
             gitlink = commit(alter(second, "extra-link", "160000", m.REVIEWED), m.REVIEWED)
+            hidden = commit(alter(second, "product/crates/extra-link", "160000", m.REVIEWED), second)
             with patch.dict("os.environ", GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="diff.ignoreSubmodules",
                             GIT_CONFIG_VALUE_0="all"):
                 with self.subTest(extra="gitlink"), self.assertRaisesRegex(ValueError, "unexamined proposal change"):
                     m.sides(root, old, joined_proof(gitlink))
+                with self.subTest(extra="crate gitlink"), self.assertRaisesRegex(ValueError, "unexamined solver"):
+                    m.sides(root, m.FORK, hidden)
             for bad in (
                 joined_proof(one_file),
                 joined_proof(previous),

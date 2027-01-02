@@ -44,7 +44,7 @@ SLOTS = {(k, m) for k in RAW for m in MODES}
 BLOCKS = ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]
 MAIN = "82ee4b18d935205ee89c49dfe3a613897f85e45f"
 FORK = "40e6e03a9c4020eff41e9f675113deb42d827d4f"
-REVIEWED = "569d7e50b6215294a5ef84d60bf4c7c875a7a277"
+REVIEWED = "56b6991163bdba91607afaf36cbbec74a1e6e265"
 PROOF = ("product/runner/verification/moving_contact/__init__.py", "product/runner/verification/test_four_kinds.py")
 INPUTS = ("product/crates", "product/reference")
 
@@ -78,13 +78,13 @@ def integrated(repo, old, new):
     git(repo, "merge-base", "--is-ancestor", FORK, BASE)
     # Why: Matching deltas alone would allow the same unexamined solver in both builds.
     for rev, crates in ((old, "8abbc5748ee0d961793b6b04959613445bb8e940"),
-                        (new, "a14c7d88636bc672f560321ba5a76122d59fb643")):
+                        (new, "791abe976abb88dc8d60c6428588f1da92f88ebf")):
         require(git(repo, "rev-parse", rev + ":product/crates").decode().strip() == crates,
                 "unexamined integrated crates")
         require(not raw_change(repo, BASE, rev, "product/reference"), "changed contact reference")
-    require(raw_change(repo, old, new, *INPUTS) == raw_change(repo, BASE, COMPLETED, *INPUTS),
+    require(raw_change(repo, old, new, *INPUTS) == raw_change(repo, BASE, REVIEWED, *INPUTS),
             "different moving-contact correction")
-    require(raw_change(repo, BASE, old, *INPUTS) == raw_change(repo, COMPLETED, new, *INPUTS),
+    require(raw_change(repo, BASE, old, *INPUTS) == raw_change(repo, REVIEWED, new, *INPUTS),
             "different intervening product inputs")
     require(raw_change(repo, old, new) == raw_change(repo, FORK, second), "different applied proposal")
 
@@ -121,14 +121,19 @@ def check_sources(repo, old, new, builds):
 
 def sides(repo, old, new):
     # Why: A comparison on the same side must preserve even the repaired replies byte for byte.
-    def repaired(rev):
+    def anchor(rev):
         history = git(repo, "rev-list", rev).splitlines()
         started = REPAIR.encode() in history
         complete = COMPLETED.encode() in history
         require(started == complete, f"{rev}: partial moving-contact repair")
-        return complete
+        # Why: The crossing must check the solver and both site tables from the last repair in its history.
+        if REVIEWED.encode() in history:
+            require(complete, f"{rev}: partial moving-contact repair")
+            return REVIEWED
+        return COMPLETED if complete else None
 
-    before, after = repaired(old), repaired(new)
+    prior, current = anchor(old), anchor(new)
+    before, after = prior is not None, current is not None
     require(not before or after, "reversed moving-contact correction")
     if after:
         require(git(repo, "rev-parse", REPAIR + "^").decode().strip() == BASE, "wrong repair parent")
@@ -138,11 +143,11 @@ def sides(repo, old, new):
     elif before != after:
         git(repo, "merge-base", "--is-ancestor", old, REPAIR)
         require(
-            not git(repo, "diff", "--name-only", BASE, old, "--", "product/crates", "product/reference"),
+            not raw_change(repo, BASE, old, *INPUTS),
             "different solver or evidence at moving-contact base",
         )
         require(
-            not git(repo, "diff", "--name-only", COMPLETED, new, "--", "product/crates", "product/reference"),
+            not raw_change(repo, current, new, *INPUTS),
             "unexamined solver after moving-contact repair",
         )
     return before, after
