@@ -179,9 +179,8 @@ def observe_storage(product, target):
     insert(reader / "query.rs", "pub const MAX_PAGE_ROWS: usize = 1000;", "pub const MAX_PAGE_ROWS: usize = 16;")
     store = product / "crates/project-store/src/results_write.rs"
     handed = "swbpipe_results::reader::observed::handed_on();"
-    after(store, "        cuts.add(&published.row);", handed)
-    insert(store, "            blocks.add(&published.row)?;\n        }\n",
-           "            blocks.add(&published.row)?;\n        }\n        " + handed + "\n")
+    after(store, "            self.add(&published.row, &mut large);", handed)
+    after(store, "                blocks.add(&published.row)?;\n            }", handed)
     after(app / "publication.rs", "fn receive(bytes: Vec<u8>) -> Result<Frame, String> {",
           "swbpipe_results::reader::observed::receive(&bytes);")
     after(app / "solve_jobs.rs", "impl SolveBytes {", """

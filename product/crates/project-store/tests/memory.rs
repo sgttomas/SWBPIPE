@@ -2573,3 +2573,119 @@ fn opening_checks_only_the_latest_save_inside_its_grant() {
         Err(ProjectError::Damaged(_))
     ));
 }
+
+#[test]
+fn recording_many_distinct_shapes_stays_within_the_grant() {
+    let _alone = alone();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let check = |all: &[Row]| {
+        let solved = table("distinct", &state, all, false);
+        let write = |project: &Project, pool: &Pool| {
+            let solve = NewSolve {
+                state: &state,
+                model: &model,
+                table: &solved,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "0.0.0",
+                cases: cases(),
+            };
+            project.record_solved_state(solve, pool)
+        };
+        prepared("distinct shapes", || Project::new().unwrap(), write);
+        let project = Project::new().unwrap();
+        write(&project, &free()).unwrap();
+        project.verify("distinct", &free()).unwrap();
+        assert_eq!(every_row(&project.table("distinct").unwrap()), all);
+    };
+    let mut row = rows(1.0).swap_remove(10);
+    for width in [65, 257] {
+        let mut all = Vec::new();
+        for i in 0..1025 {
+            row.id = i.to_string();
+            let m = row.metadata.as_mut().unwrap();
+            m.component = format!("{i:0width$}");
+            m.coordinate_system = "y".repeat(129);
+            m.location = "z".repeat(129);
+            m.sign_convention = "s".repeat(65);
+            all.push(row.clone());
+        }
+        all.push(all[0].clone());
+        check(&all);
+    }
+    let mut large = Vec::new();
+    for width in [32767, 32768, 32769, 32769, 32770, 32769] {
+        row.metadata.as_mut().unwrap().basis = "x".repeat(width);
+        large.push(row.clone());
+    }
+    check(&large);
+}
+
+#[test]
+fn repeated_shapes_keep_the_order_and_digest_across_pages_and_reopening() {
+    let _alone = alone();
+    let folder = Folder::new();
+    let path = folder.file("shapes.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    let page = swbpipe_results::reader::MAX_PAGE_ROWS;
+    let mut all = vec![rows(1.0).swap_remove(10); 2 * page + 3];
+    for (i, row) in all.iter_mut().enumerate() {
+        row.value = Some(i as f64);
+        row.metadata.as_mut().unwrap().component = (i % 7).to_string();
+    }
+    // Why: A sign change displaces the borrowed shape between duplicates on this page and the short last page.
+    let mut large = all[0].clone();
+    large.metadata.as_mut().unwrap().basis = "x".repeat(32769);
+    large.source_result_refs = vec!["a".into(), "b".into(), "a".into()];
+    for i in [page - 1, page, page + 1, page + 2, 2 * page] {
+        all[i] = large.clone();
+    }
+    all[page + 1].metadata.as_mut().unwrap().sign_convention = "positive along -X".into();
+    let write = |name: &str, rows: &[Row], pool: &Pool, admit| {
+        let solved = table(name, &state, rows, false);
+        let solve = NewSolve {
+            state: &state,
+            model: &model,
+            table: &solved,
+            mode: "sparse_interactive",
+            solver: Solver::Person,
+            build: "0.0.0",
+            cases: cases(),
+        };
+        project.record_solved_state_if(solve, pool, || admit)
+    };
+    let pool = free();
+    let refused = write("first", &all, &pool, Err("cancelled".into()));
+    assert!(matches!(refused, Err(ProjectError::Refused(reason)) if reason == "cancelled"));
+    assert_eq!(pool.now(), 0);
+    assert!(project.history(&free()).unwrap().is_empty());
+    write("first", &all, &free(), Ok(())).unwrap();
+    let mut next = all.clone();
+    next[page].value = Some(-42.0);
+    write("next", &next, &free(), Ok(())).unwrap();
+    project.save(&path, &model, &free()).unwrap();
+    drop(project);
+
+    let reopened = Project::open(&path, &free()).unwrap().project;
+    for (name, expected) in [("first", all), ("next", next)] {
+        assert_eq!(every_row(&reopened.table(name).unwrap()), expected);
+    }
+    drop(reopened);
+    damage(
+        &path,
+        "UPDATE block SET digest = printf('%064d', 0) WHERE id = 1",
+    );
+    let damaged = Project::open(&path, &free()).unwrap().project;
+    let stored = damaged.table("next").unwrap();
+    let refusal = stored.read(
+        kinds(),
+        3,
+        Need::Rows(1),
+        &free(),
+        |_| -> Result<(), String> { panic!("a bad block digest reached the reader") },
+    );
+    assert!(refusal.unwrap_err().to_string().contains("Solve next"));
+}
