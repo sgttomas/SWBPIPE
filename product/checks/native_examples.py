@@ -118,10 +118,11 @@ fn prepare(ctx: Context<'_>, request: &Request) -> Result<Save, String> {
     let n = request.arguments["selection"]["ordinal"].as_u64().ok_or("Missing ordinal")?;
     if n != 7 { return Err("Unknown selection".into()); }
     let revision = ctx.revision;
-    Ok(Box::new(move |choose| {
+    Ok(Box::new(move |choose, memory| {
         let path = choose()?.ok_or("Cancelled")?;
+        let receipt = crate::Reply::file(memory, &serde_json::json!({"saved":n}))?;
         std::fs::write(path, format!("row {n} at {revision}")).map_err(|e| e.to_string())?;
-        Ok(serde_json::json!({"saved":n}))
+        Ok(receipt)
     }))
 }
 """

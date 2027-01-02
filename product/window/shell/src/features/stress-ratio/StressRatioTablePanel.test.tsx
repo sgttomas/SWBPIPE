@@ -1,6 +1,6 @@
 import { assert, click, example, fireEvent, render, screen, within } from "../results/test/window.js";
 import { StressRatioTablePanel } from "./StressRatioTablePanel.js";
-import { client, page, row, rows } from "./test/outcomes.js";
+import { client, page, receipt, row, rows } from "./test/outcomes.js";
 
 const table = () => screen.findByRole("table", { name: "Outcomes of My limits" });
 const shown = async () => within(await table()).getAllByRole("row").map(line => [...line.children].map(cell => cell.textContent));
@@ -157,6 +157,26 @@ example("a save says where the rows went, and an earlier solve says that it is e
   assert.match(container.textContent!, /Earlier revision/);
   click("Save CSV");
   assert.equal((await screen.findByLabelText("CSV save")).textContent, "Save cancelled");
+});
+
+example("an occupied CSV name needs a new choice and uncertain sync never triggers another save", async () => {
+  let saves = 0;
+  const { props } = await client(name => {
+    if (name === "evaluate_rules") return page();
+    if (++saves === 1) throw Error("Choose a new file name. The existing file is unchanged.");
+    return { ...receipt, durability: "uncertain" };
+  });
+  render(<StressRatioTablePanel {...props} />);
+  await table();
+  click("Save CSV");
+  assert.equal((await screen.findByRole("alert")).textContent,
+    "The existing file is unchanged. Choose Save CSV again and use Save As with a new name.");
+  assert.equal(saves, 1);
+  click("Save CSV");
+  assert.equal((await screen.findByLabelText("CSV save")).textContent,
+    "Saved 3 rows to Mine.csv. Folder sync is uncertain. Check the file before saving again.");
+  assert.equal(screen.queryByRole("alert"), null);
+  assert.equal(saves, 2);
 });
 
 example("without the capability or a solve the panel says so", async () => {

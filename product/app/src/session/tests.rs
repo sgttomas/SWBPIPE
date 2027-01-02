@@ -20,6 +20,7 @@ mod files;
 mod project_guard;
 mod project_reply;
 mod recorded_warnings;
+mod save_reply;
 #[path = "../../tests/support/reply.rs"]
 mod reply;
 use example::{construction, properties, request};
@@ -570,9 +571,15 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
         (tables.preview.selected(&choice).unwrap(), tables.admission.clone())
     };
     let wrong = session.solved(&other, 2).unwrap();
-    let refusal = plan.save(&wrong, list.kinds.clone(), &admission, || {
-        panic!("wrong solve")
-    });
+    let refusal = plan
+        .save(
+            &wrong,
+            list.kinds.clone(),
+            &admission,
+            || panic!("wrong solve"),
+            &crate::MemoryGrant::new(session.0.jobs.pool()),
+        )
+        .map(crate::Reply::into_value);
     assert_eq!(
         refusal.unwrap_err(),
         "The solve no longer matches the table"

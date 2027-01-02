@@ -1,9 +1,12 @@
 //! Native streaming, failure cleanup and save authority.
 #![cfg(test)]
 use super::*;
+use crate::memory_pool::{MemoryPool, test_host::ScriptedHost};
 use serde_json::json;
-use std::fs::{self, File, OpenOptions};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::fs;
+use std::io::{self, Write};
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use swbpipe_results::reader::{Builder, Frame};
 
@@ -40,58 +43,38 @@ impl Drop for Scratch {
     }
 }
 
-/// A host whose file writes or flushes fail after `ok_writes` writes, or whose cleanup fails.
-struct FaultIo {
-    mode: &'static str,
-    ok_writes: usize,
+struct FaultWriter<'a> {
+    file: &'a mut dyn Write,
+    writes: usize,
+    fail_flush: bool,
 }
-struct FaultFile {
-    file: File,
-    mode: &'static str,
-    left: Arc<AtomicUsize>,
-}
-impl Write for FaultFile {
+
+impl Write for FaultWriter<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if self.mode == "write" || self.mode == "cleanup" || self.mode == "identity" {
-            if self.left.load(Ordering::SeqCst) == 0 {
-                return Err(io::Error::other("injected write failure"));
-            }
-            self.left.fetch_sub(1, Ordering::SeqCst);
+        if !self.fail_flush && self.writes == 14 {
+            return Err(io::Error::other("injected write failure"));
         }
+        self.writes += 1;
         self.file.write(bytes)
     }
+
     fn flush(&mut self) -> io::Result<()> {
-        if self.mode == "flush" {
+        if self.fail_flush {
             return Err(io::Error::other("injected flush failure"));
         }
         self.file.flush()
     }
 }
-impl OwnedWrite for FaultFile {
-    fn identity(&self) -> io::Result<(u64, u64)> {
-        if self.mode == "identity" {
-            Err(io::Error::other("no identity"))
-        } else {
-            self.file.identity()
-        }
-    }
-}
-impl SaveIo for FaultIo {
-    fn open(&self, path: &Path) -> io::Result<Box<dyn OwnedWrite>> {
-        let file = OpenOptions::new().write(true).create_new(true).open(path)?;
-        Ok(Box::new(FaultFile {
-            file,
-            mode: self.mode,
-            left: Arc::new(AtomicUsize::new(self.ok_writes)),
-        }))
-    }
-    fn remove(&self, path: &Path) -> io::Result<()> {
-        if self.mode == "cleanup" {
-            Err(io::ErrorKind::PermissionDenied.into())
-        } else {
-            HostIo.remove(path)
-        }
-    }
+
+fn publish(plan: &Plan, table: &Held, path: &Path) -> Result<Value, String> {
+    let memory = crate::MemoryGrant::new(&MemoryPool::new(ScriptedHost::normal()));
+    plan.write(
+        table,
+        &SaveAdmission::default(),
+        || Ok(Some(path.to_owned())),
+        &memory,
+    )
+    .map(crate::Reply::into_value)
 }
 
 fn trial() -> (Plan, Held) {
@@ -136,13 +119,13 @@ fn a_stream_writes_the_ordered_selection_and_never_overwrites_the_choice() {
     let dir = Scratch::new();
     let target = dir.0.join(NAME);
     let (plan, table) = trial();
-    let receipt = plan.write(&table, &target, &HostIo).unwrap();
-    assert_eq!(receipt.outcome, "saved");
-    assert_eq!(receipt.rows, 56);
-    assert_eq!(receipt.identity, table.identity());
-    assert_eq!(receipt.file_name, NAME);
+    let receipt = publish(&plan, &table, &target).unwrap();
+    assert_eq!(receipt["outcome"], "saved");
+    assert_eq!(receipt["rows"], 56);
+    assert_eq!(receipt["identity"], json!(table.identity()));
+    assert_eq!(receipt["file_name"], NAME);
     let bytes = fs::read(&target).unwrap();
-    assert_eq!(receipt.byte_count, bytes.len() as u64);
+    assert_eq!(receipt["byte_count"], bytes.len() as u64);
     assert!(bytes.starts_with(b"\xef\xbb\xbf"));
     let text = std::str::from_utf8(&bytes).unwrap();
     let lines: Vec<_> = text.lines().skip(4).collect();
@@ -153,28 +136,28 @@ fn a_stream_writes_the_ordered_selection_and_never_overwrites_the_choice() {
             110 - 2 * index
         )));
     }
-    let error = plan.write(&table, &target, &HostIo).unwrap_err();
-    assert_eq!((error.code, error.stage), ("FILE_EXISTS", "open"));
+    let error = publish(&plan, &table, &target).unwrap_err();
+    assert_eq!(
+        error,
+        "Choose a new file name. The existing file is unchanged."
+    );
     assert_eq!(fs::read(&target).unwrap(), bytes);
     assert_eq!(dir.entries(), [NAME]);
     for invalid in [Path::new("relative.csv"), Path::new("/")] {
-        let error = plan.write(&table, invalid, &HostIo).unwrap_err();
-        assert_eq!((error.code, error.stage), ("INVALID_DESTINATION", "choose"));
+        assert!(publish(&plan, &table, invalid).is_err());
     }
-    let error = plan
-        .write(&table, &dir.0.join("missing/out.csv"), &HostIo)
-        .unwrap_err();
-    assert_eq!((error.code, error.stage), ("CREATE_NEW_FAILED", "open"));
-    assert_eq!(error.cleanup, "not_needed");
-    assert!(error.partial_file_name.is_none());
+    let missing = dir.0.join("missing/out.csv");
+    assert_eq!(
+        publish(&plan, &table, &missing).unwrap_err(),
+        "Local result save did not complete. CREATE_NEW_FAILED (cleanup not_needed)"
+    );
+    assert!(!missing.exists());
     #[cfg(unix)]
     {
         let link = dir.0.join("link.csv");
         std::os::unix::fs::symlink(&target, &link).unwrap();
-        assert_eq!(
-            plan.write(&table, &link, &HostIo).unwrap_err().code,
-            "FILE_EXISTS"
-        );
+        assert_eq!(publish(&plan, &table, &link).unwrap_err(), error);
+        assert_eq!(fs::read_link(&link).unwrap(), target);
         assert_eq!(fs::read(&target).unwrap(), bytes);
     }
 }
@@ -182,60 +165,79 @@ fn a_stream_writes_the_ordered_selection_and_never_overwrites_the_choice() {
 #[test]
 fn disk_failures_end_the_stream_with_a_truthful_cleanup() {
     let (mut plan, table) = trial();
-    for (mode, code, stage, cleanup) in [
-        ("write", "WRITE_FAILED", "stream", "removed"),
-        ("flush", "FLUSH_FAILED", "flush", "removed"),
-        ("identity", "WRITE_FAILED", "stream", "retained"),
-        ("cleanup", "WRITE_FAILED", "stream", "failed"),
-    ] {
+    for fail_flush in [false, true] {
         let dir = Scratch::new();
-        let error = plan
-            .write(
-                &table,
-                &dir.0.join(NAME),
-                &FaultIo {
-                    mode,
-                    ok_writes: 14,
-                },
-            )
-            .unwrap_err();
-        assert_eq!((error.code, error.stage), (code, stage));
-        assert_eq!(error.partial_file_name.as_deref(), Some(NAME));
-        assert_eq!(error.cleanup, cleanup);
-        assert_eq!(dir.entries().is_empty(), cleanup == "removed");
+        let path = dir.0.join(NAME);
+        let result = save_staged(
+            &SaveAdmission::default(),
+            || Ok(Some(path.clone())),
+            plan.rows,
+            |file| {
+                let mut stream = FaultWriter {
+                    file,
+                    writes: 0,
+                    fail_flush,
+                };
+                let rows = table.write_csv(&plan.query, plan.units, &mut stream)?;
+                stream.flush().map_err(|e| e.to_string())?;
+                Ok(rows)
+            },
+            |_, _, _| panic!("failed stream reached admission"),
+        );
+        let message = result.err().unwrap();
+        let fault = if fail_flush {
+            "injected flush failure"
+        } else {
+            "injected write failure"
+        };
+        assert!(message.contains(fault), "{message}");
+        assert!(dir.entries().is_empty());
     }
     let dir = Scratch::new();
     plan.rows -= 1;
-    let error = plan.write(&table, &dir.0.join(NAME), &HostIo).unwrap_err();
-    assert_eq!((error.code, error.stage), ("ROW_COUNT_MISMATCH", "stream"));
-    assert_eq!(error.cleanup, "removed");
+    let error = publish(&plan, &table, &dir.0.join(NAME)).unwrap_err();
+    assert!(error.contains("row count"), "{error}");
     assert!(dir.entries().is_empty());
 }
 
 #[test]
 fn cleanup_leaves_a_replacement_untouched_and_the_writer_bounds_each_write() {
+    use super::super::native_result_download::MAX_CHUNK_BYTES;
     let dir = Scratch::new();
     let path = dir.0.join(NAME);
-    let file = open_new(&path, &HostIo).unwrap();
-    let identity = file.identity().unwrap();
-    let mut stream = Stream { file, bytes: 0 };
     let input = vec![1u8; MAX_CHUNK_BYTES + 17];
-    assert_eq!(stream.write(&input).unwrap(), MAX_CHUNK_BYTES);
-    assert_eq!(stream.bytes, MAX_CHUNK_BYTES as u64);
-    stream.write_all(&input[MAX_CHUNK_BYTES..]).unwrap();
-    stream.flush().unwrap();
-    assert_eq!(fs::read(&path).unwrap(), input);
-    stream.bytes = u64::MAX;
-    assert_eq!(
-        stream.write(b"two").unwrap_err().kind(),
-        io::ErrorKind::FileTooLarge
+    let result = save_staged(
+        &SaveAdmission::default(),
+        || Ok(Some(path.clone())),
+        1,
+        |stream| {
+            assert_eq!(stream.write(&input).unwrap(), MAX_CHUNK_BYTES);
+            stream.write_all(&input[MAX_CHUNK_BYTES..]).unwrap();
+            stream.flush().unwrap();
+            assert!(!path.exists());
+            let stage = dir.0.join(dir.entries().pop().unwrap()).join("data");
+            assert_eq!(fs::read(&stage).unwrap(), input);
+            fs::rename(&stage, dir.0.join("previous")).unwrap();
+            fs::write(&stage, b"replacement").unwrap();
+            fs::write(&path, b"independent public file").unwrap();
+            Err("injected interruption".into())
+        },
+        |_, _, _| panic!("displaced stage reached admission"),
     );
-    fs::rename(&path, dir.0.join("previous")).unwrap();
-    fs::write(&path, b"replacement").unwrap();
-    let mut error = failure("WRITE_FAILED", "write");
-    cleanup(&mut error, &path, Some(identity), &HostIo);
-    assert_eq!(error.cleanup, "retained");
-    assert_eq!(fs::read(&path).unwrap(), b"replacement");
+    let reason = result.err().unwrap();
+    assert!(reason.contains("Temporary file cleanup failed"), "{reason}");
+    assert_eq!(fs::read(&path).unwrap(), b"independent public file");
+    assert_eq!(fs::read(dir.0.join("previous")).unwrap(), input);
+    let entries = dir.entries();
+    assert_eq!(entries.len(), 3);
+    let replacement = entries
+        .iter()
+        .find(|p| *p != NAME && *p != "previous")
+        .unwrap();
+    assert_eq!(
+        fs::read(dir.0.join(replacement).join("data")).unwrap(),
+        b"replacement"
+    );
 }
 
 #[test]

@@ -71,7 +71,9 @@ impl<'a> ProjectRead<'a> {
 
 pub(crate) type Answer = Result<Value, String>;
 pub(crate) type Choice = Result<Option<PathBuf>, String>;
-pub(crate) type Save = Box<dyn FnOnce(&dyn Fn() -> Choice) -> Answer + Send>;
+pub(crate) type Save = Box<
+    dyn FnOnce(&dyn Fn() -> Choice, &crate::MemoryGrant) -> Result<crate::Reply, String> + Send,
+>;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Dialog {

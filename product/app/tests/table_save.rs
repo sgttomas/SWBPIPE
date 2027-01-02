@@ -169,6 +169,10 @@ fn the_window_saves_the_pinned_selection_without_trusting_any_bytes_or_path_from
         })
         .unwrap();
     assert_eq!(reads.get(), 1);
+    assert!(matches!(
+        saved["durability"].as_str(),
+        Some("synced" | "uncertain")
+    ));
     assert_eq!(saved["rows"], page["total"]);
     assert_eq!(saved["identity"], page["identity"]);
     assert_eq!(saved["identity"]["state"], original.state_id());
@@ -184,6 +188,34 @@ fn the_window_saves_the_pinned_selection_without_trusting_any_bytes_or_path_from
     assert!(save(chosen.clone()).unwrap_err().contains("existing file"));
     assert_eq!(fs::read(&path).unwrap(), bytes);
     assert_eq!(reads.get(), 2);
+    let claimed = folder.0.join("claimed.csv");
+    let state = || {
+        (
+            s.current().0,
+            s.current().1.stored().to_owned(),
+            s.unsaved(),
+        )
+    };
+    let before = state();
+    let refusal = s
+        .native_smoke_save_table(&wire, &|| {
+            fs::write(&claimed, b"other application").unwrap();
+            Ok(Some(claimed.clone()))
+        })
+        .unwrap_err();
+    assert!(refusal.contains("new file name"), "{refusal}");
+    assert_eq!(fs::read(&claimed).unwrap(), b"other application");
+    assert_eq!(state(), before);
+    let retry = folder.0.join("retry.csv");
+    let again = s
+        .native_smoke_save_table(&wire, &|| Ok(Some(retry.clone())))
+        .unwrap();
+    assert_eq!(again["identity"], saved["identity"]);
+    assert_eq!(again["rows"], saved["rows"]);
+    assert_eq!(fs::read(&retry).unwrap(), bytes);
+    assert_eq!(fs::read(&claimed).unwrap(), b"other application");
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(state(), before);
     let inputs = request(json!({"solve":first,"revision":2}), 2);
     command(&s, None, "discard_solve_preview", &inputs).unwrap();
     assert!(save(chosen).is_err());

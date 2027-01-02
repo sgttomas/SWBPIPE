@@ -1,46 +1,20 @@
 //! The window receives one page. The native writer streams the selected rows from that same solve.
+use super::{SaveAdmission, save_staged};
 use crate::SolveBytes;
-use super::native_result_download::{
-    HostIo, OwnedWrite, SaveAdmission, SaveError, SaveIo, cleanup, failure, open_new,
-};
 use serde::Serialize;
 use serde_json::Value;
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use swbpipe_results::reader::{DisplayUnits, Held, Identity, Kinds, Query, TablePage};
 
-pub(crate) const MAX_CHUNK_BYTES: usize = 4 << 20;
-
-struct Stream {
-    file: Box<dyn OwnedWrite>,
-    bytes: u64,
-}
-
-impl Write for Stream {
-    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        let n = self
-            .file
-            .write(&buffer[..buffer.len().min(MAX_CHUNK_BYTES)])?;
-        self.bytes = self
-            .bytes
-            .checked_add(n as u64)
-            .ok_or(io::ErrorKind::FileTooLarge)?;
-        Ok(n)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.file.flush()
-    }
-}
-
-#[derive(Debug, Serialize)]
-pub(super) struct SaveReceipt<'a> {
-    pub outcome: &'static str,
-    pub identity: &'a Identity,
-    pub file_name: String,
-    pub rows: usize,
-    pub byte_count: u64,
+#[derive(Serialize)]
+struct Placed<'a> {
+    outcome: &'static str,
+    identity: &'a Identity,
+    file_name: &'a str,
+    rows: usize,
+    byte_count: u64,
+    durability: swbpipe_project_store::Durability,
 }
 
 #[derive(Serialize)]
@@ -124,91 +98,41 @@ impl Plan {
         kinds: Arc<Kinds>,
         admission: &SaveAdmission,
         choose: impl FnOnce() -> Result<Option<PathBuf>, String>,
-    ) -> Result<Value, String> {
-        let _permit = admission
-            .admit()
-            .map_err(|_| "A result save is already in progress")?;
-        source.with_reader(kinds, |table| {
-            if table.identity() != &self.identity {
-                return Err("The solve no longer matches the table".into());
-            }
-            let Some(path) = choose()? else {
-                return Ok(Value::Null);
-            };
-            let receipt = self.write(table, &path, &HostIo).map_err(refusal)?;
-            Ok(crate::wire::value(receipt))
-        })
+        memory: &crate::MemoryGrant,
+    ) -> Result<crate::Reply, String> {
+        source.with_reader(kinds, |table| self.write(table, admission, choose, memory))
     }
 
     fn write(
         &self,
         table: &Held,
-        path: &Path,
-        io: &impl SaveIo,
-    ) -> Result<SaveReceipt<'_>, SaveError> {
-        let fill = |stream: &mut Stream| table.write_csv(&self.query, self.units, stream);
-        let (file_name, byte_count) = write_new(path, io, self.rows, fill)?;
-        Ok(SaveReceipt {
-            outcome: "saved",
-            identity: &self.identity,
-            file_name,
-            rows: self.rows,
-            byte_count,
-        })
+        admission: &SaveAdmission,
+        choose: impl FnOnce() -> crate::services::Choice,
+        memory: &crate::MemoryGrant,
+    ) -> Result<crate::Reply, String> {
+        if table.identity() != &self.identity {
+            return Err("The solve no longer matches the table".into());
+        }
+        save_staged(
+            admission,
+            choose,
+            self.rows,
+            |mut file| table.write_csv(&self.query, self.units, &mut file),
+            |file_name, byte_count, durability| {
+                crate::Reply::file(
+                    memory,
+                    &Placed {
+                        outcome: "saved",
+                        identity: &self.identity,
+                        file_name,
+                        rows: self.rows,
+                        byte_count,
+                        durability,
+                    },
+                )
+            },
+        )
     }
-}
-
-fn refusal(e: SaveError) -> String {
-    if e.code == "FILE_EXISTS" {
-        "Choose a new file name. The existing file is unchanged.".to_string()
-    } else {
-        format!("{} {} (cleanup {})", e.message, e.code, e.cleanup)
-    }
-}
-
-pub(crate) fn save_new(
-    admission: &SaveAdmission,
-    choose: impl FnOnce() -> Result<Option<PathBuf>, String>,
-    rows: usize,
-    fill: impl FnOnce(&mut dyn Write) -> Result<usize, String>,
-) -> Result<Option<(String, u64)>, String> {
-    let _permit = admission
-        .admit()
-        .map_err(|_| "A result save is already in progress")?;
-    let Some(path) = choose()? else {
-        return Ok(None);
-    };
-    write_new(&path, &HostIo, rows, |stream| fill(stream))
-        .map(Some)
-        .map_err(refusal)
-}
-
-fn write_new(
-    path: &Path,
-    io: &impl SaveIo,
-    expected: usize,
-    fill: impl FnOnce(&mut Stream) -> Result<usize, String>,
-) -> Result<(String, u64), SaveError> {
-    let file = open_new(path, io)?;
-    let owned = file.identity().ok();
-    let mut stream = Stream { file, bytes: 0 };
-    let result = fill(&mut stream)
-        .map_err(|_| failure("WRITE_FAILED", "stream"))
-        .and_then(|rows| {
-            if rows != expected {
-                return Err(failure("ROW_COUNT_MISMATCH", "stream"));
-            }
-            stream
-                .flush()
-                .map_err(|_| failure("FLUSH_FAILED", "flush"))?;
-            let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            Ok((name, stream.bytes))
-        });
-    // Why: Keep the file open through the identity check so its inode cannot be reused.
-    result.map_err(|mut error| {
-        cleanup(&mut error, path, owned, io);
-        error
-    })
 }
 
 #[cfg(test)]

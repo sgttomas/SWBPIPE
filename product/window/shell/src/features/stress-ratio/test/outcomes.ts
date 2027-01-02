@@ -40,7 +40,7 @@ export function page(fields: Partial<RatioTable> = {}): RatioTable {
   };
 }
 
-export const receipt = { outcome: "saved", identity, pack: "abc", file_name: "Mine.csv", rows: 3, byte_count: 900 };
+export const receipt = { outcome: "saved", durability: "synced", identity, pack: "abc", file_name: "Mine.csv", rows: 3, byte_count: 900 };
 
 type Reply = (name: string, args: any) => unknown;
 const usualReply: Reply = name => name === "save_rule_outcomes" ? receipt : page();

@@ -44,7 +44,9 @@ test("a save names the pack and the kind shown, and its receipt must match them"
   assert.deepEqual(calls[0], { name: "save_rule_outcomes", args: { ...job, evaluated_pack: "abc", query: { show: ["within"] } } });
   const cancelled = await client(() => null);
   assert.equal(await saveOutcomes(cancelled.session, shown, firstView), "Save cancelled");
-  for (const change of [{ rows: 2 }, { identity: { ...identity, state: "state-3" } }, { pack: "other" }, { file_name: " " }, { byte_count: 0 }, { outcome: "kept" }]) {
+  for (const change of [{ rows: 2 }, { identity: { ...identity, state: "state-3" } }, { pack: "other" },
+    { file_name: " " }, { byte_count: 0 }, { byte_count: 0.25 }, { outcome: "kept" },
+    { durability: "lost" }, { durability: undefined }]) {
     const wrong = await client(() => ({ ...receipt, ...change }));
     await assert.rejects(saveOutcomes(wrong.session, shown, firstView), /does not match/, JSON.stringify(change));
   }

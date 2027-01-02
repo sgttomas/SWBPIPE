@@ -7,12 +7,12 @@ use std::sync::Arc;
 mod native_result_download;
 #[path = "../native_csv_stream.rs"]
 mod stream;
-pub(super) use {native_result_download::SaveAdmission, stream::save_new};
+pub(super) use native_result_download::{SaveAdmission, save_staged};
 
 #[derive(Default)]
 pub(crate) struct Tables {
     pub(crate) preview: stream::Preview,
-    pub(crate) admission: Arc<native_result_download::SaveAdmission>,
+    pub(crate) admission: Arc<SaveAdmission>,
 }
 
 impl State {
