@@ -162,6 +162,8 @@ impl Document for WorkingPack {
 
     // Why: An unfinished pack is open like any other. Evaluation says what it lacks.
     fn validate(&self) -> Result<(), String> {
+        // Why: Bind installed edit names at editor startup, before the first command needs them.
+        LazyLock::force(&EDITS);
         Ok(())
     }
 }

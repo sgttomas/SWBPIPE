@@ -102,12 +102,25 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             .map_err(|_| "A file choice is already in progress".into())
     }
 
+    #[cfg(test)]
     pub(super) fn document_file(
         &self,
         open: MutexGuard<'_, Open<'a, D>>,
         action: DocumentFile,
         requested: Option<u64>,
         picker: Option<&Picker<'_>>,
+    ) -> Answer {
+        let mut lease = admit_raw(&self.0.jobs, b"{}").map_err(|e| e.message())?;
+        self.document_file_with_lease(open, action, requested, picker, &mut lease)
+    }
+
+    pub(super) fn document_file_with_lease(
+        &self,
+        open: MutexGuard<'_, Open<'a, D>>,
+        action: DocumentFile,
+        requested: Option<u64>,
+        picker: Option<&Picker<'_>>,
+        lease: &mut Lease,
     ) -> Answer {
         let _active = self.claim_picker()?;
         check_revision("model", requested, open.revision)?;
@@ -174,9 +187,13 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 let loaded = load(&path, &self.0.jobs).map_err(ending)?;
                 let mut state = checked().map_err(ending)?;
                 let revision = next(state.revision).map_err(ending)?;
-                let pack = state.document.records()?.other().clone();
-                let editor = Editor::new(&self.0.list.operations, loaded.snapshot.model, pack)
-                    .map_err(ending)?;
+                // Why: Pack edits can land during the picker. Price and retain that exact history under one lock.
+                let history = state.document.records()?;
+                let extra = history.replacement_bytes().map_err(ending)?;
+                let total = lease.bytes().checked_add(extra)
+                    .ok_or_else(|| ending("The remaining history is too large to price".into()))?;
+                lease.grow_to(total).map_err(|e| ending(self.0.jobs.refuse(e).message()))?;
+                let replacement_history = history.with_model(loaded.snapshot.model).map_err(ending)?;
                 let mut events = self.0.events.lock().unwrap();
                 let mut replacement = {
                     let mut previous = state.guard();
@@ -211,7 +228,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     }));
                 }
                 state.services = Default::default();
-                state.document = Held::Records(History::new(editor));
+                state.document = Held::Records(replacement_history);
                 state.revision = revision;
                 self.publish(
                     &mut events,

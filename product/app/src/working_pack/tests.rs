@@ -474,6 +474,14 @@ fn typed_open_only_replays_the_named_document_in_both_directions() {
         (Travel::Redo, 1),
         (Travel::Redo, 2),
     ] {
+        let plan = h.travel_inputs(action).unwrap();
+        assert!(plan.selected().next().unwrap().is_empty());
+        let mut result = plan.seed;
+        for (document, mut edits) in plan.replayed() {
+            assert!(edits.next().is_none());
+            result = document.unwrap();
+        }
+        assert_eq!(json!(result), documents[target]);
         let movement = h.travel(Author::Assistant, "move", action).unwrap();
         assert_eq!(movement.author, Author::Assistant);
         assert_eq!(movement.request, "move");

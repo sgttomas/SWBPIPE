@@ -2,6 +2,7 @@
 mod document;
 mod files;
 mod project;
+mod pack_memory;
 #[cfg(feature = "native-smoke")]
 pub use files::DocumentChoice;
 #[cfg(test)]
@@ -9,6 +10,7 @@ mod recorded_pages;
 use crate::capabilities::{Capabilities, Capability, Handler, Layer, Service};
 use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Loss, Work};
 use crate::command_ingress::{Request, admit_raw};
+use crate::memory_pool::{Lease, WindowCredit};
 use crate::solve_jobs::{SolveBytes, SolveJobRegistry};
 use crate::wire::{Changes, Event, HistoryView, Outcome, Pack, Step, value};
 use crate::{engineering, self_weight, services, solve_command, views};
@@ -18,7 +20,7 @@ use open_pipe_stress_operation_applier::editor::{
 };
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, LinkedList};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use swbpipe_model_records::model::{Author, Model};
 
@@ -123,17 +125,33 @@ struct Events {
     sources: BTreeMap<String, Arc<Held<Model>>>,
     announced: BTreeSet<String>,
     window: Option<Arc<dyn Fn(Value) + Send + Sync>>,
-    pending: VecDeque<Value>,
+    // Why: Each queue node goes away with its message, even after a large backlog.
+    pending: LinkedList<(Value, Option<Arc<WindowCredit>>)>,
     delivering: Option<std::thread::ThreadId>,
     idle: Arc<Condvar>,
 }
 
+// Why: A callback can unwind while another writer is waiting for its turn.
+struct Delivering<'a>(&'a Mutex<Events>);
+
+impl Drop for Delivering<'_> {
+    fn drop(&mut self) {
+        let mut events = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        events.delivering = None;
+        events.idle.notify_all();
+    }
+}
+
 impl Events {
     fn send(&mut self, message: Value) {
+        self.send_with_credit(message, None);
+    }
+
+    fn send_with_credit(&mut self, message: Value, credit: Option<&Arc<WindowCredit>>) {
         self.readers
             .retain(|client| client.send(message.clone()).is_ok());
         if self.window.is_some() {
-            self.pending.push_back(message);
+            self.pending.push_back((message, credit.cloned()));
         }
     }
 
@@ -153,16 +171,14 @@ impl Events {
         }
         let send = Arc::clone(events.window.as_ref().unwrap());
         events.delivering = Some(current);
+        let _owner = Delivering(shared);
         drop(events);
         loop {
-            let mut events = shared.lock().unwrap();
-            let Some(message) = events.pending.pop_front() else {
-                events.delivering = None;
-                events.idle.notify_all();
+            let Some((message, credit)) = shared.lock().unwrap().pending.pop_front() else {
                 return;
             };
-            drop(events);
             send(message);
+            drop(credit);
         }
     }
 }
@@ -353,7 +369,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         let mut events = self.0.events.lock().unwrap();
         events.readers.clear();
         events.window = None;
-        events.pending.clear();
+        let pending = std::mem::take(&mut events.pending);
+        drop(events);
+        drop(pending);
     }
 
     pub(crate) fn connect(&self, window: impl Fn(Value) + Send + Sync + 'static) {
@@ -653,7 +671,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 services::Implementation::Read(read) => read(context, &call),
                 services::Implementation::ReadProject(_) => unreachable!(),
                 services::Implementation::Document(action) => {
-                    let answer = self.document_file(open, action, call.expected.model, choose);
+                    let answer = self.document_file_with_lease(open, action, call.expected.model, choose, &mut lease);
                     Events::deliver(&self.0.events);
                     answer
                 }
@@ -675,9 +693,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     operation: name,
                     arguments: &call.arguments,
                 });
-                self.edit(&mut open, writer, &call, &[step], false)
+                self.edit(&mut open, writer, &call, &[step], false, &mut lease)
             }
-            Capability::Service(service) => self.service(&mut open, writer, service, &call),
+            Capability::Service(service) => self.service(&mut open, writer, service, &call, &mut lease),
         };
         drop(open);
         Events::deliver(&self.0.events);
@@ -689,23 +707,25 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         state: &mut Open<'a, D>,
         writer: Author,
         call: &Request,
+        lease: &mut Lease,
         action: Travel,
     ) -> Result<Value, String> {
         let documents = state.document.records()?.affected(action)?;
         state.expect(call, documents)?;
         let versions = state.next_versions(documents)?;
-        let mut events = self.0.events.lock().unwrap();
+        let cost = pack_memory::travel(state.document.records()?, action, documents.pack, &call.request)?;
+        let mut delivery = cost.delivery(lease, &self.0.jobs, &self.0.events)?;
         // Why: The affected documents came from this editor under the same lock.
         let editor = state.document.records_mut().unwrap();
         let movement = editor.travel(writer, &call.request, action)?;
-        state.advance(&mut events, documents, versions);
+        state.advance(&mut delivery.events, documents, versions);
         let message = value(Event::History {
             movement: &movement,
             model: state.revision,
             pack: state.pack_revision,
         });
-        events.send(message.clone());
-        self.publish(&mut events, state, &[], documents);
+        delivery.events.send_with_credit(message.clone(), delivery.window.as_ref());
+        self.publish_with_credit(&mut delivery.events, state, &[], documents, delivery.window.as_ref());
         Ok(message)
     }
 
@@ -716,6 +736,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         call: &Request,
         steps: &[Value],
         preview: bool,
+        lease: &mut Lease,
     ) -> Result<Value, String> {
         let mut model = false;
         let mut pack = false;
@@ -733,8 +754,14 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         }
         let documents = Documents { model, pack };
         state.expect(call, documents)?;
-        let raw = serde_json::to_string(steps).unwrap();
+        let cost = if pack {
+            pack_memory::edit(state.document.records()?.other(), steps, &call.request, preview)?
+        } else {
+            Default::default()
+        };
         if preview {
+            cost.preview(lease, &self.0.jobs)?;
+            let raw = serde_json::to_string(steps).unwrap();
             let effects = state
                 .document
                 .records()?
@@ -747,7 +774,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }));
         }
         let versions = state.next_versions(documents)?;
-        let mut events = self.0.events.lock().unwrap();
+        let mut delivery = cost.delivery(lease, &self.0.jobs, &self.0.events)?;
+        let raw = serde_json::to_string(steps).unwrap();
         let editor = state.document.records_mut()?;
         let changes = match writer {
             Author::Person => editor.apply(writer, &call.request, &raw)?,
@@ -761,8 +789,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }
         };
         let step = editor.steps().next_back().unwrap().step;
-        state.advance(&mut events, documents, versions);
-        self.publish(&mut events, state, &changes, documents);
+        state.advance(&mut delivery.events, documents, versions);
+        self.publish_with_credit(&mut delivery.events, state, &changes, documents, delivery.window.as_ref());
         Ok(value(Changes {
             changes: &changes,
             model: state.revision,
@@ -778,14 +806,26 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         changes: &[Change],
         documents: Documents,
     ) {
+        self.publish_with_credit(events, state, changes, documents, None);
+    }
+
+    fn publish_with_credit(
+        &self,
+        events: &mut Events,
+        state: &Open<'a, D>,
+        changes: &[Change],
+        documents: Documents,
+        credit: Option<&Arc<WindowCredit>>,
+    ) {
         // Why: Only a completed edit, history step or project open can publish a new view.
         let editor = state.document.records().unwrap();
         for change in changes {
-            events.send(value(Event::Change {
+            let message = value(Event::Change {
                 change,
                 model: state.revision,
                 pack: state.pack_revision,
-            }));
+            });
+            events.send_with_credit(message, credit);
         }
         if documents.model {
             // Why: Opening the same bytes again still starts a different document.
@@ -795,10 +835,11 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }));
         }
         if documents.pack {
-            events.send(value(Event::Pack {
+            let message = value(Event::Pack {
                 revision: state.pack_revision,
                 document: value(editor.other()),
-            }));
+            });
+            events.send_with_credit(message, credit);
         }
     }
 
@@ -808,6 +849,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         writer: Author,
         service: &Service,
         call: &Request,
+        lease: &mut Lease,
     ) -> Result<Value, String> {
         let args = &call.arguments;
         let jobs = &self.0.jobs;
@@ -824,16 +866,16 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 pack: open.pack_revision,
                 steps: open.document.records()?.steps().collect(),
             })),
-            Handler::Undo => self.travel(open, writer, call, Travel::Undo),
-            Handler::Redo => self.travel(open, writer, call, Travel::Redo),
+            Handler::Undo => self.travel(open, writer, call, lease, Travel::Undo),
+            Handler::Redo => self.travel(open, writer, call, lease, Travel::Redo),
             Handler::UndoChange => {
-                self.travel(open, writer, call, Travel::UndoStep(step_number(args)?))
+                self.travel(open, writer, call, lease, Travel::UndoStep(step_number(args)?))
             }
             Handler::RedoChange => {
-                self.travel(open, writer, call, Travel::RedoStep(step_number(args)?))
+                self.travel(open, writer, call, lease, Travel::RedoStep(step_number(args)?))
             }
             Handler::UndoRequest => {
-                self.travel(open, writer, call, Travel::UndoRequest(step_number(args)?))
+                self.travel(open, writer, call, lease, Travel::UndoRequest(step_number(args)?))
             }
             Handler::Model => Ok(views::model_view(
                 open.document.records()?.model(),
@@ -870,6 +912,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     call,
                     changes,
                     service.handler == Handler::Preview,
+                    lease,
                 )
             }
             Handler::Weight => {

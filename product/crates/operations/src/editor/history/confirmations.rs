@@ -1,5 +1,5 @@
 //! A personal confirmation follows the step that supplied the pending entry.
-use super::{number, replay::Fault, Change, Document, History};
+use super::{replay::Fault, Change, Document, History};
 use crate::editor::{
     authoring::Transfers, same_stored_value, Author, Datum, Model, Record, RecordChange,
 };
@@ -170,7 +170,7 @@ impl<D: Document> History<'_, D> {
                 let (id, field) = check.field;
                 let reason = format!(
                     "Step {} cannot confirm {id}.{field} because step {} changes which entry is present",
-                    number(check.step), number(step)
+                    self.steps[check.step].transaction.number, self.steps[step].transaction.number
                 );
                 return Err(Fault {
                     step: check.step,

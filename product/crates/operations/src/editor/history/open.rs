@@ -1,6 +1,6 @@
 //! Replay a document the native side already read and checked, without a file handle.
 use super::{
-    number, states::COPIES, Dependency, Document, History, Opened, Step, Ties, Transaction, Undone,
+    states::COPIES, Dependency, Document, History, Opened, Step, Ties, Transaction, Undone,
 };
 use std::sync::{Arc, Weak};
 
@@ -61,7 +61,7 @@ impl<D: Document> History<'_, D> {
             .iter()
             .rposition(|step| step.applied && step.transaction.opened.is_some())?;
         let opened = self.steps[i].transaction.opened.as_ref()?;
-        Some((number(i), Arc::downgrade(&opened.document)))
+        Some((self.steps[i].transaction.number, Arc::downgrade(&opened.document)))
     }
 }
 
@@ -197,6 +197,7 @@ impl<D: OpenDocument> History<'_, D> {
         };
         let document = Arc::new(document);
         let record = Transaction {
+            number: self.last + 1,
             opened: Some(Opened {
                 request: request.into(),
                 document: Arc::clone(&document),
@@ -210,6 +211,6 @@ impl<D: OpenDocument> History<'_, D> {
         self.current.other = document;
         self.push(record);
         self.open_cost = Some(cost);
-        Ok(number(self.steps.len() - 1))
+        Ok(self.last)
     }
 }

@@ -484,3 +484,32 @@ fn opening_prices_key_capacity_flags_and_both_step_buffers_without_a_second_mode
     assert_eq!(h.states.charge(), before);
     assert_eq!(h.states.copies(), 0);
 }
+
+#[test]
+fn borrowed_inputs_follow_the_actual_predecessor_and_live_transactions() {
+    let list = catalogue();
+    let mut history = begin(&list);
+    act(&mut history, &limit("a", 1));
+    let seed = history.other().clone();
+    act(&mut history, &limit("b", 2));
+    act(&mut history, &place("y", 2.));
+    act(&mut history, &limit("c", 3));
+    go(&mut history, Travel::UndoStep(3));
+    let action = Travel::UndoStep(2);
+    let inputs = history.travel_inputs(action).unwrap();
+    assert_eq!(inputs.seed, &seed);
+    assert_eq!(inputs.selected().next().unwrap()[0].target, "b");
+    assert_eq!(inputs.replayed().next().unwrap().1.next().unwrap().target, "c");
+    assert_eq!(inputs.replayed().count(), rerun(&history, action).unwrap());
+    assert!(inputs.alternatives().is_none());
+    history.states.after.clear();
+    let inputs = history.travel_inputs(action).unwrap();
+    assert!(inputs.seed.0.is_empty());
+    assert_eq!(inputs.replayed().count(), 2);
+    assert_eq!(inputs.replayed().count(), rerun(&history, action).unwrap());
+    go(&mut history, Travel::Undo);
+    let inputs = history.travel_inputs(Travel::Redo).unwrap();
+    assert!(std::ptr::eq(inputs.seed, history.other()));
+    assert_eq!(inputs.replayed().count(), 1);
+    assert_eq!(inputs.replayed().count(), rerun(&history, Travel::Redo).unwrap());
+}

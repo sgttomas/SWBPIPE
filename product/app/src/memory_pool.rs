@@ -938,7 +938,31 @@ pub(crate) struct Lease {
     admitted_budget_bytes: u64,
 }
 
+// Why: The window can outlive its command but must never grow the reservation.
+pub(crate) struct WindowCredit {
+    pool: Arc<MemoryPool>,
+    bytes: u64,
+}
+
+impl Drop for WindowCredit {
+    fn drop(&mut self) {
+        self.pool.release(LeasePurpose::Ingress, self.bytes, None);
+    }
+}
+
 impl Lease {
+    // Why: Reducing the captured budget prevents the command from spending the transferred bytes again.
+    pub(crate) fn take_window_credit(&mut self, bytes: u64) -> Option<WindowCredit> {
+        if self.purpose != LeasePurpose::Ingress || self.class != AdmissionClass::Interactive {
+            return None;
+        }
+        let remaining = self.bytes.checked_sub(bytes)?;
+        let budget = self.admitted_budget_bytes.checked_sub(bytes)?;
+        self.bytes = remaining;
+        self.admitted_budget_bytes = budget;
+        Some(WindowCredit { pool: Arc::clone(&self.pool), bytes })
+    }
+
     pub(crate) fn bytes(&self) -> u64 {
         self.bytes
     }

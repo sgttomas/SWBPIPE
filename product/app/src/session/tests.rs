@@ -980,10 +980,12 @@ fn malformed_service_arguments_cannot_be_reinterpreted_by_a_handler() {
             arguments: BTreeMap::new(),
         };
         let cap = Capability::Service(&service);
-        let mut call = Request::parse(&cap, &packet(json!({}))).unwrap();
+        let raw = packet(json!({}));
+        let mut lease = admit_raw(&s.0.jobs, raw.as_bytes()).unwrap();
+        let mut call = Request::parse(&cap, &raw).unwrap();
         call.arguments = args;
         assert_eq!(
-            s.service(&mut s.state(), Author::Person, &service, &call)
+            s.service(&mut s.state(), Author::Person, &service, &call, &mut lease)
                 .unwrap_err(),
             expected,
             "{handler:?}"
