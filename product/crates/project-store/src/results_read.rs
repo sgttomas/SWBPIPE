@@ -348,7 +348,8 @@ impl Store {
             if place != piece.rows {
                 return Err(broken(piece.block));
             }
-            Ok(())
+            // Why: A search can span the whole solve before it returns even an empty page.
+            self.trusted()
         })
     }
 }
@@ -414,13 +415,20 @@ fn shaped(row: &mut Row, shape: &Shape, basis: Option<&str>) -> Result<(), Proje
 }
 
 impl SolveTable {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn with<T>(
         &self,
         read: impl FnOnce(&Store) -> Result<T, ProjectError>,
     ) -> Result<T, ProjectError> {
-        let store = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        let store = self.lock();
         store.trusted()?;
-        read(&store).map_err(|error| error.of_solve(&self.name))
+        // Why: Even one row can draw its names and value from different file pages.
+        let answer = read(&store);
+        store.trusted()?;
+        answer.map_err(|error| error.of_solve(&self.name))
     }
 
     pub fn len(&self) -> usize {
@@ -445,7 +453,7 @@ impl SolveTable {
                 [self.solve],
                 |row| row.get(0),
             )?;
-            let _held = memory::take(
+            let _held = store.grant(
                 memory,
                 "the solve's identity",
                 memory::text(bytes).saturating_add(memory::FIXED),
@@ -522,10 +530,29 @@ impl SolveTable {
         memory: &dyn Memory,
         read: impl FnOnce(&mut Held) -> Result<T, ProjectError>,
     ) -> Result<T, ProjectError> {
+        // Why: The reader and the return of its grants can run caller code, even on error.
+        let answer = self.lend(kinds, revision, need, memory, read);
+        self.lock().trusted()?;
+        answer
+    }
+
+    fn lend<T>(
+        &self,
+        kinds: Arc<Kinds>,
+        revision: u64,
+        need: Need,
+        memory: &dyn Memory,
+        read: impl FnOnce(&mut Held) -> Result<T, ProjectError>,
+    ) -> Result<T, ProjectError> {
         self.with(|store| store.sound(self.solve, memory))?;
         let names = need.names_price(self.size.longest);
-        let _held =
-            memory::measured_beside(memory, "reading results", names, || self.price(&need))?;
+        let _held = memory::measured_beside(
+            memory,
+            "reading results",
+            names,
+            || self.lock().trusted(),
+            || self.price(&need),
+        )?;
         let identity = Identity {
             solve: self.name.clone(),
             state: self.state.clone(),
@@ -754,7 +781,7 @@ impl Store {
         longest: usize,
         memory: &dyn Memory,
     ) -> Result<(Counts, Vec<Box<dyn Lease>>), ProjectError> {
-        let take = |bytes| memory::take(memory, "the quantities of a solve", bytes);
+        let take = |bytes| self.grant(memory, "the quantities of a solve", bytes);
         let mut held = Vec::new();
         let mut found: HashMap<(Option<i64>, i64), usize> = HashMap::new();
         self.pieces(layout, rows, |piece| {
@@ -822,7 +849,7 @@ impl Store {
         )?;
         let size = size_of::<MemberSpan>() as u64;
         let most = memory::text(count.saturating_mul(size)).saturating_add(memory::FIXED);
-        let _held = memory::take(memory, "a member's field", most)?;
+        let _held = self.grant(memory, "a member's field", most)?;
         Ok(self
             .link
             .prepare_cached(&format!(
@@ -862,7 +889,7 @@ impl Project {
             |row| row.get(0),
         )?;
         let kept = store.layout(layout).map_err(|error| error.of_solve(name))?;
-        Ok(SolveTable {
+        let table = SolveTable {
             store: Arc::clone(&self.store),
             solve,
             layout,
@@ -872,7 +899,9 @@ impl Project {
             state: store
                 .state_hash(state)
                 .map_err(|error| error.of_solve(name))?,
-        })
+        };
+        store.trusted()?;
+        Ok(table)
     }
 
     /// Compare a whole solve with the record made when it was solved.
@@ -917,7 +946,7 @@ impl Known<'_> {
         // Why: The first price rests on counts in the file, which can be too low.
         if self.labels.borrow().len() >= self.most.get() {
             let bytes = MORE_NAMES as u64 * NAME;
-            let more = memory::take(self.memory, "checking a solve", bytes)?;
+            let more = self.store.grant(self.memory, "checking a solve", bytes)?;
             self.more.borrow_mut().push(more);
             self.most.set(self.most.get() + MORE_NAMES);
         }
@@ -1175,10 +1204,14 @@ impl Store {
             Ok(name) => error.of_solve(&name),
             Err(_) => error,
         };
-        let _held = memory::take(memory, "checking a solve", priced().map_err(of_solve)?)?;
+        let bytes = priced();
+        self.trusted()?;
+        let held = self.grant(memory, "checking a solve", bytes.map_err(of_solve)?)?;
         let name = self.solve_name(id)?;
-        self.compare(id, &name, memory)
-            .map_err(|error| error.of_solve(&name))
+        let checked = self.compare(id, &name, memory);
+        drop(held);
+        self.trusted()?;
+        checked.map_err(|error| error.of_solve(&name))
     }
 
     fn compare(&self, id: i64, name: &str, memory: &dyn Memory) -> Result<(), ProjectError> {
@@ -1193,7 +1226,10 @@ impl Store {
         let stated = self.layout(layout)?;
         let kept = self
             .known(stated.rows as u64, stated.size, memory)?
-            .layout(layout)?;
+            .layout(layout);
+        // Why: The layout may have returned extra grants for names.
+        self.trusted()?;
+        let kept = kept?;
         let mut record = self.link.query_row(
             &format!("SELECT bytes, context FROM {database}.solve WHERE id = ?1"),
             [id],

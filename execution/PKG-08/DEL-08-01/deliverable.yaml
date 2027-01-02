@@ -86,7 +86,8 @@ needs:
       AC-003, AC-005, AC-006, VER-002, VER-005). Compare governing sources, operation, factors and
       signed or unsigned component identity through IF-04. Use the
       reader's rounding and CSV line and the application's new-file writer
-      for the stress and ratio table (DL-84, AC-011, VER-008).
+      for the recorded stress and ratio table, including refusal, protection
+      of a late claimant and exclusive Save As (DL-84, AC-011, VER-008).
   - from: DEL-06-01
     gating: false
     condition: >-
@@ -210,6 +211,14 @@ needs:
     condition: >-
       Recovery on acknowledgement including pack-only and mixed IF-09 changes
       for AC-018 and AC-019.
+  - from: DEL-06-02
+    gating: false
+    when: When the shared guard and recorded rule CSV writer coexist.
+    condition: >-
+      Repeat the person's recorded CSV checks through the common guard,
+      including refusal, late-claimant protection and exclusive Save As.
+      Check prior and blocked backup on any future safe replacement
+      (REQ-010, AC-011, VER-008).
   - from: DEL-11-04
     gating: false
     when: Repeat the interleaved test with Stop and recovery when available.

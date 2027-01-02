@@ -53,8 +53,10 @@ needs:
       check searches every file written during an import, the side-by-side and
       the saves for the planted imported values, and fails on one found in any
       file but the project file, that data and those backups, and the CSV the
-      person names (REQ-008, AC-009, VER-008). Test backup before CSV
-      replacement and the blocked-backup path (AC-008, VER-007).
+      person names (REQ-008, AC-009, VER-008). Check refusal, protection
+      of late claimants and exclusive Save As for the side-by-side CSV.
+      Verify prior and blocked backup on any future safe replacement
+      (AC-008, VER-007).
   - from: DEL-07-01
     condition: >-
       IF-05, adding a kind of result in files of its own with its declaration

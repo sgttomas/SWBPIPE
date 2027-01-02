@@ -86,8 +86,7 @@ impl fmt::Display for ProjectError {
             Self::Damaged(reason) => write!(out, "The project file is damaged. {reason}"),
             Self::Changed => write!(
                 out,
-                "Another program changed this file after SWBPIPE last read or saved it. Save \
-                 under another name to keep both."
+                "The selected file changed. Use Save As and choose a new name to keep both files."
             ),
             Self::Rewritten => write!(
                 out,
@@ -265,11 +264,13 @@ impl Store {
         Ok(())
     }
 
-    pub(crate) fn retain(&mut self, mut lease: Box<dyn Lease>, added: u64) {
+    pub(crate) fn shrink(mut lease: Box<dyn Lease>, added: u64) -> Option<Box<dyn Lease>> {
         lease.shrink_to(added);
-        if added > 0 {
-            self.held.push(lease);
-        }
+        (added > 0).then_some(lease)
+    }
+
+    pub(crate) fn retain(&mut self, lease: Box<dyn Lease>, added: u64) {
+        self.held.extend(Self::shrink(lease, added));
     }
 
     pub(crate) fn databases(&self) -> impl Iterator<Item = &'static str> + use<> {
@@ -380,13 +381,14 @@ impl Store {
     pub(crate) fn attached<M: FileModel>(
         path: &Path,
         memory: &dyn Memory,
+        fixed: Box<dyn Lease>,
     ) -> Result<(Self, M, u64), ProjectError> {
-        let fixed = memory::take(memory, "opening the project", memory::FIXED)?;
         changed_file::settled(path).map_err(ProjectError::Read)?;
         plain(path)?;
         let origin = Origin::open(path).map_err(ProjectError::Read)?;
         let opened = Self::attached_to(origin, memory)?;
         drop(fixed);
+        opened.0.trusted()?;
         Ok(opened)
     }
 
@@ -394,16 +396,16 @@ impl Store {
         origin: Origin,
         memory: &dyn Memory,
     ) -> Result<(Self, M, u64), ProjectError> {
-        let path = origin.path.clone();
         let mut store = Self::empty()?;
-        format::attach(&store.link, &path, "saved", false)?;
+        format::attach_saved(&store.link, &origin, "saved")?;
         // Why: SQLite opens the file by its name, so the name must still lead to the file we watch.
         unmoved(&origin)?;
         store.origin = Some(origin);
         let base = store.examine("saved")?;
         store.base = Some(base);
         let state = store.open_state()?;
-        let (model, _held) = store.model_row(state, memory)?;
+        let (model, held) = store.model_row(state, memory)?;
+        drop(held);
         let bytes = store.origin.as_ref().map_or(0, Origin::bytes);
         store.trusted()?;
         Ok((store, model, bytes))
@@ -515,9 +517,13 @@ impl ProjectSnapshot {
     /// Admit the retained pages to the new session before releasing the original grant.
     pub fn resume(mut self, memory: &dyn Memory) -> Result<Project, ProjectError> {
         self.store.trusted()?;
-        let lease = memory::take(memory, "resuming the project", self.bytes)?;
+        let lease = self
+            .store
+            .grant(memory, "resuming the project", self.bytes)?;
         self.store.held.clear();
+        self.store.trusted()?;
         self.store.retain(lease, self.bytes);
+        self.store.trusted()?;
         Ok(Project::over(self.store))
     }
 }
@@ -618,7 +624,7 @@ impl Project {
     pub fn checkpoint(&self, memory: &dyn Memory) -> Result<ProjectSnapshot, ProjectError> {
         let source = self.ready()?;
         let bytes = source.added_bytes()?;
-        let lease = memory::take(
+        let lease = source.grant(
             memory,
             "copying the project",
             bytes.saturating_add(memory::FIXED),
@@ -635,13 +641,14 @@ impl Project {
                 // Why: Reopening the path later could attach a replacement with different solves.
                 unmoved(&origin)?;
                 changed_file::settled(&origin.path).map_err(ProjectError::Read)?;
-                format::attach(&store.link, &origin.path, base.database, false)?;
+                format::attach_saved(&store.link, &origin, base.database)?;
                 unmoved(&origin)?;
                 store.base = Some(base.clone());
             }
             store.origin = Some(origin);
         }
         store.retain(lease, bytes);
+        store.trusted()?;
         Ok(ProjectSnapshot { store, bytes })
     }
 
@@ -679,7 +686,8 @@ impl Project {
         path: &Path,
         memory: &dyn Memory,
     ) -> Result<(Self, M, ProjectFile, Vec<String>), ProjectError> {
-        let (store, model, bytes) = Store::attached(path, memory)?;
+        let fixed = memory::take(memory, "opening the project", memory::FIXED)?;
+        let (store, model, bytes) = Store::attached(path, memory, fixed)?;
         let missing = store
             .base
             .as_ref()

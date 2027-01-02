@@ -4,6 +4,7 @@ use std::{
     io,
     os::unix::fs::FileExt,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,7 +16,7 @@ pub(crate) struct Seen {
 
 impl Seen {
     #[cfg(unix)]
-    fn of(metadata: &fs::Metadata) -> Self {
+    pub(crate) fn of(metadata: &fs::Metadata) -> Self {
         use std::os::unix::fs::MetadataExt;
         Self {
             file: (metadata.dev(), metadata.ino()),
@@ -37,6 +38,12 @@ impl Seen {
 #[derive(Debug)]
 pub(crate) struct Origin {
     pub(crate) path: PathBuf,
+    pub(crate) watch: Arc<Watch>,
+}
+
+// Why: The SQLite file and its store must check the same descriptor even if the path changes.
+#[derive(Debug)]
+pub(crate) struct Watch {
     file: File,
     seen: Seen,
     head: Head,
@@ -57,6 +64,12 @@ fn head(file: &File) -> io::Result<Head> {
     Ok(head)
 }
 
+impl Watch {
+    pub(crate) fn rewritten(&self) -> io::Result<bool> {
+        Ok(Seen::of(&self.file.metadata()?) != self.seen || head(&self.file)? != self.head)
+    }
+}
+
 impl Origin {
     pub(crate) fn open(path: &Path) -> io::Result<Self> {
         let file = File::open(path)?;
@@ -64,35 +77,35 @@ impl Origin {
         let head = head(&file)?;
         Ok(Self {
             path: path.to_owned(),
-            file,
-            seen,
-            head,
+            watch: Arc::new(Watch { file, seen, head }),
         })
     }
 
     pub(crate) fn try_clone(&self) -> io::Result<Self> {
         Ok(Self {
             path: self.path.clone(),
-            file: self.file.try_clone()?,
-            seen: self.seen.clone(),
-            head: self.head,
+            watch: Arc::new(Watch {
+                file: self.watch.file.try_clone()?,
+                seen: self.watch.seen.clone(),
+                head: self.watch.head,
+            }),
         })
     }
 
     pub(crate) fn rewritten(&self) -> io::Result<bool> {
-        Ok(Seen::of(&self.file.metadata()?) != self.seen || head(&self.file)? != self.head)
+        self.watch.rewritten()
     }
 
     pub(crate) fn bytes(&self) -> u64 {
-        self.seen.bytes
+        self.watch.seen.bytes
     }
 
     pub(crate) fn in_place(&self) -> io::Result<bool> {
-        Ok(Seen::at(&self.path)?.as_ref() == Some(&self.seen) && !self.rewritten()?)
+        Ok(Seen::at(&self.path)?.as_ref() == Some(&self.watch.seen) && !self.rewritten()?)
     }
 
     pub(crate) fn same_file(&self, chosen: Option<&Seen>) -> bool {
-        chosen.is_some_and(|chosen| chosen.file == self.seen.file)
+        chosen.is_some_and(|chosen| chosen.file == self.watch.seen.file)
     }
 
     pub(crate) fn may_replace(&self, chosen: Option<&Seen>) -> io::Result<bool> {
@@ -101,8 +114,8 @@ impl Origin {
         };
         // Why: Two spellings of one name, or two names of one file, lead to the same file.
         let there = Seen::at(&self.path)?.is_some_and(|there| there.file == chosen.file);
-        let ours = there || chosen.file == self.seen.file;
-        Ok(!ours || (*chosen == self.seen && !self.rewritten()?))
+        let ours = there || chosen.file == self.watch.seen.file;
+        Ok(!ours || (*chosen == self.watch.seen && !self.rewritten()?))
     }
 }
 

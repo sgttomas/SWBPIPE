@@ -122,11 +122,26 @@ mod choices {
         assert_eq!(saved["file"]["bytes"], built.stored().len());
         assert_eq!(saved["durability"], "synced");
         assert_eq!(saved["replaced"], false);
-        let again = first
+        let pending = first.unsaved();
+        let refusal = first
             .native_smoke_document(SAVE, &packet(revision), &|_| Ok(Some(path.clone())))
+            .unwrap_err();
+        assert!(
+            refusal.contains("Use Save As and choose a new name"),
+            "{refusal}"
+        );
+        assert_eq!(first.unsaved(), pending);
+        assert_eq!(fs::read(&path).unwrap(), built.stored().as_bytes());
+        let copy = folder.0.join("Another Δ model.json");
+        let again = first
+            .native_smoke_document(SAVE, &packet(revision), &|_| Ok(Some(copy.clone())))
             .unwrap();
-        assert_eq!(again["file"], saved["file"]);
-        assert_eq!(again["replaced"], true);
+        let mut expected = saved["file"].clone();
+        expected["name"] = json!("Another Δ model.json");
+        assert_eq!(again["file"], expected);
+        assert_eq!(again["replaced"], false);
+        assert_eq!(again["durability"], "synced");
+        assert_eq!(fs::read(copy).unwrap(), built.stored().as_bytes());
         assert_eq!(
             first.unsaved().into_iter().collect::<Vec<_>>(),
             [(Work::Pack, stamp), (recorded, solve_stamp)]

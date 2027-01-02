@@ -248,10 +248,19 @@ fn reopens_original_and_repeat_solves_after_a_coordinate_change() {
     let c = add(&changed, "solve-C", 12, 3., "THIRD_ONLY");
     assert_eq!(b.state, c.state);
     assert_ne!(a.state, b.state);
-    project.save(&trial.file(), &changed, &Available).unwrap();
+    let first_file = fs::read(trial.file()).unwrap();
+    assert!(matches!(
+        project.save(&trial.file(), &changed, &Available),
+        Err(ProjectError::Refused(reason))
+            if reason == "A file already uses this name. Use Save As and choose a new name."
+    ));
+    assert_eq!(fs::read(trial.file()).unwrap(), first_file);
+    let next = trial.0.join("repeat.swbpipe");
+    assert!(!project.save(&next, &changed, &Available).unwrap().replaced);
     drop(project);
-    let original = fs::read(trial.file()).unwrap();
-    let opened = Project::open(&trial.file(), &Available).unwrap();
+    let original = fs::read(&next).unwrap();
+    let opened = Project::open(&next, &Available).unwrap();
+    assert_eq!(opened.model.state_id(), changed.state_id());
     for (id, model, code) in [
         (&a, &first, "OLD_ONLY"),
         (&b, &changed, "SECOND_ONLY"),
@@ -290,7 +299,8 @@ fn reopens_original_and_repeat_solves_after_a_coordinate_change() {
             assert!(matches!(reason, ProjectError::Refused(_)), "{reason}");
         }
     }
-    assert_eq!(fs::read(trial.file()).unwrap(), original);
+    assert_eq!(fs::read(&next).unwrap(), original);
+    assert_eq!(fs::read(trial.file()).unwrap(), first_file);
 }
 
 #[test]

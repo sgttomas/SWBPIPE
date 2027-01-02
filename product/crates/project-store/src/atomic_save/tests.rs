@@ -9,8 +9,10 @@ use std::{
 use swbpipe_model_records::model::Model;
 
 // Why: The comparison and the held save both use the process-wide directory worker.
-static SYSTEM_SAVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static SYSTEM_SAVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 thread_local! {
+    pub(super) static ON_CHOICE_CHECK: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    pub(super) static BEFORE_PLACE: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
     pub(super) static HOLD_NEXT_SYNC: std::cell::Cell<Option<mpsc::Sender<Job>>> = const { std::cell::Cell::new(None) };
 }
 
@@ -47,7 +49,6 @@ fn a_comparison_reopens_the_actual_file_and_cannot_store_results_or_replace_an_i
 
     let _serial = SYSTEM_SAVE.lock().unwrap();
     let folder = Folder::new();
-    let file = folder.path();
     let model = json!({
         "schema_version": "0.9.0", "document_kind": "openpipestress.product_preview.model",
         "project": {"id": "invented"},
@@ -56,12 +57,18 @@ fn a_comparison_reopens_the_actual_file_and_cannot_store_results_or_replace_an_i
         "nodes": [{"id":"point","position":{"x":-0.0,"y":1.0,"z":0.0}}],
         "supports": [], "pipe_segments": [], "load_cases": []
     });
-    for input in [
-        json!({"model":model}),
-        json!({"model":model,"materials":[]}),
+    let with_materials = json!({"model":model,"materials":[]});
+    for (file, input) in [
+        (folder.path(), json!({"model":model})),
+        (folder.0.join("Materials.json"), with_materials.clone()),
     ] {
         let bytes = Canonical::parse(&input.to_string()).unwrap();
+        SHORT_MODEL_WRITE.set(true);
+        let error = comparison::save(&file, &input).unwrap_err();
+        assert!(matches!(error, FileError::Write(e) if e.stage == Stage::Reopen));
+        assert!(!file.exists());
         let receipt = comparison::save(&file, &input).unwrap();
+        assert!(!receipt.replaced);
         let (identity, read) = comparison::open(&file).unwrap();
         assert_eq!(identity, receipt.file);
         assert_eq!(identity.schema_version, "0.9.0");
@@ -85,7 +92,20 @@ fn a_comparison_reopens_the_actual_file_and_cannot_store_results_or_replace_an_i
             assert_eq!(fs::read(&file).unwrap(), bytes.text().as_bytes());
         }
     }
-    for damaged in ["{", r#"{"model":{},"model":{}}"#, MODEL] {
+    let previous = fs::read(folder.path()).unwrap();
+    let error = comparison::save(&folder.path(), &with_materials).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Use Save As and choose a new name"),
+        "{error}"
+    );
+    assert_eq!(fs::read(folder.path()).unwrap(), previous);
+    for (i, damaged) in ["{", r#"{"model":{},"model":{}}"#, MODEL]
+        .into_iter()
+        .enumerate()
+    {
+        let file = folder.0.join(format!("Damaged-{i}.json"));
         fs::write(&file, damaged).unwrap();
         assert!(comparison::open(&file).is_err());
     }
@@ -100,6 +120,8 @@ enum Point {
     Flush,
     Permissions,
     Sync,
+    Close,
+    Verify,
     Rename,
     Directory,
 }
@@ -109,6 +131,7 @@ struct Trial {
     events: Vec<Point>,
     fail: Option<Point>,
     cleanup_failure: bool,
+    claim: Option<PathBuf>,
     damage: Option<fn(&Path)>,
     folder_sync: Option<fn() -> io::Result<()>>,
 }
@@ -117,6 +140,12 @@ impl Trial {
     fn at(&mut self, point: Point) -> io::Result<()> {
         self.events.push(point);
         if self.fail == Some(point) {
+            if let Some(path) = self.claim.take() {
+                File::create_new(path)
+                    .unwrap()
+                    .write_all(b"other writer")
+                    .unwrap();
+            }
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         Ok(())
@@ -150,6 +179,9 @@ impl AtomicSaveIo for Trial {
         SystemAtomicSaveIo.write_all(target, end)
     }
     fn filled(&mut self, path: &Path) -> io::Result<()> {
+        if !self.events.contains(&Point::Write) {
+            self.at(Point::Write)?;
+        }
         if let Some(damage) = self.damage {
             damage(path);
         }
@@ -167,11 +199,19 @@ impl AtomicSaveIo for Trial {
         self.at(Point::Sync)?;
         SystemAtomicSaveIo.sync_temp(target)
     }
-    fn rename(&mut self, source: &Path, destination: &Path) -> io::Result<()> {
+    fn close(&mut self, file: File) -> io::Result<()> {
+        drop(file);
+        self.at(Point::Close)
+    }
+    fn model_reader(&mut self, path: &Path) -> io::Result<impl io::Read> {
+        self.at(Point::Verify)?;
+        File::open(path)
+    }
+    fn rename(&mut self, source: &Path, destination: &Path, replace: bool) -> io::Result<()> {
         assert_eq!(source.parent(), destination.parent());
         assert_ne!(source, destination);
         self.at(Point::Rename)?;
-        SystemAtomicSaveIo.rename(source, destination)
+        SystemAtomicSaveIo.rename(source, destination, replace)
     }
     fn cleanup_temp(&mut self, path: &Path) -> io::Result<()> {
         if self.cleanup_failure {
@@ -185,12 +225,18 @@ impl AtomicSaveIo for Trial {
     }
 }
 
+mod model_readback;
+
+thread_local! {
+    pub(super) static SHORT_MODEL_WRITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn input() -> Vec<u8> {
     Model::open(MODEL).unwrap().stored().as_bytes().to_vec()
 }
 
 #[test]
-fn new_files_are_private_and_a_replacement_keeps_the_chosen_read_and_write_bits() {
+fn new_files_are_private_and_refusing_an_occupied_name_preserves_every_access_bit() {
     let _serial = SYSTEM_SAVE.lock().unwrap();
     let folder = Folder::new();
     let path = folder.path();
@@ -200,9 +246,12 @@ fn new_files_are_private_and_a_replacement_keeps_the_chosen_read_and_write_bits(
     assert_eq!(mode(), 0o600);
     for access in [0o640, 0o600, 0o660, 0o644] {
         fs::set_permissions(&path, fs::Permissions::from_mode(access)).unwrap();
-        let saved = crate::save(&path, &model).unwrap();
-        assert!(saved.replaced);
+        let before = fs::metadata(&path).unwrap();
+        let saved = open(&path).unwrap();
+        let err = crate::save(&path, &model).unwrap_err();
+        assert!(err.to_string().contains("Use Save As"));
         assert_eq!(mode(), access);
+        assert_eq!(fs::metadata(&path).unwrap().ino(), before.ino());
         assert_eq!(open(&path).unwrap().file, saved.file);
     }
     assert_eq!(folder.entries(), 1);
@@ -321,6 +370,8 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
         Flush,
         Permissions,
         Sync,
+        Close,
+        Verify,
         Rename,
         Directory,
     ];
@@ -334,8 +385,10 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
             (5, Stage::Flush),
             (6, Stage::Permissions),
             (7, Stage::FileSync),
-            (8, Stage::Rename),
-            (9, Stage::Rename),
+            (8, Stage::Flush),
+            (9, Stage::Reopen),
+            (10, Stage::Rename),
+            (11, Stage::Rename),
         ] {
             let dir = Folder::new();
             let path = dir.path();
@@ -344,14 +397,32 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
                 fs::metadata(&path).unwrap().ino()
             });
             let mut trial = Trial {
-                fail: (at < 9).then_some(steps[at]),
+                fail: (steps[at] != Directory).then_some(steps[at]),
                 ..Trial::default()
             };
             let mut log = Vec::new();
             let result = save_bytes::<Model>(&path, &model, &mut trial, &mut log);
-            assert_eq!(trial.events, &steps[..=at]);
+            if let Some(inode) = prior {
+                let FileError::Write(error) = result.unwrap_err() else {
+                    panic!("expected a write failure")
+                };
+                assert_eq!(error.stage, Stage::Destination);
+                if at != 1 {
+                    assert_eq!(error.cause.kind(), io::ErrorKind::AlreadyExists);
+                }
+                assert_eq!(trial.events, &steps[..2]);
+                assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
+                assert_eq!(fs::read(&path).unwrap(), b"the earlier contents");
+                assert_eq!(dir.entries(), 1);
+                continue;
+            }
+            let mut expected = steps[..=at].to_vec();
+            if matches!(steps[at], Write | Flush | Permissions | Sync) {
+                expected.push(Close);
+            }
+            assert_eq!(trial.events, expected);
             assert!(log.is_empty());
-            if at < 9 {
+            if steps[at] != Directory {
                 let refusal = result.unwrap_err();
                 assert!(refusal.to_string().contains("Could not save"));
                 let FileError::Write(error) = refusal else {
@@ -359,17 +430,12 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
                 };
                 assert_eq!(error.stage, stage);
                 assert!(error.cleanup.is_none());
-                if let Some(inode) = prior {
-                    assert_eq!(fs::read(&path).unwrap(), b"the earlier contents");
-                    assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
-                } else {
-                    assert!(!path.exists());
-                }
-                assert_eq!(dir.entries(), usize::from(replace));
+                assert!(!path.exists());
+                assert_eq!(dir.entries(), 0);
             } else {
                 let saved = result.unwrap();
                 assert_eq!(saved.durability, Durability::Synced);
-                assert_eq!(saved.replaced, replace);
+                assert!(!saved.replaced);
                 assert_eq!(fs::read(&path).unwrap(), model);
                 assert_eq!(open(&path).unwrap().file, saved.file);
                 assert_eq!(dir.entries(), 1);
@@ -475,7 +541,8 @@ fn the_system_save_returns_before_its_held_directory_worker_is_released() {
     let _serial = SYSTEM_SAVE.lock().unwrap();
     let dir = Folder::new();
     let path = dir.path();
-    fs::write(&path, b"previous").unwrap();
+    let earlier = dir.0.join("original");
+    fs::write(&earlier, b"previous").unwrap();
     let (hold, worker) = mpsc::channel();
     let (respond, response) = mpsc::channel();
     let target = path.clone();
@@ -484,7 +551,7 @@ fn the_system_save_returns_before_its_held_directory_worker_is_released() {
         HOLD_NEXT_SYNC.set(Some(hold));
         let mut log = Vec::new();
         let start = std::time::Instant::now();
-        let saved = save_bytes::<Model>(&target, &input(), &mut SystemAtomicSaveIo, &mut log);
+        let saved = save_bytes::<Model>(&target, &input(), &mut Pinned::default(), &mut log);
         respond.send((saved, log, start.elapsed())).unwrap();
     });
     let bound = Duration::from_secs(5);
@@ -500,13 +567,14 @@ fn the_system_save_returns_before_its_held_directory_worker_is_released() {
     assert!(held && !SYNCING.load(Ordering::Acquire));
     assert!(elapsed >= DIRECTORY_SYNC_TIMEOUT && elapsed < bound);
     let saved = saved.unwrap();
-    assert!(saved.replaced);
+    assert!(!saved.replaced);
+    assert_eq!(fs::read(earlier).unwrap(), b"previous");
     assert_eq!(saved.durability, Durability::Uncertain);
     assert_eq!(log, b"File saved. Directory sync incomplete (TimedOut).\n");
     assert_eq!(bytes.unwrap(), input());
     assert_eq!(open(&path).unwrap().file, saved.file);
     assert_eq!(
-        crate::save(&path, &Model::open(MODEL).unwrap())
+        crate::save(&dir.0.join("retry"), &Model::open(MODEL).unwrap())
             .unwrap()
             .durability,
         Durability::Synced
@@ -628,11 +696,16 @@ fn every_model_refusal_precedes_path_inspection_and_matches_open() {
             assert_eq!(error.to_string(), refused.to_string());
             assert!(!trial.events.contains(&Point::Inspect));
             assert_eq!(fs::read(&path).ok(), existing.then(|| b"before".to_vec()));
-            let saved = save_bytes::<Model>(&path, &original, &mut trial, &mut Vec::new()).unwrap();
-            assert_eq!(open(&path).unwrap().file, saved.file);
+            let retry = dir.0.join("fixed.json");
+            let saved =
+                save_bytes::<Model>(&retry, &original, &mut trial, &mut Vec::new()).unwrap();
+            assert_eq!(open(&retry).unwrap().file, saved.file);
+            assert_eq!(fs::read(&path).ok(), existing.then(|| b"before".to_vec()));
         }
     }
 }
+
+mod new_name;
 
 mod projects {
     use super::*;
@@ -640,7 +713,7 @@ mod projects {
     use sha2::{Digest, Sha256};
 
     #[derive(Debug)]
-    struct Free;
+    pub(super) struct Free;
     impl Lease for Free {
         fn shrink_to(&mut self, _: u64) {}
     }
@@ -651,6 +724,131 @@ mod projects {
     }
 
     type Fault = (Option<Point>, Option<fn(&Path)>);
+
+    #[test]
+    fn save_as_keeps_a_file_that_arrives_after_the_last_check() {
+        #[derive(Default)]
+        struct Arrive(Option<u64>);
+        impl AtomicSaveIo for Arrive {
+            fn sync_temp(&mut self, file: &File) -> io::Result<()> {
+                assert_eq!(file.metadata()?.mode() & 0o777, 0o600);
+                SystemAtomicSaveIo.sync_temp(file)
+            }
+            fn rename(
+                &mut self,
+                source: &Path,
+                destination: &Path,
+                replace: bool,
+            ) -> io::Result<()> {
+                assert!(!replace);
+                assert_eq!(source.metadata()?.mode() & 0o777, 0o600);
+                let mut other = File::create_new(destination)?;
+                other.write_all(b"another complete document")?;
+                self.0 = Some(other.metadata()?.ino());
+                SystemAtomicSaveIo.rename(source, destination, replace)
+            }
+        }
+
+        let model = Model::open(MODEL).unwrap();
+        for whole_project in [true, false] {
+            let dir = Folder::new();
+            let path = dir.path();
+            let project = Project::new().unwrap();
+            let mut late = Arrive::default();
+            let result = if whole_project {
+                project
+                    .save_with(&path, &model, &Free, &mut late, &mut Vec::new())
+                    .map(drop)
+            } else {
+                project.save_model_with(&path, &model, &mut late).map(drop)
+            };
+            let Err(ProjectError::File(FileError::Write(error))) = result else {
+                panic!("expected a save conflict, got {result:?}");
+            };
+            assert_eq!(error.stage, Stage::Rename);
+            assert_eq!(error.cause.kind(), io::ErrorKind::AlreadyExists);
+            assert_eq!(path.metadata().unwrap().ino(), late.0.unwrap());
+            assert_eq!(fs::read(&path).unwrap(), b"another complete document");
+            assert_eq!(dir.entries(), 1);
+            assert!(states(&project).is_empty());
+            let retry = dir.0.join("another name");
+            project.save(&retry, &model, &Free).unwrap();
+            assert_eq!(
+                Project::open(&retry, &Free).unwrap().model.stored(),
+                model.stored()
+            );
+        }
+    }
+
+    #[test]
+    fn an_occupied_name_during_permission_checks_cannot_turn_save_as_into_replace() {
+        struct BrieflyOccupied {
+            path: PathBuf,
+            occupant: Option<u64>,
+            created: Option<u32>,
+            synced: Option<u32>,
+        }
+        impl AtomicSaveIo for BrieflyOccupied {
+            fn inspect(&mut self, path: &Path) -> io::Result<fs::Metadata> {
+                if path == self.path {
+                    let file = File::create_new(path)?;
+                    file.set_permissions(fs::Permissions::from_mode(0o644))?;
+                    self.occupant = Some(file.metadata()?.ino());
+                }
+                SystemAtomicSaveIo.inspect(path)
+            }
+            fn create(&mut self, path: &Path) -> io::Result<File> {
+                let temp = SystemAtomicSaveIo.create(path)?;
+                self.created = Some(temp.metadata()?.mode() & 0o777);
+                Ok(temp)
+            }
+            fn filled(&mut self, _: &Path) -> io::Result<()> {
+                fs::remove_file(&self.path)
+            }
+            fn sync_temp(&mut self, file: &File) -> io::Result<()> {
+                self.synced = Some(file.metadata()?.mode() & 0o777);
+                SystemAtomicSaveIo.sync_temp(file)
+            }
+        }
+
+        let model = Model::open(MODEL).unwrap();
+        let mut observed = Vec::new();
+        for whole_project in [true, false] {
+            let dir = Folder::new();
+            let path = dir.path();
+            let project = Project::new().unwrap();
+            let mut trial = BrieflyOccupied {
+                path: path.clone(),
+                occupant: None,
+                created: None,
+                synced: None,
+            };
+            let result = if whole_project {
+                project
+                    .save_with(&path, &model, &Free, &mut trial, &mut Vec::new())
+                    .map(drop)
+            } else {
+                project.save_model_with(&path, &model, &mut trial).map(drop)
+            };
+            assert!(result.unwrap_err().to_string().contains("changed"));
+            let occupant = trial.occupant.unwrap();
+            observed.push((trial.created, trial.synced));
+            if trial.created.is_none() {
+                let before = path.metadata().unwrap();
+                assert_eq!(before.ino(), occupant);
+                assert_eq!(before.mode() & 0o777, 0o644);
+                assert_eq!(dir.entries(), 1);
+                fs::remove_file(&path).unwrap();
+            }
+            assert_eq!(dir.entries(), 0);
+            assert!(states(&project).is_empty());
+        }
+        assert_eq!(
+            observed,
+            [(None, None); 2],
+            "temporary modes at creation and sync for project and model"
+        );
+    }
 
     #[test]
     fn a_model_save_never_overwrites_a_change_after_the_choice() {
@@ -665,22 +863,23 @@ mod projects {
             let mut trial = Trial {
                 damage: Some(|temp| {
                     let target = temp.parent().unwrap().join("selected");
-                    if fs::read_to_string(&target).as_deref().ok() == Some("remove") {
-                        fs::remove_file(target).unwrap();
-                    } else {
-                        fs::write(target, "changed by another program").unwrap();
-                    }
+                    File::create_new(target)
+                        .unwrap()
+                        .write_all(b"changed by another program")
+                        .unwrap();
                 }),
                 ..Default::default()
             };
             let error = project
                 .save_model_with(&target, &model, &mut trial)
                 .unwrap_err();
-            assert!(error.to_string().contains("changed"), "{error}");
+            assert!(error.to_string().contains("Use Save As"), "{error}");
+            assert_eq!(trial.events.is_empty(), before.is_some());
             assert!(!trial.events.contains(&Point::Rename));
-            let final_bytes =
-                (before != Some("remove")).then_some("changed by another program".into());
-            assert_eq!(fs::read_to_string(target).ok(), final_bytes);
+            assert_eq!(
+                fs::read_to_string(target).unwrap(),
+                before.unwrap_or("changed by another program")
+            );
         }
     }
 
@@ -734,7 +933,7 @@ mod projects {
                 let answer = project.save_with(&path, &model, &Free, &mut trial, &mut log);
                 let synced = trial.events.iter().position(|p| *p == Sync);
                 let renamed = trial.events.iter().position(|p| *p == Rename);
-                if fail.is_none() && damage.is_none() {
+                if !replace && fail.is_none() && damage.is_none() {
                     let saved = answer.unwrap();
                     assert!(synced.unwrap() < renamed.unwrap());
                     assert_eq!(
@@ -750,7 +949,10 @@ mod projects {
                 }
                 let refusal = answer.unwrap_err();
                 assert!(!refusal.to_string().is_empty());
-                if damage.is_some() {
+                if replace {
+                    assert!(refusal.to_string().contains("Use Save As"));
+                    assert!(trial.events.is_empty());
+                } else if damage.is_some() {
                     assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
                     assert!(renamed.is_none());
                 }
@@ -764,8 +966,13 @@ mod projects {
                 assert_eq!(dir.entries(), usize::from(replace));
                 assert!(states(&project).is_empty());
                 // Why: The same project must still save once the fault has gone.
-                let again =
-                    project.save_with(&path, &model, &Free, &mut Trial::default(), &mut Vec::new());
+                let again = project.save_with(
+                    &dir.0.join("retry"),
+                    &model,
+                    &Free,
+                    &mut Trial::default(),
+                    &mut Vec::new(),
+                );
                 again.unwrap();
                 assert_eq!(states(&project), [(model.state_id(), true)]);
             }

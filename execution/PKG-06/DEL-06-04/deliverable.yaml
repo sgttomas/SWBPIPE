@@ -150,3 +150,11 @@ needs:
     condition: >-
       The committed 1,000-node rack in rebuilt form, with generated inputs to
       compare after opening and no cached results (AC-011).
+  - from: DEL-06-02
+    gating: false
+    when: When DEL-06-02 lands, after the model and project writers.
+    condition: >-
+      Repeat the model writer checks through the shared guard, including
+      the MOD-14 backup operation separately and any future replacement
+      under DEL-06-02/VER-003, VER-012 and VER-015. Refusal and exclusive
+      Save As already apply here (REQ-003, AC-004, AC-012, VER-003).

@@ -264,8 +264,10 @@ needs:
   - from: DEL-06-02
     gating: false
     condition: >-
-      Shared person-only overwrite protection in MOD-19 for PDF saving. Verify
-      successful backup and unchanged target on failure (AC-012).
+      Shared person-only file protection in MOD-19 for PDF saving.
+      Verify refusal, late-claimant protection and exclusive Save As.
+      Check prior and blocked backup for any future safe replacement
+      (AC-012, VER-013).
     when: When the shared guard and PDF writer are both available.
   - from: DEL-05-02
     condition: >-

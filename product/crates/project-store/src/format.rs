@@ -266,6 +266,22 @@ fn uri(path: &Path, mode: &str) -> Result<String, ProjectError> {
     Ok(name + "?mode=" + mode)
 }
 
+pub(crate) fn attach_saved(
+    connection: &Connection,
+    origin: &crate::changed_file::Origin,
+    database: &str,
+) -> Result<(), ProjectError> {
+    let mut name = uri(&origin.path, "ro")?;
+    crate::saved_vfs::attach(origin, |vfs| {
+        name.push_str("&cache=private&vfs=");
+        name.push_str(vfs);
+        connection.execute(&format!("ATTACH ?1 AS {database}"), [name])?;
+        Ok(())
+    })?;
+    bound(connection, database)?;
+    Ok(())
+}
+
 pub(crate) fn attach(
     connection: &Connection,
     path: &Path,

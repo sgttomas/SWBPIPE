@@ -63,15 +63,24 @@ What has been recorded since the last save is held in memory. It reaches a
 file only through `save`. An assistant's work is therefore in the file only
 after the person saves.
 
-`save` fills a private temporary file in the chosen folder, syncs it, opens
-it again with every check `open` makes, hashes it from disk and then renames
-it into place. A failure before the rename leaves the chosen place as it was
+Use Save As with a new name for every project and model save. `save` fills
+a file inside a private staging folder, syncs it, closes the writer, opens
+it again with every check `open` makes, hashes it from disk and places it
+exclusively at the chosen name. A failure before the rename leaves the chosen place as it was
 and keeps the unsaved work. An incomplete sync of the folder afterwards is
 reported as uncertain durability and written to the log.
 
-A process killed during a save leaves the earlier file whole. It can also
-leave its temporary file, `.swbpipe-` with 32 hexadecimal digits and `.tmp`,
-which is safe to delete.
+An interrupted save leaves earlier files whole. It can leave a private
+folder named `.swbpipe-` with 32 hexadecimal digits and `.tmp`, possibly
+containing a partial file called `data`. Such a folder is neither a backup
+nor a recovery record. The store never sweeps folders by name.
+
+`NewFile::choose` holds the selected directory. `publish` limits the stream,
+then compares its SHA-256 and length with the synced file before the caller
+checks the contents and prepares the reply. `publish_with_digest` supplies
+the verified digest instead of a reader. Both place the file only after
+admission. A caller must preserve an uncertain placement and must never
+remove the chosen name on failure.
 
 ## Runs of a rule pack
 
@@ -121,17 +130,18 @@ and that surplus is not counted.
 
 ## Other programs
 
-The save refuses to replace a file that has changed since SWBPIPE last read
-or saved it, or that changes, appears or goes while the save runs. It looks
-again immediately before the rename. It also refuses a name with another
-program's `-journal` or `-wal` file beside it, because SQLite would apply
-that file to the new project.
+SWBPIPE refuses occupied names, including links. The final exclusive rename
+also refuses a file that arrived after the last check. Project saves refuse
+a name with an unfinished SQLite journal or WAL beside it. To keep just the
+current model, save a model file elsewhere. Opening it starts with an empty
+history.
 
-`Project::save_model` checks the chosen destination before writing and
-again before replacement. It refuses the open project's file under any
-name. To keep just the current model after an outside program has written
-over the project, save a model file elsewhere. Opening that model starts
-with an empty history.
+The macOS writer holds both directories open and uses their descriptors for
+creation, placement and cleanup. Each save gets its own randomly named
+private folder. It checks the file identity and refuses a changed stage.
+The operating system cannot combine that source check with the rename or
+unlink. This protects against accidental collisions, not deliberate changes
+inside the staging folder by another process with the same privileges.
 
 If another program writes over the open file itself, nothing more is read or
 saved from it, wherever the file then moves. The size, the time of the last

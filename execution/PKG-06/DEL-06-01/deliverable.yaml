@@ -16,11 +16,11 @@ needs:
       The project store (MOD-14) as DEL-06-04 leaves it: the model file, the
       first form of IF-15, read and written at `product/crates/project-store/`
       from P-27's native files moved with their history, with the atomic
-      write (a failed save leaving the chosen path as it was, the new file
-      synced to disk before it takes the place of the earlier one and a
-      failed sync refusing the save, the folder then synced within a bound
-      and an incomplete sync reported as saved of uncertain durability with a
-      line to the log), the re-open check and the file hash kept and the
+      write (refuse occupied names and require Save As, preserve the
+      source, destination, late claimant and open work on failure, flush,
+      sync, close and verify before exclusive placement, then attempt
+      bounded folder sync and report saved with uncertain durability and a
+      log entry if incomplete), the re-open check and the file hash kept and the
       screening of library dispositions gone (DEL-06-04: AC-004, AC-005,
       AC-006, AC-007, AC-009, AC-012, AC-013). This piece is next in MOD-14's
       order (DEL-06-04 > DEL-06-01) and changes the model file into the
@@ -232,10 +232,13 @@ needs:
       losing identity or origin. Verify persistence in VER-001.
   - from: DEL-06-02
     gating: false
-    when: Repeating the guard check when recovery is available.
+    when: When DEL-06-02 lands, after this project writer.
     condition: >-
       Recover acknowledged project additions after a kill with no unsaved
-      model edit in VER-026.
+      model edit in VER-026. Repeat VER-008 through the shared guard
+      (DEL-06-02/REQ-005, VER-003, VER-012 and VER-015). Test the backup
+      separately and each future safe replacement if provided. Exclusive
+      Save As and refusal already apply here (CLM-011, REQ-006, AC-008).
   - from: DEL-06-03
     gating: false
     when: On first real library application with project save and reopen.

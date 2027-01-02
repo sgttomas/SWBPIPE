@@ -504,7 +504,7 @@ fn a_run_only_a_later_version_can_read_is_listed_and_kept() {
         refusal.to_string().contains("stays in the project"),
         "{refusal}"
     );
-    opened.save(&path, &model, &free()).unwrap();
+    let path = support::history::save_next(&opened, &path, "kept.swbpipe", &model);
     let kept: bool = Connection::open(&path)
         .unwrap()
         .query_row(
@@ -528,12 +528,15 @@ fn a_run_and_another_record_never_share_a_name() {
     project
         .record_entry(&name, &import("line.csv"), None, None, &[], &free())
         .unwrap();
-    let path = folder.file("line.swbpipe");
-    for _ in 0..2 {
+    for name in ["line.swbpipe", "continued.swbpipe"] {
+        let path = folder.file(name);
         let answer =
             project.record_run(&run(), || evaluations().into_iter(), &state, "one", &free());
         assert!(matches!(answer, Err(ProjectError::Fixed(_))), "{answer:?}");
         project.save(&path, &model, &free()).unwrap();
+        let reopened = Project::open(&path, &free()).unwrap().project;
+        assert_eq!(reopened.entries(&free()).unwrap().len(), 1);
+        assert!(reopened.runs(&free()).unwrap().is_empty());
     }
     assert_eq!(project.entries(&free()).unwrap().len(), 1);
 }

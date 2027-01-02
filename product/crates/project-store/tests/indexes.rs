@@ -421,7 +421,7 @@ fn no_reading_leaves_out_or_exchanges_what_a_damaged_index_lost() {
                 }
             }
             // Why: A save must not turn a damaged index into damaged rows.
-            let place = folder.file("saved.swbpipe");
+            let place = folder.file(&format!("saved-{name}-{loss}.swbpipe"));
             if again.save(&place, &model, &free()).is_ok() {
                 once_each(&place);
             }
