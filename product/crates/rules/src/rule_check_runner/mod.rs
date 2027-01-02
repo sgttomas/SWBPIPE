@@ -326,7 +326,7 @@ struct Rule {
     inputs: Vec<Input>,
     formula: Result<(Expression, Vec<String>), Reason>,
     relation: Result<ComparisonOperator, Reason>,
-    limit: Result<Measure, Reason>,
+    limit: Result<Limit, Reason>,
 }
 
 type Rows = Rc<Vec<(usize, Row, Option<String>)>>;
@@ -539,7 +539,13 @@ fn named_quantity(declaration: &Value) -> Option<Quantity> {
     Quantity::new(value, dimension, unit).ok()
 }
 
-fn limit(check: &Value, slots: &Declared) -> Result<Measure, Reason> {
+// Why: Exact comparisons equate both zeros. The outcome must still name the limit as entered.
+struct Limit {
+    entered: f64,
+    measure: Measure,
+}
+
+fn limit(check: &Value, slots: &Declared) -> Result<Limit, Reason> {
     let named = references(check, "value_slot_refs", "value_slot")?;
     let refuse = |subject: &str, message: &str| Err(Reason::new(RULE_LIMIT_MISSING, subject, message));
     let [slot_id] = named.as_slice() else {
@@ -553,7 +559,10 @@ fn limit(check: &Value, slots: &Declared) -> Result<Measure, Reason> {
         return refuse(slot_id, "the pack holds no number and unit for this limit");
     };
     match Unit::entered(&quantity.unit_ref, quantity.dimension) {
-        Ok(unit) => Ok(Measure::new(quantity.value, unit)),
+        Ok(unit) => Ok(Limit {
+            entered: quantity.value,
+            measure: Measure::new(quantity.value, unit),
+        }),
         Err(_) => refuse(slot_id, "the limit's unit does not measure the kind of quantity it declares"),
     }
 }
@@ -680,7 +689,7 @@ impl Rule {
         let mut reasons = Vec::new();
         reasons.extend(self.relation.as_ref().err().cloned());
         reasons.extend(self.limit.as_ref().err().cloned());
-        let (Ok(relation), Ok(limit)) = (&self.relation, &self.limit) else {
+        let (Ok(relation), Ok(Limit { entered, measure: limit })) = (&self.relation, &self.limit) else {
             return Err(reasons);
         };
         if !value.unit().converts_to(limit.unit()) {
@@ -700,7 +709,7 @@ impl Rule {
                 _ => order.is_ge(),
             }),
             value: Some(given_out(&value)),
-            limit: Some(given_out(limit)),
+            limit: Some(Amount { value: *entered, unit: limit.unit().to_string() }),
             value_in_limit_unit: (value.unit() != limit.unit())
                 .then(|| value.stated_in(limit.unit()))
                 .flatten()
