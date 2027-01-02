@@ -105,6 +105,10 @@ fn the_same_two_component_weights_warn_and_still_solve() {
             .collect::<Vec<_>>()
     };
     let before = check();
+    assert!(
+        before.iter().all(|(_, severity, _)| severity != "blocking"),
+        "{before:?}"
+    );
     let state = model.stored().to_owned();
     let warnings = repeated_component_weights(&model);
     assert_eq!(check(), before);

@@ -98,8 +98,8 @@ impl Properties<'_> {
             return true;
         }
         let changed = self.section.differs(&other.section) || self.outlet.differs(&other.outlet);
-        if self.kind == Some("reducer") && other.kind == Some("reducer") {
-            // Why: The same reducer can have its two ends recorded in the opposite direction.
+        if self.kind == Some("reducer") || other.kind == Some("reducer") {
+            // Why: An unclassified component can still match the reducer in either direction.
             changed && (self.section.differs(&other.outlet) || self.outlet.differs(&other.section))
         } else {
             changed
@@ -154,10 +154,14 @@ pub fn repeated_component_weights(model: &Model) -> Vec<Warning<'_>> {
             .then(a.weight.si.total_cmp(&b.weight.si))
             .then(a.id.cmp(b.id))
     });
+    // Why: At the limits of conversion the sorted numbers can separate a matching pair.
+    let can_partition = items
+        .iter()
+        .all(|item| item.weight.value == 0. || item.weight.si.is_normal());
     let mut warnings = Vec::new();
     for near in items.chunk_by(|a, b| {
         a.weight.canonical == b.weight.canonical
-            && (a.weight.si == b.weight.si || same_after_conversion(a.weight.si, b.weight.si))
+            && (!can_partition || same_after_conversion(a.weight.si, b.weight.si))
     }) {
         if near.len() < 2 || near.iter().all(|x| x.properties == near[0].properties) {
             continue;

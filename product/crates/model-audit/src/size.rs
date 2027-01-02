@@ -17,7 +17,11 @@ fn digits(s: &str) -> Option<u128> {
 
 fn fraction(s: &str) -> Option<(u128, u128)> {
     let (numerator, denominator) = if let Some((left, right)) = s.split_once('/') {
-        let (whole, part) = left.trim().rsplit_once([' ', '-']).unwrap_or(("0", left));
+        let left = left.trim();
+        let (whole, part) = left
+            .split_once('-')
+            .or_else(|| left.rsplit_once(char::is_whitespace))
+            .unwrap_or(("0", left));
         let denominator = digits(right.trim())?;
         (
             digits(whole.trim())?
@@ -63,11 +67,11 @@ pub(super) struct Nominal<'a> {
 
 impl<'a> Nominal<'a> {
     pub(super) fn read(record: &'a Record) -> Option<Self> {
-        let text = record.text("nominal_size")?;
-        if text.trim().is_empty() {
+        let text = record.text("nominal_size")?.trim();
+        if text.is_empty() {
             return None;
         }
-        let label = match fraction(text.trim()) {
+        let label = match fraction(text) {
             Some((n, d)) => Label::Number(n, d),
             None => Label::Text(text),
         };

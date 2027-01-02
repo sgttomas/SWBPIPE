@@ -230,6 +230,34 @@ fn rounding_to_zero_does_not_turn_a_nonzero_weight_into_a_match() {
 }
 
 #[test]
+fn conversion_overflow_does_not_separate_matching_weights_or_join_a_larger_one() {
+    for (value, unit) in [
+        ((f64::MAX / 1000.).next_up(), "kN"),
+        (4.041_374_936_660_025_7e307, "lbf"),
+    ] {
+        check(
+            vec![
+                component("valve", "A", f64::MAX, "N"),
+                component("tee", "B", f64::MAX, "kN"),
+                component("flange", "C", value, unit),
+            ],
+            &[&["A", "C"]],
+        );
+    }
+}
+
+#[test]
+fn very_small_cross_unit_matches_use_the_original_inputs() {
+    check(
+        vec![
+            component("valve", "A", 2.225_073_858_506_721_6e-308, "N"),
+            component("flange", "B", 5.002_165_024_496_914e-309, "lbf"),
+        ],
+        &[&["A", "B"]],
+    );
+}
+
+#[test]
 fn tee_sizes_keep_multiplicity_but_do_not_count_the_same_end_twice() {
     let tee = |id, sizes: [&str; 3]| {
         let mut rows = ends(id, &sizes.map(|s| Some((s, "inch"))), false);
@@ -262,6 +290,59 @@ fn sections_at_a_branch_and_at_either_end_of_a_reducer_supply_diameters() {
     check([sizes.clone(), vec![r.clone(), s.clone()]].concat(), &[]);
     quantity(&mut s, "outlet_outside_diameter", 0.3, "m");
     check([sizes, vec![r, s]].concat(), &[&["R", "S"]]);
+}
+
+fn check_partial_reducer(sizes: Vec<Record>) {
+    for (from, to) in [("small", "large"), ("large", "small")] {
+        let mut r = component("reducer", "R", 4., "kN");
+        text(&mut r, "section", from);
+        text(&mut r, "outlet_section", to);
+        for kind in ["unclassified", "reducer"] {
+            let mut u = component(kind, "U", 4., "kN");
+            text(&mut u, "section", "small");
+            check([sizes.clone(), vec![r.clone(), u.clone()]].concat(), &[]);
+            text(&mut u, "section", "different");
+            check([sizes.clone(), vec![r.clone(), u]].concat(), &[&["R", "U"]]);
+        }
+    }
+}
+
+#[test]
+fn an_unclassified_section_may_match_either_reducer_diameter() {
+    check_partial_reducer(vec![
+        section("small", 100., "mm"),
+        section("large", 200., "mm"),
+        section("different", 300., "mm"),
+    ]);
+}
+
+#[test]
+fn an_unclassified_section_may_match_either_nominal_size_of_a_reducer() {
+    let nominal = |id, label| {
+        let mut s = row("section", id);
+        text(&mut s, "nominal_system", "inch");
+        text(&mut s, "nominal_size", label);
+        s
+    };
+    check_partial_reducer(vec![
+        nominal("small", "4"),
+        nominal("large", "6"),
+        nominal("different", "8"),
+    ]);
+}
+
+#[test]
+fn padding_around_a_label_or_fraction_separator_is_insignificant() {
+    for (left, right) in [("2 - 1/2", "2-1/2"), ("Special A", " Special A ")] {
+        check(
+            [
+                ends("A", &[Some((left, "inch"))], true),
+                ends("B", &[Some((right, "inch"))], false),
+            ]
+            .concat(),
+            &[],
+        );
+    }
 }
 
 #[test]
