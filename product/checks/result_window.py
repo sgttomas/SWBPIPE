@@ -446,7 +446,11 @@ class ResultWindow(unittest.TestCase):
                 self.assertEqual(layer, "window")
                 self.assertIsNotNone(selection)
                 self.assertEqual(args, dict(target,selection=selection))
-                self.assertEqual(set(reply), {"outcome","file_name","byte_count","identity","rows"})
+                self.assertEqual(set(reply), {"outcome","file_name","byte_count","identity","rows","durability"})
+                self.assertEqual(reply["outcome"], "saved")
+                self.assertIn(reply["durability"], ("synced", "uncertain"))
+                self.assertEqual(reply["file_name"], Path(report["file"]).name)
+                self.assertEqual(reply["byte_count"], Path(report["file"]).stat().st_size)
                 self.assertEqual(reply["rows"], report["total"])
                 saves.append(layer)
                 continue
@@ -520,6 +524,28 @@ class ResultWindow(unittest.TestCase):
         def indices(command):
             return [i for i,row in enumerate(messages) if row.get("command") == command and row["layer"]=="window"]
         save, = indices("save_result_table")
+        for status in ("synced", "uncertain"):
+            changed = copy.deepcopy(messages)
+            changed[save]["reply"]["Ok"]["durability"] = status
+            with self.subTest(durability=status):
+                self.channel(changed, report)
+        for reason in ("missing", "invalid", "extra", "failed", "wrong file", "wrong size"):
+            changed = copy.deepcopy(messages)
+            receipt = changed[save]["reply"]["Ok"]
+            if reason == "missing":
+                del receipt["durability"]
+            elif reason == "invalid":
+                receipt["durability"] = "unknown"
+            elif reason == "extra":
+                receipt["synced"] = True
+            elif reason == "failed":
+                receipt["outcome"] = "failed"
+            elif reason == "wrong file":
+                receipt["file_name"] += ".other"
+            else:
+                receipt["byte_count"] += 1
+            with self.subTest(receipt=reason), self.assertRaises(AssertionError):
+                self.channel(changed, report)
         array, = indices("read_result_array")
         pages = indices("prepare_result_table")
         for command in ("prepare_result_table", "read_result_page", "read_result_array", "read_view_array"):
