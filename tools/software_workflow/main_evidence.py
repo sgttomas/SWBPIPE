@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Find the pull request run that already tested the exact content of a push to main.
+"""Identify one complete PR run that can stand in for repeated Mac work.
 
-A pull request run checks out the pull request's head and compares it with the base in its event. A merge
-that adds nothing to that head, onto that same base, repeats the comparison. `find` proves this from Git and
-from GitHub's record of the run, and the push then skips the Mac jobs. Anything missing, unreadable or
-ambiguous is no evidence, and every job runs. `matched` holds the final verdict to the same evidence.
+The first case is an identical tree on the same base. For ordinary source changes on an
+advanced main, compare the complete Git changes from both starting points. This second
+case explicitly defers interaction testing of the combined tree to the full run. Both
+the routing job and the final verdict must be able to reproduce the Git comparison.
 
 GitHub's run listing drops the base once a pull request closes. The checkout step of the `harness` job
 therefore carries it in its name (JUDGED), which GitHub fills in from the event and lists with the job.
@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 
-from hosted_ci import git
+from hosted_ci import RAW_DIFF_HEADER, git
 from nightly_report import api, moment
 from numerical_outputs import PARTS as NUMERICAL_PARTS
 from reader_outputs import PARTS as READER_PARTS
@@ -27,7 +27,10 @@ WORKFLOW = ".github/workflows/governance-harness.yml"
 SHA = "[0-9a-f]{40}"
 NUMBER = "[1-9][0-9]*"
 JUDGED = re.compile(f"Judge pull_request ({NUMBER}) at ({SHA}) against ({SHA})")
-EVIDENCE = re.compile(f"({NUMBER}):({NUMBER}):({NUMBER}):({SHA}):({SHA}):({SHA}):({SHA})")
+EVIDENCE = re.compile(f"({NUMBER}):({NUMBER}):({NUMBER}):({SHA}):({SHA}):({SHA}):({SHA})(?::delta:({SHA}):({SHA}))?")
+ORDINARY = re.compile(
+    r"product/(?:(?:app|crates/[^/]+)/(?:src|tests)/.+\.rs|window/[^/]+/src/.+\.(?:ts|tsx|css))"
+)
 
 ROUTE = "Route and document checks"
 PLAN = "Workspace selection"
@@ -65,24 +68,72 @@ def require(condition, reason):
         raise Unproved(reason)
 
 
-def added(root: Path, head: str, before: str) -> tuple[str, str]:
-    """(pull request head, tree) of a merge onto the previous tip that adds nothing to that head."""
+def delta(root: Path, base: str, head: str) -> str:
+    """Read complete object identities and modes without rename heuristics, text conversion or path exclusions."""
+    return git(root, "diff-tree", "--raw", "-r", "--no-commit-id", "--no-renames", "--no-abbrev",
+               "--ignore-submodules=none", "--no-ext-diff", "--no-textconv", "-z", base, head, "--")
+
+
+def ordinary(raw: str) -> bool:
+    """Only regular product sources and unit tests qualify. Unknown inputs need fresh Mac jobs."""
+    if not raw or not raw.endswith("\0"):
+        return False
+    fields = raw[:-1].split("\0")
+    if len(fields) % 2:
+        return False
+    for header, path in zip(fields[::2], fields[1::2]):
+        entry = RAW_DIFF_HEADER.fullmatch(header)
+        if not entry or set(entry.groups()[:2]) - {"000000", "100644"}:
+            return False
+        if (not ORDINARY.fullmatch(path) or "/generated/" in path or "/src/bin/" in path
+                or path.endswith(("/build.rs", ".d.ts"))):
+            return False
+    return True
+
+
+def document_advance(root, ancestor, before, tested, head):
+    """Check the intervening paths against the merged sources, including new native readers."""
+    import documentation_ci
+
+    if (git(root, "rev-parse", "HEAD").strip() != head
+            or delta(root, ancestor, before) != delta(root, tested, head)):
+        return False
+    selected = documentation_ci.plan(root, "push", tested, head)
+    return documentation_ci.unconsumed(root, selected, report=False)
+
+
+def merged(root: Path, head: str, before: str) -> tuple[str, str, str]:
+    """Return the tested head, merge tree and unique common ancestor with the first parent."""
+    require(git(root, "rev-parse", "--is-shallow-repository").strip() == "false", "incomplete commit history")
     _, *parents = git(root, "rev-list", "--parents", "-n", "1", head).split()
     require(len(parents) == 2, "the pushed commit is not a two-parent merge")
     first, second = parents
     require(first == before, "the push did not add exactly one merge to the previous tip")
     tree, tested = (git(root, "rev-parse", "--verify", ref + "^{tree}").strip() for ref in (head, second))
-    require(tree == tested, "the pushed tree differs from the tree of the pull request head")
-    return second, tree
+    common = git(root, "merge-base", "--all", before, second).split()
+    require(len(common) == 1, "ambiguous merge base")
+    ancestor = common[0]
+    if ancestor == before:
+        require(tree == tested, "the pushed tree differs from the tree of the pull request head")
+    else:
+        require(tree != tested, "the pull request head does not contain the base it merged into")
+        original = delta(root, ancestor, second)
+        require(original and delta(root, before, head) == original, "the merge changed the tested delta")
+        require(ordinary(original), "the PR changes inputs outside ordinary product source and tests")
+        require(ordinary(delta(root, ancestor, before)) or document_advance(root, ancestor, before, second, head),
+                "main advanced over inputs outside ordinary source or unconsumed documents")
+    return second, tree, ancestor
 
 
-def merged(root: Path, head: str, before: str) -> tuple[str, str]:
-    """As `added`, for a head that already contains the previous tip."""
-    second, tree = added(root, head, before)
-    # Why: Selection starts at the merge base. An equal tree on an older base selected a different change.
-    require(git(root, "merge-base", "--all", before, second).split() == [before],
-            "the pull request head does not contain the base it merged into")
-    return second, tree
+def check_base(root: Path, before: str, second: str, ancestor: str, base: str) -> None:
+    """The event target may predate the push but must select exactly the same comparison pair."""
+    if ancestor == before:
+        require(base == before, "the run compared with a different base")
+    else:
+        require(git(root, "merge-base", "--all", base, before).split() == [base],
+                "the recorded target is outside the main history")
+        require(git(root, "merge-base", "--all", base, second).split() == [ancestor],
+                "the recorded target selected a different merge base")
 
 
 def step_passed(job, name):
@@ -135,7 +186,7 @@ def find(root: Path, env, mode: str, read=lambda path: api("GET", path)) -> str:
     repository, head, before = env["GITHUB_REPOSITORY"], env["HEAD_SHA"], env["BASE_SHA"]
     require(env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_REF"] == "refs/heads/main", "this is not a push to main")
     require(env["GITHUB_RUN_ATTEMPT"] == "1", "a rerun must gather its own evidence")
-    second, tree = merged(root, head, before)
+    second, tree, ancestor = merged(root, head, before)
 
     actions = f"/repos/{repository}/actions"
     listing = read(f"{actions}/workflows/{Path(WORKFLOW).name}/runs?head_sha={second}&per_page=100")
@@ -154,18 +205,25 @@ def find(root: Path, env, mode: str, read=lambda path: api("GET", path)) -> str:
     require(len(judged) == 1, "the run does not name the pull request and base it judged")
     pull, tested, base = judged[0].groups()
     require(tested == second, "the run judged another head")
-    require(base == before, "the run compared with a different base")
+    check_base(root, before, second, ancestor, base)
     # Why: GitHub empties this list once a pull request closes. Where it names one, it must be the same.
     named, home = run["pull_requests"], run["repository"]["id"]
     require(isinstance(named, list) and all(
         (p["number"], p["head"]["sha"], p["base"]["ref"], p["head"]["repo"]["id"], p["base"]["repo"]["id"])
         == (int(pull), second, "main", home, home) for p in named), "the run names another pull request")
     request = read(f"/repos/{repository}/pulls/{pull}")
+    labels = request.get("labels")
+    require(isinstance(labels, list) and all(
+        isinstance(label, dict) and isinstance(label.get("name"), str)
+        and label["name"].casefold() != "repairs-main" for label in labels),
+        "main repair or unavailable labels require fresh verification")
     require(request["number"] == int(pull) and request["head"]["sha"] == second and request["base"]["ref"] == "main"
             and request["base"]["repo"]["full_name"] == repository and request["head"]["repo"]["full_name"] == repository,
             "the merged commit is not that pull request's head")
     require(request["merged"] is True and request["merge_commit_sha"] == head, "the push is not that pull request's merge")
     evidence = f"{pull}:{number}:{attempt}:{before}:{second}:{head}:{tree}"
+    if ancestor != before:
+        evidence += f":delta:{base}:{ancestor}"
     require(EVIDENCE.fullmatch(evidence), "the run or the commits have no full identity")
     return evidence
 
@@ -175,20 +233,28 @@ def matched(root: Path, evidence, env) -> bool:
     match = EVIDENCE.fullmatch(evidence) if isinstance(evidence, str) else None
     if not match or env.get("GITHUB_EVENT_NAME") != "push" or env.get("GITHUB_RUN_ATTEMPT") != "1":
         return False
-    base, tested, head, tree = match.groups()[3:]
-    if (base, head) != (env.get("BASE_SHA"), env.get("HEAD_SHA")):
+    before, tested, head, tree, base, ancestor = match.groups()[3:]
+    if (before, head) != (env.get("BASE_SHA"), env.get("HEAD_SHA")):
         return False
     try:
-        return added(root, head, base) == (tested, tree)
-    except (Unproved, OSError, subprocess.CalledProcessError):
+        if ancestor == before or merged(root, head, before) != (tested, tree, ancestor or before):
+            return False
+        check_base(root, before, tested, ancestor or before, base or before)
+        return True
+    except (Unproved, OSError, UnicodeError, subprocess.CalledProcessError):
         return False
 
 
 def statement(evidence, env):
-    pull, run, attempt, base, tested, head, tree = EVIDENCE.fullmatch(evidence).groups()
+    pull, run, attempt, before, tested, head, tree, base, ancestor = EVIDENCE.fullmatch(evidence).groups()
     url = f"{env.get('GITHUB_SERVER_URL', 'https://github.com')}/{env['GITHUB_REPOSITORY']}/actions/runs/{run}/attempts/{attempt}"
-    return (f"No Mac job ran on {head}. This result relies on pull request {pull}, whose run {url} passed every "
-            f"required job on {tested}, with the same tree {tree} and the same base {base}.")
+    notice = (f"No Mac job ran on {head}. This result relies on pull request {pull}, whose run {url} passed every "
+              f"required job on {tested}. ")
+    if ancestor:
+        return (notice + f"The change from {ancestor} to {tested} against target {base} matches the change from "
+                f"{before} to {head}. The combined tree {tree} is untested on Mac here. The nightly runs the "
+                "integrated branch. Rerun the whole push workflow to check this merge immediately.")
+    return notice + f"The merge has the same tree {tree} and the same base {before}."
 
 
 def main() -> int:

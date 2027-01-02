@@ -5,6 +5,7 @@ import json
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -194,8 +195,10 @@ def test_compiled_client_and_nodenext_tests_after_source_removal(product):
     run(product, *build)
     removed.unlink()
     assert (tables / "dist/removed.test.js").is_file()
+    assert list(tables.rglob("*.tsbuildinfo"))
     stage = product.parent / "clean"
     workspace.stage_window(product, stage)
+    assert not list(stage.rglob("*.tsbuildinfo"))
     workspace.install_window(stage)
     run(stage, *build)
     assert not list((stage / "window/tables/dist").glob("removed.*"))
@@ -207,6 +210,67 @@ def test_compiled_client_and_nodenext_tests_after_source_removal(product):
     (stage / "window/tables/unit.test.ts").write_text('throw Error("live test failed");')
     run(stage, *build)
     assert "live test failed" in run(stage, *tests, fails=True)
+
+
+def test_pr_defers_only_indirect_suites_and_keeps_native_readers(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(crate_check, "DIRECT_PULL_REQUEST_SUITES", True)
+    product = tmp_path / "product"
+    product.mkdir()
+    (product / "Cargo.toml").write_text('[workspace]\nmembers=["crates/*"]\nresolver="3"\n')
+    for name, supplier in (("part", None), ("direct", "part"), ("indirect", "direct"),
+                           ("data", "direct"), ("results", "direct")):
+        path = product / "crates" / name
+        native_unit(path)
+        if supplier:
+            with (path / "Cargo.toml").open("a") as manifest:
+                manifest.write(f'[dependencies]\n{supplier} = {{path = "../{supplier}"}}\n')
+    source = "product/crates/part/src/lib.rs"
+    data = product / "crates/data/src/lib.rs"
+    data.write_text('#[test] fn read() { assert!(!include_str!("../../part/src/lib.rs").is_empty()); }\n')
+    runtime = product / "crates/results/tests/retained_precision_carriers.rs"
+    runtime.parent.mkdir()
+    runtime.write_text("#[test] fn runtime_read() {}\n")
+    run(tmp_path, "git", "init", "-q")
+    run(tmp_path, "git", "add", "product")
+    run(product, "cargo", "generate-lockfile", "--offline")
+    native = workspace.native_graph(product)
+    window = {"window/consumer": {"crates/direct"}}
+    graph = workspace.combined(native, window)
+    parts = {"MOD-04": SimpleNamespace(path="crates/results")}
+    monkeypatch.setattr(crate_check.change, "layout", lambda root: (parts, set(), {}))
+    reader = selection.Check("example", "product/swbpipe-checks.json", ("check",), ("product/crates/indirect/**",))
+    tracked = {source, "product/crates/indirect/src/lib.rs"}
+    plan = selection.select(graph, [reader], tracked, {source}, locations=set())
+
+    def suites(event="pull_request", *, paths=None, chosen=plan, once=True):
+        return crate_check.suite_units(tmp_path, event, {source} if paths is None else paths,
+                                       native, window, chosen, once=once)
+
+    kept = {"crates/part", "crates/direct", "crates/data", "crates/results"}
+    assert suites() == kept and plan.units == set(graph) and plan.checks == (reader,)
+    assert "crates/indirect window/consumer" in capsys.readouterr().out
+    assert suites(paths={source, "product/crates/direct/src/lib.rs"}) == set(graph)
+    for event in ("push", "merge_group", "schedule", "workflow_dispatch", "local"):
+        assert suites(event) == set(graph)
+    for extra in ("product/crates/part/Cargo.toml", "product/crates/part/build.rs", "product/Cargo.lock",
+                  "product/crates/part/src/generated/view.ts", "product/checks/change.py", "docs/PRD.md"):
+        assert suites(paths={source, extra}) == set(graph)
+    assert suites(once=False) == set(graph)
+    assert suites(chosen=selection.Plan(set(graph), (), True, ("unknown",))) == set(graph)
+    with monkeypatch.context() as rollback:
+        rollback.setattr(crate_check, "DIRECT_PULL_REQUEST_SUITES", False)
+        assert suites() == set(graph)
+    (product / "crates/indirect/src/lib.rs").write_text('#[test] fn downstream() { panic!("indirect fault"); }')
+    commands = [crate_check.Command(unit, kind, tuple(argv), False) for unit, kind, argv in
+                crate_check.tests(product, native, window, suites(), once=True)]
+    groups = crate_check.assignments(commands, kept)
+    assert {cmd.path for cmd in groups["primary"]} == kept and not groups["cases"]
+    completed = crate_check.execute(groups["primary"], product, tmp_path, product / "target", set(), None)
+    assert completed == [c.identity() for c in commands]
+    full = {unit: argv for unit, _, argv in crate_check.tests(product, native, window, suites("schedule"))}
+    assert "indirect fault" in run(product, *full["crates/indirect"], fails=True)
+    data.write_text('const BODY: &str = include_str!(env!("DYNAMIC_INPUT"));\n')
+    assert suites() == set(graph)
 
 
 def check_stale_lock(product):
@@ -382,3 +446,50 @@ def test_a_program_dropped_after_the_workspace_build_is_built_again_for_its_test
     assert not [path for path in (target / "debug/deps").iterdir() if not path.suffix]
     test = [*workspace.cargo_tests(product, "crates/probe", all_features=False)[0], "--target-dir", str(target)]
     assert crate_check.verdict.run(test, product, "cargo").passed == 2
+
+
+@pytest.mark.parametrize("spare", [True, False])
+def test_only_selected_ordinary_tests_can_reuse_the_workspace_build(tmp_path, monkeypatch, capsys, spare):
+    product, alias = tmp_path / "product", tmp_path / "scratch"
+    (tmp_path / "physical").mkdir()
+    alias.symlink_to(tmp_path / "physical", target_is_directory=True)
+    target = alias / "target"
+    probe = "crates/probe"
+    graph = {probe: set(), "crates/other": set(), "crates/fast": set()}
+    for path in graph:
+        native_unit(product / path)
+    (product / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n')
+    for path in (probe, "crates/other"):
+        with (product / path / "Cargo.toml").open("a") as file:
+            file.write('[package.metadata.swbpipe]\ntest-optimised = false\n[features]\nextra=[]\n')
+    (product / probe / "tests").mkdir()
+    (product / probe / "tests/whole.rs").write_text('#[test] fn whole() { assert!(!cfg!(feature="extra")); }')
+    run(product, "cargo", "generate-lockfile", "--offline")
+    commands = [crate_check.Command(path, kind, tuple(cmd), False) for path, kind, cmd in
+                crate_check.tests(product, graph, {}, {probe, "crates/fast"})]
+    build = crate_check.builds([])[0]
+    monkeypatch.setattr(crate_check, "builds", lambda window: [build])
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=(8 if spare else 3) * 1024**3))
+    crate_check.build_workspace(product, {}, graph, tmp_path, target, frozenset(), commands)
+    kept = {item.resolve() for item in (target / "debug/deps").iterdir() if not item.suffix}
+    ordinary, features = [cmd for cmd in commands if cmd.path == probe]
+    output = subprocess.check_output([*ordinary.argv, "--no-run", "--target-dir", str(target),
+                                      "--message-format=json-render-diagnostics"], cwd=product,
+                                     env=crate_check.verdict.isolate_cargo(dict(os.environ), ordinary.argv))
+    programs = {Path(msg["executable"]).resolve(): msg["fresh"] for msg in map(json.loads, output.splitlines())
+                if msg.get("executable")}
+    assert len(programs) == 2 and set(programs.values()) == {spare}
+    assert kept == (set(programs) if spare else set())
+    assert crate_check.execute([ordinary], product, tmp_path, target, set(), None) == [ordinary.identity()]
+    with pytest.raises(ValueError, match=r"whole \.\.\. FAILED"):
+        crate_check.execute([features], product, tmp_path, target, {tmp_path / "detached.rs"}, None)
+    (product / probe / "tests/broken.rs").write_text('compile_error!("changed test");')
+    with pytest.raises(subprocess.CalledProcessError):
+        crate_check.build_workspace(product, {}, graph, tmp_path, target, frozenset(), commands)
+    timings = [json.loads(line.removeprefix("Workspace timing ")) for line in capsys.readouterr().out.splitlines()
+               if line.startswith("Workspace timing ")]
+    assert [(t["phase"], t["argv"], t["status"]) for t in timings] == [
+        ("build", build, "ok"), ("test", list(ordinary.argv), "ok"),
+        ("feature build", [*features.argv, "--no-run"], "ok"), ("test", list(features.argv), "failed"),
+        ("build", build, "failed")]
+    assert all(t["seconds"] >= 0 for t in timings)

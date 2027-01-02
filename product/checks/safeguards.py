@@ -123,13 +123,27 @@ def _safe_path(path: str) -> str:
     return "<redacted path>" if leaks.sensitive_path(path) or _PRIVATE.search(path) else path
 
 
-def inspect(binary: Path, base: str, head: str, private: set[str]) -> dict:
+def _unchanged_product(base: str, head: str) -> bool:
+    try:
+        before, after = (leaks.git("ls-tree", "-z", revision, "--", "product") for revision in (base, head))
+    except (OSError, subprocess.CalledProcessError):
+        return False
+    return before == after and re.fullmatch(rb"040000 tree (?:[0-9a-f]{40}|[0-9a-f]{64})\tproduct\0", before) is not None
+
+
+def inspect(binary: Path, base: str, head: str, private: set[str], *, event: str = "local") -> dict:
     findings = set()
     commits = files = 0
     with history.Blobs() as blobs:
         population = history.shipped(head, blobs)
-        inputs = {path: _text(blobs.read(oid)) for path, oid in population.items()}
-        examined = lint(binary, inputs)
+        unchanged = event in {"pull_request", "merge_group", "push"} and _unchanged_product(base, head)
+        inputs = {}
+        for path, oid in population.items():
+            # Why: A matching tree does not establish that every required blob is available locally.
+            payload = blobs.read(oid)
+            if not unchanged:
+                inputs[path] = _text(payload)
+        examined = lint(binary, inputs) if inputs else {}
         checked = {}
         for path, text in inputs.items():
             if path not in examined:
@@ -156,7 +170,8 @@ def inspect(binary: Path, base: str, head: str, private: set[str]) -> dict:
                 location = f"redacted file {files}"
             findings.update(Finding(entry.commit, location, line, kind) for line, kind in hits)
     return {"base": base, "head": head, "commits": commits, "versions": files,
-            "product_inputs": len(population), "findings": [asdict(f) for f in sorted(findings)]}
+            "product_inputs": len(inputs), "unchanged_product_inputs": len(population) - len(inputs),
+            "findings": [asdict(f) for f in sorted(findings)]}
 
 
 def _inventory(lines) -> set[str]:
@@ -179,7 +194,7 @@ def main() -> int:
             raise ValueError
         private = _inventory(sys.stdin) if args.private_digests else set()
         with TemporaryDirectory() as directory:
-            report = inspect(build_linter(Path(directory)), base, head, private)
+            report = inspect(build_linter(Path(directory)), base, head, private, event=args.event)
     except Incomplete as exc:
         print(json.dumps({"error": "incomplete protected content check", "location": _safe_path(exc.location)}))
         return 2

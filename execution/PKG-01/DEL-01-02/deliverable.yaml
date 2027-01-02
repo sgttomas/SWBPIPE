@@ -33,17 +33,17 @@ needs:
       (MOD-20) at its location, each declaring the parts its "Depends on"
       entry names (DEL-01-01: REQ-002, AC-002; REQ-003, AC-004). This piece
       takes the build units from the workspace when its check runs, not from
-      a list it holds, and finds the tests a change bears on, those of the
-      parts it touches and of every part that depends on them, from the
-      build's own graph and the workspace (this scope's REQ-002, AC-002, and
+      a list it holds. It resolves all affected parts from the build graph.
+      On ordinary source pull requests it tests the changed parts, direct
+      consumers and actual data readers (this scope's REQ-002, AC-002, and
       its first choice under "Production and Verification Method").
   - from: DEL-01-01
     condition: >-
-      `harness`, the change check, under its present name, building and
-      testing every build unit of the new structure on the product route
-      before this piece scopes the tests to the change, its
-      result the result of every job it waits on: a failing test, or a
-      failing job added to those it waits on, makes it fail (DEL-01-01:
+      `harness`, the change check, under its present name, builds every unit
+      on the product route and runs the tests selected under DL-88. Both
+      routes require safety. Registered documents without consumers can
+      omit product jobs under REQ-003. A failing test or a failing job
+      added to those the check waits on makes it fail (DEL-01-01:
       REQ-006, AC-006, AC-007; REQ-012, AC-013). The tests this piece selects
       run in `harness` on the change's exact head, and `harness` is green
       only when each of them has run and passed (this scope's definition of

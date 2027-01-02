@@ -158,7 +158,8 @@ Every pull request also needs [independent review](POLICY.md).
 
 Omit the event, base and head on the workspace and external reader
 commands to run their full suites. The local workspace command builds
-everything and tests the affected units in order. A part's consumers include its indirect consumers.
+every unit and tests the selected units in order. External checks follow
+the full graph even when the PR defers indirect-only package suites.
 The application client and native crate are one part. Only a planned unit
 can report zero tests. Rust tests use the standard libtest output. Window
 tests use `node:test` and run the emitted JS.
@@ -214,7 +215,7 @@ for the independent frame calculation. Use the same environment locally.
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
-Both reader groups make the same selection on both routes. On the change
+Except for verified documents without consumers, both reader groups make the same selection on both routes. On the change
 check (`governance-harness.yml`), a Linux job (`Reader and numerical selection`,
 running `product.checks.change --plan`) resolves the diff, workspace graphs and
 declarations first so Mac runners only start for declaration parts with selected
@@ -268,7 +269,7 @@ requirements file. Changes to the decomposition, objectives, earlier-version
 account, scope ledger, scopes or needs select the matching register checks unless the
 full regression suite already includes them. Scheduled and manual full runs always run all suites.
 
-The hosted ordinary group divides the selected work among five parallel
+When needed, the hosted ordinary group divides the selected work among five parallel
 jobs. Each has a 75-minute limit. The original regression job keeps its
 name and runs the selected repository, register and gate tests. Four new
 jobs run the declared checks. The reference job takes declarations
@@ -360,21 +361,68 @@ owner's sign-off remain necessary.
 
 The linter accounts for every tracked product input, including guide and
 theory text, outside the separate checks, runner and reference trees.
-The checker compares that set with the workspace declarations and checks
-the linter's response for each file. This is a source inventory. The
+The checker compares that set with the workspace declarations. It reads
+each blob and verifies the linter response. Only on PRs, merge groups and
+pushes with identical Git product trees can it omit the repeated lint of
+unchanged files. The introduced-history check still examines every commit,
+message and changed version. A manual or scheduled run lints all inputs.
+This is a source inventory. The
 finished application still needs a comparison with its packaged files.
 The repository check does not run on a person's exports.
 
 ## Hosted checks and local drill
 
 The required `harness` checks the exact head. Both routes require the
-route decision, the safety job, both reader groups and the native build check.
-The document route skips all three workspace jobs. A push to `main` can also
+route decision and the safety job. A registered text document, including
+the repository licence, can finish here if every changed path is in the
+documents group in `outside.json` and no native package, declaration,
+gate or register test consumes it. Before resolving Cargo, check native
+data includes and manifest-relative paths built with `concat!` in all
+tracked packages. A matching reader or unresolved include restores the
+product route. Workspace checkouts omit registered documents so an
+undeclared runtime read cannot rely on their presence. Keep the checkout
+patterns of both workflows aligned with `outside.json`. A document that
+the build or its tests need belongs in `BUILD_INPUT_DOCUMENTS` and in both
+checkouts. Register its consumers as well. The verdict
+repeats that decision on the exact diff and
+attempt. All product jobs and the reader planner must show as skipped.
+The document route otherwise skips only the three workspace jobs. Both
+reader groups and the native build check then apply as usual. A push to `main` can also
 [rest on an earlier run](#a-push-to-main-that-repeats-a-passed-run). A cancelled, failed or
 missing required job cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
 source hygiene, checks inherited exclusions against their sources on
 every head, and runs the repository scans. The [review report](POLICY.md) never grants an exception.
+
+On a document change the boundary guard still checks file kinds, modes,
+headers, links and specification contents. It can omit the Python analysis
+when Git proves that the entire Python input set is unchanged, including
+entry points identified by their interpreter. The timing report records
+document-only service and wait separately from the product medians.
+
+For a product change every unit builds. On ordinary source-only pull
+requests the workspace runs the changed units, direct dependents and native
+data readers. Indirect-only package tests can first fail in the full run.
+They also run on ordinary pushes without prior evidence. Gate inputs,
+unknowns, changed feature mentions and build configuration keep the
+broader selection. External readers and numerical checks always use the
+full affected graph. `DIRECT_PULL_REQUEST_SUITES` in `tools/ci/crate_check.py`
+restores the old selection when false.
+
+The primary worker keeps up to 1 GiB of its own eligible test executables
+if it can reserve 4 GiB of free space. Cargo rechecks freshness. No other
+checkout or independent check uses these programs. The clean window build
+starts without emitted files or build metadata. The window asset scan
+reuses empty decode results by file content within the current process
+and reads the current supplier inventory each time.
+
+The workspace action restores Cargo archives and npm package downloads
+under a key for the platform, toolchain and both product locks. Only a
+successful planner or primary workspace job on a push or schedule on main
+can populate the cache. A miss uses the ordinary locked build. Remove the
+restore and save steps together to turn it off. Change the key version to
+discard an old generation. No compiled product, credential or verdict is
+part of this cache.
 
 For a product change the primary Mac starts alongside a Linux job that
 resolves the workspace plan. Each independently uses the same locked
@@ -431,17 +479,32 @@ would repeat the same checks on the same content. The route job then skips the
 Mac jobs. The full pass of the two suites with their test features on is then
 left to the nightly run. The route job requires all of the following from `main_evidence.py`.
 
-- The push adds one two-parent merge to the previous tip. Its tree equals the
-  tree of its second parent, which contains the first.
+- The push adds one two-parent merge to the previous tip. A PR labelled
+  `repairs-main` requires fresh work. Normally the merge tree equals the
+  tree of the second parent, which contains the first.
 - That second parent has exactly one run of `governance-harness.yml`, for a
   pull request into `main` in this repository. The run completed and passed.
 - One attempt ran every job of the route. Rerunning only failed jobs does not
   qualify. GitHub gives the carried-over jobs the new attempt number, so the
   check compares their start times.
-- The run judged that pull request, that head and that first parent. The
-  checkout step of the `harness` job records all three in its name.
+- The run judged the exact PR and head. Its target is the first parent
+  unless the advanced-base case below applies. The checkout step of
+  `harness` records all three in its name.
 - That pull request comes from this repository and was merged by the pushed
   commit. Where the run itself names a pull request, it is the same one.
+
+If main advanced, the old target must belong to its history and both
+targets must give one identical comparison base against the PR head. The
+PR must change only regular application or crate Rust source and tests or
+window source. Intervening changes must meet the same rule or consist
+entirely of registered documents. In the latter case, verify the same
+document change against both parents and repeat the consumer check on the
+merged tree. A new reader in the PR requires fresh jobs. The entire raw
+change onto the new tip must equal the PR change, including file identities and modes. Manifest,
+control, generated, reference and unknown paths prevent use of this case.
+This accepts a risk of discovering an interaction at the next full run.
+The report identifies this case expressly. Rerun the entire push workflow
+for fresh verification of the merge.
 
 Any doubt runs every job, and the route job's log gives the reason. Every
 Linux job the route requires still runs. `harness` compares the recorded commits and tree with Git

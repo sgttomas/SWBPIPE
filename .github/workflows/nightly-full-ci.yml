@@ -48,6 +48,7 @@ jobs:
             !/execution/
             !/docs/**/*.md
             !/*.md
+            !/LICENSE
             /docs/THIRD_PARTY_NOTICES.md
           sparse-checkout-cone-mode: false
       # Warrant: CON-04: Build every unit and run all tests assigned to the primary Mac.

@@ -113,7 +113,49 @@ def test_both_publication_routes_reject_intermediate_and_message_only_forms(repo
     status, report = run(root, base, event, hidden=secrets)
     assert status == 1 and observed(report) == expected
     assert report["commits"] == 10 and report["versions"] == 3
+    assert report["product_inputs"] == (4 if event == "local" else 0)
+    assert report["unchanged_product_inputs"] == (0 if event == "local" else 4)
     assert {f["location"] for f in report["findings"]} == {"fixture.bin", "commit message"}
+
+
+def test_unchanged_product_keeps_all_introduced_versions_and_messages(repo, binary, monkeypatch):
+    root, base = repo
+    indicator = b"OPS_SYNTHETIC_" + b"PROTECTED_TABLE"
+    bad = save(root, "product/app/guide", indicator, message=indicator.decode())
+    (root / "product/app/guide").unlink()
+    head = save(root, "LICENSE", b"Replacement terms.")
+    full = guard.inspect(binary, base, head, set())
+    assert observed(full) == {(bad, 1, "protected-standards")}
+    assert {item["location"] for item in full["findings"]} == {"product/app/guide", "commit message"}
+    assert full["product_inputs"] == 4 and full["unchanged_product_inputs"] == 0
+    for event in ("schedule", "workflow_dispatch"):
+        assert guard.inspect(binary, base, head, set(), event=event) == full
+    measured = []
+    original = guard.lint
+
+    def record(program, inputs):
+        measured.extend(inputs)
+        return original(program, inputs)
+
+    monkeypatch.setattr(guard, "lint", record)
+    report = guard.inspect(binary, base, head, set(), event="pull_request")
+    assert report == {**full, "product_inputs": 0, "unchanged_product_inputs": 4}
+    assert measured == ["commit message", "product/app/guide", "commit message", "LICENSE"]
+    with monkeypatch.context() as patch:
+        patch.setattr(guard.leaks, "git", lambda *args: b"040000 tree ")
+        assert guard.inspect(binary, base, head, set(), event="pull_request") == full
+    changed = save(root, "product/reference/fixture", b"changed outside the shipped set")
+    assert guard.inspect(binary, base, changed, set(), event="push")["product_inputs"] == 4
+
+
+def test_missing_unchanged_blob_still_stops_the_scan(repo, binary):
+    root, _ = repo
+    base = save(root, "product/app/guide", b"Unchanged file")
+    head = save(root, "docs/note.md", b"Ordinary text")
+    oid = git(root, "rev-parse", "HEAD:product/app/guide")
+    (root / ".git/objects" / oid[:2] / oid[2:]).unlink()
+    with pytest.raises(ValueError):
+        guard.inspect(binary, base, head, set(), event="pull_request")
 
 
 def test_merge_result_and_parent_history_are_both_examined(repo, binary):

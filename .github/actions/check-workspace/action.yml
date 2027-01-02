@@ -46,6 +46,14 @@ runs:
         package-manager-cache: false
     # Warrant: CON-04: Build the workspace and inspect compiler inputs with the pinned Rust toolchain.
     - uses: dtolnay/rust-toolchain@1.97.1
+    # Warrant: CON-04: Restore package downloads for this platform and both locks before the normal locked build.
+    - uses: actions/cache/restore@v5
+      id: downloads
+      with:
+        key: swbpipe-downloads-v1-${{ runner.os }}-${{ runner.arch }}-rust1.97.1-node24-${{ hashFiles('product/Cargo.lock') }}-${{ hashFiles('product/package-lock.json') }}
+        path: |
+          ~/.cargo/registry/cache/index.crates.io-*/*.crate
+          ~/.npm/_cacache
     # Warrant: CON-04: Complete the builds and tests assigned to this role and enforce dependency order.
     - name: Resolve or execute the workspace assignment
       id: workspace
@@ -54,3 +62,15 @@ runs:
         ROLE: ${{ inputs.role }}
         NODE_OPTIONS: --max-old-space-size=8192
       run: python3 tools/ci/crate_check.py --hosted "$ROLE" --event "$GITHUB_EVENT_NAME" --base "${BASE_SHA:-}" --head "${HEAD_SHA:-$GITHUB_SHA}"
+    # Warrant: CON-04: Only successful main planners and primary workers publish new archive sets.
+    - uses: actions/cache/save@v5
+      if: >-
+        success() && github.repository == 'sgttomas/SWBPIPE' && github.ref == 'refs/heads/main' &&
+        (github.event_name == 'push' || github.event_name == 'schedule') &&
+        (inputs.role == 'plan' || inputs.role == 'primary') &&
+        steps.downloads.outputs.cache-hit != 'true' && steps.downloads.outputs.cache-primary-key != ''
+      with:
+        key: ${{ steps.downloads.outputs.cache-primary-key }}
+        path: |
+          ~/.cargo/registry/cache/index.crates.io-*/*.crate
+          ~/.npm/_cacache

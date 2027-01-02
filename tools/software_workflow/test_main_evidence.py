@@ -1,4 +1,4 @@
-"""A push to main skips the Mac jobs only for one complete passed run of the same content on the same base."""
+"""Exercise both kinds of prior PR evidence on real two-parent Git histories."""
 from copy import deepcopy
 import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -26,6 +26,9 @@ PULL, RUN = 31, 7001
 CONFIRM = "Confirm single Mac selection"
 PARSE = "Verify the route and parse changed specifications"
 RELY = "Rely on pull request 31, run 7001 attempt 1"
+SOURCE = "product/app/src/entry.rs"
+OTHER = "product/window/shell/src/entry.ts"
+ORIGINAL = "first\nsecond\nthird\nfourth\nfifth\nsixth\n"
 
 
 def git(root, *args):
@@ -36,14 +39,21 @@ def git(root, *args):
 class Main:
     """A repository whose main takes a pull request by a merge that adds nothing, and GitHub's record of its run."""
 
-    def __init__(self, root):
+    def __init__(self, root, *, documents=False, consumer=False):
         self.root = root
         root.mkdir()
         git(root, "init", "-q", "-b", "main")
-        self.older = self.commit("start", "0")
+        if documents:
+            self.commit("product/app/Cargo.toml", '[package]\nname = "app"\n')
+            self.commit("product/checks/outside.json", json.dumps({"documents": ["NOTICE", "docs/"]}))
+            self.commit("product/checks/swbpipe-checks.json", json.dumps({
+                "checks": [{"id": "reader", "argv": ["check"], "inputs": ["docs/input.md"]}]}))
+            self.commit("NOTICE", "Original terms")
+        self.older = self.commit(SOURCE, ORIGINAL)
         self.base = self.commit("shared", "1")
         git(root, "switch", "-q", "-c", "work")
-        self.tested = self.commit("work", "2")
+        revised = 'const TEXT: &str = include_str!("../../../NOTICE");\n' if consumer else ORIGINAL.replace("first", "revised")
+        self.tested = self.commit(SOURCE, revised)
         git(root, "switch", "-q", "main")
         git(root, "merge", "-q", "--no-ff", "-m", "merge", "work")
         self.head = git(root, "rev-parse", "HEAD")
@@ -62,13 +72,14 @@ class Main:
             for step in (*main_evidence.EMPTY_DECLARATION.values(), main_evidence.NO_NUMERICAL)
         )
         self.named("Route and document checks")["steps"].append({"name": PARSE, "conclusion": "skipped"})
-        self.pull = {"number": PULL, "merged": True, "merge_commit_sha": self.head,
+        self.pull = {"number": PULL, "merged": True, "merge_commit_sha": self.head, "labels": [],
                      "head": {"sha": self.tested, "repo": {"full_name": REPO}},
                      "base": {"ref": "main", "repo": {"full_name": REPO}}}
         self.answers = {}
         self.asked = []
 
     def commit(self, name, text, message=None):
+        (self.root / name).parent.mkdir(parents=True, exist_ok=True)
         (self.root / name).write_text(text)
         git(self.root, "add", name)
         git(self.root, "commit", "-qm", message or name)
@@ -132,9 +143,16 @@ class Main:
         return dict(line.split("=", 1) for line in output.read_text().splitlines())
 
 
+@pytest.fixture(scope="module")
+def seed(tmp_path_factory):
+    return Main(tmp_path_factory.mktemp("main-evidence") / "repo")
+
+
 @pytest.fixture
-def main(tmp_path):
-    return Main(tmp_path / "repo")
+def main(tmp_path, seed):
+    candidate = deepcopy(seed)
+    candidate.root = shutil.copytree(seed.root, tmp_path / "repo")
+    return candidate
 
 
 def documents(main):
@@ -251,6 +269,8 @@ def judged(main, **change):
 
 
 REFUSED = {
+    "main repair": (lambda m: m.pull.update(labels=[{"name": "repairs-main"}]), "main repair"),
+    "missing labels": (lambda m: m.pull.pop("labels"), "unavailable labels"),
     "wrong tree": (wrong_tree, "tree differs"),
     "squash": (lambda m: m.amend(m.tested, m.base), "not a two-parent merge"),
     "direct push": (lambda m: m.pushed(m.commit("direct", "3")), "not a two-parent merge"),
@@ -338,18 +358,101 @@ def test_every_gap_in_the_evidence_runs_every_job(main, name, monkeypatch, tmp_p
     assert capsys.readouterr().out.startswith("Every job runs: ")
 
 
-def test_main_moving_before_the_merge_is_refused_by_git_and_by_the_run_alone(main, monkeypatch):
-    # Why: As in run 51373131012, a passed run on the exact head can still have tested an older base.
-    accepted = main.find()
-    git(main.root, "reset", "-q", "--hard", main.base)
-    main.base = main.commit("other", "3")
+def advance(main, name=OTHER, text="ordinary edit"):
+    git(main.root, "switch", "-q", "--detach", main.base)
+    main.base = main.commit(name, text)
     git(main.root, "merge", "-q", "--no-ff", "-m", "merge", "work")
     main.pushed(git(main.root, "rev-parse", "HEAD"))
-    with pytest.raises(main_evidence.Unproved, match="tree differs"):
+
+
+def test_advanced_main_reuses_the_tested_delta_and_reports_the_combination_as_unverified(main):
+    original = main.base
+    advance(main)
+    results = relied(main)
+    receipt = results["changes"]["outputs"]["evidence"]
+    assert receipt.endswith(f":delta:{original}:{original}")
+    passed, notice = verdict(main, results)
+    assert passed and "combined tree" in notice and "untested on Mac" in notice
+    assert "nightly" in notice and "Rerun the whole push workflow" in notice
+    for invalid in (receipt.partition(":delta:")[0], receipt.replace(original, main.older),
+                    receipt[:-40] + main.base, receipt.replace(main.tested, original)):
+        results["changes"]["outputs"]["evidence"] = invalid
+        assert not verdict(main, results)[0]
+    judged(main, against=main.base)
+    assert main.find().endswith(f":delta:{main.base}:{original}")
+    judged(main, against=main.older)
+    with pytest.raises(main_evidence.Unproved, match="different merge base"):
         main.find()
-    monkeypatch.setattr(main_evidence, "merged", lambda *args: (main.tested, accepted.rsplit(":", 1)[1]))
-    with pytest.raises(main_evidence.Unproved, match="different base"):
+    judged(main, against=main.tested)
+    with pytest.raises(main_evidence.Unproved, match="outside the main history"):
         main.find()
+
+
+@pytest.mark.parametrize("name,consumer,eligible", [
+    ("NOTICE", False, True), ("NOTICE", True, False), ("docs/input.md", False, False),
+    ("docs/PRD.md", False, False), ("docs/note.md", False, True), ("UNKNOWN", False, False),
+])
+def test_intervening_documents_use_the_merged_consumers(tmp_path, name, consumer, eligible):
+    main = Main(tmp_path / "repo", documents=True, consumer=consumer)
+    advance(main, name, "Replacement terms")
+    if eligible:
+        results = relied(main)
+        assert verdict(main, results)[0]
+        main.pull["labels"] = [{"name": "repairs-main"}]
+        with pytest.raises(main_evidence.Unproved, match="main repair"):
+            main.find()
+    else:
+        with pytest.raises(main_evidence.Unproved, match="main advanced"):
+            main.find()
+
+
+def test_clean_merge_of_disjoint_hunks_is_still_a_different_file(main):
+    advance(main, SOURCE, ORIGINAL.replace("sixth", "different"))
+    with pytest.raises(main_evidence.Unproved, match="tested delta"):
+        main.find()
+
+
+def test_extra_merge_resolution_and_replacement_do_not_reuse_a_pass(main):
+    advance(main)
+    clean = main.head
+    receipt = main.find()
+    wrong_tree(main)
+    git(main.root, "replace", main.head, clean)
+    with pytest.raises(main_evidence.Unproved, match="tested delta"):
+        main.find()
+    forged = receipt.replace(clean, main.head)
+    assert not main_evidence.matched(main.root, forged, main.environment())
+
+
+def test_multiple_merge_bases_cannot_select_a_comparison(main):
+    first = main.tested
+    advance(main)
+    second = main.base
+    main.amend(main.head, first, second)
+    one = main.head
+    main.amend(main.head, second, first)
+    main.base = main.head
+    main.amend(one, main.base, one)
+    assert set(git(main.root, "merge-base", "--all", main.base, one).splitlines()) == {first, second}
+    with pytest.raises(main_evidence.Unproved, match="ambiguous merge base"):
+        main.find()
+
+
+def test_drift_in_check_inputs_and_unknown_files_requires_fresh_work(main):
+    advance(main, ".github/workflows/governance-harness.yml")
+    with pytest.raises(main_evidence.Unproved, match="main advanced over inputs outside ordinary"):
+        main.find()
+    raw = main_evidence.delta(main.root, main.base, main.head)
+    assert main_evidence.ordinary(raw)
+    for path in ("docs/PRD.md", "docs/PRD.sha256", "product/Cargo.toml", "product/checks/selection.py",
+                 "product/app/Cargo.toml", "product/Cargo.lock", "product/app/build.rs",
+                 "product/window/shell/tsconfig.json", "product/window/shell/package.json", "product/app/swbpipe-checks.json",
+                 "rust-toolchain.toml", "product/runner/verification/compare.py", "product/reference/judge.rs",
+                 "product/app/src/generated/tool.rs", "product/app/src/bin/command.rs", "other"):
+        assert not main_evidence.ordinary(raw.replace(SOURCE, path))
+    for change in ("", raw[:-1], raw + "unexpected\0", raw.replace("100644", "100755"),
+                   raw.replace("100644", "120000"), raw.replace("100644", "160000")):
+        assert not main_evidence.ordinary(change)
 
 
 JOB_NAMES = [*main_evidence.LINUX_JOBS.values(), *(n for group in main_evidence.MAC_JOBS.values() for n in group)]
@@ -433,9 +536,13 @@ def verdict(main, results, **env):
     checkout = main.root.parent / "checkout"
     if not checkout.exists():
         depth = jobs["harness"]["steps"][0]["with"]["fetch-depth"]
-        git(main.root.parent, "clone", "-q", "--depth", depth, main.root.as_uri(), str(checkout))
+        assert depth == "0"
+        git(main.root.parent, "clone", "-q", main.root.as_uri(), str(checkout))
         shutil.copytree(ROOT / "tools/software_workflow", checkout / "tools/software_workflow",
                         ignore=shutil.ignore_patterns("__pycache__", "fixtures", "test_*"))
+        if (checkout / "product/checks").exists():
+            for file in (ROOT / "product/checks").glob("*.py"):
+                shutil.copyfile(file, checkout / "product/checks" / file.name)
     done = subprocess.run(shlex.split(command), cwd=checkout, capture_output=True, text=True,
                           env={**os.environ, **main.environment(), "RESULTS": json.dumps(results), **env})
     assert "Traceback" not in done.stderr
@@ -476,11 +583,13 @@ def require_skips(config):
         assert job.get("if", "").endswith(UNPROVED) == (name in macs)
         assert ("evidence" in job.get("if", "")) == (name in macs)
     assert jobs["changes"]["outputs"] == {"mode": "${{ steps.classify.outputs.mode }}",
+                                          "documents": "${{ steps.documents.outputs.plan }}",
                                           "evidence": "${{ steps.evidence.outputs.evidence }}"}
     steps = jobs["changes"]["steps"]
     [index] = [i for i, step in enumerate(steps) if step.get("id") == "evidence"]
     assert steps[index:index + 2] == [
-        {"name": "Look for a passed run of the same content", "id": "evidence", "if": "github.event_name == 'push'",
+        {"name": "Look for a passed run of the same content", "id": "evidence",
+         "if": "github.event_name == 'push' && steps.documents.outputs.plan == ''",
          "env": {"GH_TOKEN": "${{ github.token }}", "MODE": "${{ steps.classify.outputs.mode }}"},
          "run": "python3 tools/software_workflow/main_evidence.py"},
         {"name": "Rely on pull request ${{ steps.evidence.outputs.pull }}, run ${{ steps.evidence.outputs.run }}",

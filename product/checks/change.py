@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from time import monotonic
 import venv
 
 from . import changeset, departures, gate_trials, generation, native_readers, rust_inputs, selection, structure, verdict, workspace
@@ -100,13 +101,18 @@ def plan_from_inventory(root, native, window, paths, checks, tracked, *, base=No
     separate = {row.unit for row in live.values() if row.operation == "separate" and row.caller in NUMERICAL_PARTS}
     reopens = require_numerical_reader(parts, checks, populated=populated_solver(root, parts, tracked), separate=separate)
     prose = bool(paths) and structure.RECORD in paths and same_tables(root, base)
-    selected = selection.select(graph, checks, tracked, paths, locations=locations, same_tables=prose)
+    from tools.software_workflow.hosted_ci import document_roots
+
+    documents = document_roots(root, "HEAD") if any("/" not in path for path in paths or ()) else frozenset()
+    selected = selection.select(graph, checks, tracked, paths, locations=locations, same_tables=prose, documents=documents)
+    inputs = {}
     if paths and not selected.fallback:
-        readers = native_readers.readers(root, native, tracked, paths, parts, live, selected.units)
+        readers = native_readers.readers(root, native, tracked, paths, parts, live, selected.units, inputs)
         if readers is None:
             selected = selection.Plan(set(graph), tuple(checks), True, tuple(sorted(paths)))
         else:
             selected = replace(selected, units=selected.units | readers)
+    selection.explain(graph, paths, checks, selected, inputs)
     selection.report(selected, checks, numerical_reopens=reopens)
     return selected
 
@@ -163,6 +169,7 @@ def _declared(root, checks, regressions, temp):
     for check in checks:
         if regressions is not None and regressions.done():
             regressions.result()
+        started = monotonic()
         print(f"Checking {check.id} from {check.declaration}", flush=True)
         argv = list(check.argv)
         if requirements := check.requirements:
@@ -177,6 +184,7 @@ def _declared(root, checks, regressions, temp):
             print(f"Matched {check.output}", flush=True)
         else:
             verdict.run(argv, root, "external")
+        print(f"Reader {check.id} finished in {monotonic() - started:.2f}s", flush=True)
 
 
 def partition(selected: selection.Plan, group, event, base, head, *, part=None):

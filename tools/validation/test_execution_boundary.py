@@ -40,6 +40,27 @@ class Repo:
         return {(kind, path) for kind, path, _, _ in guard.check(self.root, {})}
 
 
+def test_document_update_still_checks_data_and_detects_new_python_entry_points(tmp_path, monkeypatch):
+    repo = Repo(tmp_path)
+    repo.write("guide.md", "old")
+    repo.write("helper.py", "answer = 1\n")
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=Trial", "-c", "user.email=t@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "-qm", "base"], check=True)
+    base = subprocess.check_output(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], text=True).strip()
+    repo.write("guide.md", "new")
+    with monkeypatch.context() as patch:
+        patch.setattr(guard, "python_findings", lambda *_: pytest.fail("repeated whole Python graph"))
+        assert guard.check(tmp_path, {}, document_base=base) == []
+        repo.write("execution/entry.json", b"\0")
+        assert guard.check(tmp_path, {}, document_base=base)
+    repo.write("guide.md", "#!/usr/bin/env python3\nimport execution\n")
+    repo.write("execution/entry.json", "{}\n")
+    assert any(path == "guide.md" for _, path, _, _ in guard.check(tmp_path, {}, document_base=base))
+    repo.write("guide.md", "ordinary")
+    repo.write("helper.py", "import execution\n")
+    assert any(path == "helper.py" for _, path, _, _ in guard.check(tmp_path, {}, document_base=base))
+
+
 EXEC_PROBES = {
     "disguised source read then compiled": 'from pathlib import Path\nROOT = Path(__file__).parents[1]\n'
         'source = (ROOT / "execution/PKG-01/x.txt").read_text()\nexec(compile(source, "x", "exec"))\n',

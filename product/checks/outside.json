@@ -1,6 +1,7 @@
 {
-  "repository": [".gitattributes", ".gitignore", "LICENSE", "README.md"],
-  "governance": ["AGENTS.md", "CLAUDE.md", "init-prompt.md", "execution/", "docs/"],
+  "repository": [".gitattributes", ".gitignore"],
+  "documents": ["LICENSE", "README.md", "docs/"],
+  "governance": ["AGENTS.md", "CLAUDE.md", "init-prompt.md", "execution/"],
   "automation": [".github/", "_harness/", "software-workflow.json", "workflows/"],
   "tools": ["tools/", "requirements-dev.txt", "package.json", "package-lock.json"],
   "evidence": ["examples/", "fixtures/", "provenance/", "schemas/", "tests/", "validation/"],

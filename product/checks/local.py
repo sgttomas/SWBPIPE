@@ -194,18 +194,29 @@ def integration(root, scratch, target, head):
     plan = scratch / "route.json"
     router = (*py, "tools/software_workflow/documentation_ci.py")
     run(*router, "plan", *event, "--output", str(plan))
-    route = json.loads(plan.read_bytes())["mode"]
+    proposal = json.loads(plan.read_bytes())
+    route = proposal["mode"]
     if route == "documentation":
         run(*router, "verify", "--plan", str(plan))
     elif route != "product":
         raise ValueError("Unknown check route")
     safety(repo, target, head, route)
-    run(*py, "-S", "-m", "product.checks.native_build", "--head", head)
-    if route == "product":
-        run(*py, "tools/ci/crate_check.py", "--run", *event)
-    run(*py, "-m", "product.checks.change", "--external", *event)
+    if route == "documentation" and selection.documents_only(repo, proposal["base"], head, set(proposal["paths"])):
+        print("Document checks and safety completed. No product inputs selected.")
+    else:
+        run(*py, "-S", "-m", "product.checks.native_build", "--head", head)
+        if route == "product":
+            run(*py, "tools/ci/crate_check.py", "--run", *event)
+        run(*py, "-m", "product.checks.change", "--external", *event)
     if changeset.commit(root, "HEAD") != head or local_work.edits(root):
         raise ValueError("The source changed during integration. Recheck the new revision.")
+
+
+def finish_integration(root, scratch, target, head, base):
+    integration(root, scratch, target, head)
+    if changeset.commit(root, base) != target:
+        raise ValueError("Target moved. Check the new pair.")
+    print(f"Local integration completed at {head}. Hosted harness and review remain required.")
 
 
 def examine(root, args, scratch, rows):
@@ -242,6 +253,13 @@ def examine(root, args, scratch, rows):
         changeset.git(root, "diff", "--check", base, "--")
     except subprocess.CalledProcessError as error:
         raise ValueError(f"Check whitespace and conflict markers locally with git diff --check {base} --") from error
+    if (route == "documentation" and not (args.against or args.consider or args.worktrees or args.unit)
+            and selection.documents_only(root, base, head, paths)):
+        if args.mode == "integration":
+            finish_integration(root, scratch, target, head, args.base)
+        else:
+            print("No product work selected. No tests ran. Safety and independent review remain required.")
+        return
     stage = scratch / "window"
     workspace.stage_window(root / "product", stage)
     workspace.install_window(stage)
@@ -254,6 +272,10 @@ def examine(root, args, scratch, rows):
     issues = [] if dirty else None
     checks, tracked = selection.inventory(root, base, paths, preview_issues=issues)
     plan = change.plan_from_inventory(root, native, window, paths, checks, tracked, base=base)
+    if route == "product":
+        once = crate_check.suites_once(root, root / "product", "pull_request", paths)
+        suites = crate_check.suite_units(root, "pull_request", paths, native, window, plan, once=once)
+        print("Pull request package suites:", *sorted(suites))
     print("Direct units:", *sorted(local_work.units(graph, paths)) or ["none"])
     print("Gate trials:", gate_trials.selected(paths) or bool(plan.fallback))
     numerical = any(c.id == selection.NUMERICAL for c in plan.checks)
@@ -270,10 +292,7 @@ def examine(root, args, scratch, rows):
         planned = {part.path for part in parts.values() if part.planned}
         focus(root, scratch, stage, paths, native, window, plan, args.unit, head, planned)
     elif args.mode == "integration":
-        integration(root, scratch, target, head)
-        if changeset.commit(root, args.base) != target:
-            raise ValueError("Target moved. Check the new pair.")
-        print(f"Local integration completed at {head}. Hosted harness and review remain required.")
+        finish_integration(root, scratch, target, head, args.base)
     else:
         print("Plan only. No tests ran.")
 

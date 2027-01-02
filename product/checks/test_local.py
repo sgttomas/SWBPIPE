@@ -1,4 +1,5 @@
 """Exercise local change selection, isolation, timing and work boundaries."""
+import json
 import os
 from pathlib import Path
 import signal
@@ -283,6 +284,48 @@ def test_registered_security_boundary_and_worktree_advice(tmp_path, capsys):
     assert "Mixed product" in output and "Against other — shared files" in output
     assert "Consider DEL-01-01 — shared files" in output
     assert "Against untouched — no changes against target" in output
+
+
+def test_document_integration_verifies_and_scans_the_checked_commit_without_building(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "source"
+    checks = root / "product/checks"
+    checks.mkdir(parents=True)
+    git(root, "init", "-q")
+    (checks / "outside.json").write_text('{"documents":["NOTICE"]}')
+    (checks / "swbpipe-checks.json").write_text(
+        '{"checks":[{"id":"other","argv":["check"],"inputs":["elsewhere"]}]}')
+    (root / "NOTICE").write_text("before")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "base")
+    base = git(root, "rev-parse", "HEAD")
+    (root / "NOTICE").write_text("after")
+    git(root, "commit", "-qam", "head")
+    head = git(root, "rev-parse", "HEAD")
+    scratch = tmp_path / "private"
+    scratch.mkdir()
+    real, calls = subprocess.run, []
+
+    def run(command, **options):
+        if command[0] == "git":
+            return real(command, **options)
+        assert command[2] == "tools/software_workflow/documentation_ci.py"
+        calls.append((options["cwd"], command[3]))
+        if command[3] == "plan":
+            local_plan = {"mode": "documentation", "base": base, "head": head, "paths": ["NOTICE"]}
+            Path(command[-1]).write_text(json.dumps(local_plan))
+
+    def safety(repo, target, candidate, route):
+        assert (target, candidate, route) == (base, head, "documentation")
+        assert git(repo, "rev-parse", "HEAD") == head
+        calls.append((repo, "safety"))
+
+    monkeypatch.setattr(local.subprocess, "run", run)
+    monkeypatch.setattr(local, "safety", safety)
+    monkeypatch.setattr(local.workspace, "stage_window", lambda *_: pytest.fail("unexpected build"))
+    local.examine(root, local.options(["integration", "--base", base]), scratch, [])
+    checkout = scratch / "checkout"
+    assert calls == [(root, "plan"), (checkout, "plan"), (checkout, "verify"), (checkout, "safety")]
+    assert f"Local integration completed at {head}. Hosted harness and review remain required." in capsys.readouterr().out
 
 
 def test_integration_binds_the_comparison_and_rejects_a_moving_source(tmp_path, monkeypatch):

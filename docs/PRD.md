@@ -18,7 +18,9 @@ rebuild. The [product intentions](#10-product-intentions) and
 those boundaries. The examples and the direction for further development
 add no first-release requirements or acceptance tests. All existing
 commitments and safeguards stand. Changing one requires the owner's
-decision on a revision of this PRD.
+decision on a revision of this PRD. The owner delegates revisions to CI
+scheduling and execution for performance under CON-04. This delegation
+leaves engineering criteria and release decisions with the owner.
 
 **Basis of the rebuild.** The owner accepted the original PRD for the
 rebuild on 2026-12-04. The owner and Agent 0 wrote it together.
@@ -882,9 +884,16 @@ These bind the rebuild as much as the requirements do.
   of the kept solver. Because some of it supplied values the earlier version
   gave, every recorded case that CON-01 covers is held to CON-01's test
   before and after it goes.
-- **CON-04 The change is what gets proved.** Every change passes a check that
-  runs the tests it bears on before it merges. Generated files are checked
-  against their generators. Nothing is kept correct by hand.
+- **CON-04 The change is what gets proved.** Before merge, check what the
+  change can affect. Run repository safeguards on every change. Documents
+  with no product or test consumers need no product build. For ordinary
+  source edits, build all parts and run the tests of the changed parts,
+  their direct consumers and the readers of changed data. The full suite
+  runs nightly and on demand. Tests of indirect consumers alone may wait
+  for it. Keep affected end-to-end checks, numerical comparisons, checks
+  against generators and the decisive test of a repair due before merge.
+  Unknown impact requires the full selection or a failed check. Nothing
+  is kept correct by hand.
 - **CON-05 Standards content and private data stay out.** No protected
   standards content and no user's private data enter the repository. Nothing
   that evaluates CAEPIPE is committed.

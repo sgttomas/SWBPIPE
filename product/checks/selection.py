@@ -60,7 +60,7 @@ class Check:
     requirements: str | None = None
 
     def matches(self, path: str) -> bool:
-        return (path in (self.declaration, self.requirements)
+        return (path in (self.declaration, self.requirements) or path in self.argv
                 or bool(self.output and path.startswith(self.output + "/"))
                 or any(pattern.fullmatch(path) for pattern in patterns(self.inputs)))
 
@@ -80,6 +80,10 @@ def register_tests(paths, readers=()):
     tests = []
     prefix = "tools/deliverables/test_cli.py::test_"
     decomposition = "execution/_Decomposition/DECOMPOSITION.md" in paths
+    if decomposition or PRD_PIN in paths:
+        tests.append(prefix + "decisions_and_product_definition_in_the_decomposition")
+    if paths & {"docs/PRD.md", PRD_PIN}:
+        tests.append("tools/software_workflow/test_repository_checks.py::test_the_live_prd_matches_its_pin")
     if decomposition or paths & {
         "execution/PRODUCT_STRUCTURE.md", "execution/PKG-10/DEL-10-09/deliverable.yaml",
         "execution/PKG-10/DEL-10-08/deliverable.yaml", "execution/PKG-12/DEL-12-01/deliverable.yaml",
@@ -210,8 +214,54 @@ def dependents(graph: dict[str, set[str]], changed: set[str]) -> set[str]:
     return affected
 
 
+def documents_only(root, base, head, paths, *, report=True):
+    """Decide from ownership and the declared readers, without installing or building the product."""
+    from tools.software_workflow.hosted_ci import BUILD_INPUT_DOCUMENTS, document_roots
+    from . import gate_trials
+
+    roots = document_roots(root, head)
+    if not paths or paths.intersection(BUILD_INPUT_DOCUMENTS) or gate_trials.selected(paths) or any(
+            path not in roots and not ("docs/" in roots and path.startswith("docs/") and path.endswith(".md"))
+            for path in paths):
+        return False
+    checks, tracked = inventory(root, base, paths)
+    if not checks:
+        return False
+    plan = select({}, checks, tracked, paths, locations=set(), documents=roots)
+    for path in sorted(paths):
+        consumers = [c.id for c in checks if c.matches(path)]
+        if report:
+            print("Document", path, "read by", ", ".join(consumers) or "repository safety only", flush=True)
+        if consumers:
+            return False
+    return plan == Plan(set(), (), False, ())
+
+
+def explain(graph, paths, checks, selected, native_inputs):
+    """Show why direct inputs, downstream units and declared readers were selected."""
+    if paths is None:
+        print("Full verification requested.")
+        return
+    units = sorted(graph, key=len, reverse=True)
+    for path in sorted(paths):
+        owner = next((u for u in units if path.startswith(f"product/{u}/")), None)
+        reasons = []
+        if path in selected.fallback:
+            reasons.append("shared or unresolved input, full selection")
+        if owner:
+            reasons.append(f"unit {owner} and its dependents")
+        if path in native_inputs:
+            reasons.append("native data readers " + ", ".join(sorted(native_inputs[path])))
+        matches = [check.id for check in checks if check.matches(path)]
+        if matches:
+            reasons.append("declared readers " + ", ".join(matches))
+        if not reasons and selected.regressions and not selected.workspace_target:
+            reasons.append("repository checks")
+        print("Input", path, "→", " | ".join(reasons) or "document and repository safeguards")
+
+
 def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], paths: set[str] | None,
-           *, locations: set[str] | None = None, same_tables=False) -> Plan:
+           *, locations: set[str] | None = None, same_tables=False, documents=frozenset()) -> Plan:
     """`same_tables` states that the structure record's parsed tables are unchanged, so only its prose differs."""
     # Unit paths in both build graphs are relative to product/.
     units = sorted(graph, key=len, reverse=True)
@@ -250,7 +300,8 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
         elif path.startswith((".github/", "tools/ci/", "tools/software_workflow/", "tools/deliverables/",
                               "tools/validation/", "product/checks/")) or path == "software-workflow.json":
             regressions = True
-        elif path.startswith("execution/") or (path.endswith(".md") and ("/" not in path or path.startswith("docs/"))):
+        elif (path in documents or path.startswith("execution/")
+              or (path.endswith(".md") and ("/" not in path or path.startswith("docs/")))):
             continue  # Still eligible for explicitly declared readers below.
         elif not any(c.matches(path) for c in checks):
             unknown.add(path)

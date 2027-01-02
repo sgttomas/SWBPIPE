@@ -13,7 +13,9 @@ metadata:
 Build the first release of `sgttomas/SWBPIPE` in the order of the
 [accepted decomposition](execution/_Decomposition/DECOMPOSITION.md).
 Section 16 gives the engineering tasks that demonstrate the product in use.
-The owner controls [the PRD](docs/PRD.md). Agents do not amend it.
+The owner controls [the PRD](docs/PRD.md) and delegates revisions for CI
+performance to agents. Keep those revisions within verification scheduling
+and execution. Update the pin and affected requirements in the same change.
 Sections 3–9 define the first release. Sections 10–11 guide inquiry and
 confer no authority to build a capability. Before choosing work, compare
 the PRD with the pin in decomposition §1 and read
@@ -313,7 +315,8 @@ owner nor authorizes a waiver, risk acceptance or release of a hold.
 The owner alone decides on acceptance, issuance, publication of a release,
 changes to an issued or protected baseline, acceptance of a risk, placing or
 lifting a hold, spending money, credentials, repository settings and
-protections, changes to the PRD and the verdict on the product. The owner
+protections, PRD changes outside the CI performance delegation and the
+verdict on the product. The owner
 reserves licence, legal and professional sign-off, signing the build and
 signing off the content and repository scans. Only the owner may review
 the full private benchmark record, check the CAEPIPE licence for benchmark

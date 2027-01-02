@@ -573,7 +573,8 @@ def test_invalid_ownership_blocks_even_a_passing_change(candidate, monkeypatch, 
     else:
         groups = json.loads(git(candidate, "show", f"HEAD:{policy.MAP}"))
         if fault == "missing":
-            groups["repository"].remove("README.md")
+            owner, = (paths for paths in groups.values() if "README.md" in paths)
+            owner.remove("README.md")
         else:
             groups["second"] = ["tools/"]
         edits = {policy.MAP: json.dumps(groups).encode()}
@@ -613,7 +614,7 @@ def test_full_collection_must_cover_every_trial_selector(monkeypatch):
     (None, ["regressions"]),
     ("product/checks/selection.py", ["regressions"]),
     ("product/reference/unclassified.input", ["regressions"]),
-    ("docs/PRD.md", ["trials"]),
+    ("docs/PRD.md", ["trials", "pins"]),
     ("product/app/package.json", ["trials", "workspace"]),
     ("product/app/index.ts", ["workspace"]),
     ("docs/note.md", []),
@@ -645,6 +646,8 @@ def test_external_command_runs_each_required_suite_once(path, expected, monkeypa
             calls.append("regressions")
         elif set(gate_trials.TRIALS) <= set(argv):
             calls.append("trials")
+        elif argv[-1] == "tools/software_workflow/test_repository_checks.py::test_the_live_prd_matches_its_pin":
+            calls.append("pins")
         else:
             assert argv[-1].startswith("tools/software_workflow/test_crate_check.py")
             calls.append("workspace")

@@ -343,6 +343,20 @@ EXECUTION = Path(__file__).resolve().parents[2] / 'execution'
 REGISTERS = EXECUTION / '_Decomposition'
 
 
+def test_decisions_and_product_definition_in_the_decomposition():
+    digest, path = (EXECUTION.parent / 'docs/PRD.sha256').read_text().split()
+    assert path == 'docs/PRD.md'
+    decomposition = (REGISTERS / 'DECOMPOSITION.md').read_text(encoding="utf8")
+    assert f'| The PRD | `docs/PRD.md`, SHA-256 `{digest}`,' in decomposition
+    # Why: A decision without its authority and reason leaves the verification change unexplained.
+    decisions = decomposition.split('## 21. ', 1)[1].split('\n## ', 1)[0]
+    rows = [line for line in decisions.splitlines() if line.startswith('| DL-')]
+    assert rows
+    for row in rows:
+        fields = row.strip('|').split('|')
+        assert len(fields) == 4 and all(field.strip() for field in fields), row
+
+
 def test_objectives_and_deliverables_agree_in_both_directions():
     expected = defaultdict(set)
     with (REGISTERS / 'Deliverables.csv').open(newline='') as source:

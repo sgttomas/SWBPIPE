@@ -51,6 +51,191 @@ def route(root, base, event="pull_request"):
     return docs.plan(root, event, base, commit(root))
 
 
+def test_root_license_uses_document_checks_and_retains_every_declared_reader(repo):
+    from product.checks import selection
+
+    root, _ = repo
+    (root / "product/checks/outside.json").write_text(json.dumps({"documents": ["LICENSE", "README.md"]}))
+    path = root / "LICENSE"
+    path.write_text("Copyright (c) 2026 Company\n")
+    base = commit(root)
+    for text in ("Copyright (c) 2027 Company\n", "Entirely different terms.\n"):
+        path.write_text(text)
+        head = commit(root)
+        for event in ("pull_request", "merge_group", "push"):
+            proposal = docs.plan(root, event, base, head)
+            assert proposal["mode"] == "documentation"
+            docs.verify(root, proposal)
+        assert docs.plan(root, "workflow_dispatch", base, head)["mode"] == "product"
+    reader = selection.Check("terms", "product/checks/swbpipe-checks.json", ("read",), ("LICENSE",))
+    argument = selection.Check("notice", "product/checks/swbpipe-checks.json", ("read", "LICENSE"), ("elsewhere",))
+    for readers in ([], [reader], [argument]):
+        chosen = selection.select({"app": set()}, readers, set(), {"LICENSE"}, locations=set(),
+                                  documents=docs.document_roots(root, head))
+        assert chosen == selection.Plan(set(), tuple(readers), False, ())
+    path.write_bytes(b"binary\x00license")
+    assert route(root, base)["mode"] == "product"
+    path.write_text("executable\n")
+    path.chmod(0o755)
+    assert route(root, base)["mode"] == "product"
+    path.chmod(0o644)
+    (root / "README.md").write_text("another document\n")
+    assert route(root, base)["mode"] == "documentation"
+    (root / "product/checks/check.py").write_text("changed\n")
+    assert route(root, base)["mode"] == "product"
+
+
+@pytest.mark.parametrize("argument", ['"../../../../LICENSE"', 'concat!(env!("CARGO_MANIFEST_DIR"), "/../../../LICENSE")',
+                                      'env!("UNKNOWN_PATH")'])
+def test_native_document_input_requires_the_workspace_and_rejects_a_false_skip(repo, argument, monkeypatch):
+    from product.checks import native_readers
+
+    root, _ = repo
+    checks = root / "product/checks"
+    (checks / "outside.json").write_text(json.dumps({"documents": ["LICENSE"]}))
+    (checks / "swbpipe-checks.json").write_text(json.dumps({
+        "checks": [{"id": "unrelated", "argv": ["check"], "inputs": ["other"]}]}))
+    unit = root / "product/crates/units"
+    (unit / "Cargo.toml").write_text('[package]\nname = "units"\nversion = "0.1.0"\n')
+    (unit / "tests").mkdir()
+    (unit / "tests/reader.rs").write_text(
+        f'#[test] fn year() {{ assert!(include_str!({argument}).contains("2026")); }}\n')
+    (root / "LICENSE").write_text("Copyright 2026\n")
+    base = commit(root)
+    (root / "LICENSE").write_text("Copyright 2027\n")
+    head = commit(root)
+    env = {"GITHUB_EVENT_NAME": "pull_request", "HEAD_SHA": head, "BASE_SHA": base,
+           "GITHUB_RUN_ID": "101", "GITHUB_RUN_ATTEMPT": "1"}
+    for event in ("pull_request", "merge_group", "push"):
+        assert docs.plan(root, event, base, head)["mode"] == "product"
+    with monkeypatch.context() as broken:
+        broken.setattr(native_readers, "readers", lambda *args: set())
+        proof = docs.document_plan(root, None, env)
+        assert proof
+    assert not docs.confirm_documents(root, proof, env)
+
+
+def test_runtime_reader_blocks_both_document_proofs(repo, tmp_path_factory):
+    import main_evidence
+    from product.checks import native_readers
+
+    root, _ = repo
+    checks = root / "product/checks"
+    (checks / "outside.json").write_text(json.dumps({"documents": ["LICENSE"]}))
+    (checks / "swbpipe-checks.json").write_text(json.dumps({
+        "checks": [{"id": "unrelated", "argv": ["check"], "inputs": ["other"]}]}))
+    unit = root / "product/crates/units"
+    (unit / "Cargo.toml").write_text('[package]\nname="units"\nversion="0.1.0"\nedition="2024"\n')
+    (unit / "src").mkdir()
+    (unit / "src/lib.rs").touch()
+    (root / "LICENSE").write_text("Copyright 2026\n")
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=unit, check=True)
+    base = commit(root)
+    git(root, "switch", "-qc", "reader")
+    (unit / "tests").mkdir()
+    (unit / "tests/runtime.rs").write_text("""
+#[test]
+fn year() {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../LICENSE")).unwrap();
+    assert!(text.contains("2026"));
+}
+""")
+    tested = commit(root)
+    target = tmp_path_factory.mktemp("runtime")
+
+    def exercise(directory):
+        return subprocess.run(["cargo", "test", "--locked", "--offline", "--test", "runtime",
+                               "--target-dir", str(target)], cwd=directory / "product/crates/units",
+                              text=True, capture_output=True)
+
+    before = exercise(root)
+    assert before.returncode == 0 and "test year ... ok" in before.stdout
+    git(root, "switch", "-qc", "advanced", base)
+    (root / "LICENSE").write_text("Copyright 2027\n")
+    advanced = commit(root)
+    assert docs.unconsumed(root, docs.plan(root, "pull_request", base, advanced))
+    git(root, "merge", "-q", "--no-ff", "-m", "join", "reader")
+    head = git(root, "rev-parse", "HEAD")
+    after = exercise(root)
+    assert after.returncode == 101 and "test year ... FAILED" in after.stdout
+    env = {"GITHUB_EVENT_NAME": "pull_request", "HEAD_SHA": head, "BASE_SHA": tested,
+           "GITHUB_RUN_ID": "101", "GITHUB_RUN_ATTEMPT": "1"}
+    assert docs.plan(root, "pull_request", tested, head)["mode"] == "product"
+    assert not docs.document_plan(root, None, env)
+    assert native_readers.readers(root, {"crates/units"}, {"product/crates/units/tests/runtime.rs"},
+                                  {"LICENSE"}, {}, {}, set()) == {"crates/units"}
+    with pytest.raises(main_evidence.Unproved, match="main advanced"):
+        main_evidence.merged(root, head, advanced)
+
+    # Why: A runtime path assembled dynamically need not be recognizable to a source scan.
+    git(root, "switch", "-q", "reader")
+    git(root, "sparse-checkout", "set", "--no-cone", *docs.BUILD_SPARSE_CHECKOUT)
+    assert not (root / "LICENSE").exists()
+    absent = exercise(root)
+    assert absent.returncode == 101 and "NotFound" in absent.stdout
+
+
+def test_document_verdict_tracks_consumers_before_any_build(repo, monkeypatch):
+    from test_hosted_ci_workflows import HARNESS, workflow
+    from product.checks import local, selection
+
+    root, _ = repo
+    # Why: Routing follows the registered names independently of the checkout pattern tests.
+    owner = root / "product/checks/outside.json"
+    owner.write_text(json.dumps({"documents": ["NOTICE", "docs/"]}))
+    declaration = root / "product/checks/swbpipe-checks.json"
+    reader = {"id": "title", "argv": ["check"], "inputs": ["docs/source.md"]}
+    declaration.write_text(json.dumps({"checks": [reader]}))
+    base = commit(root)
+    assert not selection.documents_only(root, base, base, {"docs/THIRD_PARTY_NOTICES.md"})
+    (root / "NOTICE").write_text("New terms\n")
+    (root / "docs/note.md").write_text("New description\n")
+    head = commit(root)
+    jobs = workflow(HARNESS)["jobs"]
+    env = {"GITHUB_EVENT_NAME": "pull_request", "HEAD_SHA": head, "BASE_SHA": base,
+           "GITHUB_RUN_ID": "101", "GITHUB_RUN_ATTEMPT": "1"}
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    selected = docs.plan(root, "pull_request", base, head)
+    docs.verify(root, selected)
+    proof = docs.document_plan(root, selected, env)
+    assert proof
+    for event in ("merge_group", "push"):
+        other = {**env, "GITHUB_EVENT_NAME": event}
+        assert docs.confirm_documents(root, docs.document_plan(root, selected, other), other)
+        assert not docs.confirm_documents(root, proof, other)
+    results = {key: {"result": "skipped", "outputs": {}} for key in jobs["harness"]["needs"]}
+    results["changes"] = {"result": "success", "outputs": {"mode": "documentation", "documents": proof}}
+    results["safety"] = {"result": "success"}
+    monkeypatch.setattr(docs, "ROOT", root)
+    monkeypatch.setattr(sys, "argv", ["documentation_ci.py", "aggregate"])
+
+    def passes(items):
+        monkeypatch.setenv("RESULTS", json.dumps(items))
+        return docs.main() == 0
+
+    assert passes(results)
+    for name in results:
+        assert not passes({key: val for key, val in results.items() if key != name})
+        assert not passes({**results, name: {"result": "cancelled"}})
+    assert not passes({**results, "readers": {"result": "skipped", "outputs": {"checks": "stale"}}})
+    for key, value in (("GITHUB_RUN_ATTEMPT", "2"), ("GITHUB_RUN_ID", "100"), ("HEAD_SHA", base),
+                       ("BASE_SHA", head), ("GITHUB_EVENT_NAME", "workflow_dispatch")):
+        with monkeypatch.context() as altered:
+            altered.setenv(key, value)
+            assert not passes(results)
+    monkeypatch.setattr(local, "route_for", lambda *args: "documentation")
+    monkeypatch.setattr(local.workspace, "stage_window", lambda *args: pytest.fail("prepared the product"))
+    local.examine(root, local.options(["plan", "--base", base]), root, [])
+    reader["inputs"].append("NOT*")
+    declaration.write_text(json.dumps({"checks": [reader]}))
+    amended = commit(root)
+    (root / "NOTICE").write_text("Revised again\n")
+    fresh = commit(root)
+    assert not docs.document_plan(root, docs.plan(root, "push", amended, fresh),
+                                  {**env, "GITHUB_EVENT_NAME": "push", "HEAD_SHA": fresh, "BASE_SHA": amended})
+
+
 def test_markdown_and_specifications_over_several_commits_take_the_document_route(repo):
     root, base = repo
     (root / "docs/note.md").write_text("first\n")
@@ -134,11 +319,12 @@ def test_a_deletion_checks_the_side_that_exists(repo):
         assert selected["mode"] == "product", (gone, selected["reason"])
 
 
-def test_the_build_checkout_leaves_out_execution_and_document_route_markdown(tmp_path):
+def test_the_build_checkout_leaves_out_execution_and_document_route_files(tmp_path):
     """The build jobs' checkout patterns (documentation_ci.BUILD_SPARSE_CHECKOUT, which the workflow's build jobs
     carry: test_hosted_ci_workflows.py) and the route rule cannot drift apart. Git itself applies the patterns to an
     invented tree. The workspace check reads the omitted structure from Git."""
-    paths = ["README.md", "AGENTS.md", "notes.txt", "docs/note.md", "docs/sub/deep.md", "docs/data.json", "docs/x.txt",
+    registered = docs.document_roots(docs.ROOT, "HEAD") - {"docs/"}
+    paths = [*registered, "AGENTS.md", "notes.txt", "docs/note.md", "docs/sub/deep.md", "docs/data.json", "docs/x.txt",
              *docs.BUILD_INPUT_DOCUMENTS,
              "docs/third-party/LICENSE.txt", "tools/README.md", "product/docs/guide.md", "product/crates/units/README.md",
              "product/crates/units/src/lib.rs", "execution/PRODUCT_STRUCTURE.md", "execution/PKG-01/ScopeOfWork.md",
@@ -155,7 +341,8 @@ def test_the_build_checkout_leaves_out_execution_and_document_route_markdown(tmp
     git(clone, "-c", "core.ignorecase=false", "sparse-checkout", "set", "--no-cone", *docs.BUILD_SPARSE_CHECKOUT)
     git(clone, "-c", "core.ignorecase=false", "checkout", "-q")
     absent = {path for path in paths if not (clone / path).exists()}
-    assert absent == {path for path in paths if docs.declarative(path) or docs.document_markdown(path)}
+    assert absent == {path for path in paths if docs.declarative(path) or docs.document_markdown(path)
+                      or path in registered and path not in docs.BUILD_INPUT_DOCUMENTS}
     assert git(clone, "show", "HEAD:execution/PRODUCT_STRUCTURE.md") == "x"
     # The named exceptions are kept in the build checkout and take the product route.
     assert docs.BUILD_INPUT_DOCUMENTS == ("docs/THIRD_PARTY_NOTICES.md",)
