@@ -221,6 +221,56 @@ class CapturedControls(TestCase):
             with self.assertRaises(ValueError):
                 trials.check_control(fake, valid, "prop", base=False, repaired=True)
 
+    def test_sparse_prop_comparison_requires_both_original_inputs(self):
+        from .expected.combination import check
+        items = [r for r in check.inventory() if r["id"] in (motion.A1, motion.ROT)]
+        self.assertEqual(len(items), 2)
+        blocked = dict(status=dict(mechanics="MODEL_INCOMPLETE"), results=[],
+                       diagnostics=[dict(code=c, severity="blocking") for c in motion.BLOCKS])
+        tool = Mock(earlier=True)
+        tool.invoke.return_value = encode([{}, dict(Ok=blocked)])
+        with patch.object(check.live, "builds", [tool]):
+            with patch.object(check, "inventory", return_value=items):
+                self.assertEqual(check.refusal_cases(check.Run()), {("a1", motion.BOUNDARY), ("a1", "load:ROT-BOUNDARY")})
+                self.assertEqual(tool.invoke.call_count, 2)
+                for bad in (dict(blocked, results=[{}]), dict(blocked, diagnostics=blocked["diagnostics"][::-1]),
+                            dict(blocked, status=dict(mechanics="MECHANICS_SOLVED"))):
+                    tool.invoke.return_value = encode([{}, dict(Ok=bad)])
+                    with self.assertRaises(ValueError):
+                        check.refusal_cases(check.Run())
+            tool.invoke.return_value = encode([{}, dict(Ok=blocked)])
+            for bad in (items[:1], items + items[:1], [dict(items[0], id="other"), items[1]]):
+                with patch.object(check, "inventory", return_value=bad), self.assertRaises(ValueError):
+                    check.refusal_cases(check.Run())
+        with patch.object(check.live, "builds", []), self.assertRaises(ValueError):
+            check.refusal_cases(check.Run())
+
+    def test_sparse_prop_contract_follows_source_even_without_git(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from .expected.combination import check
+        from .expected.runtime import Build
+        root = Path.cwd()
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for revision, wanted in ((motion.BASE, False), (motion.COMPLETED, True)):
+                folder_src = folder / "product/crates/solver-kernel/src"
+                for name in check.PROP_SOURCES:
+                    path = folder_src / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(motion.git(root, "show", revision + ":" + str(path.relative_to(folder))))
+                self.assertIs(check.translated_prop_repaired(Build(folder, folder, False)), wanted)
+                build = Build(folder, folder, False, revision=(root, revision))
+                self.assertIs(check.translated_prop_repaired(build), wanted)
+                damaged = folder_src / "structural/contact.rs"
+                damaged.write_bytes(damaged.read_bytes() + b"\n")
+                for trial in (Build(folder, folder, False), build):
+                    with self.assertRaises(ValueError):
+                        check.translated_prop_repaired(trial)
+            damaged.unlink()
+            with self.assertRaises(ValueError):
+                check.translated_prop_repaired(Build(folder, folder, False))
+
     def test_contact_caller_wire_keeps_number_spelling_and_zero_signs(self):
         original = b'{"value":-0.0,"reaction":0.0}'
         expected = motion.wire.load(original, "control")

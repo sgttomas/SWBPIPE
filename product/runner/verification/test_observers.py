@@ -220,5 +220,6 @@ class HostedObservers(unittest.TestCase):
                     binding.assert_called_once_with(programs, target, set())
                     self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "spawn")
                     self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
-                    submit.assert_called_once_with(worker.observe, numerical.Build(source, profile, False),
+                    submit.assert_called_once_with(worker.observe,
+                                                   numerical.Build(source, profile, False, revision=(root, revision)),
                                                    programs, folder / "large")

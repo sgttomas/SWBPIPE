@@ -375,7 +375,7 @@ def independent_sessions(tool, workers, inputs):
                    if tool.root.name != "base" and r.get("group") and "rt_a3_s6" in r["packages"])
     if tool.root.name != "base":
         require(len(s6) == inputs["affiliations"].get("rt_a3_s6", 0), "missing S6 project inputs")
-    yield Native(tool.root, tool.bin, False, workers, s6)
+    yield Native(tool.root, tool.bin, False, workers, s6, revision=tool.revision)
     if s6:
         receipts = sum((host.s6 for host in workers.regular), Counter())
         require(len(s6) == 64 and s6 <= live.observed.keys()

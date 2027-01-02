@@ -88,7 +88,7 @@ def compile_reader(root, folder, revision, clean):
     prepare.export(root, revision, source)
     trace = result_reader.instrument(source)
     profile = prepare.compile_runner(source, folder / "reader-build")
-    tool = Build(source, profile, False)
+    tool = Build(source, profile, False, revision=(root, revision))
     separate(clean, tool)
     return tool, trace
 
@@ -105,7 +105,10 @@ def compile_pair(compiler, root, folder, old, new):
         prepare.export(root, revision, source)
         profile = compiler.submit(prepare.compile_runner, source, folder / (label + "-build"), jobs=jobs)
         runners.append((source, profile))
-    tools = [Build(source, profile.result(), False) for source, profile in runners]
+    tools = [
+        Build(source, profile.result(), False, revision=(root, revision))
+        for (source, profile), revision in zip(runners, (old, new), strict=True)
+    ]
     separate(*tools)
     return tools
 
@@ -207,7 +210,8 @@ def application(root, folder, old, new, side, census):
     worker.check_programs(programs, target, set())
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=1, mp_context=ctx, max_tasks_per_child=1) as pool:
-        result = pool.submit(worker.observe, Build(source, profile, False), programs, prepared).result()
+        tool = Build(source, profile, False, revision=(root, revision))
+        result = pool.submit(worker.observe, tool, programs, prepared).result()
     return fingerprint(old, new, side, result, census)
 
 
@@ -249,10 +253,12 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     independent = None
     if any((tool.root / engineering.REFERENCE).is_dir() for tool in tools):
         independent = engineering.verify(tools, folder)
-    counts = assess(before, after, census, transfer=transfer, motion=extra["motion"] if extra else None)
     if extra:
+        counts = assess(before, after, census, transfer=transfer, motion=extra["motion"])
         counts["four_kinds"] = four_kinds.finish(extra, old, new, before, after, recorded, four_report,
                                                 engineering=independent)
+    else:
+        counts = assess(before, after, census, transfer=transfer)
     if independent is not None:
         counts["engineering"] = independent
     if transfer:
