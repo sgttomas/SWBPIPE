@@ -7,6 +7,7 @@ export type Units = "stored" | "si";
 export type Filter = Readonly<{
   text?: string;
   family?: string;
+  frame?: string;
   case?: string;
   entities?: readonly string[];
   kinds?: readonly string[];

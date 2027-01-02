@@ -886,3 +886,82 @@ test("a running solve agrees with the model before the click and the displayed r
     assert.match(productFailures(script, bad, 7)[0], /PRODUCT-SOLVE/);
   }
 });
+
+test("a forward CSV walk captures only visible labelled pages of that choice", async () => {
+  function walk(change = () => {}, reset = false) {
+    const trial = page();
+    trial.all[0].textContent = "Result rows";
+    trial.count.textContent = "1–8 of 9";
+    const next = trial.add;
+    next.textContent = "Next";
+    const save = element({tag:"button", text:"Save CSV"});
+    save.position = trial.all.length * 10;
+    trial.all.push(save);
+    const title = element({text:"job"});
+    title.previousElementSibling = element({text:"Revision 2"});
+    const picker = element({tag:"select"});
+    picker.selectedOptions = [{value:"job", label:"Revision 2 · Solve 1"}];
+    const state = element({text:"a".repeat(64), tag:"dd"});
+    const term = element({text:"State"});
+    term.nextElementSibling = state;
+    const summary = element({text:"Source and identity"});
+    const details = element({tag:"details"});
+    summary.onclick = () => { details.open = !details.open; };
+    details.querySelectorAll = key => key === "summary" ? [summary] : details.open ? [term] : [];
+    const grid = element({tag:"table"});
+    const headers = Array.from({length:12}, (_, i) => {
+      const th = element({tag:"th"});
+      const button = element({tag:"button",text:"Label" + i + " ↕"});
+      button.attributes["aria-label"] = "Sort by Label" + i;
+      button.firstChild = {textContent:"Label" + i};
+      th.cellIndex = i;
+      th.querySelectorAll = () => [button];
+      return th;
+    });
+    headers[6].attributes["aria-sort"] = "descending";
+    const rows = Array.from({length:9}, (_, n) => ({...element({tag:"tr"}),
+      cells:headers.map((_, i) => ({...element({text:n+"."+i}), dataset:{column:i === 6 ? "value" : "c"+i}}))}));
+    const body = {rows:rows.slice(0,8)};
+    grid.tBodies = [body];
+    grid.querySelectorAll = key => key === "thead th" ? headers :
+      key === "th button" ? headers.flatMap(h => h.querySelectorAll()) : body.rows;
+    const controls = ["Search results", "Result family", "Display units"].map((label,i) => {
+      const field = element({tag:i ? "select" : "input"});
+      field.attributes["aria-label"] = label;
+      field.value = ["  Fy  ", "reaction", "stored"][i];
+      if (!i) field.matches = selector => selector.includes("input");
+      return field;
+    });
+    const panel = {querySelectorAll:key => key === "input,textarea,select" ? controls :
+      key === ".result-selection details" ? [details] : []};
+    grid.closest = () => panel;
+    const query = trial.document.querySelectorAll;
+    trial.document.querySelectorAll = key => key === 'table[aria-label="Solved results"]' ? [grid] :
+      key === 'select[aria-label="Result solve"]' ? [picker] : key === ".result-state > span[title]" ? [title] : query(key);
+    next.onclick = () => { body.rows = rows.slice(8); trial.count.textContent = "9–9 of 9"; };
+    const choice = {kind:"csv", name:"File.csv", path:"/home/Downloads/File.csv"};
+    change({headers, state, term, controls});
+    return drive(plan([{id:"first", click:"Next", capturePage:true},
+      ...(reset ? [{id:"change", click:"Next"}] : []),
+      {id:"last", click:"Save CSV", capturePage:true, choice}]), trial, () => 0);
+  }
+  const {report} = await walk();
+  assert.equal(report.completed, true, JSON.stringify(report.steps));
+  const {previous, rows, view} = report.steps[1].table;
+  assert.equal(previous.length, 1);
+  assert.equal(previous[0].rows.length, 8);
+  assert.equal(previous[0].rows[7][0], "7.0");
+  assert.equal(rows[0][0], "8.0");
+  assert.deepEqual(view, {text:"  Fy  ", family:"reaction", filters:{}, units:"stored", sort:["value","descending"]});
+  assert.deepEqual((await walk(undefined, true)).report.steps[2].table.previous, []);
+  for (const corrupt of [
+    ({state}) => { state.hidden = true; }, ({term}) => { term.textContent = "Other"; },
+    ({headers}) => { headers[0].hidden = true; },
+    ({headers}) => { headers[1].querySelectorAll()[0].textContent = "Wrong"; },
+    ({controls}) => { controls[0].hidden = true; },
+  ]) {
+    const failed = await walk(corrupt);
+    assert.equal(failed.report.completed, false);
+    assert.ok(!failed.calls.some(([name]) => name === "native_smoke_choose"));
+  }
+});
