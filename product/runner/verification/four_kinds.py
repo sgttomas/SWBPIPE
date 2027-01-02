@@ -10,7 +10,7 @@ from product.checks.changeset import commit, git
 from product.checks.lineage import BASELINE
 from product.reference.raw.sources import MODES
 from . import condition_trials, four_direct, four_entries, prepare, refusal_trials, route_history, route_inventory
-from . import restored_controls
+from . import moving_contact, replay, restored_controls
 from .expected.combination.check import NL, OP
 from .expected.population import require
 from .history import SECOND, SOLVER, tree
@@ -86,20 +86,24 @@ def history(root, head):
     return dict(files=paths, condition_split=split)
 
 
-def side(tool, transition_base):
+def side(tool, transition_base, repaired=False):
     tool = ProductBuild(tool)
-    return dict(conditions=condition_trials.check(tool, base=transition_base),
-                refusals=refusal_trials.check(tool, base=transition_base),
-                lifted={} if transition_base else restored_controls.verify(tool),
+    replies = {}
+    return dict(conditions=condition_trials.check(tool, base=transition_base), control_bytes=replies,
+                refusals=refusal_trials.check(tool, base=transition_base, repaired=repaired, replies=replies),
+                lifted={} if transition_base else restored_controls.verify(tool, repaired=repaired),
                 direct=four_direct.check(tool))
 
 
 def start(pool, root, tools, base, head):
     population = route_inventory.report()
     paths = history(root, head)
-    return dict(history=paths,
-                trials=pool.submit(four_entries.compare, tools, population),
-                base=pool.submit(side, tools[0], False), head=pool.submit(side, tools[1], False))
+    builds = tuple(ProductBuild(replay.Build(t.root, t.bin, False)) for t in tools)
+    motion = moving_contact.compare(root, base, head, builds)
+    left, right = motion.corrected
+    return dict(history=paths, motion=motion,
+                trials=pool.submit(four_entries.compare, tools, population, motion),
+                base=pool.submit(side, tools[0], False, left), head=pool.submit(side, tools[1], False, right))
 
 
 def anchor_readings(key, trial, groups):
@@ -175,7 +179,7 @@ def references(report):
                 **{name: details.get(name) for name in ("robustness", "contact", "operands", "annular", "supplemental", "hanger", "support")})
 
 
-def weak_boundaries(trials, before, after):
+def weak_boundaries(trials, before, after, motion=None):
     """Check each mode separately and preserve both builds’ sparse package readings."""
     prior = index(before["cases"], group)
     cases = {}
@@ -200,10 +204,12 @@ def weak_boundaries(trials, before, after):
             row = cases[key, case]
             label = f"{key} {mode} {case}"
             choices = [a["states"] for a in row["alternatives"] if not a["values"]]
+            retained = (motion.state(key, case, facts["base"], facts["product"]) if motion
+                        else facts["product"] == facts["base"])
             require(len(choices) == len(row["alternatives"]) == 2 and facts["product"] in choices
-                    and facts["product"] == facts["base"], label + " changed or unrecognized weak states")
+                    and facts["base"] in choices and retained, label + " changed or unrecognized weak states")
             if mode == "sparse_interactive":
-                require(facts["product"] == row["states"] == prior[group(row)]["states"],
+                require(facts["product"] == row["states"] and facts["base"] == prior[group(row)]["states"],
                         label + " product disagrees with package")
     return observations
 
@@ -267,7 +273,10 @@ def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     left, right = work["base"].result(), work["head"].result()
     previous = index(before["misses"], miss)
     current = index(after["misses"], miss)
-    weak = weak_boundaries(trials, before, after)
+    motion = work["motion"]
+    moving_contact.controls(motion, left["refusals"]["controls"], right["refusals"]["controls"],
+                            left.pop("control_bytes"), right.pop("control_bytes"))
+    weak = weak_boundaries(trials, before, after, motion)
     results.update(weak_boundaries=weak["sparse_interactive"], dense_weak_boundaries=weak["dense_scrutiny"],
                    base=old, head=new, history=work["history"],
                    before=dict(**left, references=references(before)), after=dict(**right, references=references(after)),
@@ -287,7 +296,7 @@ def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     require(len(formed) == 29 and sum(d["held"] for d in formed) == 2
             and sum(d["expected_values"] for d in formed) == 24, "incomplete differences")
     require(sum(t["new_shared_reactions"] for t in trials.values()) == 60, "missing shared reactions")
-    require(results["checked_reversals"] == 19, "missing control comparisons")
+    require(results["checked_reversals"] == 19 + motion.corrected[1], "missing control comparisons")
     require(not any(m["request"] in trials for m in current.values()), "new input missed a reference")
     return dict(weak_boundaries=results["weak_boundaries"], dense_weak_boundaries=results["dense_weak_boundaries"],
                 models=results["preserved"], mode_pairs=results["mode_pairs"], restored=len(trials),

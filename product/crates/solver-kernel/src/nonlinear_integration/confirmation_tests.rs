@@ -844,6 +844,13 @@ fn a_repeated_released_boundary_gets_one_dense_correction_inside_the_cap() {
     input.ground_motion = vec![("lift".into(), -1.0 / 1024.0)];
     for cap in [3, 4, 12] {
         input.convergence.max_iterations = cap;
+        let resolved = crate::open_pipe_stress_nonlinear_integration::solve_contact_assembled(
+            &input, &force, LinearSolveMode::DenseScrutiny, &[],
+        ).unwrap();
+        assert!(resolved.converged);
+        assert_eq!(resolved.iterations.len(), 2);
+        assert_eq!(resolved.final_states[0].state, ActiveSetState::Inactive);
+        assert!(resolved.iterations.iter().all(|p| p.structural_report.refinement_attempts == 0));
         let result = solve_dense_moving_contact_assembled(&input, &force, &[]).unwrap();
         let passes = &result.iterations;
         assert_eq!(passes.len(), cap.min(4));
@@ -860,4 +867,157 @@ fn a_repeated_released_boundary_gets_one_dense_correction_inside_the_cap() {
             assert_eq!(result.final_states[0].state, ActiveSetState::Inactive);
         }
     }
+}
+
+#[test]
+fn moving_contact_preserves_other_laws_and_needs_the_original_force() {
+    use crate::open_pipe_stress_nonlinear_integration::{bending_balance, force_is_exact, independent_motion};
+    let (mut input, force) = moved_ground(Some(-1.0 / 1024.0));
+    assert!(force_is_exact(&force));
+    assert!(independent_motion(&input));
+    assert!(bending_balance(&input, &[], &force, false).is_some());
+    assert!(bending_balance(&input, &[(8, 1.0)], &force, false).is_none());
+    let mut ledger = LoadLedger::new();
+    ledger.push("nodal", 8, -100.0);
+    ledger.push("small", 8, -1e-20);
+    let rounded = ledger.finish(12).unwrap();
+    assert_eq!(rounded.values(), force.values());
+    assert!(!force_is_exact(&rounded));
+
+    let support = input.nonlinear_supports[0].clone();
+    input.nonlinear_supports.push(support.clone());
+    assert!(bending_balance(&input, &[], &force, false).is_none());
+    for other in [
+        NonlinearSupport::gap("LIFT", 1, FrameDof::Uz, 0.0, GapDirection::PositiveDisplacement).unwrap(),
+        NonlinearSupport::friction("LIFT", 1, FrameDof::Uz, 0.25).unwrap(),
+    ] {
+        input.nonlinear_supports = vec![other];
+        assert!(!independent_motion(&input));
+        assert!(bending_balance(&input, &[], &force, false).is_none());
+    }
+    input.nonlinear_supports = vec![support];
+    input.ground_motion[0].1 = 0.0;
+    assert!(!independent_motion(&input));
+}
+
+fn two_span_rest(
+    sign: f64,
+    sense: open_pipe_stress_nonlinear_supports::ActivationSense,
+    initial: ActiveSetState,
+) -> (NonlinearFrameSolveInput, AssembledForce) {
+    let length = 4.1423226538870255;
+    let node = |i, x| FrameNode::new(i, [x, 0.25, 0.25]).unwrap();
+    let section = FrameSection::new(24.0, 10.0, 1.0, 1.0, 1.0, 2.0).unwrap();
+    let span = |i, j| FrameElement::new(i, j, section, [0.0, 0.0, 1.0]).unwrap();
+    let mid = node(1, length / 2.0);
+    let mut ledger = LoadLedger::new();
+    ledger.push("tip", 14, -sign * 0.8487903823383673);
+    let force = ledger.finish(18).unwrap();
+    let input = NonlinearFrameSolveInput {
+        node_count: 3,
+        elements: vec![span(node(0, 0.0), mid), span(mid, node(2, length))],
+        connectors: vec![],
+        curved_bend_elements: vec![],
+        force: force.values().to_vec(),
+        base_restrained_dofs: (0..6).collect(),
+        base_prescribed: vec![(2, sign * 0.125)],
+        ground_motion: vec![("rest".into(), -sign * 0.712914537519258)],
+        nonlinear_supports: vec![NonlinearSupport::lift_off("rest", 2, FrameDof::Uz, sense)],
+        initial_states: vec![SupportStateRecord::new("rest", initial)],
+        friction_normal_reactions: vec![],
+        derived_friction_normal_reactions: vec![],
+        convergence: ConvergenceControl::new("two-span", ConvergencePolicyStatus::Accepted, 0.0, 0.0, 12).unwrap(),
+    };
+    (input, force)
+}
+
+#[test]
+fn two_span_rest_preserves_the_opening_lost_in_absolute_motion() {
+    use crate::open_pipe_stress_nonlinear_integration::bending_balance;
+    use open_pipe_stress_nonlinear_supports::ActivationSense::PositiveReaction;
+
+    // Why: Rational R = (seat - root) * 72/L³ - F and gap = -R * L³/72 give these once-rounded binary64 words.
+    // Why: The released tip rounds to the seat and the rounded work quotient starts two steps from the reaction.
+    for sign in [1.0, -1.0] {
+        let (input, force) = two_span_rest(sign, PositiveReaction, ActiveSetState::Active);
+        let balance = bending_balance(&input, &[], &force, false).unwrap();
+        let reaction = sign * f64::from_bits(0xbc8f_11c7_339e_4cd5);
+        let opening = sign * f64::from_bits(0x3c8e_abdd_163b_3353);
+        assert_eq!(balance.reaction.to_bits(), reaction.to_bits());
+        assert_eq!(balance.opening.to_bits(), opening.to_bits());
+        assert_eq!(balance.released.to_bits(), input.ground_motion[0].1.to_bits());
+        assert_eq!(balance.bearing, sign < 0.0);
+    }
+}
+
+#[test]
+fn fixing_the_contact_row_preserves_reactions_on_an_unloaded_fixed_node() {
+    use crate::open_pipe_stress_nonlinear_integration::{multiply_matrix_vector, solve_contact_assembled};
+    use open_pipe_stress_nonlinear_supports::ActivationSense::PositiveReaction;
+
+    let (mut input, _) = two_span_rest(-1.0, PositiveReaction, ActiveSetState::Active);
+    input.node_count += 1;
+    input.base_restrained_dofs.extend(18..24);
+    let mut ledger = LoadLedger::new();
+    ledger.push("tip", 14, input.force[14]);
+    let force = ledger.finish(24).unwrap();
+    input.force = force.values().to_vec();
+    let dense = crate::assemble_global_stiffness_with_connectors(input.node_count, &input.elements, &[]).unwrap();
+    for mode in [LinearSolveMode::DenseScrutiny, LinearSolveMode::SparseInteractive] {
+        let result = solve_contact_assembled(&input, &force, mode, &[]).unwrap();
+        assert!(result.converged);
+        assert_eq!(result.final_states[0].state, ActiveSetState::Active);
+        assert_eq!(result.reactions[14].to_bits(), 0x3c8f_11c7_339e_4cd5);
+        let ordinary = multiply_matrix_vector(&dense, &result.displacements).unwrap();
+        assert_eq!(result.reactions.len(), ordinary.len());
+        for (i, action) in ordinary.iter().enumerate() {
+            if i != 14 {
+                assert_eq!(result.reactions[i].to_bits(), (action - input.force[i]).to_bits(), "{mode:?} row {i}");
+            }
+        }
+        // Why: Each empty sparse row omits the positive zero products in the dense reaction.
+        for &r in &result.reactions[18..24] {
+            assert_eq!(r.to_bits(), 0.0_f64.to_bits(), "{mode:?}");
+        }
+    }
+}
+
+#[test]
+fn two_span_rest_selects_the_physical_side_from_either_initial_state() {
+    use crate::open_pipe_stress_nonlinear_integration::{solve_contact_assembled, solve_dense_moving_contact_assembled};
+    use open_pipe_stress_nonlinear_supports::ActivationSense::{NegativeReaction, PositiveReaction};
+    use ActiveSetState::{Active, Inactive};
+
+    let mut wrong = Vec::new();
+    for sign in [1.0, -1.0] {
+        for sense in [PositiveReaction, NegativeReaction] {
+            let bearing = (sense == PositiveReaction) == (sign < 0.0);
+            let expected = if bearing { Active } else { Inactive };
+            for initial in [Active, Inactive] {
+                let (input, force) = two_span_rest(sign, sense, initial);
+                for (route, solve) in [
+                    ("sparse", solve_contact_assembled(&input, &force, LinearSolveMode::SparseInteractive, &[])),
+                    ("dense", solve_contact_assembled(&input, &force, LinearSolveMode::DenseScrutiny, &[])),
+                    ("dense primitive", solve_dense_moving_contact_assembled(&input, &force, &[])),
+                ] {
+                    let result = solve.unwrap();
+                    let actual = result.final_states[0].state;
+                    if !result.converged || actual != expected {
+                        wrong.push((route, sign, sense, initial, expected, actual));
+                        continue;
+                    }
+                    assert!(result.iterations.iter().all(|pass| pass.product_equilibrium.passed));
+                    let steps: usize = result.iterations.iter().map(|p| p.structural_report.refinement_attempts).sum();
+                    assert_eq!(steps, usize::from(!bearing && route == "dense primitive"));
+                    assert_eq!(result.iterations.len(), 1 + usize::from(initial != expected) + 2 * steps);
+                    assert_eq!(result.displacements[14].to_bits(), input.ground_motion[0].1.to_bits());
+                    if bearing {
+                        let reaction = sign * f64::from_bits(0xbc8f_11c7_339e_4cd5);
+                        assert_eq!(result.reactions[14].to_bits(), reaction.to_bits());
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "route, sign, sense, initial, expected, actual: {wrong:?}");
 }

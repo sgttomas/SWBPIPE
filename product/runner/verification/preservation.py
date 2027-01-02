@@ -102,14 +102,18 @@ def observation(report, census):
     return groups, misses, unavailable
 
 
-def assess(before, after, census, *, transfer):
+def assess(before, after, census, *, transfer, motion=None):
     """For the initial move, even resolving an earlier discrepancy would change behaviour."""
     groups, misses, absent = observation(before, census)
     current, failures, missing = observation(after, census)
     require(groups.keys() == current.keys(), "comparison groups changed")
     for key, row in current.items():
         previous = groups[key]
-        require(previous["states"] == row["states"], f"{key}: changed states")
+        if motion is not None and motion.crossing and not transfer and not row["combination"]:
+            require(motion.state(row["request"], row["case"], previous["states"], row["states"]),
+                    f"{key}: unexpected contact state")
+        else:
+            require(previous["states"] == row["states"], f"{key}: changed states")
         for field in ("obligation", "current_count", "alternatives", "criteria", "retained_criteria"):
             require(previous[field] == row[field], f"{key}: changed {field}")
         require(previous.get("reference_assertion") == row.get("reference_assertion"), f"{key}: changed assertion")

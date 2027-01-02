@@ -9,6 +9,17 @@ code_paths:
 checks:
   - product/runner/swbpipe-checks.json
   - product/runner/verification/numerical.py
+  - product/runner/verification/expected/runtime.py
+  - product/runner/verification/worker.py
+  - product/runner/verification/test_observers.py
+  - product/runner/verification/test_worker.py
+  - product/runner/verification/preservation.py
+  - product/runner/verification/moving_contact/__init__.py
+  - product/runner/verification/moving_contact/beam.py
+  - product/runner/verification/moving_contact/challenge.py
+  - product/runner/verification/moving_contact/observe.py
+  - product/runner/verification/moving_contact/proof.py
+  - product/runner/verification/moving_contact/wire.py
   - product/runner/verification/four_kinds.py
   - product/runner/verification/test_one_route.py
   - product/runner/verification/expected/support/skew.py
@@ -30,12 +41,15 @@ checks:
   - product/runner/verification/expected/combination/difference.py
   - product/crates/solver-kernel/src/restraint_basis_tests.rs
   - product/crates/solver-kernel/src/nonlinear_integration/confirmation_tests.rs
+  - product/crates/solver-kernel/tests/s11_site_table.rs
+  - product/crates/case-solving/tests/s11f_site_test.rs
   - product/crates/case-solving/tests/w16_imposed_motion.rs
   - product/crates/case-solving/tests/skew_restraints_references.rs
   - product/crates/case-solving/tests/directed_hanger.rs
   - product/crates/case-solving/src/support_law_gate_tests.rs
   - product/crates/case-solving/tests/model_document_0_9_0_s2.rs
   - product/crates/case-solving/tests/seismic_component_weight.rs
+  - product/crates/case-solving/tests/support_law_gate.rs
   - product/crates/case-solving/tests/support_law_probe.rs
   - product/crates/case-solving/tests/common/original_support_inputs.rs
   - product/crates/case-solving/tests/common/support_law_faults.rs

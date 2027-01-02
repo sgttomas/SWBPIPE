@@ -3,7 +3,7 @@
 import json
 import os
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from product.reference.archive import encode
@@ -19,6 +19,7 @@ class Build:
     root: Path
     bin: Path
     earlier: bool
+    revision: tuple[Path, str] | None = field(default=None, kw_only=True)
 
     def probe(self, source, crates, target, manifest=None, *, test=False):
         deps = self.bin / "deps"

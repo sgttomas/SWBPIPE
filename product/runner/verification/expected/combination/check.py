@@ -1084,9 +1084,63 @@ def arithmetic(env, ref):
     return len(combined)
 
 
+PROP_SOURCES = (
+    "nonlinear_integration/lib.rs",
+    "nonlinear_integration/structural_adapter.rs",
+    "structural.rs",
+    "structural/contact.rs",
+    "structural/sparse.rs",
+)
+
+
+def translated_prop_repaired(tool):
+    """Select the reviewed side from the exported solver before reading either answer."""
+    from product.checks.changeset import git
+    from ... import moving_contact
+
+    if tool.earlier:
+        return False
+    kernel = Path("product/crates/solver-kernel/src")
+    if tool.revision is None:
+        # Why: Single builds have no history. Identify the original solver and both examined contact revisions.
+        parts = []
+        for name in PROP_SOURCES:
+            path = tool.root / kernel / name
+            need(path.is_file() and not path.is_symlink(), "missing contact source", name)
+            parts.append(sha256(path.read_bytes()).hexdigest() + "\n")
+        digest = sha256("".join(parts).encode()).hexdigest()
+        sides = {
+            "40d208bbc9cebfb1a7a01433399d8ac665a30ea56a52958491be606989db3427": False,
+            "a7cf2c2c75bc73f52dd85abb99cb6e5d39c5cbc4361cb22eb112d649a2d733f4": True,
+            "ee429592e125a25aab19c4c626abee02fa5d32c9ce221e8ad33e7a74e00d307c": True,
+        }
+        need(digest in sides, "unverified contact sources")
+        return sides[digest]
+
+    repo, revision = tool.revision
+    repaired, _ = moving_contact.sides(repo, revision, revision)
+    for name in PROP_SOURCES:
+        path = kernel / name
+        actual = tool.root / path
+        if not git(repo, "ls-tree", revision, "--", str(path)):
+            need(not repaired and not actual.exists(), "unexpected contact source", name)
+            continue
+        need(actual.is_file() and not actual.is_symlink()
+             and actual.read_bytes() == git(repo, "show", f"{revision}:{path}"),
+             "wrong contact source", name)
+    return repaired
+
+
 def refusal_cases(run):
-    """Check the original A-1 controls at the sparse value entry, including the restored rotation."""
+    """Check the two original sparse A-1 controls on their own build sides."""
+    from ... import moving_contact as motion, restored_controls
+    from ...moving_contact import beam
+    from ...moving_contact.challenge import reject
+
     matched = set()
+    tools = [(tool, translated_prop_repaired(tool)) for tool in live.builds]
+    need(tools, "no sparse A-1 calls")
+    expected = {motion.BOUNDARY: motion.A1, "load:ROT-BOUNDARY": motion.ROT}
     for r in inventory():
         if NL not in r["packages"] or r.get("group"):
             continue
@@ -1095,22 +1149,34 @@ def refusal_cases(run):
         if name != "a1" or len(doc["model"]["load_cases"]) != 1:
             continue
         key = doc["model"]["load_cases"][0]["id"]
-        if key not in ("load:BOUNDARY", "load:ROT-BOUNDARY") or doc != motion_case(source, key):
+        if key not in expected or doc != motion_case(source, key):
             continue
-        expected = ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]
-        for tool in live.builds:
+        need((name, key) not in matched and identity(r["request"]) == r["id"] == expected[key],
+             key, "wrong or duplicate sparse A-1 input")
+        for tool, repaired in tools:
             data = tool.invoke("value", data=encode(r["request"]), timeout=120)
-            outcome = json.loads(data)[1]["Ok"]
-            if key == "load:ROT-BOUNDARY" and not tool.earlier:
-                from ...restored_controls import boundary
-                boundary(r, outcome, key)
+            admission, result = json.loads(data)
+            outcome = result["Ok"]
+            if not tool.earlier and (key == "load:ROT-BOUNDARY" or repaired):
+                need(outcome["status"]["mechanics"] == "MECHANICS_SOLVED", key)
+                restored_controls.boundary(r, outcome, key)
+                if key == motion.BOUNDARY:
+                    need(admission == {"Ok": [[], []]} and not any(
+                        d["severity"] == "blocking" for d in outcome["diagnostics"]
+                    ), key, "blocked sparse A-1")
+                    beam.check(r["request"], motion.A1, motion.SPARSE, outcome, outcome["results"])
+                    for kind, bad in [("nonlinear_support_final_reaction", 1.0),
+                                      ("nonlinear_support_active_set_state_code", 1.0),
+                                      ("nonlinear_support_final_displacement", -1e-13)]:
+                        row, = [r for r in outcome["results"] if r["kind"] == kind]
+                        wrong = dict(row, value=bad)
+                        damaged = dict(outcome, results=[wrong if v is row else v for v in outcome["results"]])
+                        reject(beam.check, r["request"], motion.A1, motion.SPARSE, damaged, outcome["results"])
             else:
                 need(outcome["status"]["mechanics"] == "MODEL_INCOMPLETE" and not outcome["results"], key)
-                need([d["code"] for d in outcome["diagnostics"] if d["severity"] == "blocking"] == expected, key)
+                need([d["code"] for d in outcome["diagnostics"] if d["severity"] == "blocking"] == motion.BLOCKS, key)
         matched.add((name, key))
-    need(
-        matched == {("a1", "load:BOUNDARY"), ("a1", "load:ROT-BOUNDARY")}, "nonconvergent population", matched
-    )
+    need(matched == {("a1", key) for key in expected}, "sparse A-1 population", matched)
     run.stats[NL]["boundary_controls"] = len(matched)
     return matched
 
