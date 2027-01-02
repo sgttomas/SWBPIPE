@@ -34,11 +34,13 @@ struct Trial(PathBuf);
 impl Trial {
     fn new() -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let path = std::env::temp_dir().canonicalize().unwrap().join(format!(
-            "report-test-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let path = fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!(
+                "report-test-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
         fs::create_dir(&path).unwrap();
         Self(path)
     }
@@ -239,6 +241,7 @@ fn reopens_original_and_repeat_solves_after_a_coordinate_change() {
     };
     let a = add(&first, "solve-A", 11, -1., "OLD_ONLY");
     project.save(&trial.file(), &changed, &Available).unwrap();
+    let first_file = fs::read(trial.file()).unwrap();
     {
         let opened = Project::open(&trial.file(), &Available).unwrap();
         assert_eq!(opened.model.state_id(), changed.state_id());
@@ -248,7 +251,7 @@ fn reopens_original_and_repeat_solves_after_a_coordinate_change() {
     let c = add(&changed, "solve-C", 12, 3., "THIRD_ONLY");
     assert_eq!(b.state, c.state);
     assert_ne!(a.state, b.state);
-    let first_file = fs::read(trial.file()).unwrap();
+    assert_eq!(fs::read(trial.file()).unwrap(), first_file);
     assert!(matches!(
         project.save(&trial.file(), &changed, &Available),
         Err(ProjectError::Refused(reason))
@@ -301,6 +304,15 @@ fn reopens_original_and_repeat_solves_after_a_coordinate_change() {
     }
     assert_eq!(fs::read(&next).unwrap(), original);
     assert_eq!(fs::read(trial.file()).unwrap(), first_file);
+    let earlier = Project::open(&trial.file(), &Available).unwrap();
+    let history = earlier.project.history(&Available).unwrap();
+    let solves: Vec<_> = history
+        .iter()
+        .flat_map(|state| &state.solves)
+        .map(|solve| solve.solve.as_str())
+        .collect();
+    assert_eq!(solves, [a.solve.as_str()]);
+    check_selection(&earlier.project, &a, &first, "OLD_ONLY");
 }
 
 #[test]
