@@ -5,6 +5,15 @@ code_paths:
   - product/app/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-07-03/**
+checks:
+  - product/crates/report/tests/adverse/converted.rs
+  - product/crates/report/tests/adverse/mod.rs
+  - product/crates/report/tests/layout/mod.rs
+  - product/crates/report/tests/recorded/mod.rs
+  - product/crates/report/tests/recorded/names.rs
+  - product/crates/report/tests/recorded/not_solved.rs
+  - product/crates/report/tests/results.rs
+  - product/crates/report/tests/support/mod.rs
 needs:
   - from: DEL-03-01
     condition: >-
